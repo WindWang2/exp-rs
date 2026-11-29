@@ -623,7 +623,22 @@ export default async function (pi: ExtensionAPI) {
             } catch (err: any) {
               if (signal?.aborted)
                 throw new Error("Aborted while waiting for execution");
-              if (Date.now() >= deadline)
+              // A budget expiry must read as a TIMEOUT, not as a caller abort.
+              //
+              // pollSignal is ours (the caller's signal combined with
+              // AbortSignal.timeout(remaining)), so when the caller's signal is
+              // NOT aborted yet the request failed with ABORTED, the abort came
+              // from our own budget. The Date.now() >= deadline test alone missed
+              // this whenever the timer fired a millisecond early relative to the
+              // deadline read — the bridge's "Aborted during exp-rs tool call"
+              // then escaped verbatim, telling the user their call was cancelled
+              // when in fact the wait budget ran out. Those are different
+              // semantics (an abort is usually not retried; a timeout is), so
+              // the distinction is not cosmetic (#2234).
+              const ownBudgetFired =
+                err?.bridgeError === BRIDGE_ERRORS.ABORTED ||
+                err?.bridgeError === BRIDGE_ERRORS.REQUEST_TIMEOUT;
+              if (Date.now() >= deadline || ownBudgetFired)
                 throw new Error(
                   `Timed out waiting for execution '${params.execution_id}' (still '${lastStatus}')` +
                     // R2-N3: at exact budget exhaustion the gate's
