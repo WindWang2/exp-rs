@@ -148,11 +148,18 @@ test("the total wait budget bounds in-flight status requests, not just sleeps", 
   });
   try {
     const started = Date.now();
+    // The budget expiring must surface as a TIMEOUT, never as a caller abort.
+    // pollSignal is the tool's own AbortSignal.timeout(remaining), so an
+    // ABORTED failure with no caller signal means our own budget fired — that
+    // used to escape as "Aborted during exp-rs tool call", which is a
+    // different semantic (an abort is usually not retried; a timeout is) and
+    // made this assertion flaky (#2234).
     await assert.rejects(
       waitCall(pi, { timeout_seconds: 0.25, poll_interval_ms: 100 }),
       (err) => {
-        assert.match(err.message, /timed out/i);
+        assert.match(err.message, /timed out/i, `expected a timeout, got: ${err.message}`);
         assert.match(err.message, /running/);
+        assert.doesNotMatch(err.message, /abort/i, `budget expiry must not read as an abort: ${err.message}`);
         return true;
       },
     );
