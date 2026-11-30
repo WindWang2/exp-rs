@@ -11268,6 +11268,11 @@ sicnu_link_jsoncpp(test_harness_grounding)
 sicnu_add_test(test_harness_evals)
 sicnu_add_test(test_harness_evidence TEST_PREFIX "test_harness_evidence::")
 sicnu_add_test(test_harness_eval_corpus)
+
+# Recipe → operator schema gate (2026-11-28 review): every recipe step's
+# literal params must name a live operator param inside its enum vocabulary.
+# Baseline ratchet — see tests/test_recipe_operator_contract.cpp header.
+sicnu_add_test(test_recipe_operator_contract)
 sicnu_link_jsoncpp(test_harness_evals)
 
 # D9: lab copilot (teaching mode) evaluation suite — must-refuse reverse
