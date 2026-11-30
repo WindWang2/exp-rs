@@ -148,7 +148,7 @@
       "params": {
         "input": "$outputs.sar_calibrated",
         "output": "$outputs.sar_filtered",
-        "filter": "lee",
+        "method": "lee",
         "windowSize": 7
       },
       "verification": "raster"

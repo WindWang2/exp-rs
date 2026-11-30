@@ -341,6 +341,11 @@ std::size_t JobEngine::shutdown()
   // them is a no-op on detached threads.
   toDrop.clear();
 
+  // #2233: retire the watchdog HERE, after the workers are gone and before
+  // anything downstream can tear down. A watchdog still parked in m_cv.wait()
+  // at process exit reads freed memory (the A-family flakes).
+  stopWatchdog();
+
   {
     std::lock_guard<std::mutex> lock( m_mutex );
     m_shuttingDown = false;
@@ -758,6 +763,10 @@ void JobEngine::shutdownForTests()
   waitWorkersExitedBounded( 30'000 );
   toDrop.clear();
 
+  // #2233: the watchdog must not outlive the test binary's teardown either —
+  // that is where the A-family flakes surfaced.
+  stopWatchdog();
+
   {
     std::lock_guard<std::mutex> lock( m_mutex );
     m_queueBuckets.clear();
@@ -777,6 +786,7 @@ void JobEngine::shutdownForTests()
     m_shuttingDown = false;
     m_terminated = false; // explicit test-only reset: the engine is reusable
     m_stop.store( false );
+    m_watchdogStop.store( false ); // reusable: the next arm respawns it
   }
   m_abandonedWorkers.store( false, std::memory_order_release );
   m_cv.notify_all();
@@ -820,29 +830,73 @@ void JobEngine::ensureWorkersLocked()
   }
 }
 
+void JobEngine::stopWatchdog()
+{
+  // Idempotent. Called from shutdown() / shutdownForTests() and from the
+  // destructor, with m_mutex NOT held (the watchdog acquires it).
+  std::thread toJoin;
+  {
+    std::lock_guard<std::mutex> lock( m_mutex );
+    m_watchdogStop.store( true, std::memory_order_release );
+    toJoin.swap( m_watchdog );
+    m_watchdogStarted = false;
+  }
+  // Wake the parked watchdog so it observes the flag and returns.
+  m_cv.notify_all();
+  if ( toJoin.joinable() )
+    toJoin.join();
+}
+
 void JobEngine::ensureWatchdogLocked()
 {
   if ( m_watchdogStarted )
     return;
   m_watchdogStarted = true;
   m_watchdog = std::thread( [this] { watchdogLoop(); } );
-  // Immortal engine (#1767): the watchdog never needs joining; park-and-
-  // wake costs nothing when no job carries a deadline.
-  m_watchdog.detach();
+  // The watchdog is JOINABLE, not detached (#2233 / F-S-jobs-01-06).
+  //
+  // It used to be detached on the theory that an "immortal engine" never
+  // needs to join it. But watchdogLoop() had no exit condition at all, so the
+  // thread could never finish: at process exit it was still parked in
+  // m_cv.wait() while static destructors ran, and it read already-freed
+  // memory. ASan caught exactly that (heap-use-after-free on a function-local
+  // static read by a worker thread) and the same shape showed up as five
+  // different CI flakes — TaskCenter (Subprocess aborted), ToolCallDispatcher
+  // (SEGFAULT), OBIA TaskCenter (Subprocess aborted), TaskCenter ring-bounded
+  // logs (SEGFAULT), and a plugin-operator re-registration (Timeout) — all of
+  // them Catch2-passing and then dying at teardown.
+  //
+  // Joining is the same discipline the worker pool already uses: spawn-time
+  // detach keeps a stuck worker non-fatal, and shutdown() waits for it with a
+  // finite bound via waitWorkersExitedBounded(). The watchdog now follows that
+  // model — see watchdogLoop()'s exit condition and stopWatchdog().
 }
 
 void JobEngine::watchdogLoop()
 {
-  while ( true )
+  // #2233: the loop MUST be able to exit. A detached thread with no exit
+  // condition outlives static destruction and reads freed memory; that is the
+  // root cause of the A-family CI flakes. m_stop is the engine-wide stop flag
+  // (set by shutdown() and shutdownForTests()), and m_watchdogStop covers the
+  // case where the engine is being torn down without m_stop.
+  while ( !m_stop.load( std::memory_order_acquire ) &&
+          !m_watchdogStop.load( std::memory_order_acquire ) )
   {
     std::string fire;
     {
       std::unique_lock<std::mutex> lock( m_mutex );
+      if ( m_stop.load( std::memory_order_relaxed ) ||
+           m_watchdogStop.load( std::memory_order_relaxed ) )
+        return;
       if ( m_jobDeadlines.empty() )
       {
         // No budgets armed: park until the next arm/notify (spurious
-        // wakeups are harmless re-checks).
-        m_cv.wait( lock );
+        // wakeups are harmless re-checks). The predicate re-checks the stop
+        // flags so a shutdown that arms no deadline still wakes us.
+        m_cv.wait( lock, [this] {
+          return !m_jobDeadlines.empty() || m_stop.load( std::memory_order_relaxed ) ||
+                 m_watchdogStop.load( std::memory_order_relaxed );
+        } );
         continue;
       }
       // #2122: m_jobDeadlines is keyed by jobId (lexicographic order), NOT
