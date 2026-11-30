@@ -294,8 +294,16 @@ class JobEngine
     /// Per-job wall-clock deadlines (#1767): jobId -> absolute unix-ms
     /// deadline of RUNNING jobs carrying request.timeoutMs > 0.
     std::map<std::string, int64_t> m_jobDeadlines;
-    std::thread m_watchdog;      // lazily started, detached (immortal engine)
+    std::thread m_watchdog;      // lazily started, JOINABLE (see ensureWatchdogLocked)
     bool m_watchdogStarted = false;
+    /// Set by stopWatchdog(): asks watchdogLoop() to return. Separate from
+    /// m_stop so a teardown that does not go through shutdown() can still
+    /// retire the thread.
+    std::atomic<bool> m_watchdogStop{false};
+
+    /// Signals the watchdog to exit and joins it (idempotent). Must be called
+    /// with m_mutex NOT held — the watchdog takes m_mutex in its loop.
+    void stopWatchdog();
     Listener m_listener;
     int m_maxWorkers = defaultWorkerCount();
     int m_running = 0;
