@@ -51,30 +51,54 @@ class Vocabulary
     QHash<QString, Enum> m_fromString;
 };
 
+/// Immortal vocabulary table (#2233): leaked on purpose, never destroyed.
+///
+/// A function-local `static const Vocabulary` is destroyed at process exit in
+/// reverse construction order. Detached worker threads in this codebase (the
+/// JobEngine watchdog, the ExperimentStudioDock live-study reaper) can still
+/// be running at that point and read these tables — ASan caught exactly that
+/// as a heap-use-after-free in runStatusFromString (issue #2233, reproduced
+/// with a 40-line minimal case whose signature matches the CI report byte for
+/// byte). The destruction window is nanoseconds, which is why it only shows up
+/// under CI's parallelism and never in a single local run.
+///
+/// A read-only lookup table has no destruction requirement: nothing owns it,
+/// nothing observes its teardown. Leaking one pointer per table is therefore
+/// strictly safer than freeing it, and it closes the whole class rather than
+/// one call site.
+template <typename Enum>
+const Vocabulary<Enum> &immortalVocabulary( std::initializer_list<typename Vocabulary<Enum>::Pair> pairs )
+{
+    // The POINTER is the function-local static (thread-safe initialisation,
+    // C++11 magic statics); what it points at is never deleted. Destroying the
+    // pointer at exit is a no-op — deleting a pointer does not touch the
+    // pointee — so the table outlives every thread that might still read it.
+    static const Vocabulary<Enum> *const table = new Vocabulary<Enum>( pairs );
+    return *table;
+}
+
 const Vocabulary<DatasetVersionStatus> &versionStatusVocabulary()
 {
-    static const Vocabulary<DatasetVersionStatus> vocabulary( {
+    return immortalVocabulary<DatasetVersionStatus>( {
         { DatasetVersionStatus::Draft, "draft" },
         { DatasetVersionStatus::Committed, "committed" },
         { DatasetVersionStatus::Deprecated, "deprecated" },
     } );
-    return vocabulary;
 }
 
 const Vocabulary<DatasetQualityLevel> &qualityLevelVocabulary()
 {
-    static const Vocabulary<DatasetQualityLevel> vocabulary( {
+    return immortalVocabulary<DatasetQualityLevel>( {
         { DatasetQualityLevel::Unassessed, "unassessed" },
         { DatasetQualityLevel::Draft, "draft_quality" },
         { DatasetQualityLevel::Valid, "valid" },
         { DatasetQualityLevel::Certified, "certified" },
     } );
-    return vocabulary;
 }
 
 const Vocabulary<SampleKind> &sampleKindVocabulary()
 {
-    static const Vocabulary<SampleKind> vocabulary( {
+    return immortalVocabulary<SampleKind>( {
         { SampleKind::Point, "point" },
         { SampleKind::Pixel, "pixel" },
         { SampleKind::Window, "window" },
@@ -85,12 +109,11 @@ const Vocabulary<SampleKind> &sampleKindVocabulary()
         { SampleKind::Temporal, "temporal" },
         { SampleKind::MultiModal, "multimodal" },
     } );
-    return vocabulary;
 }
 
 const Vocabulary<AnnotationSourceType> &annotationSourceVocabulary()
 {
-    static const Vocabulary<AnnotationSourceType> vocabulary( {
+    return immortalVocabulary<AnnotationSourceType>( {
         { AnnotationSourceType::Human, "human" },
         { AnnotationSourceType::FieldSurvey, "field_survey" },
         { AnnotationSourceType::ExistingMap, "existing_map" },
@@ -100,45 +123,41 @@ const Vocabulary<AnnotationSourceType> &annotationSourceVocabulary()
         { AnnotationSourceType::Pseudo, "pseudo" },
         { AnnotationSourceType::ExternalDataset, "external_dataset" },
     } );
-    return vocabulary;
 }
 
 const Vocabulary<AnnotationReviewStatus> &reviewStatusVocabulary()
 {
-    static const Vocabulary<AnnotationReviewStatus> vocabulary( {
+    return immortalVocabulary<AnnotationReviewStatus>( {
         { AnnotationReviewStatus::Pending, "pending" },
         { AnnotationReviewStatus::Approved, "approved" },
         { AnnotationReviewStatus::Rejected, "rejected" },
     } );
-    return vocabulary;
 }
 
 const Vocabulary<BorderPolicy> &borderPolicyVocabulary()
 {
-    static const Vocabulary<BorderPolicy> vocabulary( {
+    return immortalVocabulary<BorderPolicy>( {
         { BorderPolicy::Drop, "drop" },
         { BorderPolicy::Clip, "clip" },
         { BorderPolicy::Pad, "pad" },
         { BorderPolicy::Reflect, "reflect" },
         { BorderPolicy::Constant, "constant" },
     } );
-    return vocabulary;
 }
 
 const Vocabulary<NoDataMode> &noDataModeVocabulary()
 {
-    static const Vocabulary<NoDataMode> vocabulary( {
+    return immortalVocabulary<NoDataMode>( {
         { NoDataMode::Drop, "drop" },
         { NoDataMode::KeepWithFlag, "keep_with_flag" },
         { NoDataMode::MinValidFraction, "min_valid_fraction" },
         { NoDataMode::MaxNoDataFraction, "max_nodata_fraction" },
     } );
-    return vocabulary;
 }
 
 const Vocabulary<SplitMethod> &splitMethodVocabulary()
 {
-    static const Vocabulary<SplitMethod> vocabulary( {
+    return immortalVocabulary<SplitMethod>( {
         { SplitMethod::Random, "random" },
         { SplitMethod::Stratified, "stratified" },
         { SplitMethod::Grouped, "grouped" },
@@ -153,33 +172,30 @@ const Vocabulary<SplitMethod> &splitMethodVocabulary()
         { SplitMethod::GroupKFold, "group_k_fold" },
         { SplitMethod::SpatioTemporalBlock, "spatiotemporal_block" },
     } );
-    return vocabulary;
 }
 
 const Vocabulary<SplitRole> &splitRoleVocabulary()
 {
-    static const Vocabulary<SplitRole> vocabulary( {
+    return immortalVocabulary<SplitRole>( {
         { SplitRole::Train, "train" },
         { SplitRole::Validation, "validation" },
         { SplitRole::Test, "test" },
         { SplitRole::Unassigned, "unassigned" },
     } );
-    return vocabulary;
 }
 
 const Vocabulary<DeterminismGrade> &determinismVocabulary()
 {
-    static const Vocabulary<DeterminismGrade> vocabulary( {
+    return immortalVocabulary<DeterminismGrade>( {
         { DeterminismGrade::Strict, "strict" },
         { DeterminismGrade::BestEffort, "best_effort" },
         { DeterminismGrade::NonDeterministic, "non_deterministic" },
     } );
-    return vocabulary;
 }
 
 const Vocabulary<LeakageKind> &leakageKindVocabulary()
 {
-    static const Vocabulary<LeakageKind> vocabulary( {
+    return immortalVocabulary<LeakageKind>( {
         { LeakageKind::ExactDuplicate, "exact_duplicate" },
         { LeakageKind::OverlappingPatch, "overlapping_patch" },
         { LeakageKind::SameParentPolygon, "same_parent_polygon" },
@@ -194,12 +210,11 @@ const Vocabulary<LeakageKind> &leakageKindVocabulary()
         { LeakageKind::SameTemporalGroupCrossing, "same_temporal_group_crossing" },
         { LeakageKind::PrePostPairLeakage, "pre_post_pair_leakage" },
     } );
-    return vocabulary;
 }
 
 const Vocabulary<RunStatus> &runStatusVocabulary()
 {
-    static const Vocabulary<RunStatus> vocabulary( {
+    return immortalVocabulary<RunStatus>( {
         { RunStatus::Created, "created" },
         { RunStatus::Running, "running" },
         { RunStatus::Interrupted, "interrupted" },
@@ -208,12 +223,11 @@ const Vocabulary<RunStatus> &runStatusVocabulary()
         { RunStatus::Failed, "failed" },
         { RunStatus::Completed, "completed" },
     } );
-    return vocabulary;
 }
 
 const Vocabulary<DatasetRole> &datasetRoleVocabulary()
 {
-    static const Vocabulary<DatasetRole> vocabulary( {
+    return immortalVocabulary<DatasetRole>( {
         { DatasetRole::Unspecified, "unspecified" },
         { DatasetRole::Source, "source" },
         { DatasetRole::Derived, "derived" },
@@ -221,23 +235,21 @@ const Vocabulary<DatasetRole> &datasetRoleVocabulary()
         { DatasetRole::Benchmark, "benchmark" },
         { DatasetRole::Evaluation, "evaluation" },
     } );
-    return vocabulary;
 }
 
 const Vocabulary<AuditVerdict> &auditVerdictVocabulary()
 {
-    static const Vocabulary<AuditVerdict> vocabulary( {
+    return immortalVocabulary<AuditVerdict>( {
         { AuditVerdict::Pass, "pass" },
         { AuditVerdict::Warn, "warn" },
         { AuditVerdict::Fail, "fail" },
         { AuditVerdict::Unknown, "unknown" },
     } );
-    return vocabulary;
 }
 
 const Vocabulary<BenchmarkTaskFamily> &benchmarkTaskFamilyVocabulary()
 {
-    static const Vocabulary<BenchmarkTaskFamily> vocabulary( {
+    return immortalVocabulary<BenchmarkTaskFamily>( {
         { BenchmarkTaskFamily::Classification, "classification" },
         { BenchmarkTaskFamily::Segmentation, "segmentation" },
         { BenchmarkTaskFamily::ChangeDetection, "change_detection" },
@@ -246,18 +258,16 @@ const Vocabulary<BenchmarkTaskFamily> &benchmarkTaskFamilyVocabulary()
         { BenchmarkTaskFamily::TemporalPrediction, "temporal_prediction" },
         { BenchmarkTaskFamily::SpectralMatching, "spectral_matching" },
     } );
-    return vocabulary;
 }
 
 const Vocabulary<ReproductionLevel> &reproductionLevelVocabulary()
 {
-    static const Vocabulary<ReproductionLevel> vocabulary( {
+    return immortalVocabulary<ReproductionLevel>( {
         { ReproductionLevel::Exact, "exact" },
         { ReproductionLevel::Compatible, "compatible" },
         { ReproductionLevel::BestEffort, "best_effort" },
         { ReproductionLevel::Impossible, "impossible" },
     } );
-    return vocabulary;
 }
 
 } // namespace
