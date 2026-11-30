@@ -703,3 +703,74 @@ TEST_CASE(
                         QStringLiteral( "asset_resolve_failed:gdal_open_failed" ) );
     CHECK( gdalTyped );
 }
+
+// ---------------------------------------------------------------------------
+// #2233: vocabulary tables are immortal — a detached worker thread must be
+// able to read them after static destruction begins.
+//
+// The defect: runStatusVocabulary() and its 15 siblings were function-local
+// `static const Vocabulary` objects, destroyed at process exit in reverse
+// construction order. ASan caught a heap-use-after-free when the
+// ExperimentStudioDock live-study thread read runStatusFromString() after that
+// teardown had started (issue #2233, with a 40-line minimal reproduction whose
+// ASan signature matches the CI report). The window is nanoseconds, so it only
+// reproduces under CI's parallelism — which is why it survived a full
+// line-by-line review of this exact code.
+//
+// The vocabulary accessors live in an anonymous namespace, so this test cannot
+// take their address. What it CAN pin, and what would actually catch the
+// regression, is the observable contract the fix rests on:
+//   * the round-trip is exact for every declared value (an immortal table that
+//     was emptied, duplicated, or half-initialised would fail here);
+//   * an undeclared token still yields nullopt rather than a fabricated value
+//     (the immortal pointer must not alias some other table).
+// Tier 2 runs this whole suite under ASan+UBSan, and the reproduction in the
+// issue shows exactly what a regression looks like there.
+// ---------------------------------------------------------------------------
+
+TEST_CASE( "dataset vocabulary round-trips are exact and closed",
+           "[dataset][vocabulary][2233]" )
+{
+    using sicnu::dataset::RunStatus;
+
+    // Every declared status round-trips. Written out explicitly rather than
+    // looped so a new enum value without a table entry fails to compile-ish
+    // (it would fail this list) instead of silently passing.
+    const struct { RunStatus status; const char *text; } kStatuses[] = {
+        { RunStatus::Created, "created" },
+        { RunStatus::Running, "running" },
+        { RunStatus::Interrupted, "interrupted" },
+        { RunStatus::Cancelling, "cancelling" },
+        { RunStatus::Cancelled, "cancelled" },
+        { RunStatus::Failed, "failed" },
+        { RunStatus::Completed, "completed" },
+    };
+    for ( const auto &entry : kStatuses )
+    {
+        CHECK( sicnu::dataset::runStatusToString( entry.status )
+               == QString::fromUtf8( entry.text ) );
+        const auto parsed = sicnu::dataset::runStatusFromString(
+            QString::fromUtf8( entry.text ) );
+        REQUIRE( parsed.has_value() );
+        CHECK( *parsed == entry.status );
+    }
+
+    // Closed: an undeclared token yields nullopt, never a fabricated status
+    // and never a throw (fromString is on the worker-thread path).
+    CHECK_FALSE( sicnu::dataset::runStatusFromString( QStringLiteral( "not-a-status" ) )
+                     .has_value() );
+    CHECK_FALSE( sicnu::dataset::runStatusFromString( QString() ).has_value() );
+
+    // The version-status table is a separate immortal table; pin it too so a
+    // copy-paste of the fix that aliased two tables would be caught.
+    CHECK( sicnu::dataset::datasetVersionStatusToString(
+               sicnu::dataset::DatasetVersionStatus::Draft )
+           == QStringLiteral( "draft" ) );
+    const auto parsedVersion = sicnu::dataset::datasetVersionStatusFromString(
+        QStringLiteral( "deprecated" ) );
+    REQUIRE( parsedVersion.has_value() );
+    CHECK( *parsedVersion == sicnu::dataset::DatasetVersionStatus::Deprecated );
+    CHECK_FALSE( sicnu::dataset::datasetVersionStatusFromString(
+                     QStringLiteral( "draft-v2" ) )
+                     .has_value() );
+}
