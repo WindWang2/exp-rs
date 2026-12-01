@@ -154,6 +154,11 @@
           "type" : "integer"
         },
         {
+          "name" : "input",
+          "required" : false,
+          "type" : "string"
+        },
+        {
           "default" : "6",
           "name" : "minObservations",
           "required" : false,

@@ -136,6 +136,11 @@
           "type" : "enum"
         },
         {
+          "name" : "input",
+          "required" : false,
+          "type" : "string"
+        },
+        {
           "default" : "2",
           "name" : "maxBreaks",
           "required" : false,

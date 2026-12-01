@@ -144,6 +144,11 @@
           "type" : "enum"
         },
         {
+          "name" : "input",
+          "required" : false,
+          "type" : "string"
+        },
+        {
           "default" : "100000",
           "name" : "max_regions",
           "required" : false,

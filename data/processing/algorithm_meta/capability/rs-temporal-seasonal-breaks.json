@@ -166,6 +166,11 @@
           "type" : "integer"
         },
         {
+          "name" : "input",
+          "required" : false,
+          "type" : "string"
+        },
+        {
           "default" : "3",
           "name" : "maxBreaks",
           "required" : false,

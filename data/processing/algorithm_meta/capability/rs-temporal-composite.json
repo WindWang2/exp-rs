@@ -112,6 +112,11 @@
           "type" : "enum"
         },
         {
+          "name" : "input",
+          "required" : false,
+          "type" : "string"
+        },
+        {
           "default" : "best_pixel",
           "enum" : 
           [
