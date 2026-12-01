@@ -176,6 +176,13 @@ bool waitFor( const std::function<bool()> &predicate, int timeoutMs )
     return true;
 }
 
+void drainStudyThreads()
+{
+    auto &registry = sicnu::app::StudyThreadRegistry::instance();
+    REQUIRE( registry.drain( std::chrono::seconds( 30 ) ) );
+    CHECK( registry.pendingCount() == 0 );
+}
+
 } // namespace
 
 TEST_CASE( "studio dock demo study report is stamped synthetic in the session",
@@ -383,7 +390,7 @@ TEST_CASE( "studio dock busy gate keeps store A runs from publishing over store 
     CHECK( matrixStatus( *dock )->text().contains( QStringLiteral( "live study" ) ) );
     CHECK( countRows( storeB, "SELECT COUNT(*) FROM experiment_runs" ) == 5 );
     CHECK( countRows( storeA, "SELECT COUNT(*) FROM experiment_runs" ) == rowsA );
-    REQUIRE( sicnu::app::StudyThreadRegistry::instance().drain( std::chrono::seconds( 30 ) ) );
+    drainStudyThreads();
 }
 
 TEST_CASE( "live dock shutdown retirement is idempotent before registry drain",
@@ -414,8 +421,7 @@ TEST_CASE( "live dock shutdown retirement is idempotent before registry drain",
     CHECK( runLiveButton( *dock )->isEnabled() );
     CHECK( dock->openLiveStoreAtPath( storeB ) );
     dock->retireLiveStudyForShutdown();
-    REQUIRE( registry.drain( std::chrono::seconds( 30 ) ) );
-    CHECK( registry.pendingCount() == 0 );
+    drainStudyThreads();
     dock->retireLiveStudyForShutdown();
 }
 
@@ -457,9 +463,7 @@ TEST_CASE( "studio dock destruction with a study in flight is clean",
             return opened >= 0 && opened == terminal;
         },
         30000 ) );
-    auto &registry = sicnu::app::StudyThreadRegistry::instance();
-    REQUIRE( registry.drain( std::chrono::seconds( 30 ) ) );
-    CHECK( registry.pendingCount() == 0 );
+    drainStudyThreads();
 }
 
 TEST_CASE( "studio dock matrix table population and reset honesty",
@@ -507,6 +511,7 @@ TEST_CASE( "studio dock exception barrier handles invalid backend gracefully",
     REQUIRE( waitFor( [ & ] { return runLiveButton( *dock )->isEnabled(); }, 30000 ) );
 
     CHECK( runLiveButton( *dock )->isEnabled() );
+    drainStudyThreads();
 }
 
 TEST_CASE( "studio dock rapid destruction during active study run",
@@ -520,14 +525,17 @@ TEST_CASE( "studio dock rapid destruction during active study run",
         REQUIRE( dir.isValid() );
         const QString storePath = createEmptyStore( dir, QStringLiteral( "test-rapid-destruct.sqlite" ) );
         REQUIRE( !storePath.isEmpty() );
+        const QString inputRaster = dir.filePath( QStringLiteral( "input.tif" ) );
+        writeInputRaster( inputRaster );
 
         auto dock = std::make_unique<ExperimentStudioDock>();
         REQUIRE( dock->openLiveStoreAtPath( storePath ) );
-        setTextInput( *dock, QStringLiteral( "input" ), dir.filePath( QStringLiteral( "non_existent.tif" ) ) );
+        setTextInput( *dock, QStringLiteral( "input" ), inputRaster );
 
         runLiveButton( *dock )->click();
         // Immediately destroy dock while background thread is active
         dock.reset();
+        drainStudyThreads();
     }
 }
 

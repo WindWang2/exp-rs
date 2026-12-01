@@ -18,9 +18,10 @@ class StudyThreadRegistry
   public:
     static StudyThreadRegistry &instance();
 
-    /// Transfer ownership. Returns false only after shutdown has sealed the
-    /// registry; callers must never discard a joinable thread in that case.
-    bool retire( std::thread thread );
+    /// Transfer ownership on success. On failure the caller's joinable thread
+    /// is untouched, so refusing shutdown cannot trigger std::terminate in a
+    /// by-value parameter destructor before the caller can fail closed.
+    bool retire( std::thread &thread );
 
     /// Workers queued or currently being joined (never the reaper itself).
     std::size_t pendingCount() const;

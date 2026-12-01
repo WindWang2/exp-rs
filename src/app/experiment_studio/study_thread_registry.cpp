@@ -77,7 +77,7 @@ StudyThreadRegistry::~StudyThreadRegistry()
         m_reaper.join();
 }
 
-bool StudyThreadRegistry::retire( std::thread thread )
+bool StudyThreadRegistry::retire( std::thread &thread )
 {
     if ( !thread.joinable() )
         return true;

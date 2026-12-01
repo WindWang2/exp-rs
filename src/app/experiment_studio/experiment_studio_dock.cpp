@@ -75,7 +75,7 @@ namespace
 void retireStudyThread( std::unique_ptr<std::thread> thread )
 {
     if ( thread && thread->joinable()
-         && !StudyThreadRegistry::instance().retire( std::move( *thread ) ) )
+         && !StudyThreadRegistry::instance().retire( *thread ) )
     {
         std::fputs( "experiment studio: worker retirement refused after shutdown; "
                     "refusing unsafe teardown\n",

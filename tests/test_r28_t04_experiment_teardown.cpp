@@ -6,8 +6,10 @@
 // point drained, because the cooperative cancel flag is only observed
 // BETWEEN study points. The fix hands ownership to a process-level reaper
 // registry and delivers the worker's result through a GUI-thread-constructed
-// QPointer. This suite pins destructor promptness while a REAL long study
-// point is mid-flight and proves the registry ultimately joins it.
+// QPointer. This suite pins destructor promptness while a real threshold
+// provider is blocked inside run() and proves the registry ultimately joins
+// it. An explicit provider-entry gate avoids a false pass when the worker has
+// not been scheduled yet.
 #include <catch2/catch_test_macros.hpp>
 
 #include <qgsapplication.h>
@@ -16,13 +18,17 @@
 #include <QEventLoop>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QScopeGuard>
 #include <QTemporaryDir>
-#include <QThread>
 #include <QTimer>
 
 #include "app/experiment_studio/experiment_studio_dock.h"
 #include "app/experiment_studio/study_thread_registry.h"
 #include "experiment/experiment_store.h"
+#include "operators/framework/rs_operator_registry.h"
+#include "operators/rs/rs_threshold_raster_operator.h"
+#include "processing/framework/atomic_algorithm_adapter.h"
+#include "processing/framework/atomic_algorithm_registry.h"
 
 #include <gdal.h>
 
@@ -31,6 +37,8 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <future>
 #include <memory>
@@ -87,7 +95,7 @@ bool waitFor( const std::function<bool()> &predicate, int timeoutMs )
     return true;
 }
 
-QString writeBigRaster( const QString &path, int size )
+QString writeRaster( const QString &path, int size )
 {
     GDALAllRegister();
     GDALDriverH driver = GDALGetDriverByName( "GTiff" );
@@ -110,6 +118,42 @@ QString writeBigRaster( const QString &path, int size )
     return path;
 }
 
+constexpr char kF18GatedAlgorithm[] = "test:f18_gated_threshold";
+
+struct GatedThresholdState
+{
+    std::promise<void> release;
+    std::shared_future<void> gate = release.get_future().share();
+    std::atomic<bool> entered{ false };
+};
+
+/// Real threshold provider with a deterministic entry gate. F18 destroys the
+/// dock only after run() has entered and is blocked here, so a synchronous
+/// legacy join cannot pass merely because the worker was not scheduled yet.
+class GatedThresholdOperator final : public sicnu::operators::rs::RsThresholdRasterOperator
+{
+  public:
+    explicit GatedThresholdOperator( std::shared_ptr<GatedThresholdState> state )
+        : m_state( std::move( state ) )
+    {
+    }
+
+    std::string name() const override { return kF18GatedAlgorithm; }
+
+    Json::Value run( const Json::Value &params,
+                     sicnu::operators::RSOperatorContext &context ) override
+    {
+        m_state->entered.store( true, std::memory_order_release );
+        // Bound a broken test harness too: a legacy blocking destructor must
+        // fail F18's timing assertion rather than hang the suite forever.
+        m_state->gate.wait_for( std::chrono::seconds( 30 ) );
+        return RsThresholdRasterOperator::run( params, context );
+    }
+
+  private:
+    std::shared_ptr<GatedThresholdState> m_state;
+};
+
 } // namespace
 
 TEST_CASE( "study reaper registry drain is bounded, observable and idempotent",
@@ -127,11 +171,13 @@ TEST_CASE( "study reaper registry drain is bounded, observable and idempotent",
         std::atomic<bool> finished{ false };
     };
     const auto state = std::make_shared<WorkerState>();
-    REQUIRE( registry.retire( std::thread( [gate, state]() {
+    std::thread worker( [gate, state]() {
         state->entered.store( true, std::memory_order_release );
         gate.wait();
         state->finished.store( true, std::memory_order_release );
-    } ) ) );
+    } );
+    REQUIRE( registry.retire( worker ) );
+    CHECK_FALSE( worker.joinable() );
     REQUIRE( waitFor( [&] { return state->entered.load( std::memory_order_acquire ); }, 2000 ) );
     CHECK( registry.pendingCount() == 1 );
 
@@ -150,9 +196,11 @@ TEST_CASE( "study reaper registry drain is bounded, observable and idempotent",
     std::atomic<int> completed{ 0 };
     for ( int i = 0; i < 64; ++i )
     {
-        REQUIRE( registry.retire( std::thread( [&completed]() {
+        std::thread worker( [&completed]() {
             completed.fetch_add( 1, std::memory_order_relaxed );
-        } ) ) );
+        } );
+        REQUIRE( registry.retire( worker ) );
+        CHECK_FALSE( worker.joinable() );
     }
     REQUIRE( registry.drain( std::chrono::seconds( 2 ) ) );
     CHECK( completed.load( std::memory_order_relaxed ) == 64 );
@@ -169,15 +217,48 @@ TEST_CASE( "dock destructor returns promptly while a long study point is mid-fli
     sicnu::experiment::ExperimentStore opener;
     REQUIRE( opener.open( store ) );
 
-    // One long mid-flight point: a big single-band raster means the
-    // threshold op itself runs for seconds, and the cooperative cancel flag
-    // is only observed BETWEEN study points — exactly the window where the
-    // old destructor froze the GUI for the op's full duration.
-    const int kSize = 14000;
-    const QString big = writeBigRaster( dir.filePath( QStringLiteral( "big.tif" ) ), kSize );
+    // A real threshold provider is gated at operator entry. This proves the
+    // point is genuinely mid-flight before destruction, independently of
+    // worker scheduling and raster size.
+    const QString input = writeRaster( dir.filePath( QStringLiteral( "input.tif" ) ), 64 );
+    const auto state = std::make_shared<GatedThresholdState>();
+    auto &operators = sicnu::operators::RSOperatorRegistry::instance();
+    operators.registerOperator( kF18GatedAlgorithm, [state]() {
+        return std::make_unique<GatedThresholdOperator>( state );
+    } );
+    auto &algorithms = sicnu::processing::AtomicAlgorithmRegistry::instance();
+    algorithms.registerAdapter( std::make_shared<sicnu::processing::RsOperatorAdapter>(
+        std::make_unique<GatedThresholdOperator>( state ) ) );
 
     auto dock = std::make_unique<ExperimentStudioDock>();
+    auto &registry = sicnu::app::StudyThreadRegistry::instance();
+    bool released = false;
+    const auto releaseGate = [&] {
+        if ( !released )
+        {
+            released = true;
+            state->release.set_value();
+        }
+    };
+    // Any assertion failure must still release, retire and join the worker
+    // before the temporary store and registered providers disappear.
+    const auto cleanup = qScopeGuard( [&] {
+        releaseGate();
+        if ( dock )
+            dock->retireLiveStudyForShutdown();
+        if ( !registry.drain( std::chrono::seconds( 30 ) ) )
+        {
+            std::fputs( "F18 cleanup could not drain the gated provider\n", stderr );
+            std::_Exit( EXIT_FAILURE );
+        }
+        operators.unregisterOperator( kF18GatedAlgorithm );
+        algorithms.unregisterAdapter( kF18GatedAlgorithm );
+    } );
     REQUIRE( dock->openLiveStoreAtPath( store ) );
+
+    auto *algorithm = dock->findChild<QLineEdit *>( QStringLiteral( "rsStudioAlgorithmEdit" ) );
+    REQUIRE( algorithm != nullptr );
+    algorithm->setText( QString::fromLatin1( kF18GatedAlgorithm ) );
 
     bool inputFound = false;
     const auto edits = dock->findChildren<QLineEdit *>();
@@ -186,7 +267,7 @@ TEST_CASE( "dock destructor returns promptly while a long study point is mid-fli
         if ( edit->placeholderText().contains( QStringLiteral( "input" ),
                                                Qt::CaseInsensitive ) )
         {
-            edit->setText( big );
+            edit->setText( input );
             inputFound = true;
         }
     }
@@ -196,26 +277,22 @@ TEST_CASE( "dock destructor returns promptly while a long study point is mid-fli
     REQUIRE( run != nullptr );
     run->click();
     REQUIRE( waitFor( [ & ] { return !run->isEnabled(); }, 5000 ) );
-
-    // Settle into the op: the study's first point is now executing on the
-    // worker thread (the button disable confirms the run started).
-    QThread::msleep( 500 );
+    REQUIRE( waitFor( [ & ] { return state->entered.load( std::memory_order_acquire ); }, 5000 ) );
+    CHECK_FALSE( released );
 
     QElapsedTimer teardown;
     teardown.start();
-    dock.reset(); // F18: must NOT block on the worker's join
+    dock.reset(); // F18: must NOT block on the gated provider's join
     const qint64 elapsedMs = teardown.elapsed();
 
-    // 1.5 s is >3x the post-fix cost (a detach + flag stores, well under
-    // 50 ms) and far under the old behavior (the full op duration — many
-    // seconds at 14000^2).
+    // 1.5 s remains the existing promptness budget. The provider is known to
+    // be inside run() and cannot finish until releaseGate() below.
     CHECK( elapsedMs < 1500 );
     WARN( "F18 teardown took " << elapsedMs << " ms" );
 
     // Destruction transfers (never detaches) ownership to the process registry.
-    // The long point is still running here, so it must remain observable.
-    auto &registry = sicnu::app::StudyThreadRegistry::instance();
     CHECK( registry.pendingCount() == 1 );
+    releaseGate();
 
     // Wait for the run's store truth, then explicitly join the worker and its
     // Qt/QGIS dependencies before the temporary store and application die.
