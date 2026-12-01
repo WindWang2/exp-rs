@@ -111,6 +111,11 @@
           "type" : "boolean"
         },
         {
+          "name" : "input",
+          "required" : false,
+          "type" : "string"
+        },
+        {
           "name" : "output",
           "required" : true,
           "type" : "string"
