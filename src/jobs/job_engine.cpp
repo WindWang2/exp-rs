@@ -226,6 +226,8 @@ std::size_t JobEngine::shutdown()
     m_shuttingDown = true;
     m_terminated = true; // sticky (#684): submit() must never respawn workers
     m_stop.store( true );
+    // Fence workers before the bounded wait: an abandoned worker that unwinds
+    // during or after shutdown must not release running bookkeeping.
     m_generation++;
     toDrop.swap( m_workers );
     // #1767: no per-job deadlines survive shutdown — the watchdog has
@@ -745,11 +747,18 @@ void JobEngine::waitUntilIdleForTests( int timeoutMs )
 
 void JobEngine::shutdownForTests()
 {
+  shutdownForTests( 30'000 );
+}
+
+void JobEngine::shutdownForTests( int workerExitTimeoutMs )
+{
   {
     std::lock_guard<std::mutex> lock( m_mutex );
     m_stop.store( true );
     // R1-6: same generation fence as production shutdown — an abandoned
-    // straggler waking after the reset must still exit, never pick jobs.
+    // straggler waking after the reset must still exit, never pick jobs or
+    // release a running slot belonging to the reused generation. The fence is
+    // intentionally never reset; new workers capture the incremented value.
     m_generation++;
     // #1767: same bounded discipline as production shutdown — a stuck
     // worker must not hang the test binary either. Stragglers stay
@@ -764,8 +773,9 @@ void JobEngine::shutdownForTests()
     toDrop.swap( m_workers );
   }
   // Test jobs are cooperative by construction; the bound is generous but
-  // finite (detached spawn makes an over-deadline worker non-fatal).
-  waitWorkersExitedBounded( 30'000 );
+  // finite (detached spawn makes an over-deadline worker non-fatal). Tests
+  // covering abandonment can inject a short deadline.
+  waitWorkersExitedBounded( workerExitTimeoutMs );
   toDrop.clear();
 
   // #2233: the watchdog must not outlive the test binary's teardown either —
@@ -1020,9 +1030,11 @@ void JobEngine::workerLoop( uint64_t gen )
       // A terminal record is published before runOperatorJob() destroys its
       // executor/context locals. Retain the running slot until that teardown
       // is complete so waitUntilIdleForTests() cannot return while a worker is
-      // still touching job-owned state (#2241/#2247 CI heap corruption).
+      // still touching job-owned state (#2241/#2247 CI heap corruption). A
+      // worker abandoned by shutdown belongs to an older generation and must
+      // never release a reused generation's slot.
       std::lock_guard<std::mutex> lock( m_mutex );
-      if ( m_running > 0 )
+      if ( gen == m_generation && m_running > 0 )
         m_running -= 1;
     }
     m_cv.notify_all();

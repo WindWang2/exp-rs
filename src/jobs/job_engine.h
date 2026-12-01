@@ -219,7 +219,11 @@ class JobEngine
     /// Wait for queued jobs and picked jobs to finish, including terminal
     /// listener delivery and worker-local executor/context destruction.
     void waitUntilIdleForTests( int timeoutMs = 10000 );
-    void shutdownForTests(); // join workers; engine remains reusable
+    /// Join workers with the default bounded wait and reset for reuse.
+    void shutdownForTests();
+    /// Same as above with an injectable worker-exit deadline, so abandonment
+    /// tests need not wait 30 seconds.
+    void shutdownForTests( int workerExitTimeoutMs );
 
     /// True once production shutdown() ran (sticky; cleared only by
     /// shutdownForTests). Used by tests to assert no-resurrect semantics.
