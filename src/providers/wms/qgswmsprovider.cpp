@@ -4009,7 +4009,7 @@ QgsRasterIdentifyResult QgsWmsProvider::identify( const QgsPointXY &point, Qgis:
           const QJsonArray features = fc.toArray();
 
           int i = -1;
-          for ( const QJsonValue &fv : features )
+          for ( const auto &fv : features )
           {
             ++i;
             const QJsonObject f = fv.toObject();
@@ -5281,8 +5281,8 @@ void QgsWmsLegendDownloadHandler::startUrl( const QUrl &url )
 void QgsWmsLegendDownloadHandler::sendError( const QString &msg )
 {
   QgsMessageLog::logMessage( msg, tr( "WMS" ) );
-  Q_ASSERT( mReply );
-  mReply->deleteLater();
+  if ( mReply )
+    mReply->deleteLater();
   mReply = nullptr;
   emit error( msg );
 }
@@ -5290,8 +5290,8 @@ void QgsWmsLegendDownloadHandler::sendError( const QString &msg )
 void QgsWmsLegendDownloadHandler::sendSuccess( const QImage &img )
 {
   QgsDebugMsgLevel( u"emitting finish: %1x%2 image"_s.arg( img.width() ).arg( img.height() ), 2 );
-  Q_ASSERT( mReply );
-  mReply->deleteLater();
+  if ( mReply )
+    mReply->deleteLater();
   mReply = nullptr;
   emit finish( img );
 }
