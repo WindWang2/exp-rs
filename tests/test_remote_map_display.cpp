@@ -31,6 +31,9 @@
 #include "data/providers/wmts_source_provider.h"
 #include "data/providers/xyz_source_provider.h"
 #include "data/source_descriptor.h"
+#include "support/qt_lifecycle.h"
+
+CATCH_REGISTER_LISTENER( sicnu::test::qtlifecycle::TeardownListener )
 
 using sicnu::data::AssetCapability;
 using sicnu::data::AssetId;
@@ -58,8 +61,7 @@ void ensureQgisApplication()
   static int argc = 1;
   static char applicationName[] = "test_remote_map_display";
   static char *argv[] = { applicationName, nullptr };
-  static auto *application = new QgsApplication( argc, argv, true );
-  ( void ) application;
+  ( void )sicnu::test::qtlifecycle::heapQgsApplication( argc, argv, true );
   QgsApplication::initQgis();
 }
 
