@@ -951,6 +951,109 @@ TEST_CASE( "executor throws exception during cancellation marks Cancelled", "[jo
   REQUIRE( snap->state == JobState::Cancelled );
 }
 
+TEST_CASE( "idle wait covers executor and context destruction", "[job][lifecycle]" )
+{
+  EngineGuard guard;
+  auto &eng = guard.engine();
+  eng.shutdownForTests();
+  eng.setMaxWorkers( 1 );
+
+  struct DestructionGate
+  {
+    std::mutex mutex;
+    std::condition_variable cv;
+    bool armed = false;
+    bool entered = false;
+    bool released = false;
+
+    void onExecutorCopyDestroyed()
+    {
+      std::unique_lock<std::mutex> lock( mutex );
+      if ( !armed )
+        return;
+      entered = true;
+      cv.notify_all();
+      cv.wait( lock, [this] { return released; } );
+    }
+
+    void arm()
+    {
+      std::lock_guard<std::mutex> lock( mutex );
+      armed = true;
+    }
+
+    void waitUntilEntered()
+    {
+      std::unique_lock<std::mutex> lock( mutex );
+      cv.wait( lock, [this] { return entered; } );
+    }
+
+    void release()
+    {
+      std::lock_guard<std::mutex> lock( mutex );
+      released = true;
+      cv.notify_all();
+    }
+  };
+
+  struct ExecutorCopyGate
+  {
+    std::shared_ptr<DestructionGate> state;
+    ~ExecutorCopyGate() { state->onExecutorCopyDestroyed(); }
+  };
+
+  auto gate = std::make_shared<DestructionGate>();
+  JobRequest req;
+  req.algorithmId = "callable:teardown_gate";
+  const std::string id = "teardown-gate-job";
+  std::promise<void> terminalSeen;
+  std::promise<void> allowNotifyReturn;
+  auto notifyReturn = allowNotifyReturn.get_future().share();
+  eng.setListener( [&]( const JobRecord &record ) {
+    if ( record.id != id || record.state != JobState::Succeeded )
+      return;
+    terminalSeen.set_value();
+    notifyReturn.wait();
+  } );
+  eng.submitWithId(
+    req, id,
+    [copyGate = ExecutorCopyGate{ gate }]( const JobRequest &, RSOperatorContext & ) {
+      Json::Value result( Json::objectValue );
+      result["ok"] = true;
+      return result;
+    } );
+
+  // Hold the terminal listener so the test can arm the executor destructor
+  // gate before the worker leaves runOperatorJob(). The per-job body copy is
+  // already gone by now; only the worker's local executor copy remains.
+  terminalSeen.get_future().wait();
+  const auto terminal = eng.snapshot( id );
+  const bool succeeded = terminal.has_value() && terminal->state == JobState::Succeeded;
+  gate->arm();
+
+  std::promise<void> idleStarted;
+  auto idle = std::async( std::launch::async, [&eng, &idleStarted] {
+    idleStarted.set_value();
+    eng.waitUntilIdleForTests();
+  } );
+  idleStarted.get_future().wait();
+  const bool returnedBeforeNotify =
+    idle.wait_for( std::chrono::milliseconds( 100 ) ) == std::future_status::ready;
+
+  allowNotifyReturn.set_value();
+  gate->waitUntilEntered();
+  const bool returnedBeforeDestruction =
+    idle.wait_for( std::chrono::milliseconds( 100 ) ) == std::future_status::ready;
+
+  // Always release before asserting so a regression cannot strand EngineGuard.
+  gate->release();
+  REQUIRE( idle.wait_for( std::chrono::seconds( 5 ) ) == std::future_status::ready );
+  idle.get();
+  REQUIRE( succeeded );
+  REQUIRE_FALSE( returnedBeforeNotify );
+  REQUIRE_FALSE( returnedBeforeDestruction );
+}
+
 TEST_CASE( "executor throws non-std exception handled safely", "[job][concurrency]" )
 {
   EngineGuard guard;

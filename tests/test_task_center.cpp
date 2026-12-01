@@ -867,6 +867,9 @@ TEST_CASE( "TaskCenter - priority-aware scheduler preempts lower priority queued
         CHECK( launchOrder[2] == "low" );
     }
 
+    // Terminal task status is published before the engine worker destroys its
+    // executor/context locals; drain that teardown before dropping executors.
+    engine.waitUntilIdleForTests();
     center.resetResourceProfileLimits();
     engine.clearExecutors();
 }

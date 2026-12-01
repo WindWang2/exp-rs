@@ -728,6 +728,11 @@ void JobEngine::waitUntilIdleForTests( int timeoutMs )
   std::unique_lock<std::mutex> lock( m_mutex );
   const auto deadline = std::chrono::steady_clock::now()
                         + std::chrono::milliseconds( timeoutMs );
+  // The terminal record and listener notification happen inside
+  // runOperatorJob(); m_running is released by workerLoop only after its
+  // executor/context locals have been destroyed. Waiting for both counters
+  // therefore covers the worker's actual safe point, not just publication of
+  // a terminal state.
   while ( !( m_queuedCount == 0 && m_running == 0 ) )
   {
     if ( m_cv.wait_until( lock, deadline ) == std::cv_status::timeout )
@@ -1011,6 +1016,15 @@ void JobEngine::workerLoop( uint64_t gen )
     t_currentJobId = jobId;
     runOperatorJob( jobId );
     t_currentJobId.clear();
+    {
+      // A terminal record is published before runOperatorJob() destroys its
+      // executor/context locals. Retain the running slot until that teardown
+      // is complete so waitUntilIdleForTests() cannot return while a worker is
+      // still touching job-owned state (#2241/#2247 CI heap corruption).
+      std::lock_guard<std::mutex> lock( m_mutex );
+      if ( m_running > 0 )
+        m_running -= 1;
+    }
     m_cv.notify_all();
   }
 }
@@ -1144,8 +1158,6 @@ void JobEngine::notify( const JobRecord &rec )
 void JobEngine::finishJobLocked( JobRecord &rec, bool wasExclusive )
 {
   rec.finishedAtMs = nowUnixMs();
-  if ( m_running > 0 )
-    m_running -= 1;
   if ( wasExclusive )
     m_exclusiveRunning = false;
   // #798: a transient-backed sub-job finished — release its +1 capacity slot.
