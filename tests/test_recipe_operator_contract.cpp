@@ -284,6 +284,9 @@ TEST_CASE( "instantiated NDVI phenology recipe executes as a real derived chain"
     static char *argv[] = { arg0, nullptr };
     if ( !QCoreApplication::instance() )
         new QCoreApplication( argc, argv );
+    // This test creates GeoTIFF fixtures directly; the Catch2 binary does not
+    // link a GDAL-initialising main, so register drivers before GDALCreate.
+    GDALAllRegister();
     QTemporaryDir tmp;
     REQUIRE( tmp.isValid() );
 
