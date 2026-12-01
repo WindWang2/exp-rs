@@ -34,6 +34,7 @@
 #ifdef _WIN32
 #include <windows.h>
 #else
+#include <sys/resource.h>
 #include <unistd.h>
 #endif
 
@@ -95,6 +96,15 @@ public:
 #ifdef _WIN32
         *( volatile int * ) nullptr = 0;
 #else
+        // Keep this a process-death adversary, not a core-dump timing test.
+        // abort() does not close the IPC fds until the kernel finishes its
+        // core-dump action; a large dump or a host crash helper can therefore
+        // exceed the request deadline and turn an otherwise immediate crash
+        // into a legitimate E6004/4100 timeout. The fixture never needs a core.
+        struct rlimit coreLimit {};
+        coreLimit.rlim_cur = 0;
+        coreLimit.rlim_max = 0;
+        (void)::setrlimit( RLIMIT_CORE, &coreLimit );
         std::abort();
 #endif
         return Json::Value( Json::objectValue ); // not reached

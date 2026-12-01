@@ -1489,6 +1489,40 @@ TEST_CASE( "restart exhaustion keeps the host alive and the state honest",
     REQUIRE( registry.loadedPluginIds().empty() );
 }
 
+TEST_CASE( "deadline failure remains distinct from crash recovery",
+           "[hostprocess][crash][restart-exhaustion][regression]" )
+{
+    // Negative control for the crash-recovery oracle below: a request that
+    // really does exceed its deadline must remain E6004/4100. Collapsing all
+    // worker deaths into the crash code would make the recovery test pass for
+    // the wrong reason. iso-hang cannot answer before the 50 ms deadline, and
+    // a 1 ms grace period makes the forced kill prompt without sleeps.
+    Stack stack( 50, 1 );
+    auto &registry = PluginRegistry::instance();
+    REQUIRE( loadOrExplain( kPluginId ) );
+
+    const Json::Value timeout = runOperator( stack, "test:iso-hang", Json::Value() );
+    REQUIRE( timeout[ "__operatorError" ].asBool() );
+    REQUIRE( timeout[ "code" ].asString() == "4100" );
+    REQUIRE( timeout[ "message" ].asString().find( "E6004" ) != std::string::npos );
+
+    const Json::Value afterTimeout = stack.runtime->diagnosticsSnapshot();
+    REQUIRE( afterTimeout[ "plugins" ][ kPluginId ][ "workerAlive" ].asBool() == false );
+    REQUIRE( afterTimeout[ "restartPolicy" ][ "restartCount" ].asInt() == 0 );
+
+    // The next call performs the one bounded recovery and proves the killed
+    // worker was actually replaced, not merely accounted as dead.
+    const Json::Value echo = runOperator( stack, "test:iso-echo", Json::Value() );
+    REQUIRE( echo[ "success" ].asBool() );
+    const Json::Value recovered = stack.runtime->diagnosticsSnapshot();
+    REQUIRE( recovered[ "plugins" ][ kPluginId ][ "lastFailure" ].isNull() );
+    REQUIRE( recovered[ "restartPolicy" ][ "restartCount" ].asInt() == 1 );
+
+    REQUIRE( registry.unload( kPluginId ) );
+    REQUIRE( liveWorkerEntries( *stack.runtime ) == 0 );
+    REQUIRE( registry.loadedPluginIds().empty() );
+}
+
 #ifndef _WIN32
 TEST_CASE( "auto-reaped worker death still drives recovery and the restart counter",
            "[hostprocess][crash][restart-exhaustion][p12][regression]" )
@@ -1529,24 +1563,55 @@ TEST_CASE( "auto-reaped worker death still drives recovery and the restart count
     // The crash kills the worker; with auto-reap no waitpid() status can
     // EVER be collected for it. Pre-fix the session stayed "alive", the call
     // spun on the dead channel and refused WITHOUT a respawn (restartCount
-    // stayed 0); post-fix exactly one bounded recovery runs.
-    Json::Value crash = runOperator( stack, "test:iso-crash", Json::Value() );
-    REQUIRE( crash["__operatorError"].asBool() );
-    REQUIRE( crash["code"].asString() == "4002" ); // typed E6005 refusal
+    // stayed 0); post-fix recovery runs. A legitimately slow abort/core-dump
+    // path may lose the 6 s deadline race first, so both typed outcomes are
+    // accepted here; the invariants below are what prove recovery happened.
+    const Json::Value crash = runOperator( stack, "test:iso-crash", Json::Value() );
+    INFO( "crash result: "
+          << Json::writeString( Json::StreamWriterBuilder(), crash ) );
+    REQUIRE( crash[ "__operatorError" ].asBool() );
+    const std::string crashCode = crash[ "code" ].asString();
+    const std::string crashMessage = crash[ "message" ].asString();
+    const bool crashed = crashCode == "4002"
+                         && crashMessage.find( "E6005" ) != std::string::npos;
+    const bool timedOut = crashCode == "4100"
+                          && crashMessage.find( "E6004" ) != std::string::npos;
+    INFO( "crashCode=" << crashCode << " message=" << crashMessage );
+    REQUIRE( ( crashed || timedOut ) );
+
+    {
+        const Json::Value snapshot = stack.runtime->diagnosticsSnapshot();
+        const Json::Value &entry = snapshot[ "plugins" ][ kPluginId ];
+        REQUIRE( entry.isObject() );
+        CHECK( entry.get( "workerAlive", true ).asBool() == false );
+        const Json::Value &failure = entry[ "lastFailure" ];
+        REQUIRE( failure.isObject() );
+        CHECK( ( failure.get( "status", "" ).asString() == "E6004"
+                 || failure.get( "status", "" ).asString() == "E6005" ) );
+        CHECK_FALSE( failure.get( "message", "" ).asString().empty() );
+        // Immediate crash: the proxy respawned once and replayed the crash.
+        // Deadline win: the proxy threw before entering its retry loop.
+        CHECK( snapshot[ "restartPolicy" ][ "restartCount" ].asInt()
+               == ( crashed ? 1 : 0 ) );
+    }
+
+    // Recovery must be real, not just accounted: the respawned worker serves
+    // a fresh request. This also covers the legitimate timeout branch, where
+    // the crash call itself threw before the proxy entered its retry loop.
+    const Json::Value echo = runOperator( stack, "test:iso-echo", Json::Value() );
+    REQUIRE( echo[ "success" ].asBool() );
 
     {
         const Json::Value snapshot = stack.runtime->diagnosticsSnapshot();
         const Json::Value &policy = snapshot[ "restartPolicy" ];
         REQUIRE( policy.isObject() );
         INFO( "restartCount=" << policy.get( "restartCount", 0 ).asInt() );
-        REQUIRE( policy.get( "restartCount", 0 ).asInt() >= 1 );
+        REQUIRE( policy.get( "restartCount", 0 ).asInt() == ( crashed ? 2 : 1 ) );
+        const Json::Value &entry = snapshot[ "plugins" ][ kPluginId ];
+        REQUIRE( entry.isObject() );
+        CHECK( entry.get( "workerAlive", true ).asBool() );
+        CHECK( entry[ "lastFailure" ].isNull() );
     }
-
-    // Recovery was real, not just accounted: the respawned worker serves
-    // (the echo call recovers once more if the re-executed crash took the
-    // fresh worker down too).
-    Json::Value echo = runOperator( stack, "test:iso-echo", Json::Value() );
-    REQUIRE( echo["success"].asBool() );
 
     REQUIRE( registry.unload( kPluginId ) );
     REQUIRE( liveWorkerEntries( *stack.runtime ) == 0 );
