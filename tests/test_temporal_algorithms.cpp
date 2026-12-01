@@ -709,6 +709,84 @@ bool writeDerivedStack( const QString &path,
     return ok;
 }
 
+TEST_CASE( "derived temporal input orders bands by acquisition instant",
+           "[temporal][operators][derived][2236]" )
+{
+    ensureApp();
+    Fixture fx;
+    Json::Value params( Json::objectValue );
+    params["input"] = fx.filePath( "derived.tif" ).toStdString();
+    params["output"] = fx.filePath( "summary.tif" ).toStdString();
+
+    SECTION( "same-day backwards time is rejected" )
+    {
+        REQUIRE( writeDerivedStack( fx.filePath( "derived.tif" ),
+                                    { { 1.0f }, { 2.0f } },
+                                    { "2025-01-01T12:00:00Z", "2025-01-01T06:00:00Z" } ) );
+        CHECK_THROWS_AS( runOp( "rs:temporal_summary", params ), RSOperatorError );
+    }
+    SECTION( "duplicate acquisition instants are rejected" )
+    {
+        REQUIRE( writeDerivedStack( fx.filePath( "derived.tif" ),
+                                    { { 1.0f }, { 2.0f } },
+                                    { "2025-01-01T12:00:00Z", "2025-01-01T12:00:00Z" } ) );
+        CHECK_THROWS_AS( runOp( "rs:temporal_summary", params ), RSOperatorError );
+    }
+    SECTION( "same-day forward time is accepted" )
+    {
+        REQUIRE( writeDerivedStack( fx.filePath( "derived.tif" ),
+                                    { { 1.0f }, { 2.0f } },
+                                    { "2025-01-01T06:00:00Z", "2025-01-01T12:00:00Z" } ) );
+        runOp( "rs:temporal_summary", params );
+        REQUIRE( readBand( fx.filePath( "summary.tif" ), 2 ).at( 0 ) == Approx( 2.0f ) );
+    }
+    SECTION( "date-only bands keep midnight-UTC ordering" )
+    {
+        REQUIRE( writeDerivedStack( fx.filePath( "derived.tif" ),
+                                    { { 1.0f }, { 2.0f } },
+                                    { "2025-01-01", "2025-01-02" } ) );
+        runOp( "rs:temporal_summary", params );
+        REQUIRE( readBand( fx.filePath( "summary.tif" ), 2 ).at( 0 ) == Approx( 2.0f ) );
+    }
+}
+
+TEST_CASE( "derived temporal consumers declare the shared input contract",
+           "[temporal][operators][derived][2236]" )
+{
+    // temporal_index_series is the physical-band producer, not a consumer of
+    // an already-derived series. Every other prepareTemporalRun operator must
+    // expose the same accepted input parameter.
+    const char *operatorIds[] = {
+        "rs:temporal_anomaly", "rs:temporal_breakpoints",
+        "rs:temporal_composite", "rs:temporal_decompose",
+        "rs:temporal_extract_regions", "rs:temporal_extract_series",
+        "rs:temporal_gap_fill", "rs:temporal_harmonic_breaks",
+        "rs:temporal_harmonic_fit", "rs:temporal_model_select",
+        "rs:temporal_monitor", "rs:temporal_phenology",
+        "rs:temporal_phenology_multi", "rs:temporal_region_features",
+        "rs:temporal_regularize", "rs:temporal_seasonal_breaks",
+        "rs:temporal_sen_trend", "rs:temporal_smooth",
+        "rs:temporal_summary", "rs:temporal_trend"
+    };
+    for ( const char *id : operatorIds )
+    {
+        INFO( id );
+        auto op = RSOperatorRegistry::instance().create( id );
+        REQUIRE( op != nullptr );
+        const Json::Value schema = op->schema();
+        const Json::Value &props = schema["properties"];
+        REQUIRE( props.isMember( "input" ) );
+        CHECK( props["input"]["type"].asString() == "string" );
+        const std::string description = props["input"]["description"].asString();
+        CHECK( description.find( "Mutually exclusive with collection" ) != std::string::npos );
+        CHECK( description.find( "scenes" ) != std::string::npos );
+        CHECK( description.find( "band_role" ) != std::string::npos );
+        CHECK( props.isMember( "collection" ) );
+        CHECK( props.isMember( "scenes" ) );
+        CHECK( props.isMember( "band_role" ) );
+    }
+}
+
 TEST_CASE( "derived temporal input preserves index values and skips physical-band normalization",
            "[temporal][operators][derived][2236]" )
 {
@@ -736,23 +814,28 @@ TEST_CASE( "derived temporal input is mutually exclusive with collection band se
     const QString input = fx.filePath( "derived.tif" );
     REQUIRE( writeDerivedStack( input, { { 1.0f }, { 2.0f }, { 3.0f } },
                                 { "2025-01-01", "2025-01-11", "2025-01-21" } ) );
-    for ( const char *key : { "collection", "scenes", "band", "band_role", "bands" } )
+    for ( const char *operatorId : { "rs:temporal_summary", "rs:temporal_gap_fill" } )
     {
-        Json::Value params( Json::objectValue );
-        params["input"] = input.toStdString();
-        params["output"] = fx.filePath( "summary.tif" ).toStdString();
-        if ( std::string( key ) == "band" )
-            params[key] = 1;
-        else if ( std::string( key ) == "scenes" )
-            params[key] = Json::Value( Json::arrayValue );
-        else if ( std::string( key ) == "bands" )
+        INFO( operatorId );
+        for ( const char *key : { "collection", "scenes", "band", "band_role", "bands" } )
         {
-            params[key] = Json::Value( Json::objectValue );
-            params[key]["red"] = 1;
+            INFO( key );
+            Json::Value params( Json::objectValue );
+            params["input"] = input.toStdString();
+            params["output"] = fx.filePath( "summary.tif" ).toStdString();
+            if ( std::string( key ) == "band" )
+                params[key] = 1;
+            else if ( std::string( key ) == "scenes" )
+                params[key] = Json::Value( Json::arrayValue );
+            else if ( std::string( key ) == "bands" )
+            {
+                params[key] = Json::Value( Json::objectValue );
+                params[key]["red"] = 1;
+            }
+            else
+                params[key] = "nir";
+            CHECK_THROWS_AS( runOp( operatorId, params ), RSOperatorError );
         }
-        else
-            params[key] = "nir";
-        CHECK_THROWS_AS( runOp( "rs:temporal_summary", params ), RSOperatorError );
     }
 }
 

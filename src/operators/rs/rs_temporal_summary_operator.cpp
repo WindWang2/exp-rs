@@ -78,12 +78,7 @@ Json::Value RsTemporalSummaryOperator::schema() const
   props["collection"] = makeStringParam( "collection",
                                          "...or path to a temporal collection descriptor JSON",
                                          "" );
-  props["input"] = makeStringParam(
-      "input", "Derived temporal raster (one band per acquisition date, with "
-               "SICNU_ACQUISITION_DATE per band), e.g. rs:temporal_index_series "
-               "or rs:temporal_smooth output. Mutually exclusive with collection, "
-               "scenes, band, band_role and bands. Values are already dimensionless "
-               "derived samples: QA masking and scale/offset are not re-applied" );
+  temporal_input::addDerivedTemporalInputParam( props );
   props["band"] = makeIntegerParam( "band", "Explicit analysis band (1-based; wins over band_role)", 0 );
   props["band_role"] = makeEnumParam( "band_role", "Analysis band role",
                                       { "blue", "green", "red", "red_edge", "nir", "swir1", "swir2" },

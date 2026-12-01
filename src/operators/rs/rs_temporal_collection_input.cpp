@@ -2,6 +2,7 @@
 #include "rs_temporal_collection_input.h"
 
 #include "operators/framework/rs_json_params.h"
+#include "operators/framework/rs_schema.h"
 #include "processing/algorithms/temporal/temporal_irregular.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
 #include "operators/framework/rs_operator_context.h"
@@ -80,6 +81,16 @@ temporal::DuplicatePolicy parseDuplicatePolicy( const Json::Value &params )
   return policy;
 }
 
+void addDerivedTemporalInputParam( Json::Value &props )
+{
+  props["input"] = schema::makeStringParam(
+    "input", "Derived temporal raster (one band per acquisition instant, with "
+             "SICNU_ACQUISITION_DATE per band), e.g. rs:temporal_index_series "
+             "or rs:temporal_smooth output. Mutually exclusive with collection, "
+             "scenes, band, band_role and bands. Values are already dimensionless "
+             "derived samples: QA masking and scale/offset are not re-applied" );
+}
+
 TemporalCollection fromDerivedRaster( const Json::Value &params )
 {
   const std::string path = params["input"].asString();
@@ -104,7 +115,8 @@ TemporalCollection fromDerivedRaster( const Json::Value &params )
                            "its band count: " + path );
 
   TemporalCollection collection;
-  QString previousDate;
+  qint64 previousEpochMillis = 0;
+  bool hasPrevious = false;
   for ( int b = 1; b <= bandCount; ++b )
   {
     const QString iso = raster.bandMetadataItem( b, "SICNU_ACQUISITION_DATE" );
@@ -115,11 +127,12 @@ TemporalCollection fromDerivedRaster( const Json::Value &params )
           "derived temporal input band " + std::to_string( b ) +
               " lacks a valid SICNU_ACQUISITION_DATE; use a raster produced by "
               "rs:temporal_index_series or rs:temporal_smooth" );
-    if ( !previousDate.isEmpty() && time.dateString() < previousDate )
+    if ( hasPrevious && time.epochMillis <= previousEpochMillis )
       throw RSOperatorError( ErrorCode::InvalidInputData,
-                             "derived temporal input bands must be in chronological "
-                             "acquisition order: " + path );
-    previousDate = time.dateString();
+                             "derived temporal input bands must be in strictly increasing "
+                             "chronological acquisition order: " + path );
+    previousEpochMillis = time.epochMillis;
+    hasPrevious = true;
     TemporalSceneRef scene;
     scene.path = QString::fromStdString( path );
     scene.time = time;
