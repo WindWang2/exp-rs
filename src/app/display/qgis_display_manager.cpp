@@ -73,13 +73,24 @@ QString buildRemoteMapUri( const QString &providerKey,
     if (providerKey == QStringLiteral("wmts"))
       addParam(QStringLiteral("type"), QStringLiteral("wmts"));
 
-    // A WMS GetMap may request several layers; WMTS advertises one "layer".
+    // QGIS stores repeated URI keys as separate active layers/styles. A
+    // comma-separated value is one layer name, not a list, so emit one key per
+    // layer and a matching (default, empty) style when none was specified.
     const QString layers = dataOptions.value(QStringLiteral("layers"));
     const QString layer = dataOptions.value(QStringLiteral("layer"));
-    if (!layers.isEmpty())
-      addParam(QStringLiteral("layers"), layers);
-    else if (!layer.isEmpty())
-      addParam(QStringLiteral("layers"), layer);
+    QStringList layerNames = layers.split(QChar(','), Qt::SkipEmptyParts);
+    if (layerNames.isEmpty() && !layer.isEmpty())
+      layerNames.append(layer);
+    for (const QString &layerName : layerNames)
+      addParam(QStringLiteral("layers"), layerName);
+
+    const QString styles = dataOptions.value(
+      QStringLiteral("styles"), dataOptions.value(QStringLiteral("style")));
+    QStringList styleNames = styles.split(QChar(','), Qt::SkipEmptyParts);
+    if (styleNames.isEmpty())
+      styleNames = QStringList(layerNames.size(), QString());
+    for (const QString &styleName : styleNames)
+      addParam(QStringLiteral("styles"), styleName);
     if (dataOptions.contains(QStringLiteral("crs")))
       addParam(QStringLiteral("crs"), dataOptions.value(QStringLiteral("crs")));
     if (dataOptions.contains(QStringLiteral("format")))

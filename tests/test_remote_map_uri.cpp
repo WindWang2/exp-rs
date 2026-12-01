@@ -75,8 +75,9 @@ TEST_CASE( "An XYZ source query remains inside the encoded url parameter",
     QStringLiteral( "https://tiles.example.com/{z}/{x}/{y}.png?key=a&variant=b" );
   const QString uri = buildRemoteMapUri( QStringLiteral( "xyz" ), source, {} );
   const QUrlQuery query( uri );
-  const QStringList expectedKeys{ QStringLiteral( "type" ), QStringLiteral( "url" ) };
-  CHECK( query.allQueryItemKeys( QUrl::FullyDecoded ) == expectedKeys );
+  CHECK( query.queryItems().size() == 2 );
+  CHECK( query.queryItemValue( QStringLiteral( "type" ), QUrl::FullyDecoded ) ==
+         QStringLiteral( "xyz" ) );
   CHECK( query.queryItemValue( QStringLiteral( "url" ), QUrl::FullyDecoded ) ==
          source );
 }
@@ -91,7 +92,27 @@ TEST_CASE( "WMS URI is a layers/crs/format/url query string",
   const QString uri = buildRemoteMapUri(
     QStringLiteral( "wms" ), QStringLiteral( "https://wms.example.com" ), options );
   CHECK( uri == QStringLiteral(
-           "layers=imagery%2Clabels&crs=EPSG%3A4326&format=image%2Fpng&url=https%3A%2F%2Fwms.example.com" ) );
+           "layers=imagery&layers=labels&styles=&styles=&crs=EPSG%3A4326&format=image%2Fpng&url=https%3A%2F%2Fwms.example.com" ) );
+  const QUrlQuery query( uri );
+  CHECK( query.allQueryItemValues( QStringLiteral( "layers" ), QUrl::FullyDecoded ) ==
+         QStringList{ QStringLiteral( "imagery" ), QStringLiteral( "labels" ) } );
+  CHECK( query.allQueryItemValues( QStringLiteral( "styles" ), QUrl::FullyDecoded ) ==
+         QStringList{ QString(), QString() } );
+}
+
+TEST_CASE( "WMS explicit styles remain aligned with repeated layers",
+           "[remote_map][uri]" )
+{
+  QMap<QString, QString> options;
+  options.insert( QStringLiteral( "layers" ), QStringLiteral( "imagery,labels" ) );
+  options.insert( QStringLiteral( "styles" ), QStringLiteral( "default,roads" ) );
+  const QString uri = buildRemoteMapUri(
+    QStringLiteral( "wms" ), QStringLiteral( "https://wms.example.com" ), options );
+  const QUrlQuery query( uri );
+  CHECK( query.allQueryItemValues( QStringLiteral( "layers" ), QUrl::FullyDecoded ) ==
+         QStringList{ QStringLiteral( "imagery" ), QStringLiteral( "labels" ) } );
+  CHECK( query.allQueryItemValues( QStringLiteral( "styles" ), QUrl::FullyDecoded ) ==
+         QStringList{ QStringLiteral( "default" ), QStringLiteral( "roads" ) } );
 }
 
 TEST_CASE( "WMTS URI selects tiled mode and a recognizable capabilities URL",
@@ -104,7 +125,10 @@ TEST_CASE( "WMTS URI selects tiled mode and a recognizable capabilities URL",
   const QString uri = buildRemoteMapUri(
     QStringLiteral( "wmts" ), QStringLiteral( "https://wmts.example.com" ), options );
   CHECK( uri == QStringLiteral(
-           "type=wmts&layers=Imagery&format=image%2Fpng&tileMatrixSet=EPSG%3A3857&url=https%3A%2F%2Fwmts.example.com%3FSERVICE%3DWMTS%26REQUEST%3DGetCapabilities" ) );
+           "type=wmts&layers=Imagery&styles=&format=image%2Fpng&tileMatrixSet=EPSG%3A3857&url=https%3A%2F%2Fwmts.example.com%3FSERVICE%3DWMTS%26REQUEST%3DGetCapabilities" ) );
+  const QUrlQuery query( uri );
+  CHECK( query.allQueryItemValues( QStringLiteral( "styles" ), QUrl::FullyDecoded ) ==
+         QStringList{ QString() } );
 }
 
 TEST_CASE( "WMTS capabilities parameters are joined without duplicating separators",

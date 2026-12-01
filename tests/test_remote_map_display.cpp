@@ -93,6 +93,7 @@ class RecordingAuthResolver final : public AuthResolver
     mutable QString lastAuthConfigId;
     mutable QString lastProviderKey;
     mutable QString lastUri;
+    mutable QString lastConfiguredUri;
     bool acceptConfig = true;
 
     sicnu::data::Result<QString> applyAuthConfig( const QString &authConfigId,
@@ -102,6 +103,7 @@ class RecordingAuthResolver final : public AuthResolver
       lastAuthConfigId = authConfigId;
       lastProviderKey = providerKey;
       lastUri = uri;
+      lastConfiguredUri.clear();
       if ( !acceptConfig )
       {
         return sicnu::data::Result<QString>::failure(
@@ -116,6 +118,7 @@ class RecordingAuthResolver final : public AuthResolver
         uri + ( uri.contains( QChar( '?' ) ) ? QStringLiteral( "&" )
                                              : QStringLiteral( "?" ) ) +
         QStringLiteral( "authcfg=" ) + authConfigId;
+      lastConfiguredUri = configured;
       return sicnu::data::Result<QString>::success( configured );
     }
 
@@ -236,7 +239,7 @@ TEST_CASE( "An authConfigId is applied at materialization time, not stored as a 
   CHECK( authResolver.lastAuthConfigId == QStringLiteral( "cfg-123" ) );
   CHECK( authResolver.lastProviderKey == QStringLiteral( "wms" ) );
   CHECK( authResolver.lastUri.startsWith( QStringLiteral( "type=xyz&url=" ) ) );
-  CHECK( authResolver.lastUri.contains( QStringLiteral( "authcfg=cfg-123" ) ) );
+  CHECK( authResolver.lastConfiguredUri.contains( QStringLiteral( "authcfg=cfg-123" ) ) );
 }
 
 TEST_CASE( "The AuthResolver result carries the auth-cfg id, never credential material",
@@ -490,7 +493,7 @@ TEST_CASE( "A WMTS remote map reaches auth with a recognizable capabilities URL"
          QStringLiteral( "auth.config_unavailable" ) );
   CHECK( authResolver.lastProviderKey == QStringLiteral( "wms" ) );
   CHECK( authResolver.lastUri == QStringLiteral(
-           "type=wmts&layers=Imagery&format=image%2Fpng&tileMatrixSet=EPSG%3A3857&url=https%3A%2F%2Fwmts.example.com%3FSERVICE%3DWMTS%26REQUEST%3DGetCapabilities" ) );
+           "type=wmts&layers=Imagery&styles=&format=image%2Fpng&tileMatrixSet=EPSG%3A3857&url=https%3A%2F%2Fwmts.example.com%3FSERVICE%3DWMTS%26REQUEST%3DGetCapabilities" ) );
   const QUrlQuery query( authResolver.lastUri );
   const QString capabilitiesUrl =
     query.queryItemValue( QStringLiteral( "url" ), QUrl::FullyDecoded );
