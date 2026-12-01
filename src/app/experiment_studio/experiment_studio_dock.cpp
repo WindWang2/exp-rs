@@ -18,6 +18,7 @@
 #include "experiment_studio/studio_submission.h"
 #include "experiment_studio/run_matrix_metric.h"
 #include "experiment_studio/study_designer.h"
+#include "experiment_studio/study_thread_registry.h"
 #include "experiment/replay_readiness.h"
 #include "study/bridge/study_execution_plane.h"
 #include "study/study_export.h"
@@ -56,6 +57,8 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstdio>
+#include <cstdlib>
 
 using sicnu::app::experiment_studio::ChartSeriesPoint;
 using sicnu::app::experiment_studio::SensitivityChartWidget;
@@ -68,6 +71,18 @@ namespace sicnu::app
 
 namespace
 {
+
+void retireStudyThread( std::unique_ptr<std::thread> thread )
+{
+    if ( thread && thread->joinable()
+         && !StudyThreadRegistry::instance().retire( std::move( *thread ) ) )
+    {
+        std::fputs( "experiment studio: worker retirement refused after shutdown; "
+                    "refusing unsafe teardown\n",
+                    stderr );
+        std::_Exit( EXIT_FAILURE );
+    }
+}
 
 class BufferSummarizer final : public ISpatialDifferenceSummarizer
 {
@@ -1027,36 +1042,12 @@ ExperimentStudioDock::~ExperimentStudioDock()
     if ( m_liveCancel )
         m_liveCancel->store( true );
 
-    // #1805 F18: the destructor used to JOIN the live worker here — up to
-    // 60 s of frozen GUI while one long study point drained (the cancel
-    // flag is only observed BETWEEN points). The worker's delivery now
-    // rides a GUI-thread QPointer with qApp as the invoke context, so it
-    // cannot touch freed dock memory after this destructor returns; a
-    // detached supervisor joins the worker out-of-band instead.
-    std::vector<RetiredStudyThread> toReap;
-    {
-        std::lock_guard<std::mutex> lock( m_retiredStudyMutex );
-        toReap.swap( m_retiredStudyThreads );
-    }
-    if ( m_liveRunThread && m_liveRunThread->joinable() )
-    {
-        std::thread( [t = std::move( m_liveRunThread ),
-                      reapers = std::move( toReap )]() mutable {
-            if ( t && t->joinable() )
-                t->join();
-            for ( auto &r : reapers )
-                if ( r.thread.joinable() )
-                    r.thread.join();
-        } ).detach();
-    }
-    else
-    {
-        // No live worker: retired reapers join already-drained threads
-        // (bounded to microseconds) — safe to do inline.
-        for ( auto &r : toReap )
-            if ( r.thread.joinable() )
-                r.thread.join();
-    }
+    // #1805 F18 / #2233: never wait for a study point here (the cooperative
+    // cancel is observed only BETWEEN points). Transfer the live worker to
+    // the process registry; main joins it before TaskCenter, plugins and Qt
+    // are destroyed. The worker's delivery uses only heap-owned refs and a
+    // GUI-thread QPointer, never this dock after destruction.
+    retireStudyThread( std::move( m_liveRunThread ) );
     m_liveRunThread.reset();
 }
 
@@ -1823,40 +1814,14 @@ void ExperimentStudioDock::runLiveStudy()
         } );
 }
 
-void ExperimentStudioDock::pruneRetiredStudyThreadsLocked()
-{
-    for ( auto it = m_retiredStudyThreads.begin(); it != m_retiredStudyThreads.end(); )
-    {
-        if ( it->done && it->done->load( std::memory_order_acquire ) )
-        {
-            if ( it->thread.joinable() )
-                it->thread.join();
-            it = m_retiredStudyThreads.erase( it );
-        }
-        else
-        {
-            ++it;
-        }
-    }
-}
-
 void ExperimentStudioDock::finishLiveStudyThread()
 {
     // R30-T07 R2 (P1-A): idempotent, and callable from EVERY delivery exit.
     // A typed refusal must not leave m_liveRunThread non-null (liveBusy()
     // would stay true forever and all three buttons would stay disabled).
-    if ( m_liveRunThread && m_liveRunThread->joinable() )
-    {
-        std::lock_guard<std::mutex> lock( m_retiredStudyMutex );
-        pruneRetiredStudyThreadsLocked();
-        auto done = std::make_shared<std::atomic<bool>>( false );
-        std::thread reaper( [t = std::move( m_liveRunThread ), done]() mutable {
-            if ( t && t->joinable() )
-                t->join();
-            done->store( true, std::memory_order_release );
-        } );
-        m_retiredStudyThreads.push_back( { std::move( reaper ), done } );
-    }
+    // Ownership moves to the process reaper; no per-dock reaper list or
+    // unpublished done flag can accumulate behind a busy GUI thread.
+    retireStudyThread( std::move( m_liveRunThread ) );
     m_liveRunThread.reset();
     m_liveCancel.reset();
     m_runLiveBtn->setEnabled( true );

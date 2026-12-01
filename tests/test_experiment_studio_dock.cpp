@@ -26,10 +26,12 @@
 #include <QTimer>
 
 #include "app/experiment_studio/experiment_studio_dock.h"
+#include "app/experiment_studio/study_thread_registry.h"
 #include "experiment/experiment_store.h"
 
 #include <gdal.h>
 
+#include <chrono>
 #include <filesystem>
 #include <functional>
 #include <sqlite3.h>
@@ -380,6 +382,7 @@ TEST_CASE( "studio dock busy gate keeps store A runs from publishing over store 
     CHECK( matrixStatus( *dock )->text().contains( QStringLiteral( "live study" ) ) );
     CHECK( countRows( storeB, "SELECT COUNT(*) FROM experiment_runs" ) == 5 );
     CHECK( countRows( storeA, "SELECT COUNT(*) FROM experiment_runs" ) == rowsA );
+    REQUIRE( sicnu::app::StudyThreadRegistry::instance().drain( std::chrono::seconds( 30 ) ) );
 }
 
 TEST_CASE( "studio dock destruction with a study in flight is clean",
@@ -400,14 +403,15 @@ TEST_CASE( "studio dock destruction with a study in flight is clean",
     REQUIRE( waitFor( [ & ] { return !runLiveButton( *dock )->isEnabled(); }, 5000 ) );
 
     // Close mid-run: the destructor raises the cooperative cancel flag and
-    // joins the worker; the shared_ptr refs keep the stores alive for the
-    // in-flight recording. Any UAF or join-deadlock shows up right here.
+    // transfers ownership to the process reaper. The worker must be drained
+    // before this test's temporary store and Qt/QGIS world are destroyed.
     const auto session = dock->sessionState(); // refs survive for assertions
     dock.reset();
     QApplication::processEvents();
 
-    // The worker drained before the join returned: every opened run reached a
-    // terminal state in the store (never left Running behind).
+    // Terminal store rows are necessary but not sufficient: report generation
+    // still reads the store after the final row is written. The registry's
+    // join is the actual end-of-worker proof (#2233).
     CHECK( waitFor(
         [ & ] {
             const qlonglong opened =
@@ -419,6 +423,9 @@ TEST_CASE( "studio dock destruction with a study in flight is clean",
             return opened >= 0 && opened == terminal;
         },
         30000 ) );
+    auto &registry = sicnu::app::StudyThreadRegistry::instance();
+    REQUIRE( registry.drain( std::chrono::seconds( 30 ) ) );
+    CHECK( registry.pendingCount() == 0 );
 }
 
 TEST_CASE( "studio dock matrix table population and reset honesty",

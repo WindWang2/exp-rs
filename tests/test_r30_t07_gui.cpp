@@ -36,6 +36,7 @@ CATCH_REGISTER_LISTENER( sicnu::test::qtlifecycle::TeardownListener )
 #include <QTimer>
 
 #include "app/experiment_studio/experiment_studio_dock.h"
+#include "app/experiment_studio/study_thread_registry.h"
 #include "app/workbench/dataset_experiment_panel.h"
 #include "dataset/dataset_manifest.h"
 #include "dataset/dataset_store.h"
@@ -48,6 +49,8 @@ CATCH_REGISTER_LISTENER( sicnu::test::qtlifecycle::TeardownListener )
 #include "study/study_export.h"
 
 #include <gdal.h>
+
+#include <chrono>
 
 using sicnu::app::DatasetExperimentPanel;
 using sicnu::app::ExperimentStudioDock;
@@ -815,10 +818,13 @@ TEST_CASE( "R30-T07 G2: restoring only a pending submission never invents a succ
     recovered.exportBundle(); // no report: refuses before any save dialog
     CHECK( recovered.sessionState().lastExportPath.isEmpty() );
 
-    // Let the original dock consume the real delivery and join its retired
-    // worker before the fixture destroys QGIS and removes the study store.
+    // Let the original dock consume the real delivery, then join its worker
+    // before the fixture destroys QGIS and removes the study store (#2233).
     settleOnFailure.dismiss();
     REQUIRE( cancelAndSettle() );
+    auto &registry = sicnu::app::StudyThreadRegistry::instance();
+    REQUIRE( registry.drain( std::chrono::seconds( 30 ) ) );
+    CHECK( registry.pendingCount() == 0 );
 }
 
 TEST_CASE( "R30-T07 G3: matrix shows typed missing metrics and navigable pages",

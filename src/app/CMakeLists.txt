@@ -181,6 +181,8 @@ add_library(sicnu_geo_rs_shell STATIC EXCLUDE_FROM_ALL
     # Experiment Exploration Studio (teaching projection UI over study/fault/debugger)
     experiment_studio/experiment_studio_dock.cpp
     experiment_studio/experiment_studio_dock.h
+    experiment_studio/study_thread_registry.cpp
+    experiment_studio/study_thread_registry.h
     experiment_studio/sensitivity_chart_widget.cpp
     experiment_studio/sensitivity_chart_widget.h
 

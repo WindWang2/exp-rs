@@ -26,6 +26,9 @@
 #include <QToolButton>
 #include <QSplitter>
 #include <QDockWidget>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
 #include <iostream>
 #include <memory>
 
@@ -64,6 +67,7 @@
 // App includes
 #include "app/app_paths.h"
 #include "app/main_window.h"
+#include "app/experiment_studio/study_thread_registry.h"
 #include "processing/framework/atomic_algorithm_registry.h"
 #include "agent/mcp_server.h"
 #include "agent/cartography/cartography_operators.h"
@@ -335,6 +339,13 @@ int main(int argc, char *argv[])
         server.setAgentOpsDriver( sicnu::agent::productionAgentOpsDriver() );
         server.start(app);
         int result = app->exec();
+        // #2233: join studio workers while TaskCenter/QGIS are still alive.
+        // A hung provider must not turn into UAF during static destruction.
+        if ( !sicnu::app::StudyThreadRegistry::instance().drain( std::chrono::seconds( 90 ) ) )
+        {
+            std::fputs( "GUI shutdown refused: live study workers did not drain\n", stderr );
+            std::_Exit( EXIT_FAILURE );
+        }
         sicnu::TaskCenter::instance().shutdown();
         sicnu::jobs::JobEngine::instance().shutdown();
         delete app;
@@ -621,6 +632,18 @@ int main(int argc, char *argv[])
     }
 
     const int result = app->exec();
+
+    // #2233: dock destruction is deliberately prompt (F18), so process exit
+    // owns the bounded wait. Join every transferred study worker BEFORE
+    // TaskCenter, plugin code, widgets, Qt and QGIS are torn down. The 90 s
+    // budget exceeds the study's 60 s per-point deadline; a provider that
+    // ignores it still cannot make us destroy objects underneath a live
+    // thread: fail closed without running static destructors.
+    if ( !sicnu::app::StudyThreadRegistry::instance().drain( std::chrono::seconds( 90 ) ) )
+    {
+        std::fputs( "GUI shutdown refused: live study workers did not drain\n", stderr );
+        std::_Exit( EXIT_FAILURE );
+    }
 
     // Python embedding disabled
     // QgisPython::instance().finalize();

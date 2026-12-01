@@ -4,10 +4,10 @@
 // ~ExperimentStudioDock used to join m_liveRunThread (and every retired
 // reaper) synchronously — up to 60 s of frozen UI while one long study
 // point drained, because the cooperative cancel flag is only observed
-// BETWEEN study points. The fix detaches a supervisor and delivers the
-// worker's result through a GUI-thread-constructed QPointer. This suite
-// pins destructor promptness while a REAL long study point is mid-flight
-// (the old code blocked for the op's full duration).
+// BETWEEN study points. The fix hands ownership to a process-level reaper
+// registry and delivers the worker's result through a GUI-thread-constructed
+// QPointer. This suite pins destructor promptness while a REAL long study
+// point is mid-flight and proves the registry ultimately joins it.
 #include <catch2/catch_test_macros.hpp>
 
 #include <qgsapplication.h>
@@ -21,6 +21,7 @@
 #include <QTimer>
 
 #include "app/experiment_studio/experiment_studio_dock.h"
+#include "app/experiment_studio/study_thread_registry.h"
 #include "experiment/experiment_store.h"
 
 #include <gdal.h>
@@ -28,8 +29,12 @@
 #include <sqlite3.h>
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <functional>
+#include <future>
 #include <memory>
+#include <thread>
 #include <vector>
 
 using sicnu::app::ExperimentStudioDock;
@@ -107,6 +112,52 @@ QString writeBigRaster( const QString &path, int size )
 
 } // namespace
 
+TEST_CASE( "study reaper registry drain is bounded, observable and idempotent",
+           "[r28t04][experiment_studio][f18][teardown]" )
+{
+    auto &registry = sicnu::app::StudyThreadRegistry::instance();
+    REQUIRE( registry.pendingCount() == 0 );
+
+    std::promise<void> release;
+    const auto gate = release.get_future().share();
+    struct WorkerState
+    {
+        std::atomic<bool> entered{ false };
+        std::atomic<bool> finished{ false };
+    };
+    const auto state = std::make_shared<WorkerState>();
+    REQUIRE( registry.retire( std::thread( [gate, state]() {
+        state->entered.store( true, std::memory_order_release );
+        gate.wait();
+        state->finished.store( true, std::memory_order_release );
+    } ) ) );
+    REQUIRE( waitFor( [&] { return state->entered.load( std::memory_order_acquire ); }, 2000 ) );
+    CHECK( registry.pendingCount() == 1 );
+
+    // A zero deadline must not wait for or silently forget a live worker.
+    CHECK_FALSE( registry.drain( std::chrono::milliseconds( 0 ) ) );
+    CHECK( registry.pendingCount() == 1 );
+
+    release.set_value();
+    REQUIRE( registry.drain( std::chrono::seconds( 2 ) ) );
+    CHECK( state->finished.load( std::memory_order_acquire ) );
+    CHECK( registry.pendingCount() == 0 );
+    CHECK( registry.drain( std::chrono::milliseconds( 0 ) ) );
+
+    // Successive submissions must not leave a retired-reaper list behind:
+    // every completed worker is joined and removed before drain returns.
+    std::atomic<int> completed{ 0 };
+    for ( int i = 0; i < 64; ++i )
+    {
+        REQUIRE( registry.retire( std::thread( [&completed]() {
+            completed.fetch_add( 1, std::memory_order_relaxed );
+        } ) ) );
+    }
+    REQUIRE( registry.drain( std::chrono::seconds( 2 ) ) );
+    CHECK( completed.load( std::memory_order_relaxed ) == 64 );
+    CHECK( registry.pendingCount() == 0 );
+}
+
 TEST_CASE( "dock destructor returns promptly while a long study point is mid-flight (F18)",
            "[r28t04][experiment_studio][f18][teardown]" )
 {
@@ -160,11 +211,13 @@ TEST_CASE( "dock destructor returns promptly while a long study point is mid-fli
     CHECK( elapsedMs < 1500 );
     WARN( "F18 teardown took " << elapsedMs << " ms" );
 
-    // The detached supervisor keeps the worker alive past the destructor
-    // (that IS the fix). Before the binary exits, drain it: every opened
-    // run reaching a terminal state in the store keeps QgsApplication
-    // teardown away from a live study thread (the sibling suite's
-    // discipline).
+    // Destruction transfers (never detaches) ownership to the process registry.
+    // The long point is still running here, so it must remain observable.
+    auto &registry = sicnu::app::StudyThreadRegistry::instance();
+    CHECK( registry.pendingCount() == 1 );
+
+    // Wait for the run's store truth, then explicitly join the worker and its
+    // Qt/QGIS dependencies before the temporary store and application die.
     REQUIRE( waitFor(
         [ & ] {
             const qlonglong opened = countRows( store, "SELECT COUNT(*) FROM experiment_runs" );
@@ -175,4 +228,6 @@ TEST_CASE( "dock destructor returns promptly while a long study point is mid-fli
             return opened > 0 && opened == terminal;
         },
         180000 ) );
+    REQUIRE( registry.drain( std::chrono::seconds( 30 ) ) );
+    CHECK( registry.pendingCount() == 0 );
 }
