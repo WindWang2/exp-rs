@@ -672,6 +672,206 @@ TEST_CASE( "temporal_index_series keeps acquisition metadata per band", "[tempor
     REQUIRE( ds.bandMetadataItem( 1, "SICNU_ACQUISITION_DATE" ) == QStringLiteral( "2025-04-03" ) );
 }
 
+// ---------------------------------------------------- derived temporal input ----
+
+/// A stacked derived series. The deliberately hostile physical-band metadata
+/// (scale/offset + SCL-like role) must never be applied to index samples.
+bool writeDerivedStack( const QString &path,
+                        const std::vector<std::vector<float>> &bands,
+                        const QStringList &dates )
+{
+    ensureGdalInit();
+    GDALDatasetH ds = GDALCreate( GDALGetDriverByName( "GTiff" ),
+                                  path.toUtf8().constData(), 1, 1,
+                                  static_cast<int>( bands.size() ), GDT_Float32, nullptr );
+    if ( !ds )
+        return false;
+    double gt[6] = { 500000, 30, 0, 4500000, 0, -30 };
+    GDALSetGeoTransform( ds, gt );
+    GDALSetMetadataItem( ds, "SICNU_TEMPORAL_SCENE_COUNT",
+                         QByteArray::number( bands.size() ).constData(), nullptr );
+    GDALSetMetadataItem( ds, "SICNU_RADIOMETRIC_STATE", "dn", nullptr );
+    bool ok = true;
+    for ( size_t b = 0; ok && b < bands.size(); ++b )
+    {
+        GDALRasterBandH band = GDALGetRasterBand( ds, static_cast<int>( b + 1 ) );
+        GDALSetRasterNoDataValue( band, std::numeric_limits<double>::quiet_NaN() );
+        GDALSetRasterScale( band, 10.0 );
+        GDALSetRasterOffset( band, 100.0 );
+        GDALSetMetadataItem( band, "SICNU_BAND_ROLE", "scene_classification", nullptr );
+        GDALSetMetadataItem( band, "SICNU_ACQUISITION_DATE",
+                             dates.at( b ).toUtf8().constData(), nullptr );
+        ok = GDALRasterIO( band, GF_Write, 0, 0, 1, 1,
+                           const_cast<float *>( bands[b].data() ), 1, 1,
+                           GDT_Float32, 0, 0 ) == CE_None;
+    }
+    GDALClose( ds );
+    return ok;
+}
+
+TEST_CASE( "derived temporal input orders bands by acquisition instant",
+           "[temporal][operators][derived][2236]" )
+{
+    ensureApp();
+    Fixture fx;
+    Json::Value params( Json::objectValue );
+    params["input"] = fx.filePath( "derived.tif" ).toStdString();
+    params["output"] = fx.filePath( "summary.tif" ).toStdString();
+
+    SECTION( "same-day backwards time is rejected" )
+    {
+        REQUIRE( writeDerivedStack( fx.filePath( "derived.tif" ),
+                                    { { 1.0f }, { 2.0f } },
+                                    { "2025-01-01T12:00:00Z", "2025-01-01T06:00:00Z" } ) );
+        CHECK_THROWS_AS( runOp( "rs:temporal_summary", params ), RSOperatorError );
+    }
+    SECTION( "duplicate acquisition instants are rejected" )
+    {
+        REQUIRE( writeDerivedStack( fx.filePath( "derived.tif" ),
+                                    { { 1.0f }, { 2.0f } },
+                                    { "2025-01-01T12:00:00Z", "2025-01-01T12:00:00Z" } ) );
+        CHECK_THROWS_AS( runOp( "rs:temporal_summary", params ), RSOperatorError );
+    }
+    SECTION( "same-day forward time is accepted" )
+    {
+        REQUIRE( writeDerivedStack( fx.filePath( "derived.tif" ),
+                                    { { 1.0f }, { 2.0f } },
+                                    { "2025-01-01T06:00:00Z", "2025-01-01T12:00:00Z" } ) );
+        runOp( "rs:temporal_summary", params );
+        REQUIRE( readBand( fx.filePath( "summary.tif" ), 2 ).at( 0 ) == Approx( 2.0f ) );
+    }
+    SECTION( "date-only bands keep midnight-UTC ordering" )
+    {
+        REQUIRE( writeDerivedStack( fx.filePath( "derived.tif" ),
+                                    { { 1.0f }, { 2.0f } },
+                                    { "2025-01-01", "2025-01-02" } ) );
+        runOp( "rs:temporal_summary", params );
+        REQUIRE( readBand( fx.filePath( "summary.tif" ), 2 ).at( 0 ) == Approx( 2.0f ) );
+    }
+}
+
+TEST_CASE( "derived temporal consumers declare the shared input contract",
+           "[temporal][operators][derived][2236]" )
+{
+    // temporal_index_series is the physical-band producer, not a consumer of
+    // an already-derived series. Every other prepareTemporalRun operator must
+    // expose the same accepted input parameter.
+    const char *operatorIds[] = {
+        "rs:temporal_anomaly", "rs:temporal_breakpoints",
+        "rs:temporal_composite", "rs:temporal_decompose",
+        "rs:temporal_extract_regions", "rs:temporal_extract_series",
+        "rs:temporal_gap_fill", "rs:temporal_harmonic_breaks",
+        "rs:temporal_harmonic_fit", "rs:temporal_model_select",
+        "rs:temporal_monitor", "rs:temporal_phenology",
+        "rs:temporal_phenology_multi", "rs:temporal_region_features",
+        "rs:temporal_regularize", "rs:temporal_seasonal_breaks",
+        "rs:temporal_sen_trend", "rs:temporal_smooth",
+        "rs:temporal_summary", "rs:temporal_trend"
+    };
+    for ( const char *id : operatorIds )
+    {
+        INFO( id );
+        auto op = RSOperatorRegistry::instance().create( id );
+        REQUIRE( op != nullptr );
+        const Json::Value schema = op->schema();
+        const Json::Value &props = schema["properties"];
+        REQUIRE( props.isMember( "input" ) );
+        CHECK( props["input"]["type"].asString() == "string" );
+        const std::string description = props["input"]["description"].asString();
+        CHECK( description.find( "Mutually exclusive with collection" ) != std::string::npos );
+        CHECK( description.find( "scenes" ) != std::string::npos );
+        CHECK( description.find( "band_role" ) != std::string::npos );
+        CHECK( props.isMember( "collection" ) );
+        CHECK( props.isMember( "scenes" ) );
+        CHECK( props.isMember( "band_role" ) );
+    }
+}
+
+TEST_CASE( "derived temporal input preserves index values and skips physical-band normalization",
+           "[temporal][operators][derived][2236]" )
+{
+    ensureApp();
+    Fixture fx;
+    const QString input = fx.filePath( "derived.tif" );
+    REQUIRE( writeDerivedStack( input, { { -1.0f }, { 0.0f }, { 1.0f } },
+                                { "2025-01-01", "2025-01-11", "2025-01-21" } ) );
+    Json::Value params( Json::objectValue );
+    params["input"] = input.toStdString();
+    params["output"] = fx.filePath( "summary.tif" ).toStdString();
+    runOp( "rs:temporal_summary", params );
+
+    // Mean 0, count 3: not DN-rescaled and not erased as a nonzero QA mask.
+    REQUIRE( readBand( fx.filePath( "summary.tif" ), 1 ).at( 0 ) == Approx( 3.0f ) );
+    REQUIRE( readBand( fx.filePath( "summary.tif" ), 2 ).at( 0 ) == Approx( 3.0f ) );
+    REQUIRE( readBand( fx.filePath( "summary.tif" ), 3 ).at( 0 ) == Approx( 0.0f ) );
+}
+
+TEST_CASE( "derived temporal input is mutually exclusive with collection band selectors",
+           "[temporal][operators][derived][2236]" )
+{
+    ensureApp();
+    Fixture fx;
+    const QString input = fx.filePath( "derived.tif" );
+    REQUIRE( writeDerivedStack( input, { { 1.0f }, { 2.0f }, { 3.0f } },
+                                { "2025-01-01", "2025-01-11", "2025-01-21" } ) );
+    for ( const char *operatorId : { "rs:temporal_summary", "rs:temporal_gap_fill" } )
+    {
+        INFO( operatorId );
+        for ( const char *key : { "collection", "scenes", "band", "band_role", "bands" } )
+        {
+            INFO( key );
+            Json::Value params( Json::objectValue );
+            params["input"] = input.toStdString();
+            params["output"] = fx.filePath( "summary.tif" ).toStdString();
+            if ( std::string( key ) == "band" )
+                params[key] = 1;
+            else if ( std::string( key ) == "scenes" )
+                params[key] = Json::Value( Json::arrayValue );
+            else if ( std::string( key ) == "bands" )
+            {
+                params[key] = Json::Value( Json::objectValue );
+                params[key]["red"] = 1;
+            }
+            else
+                params[key] = "nir";
+            CHECK_THROWS_AS( runOp( operatorId, params ), RSOperatorError );
+        }
+    }
+}
+
+TEST_CASE( "derived temporal input agrees with the unchanged collection path",
+           "[temporal][operators][derived][2236]" )
+{
+    ensureApp();
+    Fixture fx;
+    Json::Value collection( Json::objectValue );
+    Json::Value scenes( Json::arrayValue );
+    const float values[] = { 2.0f, 4.0f, 6.0f };
+    const char *dates[] = { "2025-01-01", "2025-01-11", "2025-01-21" };
+    for ( int i = 0; i < 3; ++i )
+    {
+        const QString path = fx.filePath( QString( "scene%1.tif" ).arg( i ) );
+        REQUIRE( writeTestScene( makeTestScene( path, QString::fromLatin1( dates[i] ),
+                                                { values[i] }, 1, 1 ) ) );
+        scenes.append( path.toStdString() );
+    }
+    collection["scenes"] = scenes;
+    collection["band"] = 1;
+    collection["output"] = fx.filePath( "collection_summary.tif" ).toStdString();
+    runOp( "rs:temporal_summary", collection );
+
+    Json::Value derived( Json::objectValue );
+    derived["input"] = fx.filePath( "derived.tif" ).toStdString();
+    derived["output"] = fx.filePath( "derived_summary.tif" ).toStdString();
+    REQUIRE( writeDerivedStack( fx.filePath( "derived.tif" ),
+                                { { values[0] }, { values[1] }, { values[2] } },
+                                { dates[0], dates[1], dates[2] } ) );
+    runOp( "rs:temporal_summary", derived );
+    for ( int b = 1; b <= 6; ++b )
+        REQUIRE( readBand( fx.filePath( "derived_summary.tif" ), b ) ==
+                 readBand( fx.filePath( "collection_summary.tif" ), b ) );
+}
+
 // --------------------------------------------------------------- trend ----
 
 TEST_CASE( "temporal_trend: irregular real time intervals (§43)", "[temporal][operators][trend]" )
