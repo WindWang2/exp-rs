@@ -40,7 +40,9 @@ struct RecoveryContext {
     /// findings_digest) — an approval for a different finding set never
     /// does, while a deterministic re-projection of the same evidence does.
     std::string approvedFindingsDigest;
-    /// Driver clock for verifying the approval (<= 0 fails closed).
+    /// Deprecated compatibility field. OperationsCoordinator overwrites this
+    /// with its trusted host-clock snapshot; callers cannot supply approval
+    /// time authority.
     long long approvalNowMs = 0;
     sicnu::agent::autonomy::AutonomyPolicy autonomyPolicy{
         sicnu::agent::autonomy::AutonomyPolicyHolder::researchDefaultPolicy()};

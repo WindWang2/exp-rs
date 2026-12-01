@@ -115,6 +115,7 @@ OpDiagnostic preflightFixableDiagnostic(const std::string &code = "GRID_MISMATCH
 /// approve-the-plan flow.
 struct WiredWithPlan
 {
+    long long nowMs = 1000;
     FakeCapabilityProvider provider;
     FakeScenario scenario;
     FakeSeams seams;
@@ -127,6 +128,7 @@ struct WiredWithPlan
         deps.seams = {&seams.dataProvider(), &seams.planner(), &seams.preflight(),
                       &seams.executor(), &seams.verifier(), &seams.diagnoser()};
         deps.repairCapabilityProvider = &provider;
+        deps.approvalClock = [this]() { return nowMs; };
         coord = std::make_unique<OperationsCoordinator>(deps);
     }
 
@@ -179,6 +181,7 @@ TEST_CASE("#2078: an invalid direct approval token is refused without an armed-a
     // Positive control: a valid armed approval on a clean launch reports no
     // approval error and is consumed exactly once.
     wired.project();
+    wired.nowMs = 2000;
     Json::Value valid = wired.coord->mintRepairApprovalForOperator(2000, 60000, &err);
     REQUIRE(valid.isObject());
     REQUIRE(wired.coord->armRepairApproval(valid, 2000).empty());

@@ -229,7 +229,7 @@ int commandAgentSession( QStringList arguments, const CliIO &io,
                     "the operator in the Control Center UI (human-only, #1733) and "
                     "carried with --repair-approval <token.json>",
                 exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ),
-                "--repair-approval <token.json> [--approval-now-ms <ms>]",
+                "--repair-approval <token.json> [--approval-now-ms <ignored>]",
                 flag.toStdString() );
         }
         else if ( flag == QStringLiteral( "--repair-approval" ) )
@@ -245,6 +245,9 @@ int commandAgentSession( QStringList arguments, const CliIO &io,
         }
         else if ( flag == QStringLiteral( "--approval-now-ms" ) )
         {
+            // Retained for CLI compatibility. The value is parsed and carried
+            // only so OpsDriver can return APPROVAL_NOW_MS_IGNORED_USING_HOST_CLOCK;
+            // approval expiry is never caller-controlled (#2215).
             bool parsed = false;
             const qlonglong value = next( "approval-now-ms" ).toLongLong( &parsed );
             if ( !parsed )

@@ -12,9 +12,10 @@
 //     same approval target while a different finding set never is);
 //   - the coordinator instance that minted it (a process-unique id, so a
 //     token captured from one coordinator cannot arm another);
-//   - a driver-supplied clock window ([issued_at_ms, expires_at_ms]; the
-//     module keeps no wall-clock — callers pass `now`, which keeps
-//     verification deterministic and testable);
+//   - a clock window ([issued_at_ms, expires_at_ms]) minted by the trusted
+//     human channel; OperationsCoordinator verifies it only against its host
+//     clock. The pure helper accepts an explicit `now` solely so crypto/shape
+//     tests stay deterministic — model-reachable drivers never supply it);
 // and carries a per-mint random `nonce` plus an HMAC-SHA256/16 MAC over
 // exactly those fields, keyed by a process-local secret that never leaves
 // the minting coordinator (#1733). The MAC is an AUTHENTICITY bound, not
@@ -83,7 +84,9 @@ Json::Value mintRepairApprovalToken(const std::string &findingsDigest,
 
 /// Re-derives and checks one token against the expected binding, MAC and
 /// clock. Pure: no state; replay is detected through the holder's consumption
-/// record, surfaced as the holder's typed error.
+/// record, surfaced as the holder's typed error. `nowMs` must come from a
+/// trusted clock; OperationsCoordinator supplies its host-clock seam, while
+/// unit tests may supply a deterministic value directly.
 const char *verifyRepairApprovalToken(const Json::Value &tokenDoc,
                                       const std::string &findingsDigest,
                                       long long coordinatorId, long long nowMs,
