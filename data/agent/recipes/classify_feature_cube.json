@@ -28,7 +28,7 @@
       "params": {
         "input": "$primary.path",
         "output": "$outputs.normalized",
-        "method": "standardize"
+        "method": "zscore"
       },
       "verification": "raster"
     },

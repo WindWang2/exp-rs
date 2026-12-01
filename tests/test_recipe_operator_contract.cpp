@@ -30,26 +30,29 @@
  *     every parameterised recipe. Validating the CALLER's value is a separate
  *     gate (instantiate + execute), not this one.
  *
- * Baseline ratchet: the violations above are real and tracked, but fixing them
- * correctly needs semantic decisions (see below), not a blind rename. So the
- * gate asserts the count does not EXCEED the documented baseline. Each fix
- * lowers the number; nothing can raise it. That keeps the build green today
- * while making the whole class impossible to grow.
+ * Derived temporal input (#2236): recipes that compute an index series feed
+ * that declared output into downstream operators via `input`. Temporal input
+ * parsing accepts the stacked raster only when every band carries acquisition
+ * metadata; physical-band QA and scale/offset are not re-applied. The gate now
+ * requires zero violations rather than carrying a baseline.
  *
- * Why not just rename the values:
- *   - band_role="ndvi" is not a typo. The recipe's step 1 computes an NDVI
- *     series via rs:temporal_index_series, but steps 2..n still point at the
- *     raw $collection and ask for band_role "ndvi" — which the operator's enum
- *     (blue/green/red/red_edge/nir/swir1/swir2) rejects. Renaming to "nir"
- *     would silently turn "NDVI phenology" into "NIR phenology": a science
- *     change dressed up as a fix. The operators only accept collection+band_role
- *     and cannot consume a derived index raster, so the real fix is an operator
- *     change (accept a precomputed series), tracked separately.
- *   - cleanup="majority" and method="lee_sigma" likewise name real filters that
- *     the current vocabularies simply do not offer; substituting "open" or
- *     "refined_lee" changes the output.
+ * The two non-temporal baseline entries now use the verified equivalent
+ * vocabulary: feature_normalize "zscore" is the implemented (v-mean)/std
+ * definition of standardize; contrast_stretch "percent_clip" with
+ * clipPercent=2 is the requested 2%-per-tail percentile stretch.
  ***************************************************************************/
 #include "agent/harness/recipe_catalog.h"
+#include "agent/harness/harness_error.h"
+#include "operators/framework/rs_operator_context.h"
+#include "operators/framework/rs_operator_error.h"
+#include "processing/algorithms/temporal/temporal_collection.h"
+#include "processing/gdal/gdal_dataset_wrapper.h"
+
+#include <QCoreApplication>
+#include <QFile>
+#include <QTemporaryDir>
+
+#include <gdal_priv.h>
 #include "operators/framework/rs_operator.h"
 #include "operators/framework/rs_operator_registry.h"
 
@@ -215,21 +218,9 @@ TEST_CASE( "recipe steps name live operators with in-vocabulary literal params",
                         << v.kind << "]" );
     }
 
-    // Baseline ratchet. See the file header for why these are tracked rather
-    // than renamed: each needs a semantic decision, and a blind rename would
-    // silently change the science.
-    //
-    // Lower this number as fixes land. Raising it requires an explicit,
-    // reviewed decision.
-    const std::size_t kBaseline = 18;
-    CHECK( violations.size() <= kBaseline );
-
-    // The composition of the baseline is pinned too, so a fix that swaps one
-    // kind of violation for another cannot silently stay under the cap.
-    // All 18 remaining are out_of_vocabulary (the band_role/method families
-    // that need a semantic decision); unknown_param and unknown_operator are
-    // both at zero — the one unknown_param (flood-mapping passing "filter"
-    // where rs:sar_speckle declares "method") is fixed in this change.
+    // #2236: derived temporal stacks eliminate the former band_role baseline.
+    // No remaining literal may drift from the live operator schema.
+    CHECK( violations.empty() );
     std::size_t outOfVocabulary = 0;
     std::size_t unknownParam = 0;
     std::size_t unknownOperator = 0;
@@ -242,7 +233,121 @@ TEST_CASE( "recipe steps name live operators with in-vocabulary literal params",
         else
             ++unknownOperator;
     }
-    CHECK( outOfVocabulary <= 18 );
+    CHECK( outOfVocabulary == 0 );
     CHECK( unknownParam == 0 );
     CHECK( unknownOperator == 0 );
+}
+
+
+TEST_CASE( "temporal recipes declare and chain their derived index outputs",
+           "[harness][recipes][contract][2236]" )
+{
+    using sicnu::agent::harness::RecipeCatalog;
+    RecipeCatalog &catalog = RecipeCatalog::instance();
+    catalog.setDirectory( std::string( CMAKE_SOURCE_DIR ) + "/data/agent/recipes" );
+    REQUIRE( catalog.reload() > 0 );
+    const char *ids[] = {
+        "harness.temporal_ndvi_phenology", "harness.temporal_ndvi_phenology_whittaker",
+        "harness.temporal_double_cropping", "harness.temporal_evi_season",
+        "harness.temporal_forest_disturbance", "harness.temporal_urban_growth",
+        "harness.temporal_vegetation_anomaly", "harness.temporal_water_seasonal"
+    };
+    for ( const char *id : ids )
+    {
+        INFO( id );
+        const Json::Value recipe = catalog.recipe( id );
+        std::map<std::string, std::string> producers;
+        for ( const auto &output : recipe["outputs"] )
+            producers[output["name"].asString()] = output["from_step"].asString();
+        for ( const auto &step : recipe["steps"] )
+        {
+            const Json::Value &params = step["params"];
+            if ( !params.isMember( "input" ) )
+                continue;
+            const std::string ref = params["input"].asString();
+            REQUIRE( ref.rfind( "$outputs.", 0 ) == 0 );
+            const std::string name = ref.substr( 9 );
+            REQUIRE( producers.count( name ) == 1 );
+            CHECK( ( producers.at( name ) == "series" ||
+                     producers.at( name ) == "smooth" ) );
+            CHECK_FALSE( params.isMember( "collection" ) );
+            CHECK_FALSE( params.isMember( "band_role" ) );
+        }
+    }
+}
+
+TEST_CASE( "instantiated NDVI phenology recipe executes as a real derived chain",
+           "[harness][recipes][contract][2236]" )
+{
+    static int argc = 1;
+    static char arg0[] = "test_recipe_operator_contract";
+    static char *argv[] = { arg0, nullptr };
+    if ( !QCoreApplication::instance() )
+        new QCoreApplication( argc, argv );
+    QTemporaryDir tmp;
+    REQUIRE( tmp.isValid() );
+
+    sicnu::temporal::TemporalCollection collection;
+    for ( int i = 0; i < 4; ++i )
+    {
+        const QString path = tmp.filePath( QString( "scene%1.tif" ).arg( i ) );
+        GDALDatasetH ds = GDALCreate( GDALGetDriverByName( "GTiff" ),
+                                      path.toUtf8().constData(), 1, 1, 2,
+                                      GDT_Float32, nullptr );
+        REQUIRE( ds != nullptr );
+        const float red = 0.2f + 0.1f * i;
+        const float nir = 0.6f + 0.1f * i;
+        GDALRasterIO( GDALGetRasterBand( ds, 1 ), GF_Write, 0, 0, 1, 1,
+                      const_cast<float *>( &red ), 1, 1, GDT_Float32, 0, 0 );
+        GDALRasterIO( GDALGetRasterBand( ds, 2 ), GF_Write, 0, 0, 1, 1,
+                      const_cast<float *>( &nir ), 1, 1, GDT_Float32, 0, 0 );
+        GDALSetMetadataItem( GDALGetRasterBand( ds, 1 ), "SICNU_BAND_ROLE", "red", nullptr );
+        GDALSetMetadataItem( GDALGetRasterBand( ds, 2 ), "SICNU_BAND_ROLE", "nir", nullptr );
+        GDALSetMetadataItem( ds, "SICNU_ACQUISITION_DATE",
+                             QString( "2025-04-%1" ).arg( i + 1 ).toUtf8().constData(), nullptr );
+        GDALClose( ds );
+        sicnu::temporal::TemporalSceneRef scene;
+        scene.path = path;
+        scene.time = sicnu::temporal::parseAcquisitionTime(
+            QString( "2025-04-%1" ).arg( i + 1 ) );
+        scene.originalIndex = i;
+        collection.scenes().append( scene );
+    }
+    const QString descriptor = tmp.filePath( "collection.json" );
+    REQUIRE( collection.save( descriptor ) );
+
+    sicnu::agent::harness::RecipeCatalog &catalog =
+        sicnu::agent::harness::RecipeCatalog::instance();
+    catalog.setDirectory( std::string( CMAKE_SOURCE_DIR ) + "/data/agent/recipes" );
+    REQUIRE( catalog.reload() > 0 );
+    Json::Value bindings( Json::objectValue );
+    bindings["slots"]["collection"] = descriptor.toStdString();
+    bindings["output_dir"] = tmp.path().toStdString();
+    sicnu::agent::harness::HarnessError harnessError;
+    const Json::Value plan = catalog.instantiateRecipe(
+        "harness.temporal_ndvi_phenology", bindings, harnessError );
+    REQUIRE( plan.isObject() );
+    REQUIRE( plan["steps"].size() == 4 );
+    std::map<std::string, std::string> stepOutputs;
+    const std::map<std::string, std::string> expectedProducers = {
+        { "smooth", "series" }, { "phenology", "smooth" }, { "summary", "smooth" }
+    };
+    for ( const auto &step : plan["steps"] )
+    {
+        auto op = sicnu::operators::RSOperatorRegistry::instance().create(
+            step["operator_id"].asString() );
+        REQUIRE( op != nullptr );
+        sicnu::operators::RSOperatorContext context;
+        const Json::Value result = op->run( step["params"], context );
+        const std::string output = result["output"].asString();
+        REQUIRE( QFile::exists( QString::fromStdString( output ) ) );
+        const auto expected = expectedProducers.find( step["id"].asString() );
+        if ( expected != expectedProducers.end() )
+        {
+            REQUIRE( stepOutputs.count( expected->second ) == 1 );
+            CHECK( step["params"]["input"].asString() == stepOutputs.at( expected->second ) );
+        }
+        stepOutputs[step["id"].asString()] = output;
+    }
+    REQUIRE( stepOutputs.size() == 4 );
 }

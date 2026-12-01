@@ -36,8 +36,7 @@
       "id": "smooth",
       "operator_id": "rs:temporal_smooth",
       "params": {
-        "collection": "$collection.path",
-        "band_role": "evi",
+        "input": "$outputs.evi_series",
         "method": "savitzky_golay",
         "output": "$outputs.smoothed"
       },
@@ -47,8 +46,7 @@
       "id": "phenology",
       "operator_id": "rs:temporal_phenology",
       "params": {
-        "collection": "$collection.path",
-        "band_role": "evi",
+        "input": "$outputs.smoothed",
         "output": "$outputs.phenology"
       },
       "verification": "raster"
@@ -58,6 +56,12 @@
     {
       "name": "evi_series",
       "from_step": "series",
+      "port": "output",
+      "kind": "raster"
+    },
+    {
+      "name": "smoothed",
+      "from_step": "smooth",
       "port": "output",
       "kind": "raster"
     },
@@ -83,6 +87,10 @@
   "expected_artifacts": [
     {
       "name": "evi_series",
+      "kind": "raster"
+    },
+    {
+      "name": "smoothed",
       "kind": "raster"
     },
     {

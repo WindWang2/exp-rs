@@ -2,7 +2,10 @@
 // Shared parameter parsing for every temporal operator: ONE canonical entry
 // point that turns operator parameters into a validated TemporalCollection.
 //
-// Accepted inputs ("collection" is authoritative when both are present):
+//   "input": derived temporal raster path, one band per acquisition date
+//            (SICNU_ACQUISITION_DATE on every band); mutually exclusive with
+//            collection/scenes/band/band_role/bands. Derived values bypass
+//            physical-band QA masking and scale/offset normalization.
 //   "collection": workspace UUID or descriptor JSON path
 //   "scenes": [ {"path": "...", "time": "2025-04-03", "bands": {"nir": 4},
 //                "quality_band": 9, "mask_band": 8, "modality": "sar",

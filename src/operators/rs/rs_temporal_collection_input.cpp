@@ -10,6 +10,8 @@
 #include <algorithm>
 #include "operators/framework/rs_operator_error.h"
 
+#include <gdal_priv.h>
+
 #include <QFile>
 #include <QUuid>
 
@@ -78,10 +80,83 @@ temporal::DuplicatePolicy parseDuplicatePolicy( const Json::Value &params )
   return policy;
 }
 
+TemporalCollection fromDerivedRaster( const Json::Value &params )
+{
+  const std::string path = params["input"].asString();
+  GdalDatasetWrapper raster;
+  if ( !raster.open( QString::fromStdString( path ) ) )
+    throw RSOperatorError( ErrorCode::InvalidInputData,
+                           "cannot open derived temporal input: " + path );
+  const int bandCount = raster.bandCount();
+  if ( bandCount < 1 )
+    throw RSOperatorError( ErrorCode::InvalidInputData,
+                           "derived temporal input has no bands: " + path );
+
+  // A temporal stack carries per-band acquisition metadata, not physical
+  // band-role metadata. Do not guess dates from the filename or read band 1
+  // for every epoch: doing either silently changes the temporal analysis.
+  GDALDatasetH handle = static_cast<GDALDatasetH>( raster.dataset() );
+  const char *declaredCount = GDALGetMetadataItem(
+      handle, "SICNU_TEMPORAL_SCENE_COUNT", nullptr );
+  if ( declaredCount && QString::fromUtf8( declaredCount ).toInt() != bandCount )
+    throw RSOperatorError( ErrorCode::InvalidInputData,
+                           "derived temporal input scene-count metadata does not match "
+                           "its band count: " + path );
+
+  TemporalCollection collection;
+  QString previousDate;
+  for ( int b = 1; b <= bandCount; ++b )
+  {
+    const QString iso = raster.bandMetadataItem( b, "SICNU_ACQUISITION_DATE" );
+    auto time = temporal::parseAcquisitionTime( iso );
+    if ( !time.valid )
+      throw RSOperatorError(
+          ErrorCode::InvalidInputData,
+          "derived temporal input band " + std::to_string( b ) +
+              " lacks a valid SICNU_ACQUISITION_DATE; use a raster produced by "
+              "rs:temporal_index_series or rs:temporal_smooth" );
+    if ( !previousDate.isEmpty() && time.dateString() < previousDate )
+      throw RSOperatorError( ErrorCode::InvalidInputData,
+                             "derived temporal input bands must be in chronological "
+                             "acquisition order: " + path );
+    previousDate = time.dateString();
+    TemporalSceneRef scene;
+    scene.path = QString::fromStdString( path );
+    scene.time = time;
+    scene.timeSource = QStringLiteral( "metadata" );
+    scene.derivedBand = b;
+    scene.originalIndex = b - 1;
+    collection.scenes().append( scene );
+  }
+  collection.setName( QStringLiteral( "derived" ) );
+  const auto policy = parseDuplicatePolicy( params );
+  collection.setDuplicatePolicy( policy );
+  QStringList dropped;
+  collection.applyDuplicatePolicy( policy, &dropped );
+  if ( policy == temporal::DuplicatePolicy::Reject && !dropped.isEmpty() )
+    throw RSOperatorError( ErrorCode::InvalidInputData,
+                           "duplicate acquisition instants with duplicate_policy=reject: " +
+                               dropped.join( QStringLiteral( ", " ) ).toStdString() );
+  return collection;
+}
+
 TemporalCollection parseCollection( const Json::Value &params )
 {
   if ( !params.isObject() )
     throw RSOperatorError( ErrorCode::InvalidParameter, "parameters must be a JSON object" );
+
+  if ( params.isMember( "input" ) && !params["input"].isNull() )
+  {
+    if ( !params["input"].isString() || params["input"].asString().empty() )
+      throw RSOperatorError( ErrorCode::InvalidParameter,
+                             "'input' must be a non-empty derived temporal raster path" );
+    for ( const char *key : { "collection", "scenes", "band", "band_role", "bands" } )
+      if ( params.isMember( key ) && !params[key].isNull() )
+        throw RSOperatorError(
+            ErrorCode::InvalidParameter,
+            std::string( "'input' is mutually exclusive with '" ) + key + "'" );
+    return fromDerivedRaster( params );
+  }
 
   TemporalCollection collection;
   // 1. Authoritative workspace collection UUID or descriptor file path takes precedence
@@ -155,6 +230,16 @@ PreparedTemporalRun prepareTemporalRun( const Json::Value &params, RSOperatorCon
   run.collection = parseCollection( params );
 
   temporal::PreflightOptions options;
+  // Derived bands already contain physical-band QA/NoData handling and their
+  // values are dimensionless index/statistic samples, never DN. Re-reading
+  // QA or applying reflectance scale/offset here would corrupt them.
+  const bool derived = !run.collection.scenes().isEmpty() &&
+                       run.collection.scenes().first().derivedBand > 0;
+  if ( derived )
+  {
+    options.requireRadiometricConsistency = false;
+    options.requireUniformScaleOffset = false;
+  }
   for ( const QString &role : requiredRoles )
     if ( !role.isEmpty() )
       options.requiredBandRoles.push_back( role );

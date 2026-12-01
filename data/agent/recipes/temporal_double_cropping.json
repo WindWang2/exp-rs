@@ -36,8 +36,7 @@
       "id": "smooth",
       "operator_id": "rs:temporal_smooth",
       "params": {
-        "collection": "$collection.path",
-        "band_role": "ndvi",
+        "input": "$outputs.ndvi_series",
         "method": "savitzky_golay",
         "output": "$outputs.smoothed"
       },
@@ -47,8 +46,7 @@
       "id": "breakpoints",
       "operator_id": "rs:temporal_breakpoints",
       "params": {
-        "collection": "$collection.path",
-        "band_role": "ndvi",
+        "input": "$outputs.smoothed",
         "output": "$outputs.segments"
       },
       "verification": "raster"
@@ -57,8 +55,7 @@
       "id": "phenology",
       "operator_id": "rs:temporal_phenology",
       "params": {
-        "collection": "$collection.path",
-        "band_role": "ndvi",
+        "input": "$outputs.smoothed",
         "output": "$outputs.phenology"
       },
       "verification": "raster"
@@ -68,6 +65,12 @@
     {
       "name": "ndvi_series",
       "from_step": "series",
+      "port": "output",
+      "kind": "raster"
+    },
+    {
+      "name": "smoothed",
+      "from_step": "smooth",
       "port": "output",
       "kind": "raster"
     },
@@ -100,6 +103,10 @@
   "expected_artifacts": [
     {
       "name": "ndvi_series",
+      "kind": "raster"
+    },
+    {
+      "name": "smoothed",
       "kind": "raster"
     },
     {
