@@ -13442,6 +13442,8 @@ add_executable(test_experiment_studio_dock
   test_experiment_studio_dock.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/experiment_studio_dock.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/experiment_studio_dock.h
+  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/study_thread_registry.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/study_thread_registry.h
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.h
 )
@@ -13478,6 +13480,8 @@ add_executable(test_r29_t04_studio_spec_unification
   test_r29_t04_studio_spec_unification.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/experiment_studio_dock.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/experiment_studio_dock.h
+  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/study_thread_registry.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/study_thread_registry.h
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.h
 )
@@ -13510,6 +13514,8 @@ add_executable(test_r29_t04_studio_session_and_import
   test_r29_t04_studio_session_and_import.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/experiment_studio_dock.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/experiment_studio_dock.h
+  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/study_thread_registry.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/study_thread_registry.h
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.h
 )
@@ -19763,6 +19769,8 @@ add_executable(test_r28_t04_experiment_teardown
   test_r28_t04_experiment_teardown.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/experiment_studio_dock.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/experiment_studio_dock.h
+  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/study_thread_registry.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/study_thread_registry.h
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.h
 )
@@ -20550,6 +20558,8 @@ add_executable(test_r30_t07_gui
   test_r30_t07_gui.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/experiment_studio_dock.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/experiment_studio_dock.h
+  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/study_thread_registry.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/study_thread_registry.h
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.h
   ${CMAKE_SOURCE_DIR}/src/app/workbench/dataset_experiment_panel.cpp
