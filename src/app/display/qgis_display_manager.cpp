@@ -7,6 +7,7 @@
 #include <QDebug>
 #include <QPointer>
 #include <QThread>
+#include <QUrl>
 
 #include <qgslayertree.h>
 #include <qgslayertreegroup.h>
@@ -26,49 +27,102 @@
 
 namespace sicnu::display {
 
-// Pure, testable per-service URI builder (declared in remote_map_uri.h). No
-// QGIS, no auth — auth is applied by materializeLayer after this returns.
+// Pure, testable RemoteMap -> QGIS provider/URI mapping (declared in
+// remote_map_uri.h). No QGIS, no auth — auth is applied by materializeLayer
+// after the final provider URI has been built.
+QString qgisRemoteMapProviderKey(const QString &serviceKey)
+{
+  if (serviceKey == QStringLiteral("xyz") ||
+      serviceKey == QStringLiteral("tms") ||
+      serviceKey == QStringLiteral("wmts"))
+    return QStringLiteral("wms");
+  return serviceKey;
+}
+
+// QgsWmsProvider only treats a URL as WMTS when it already contains a
+// SERVICE=WMTS marker or the conventional capabilities path. Normalize bare
+// WMTS endpoints before QGIS decides whether to append WMS GetCapabilities.
+QString wmtsCapabilitiesUrl(const QString &canonicalSource)
+{
+  if (canonicalSource.contains(QStringLiteral("SERVICE=WMTS"),
+                               Qt::CaseInsensitive) ||
+      canonicalSource.contains(QStringLiteral("/WMTSCapabilities.xml"),
+                               Qt::CaseInsensitive))
+    return canonicalSource;
+
+  const QString request = QStringLiteral("SERVICE=WMTS&REQUEST=GetCapabilities");
+  if (!canonicalSource.contains(QChar('?')))
+    return canonicalSource + QChar('?') + request;
+  if (canonicalSource.endsWith(QChar('?')) || canonicalSource.endsWith(QChar('&')))
+    return canonicalSource + request;
+  return canonicalSource + QChar('&') + request;
+}
+
 QString buildRemoteMapUri( const QString &providerKey,
                            const QString &canonicalSource,
                            const QMap<QString, QString> &dataOptions )
 {
-  // WMS/WMTS encode their parameters as a key=value query string on the URI.
-  if ( providerKey == QStringLiteral( "wms" ) ||
-       providerKey == QStringLiteral( "wmts" ) )
+  QStringList params;
+  const auto addParam = [&params](const QString &key, const QString &value) {
+    params << key + QChar('=') + QString::fromLatin1(QUrl::toPercentEncoding(value));
+  };
+
+  if (providerKey == QStringLiteral("wms") ||
+      providerKey == QStringLiteral("wmts"))
   {
-    QStringList params;
+    if (providerKey == QStringLiteral("wmts"))
+      addParam(QStringLiteral("type"), QStringLiteral("wmts"));
+
     // A WMS GetMap may request several layers; WMTS advertises one "layer".
-    const QString layers = dataOptions.value( QStringLiteral( "layers" ) );
-    const QString layer = dataOptions.value( QStringLiteral( "layer" ) );
-    if ( !layers.isEmpty() )
-      params << QStringLiteral( "layers=" ) + layers;
-    else if ( !layer.isEmpty() )
-      params << QStringLiteral( "layers=" ) + layer;
-    if ( dataOptions.contains( QStringLiteral( "crs" ) ) )
-      params << QStringLiteral( "crs=" ) + dataOptions.value( QStringLiteral( "crs" ) );
-    if ( dataOptions.contains( QStringLiteral( "format" ) ) )
-      params << QStringLiteral( "format=" ) + dataOptions.value( QStringLiteral( "format" ) );
-    if ( dataOptions.contains( QStringLiteral( "tileMatrixSet" ) ) )
-      params << QStringLiteral( "tileMatrixSet=" ) +
-                  dataOptions.value( QStringLiteral( "tileMatrixSet" ) );
-    params << QStringLiteral( "url=" ) + canonicalSource;
-    return params.join( QStringLiteral( "&" ) );
+    const QString layers = dataOptions.value(QStringLiteral("layers"));
+    const QString layer = dataOptions.value(QStringLiteral("layer"));
+    if (!layers.isEmpty())
+      addParam(QStringLiteral("layers"), layers);
+    else if (!layer.isEmpty())
+      addParam(QStringLiteral("layers"), layer);
+    if (dataOptions.contains(QStringLiteral("crs")))
+      addParam(QStringLiteral("crs"), dataOptions.value(QStringLiteral("crs")));
+    if (dataOptions.contains(QStringLiteral("format")))
+      addParam(QStringLiteral("format"), dataOptions.value(QStringLiteral("format")));
+    if (dataOptions.contains(QStringLiteral("tileMatrixSet")))
+      addParam(QStringLiteral("tileMatrixSet"),
+               dataOptions.value(QStringLiteral("tileMatrixSet")));
+    addParam(QStringLiteral("url"),
+             providerKey == QStringLiteral("wmts")
+               ? wmtsCapabilitiesUrl(canonicalSource)
+               : canonicalSource);
+    return params.join(QStringLiteral("&"));
   }
 
-  // XYZ/TMS: the canonical source IS the tile template. Append the declared
-  // z-range so the service's bounds are honored at display time.
-  QString uri = canonicalSource;
-  const QString zMin = dataOptions.value( QStringLiteral( "zMin" ) );
-  const QString zMax = dataOptions.value( QStringLiteral( "zMax" ) );
-  if ( !zMin.isEmpty() || !zMax.isEmpty() )
+  if (providerKey == QStringLiteral("xyz") ||
+      providerKey == QStringLiteral("tms"))
   {
-    const QChar separator = uri.contains( QChar( '?' ) ) ? QChar( '&' ) : QChar( '?' );
+    QString templateUrl = canonicalSource;
+    if (providerKey == QStringLiteral("tms"))
+      templateUrl.replace(QStringLiteral("{y}"), QStringLiteral("{-y}"));
+
+    addParam(QStringLiteral("type"), QStringLiteral("xyz"));
+    addParam(QStringLiteral("url"), templateUrl);
+    if (dataOptions.contains(QStringLiteral("zMin")))
+      addParam(QStringLiteral("zmin"), dataOptions.value(QStringLiteral("zMin")));
+    if (dataOptions.contains(QStringLiteral("zMax")))
+      addParam(QStringLiteral("zmax"), dataOptions.value(QStringLiteral("zMax")));
+    return params.join(QStringLiteral("&"));
+  }
+
+  // Preserve the historical pass-through behavior for an unknown service key.
+  QString uri = canonicalSource;
+  const QString zMin = dataOptions.value(QStringLiteral("zMin"));
+  const QString zMax = dataOptions.value(QStringLiteral("zMax"));
+  if (!zMin.isEmpty() || !zMax.isEmpty())
+  {
+    const QChar separator = uri.contains(QChar('?')) ? QChar('&') : QChar('?');
     QStringList range;
-    if ( !zMin.isEmpty() )
-      range << QStringLiteral( "zmin=" ) + zMin;
-    if ( !zMax.isEmpty() )
-      range << QStringLiteral( "zmax=" ) + zMax;
-    uri += separator + range.join( QStringLiteral( "&" ) );
+    if (!zMin.isEmpty())
+      range << QStringLiteral("zmin=") + zMin;
+    if (!zMax.isEmpty())
+      range << QStringLiteral("zmax=") + zMax;
+    uri += separator + range.join(QStringLiteral("&"));
   }
   return uri;
 }
@@ -113,24 +167,24 @@ std::unique_ptr<QgsMapLayer> materializeLayer(const data::AssetSnapshot &asset,
     return std::make_unique<QgsVectorLayer>(source, name,
                                             QStringLiteral("ogr"));
   case data::AssetKind::RemoteMap: {
-    // A remote map materializes through QgsRasterLayer under its service's
-    // provider key (wms/wmts/xyz/tms). Build the per-service URI, then apply
-    // the auth config BEFORE constructing the layer so it is authenticated from
-    // the start. An auth failure refuses materialization — never fall back to
-    // an unauthenticated URI.
+    // QGIS registers WMS/WMTS/XYZ/TMS raster layers through its single "wms"
+    // provider. Build the final provider URI first, then apply auth so the
+    // authcfg parameter remains a sibling of type/url/zmin/zmax. An auth
+    // failure refuses materialization — never fall back to an unauthenticated
+    // URI.
     const data::SourceDescriptor &remoteSource = asset.source();
-    const QString providerKey = remoteSource.providerKey;
+    const QString providerKey = qgisRemoteMapProviderKey(remoteSource.providerKey);
     const QString serviceUri =
-      buildRemoteMapUri( providerKey, remoteSource.canonicalSource,
-                         remoteSource.dataOptions );
+      buildRemoteMapUri(remoteSource.providerKey, remoteSource.canonicalSource,
+                        remoteSource.dataOptions);
     const data::Result<QString> configured =
-      authResolver.applyAuthConfig( remoteSource.authConfigId, providerKey, serviceUri );
-    if ( !configured )
+      authResolver.applyAuthConfig(remoteSource.authConfigId, providerKey, serviceUri);
+    if (!configured)
     {
       diagnostics += configured.diagnostics();
       return nullptr;
     }
-    return std::make_unique<QgsRasterLayer>( configured.value(), name, providerKey );
+    return std::make_unique<QgsRasterLayer>(configured.value(), name, providerKey);
   }
   }
   return {};

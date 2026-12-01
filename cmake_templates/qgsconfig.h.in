@@ -95,6 +95,8 @@
 
 #cmakedefine HAVE_STATIC_PROVIDERS
 
+#cmakedefine HAVE_WMS
+
 #cmakedefine HAVE_EPT
 
 #cmakedefine HAVE_COPC
