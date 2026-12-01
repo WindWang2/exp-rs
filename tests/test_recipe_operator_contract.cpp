@@ -257,9 +257,13 @@ TEST_CASE( "temporal recipes declare and chain their derived index outputs",
         INFO( id );
         const Json::Value recipe = catalog.recipe( id );
         std::map<std::string, std::string> producers;
+        std::map<std::string, size_t> stepOrder;
+        const Json::Value &steps = recipe["steps"];
+        for ( size_t i = 0; i < steps.size(); ++i )
+            stepOrder[steps[static_cast<Json::ArrayIndex>( i )]["id"].asString()] = i;
         for ( const auto &output : recipe["outputs"] )
             producers[output["name"].asString()] = output["from_step"].asString();
-        for ( const auto &step : recipe["steps"] )
+        for ( const auto &step : steps )
         {
             const Json::Value &params = step["params"];
             if ( !params.isMember( "input" ) )
@@ -268,8 +272,12 @@ TEST_CASE( "temporal recipes declare and chain their derived index outputs",
             REQUIRE( ref.rfind( "$outputs.", 0 ) == 0 );
             const std::string name = ref.substr( 9 );
             REQUIRE( producers.count( name ) == 1 );
-            CHECK( ( producers.at( name ) == "series" ||
-                     producers.at( name ) == "smooth" ) );
+            // Every derived input must come from an EARLIER step, not merely
+            // from one of two hard-coded producer names. This also covers
+            // downstream screens (e.g. anomaly -> threshold_raster).
+            REQUIRE( stepOrder.count( producers.at( name ) ) == 1 );
+            CHECK( stepOrder.at( producers.at( name ) ) <
+                   stepOrder.at( step["id"].asString() ) );
             CHECK_FALSE( params.isMember( "collection" ) );
             CHECK_FALSE( params.isMember( "band_role" ) );
         }
@@ -307,12 +315,12 @@ TEST_CASE( "instantiated NDVI phenology recipe executes as a real derived chain"
         GDALSetMetadataItem( GDALGetRasterBand( ds, 1 ), "SICNU_BAND_ROLE", "red", nullptr );
         GDALSetMetadataItem( GDALGetRasterBand( ds, 2 ), "SICNU_BAND_ROLE", "nir", nullptr );
         GDALSetMetadataItem( ds, "SICNU_ACQUISITION_DATE",
-                             QString( "2025-04-%1" ).arg( i + 1 ).toUtf8().constData(), nullptr );
+                             QString( "2025-04-%1" ).arg( i + 1, 2, 10, QChar( '0' ) ).toUtf8().constData(), nullptr );
         GDALClose( ds );
         sicnu::temporal::TemporalSceneRef scene;
         scene.path = path;
         scene.time = sicnu::temporal::parseAcquisitionTime(
-            QString( "2025-04-%1" ).arg( i + 1 ) );
+            QString( "2025-04-%1" ).arg( i + 1, 2, 10, QChar( '0' ) ) );
         scene.originalIndex = i;
         collection.scenes().append( scene );
     }
