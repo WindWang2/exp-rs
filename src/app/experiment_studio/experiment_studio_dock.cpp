@@ -1039,16 +1039,20 @@ void ExperimentStudioDock::rebuildMatrixTable()
 ExperimentStudioDock::~ExperimentStudioDock()
 {
     m_aliveFlag->store( false, std::memory_order_release );
+    retireLiveStudyForShutdown();
+}
+
+void ExperimentStudioDock::retireLiveStudyForShutdown()
+{
     if ( m_liveCancel )
         m_liveCancel->store( true );
 
     // #1805 F18 / #2233: never wait for a study point here (the cooperative
-    // cancel is observed only BETWEEN points). Transfer the live worker to
-    // the process registry; main joins it before TaskCenter, plugins and Qt
-    // are destroyed. The worker's delivery uses only heap-owned refs and a
-    // GUI-thread QPointer, never this dock after destruction.
-    retireStudyThread( std::move( m_liveRunThread ) );
-    m_liveRunThread.reset();
+    // cancel is observed only BETWEEN points). GUI main invokes this while
+    // every dock is still alive, then drains the registry before destroying
+    // TaskCenter, plugins, widgets, Qt or QGIS. The destructor repeats the
+    // same idempotent transfer if a dock is closed outside process shutdown.
+    finishLiveStudyThread();
 }
 
 void ExperimentStudioDock::openLiveStore()

@@ -1,9 +1,5 @@
 #include "study_thread_registry.h"
 
-#include <QCoreApplication>
-#include <QObject>
-
-#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <mutex>
@@ -11,10 +7,6 @@
 
 namespace sicnu::app
 {
-namespace
-{
-constexpr auto kShutdownBudget = std::chrono::seconds( 90 );
-} // namespace
 
 StudyThreadRegistry &StudyThreadRegistry::instance()
 {
@@ -96,23 +88,6 @@ bool StudyThreadRegistry::retire( std::thread thread )
         m_queue.push_back( { std::move( thread ) } );
     }
     m_ready.notify_one();
-
-    // Tests and embedded hosts may never reach main.cpp's explicit shutdown.
-    // aboutToQuit runs before Qt/QGIS static destruction, unlike a registry
-    // destructor. The main-path drain below is an idempotent second guard.
-    static std::atomic<bool> hooked{ false };
-    if ( QCoreApplication::instance() && !hooked.exchange( true ) )
-    {
-        QObject::connect( QCoreApplication::instance(), &QCoreApplication::aboutToQuit,
-                          QCoreApplication::instance(), [this]() {
-                              if ( !shutdown( kShutdownBudget ) )
-                              {
-                                  std::fputs( "study reaper registry: shutdown deadline expired\n",
-                                              stderr );
-                                  std::_Exit( EXIT_FAILURE );
-                              }
-                          } );
-    }
     return true;
 }
 

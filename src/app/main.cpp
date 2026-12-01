@@ -67,6 +67,7 @@
 // App includes
 #include "app/app_paths.h"
 #include "app/main_window.h"
+#include "app/experiment_studio/experiment_studio_dock.h"
 #include "app/experiment_studio/study_thread_registry.h"
 #include "processing/framework/atomic_algorithm_registry.h"
 #include "agent/mcp_server.h"
@@ -634,11 +635,19 @@ int main(int argc, char *argv[])
     const int result = app->exec();
 
     // #2233: dock destruction is deliberately prompt (F18), so process exit
-    // owns the bounded wait. Join every transferred study worker BEFORE
-    // TaskCenter, plugin code, widgets, Qt and QGIS are torn down. The 90 s
-    // budget exceeds the study's 60 s per-point deadline; a provider that
-    // ignores it still cannot make us destroy objects underneath a live
-    // thread: fail closed without running static destructors.
+    // owns the bounded wait. First retire workers from docks that are STILL
+    // alive; draining before this handoff would miss their live threads, and
+    // waiting until window.reset() would be too late for TaskCenter/QGIS.
+    // Then join every transferred worker BEFORE TaskCenter, plugin code,
+    // widgets, Qt and QGIS are torn down. The 90 s budget exceeds the study's
+    // 60 s per-point deadline; a provider that ignores it still cannot make
+    // us destroy objects underneath a live thread: fail closed without
+    // running static destructors.
+    if ( window )
+    {
+        for ( auto *dock : window->findChildren<sicnu::app::ExperimentStudioDock *>() )
+            dock->retireLiveStudyForShutdown();
+    }
     if ( !sicnu::app::StudyThreadRegistry::instance().drain( std::chrono::seconds( 90 ) ) )
     {
         std::fputs( "GUI shutdown refused: live study workers did not drain\n", stderr );

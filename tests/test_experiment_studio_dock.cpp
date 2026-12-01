@@ -35,6 +35,7 @@
 #include <filesystem>
 #include <functional>
 #include <sqlite3.h>
+#include <vector>
 
 using sicnu::app::ExperimentStudioDock;
 
@@ -142,20 +143,20 @@ void setTextInput( ExperimentStudioDock &dock, const QString &placeholder,
 }
 
 /// Writes a minimal single-band Float32 GTiff (the live study input).
-void writeInputRaster( const QString &path )
+void writeInputRaster( const QString &path, int size = 8 )
 {
     GDALAllRegister();
     GDALDriverH driver = GDALGetDriverByName( "GTiff" );
     REQUIRE( driver != nullptr );
     GDALDatasetH dataset =
-        GDALCreate( driver, path.toUtf8().constData(), 8, 8, 1, GDT_Float32, nullptr );
+        GDALCreate( driver, path.toUtf8().constData(), size, size, 1, GDT_Float32, nullptr );
     REQUIRE( dataset != nullptr );
-    float pixels[64];
-    for ( int i = 0; i < 64; ++i )
-        pixels[i] = static_cast<float>( i ) / 64.0f;
+    std::vector<float> pixels( static_cast<size_t>( size ) * size );
+    for ( size_t i = 0; i < pixels.size(); ++i )
+        pixels[ i ] = static_cast<float>( i ) / static_cast<float>( pixels.size() );
     GDALRasterBandH band = GDALGetRasterBand( dataset, 1 );
-    REQUIRE( GDALRasterIO( band, GF_Write, 0, 0, 8, 8, pixels, 8, 8, GDT_Float32, 0,
-                           0 ) == CE_None );
+    REQUIRE( GDALRasterIO( band, GF_Write, 0, 0, size, size, pixels.data(), size, size,
+                           GDT_Float32, 0, 0 ) == CE_None );
     GDALClose( dataset );
 }
 
@@ -383,6 +384,39 @@ TEST_CASE( "studio dock busy gate keeps store A runs from publishing over store 
     CHECK( countRows( storeB, "SELECT COUNT(*) FROM experiment_runs" ) == 5 );
     CHECK( countRows( storeA, "SELECT COUNT(*) FROM experiment_runs" ) == rowsA );
     REQUIRE( sicnu::app::StudyThreadRegistry::instance().drain( std::chrono::seconds( 30 ) ) );
+}
+
+TEST_CASE( "live dock shutdown retirement is idempotent before registry drain",
+           "[experiment_studio][dock][lifetime][shutdown]" )
+{
+    ensureQgisApplication();
+    resetStudioSessionDir();
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const QString storeA = createEmptyStore( dir, QStringLiteral( "store-a.sqlite" ) );
+    const QString storeB = createEmptyStore( dir, QStringLiteral( "store-b.sqlite" ) );
+    const QString inputRaster = dir.filePath( QStringLiteral( "input.tif" ) );
+    writeInputRaster( inputRaster, 2048 );
+
+    auto dock = std::make_unique<ExperimentStudioDock>();
+    REQUIRE( dock->openLiveStoreAtPath( storeA ) );
+    setTextInput( *dock, QStringLiteral( "input" ), inputRaster );
+    runLiveButton( *dock )->click();
+    REQUIRE( waitFor( [ & ] { return !runLiveButton( *dock )->isEnabled(); }, 5000 ) );
+    REQUIRE_FALSE( dock->openLiveStoreAtPath( storeB ) );
+
+    // GUI main performs this handoff while the dock and all execution
+    // authorities are still alive, then drains the registry. A second call
+    // (including the later destructor call) must be a harmless no-op.
+    dock->retireLiveStudyForShutdown();
+    auto &registry = sicnu::app::StudyThreadRegistry::instance();
+    CHECK( registry.pendingCount() <= 1 );
+    CHECK( runLiveButton( *dock )->isEnabled() );
+    CHECK( dock->openLiveStoreAtPath( storeB ) );
+    dock->retireLiveStudyForShutdown();
+    REQUIRE( registry.drain( std::chrono::seconds( 30 ) ) );
+    CHECK( registry.pendingCount() == 0 );
+    dock->retireLiveStudyForShutdown();
 }
 
 TEST_CASE( "studio dock destruction with a study in flight is clean",

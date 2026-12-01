@@ -96,6 +96,12 @@ class ExperimentStudioDock : public QgsDockWidget
     /// of openLiveStore(). Refuses while a live study is in flight.
     bool openLiveStoreAtPath( const QString &path );
 
+    /// Process-shutdown seam: cancel and transfer a still-live worker to the
+    /// process registry without waiting. GUI main calls this for every dock
+    /// before draining the registry and destroying TaskCenter/Qt/QGIS.
+    /// Idempotent; safe to call again from the destructor.
+    void retireLiveStudyForShutdown();
+
     /// D4 (R29-T04): offline reproduction-bundle import against the open
     /// live store. R30-T07 adds an options-carrying overload below.
     sicnu::experiment::ReproductionBundleImportReport importReproductionBundleAtPath(

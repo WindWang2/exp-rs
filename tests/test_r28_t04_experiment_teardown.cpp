@@ -115,6 +115,7 @@ QString writeBigRaster( const QString &path, int size )
 TEST_CASE( "study reaper registry drain is bounded, observable and idempotent",
            "[r28t04][experiment_studio][f18][teardown]" )
 {
+    ensureQgisApplication(); // waitFor() below runs a Qt event loop
     auto &registry = sicnu::app::StudyThreadRegistry::instance();
     REQUIRE( registry.pendingCount() == 0 );
 
