@@ -251,6 +251,10 @@ add_library(sicnu_geo_rs_shell STATIC EXCLUDE_FROM_ALL
     dialogs/comparison_dialog.cpp
     dialogs/batch_processing_dialog.cpp
     dialogs/stac_browser_dialog.cpp
+    dialogs/data_doctor_dialog.cpp
+    dialogs/data_doctor_dialog.h
+    dialogs/runtime_observability_dialog.cpp
+    dialogs/runtime_observability_dialog.h
     dialogs/raster_processing_dialog_base.cpp
     dialogs/extract_band_dialog.cpp
     dialogs/async_runner_base.cpp

@@ -28,3 +28,36 @@ Running log of decisions taken under the GOAL's Autonomy defaults (no questions 
 - #2 Phase 7 adversarial review (read-only).
 - #3 Phase 7 standards/spec review (read-only).
 - If any fails or returns empty → main agent performs that review inline, recorded in EVIDENCE.md; no replacements.
+
+### D-005 — prompts capability advertisement (Phase 2)
+- Situation: the initialize branch advertises only `tools`; GOAL write scope lists only the prompts/list + prompts/get branches in mcp_server.cpp.
+- Taken: one additive block advertising `prompts: {listChanged: false}` in the initialize result. Without it no MCP client would discover prompts, making B dead on arrival; the addition is a capability declaration, not an execution path.
+
+### D-007 — prompts/get render semantics (Phase 2)
+- Options: (a) render = instantiated AgentPlan JSON (echoes resolver-resolved absolute paths — violates completion-gate "messages 不含本机路径"); (b) render = structured recipe projection (title/intent/steps/outputs/verification) with caller arguments echoed verbatim; resolution stays at execution time.
+- Taken: (b). Validation in the projection = declared-slot name check + required-slot presence (typed HarnessError → -32602); render cap 64 KiB → -32000; shared credential redaction applied. Gate satisfied by construction (the render cannot add a path it never resolved).
+
+### D-008 — WP E sidecar location (Phase 5)
+- Facts: `tests/test_algorithm_meta_drift.cpp` pins the TOP-LEVEL `data/processing/algorithm_meta/*.json` set to exactly the 59 descriptor-generated files (size equality + byte-identical regeneration + every id resolving through AtomicAlgorithmRegistry/RSOperatorRegistry adapters). The 50 toolbox_manifest ids (`gdal_tools:*`, `otb_tools:*`, `qgis_algorithms:*`) are not in that descriptor catalog, so top-level placement would break the drift test — which this track must not modify (not in Write scope).
+- Taken: new sidecars land in `data/processing/algorithm_meta/toolbox/` (new subdirectory). Subdirectory extension is the sanctioned pattern (`capability/` precedent; the drift test scans only top-level FILES). `coverage.py` matches manifest ids against sidecars in top-level + `capability/` + `toolbox/` by id field or canonical filename (`idToFileName`).
+
+### D-009 — test subdirectories (Phase 2/5)
+- `tests/agent/` and `tests/processing/` do not exist upstream; GOAL Write scope names `tests/agent/test_mcp_prompts.cpp` and `tests/processing/test_algorithm_meta_coverage.cpp` — created as written, registered in `tests/CMakeLists.txt` (mechanical registration per D-002).
+
+### D-010 — COG validator private-host env seam (Phase 4)
+- Facts: `validateCog` refuses remote private/loopback hosts unconditionally; `probeRemote` owns its own per-call policy (default allows loopback); the STAC client already solves the identical problem with `SICNU_STAC_ALLOW_PRIVATE` + test-side `ScopedEnvFlag` RAII.
+- Taken: `validateCog` gains the same env opt-in (`SICNU_COG_ALLOW_PRIVATE`, same shared flag semantics, Qt-free reader mirroring stac_client.cpp). Default posture unchanged (refusal); loopback HTTP fixtures set both flags per test case. The production story is consistent: browsing a loopback STAC catalog already requires SICNU_STAC_ALLOW_PRIVATE=1, and badge validation rides the same opt-in.
+
+### D-011 — batch landing acceptance semantics (Phase 1 fix)
+- Facts: `RsScanPool::isStale()` cannot distinguish "user canceled this generation" from "superseded/closed". A canceled Data Doctor batch's landing IS the honest final report (partial items marked cancelled) — dropping it left the panel busy forever (test caught it).
+- Taken: Data Doctor accepts a landing iff its generation equals `activeGeneration()`; the WORKER-side stop still uses isStale (owner death or cancel stop the scan). STAC badges keep isStale (hide→cancel→drop is their contract) but take ONE generation per results page — per-row nextGeneration() made every row supersede its siblings (test caught it). Both fixes are test-driven; recorded because they sharpen the pool-generation contract for future callers.
+
+### D-012 — dialog test registration prefix (Phase 6)
+- Facts: the GOAL gates select families with `ctest -R test_<target>`; `sicnu_add_io_test` always prefixes `${NAME}::` but `sicnu_add_dialog_test` did not forward TEST_PREFIX, so dialog cases registered under bare Catch2 names and the gate regex matched nothing.
+- Taken: optional TEST_PREFIX forwarding added to `sicnu_add_dialog_test` (same D15 mechanism as the other adders; existing callers unaffected — no prefix passed, no behavior change), and the three track dialog tests pass explicit prefixes. `test_algorithm_meta_coverage` already used sicnu_discover_tests with a prefix.
+
+### D-013 — badge-test environment flags (Phase 4)
+- The badge state machine covers the full pipeline (catalog item → asset selection → remote validation), so its loopback fixtures need BOTH opt-ins: `SICNU_STAC_ALLOW_PRIVATE` (asset-href egress policy in selectCogVsicurlHref) and `SICNU_COG_ALLOW_PRIVATE` (D-010). Set per case via ScopedEnvFlag RAII; production never sets them.
+
+### D-014 — recipe catalog size drift (Phase 2 test fix)
+- The shipped recipe catalog holds 101 recipes (not the assumed 100+ with "unpaged returns all" semantics — prompts/list defaults to one 50-item page plus an honest `total`). The pagination test therefore pins page mechanics (default page ≥50, cursor walk visits `total` prompts exactly once, cap ≤100) instead of a snapshot count, so catalog growth cannot flake the suite.

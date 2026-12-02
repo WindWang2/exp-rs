@@ -51,3 +51,141 @@ File-level overlap vs Write scope (per `gh pr view <n> --json files`):
 
 ### Mission assertion re-verification (main checkout, pre-worktree)
 - Pending: subagent #1 report (kernel inventory + assertion outputs) → BASELINE.md.
+
+## Phases 1–5 — implementation log (pre-test)
+
+### WP A (doctor)
+- `src/geospatial/doctor/data_doctor_batch.{h,cpp}` (new) + `data_doctor_internal.h`
+  (new, internal DoctorRunControl seam) + 4 additive checkpoints in
+  `data_doctor.cpp` (DOCTOR_CHECKPOINT macro at existing section boundaries;
+  public runDoctor unchanged — delegates to runDoctorImpl with nullptr
+  control; findings initialized as an array so partial reports stay
+  well-formed).
+- `tests/test_data_doctor_batch.cpp` (sicnu_add_io_test): first build RED
+  (3/5 failed on the pre-fix predicate semantics — fixed by making the
+  cancel predicate path-aware; recorded as the TDD loop for the kernel).
+- `src/app/dialogs/data_doctor_dialog.{h,cpp}` + dock registration
+  (`DataDoctorDock`) in main_window.h / main_window_docks.cpp (Window-menu
+  toggle included) + `tests/test_data_doctor_dialog.cpp`
+  (sicnu_add_dialog_test, EXTRA_LIBS sicnu_geospatial). Thin-client scan
+  list extended with both new dialog sources.
+- Threading pattern copied from `va_source.cpp` (QPointer re-derived marshal
+  target + pool generation staleness), pool = RsScanPool (2 workers).
+
+### WP B (prompts)
+- `recipe_catalog.{h,cpp}`: `promptSummaries()` + `promptDocument()` (new
+  read-only projection; slot-contract validation, verbatim argument echoes,
+  no resolution).
+- `mcp_server.{h,cpp}`: prompts/list replaced in place (numeric cursor
+  typed refusal -32602, limit clamp [1,100] default 50, totals +
+  nextCursor), prompts/get branch added (unknown prompt/argument/slot →
+  -32602 via McpToolError; 64 KiB render cap → -32000 PROMPT_TOO_LARGE;
+  shared credential redaction), initialize advertises `prompts`
+  (D-005). Handlers declared in mcp_server.h per GOAL write scope.
+- `pi/exp-rs-spatial.ts`: `registerPromptTools()` (exprs_list_prompts /
+  exprs_get_prompt) wired after registerWaitTool(); claimed-names guard
+  extended. `pi/test/prompts_bridge.test.mjs` (new, own inline fake
+  prompts server — `pi/test/fake_mcp_server.mjs` untouched, not in write
+  scope).
+- **`node --test "pi/test/*.test.mjs"` → 93 tests, 88 pass, 5 skipped
+  (host-canary spawns), 0 fail — exit 0.**
+- `docs/agent/mcp-prompts.md` written.
+
+### WP C (observability)
+- `fault_registry.{h,cpp}`: additive `armedFaults()` read-only snapshot
+  (mutex-guarded copy, empty-vector fast path honors the relaxed-load
+  contract). No mutation APIs touched.
+- `runtime_observability_dialog.{h,cpp}` (new) + dock
+  (`RuntimeObservabilityDock`) + test (offscreen; includes the completion
+  gate's source-scan as an in-repo assertion). No-write scan on the dialog
+  source: exit 1 (clean).
+- `agent.run.metrics` located: `ConversationMetrics` publishes
+  `sicnu.agent-metrics/1` snapshots as TraceEvents (event =
+  "agent.run.metrics"); panel reads them from the installed RingTraceSink.
+
+### WP D (STAC COG)
+- `src/geospatial/cog/cog_remote.{h,cpp}` (new): probe_remote (typed
+  bounds, 20 s budget) → media-type gate → /vsicurl/ structural validation
+  → honest states pass/fail/not-applicable/unreachable + the no-range
+  origin case fails with the whole-file-download reason (ADR 0139).
+- `stac_browser_dialog.{h,cpp}`: COG badge column (checking → terminal
+  states; per-row RsScanPool job, generation-stamped, hide() cancels;
+  in-flight bookkeeping GUI-thread-only).
+- `tests/test_stac_cog_validation.cpp` (sicnu_add_dialog_test +
+  http_range_server fixture): five badge states asserted (pass, fail
+  structural, fail no-range, unreachable, not-applicable ×2 paths) +
+  stale-landing drop after hide + inline one-shot JSON responder for the
+  kernel content-type branch.
+
+### WP E (sidecars)
+- Denominator corrected: `categories ∪ handcrafted_required` = **50** unique
+  ids (42 in categories; 8 handcrafted-only) — the Phase-0 audit's "50"
+  restored after an intermediate 42-only reading.
+- `scripts/algorithm_meta/coverage.py` + `validate.py` (stdlib only).
+- 50 sidecars authored in 5 batches (≤12/batch) into
+  `data/processing/algorithm_meta/toolbox/` from the provider sources;
+  18 handcrafted ids carry `"authoring": "handcrafted"`; no
+  `coverage:"partial"` needed (every parameter definition located in-repo).
+- **`coverage.py --json` → total 50-present, `"missing": []`, exit 0;
+  `validate.py --require-handcrafted` → exit 0.**
+- `tests/processing/test_algorithm_meta_coverage.cpp` (plain light target,
+  C++ mirror of the gates + 59-file top-level tripwire).
+- `pi/knowledge/capability-index.md`: regenerated via
+  `capability_knowledge_tool gen-pages --check` — pending build target
+  (rs: registry untouched → zero diff expected).
+
+### Build / resources
+- Sibling track discovered mid-Phase-1 (`exp-rs-foundation-hardening-202612`
+  also building). Configure switched to the same ccache launcher
+  (`-DCMAKE_C(XX)_COMPILER_LAUNCHER=ccache`) to share the warm cache —
+  recorded once; `-j2` hard cap kept throughout, load/RSS sampled via
+  /proc/loadavg + ps (all builds).
+
+## Phase 6 — completion-gate run (2026-12-03)
+
+All runs offscreen (`QT_QPA_PLATFORM=offscreen`), `ctest -j1`, from
+`build-dev`. Gate → command → result:
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| A kernel+panel | `ctest -R "test_data_doctor" -j1` | **100% passed, 9/9** (batch 5 + dialog 4), exit 0 |
+| B server | `ctest -R test_mcp_prompts -j1` | **100% passed, 5/5**, exit 0 |
+| B bridge | `node --test pi/test/prompts_bridge.test.mjs` | 3 pass / 0 fail, exit 0 |
+| B full pi | `node --test "pi/test/*.test.mjs"` | 93 tests: 88 pass, 5 skip, **0 fail**, exit 0 |
+| C panel | `ctest -R test_runtime_observability_dialog -j1` | **100% passed, 4/4** (incl. the no-write source scan), exit 0 |
+| D badges | `ctest -R test_stac_cog_validation -j1` | **100% passed, 7/7** (five badge states each asserted; kernel pass case asserts `rangedResponses>0` + byte accounting), exit 0 |
+| E coverage | `python3 -I scripts/algorithm_meta/coverage.py --root . --json` | `"missing": []`, denominator 50, exit 0 |
+| E schema | `python3 -I scripts/algorithm_meta/validate.py --root . --require-handcrafted` | `validated: OK`, exit 0 |
+| E suite | `ctest -R test_algorithm_meta_coverage -j1` | **100% passed, 4/4**, exit 0 |
+| i18n freshness | `ctest -R test_r16_E_i18n_translation_freshness -j1` + `python3 -I scripts/check_translation_freshness.py` | PASS (`unfinished=0`, new=0), exit 0 |
+| theme parity | `ctest -R "Theme:" -j1` | **100% passed, 4/4**, exit 0 |
+| knowledge pages | `build-dev/tests/capability_knowledge_tool gen-pages . --check` | `gen-pages: zero diff`, exit 0 |
+
+Test-registration note (gate literalism): `sicnu_add_io_test` registers cases
+as `test_<target>::…`, but dialog tests register under bare Catch2 names
+unless TEST_PREFIX is passed (added for the three track dialog tests,
+D-012). `test_theme_selector_parity` is an upstream target registering as
+`Theme: …` cases — the gate's intent (the parity suite) runs via
+`ctest -R "Theme:"` (same 4 cases the target discovers).
+
+TDD fixes landed during the gate run (each RED → fix → GREEN):
+- Data Doctor: canceled-generation landing dropped by the stale check →
+  generation-equality acceptance (D-011); advice pane selection now drives
+  the table's current row through the single signal path.
+- STAC badges: per-row generation superseded sibling landings → one
+  generation per page (D-011); double `/vsicurl/` prefix (selectCogHref
+  returns the load path; validator takes the plain origin URL); hide-drop
+  test needed show() first (a never-shown dialog skips hideEvent) and
+  `ServerBehavior::Slow` for determinism.
+- Kernel: `validateCog` gained `SICNU_COG_ALLOW_PRIVATE` (D-010).
+- MCP prompts: tests drive the initialize handshake (-32002 gate);
+  pagination asserts page mechanics, not a catalog snapshot (D-014);
+  `RecipeCatalog::directory()` accessor defined (declared upstream,
+  never defined — first caller was the test's CatalogGuard).
+- Build fixes recorded in the worktree history: out-of-line
+  `~DataDoctorDialog` (incomplete-type members), `slots`→`declaredSlots`
+  (Qt keyword macro), trace namespace qualifications, Catch2 `||`
+  parenthesization, `QtTest` include, `ownerKey` capture idiom.
+
+Worktree file count at gate completion: `git status --porcelain` → 44
+entries (see Phase 7 commits for the per-WP split).
