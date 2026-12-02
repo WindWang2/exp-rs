@@ -14,7 +14,7 @@ Outputs management track (GOAL 05). Branch `zcode/outputs-management-download`, 
 
 ## 未完成工作包
 
-（Phase 6–9 收尾后回填：若全部完成则为空列表。）
+无。WP-A（核心 seam）、WP-B（asset 工具 + MCP resources + Pi 桥接）、WP-C（Dock 产物面板）、WP-D（CLI outputs）、WP-E（保留治理）五个工作包全部实现并通过本地完成门禁；后续项见 OUT_OF_SCOPE（`resources/subscribe`、反向 task→assets 索引化、导出 zip 加密分卷）。
 
 ## Test evidence（local only — no CI）
 
@@ -22,10 +22,12 @@ Outputs management track (GOAL 05). Branch `zcode/outputs-management-download`, 
 
 - `ctest -R test_output_catalog -j1` → 10/10
 - `ctest -R test_mcp_resources -j1` → 5/5；`node --test pi/test/resources_bridge.test.mjs` → 6/6
-- `ctest -R test_asset_output_tools -j1` → （待回填）
-- `ctest -R test_results_panel -j1` / `test_agent_copilot_ui` → （待回填）
-- `ctest -R cli_outputs -j1` → （待回填）
-- `ctest -R 'test_output_retention|test_preferences_outputs' -j1` → （待回填）
+- `ctest -R test_asset_output_tools -j1` → 4/4（含宿主审批类别 `asset-write` 与 discard confirm 用例）
+- `ctest -R test_results_panel -j1` → 2/2；`ctest -R test_agent_copilot_ui -j1` → 18/18（dock 页签重构零回归）
+- `ctest -R cli_outputs -j1` → 2/2（python 子进程 e2e，真实 `sicnu_geo_rs_cli` × fixture 工程；`cli_commands.cpp` diff +13 ≤ 15）
+- `ctest -R 'test_output_retention|test_preferences_outputs' -j1` → 8/8（committed/引用保护、配额 oldest-first、孤儿标记、retention-record ms roundtrip）
+- `python3 scripts/check_translation_freshness.py --repo-root .` → PASS（44/44 填译，unfinished=0）；`ctest -R test_theme_selector_parity -j1` → 4/4
+- GOAL 不可判定词检查 → 0 hits
 
 ## Notes for reviewers
 

@@ -68,10 +68,13 @@ Phase 2 涉及文件：governance_tools.{h,cpp}（collector + 三工具 + zip �
 - `src/app/dialogs/preferences_dialog.{h,cpp}`：新增"Generated Outputs"页——三键 `preferences/outputs/defaultDownloadDir|retentionDays|quotaMB`（默认 7 天/配额 0）；页面文案明确"不自动删除"。**无启动自动清理**（gate#6 的 rg 断言在 Phase 6 复核）。
 - `tests/test_output_retention.cpp`（新，轻量 Qt Core）+ `tests/test_preferences_outputs.cpp`（新）。
 
-## Phase 6（进行中）
+## Phase 6 — 测试 + 文档 + 认证（完成）
 
 - docs：asset-output-tools.md、mcp-resources.md、cli/outputs.md、output-retention.md、ui-architecture.md 面板条目 ✅
-- 待办：translations（新 tr() 串入 sicnu_zh_CN.ts，freshness gate）、surface_diff_snapshot.json 重生成、theme parity 复核、EVIDENCE 汇总。
+- translations：44 条新 tr() 串入 sicnu_zh_CN.ts（PreferencesDialog 14 / AgentCopilotDockWidget 3 / ResultsPanelModel 7 / ResultsPanelWidget 20）；freshness gate PASS（见下方 gate 表）
+- surface_diff_snapshot.json 重生成：376 工具（资产域 3→6 族）；ctest test_surface_snapshot 7/7、node no_drift/surface/parity 14/14 复核通过
+- theme parity：ctest test_theme_selector_parity 4/4（未新增颜色/令牌）
+- 实现提交 `5fdae98c7a`（WP-A..E 全量）+ 规划基线 `e9ce7dcbc1`；rebase origin/master 干净（up to date）
 
 ## OUT_OF_SCOPE
 
@@ -107,17 +110,28 @@ Phase 2 涉及文件：governance_tools.{h,cpp}（collector + 三工具 + zip �
 2. `readOutputResource` 先整读文件再查 8MiB 上限 → 现 `file_size` 先行；超限走流式 sha256，从不整读。
 3. export 的 dest 存在性预检与 rename 竞态 → rename 失败且 dest 已存在时 **fail closed**（拒绝合并他人目录）；不存在才走 copy 兜底。
 
-### Gate 结果（本节实时更新）
+### Gate 结果（最终，GOAL 完成门禁逐条）
 
-| Gate | 结果 |
-| --- | --- |
-| ctest -R test_output_catalog -j1 | 10/10 (100%) |
-| ctest -R test_mcp_resources -j1 | 5/5（合并跑 19/19 含 catalog+asset tools） |
-| ctest -R test_asset_output_tools -j1 | 4/4（19/19 合并） |
-| ctest -R test_results_panel -j1 | 2/2 (100%) |
-| ctest -R test_output_retention -j1 | 7/7（43 assertions） |
-| ctest -R test_preferences_outputs -j1 | 1/1 |
-| node --test resources_bridge.test.mjs | 6/6 |
-| node --test surface_snapshot/no_drift/bridge_parity | 14/14 |
-| 翻译 freshness gate | PASS (44/44 填译，unfinished=0) |
-| 其余（agent_copilot_ui / cli_outputs / theme parity / rg 组） | 构建中/待跑 |
+| Gate（GOAL 编号） | 命令 | 结果 | 状态 |
+| --- | --- | --- | --- |
+| #1 | `ctest -R test_output_catalog -j1`（QT_QPA_PLATFORM=offscreen, build-dev） | 10/10 (100%) | ✅ |
+| #2 | `ctest -R test_asset_output_tools -j1`；`rg -n 'asset:list_outputs\|asset:export\|asset:discard' src/agent/harness/tool_taxonomy.cpp src/agent/runtime/agent_tool_host.cpp`；`rg -n 'asset' pi/exp-rs-spatial.ts`（默认前缀行） | 4/4；6 hits；L127 `…mission,asset` | ✅ |
+| #3 | `ctest -R test_mcp_resources -j1`；`node --test pi/test/resources_bridge.test.mjs`；`rg -n 'resources/list\|resources/read\|resources/templates/list' src/agent/mcp_server.cpp` | 5/5；tests 6 pass 6 fail 0；5 hits | ✅ |
+| #4 | `ctest -R test_results_panel -j1`；`rg -n 'OutputsTab' src/agent/agent_copilot_dock_widget.cpp`；`ctest -R test_agent_copilot_ui -j1` | 2/2；`agent_copilot_dock_widget.cpp:141`；18/18 | ✅ |
+| #5 | `ctest -R cli_outputs -j1`（fixture setup + python e2e）；`git diff origin/master -- src/cli/cli_commands.cpp \| grep -c '^+'` | 2/2（"all checks passed"）；13 ≤ 15 | ✅ |
+| #6 | `ctest -R 'test_output_retention\|test_preferences_outputs' -j1`；`rg -n -i 'retention' src/app/main.cpp src/app/main_window.cpp` | 8/8（7+1）；0 hits | ✅ |
+| #7 | `python3 scripts/check_translation_freshness.py --repo-root .`；`ctest -R test_theme_selector_parity -j1` | PASS（unfinished=0，new=0）；4/4 | ✅ |
+| #8 | surface 快照一致性：`ctest -R test_surface_snapshot -j1`；node no_drift/surface/parity 三件套 | 7/7；tests 14 pass 14 fail 0 | ✅ |
+| #9 | `node --test pi/test/resources_bridge.test.mjs`（同 #3） | 6/6 | ✅ |
+| #10 | `grep -E "尽量\|适当\|必要时\|合理\|充分\|酌情" .planning/outputs-management-download/GOAL.md \| grep -vc "grep -E"` | 0 | ✅ |
+
+### 附加证据
+
+- **安全自检复验**（见上方 Security self-fixes）：遍历文件名拒绝、blob 上限预检、rename 竞态 fail-closed——均在 test_output_catalog / test_mcp_resources 断言覆盖。
+- **工作树状态**：实现提交时 `git status --porcelain` 全量 54 行粘贴于 `logs/status_p1p5.txt`（HEAD `5fdae98c7a`，父 `e9ce7dcbc1`）。
+- **rebase**：`git fetch origin && git rebase origin/master` → "Current branch zcode/outputs-management-download is up to date"。
+- **表面快照**：376 工具注册，资产域族 3→6（list_outputs/export/discard 三行 + taxonomy 90 行数组扩容）。
+
+### 预算（GOAL：超 1.5× 分配才需逐行记录）
+
+各阶段用量均在 1.5× 分配内（Phase 0–6；0:22M / 1:58M / 2:56M / 3:56M / 4:50M / 5:50M / 6:24M），故按 GOAL 规则无需逐阶段超支行。Phase 2（asset tools 全链构建）为最重阶段，估约 0.9×。子代理 3 个配额未超（#1 Phase 0 审计 + #2/#3 Phase 7 审查，均只读）。
