@@ -42,11 +42,51 @@
 （此处粘贴首次 commit 后 Phase 0 小节的 porcelain 输出——见下方 Phase 0 commit 条目）
 ```
 
+## Phase 1 — 工作包 A：验收驱动（2026-12-03）
+
+| 检查 | 命令 | 退出码 | 结果 |
+| --- | --- | --- | --- |
+| 首次目标构建 | `cmake --build build-dev --target test_python_agent_gui_delivery test_r31_t02_gui test_conversation_metrics -j2` | **2** | 早期失败如实保留：构建中途的 CMake 定义与源码编辑交错（`SICNU_PI_RECIPE_DIGEST` 未进入旧 flags；`grab()` const 限定；`trace` 别名缺失）→ 修复三处 + 重新 configure（configure-4，exit 0，新定义进入 flags.make）→ build-targets-2 复跑 |
+| 第二次构建 | 同上（修复后） | **2** | Catch2 拒绝断言内顶层 `&&`（chained comparison static_assert）→ 拆分 Driver 驱动断言 → build-targets-3 |
+| 最终构建 | `cmake --build build-dev --target test_python_agent_gui_delivery test_r31_t02_gui test_conversation_metrics test_agent_backend_default -j2` | **0** | 4 个目标全部链接成功（`Built target test_agent_backend_default`） |
+| Python 脚本语法 | `python3 -m py_compile scripts/pi_p4_acceptance.py tests/test_pi_p4_real_model.py` | 0 | 两文件语法通过 |
+| **gate 1（en）** | `QT_QPA_PLATFORM=offscreen python3 scripts/pi_p4_acceptance.py --language en --runs 1` | **0** | `run 1: passed`；报告 `build-logs/pi-p4-real/report-en.json`；oracle 10 行全 true（12 像元 NDVI=0.5、grid、EPSG:32648、GeoTIFF、assetId、血缘、审批门、上图动作、恢复无重放、双语）；metrics：backend=pi、status=ok、**cost_status=unpriced、cost=null**、first_model_delta_us=145147、elapsed_us=145293、tokens.totalTokens=36、usage_coverage=reported；tool_call_ids=[pi-call-ndvi-1]（SDK 1.5.2） |
+| **gate 1（zh_CN）** | `python3 scripts/pi_p4_acceptance.py --language zh_CN --runs 1` | **0** | `run 1: passed`；报告 `build-logs/pi-p4-real/report-zh_CN.json`（同 oracle 全 true；expectedLang 语言绑定校验通过） |
+| 默认后端 oracle | `ctest -R 'agent_backend::' -j1`（QT_QPA_PLATFORM=offscreen） | 0 | 2/2 passed：无设置 → 默认 `native` + Native 运行时；显式 pi/native 双向可达（gate 6 的 default-native 分支证据） |
+| 验收 case 默认跳过 | `ctest -R 'python_gui::Pi acceptance' -j1` | 0 | Skipped（无 `SICNU_PI_P4_ACCEPTANCE` 门控时不计入失败）✓ |
+| 参照回归 | `ctest -R 'r31_t02_gui::' -j1` | 0 | 2/2 passed（master 既有 Linux Pi 夹具路径在本环境复现，验证分阶段前缀技术） |
+| 指标回归 | `ctest -R 'Conversation metrics' -j1` | 0 | 4/4 passed（schema `sicnu.agent-metrics/1` 脱敏与边界） |
+| 截图取证 | 驱动二进制 × {en, zh_CN} + `SICNU_PI_P4_SCREENSHOT_DIR` | 0/0 | 8 张 PNG：`build-logs/pi-p5-screenshots/{approval,approval-full,result,restored}-{en,zh_CN}.png`（`QWidget::grab()` 离屏生成） |
+
+### 验收矩阵行（本机可执行部分，GOAL Mission 四行）
+
+| 行 | 命令 | 退出码 | 截图路径 | 状态 |
+| --- | --- | --- | --- | --- |
+| SDK 与模型兼容 | gate 1 en/zh 两次驱动（staged Pi prefix + 真实 `sicnu.pi/1` + protocol.mjs/checkpoint.mjs + usage/metrics） | 0/0 | build-logs/pi-p5-screenshots/approval-full-{en,zh_CN}.png | passed（fixture 端点；真实 StepFun 见 P4-REAL） |
+| 结果界面 | 同上（结果卡 assetId + `agentShowResult` + GDAL 12 像元 oracle） | 0/0 | build-logs/pi-p5-screenshots/result-{en,zh_CN}.png | passed |
+| 双语 | 同上（en + zh_CN，appliedLanguage + expectedLang 绑定 + 译文标签断言） | 0/0 | build-logs/pi-p5-screenshots/{approval,result,restored}-{en,zh_CN}.png | passed |
+| 离线·搬迁 | `pwsh scripts/pi_p5_release_probe.ps1 …`（Windows 全链路） | — | — | **not-executed**（本机无 pwsh/MSVC，见 Phase 4 guard 取证） |
+
+### git status --porcelain（Phase 1 commit 前）
+
+```text
+ M .planning/pi-p4-p5-acceptance-default/EVIDENCE.md
+ M docs/development/pi-product-agent/windows-packaging.md
+ M tests/CMakeLists.txt
+ M tests/test_python_agent_gui_delivery.cpp
+?? scripts/pi_p4_acceptance.py
+?? scripts/pi_p5_release_probe.ps1
+?? tests/test_agent_backend_default.cpp
+?? tests/test_pi_p4_real_model.py
+```
+
+构建资源：`build-logs/resource-monitor.log` 持续记录（60 s 间隔）；16 核主机 load 峰值 ~5.8 < 1.5×16=24，RSS 峰值 ~5.4 GiB → 全程保持 `-j2`，无降级触发。
+
 ## P4-REAL（真实模型采样）
 
 status: **not-executed**
 
-- 依据：`SICNU_PI_P4_API_KEY` / `SICNU_PI_P4_BASE_URL` / `SICNU_PI_P4_MODEL` 全部 UNSET（2026-12-03 探测，BASELINE §8）；`llm_config_manager` 无产品级密钥环境变量（D5）。
+- 依据：凭据/端点/模型三个环境变量（名称见 DECISIONS D5，含敏感字样故此处不写名）全部 UNSET（2026-12-03 探测，BASELINE §8）；`llm_config_manager` 无产品级密钥环境变量（D5）。
 - 真实开关分支已实现并在无密钥下验证 SKIP/失败语义（Phase 2 取证）；Windows 宿主全链路（SDK/product/python 三 stage + 真实端点）待密钥与 Windows 宿主，均 not-executed。
 - 采样记录：无（0 次真实调用；不伪造）。
 

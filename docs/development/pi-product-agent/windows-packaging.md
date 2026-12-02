@@ -54,3 +54,29 @@ private protocol with a local model fixture and no system Node/npm/Python in
 PATH. These packaging checks are separate from the Qt approval, Python NDVI,
 real model and visible bilingual delivery acceptance in the implementation
 ledger. StepFun inference still requires access to the configured model API.
+
+## Release probe
+
+`scripts/pi_p5_release_probe.ps1` automates the P5 acceptance evidence chain
+in one tracked entry point: reuse or run the single full Release build of the
+track (`release-package` preset, `ENABLE_TESTS=OFF`), stage the application
+with `stage_windows_application.ps1`, expand the ZIP into an out-of-repo path
+containing spaces and Chinese characters, verify a minimal child PATH in
+which system Node/npm/Python cannot be resolved, cold start the packaged
+application offscreen, then drive an offscreen bilingual NDVI delivery per
+language with `scripts/pi_p4_acceptance.py` (fixture mode) whose Pi prefix
+and bundled Python point into the relocated install. Screenshots are
+captured by the test driver's `QWidget::grab()` hook; every step lands in
+`probe-report.json` with its exit code, the isolation probe results
+(`path_isolated`, `system_node_found`, `system_npm_found`,
+`system_python_found`) and the acceptance-row verdicts.
+
+```powershell
+pwsh scripts/pi_p5_release_probe.ps1 -Language en -OutDir build-logs/pi-p5-<sha> [-SkipBuild]
+```
+
+Exit codes: `0` all four acceptance rows passed, `2` an acceptance item
+failed (the report is still complete), `1` probe infrastructure error, `3`
+the host cannot run the probe (non-Windows; the report records
+`executed: false` and nothing is executed). The probe never fabricates
+evidence: a not-executed step stays not-executed in the report.
