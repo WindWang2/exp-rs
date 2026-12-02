@@ -12,6 +12,13 @@
 // Helper
 // ---------------------------------------------------------------------------
 
+void TerrainAnalysis::Grid::mapGradient( float &col, float &row ) const
+{
+    const float east = static_cast<float>( eastCol * col + eastRow * row );
+    row = static_cast<float>( southCol * col + southRow * row );
+    col = east;
+}
+
 float TerrainAnalysis::getCell( const float *dem, int width, int height,
                                 int row, int col, float nodata )
 {
@@ -27,6 +34,14 @@ float TerrainAnalysis::getCell( const float *dem, int width, int height,
 bool TerrainAnalysis::slope( const float *dem, float *out, int width, int height,
                              float cellSizeX, float cellSizeY, float nodata )
 {
+    return slope( dem, out, width, height, Grid{ cellSizeX, cellSizeY }, nodata );
+}
+
+bool TerrainAnalysis::slope( const float *dem, float *out, int width, int height,
+                             const Grid &grid, float nodata )
+{
+    const float cellSizeX = grid.cellSizeX;
+    const float cellSizeY = grid.cellSizeY;
     if ( !dem || !out ) {
         SICNU_LOG_ERROR(SicnuLogTags::Algorithms, "slope: null pointer argument");
         return false;
@@ -110,6 +125,7 @@ bool TerrainAnalysis::slope( const float *dem, float *out, int width, int height
             dzdx = ( ( c2 + 2.0f * f + i ) - ( a + 2.0f * d + g ) ) * inv8csX;
             dzdy = ( ( g + 2.0f * h + i ) - ( a + 2.0f * b + c2 ) ) * inv8csY;
         }
+        grid.mapGradient( dzdx, dzdy );
         out[idx] = std::atan( std::sqrt( dzdx * dzdx + dzdy * dzdy ) ) * 180.0f / static_cast<float>( M_PI );
     };
 
@@ -161,6 +177,7 @@ bool TerrainAnalysis::slope( const float *dem, float *out, int width, int height
             dzdx = ( ( c2 + 2.0f * f + i ) - ( a + 2.0f * d + g ) ) * inv8csX;
             dzdy = ( ( g + 2.0f * h + i ) - ( a + 2.0f * b + c2 ) ) * inv8csY;
         }
+        grid.mapGradient( dzdx, dzdy );
         out[idx] = std::atan( std::sqrt( dzdx * dzdx + dzdy * dzdy ) ) * 180.0f / static_cast<float>( M_PI );
     };
 
@@ -211,6 +228,14 @@ bool TerrainAnalysis::hillshade( const float *dem, float *out, int width, int he
 bool TerrainAnalysis::aspect( const float *dem, float *out, int width, int height,
                               float cellSizeX, float cellSizeY, float nodata )
 {
+    return aspect( dem, out, width, height, Grid{ cellSizeX, cellSizeY }, nodata );
+}
+
+bool TerrainAnalysis::aspect( const float *dem, float *out, int width, int height,
+                              const Grid &grid, float nodata )
+{
+    const float cellSizeX = grid.cellSizeX;
+    const float cellSizeY = grid.cellSizeY;
     if ( !dem || !out ) {
         SICNU_LOG_ERROR(SicnuLogTags::Algorithms, "aspect: null pointer argument");
         return false;
@@ -303,6 +328,7 @@ bool TerrainAnalysis::aspect( const float *dem, float *out, int width, int heigh
             dzdy = ( ( g + 2.0f * h + i ) - ( a + 2.0f * b + c2 ) ) * inv8csY;
         }
 
+        grid.mapGradient( dzdx, dzdy );
         if ( std::abs( dzdx ) < 1e-10f && std::abs( dzdy ) < 1e-10f ) { out[idx] = -1.0f; return; }
         float angle = std::atan2( -dzdx, dzdy ) * toDeg;
         if ( angle < 0 ) angle += 360.0f;
@@ -329,6 +355,15 @@ bool TerrainAnalysis::hillshade( const float *dem, float *out, int width, int he
                                  float cellSizeX, float cellSizeY, float nodata,
                                  float sunAzimuth, float sunElevation )
 {
+    return hillshade( dem, out, width, height, Grid{ cellSizeX, cellSizeY }, nodata, sunAzimuth, sunElevation );
+}
+
+bool TerrainAnalysis::hillshade( const float *dem, float *out, int width, int height,
+                                 const Grid &grid, float nodata,
+                                 float sunAzimuth, float sunElevation )
+{
+    const float cellSizeX = grid.cellSizeX;
+    const float cellSizeY = grid.cellSizeY;
     if ( !dem || !out ) {
         SICNU_LOG_ERROR(SicnuLogTags::Algorithms, "hillshade: null pointer argument");
         return false;
@@ -426,6 +461,7 @@ bool TerrainAnalysis::hillshade( const float *dem, float *out, int width, int he
             dzdy = ( ( g + 2.0f * h + i ) - ( a + 2.0f * b + c2 ) ) * inv8csY;
         }
 
+        grid.mapGradient( dzdx, dzdy );
         const float slopeRad = std::atan( std::sqrt( dzdx * dzdx + dzdy * dzdy ) );
         float aspectRad = ( std::abs( dzdx ) < 1e-10f && std::abs( dzdy ) < 1e-10f )
                           ? 0.0f : std::atan2( -dzdx, dzdy );
@@ -624,8 +660,9 @@ struct ZtDerivatives
     double zy = 0.0;
 };
 
-ZtDerivatives ztDerivatives( const float k9[9], double csx, double csy )
+ZtDerivatives ztDerivatives( const float k9[9], const TerrainAnalysis::Grid &grid )
 {
+    const double csx = grid.cellSizeX, csy = grid.cellSizeY;
     const double a = k9[0], b = k9[1], c = k9[2];
     const double d = k9[3], e = k9[4], f = k9[5];
     const double g = k9[6], h = k9[7], i = k9[8];
@@ -639,7 +676,17 @@ ZtDerivatives ztDerivatives( const float k9[9], double csx, double csy )
     z.zxy = ( a + i - c - g ) / ( 4 * csx * csy );
     z.zx = ( f - d ) / ( 2 * csx );
     z.zy = ( h - b ) / ( 2 * csy );
-    return z;
+
+    // For a sheared grid the curvature tensor changes basis too: Hmap = M Hgrid Mᵀ.
+    const double ex = grid.eastCol, ey = grid.eastRow;
+    const double sx = grid.southCol, sy = grid.southRow;
+    ZtDerivatives mapped;
+    mapped.zx = ex * z.zx + ey * z.zy;
+    mapped.zy = sx * z.zx + sy * z.zy;
+    mapped.zxx = ex * ex * z.zxx + 2 * ex * ey * z.zxy + ey * ey * z.zyy;
+    mapped.zyy = sx * sx * z.zxx + 2 * sx * sy * z.zxy + sy * sy * z.zyy;
+    mapped.zxy = ex * sx * z.zxx + ( ex * sy + ey * sx ) * z.zxy + ey * sy * z.zyy;
+    return mapped;
 }
 
 } // namespace
@@ -647,7 +694,13 @@ ZtDerivatives ztDerivatives( const float k9[9], double csx, double csy )
 bool TerrainAnalysis::curvatureProfile( const float *dem, float *out, int width, int height,
                                         float cellSizeX, float cellSizeY, float nodata )
 {
-    if ( !dem || !out || width <= 0 || height <= 0 || cellSizeX <= 0 || cellSizeY <= 0 )
+    return curvatureProfile( dem, out, width, height, Grid{ cellSizeX, cellSizeY }, nodata );
+}
+
+bool TerrainAnalysis::curvatureProfile( const float *dem, float *out, int width, int height,
+                                        const Grid &grid, float nodata )
+{
+    if ( !dem || !out || width <= 0 || height <= 0 || grid.cellSizeX <= 0 || grid.cellSizeY <= 0 )
         return false;
     for ( int r = 0; r < height; ++r )
     {
@@ -664,7 +717,7 @@ bool TerrainAnalysis::curvatureProfile( const float *dem, float *out, int width,
                     k9[( dy + 1 ) * 3 + ( dx + 1 )] = v;
                 }
             if ( anyInvalid ) { out[idx] = nodata; continue; }
-            const ZtDerivatives z = ztDerivatives( k9, cellSizeX, cellSizeY );
+            const ZtDerivatives z = ztDerivatives( k9, grid );
             const double grad2 = z.zx * z.zx + z.zy * z.zy;
             if ( grad2 <= 0.0 ) { out[idx] = 0.0f; continue; } // flat: no slope line
             const double profile =
@@ -678,7 +731,13 @@ bool TerrainAnalysis::curvatureProfile( const float *dem, float *out, int width,
 bool TerrainAnalysis::curvaturePlan( const float *dem, float *out, int width, int height,
                                      float cellSizeX, float cellSizeY, float nodata )
 {
-    if ( !dem || !out || width <= 0 || height <= 0 || cellSizeX <= 0 || cellSizeY <= 0 )
+    return curvaturePlan( dem, out, width, height, Grid{ cellSizeX, cellSizeY }, nodata );
+}
+
+bool TerrainAnalysis::curvaturePlan( const float *dem, float *out, int width, int height,
+                                     const Grid &grid, float nodata )
+{
+    if ( !dem || !out || width <= 0 || height <= 0 || grid.cellSizeX <= 0 || grid.cellSizeY <= 0 )
         return false;
     for ( int r = 0; r < height; ++r )
     {
@@ -695,7 +754,7 @@ bool TerrainAnalysis::curvaturePlan( const float *dem, float *out, int width, in
                     k9[( dy + 1 ) * 3 + ( dx + 1 )] = v;
                 }
             if ( anyInvalid ) { out[idx] = nodata; continue; }
-            const ZtDerivatives z = ztDerivatives( k9, cellSizeX, cellSizeY );
+            const ZtDerivatives z = ztDerivatives( k9, grid );
             const double grad2 = z.zx * z.zx + z.zy * z.zy;
             if ( grad2 <= 0.0 ) { out[idx] = 0.0f; continue; }
             const double plan =
@@ -709,7 +768,13 @@ bool TerrainAnalysis::curvaturePlan( const float *dem, float *out, int width, in
 bool TerrainAnalysis::curvatureTotal( const float *dem, float *out, int width, int height,
                                       float cellSizeX, float cellSizeY, float nodata )
 {
-    if ( !dem || !out || width <= 0 || height <= 0 || cellSizeX <= 0 || cellSizeY <= 0 )
+    return curvatureTotal( dem, out, width, height, Grid{ cellSizeX, cellSizeY }, nodata );
+}
+
+bool TerrainAnalysis::curvatureTotal( const float *dem, float *out, int width, int height,
+                                      const Grid &grid, float nodata )
+{
+    if ( !dem || !out || width <= 0 || height <= 0 || grid.cellSizeX <= 0 || grid.cellSizeY <= 0 )
         return false;
     for ( int r = 0; r < height; ++r )
     {
@@ -726,7 +791,7 @@ bool TerrainAnalysis::curvatureTotal( const float *dem, float *out, int width, i
                     k9[( dy + 1 ) * 3 + ( dx + 1 )] = v;
                 }
             if ( anyInvalid ) { out[idx] = nodata; continue; }
-            const ZtDerivatives z = ztDerivatives( k9, cellSizeX, cellSizeY );
+            const ZtDerivatives z = ztDerivatives( k9, grid );
             out[idx] = static_cast<float>( ( z.zxx + z.zyy ) / 2.0 );
         }
     }
@@ -735,6 +800,13 @@ bool TerrainAnalysis::curvatureTotal( const float *dem, float *out, int width, i
 
 bool TerrainAnalysis::hillshadeMultidirectional( const float *dem, float *out, int width, int height,
                                                  float cellSizeX, float cellSizeY, float nodata,
+                                                 float sunElevation )
+{
+    return hillshadeMultidirectional( dem, out, width, height, Grid{ cellSizeX, cellSizeY }, nodata, sunElevation );
+}
+
+bool TerrainAnalysis::hillshadeMultidirectional( const float *dem, float *out, int width, int height,
+                                                 const Grid &grid, float nodata,
                                                  float sunElevation )
 {
     if ( !dem || !out || width <= 0 || height <= 0 )
@@ -759,7 +831,7 @@ bool TerrainAnalysis::hillshadeMultidirectional( const float *dem, float *out, i
     for ( int k = 0; k < 8; ++k )
     {
         const float azimuth = 45.0f * k;
-        if ( !hillshade( dem, shade.data(), width, height, cellSizeX, cellSizeY, nodata,
+        if ( !hillshade( dem, shade.data(), width, height, grid, nodata,
                          azimuth, sunElevation ) )
             return false;
         for ( size_t i = 0; i < n; ++i )
