@@ -881,3 +881,8 @@ r6_dev.cmd
 !.planning/r35-t01-science/
 .planning/r35-t01-science/*
 !.planning/r35-t01-science/*.md
+
+# Outputs management & download track (GOAL 05) planning artifacts (markdown only).
+!.planning/outputs-management-download/
+.planning/outputs-management-download/*
+!.planning/outputs-management-download/*.md

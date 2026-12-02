@@ -1,0 +1,42 @@
+# DECISIONS — outputs-management-download
+
+记录本 track 每一个自主决策（autonomy=full：不提问，选默认并记录）。
+
+## D-001 · Phase 0 review 文件路径缺失（2026-12-03）
+GOAL Phase 0 第 4 步引用 `review/swarm-full-2026-11-10/FINAL_REPORT.md`（§3.1 #6 / §3.3 #10 / §3.5 #50/#51）。实测 `review/` 下无该子目录（实际内容：`COVERAGE_LEDGER.csv`、`DEEP_REVIEW_R2.md`、`PROMPT_DEFECTS.md`、`findings/`、`issues/`、`r6/` 等）。
+**处置（默认）**：按 UNDETERMINED 记入 BASELINE.md；GOAL 正文已给出四条实质教训，直接作为本 track 硬规则执行——(a) discard/export 异步路径不捕获裸指针；(b) CLI 参数解析禁止对空列表 `takeFirst()`；(c) 治理记录跨线程访问加锁；(d) epoch 毫秒一律 toLongLong/toDouble，禁 toInt。已全文检索 `review/`（undo lambda / takeFirst / 数据竞争关键词）确认无同文替代来源。
+
+## D-002 · 开放 PR 重叠处置（2026-12-03）
+12 个开放 PR（#2241–#2253）逐一与 Write scope 比对：
+- **#2252** 改 `src/cli/cli_commands.cpp`，hunk 位于 `commandPipeline`（~623-660）与 `commandWorkflow`（~817-870）；本 track 在命令注册/分发表加一个 `outputs` 分支，hunk 不相交。tests/CMakeLists.txt 双方都改（追加条目，rebase 可合）。
+- **#2253** 改 `src/agent/mcp_server.cpp`（`prompts/get` 分支插入 ~804-874，紧邻本 track `resources/*` 分支插入点 ~789-801）、`mcp_server.h`、`pi/exp-rs-spatial.ts`（hunk 在 722+，不触默认前缀行 124）、`docs/ui-architecture.md`、`resources/translations/sicnu_zh_CN.ts`、`tests/CMakeLists.txt`。语义无重叠（prompts 归 02，resources 归本 track），rebase 时预计文本冲突，按 resolving-merge-conflicts 技能处理。
+- **#2249** 改 `workspace_service.{h,cpp}`/`governance_store`——本 track 只读这两者，新文件 `retention_records.{h,cpp}` 不重叠。
+- **#2245/#2247/#2248** 等（app/jobs/agent_ops/wms/operators）与本 track 写范围无交集。
+**结论（默认）**：无任何 PR 覆盖本 Mission ≥ 50%（无一实现产物管理），不触发停止条件；继续。
+
+## D-003 · check-ignore 断言口径（2026-12-03）
+runbook 第 2 步要求 `git check-ignore -v` "无输出 (exit 1)"。实测白名单生效时 `-v` 输出的是**否定规则**（`!.planning/outputs-management-download/*.md`，exit 0）；`-q` 口径 exit 1（未被忽略），且 `git status` 显示 `?? .planning/outputs-management-download/`。**默认**：以 `-q` exit 1 + `git status` 可见为准，两者已粘 EVIDENCE.md。
+
+## D-004 · Qt-free 依赖选型（待 Phase 0 盘点确认后回填）
+`output_catalog` / `output_export` / `mcp_resources` / `output_retention` 保持 Qt-free；JSON 与 sha256 用框架既有依赖（jsoncpp / OpenSSL 或框架内实现），Phase 0 盘点后在此确认具体库。
+
+## D-005 · zip 能力放 Qt 适配层（GOAL 默认 7）
+`output_export` 只产出目录 + manifest（Qt-free）；zip 打包由 Qt 侧适配层（Dock/CLI/工具调用方）用 Qt 自带能力完成。不新增第三方依赖。
+
+## D-006 · Configure 需要非系统 OpenCV 路径（2026-12-03）
+首次 `cmake --preset dev-default` 失败（exit 1）：`src/processing/CMakeLists.txt:12` 要求 OpenCV。系统无 opencv4/opencv5 CMake 包；`main` 检出与兄弟 worktree 的既有 build-dev 缓存均使用 `-DOpenCV_DIR=/home/kevin/projects/rs-studio/main/.scratch/ui-build-deps/opencv/usr/lib/cmake/opencv5`。**默认**：沿用该路径重配置（exit 0）。该路径在 GOAL 的 Build entry 之外，属于主机环境事实，记入 BASELINE.md §6。
+
+## D-007 · sha256 Qt-free 实现（2026-12-03）
+代码库现有 sha256 全部经 Qt `QCryptographicHash`（Qt 依赖）。Qt-free `output_export` 需要 manifest sha256：**在 `output_export.cpp` 内实现标准 SHA-256（FIPS 180-4，公开域算法，无新第三方依赖）**，Qt 侧调用方可用 QCryptographicHash 校验一致性（同一算法，互通）。
+
+## D-008 · Dock"产物页签"落法（2026-12-03，依据子代理 #1 审计）
+copilot dock 现无页签（QDockWidget+聊天卡片栈+RunInspector）。gate#4 要求 `rg -n 'OutputsTab' src/agent/agent_copilot_dock_widget.cpp` ≥1，且写范围不含 main_window_*.cpp。**默认**：dock 内容重构为 QTabWidget——tab 0 = 既有聊天内容（整体迁入容器，objectName 不变，test_agent_copilot_ui 经 objectName findChild 不受影响），tab 1 = `ResultsPanelWidget`（objectName `OutputsTab`）。动作槽在 dock 新增（上图沿用 `showResultOnMapRequested`）。
+
+## D-009 · MCP resource missing 错误码（2026-12-03）
+GOAL 默认 2 指定文件缺失 → `-32001 resource missing`。现有 mcp_server.cpp 未占用 -32001（-32002 已被"server not initialized"占用）。MCP 规范把 -32000..-32099 留给实现自定义。**默认**：按 GOAL 用 -32001。
+
+## D-010 · OutputCatalog 数据源与索引（2026-12-03）
+无反向 task→assets 索引。**默认**：Qt-free `OutputCatalog` 核心持有/过滤 `OutputRecord` 快照（executionId/assetId/path/kind/size/mtime/state/completedAtMs/referenced…），由薄适配器从 DataManager provenance + GovernanceStore 镜像采集；catalog 不自带持久层（权威仍是 DataManager/治理库），分页/过滤/导出逻辑在 Qt-free 核心。conversation 过滤由适配器把 conversation→taskIds 解析后转成 executionId 过滤。
+
+## D-011 · CLI e2e 范式（2026-12-03）
+GOAL 引用的 `tests/cli_workflow_execution.py` 在 master 不存在（属开放 PR #2252）。**默认**：`tests/cli_outputs.py` 用 Python subprocess 驱动真实 `sicnu_geo_rs_cli`（`$<TARGET_FILE:sicnu_geo_rs_cli>` 编入），`add_test(NAME cli_outputs COMMAND ${Python_EXECUTABLE} …)` 注册——与 #2252 落地后形态兼容，避免 C++ popen 重复造轮子。
