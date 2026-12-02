@@ -4,10 +4,9 @@
   "input": "raster",
   "output": "table",
   "gpu": false,
-  "notes": "Per-band or per-zone statistics over a raster (native).",
+  "notes": "Per-band statistics report over a raster (native).",
   "tags": [
-    "statistics",
-    "zonal"
+    "statistics"
   ],
   "authoring": "handcrafted"
 }

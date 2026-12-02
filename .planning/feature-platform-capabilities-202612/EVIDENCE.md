@@ -109,8 +109,11 @@ File-level overlap vs Write scope (per `gh pr view <n> --json files`):
   → honest states pass/fail/not-applicable/unreachable + the no-range
   origin case fails with the whole-file-download reason (ADR 0139).
 - `stac_browser_dialog.{h,cpp}`: COG badge column (checking → terminal
-  states; per-row RsScanPool job, generation-stamped, hide() cancels;
-  in-flight bookkeeping GUI-thread-only).
+  states; per-row RsScanPool job, one generation per page, hide() marks
+  the generation stale — workers stop at the kernel's phase boundaries
+  and the landing lands as a terminal "—"; per-request transport
+  timeouts bound reads already in flight; in-flight bookkeeping
+  GUI-thread-only).
 - `tests/test_stac_cog_validation.cpp` (sicnu_add_dialog_test +
   http_range_server fixture): five badge states asserted (pass, fail
   structural, fail no-range, unreachable, not-applicable ×2 paths) +
@@ -189,3 +192,37 @@ TDD fixes landed during the gate run (each RED → fix → GREEN):
 
 Worktree file count at gate completion: `git status --porcelain` → 44
 entries (see Phase 7 commits for the per-WP split).
+
+## Phases 7–8 — cross-review + fixes (2026-12-03)
+
+Reviewer #2 (adversarial, read-only subagent): P0=0 P1=2 P2=3 P3=7.
+Reviewer #3 (standards, read-only subagent): P0=0 P1=1 P2=3 P3=5.
+Third review = main-agent inline verification of both reports against the
+committed code (every P0/P1/P2 claim re-read at file:line before fixing).
+Full disposition: REVIEW_LOG.md. Highlights fixed in Phase 8:
+
+- R2-1 (P1): `CogRemoteOptions::cancelled` cooperative hook — validateCogRemote
+  polls at entry / post-probe / pre-structural and returns state "cancelled"
+  (kernel-only terminal, never a badge); the dialog wires isStale so a hidden
+  or superseded page frees its worker at the next boundary.
+- R2-2 (P1): a stale landing now writes the terminal "—" badge — no row can
+  sit at "checking" forever after a supersede or hide.
+- R2-3/4 (P2): budget semantics stated honestly at both call sites (probe 20 s;
+  structural/inspect phases ride per-request transport timeouts; doctor
+  checkpoints fire at phase boundaries — data_doctor_batch.h discloses this).
+- R2-5/8/9 (sidecar overclaims): raster_statistics per-band only (zonal tag
+  dropped), otb_segmentation real mode enum (meanshift/watershed/mprofiles/cc),
+  gdalwarp TARGET_CRS/EXTENT/EXTRA surface — all three corrected against the
+  provider sources; coverage/validate gates re-run green.
+- R2-7: promptDocument collapses newlines in recipe-authored prose (section-
+  header forging); argument echoes stay verbatim (D-007).
+- R2-10: doctor severity column carries the item's real state ("timeout" vs
+  "cancelled"); R2-11: prompts/list got the same typed exception mapping as
+  prompts/get; R2-12: schedule accounting made deterministic (in-flight == 3
+  asserted) with the honest bound stated (pool workers 2 ≤ GOAL cap 4).
+
+Post-fix gate rerun (all offscreen, -j1): `ctest -R "test_data_doctor|test_mcp_prompts|
+test_stac_cog_validation|test_runtime_observability_dialog|test_algorithm_meta_coverage"`
+→ **100% passed, 29/29**; i18n freshness + `Theme:` parity → 5/5;
+`node --test "pi/test/*.test.mjs"` → 93 tests / 0 fail;
+coverage.py missing=[]; validate.py --require-handcrafted → 0.

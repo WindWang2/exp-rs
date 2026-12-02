@@ -22,6 +22,7 @@
 
 #include <json/json.h>
 
+#include <functional>
 #include <string>
 
 namespace sicnu::geo
@@ -35,6 +36,16 @@ struct CogRemoteOptions
     int connectTimeoutSeconds = 5;
     int maxRetries = 1;
     bool blockPrivateNetworks = false; ///< loopback fixtures default-off
+
+    /// Cooperative cancel polled at the entry's phase boundaries (entry,
+    /// post-probe, pre-structural). It cannot interrupt GDAL mid-read —
+    /// in-flight reads stay bounded by the transport's per-request
+    /// timeouts — but a superseded/canceled caller frees its worker at the
+    /// next boundary instead of running every remaining phase. When it
+    /// fires, the report carries state "cancelled" (NOT a badge state:
+    /// callers that cancel drop the landing; the five badge states in the
+    /// header contract are unchanged).
+    std::function<bool()> cancelled;
 };
 
 struct CogRemoteReport

@@ -327,7 +327,10 @@ TEST_CASE( "StacBrowserDialog badges run the full state machine", "[stac_cog][di
 
   // not-applicable lands synchronously (no COG-like asset, no network work).
   CHECK( dialog.cogBadgeForRow( 3 ) == dialog.tr( "not-applicable" ) );
-  CHECK( dialog.cogValidationsInFlight() <= 4 ); // GOAL cap on outstanding work
+  // Deterministic schedule accounting: the three COG-like rows are all
+  // scheduled (concurrency itself is bounded by the pool's 2 workers,
+  // inside the GOAL cap of 4); the not-applicable row never schedules.
+  CHECK( dialog.cogValidationsInFlight() == 3 );
 
   // ── async landings ─────────────────────────────────────────────────────
   const bool settled = QTest::qWaitFor( [&dialog]() { return dialog.cogValidationsInFlight() == 0; },
@@ -373,10 +376,12 @@ TEST_CASE( "StacBrowserDialog drop-lands stale badge results after hide", "[stac
                              Q_ARG( QString, QString() ), Q_ARG( QUrl, QUrl() ) );
   const QString checking = dialog.cogBadgeForRow( 0 );
   REQUIRE( checking == dialog.tr( "checking" ) );
-  dialog.hide(); // cancels the generation: landings must not move the badge
+  dialog.hide(); // marks the generation stale: the landing must not claim a verdict
 
   const bool drained = QTest::qWaitFor( [&dialog]() { return dialog.cogValidationsInFlight() == 0; },
                                         60000 );
   REQUIRE( drained );
-  CHECK( dialog.cogBadgeForRow( 0 ) == checking ); // dropped landing stayed honest
+  // The stale landing lands as a terminal "—" (no verdict for this row) —
+  // never a fake pass/fail and never a stuck "checking".
+  CHECK( dialog.cogBadgeForRow( 0 ) == QStringLiteral( "—" ) );
 }

@@ -80,16 +80,16 @@
 
 namespace {
 
-/// Structured MCP tool error that preserves machine-readable codes in the
-/// JSON-RPC error.data field without losing the human-facing message.
-/// Derives from std::runtime_error so existing `catch (std::runtime_error&)`
-/// handlers in tests and callers keep compiling.
 // Prompts surface budgets (track 02 WP B): one page ≤ 100 descriptors, one
 // rendered prompt ≤ 64 KiB — both enforced where the wire payload is built.
 constexpr int kMaxPromptsPerPage = 100;
 constexpr int kDefaultPromptsPerPage = 50;
 constexpr int kMaxPromptRenderBytes = 64 * 1024;
 
+/// Structured MCP tool error that preserves machine-readable codes in the
+/// JSON-RPC error.data field without losing the human-facing message.
+/// Derives from std::runtime_error so existing `catch (std::runtime_error&)`
+/// handlers in tests and callers keep compiling.
 struct McpToolError : public std::runtime_error
 {
     QString errorCode;
@@ -837,7 +837,20 @@ void McpServer::handleRequest(const QVariantMap &request)
         int promptsLimit = params.value(QStringLiteral("limit")).toInt();
         promptsLimit = promptsLimit > 0 ? qBound(1, promptsLimit, kMaxPromptsPerPage)
                                         : kDefaultPromptsPerPage;
-        sendResponse(id, handlePromptsList(promptsLimit, promptsCursor));
+        // Same typed mapping as prompts/get: a catalog read must never let a
+        // jsoncpp LogicError (hostile recipe document) escape a Qt slot.
+        try
+        {
+            sendResponse(id, handlePromptsList(promptsLimit, promptsCursor));
+        }
+        catch (const McpToolError &e)
+        {
+            sendError(id, e.rpcCode, QString::fromUtf8(e.what()));
+        }
+        catch (const std::exception &e)
+        {
+            sendError(id, -32602, QString::fromUtf8(e.what()));
+        }
     }
     else if (method == QStringLiteral("prompts/get"))
     {

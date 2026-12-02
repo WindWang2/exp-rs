@@ -87,10 +87,10 @@ RuntimeObservabilityDialog::RuntimeObservabilityDialog( QWidget *parent )
   layout->addWidget( m_poolSummary, 0 );
 
   layout->addWidget( new QLabel( tr( "agent.run.metrics (recent)" ), this ), 0 );
-  m_metricsTable = new QTableWidget( 0, 4, this );
+  m_metricsTable = new QTableWidget( 0, 3, this );
   m_metricsTable->setObjectName( QStringLiteral( "runtimeMetricsTable" ) );
-  m_metricsTable->setHorizontalHeaderLabels( { tr( "Run" ), tr( "Status" ), tr( "Elapsed" ),
-                                               tr( "First delta" ) } );
+  m_metricsTable->setHorizontalHeaderLabels(
+    { tr( "Run" ), tr( "Status" ), tr( "Elapsed" ) } );
   m_metricsTable->horizontalHeader()->setSectionResizeMode( 0, QHeaderView::Stretch );
   m_metricsTable->setEditTriggers( QAbstractItemView::NoEditTriggers );
   m_metricsTable->verticalHeader()->setVisible( false );
@@ -244,7 +244,7 @@ void RuntimeObservabilityDialog::refreshMetricsSection()
 
   if ( !Trace::enabled() )
   {
-    setRows( m_metricsTable, { tr( "Run" ), tr( "Status" ), tr( "Elapsed" ), tr( "First delta" ) }, 0 );
+    setRows( m_metricsTable, { tr( "Run" ), tr( "Status" ), tr( "Elapsed" ) }, 0 );
     m_metricsSummary->setText( tr( "Unavailable: no trace sink installed — agent.run.metrics "
                                    "events are recorded only with tracing on" ) );
     return;
@@ -254,7 +254,7 @@ void RuntimeObservabilityDialog::refreshMetricsSection()
   auto *ring = dynamic_cast<RingTraceSink *>( sink.get() );
   if ( !ring )
   {
-    setRows( m_metricsTable, { tr( "Run" ), tr( "Status" ), tr( "Elapsed" ), tr( "First delta" ) }, 0 );
+    setRows( m_metricsTable, { tr( "Run" ), tr( "Status" ), tr( "Elapsed" ) }, 0 );
     auto *fileSink = dynamic_cast<FileTraceSink *>( sink.get() );
     if ( fileSink )
       m_metricsSummary->setText( tr( "File sink active: %1 (%2 dropped)" )
@@ -272,7 +272,7 @@ void RuntimeObservabilityDialog::refreshMetricsSection()
       metrics.push_back( &event );
   const std::size_t shownFrom = metrics.size() > 50 ? metrics.size() - 50 : 0;
 
-  setRows( m_metricsTable, { tr( "Run" ), tr( "Status" ), tr( "Elapsed" ), tr( "First delta" ) },
+  setRows( m_metricsTable, { tr( "Run" ), tr( "Status" ), tr( "Elapsed" ) },
            static_cast<int>( metrics.size() - shownFrom ) );
   int row = 0;
   for ( std::size_t i = shownFrom; i < metrics.size(); ++i, ++row )
@@ -282,8 +282,6 @@ void RuntimeObservabilityDialog::refreshMetricsSection()
     m_metricsTable->setItem( row, 1, new QTableWidgetItem( QString::fromStdString( event->status ) ) );
     m_metricsTable->setItem(
       row, 2, new QTableWidgetItem( tr( "%1 ms" ).arg( event->durationUs / 1000 ) ) );
-    // first_model_delta_us rides the sicnu.agent-metrics/1 detail payload.
-    m_metricsTable->setItem( row, 3, new QTableWidgetItem( QStringLiteral( "—" ) ) );
   }
   m_metricsSummary->setText( tr( "%1 agent.run.metrics event(s) in the ring buffer" )
                                .arg( metrics.size() ) );

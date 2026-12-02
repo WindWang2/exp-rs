@@ -468,6 +468,19 @@ Json::Value RecipeCatalog::promptSummaries() const
   return prompts;
 }
 
+/// Projected recipe prose on one line: a newline inside a catalog-authored
+/// field must never forge a render section header ("Steps:", "Arguments:")
+/// in the message an LLM consumes as user content. Caller argument echoes
+/// stay verbatim (they are the client's own content, D-007).
+static std::string singleLine( const std::string &value )
+{
+  std::string out;
+  out.reserve( value.size() );
+  for ( const char c : value )
+    out += ( c == '\n' || c == '\r' ) ? ' ' : c;
+  return out;
+}
+
 std::string RecipeCatalog::promptDocument( const std::string &promptName,
                                            const Json::Value &arguments,
                                            HarnessError &error ) const
@@ -536,13 +549,13 @@ std::string RecipeCatalog::promptDocument( const std::string &promptName,
   // its own argument echoes verbatim. No dataset resolution here.
   std::string text;
   text += "Recipe: " + recipe.get( "recipe_id", recipeId ).asString() + "\n";
-  text += "Title: " + recipe.get( "title", "" ).asString() + "\n";
+  text += "Title: " + singleLine( recipe.get( "title", "" ).asString() ) + "\n";
   const std::string description = recipe.get( "description", "" ).asString();
   if ( !description.empty() )
-    text += "Description: " + description + "\n";
+    text += "Description: " + singleLine( description ) + "\n";
   const std::string intent = recipe.get( "intent", "" ).asString();
   if ( !intent.empty() )
-    text += "Intent: " + intent + "\n";
+    text += "Intent: " + singleLine( intent ) + "\n";
   if ( recipe.isMember( "modality" ) && recipe["modality"].isString() )
     text += "Modality: " + recipe["modality"].asString() + "\n";
   text += "\nArguments:\n";

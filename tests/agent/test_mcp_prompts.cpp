@@ -117,6 +117,18 @@ std::string repoRecipeDir()
 /// First descriptor that DECLARES at least one slot — the catalog is sorted
 /// by id, but slot-less recipes exist and the slot-contract tests need one
 /// with a declared argument.
+QVariantMap firstDescriptorWithRequiredSlot( const QVariantMap &result )
+{
+    const QVariantList prompts = result.value( QStringLiteral( "prompts" ) ).toList();
+    for ( const QVariant &entry : prompts )
+    {
+        const QVariantMap prompt = entry.toMap();
+        for ( const QVariant &argument : prompt.value( QStringLiteral( "arguments" ) ).toList() )
+            if ( argument.toMap().value( QStringLiteral( "required" ) ).toBool() )
+                return prompt;
+    }
+    return {};
+}
 QVariantMap firstDescriptorWithArguments( const QVariantMap &result )
 {
     const QVariantList prompts = result.value( QStringLiteral( "prompts" ) ).toList();
@@ -248,17 +260,14 @@ TEST_CASE( "prompts/get validates the name and the slot contract", "[mcp][prompt
                                      { "params", QVariantMap{} } } );
     CHECK( server.lastErrorCode == -32602 );
 
-    // Grab a real descriptor with declared slots: a required slot must be
-    // bound, an unknown argument must be refused.
+    // Grab a real descriptor with declared slots: an unknown argument must
+    // be refused, and a REQUIRED slot left unbound must be refused.
     server.sendRequest( QVariantMap{ { "id", 13 }, { "method", "prompts/list" } } );
     REQUIRE( server.lastErrorCode == 0 );
-    const QVariantMap descriptor = firstDescriptorWithArguments( server.lastResult );
-    REQUIRE_FALSE( descriptor.isEmpty() );
+    const QVariantMap descriptor = firstDescriptorWithRequiredSlot( server.lastResult );
+    REQUIRE_FALSE( descriptor.isEmpty() ); // a required slot must exist to refuse
     const std::string promptName =
         descriptor.value( QStringLiteral( "name" ) ).toString().toStdString();
-    const QVariantMap slot =
-        descriptor.value( QStringLiteral( "arguments" ) ).toList().first().toMap();
-    const QString slotName = slot.value( QStringLiteral( "name" ) ).toString();
 
     server.sendRequest( QVariantMap{ { "id", 14 },
                                      { "method", "prompts/get" },
@@ -271,8 +280,8 @@ TEST_CASE( "prompts/get validates the name and the slot contract", "[mcp][prompt
                                      { "method", "prompts/get" },
                                      { "params", QVariantMap{ { "name", QString::fromStdString( promptName ) },
                                                               { "arguments", QVariantMap{} } } } } );
-    if ( slot.value( QStringLiteral( "required" ) ).toBool() )
-        CHECK( server.lastErrorCode == -32602 );
+    CHECK( server.lastErrorCode == -32602 );
+    CHECK( server.lastErrorMessage.contains( QStringLiteral( "Required recipe slot" ) ) );
 }
 
 TEST_CASE( "prompts/get renders a bounded, path-safe message for a valid request", "[mcp][prompts][render]" )

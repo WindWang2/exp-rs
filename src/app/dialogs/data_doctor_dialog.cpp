@@ -269,7 +269,10 @@ void DataDoctorDialog::startExamination()
   // in-flight batch read stale and stop instead of outliving it.
   RsScanPool &pool = RsScanPool::instance();
   m_generation = pool.nextGeneration( this );
-  const int timeoutSeconds = 30; // GOAL cap: one dataset ≤ 30 s, cancellable
+  // GOAL budget: one dataset ≤ 30 s, cancellable — enforced at the kernel's
+  // phase boundaries (a phase in flight finishes under its transport's
+  // per-request timeouts; see data_doctor_batch.h's disclosure).
+  const int timeoutSeconds = 30;
   DoctorBatchOptions options;
   options.perFileTimeoutSeconds = timeoutSeconds;
 
@@ -397,7 +400,11 @@ void DataDoctorDialog::populateFindings( const std::vector<DoctorBatchItem> &ite
       m_findingsTable->insertRow( row );
       m_findingsTable->setItem( row, kColPath, new QTableWidgetItem( path ) );
       m_findingsTable->setItem( row, kColCheck, new QTableWidgetItem( state ) );
-      m_findingsTable->setItem( row, kColSeverity, new QTableWidgetItem( tr( "cancelled" ) ) );
+      // The severity column carries the item's real state — a timeout row
+      // must not masquerade as a cancellation.
+      m_findingsTable->setItem(
+        row, kColSeverity,
+        new QTableWidgetItem( state == "timeout" ? tr( "timeout" ) : tr( "cancelled" ) ) );
       m_findingsTable->setItem( row, kColMessage, new QTableWidgetItem( QString::fromStdString( item.detail ) ) );
       m_rowItem.push_back( static_cast<int>( itemIndex ) );
       m_rowRemediation.push_back( -1 );

@@ -68,8 +68,11 @@ void StacBrowserDialog::hideEvent( QHideEvent *event )
   // hides too. Replies landing afterwards are dropped by the client's
   // generation check (searchDropped trace) instead of mutating hidden state.
   m_stacClient->cancelInFlight();
-  // Track 02 WP D: hidden dialog cancels in-flight COG badge validation —
-  // a hidden panel must not keep network workers busy (GOAL resource cap).
+  // Track 02 WP D: hiding marks the page's COG validation generation stale.
+  // Workers stop at their next kernel phase boundary via options.cancelled
+  // and the landing is dropped — a hidden panel never starts NEW network
+  // work or keeps one past the boundary; reads already in flight stay
+  // bounded by the transport's per-request timeouts.
   sicnu::app::RsScanPool::instance().cancel( m_cogGeneration, this );
   QDialog::hideEvent( event );
 }
@@ -242,10 +245,12 @@ void StacBrowserDialog::populateResults(const QVariantList &features, bool appen
 
     m_loadButton->setEnabled(!m_featureData.isEmpty());
 
-    // Track 02 WP D: bounded async COG validation per row (≤ pool workers;
-    // per-asset probe budget 20 s inside the kernel entry). ONE generation
-    // per page: rows share it, so a landing after the next page (or after
-    // hide) reads stale instead of superseding its siblings' in-flight work.
+    // Track 02 WP D: async COG validation per row — concurrency is bounded
+    // by the sanctioned scan pool's workers (2, inside the GOAL cap of 4
+    // concurrent validations); per-asset probe budget 20 s inside the kernel
+    // entry. ONE generation per page: rows share it, so a landing after the
+    // next page (or after hide) reads stale instead of superseding its
+    // siblings' in-flight work.
     sicnu::app::RsScanPool &pool = sicnu::app::RsScanPool::instance();
     m_cogGeneration = pool.nextGeneration(this);
     for (int i = 0; i < features.size(); ++i)
@@ -275,10 +280,20 @@ void StacBrowserDialog::scheduleCogValidationForRow(int row, quint64 generation)
                                   ? vsicurl.mid(QStringLiteral("/vsicurl/").size())
                                   : vsicurl;
     const std::string urlStd = originUrl.toStdString();
+    // Owner key captured on the GUI thread (review-S3 discipline — the pool's
+    // isStale map is keyed by raw address; reading QPointer internals on a
+    // worker thread would race with GUI-thread destruction).
+    const void *cogOwnerKey = static_cast<const void *>( this );
     sicnu::app::RsScanPool::instance().pool().start(
-      [self, generation, urlStd, row]() {
+      [self, generation, cogOwnerKey, urlStd, row]() {
         sicnu::geo::CogRemoteOptions options;
-        options.timeoutSeconds = 20; // GOAL cap: one asset ≤ 20 s
+        options.timeoutSeconds = 20; // probe budget: 20 s (ADR 0139 typed probe)
+        // A canceled/superseded generation frees its worker at the next
+        // kernel boundary instead of running every remaining phase; reads
+        // already in flight stay bounded by per-request transport timeouts.
+        options.cancelled = [generation, cogOwnerKey]() {
+            return sicnu::app::RsScanPool::instance().isStale(generation, cogOwnerKey);
+        };
         const sicnu::geo::CogRemoteReport report =
             sicnu::geo::validateCogRemote(urlStd, options);
         sicnu::app::ui_callback::marshalTo(self.data(), [self, generation, row, report]() {
@@ -288,7 +303,16 @@ void StacBrowserDialog::scheduleCogValidationForRow(int row, quint64 generation)
             // delivered-or-stale landing decrements exactly once.
             --self->m_cogValidationsInFlight;
             if (sicnu::app::RsScanPool::instance().isStale(generation, self.data()))
-                return; // superseded page or hidden dialog — badge stays honest
+            {
+                // Superseded page or hidden dialog: the row must never sit
+                // at "checking" forever — a stale landing is still a
+                // terminal answer ("no verdict was produced for this row").
+                self->setCogBadge(row, QStringLiteral("—"),
+                                  SicnuUi::Tokens::themeIsDark(self.data())
+                                      ? SicnuUi::Tokens::Dark::inkSecondary
+                                      : SicnuUi::Tokens::Light::inkSecondary);
+                return;
+            }
             const bool dark = SicnuUi::Tokens::themeIsDark(self.data());
             if (report.state == "pass")
             {

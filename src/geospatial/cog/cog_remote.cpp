@@ -44,6 +44,12 @@ std::string failingCheckReason( const Json::Value &checks )
   }
   return std::string();
 }
+
+/// Cooperative cancel at the phase boundaries (see CogRemoteOptions).
+bool callCancelled( const std::function<bool()> &cancelled )
+{
+  return static_cast<bool>( cancelled ) && cancelled();
+}
 } // namespace
 
 Json::Value CogRemoteReport::toJson() const
@@ -62,6 +68,14 @@ CogRemoteReport validateCogRemote( const std::string &url, const CogRemoteOption
 {
   CogRemoteReport report;
   report.url = url;
+
+  // Phase-boundary cancel: see CogRemoteOptions::cancelled.
+  if ( callCancelled( options.cancelled ) )
+  {
+    report.state = "cancelled";
+    report.reason = "canceled before the probe";
+    return report;
+  }
 
   // ── bounded reachability probe (ADR 0139: typed, never a download) ──────
   RemoteProbeOptions probeOptions;
@@ -84,6 +98,12 @@ CogRemoteReport validateCogRemote( const std::string &url, const CogRemoteOption
   }
 
   report.acceptsRanges = probe.acceptsRanges;
+  if ( callCancelled( options.cancelled ) )
+  {
+    report.state = "cancelled";
+    report.reason = "canceled after the probe";
+    return report;
+  }
   if ( !probe.reachable )
   {
     report.state = "unreachable";
@@ -100,6 +120,16 @@ CogRemoteReport validateCogRemote( const std::string &url, const CogRemoteOption
   }
 
   // ── structural validation over /vsicurl/ (range requests only) ──────────
+  if ( callCancelled( options.cancelled ) )
+  {
+    report.state = "cancelled";
+    report.reason = "canceled before the structural validation";
+    return report;
+  }
+  // The structural pass itself is a single kernel call without an internal
+  // cancel seam: each range read is bounded by the transport's per-request
+  // timeout (guarded range cache in the default desktop process), not by a
+  // per-asset wall clock.
   CogValidationReport validation;
   const std::string virtualPath = "/vsicurl/" + url;
   try

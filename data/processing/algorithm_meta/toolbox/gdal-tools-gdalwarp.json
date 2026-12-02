@@ -4,7 +4,7 @@
   "input": "raster",
   "output": "raster",
   "gpu": false,
-  "notes": "Reproject, clip (cutline) or resample a raster to a target CRS/grid (GDAL warp). Prefer for CRS harmonization before change detection.",
+  "notes": "Reproject to a target CRS and/or clip to an extent (GDAL warp; further options such as cutline via the EXTRA passthrough). Prefer for CRS harmonization before change detection.",
   "tags": [
     "warp",
     "reproject",

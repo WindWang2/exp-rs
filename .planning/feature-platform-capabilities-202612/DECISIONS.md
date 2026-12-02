@@ -61,3 +61,44 @@ Running log of decisions taken under the GOAL's Autonomy defaults (no questions 
 
 ### D-014 — recipe catalog size drift (Phase 2 test fix)
 - The shipped recipe catalog holds 101 recipes (not the assumed 100+ with "unpaged returns all" semantics — prompts/list defaults to one 50-item page plus an honest `total`). The pagination test therefore pins page mechanics (default page ≥50, cursor walk visits `total` prompts exactly once, cap ≤100) instead of a snapshot count, so catalog growth cannot flake the suite.
+
+### D-015 — mechanical scope notes (Phase 7 standards review, findings 2/3/7)
+- `src/app/main_window.h` (+2 dock member pointers) and
+  `src/geospatial/CMakeLists.txt` (+5 source registrations) are outside the
+  GOAL's enumerated WP A/C file lists but are mechanically required for the
+  listed files to compile/link — same justification class as D-002's CMake
+  entries; both hunks purely additive. Accepted and recorded here.
+- `mcp_server.cpp` additions beyond the two branch bodies: the initialize
+  `prompts` capability broadcast (D-005), the three pagination/render
+  constants and their includes — all prompts-surface support; `resources/*`
+  branches untouched (verified: resources/list still answers the baseline
+  empty list verbatim).
+- `pi/exp-rs-spatial.ts` `claimedPiNames` extension: required by the GOAL's
+  own naming defaults (the two bridge tool names must be collision-guarded).
+- `data_doctor.cpp` DOCTOR_CHECKPOINT hooks + `runDoctor`→`runDoctorImpl`
+  factor-out: the mechanism by which the mandated "新增批量诊断 API" exposes
+  cancellability; public `runDoctor(path, options)` signature and behavior
+  unchanged (nullptr control).
+- `cog_validator.cpp` env seam (D-010) explicitly signed off by standards
+  review #3 finding 2 as "additive and behavior-preserving by default".
+
+### D-016 — runtime observability metrics columns (Phase 8 fix)
+- Standards review #3 finding 4: the "First delta" column could never render
+  data (the `TraceEvent` struct carries no such field; the code never parsed
+  the detail payload). Honest-projection rule → drop the column rather than
+  ship a dead UI promise. Metrics table is now Run | Status | Elapsed.
+
+### D-017 — STAC validation cancel/stale semantics (Phase 8, review R2-1/2/3)
+- `CogRemoteOptions::cancelled` is the kernel's cooperative hook; it fires at
+  phase boundaries only (entry / post-probe / pre-structural) and yields the
+  kernel-only state "cancelled" — NOT a badge state (the five-state badge
+  taxonomy is unchanged; canceled callers drop their landing anyway).
+- The dialog wires the predicate to `RsScanPool::isStale(generation, ownerKey)`
+  with the owner key captured on the GUI thread; hiding or superseding a page
+  therefore frees workers at the next boundary. Reads already in flight are
+  bounded by per-request transport timeouts, not a per-asset wall clock —
+  stated in code comments and EVIDENCE rather than claimed as a 20 s total.
+- A stale landing is terminal and visible: the row's badge becomes "—"
+  ("no verdict was produced for this row") instead of sitting at "checking"
+  forever. Concurrency bound: the sanctioned scan pool's 2 workers (inside
+  the GOAL cap of 4 concurrent validations).

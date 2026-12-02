@@ -1631,6 +1631,10 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
         <translation>已取消</translation>
     </message>
     <message>
+        <source>timeout</source>
+        <translation>超时</translation>
+    </message>
+    <message>
         <source>Select a finding to see its remediation advice.</source>
         <translation>选择一条发现以查看其修复建议。</translation>
     </message>
@@ -24677,7 +24681,7 @@ Click the button below to import data, or press Ctrl+O to open an existing proje
     </message>
     <message>
         <source>Data Doctor</source>
-        <translation>数据体检</translation>
+        <translation>数据诊断</translation>
     </message>
     <message>
         <source>Runtime Observability</source>
@@ -93614,10 +93618,6 @@ Object labels already assigned to this class are not cleared automatically and c
     <message>
         <source>Elapsed</source>
         <translation>耗时</translation>
-    </message>
-    <message>
-        <source>First delta</source>
-        <translation>首次增量</translation>
     </message>
     <message>
         <source>Agent run metrics</source>
