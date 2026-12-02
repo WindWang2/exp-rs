@@ -2183,13 +2183,20 @@ bool runClassificationWalks( const RasterReader &reader, const LabRuleSet &rules
                                         QStringLiteral( "Artifact lacks band %1" ).arg( band ) );
             continue;
         }
-        if ( truthWidth != meta.width || truthHeight != meta.height )
+        // Inline labels have only pixel coordinates. File-backed labels
+        // additionally need the same CRS and pixel placement.
+        const QString gridMismatch = truthReader
+            ? labRasterGridMismatch( meta, truthReader->metadata() )
+            : QString();
+        if ( truthWidth != meta.width || truthHeight != meta.height || !gridMismatch.isEmpty() )
         {
             Json::Value observed;
             observed["truth_width"] = truthWidth;
             observed["truth_height"] = truthHeight;
             observed["artifact_width"] = meta.width;
             observed["artifact_height"] = meta.height;
+            if ( !gridMismatch.isEmpty() )
+                observed["grid_mismatch"] = gridMismatch.toStdString();
             forced[a.id] = makeOutcome( false, observed, Json::Value(),
                                         QStringLiteral( "Truth grid does not match the artifact grid" ) );
             continue;
