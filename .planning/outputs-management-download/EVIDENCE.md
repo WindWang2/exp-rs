@@ -124,6 +124,15 @@ justified（不修，理由记录）：S2-P2-11（discard MCP 面仅 confirm 门
 | 翻译 freshness gate | PASS（unfinished=0，new=0） |
 | surface 快照重生成 | 376 工具，零 diff（输出 schema 不入快照） |
 
+## Phase 9 — runbook
+
+| 步骤 | 结果 |
+| --- | --- |
+| fetch + rebase origin/master | "当前分支 zcode/outputs-management-download 是最新的"（无需冲突处理） |
+| 存在性断言 1（`.agents/skills/*/SKILL.md` 引用存在性） | 无 MISSING 输出，exit 0 ✅ |
+| 存在性断言 2（`docs/agents/*.md` / `review/*` / `.planning/*/[A-Z_]+.md` 引用存在性） | 无 MISSING 输出，exit 0 ✅ |
+| push | （第 7 步执行时回填） |
+
 ## OUT_OF_SCOPE
 
 - `resources/subscribe`（MCP 资源变更通知）：后续项（GOAL 默认 6 预列）。
