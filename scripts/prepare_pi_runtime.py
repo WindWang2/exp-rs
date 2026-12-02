@@ -18,6 +18,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tarfile
 import tempfile
 from urllib.parse import unquote, urlparse
 from urllib.request import urlopen
@@ -68,11 +69,16 @@ def native_target():
     machine = platform.machine().lower()
     if sys.platform == "win32" and machine in ("amd64", "x86_64"):
         return "x86_64-pc-windows-msvc"
+    if sys.platform.startswith("linux") and machine in ("amd64", "x86_64"):
+        # Verification target for Linux build hosts. The shipped application
+        # remains Windows-only; this entry lets the same reviewed recipe be
+        # prepared and verified off-Windows without a system Node fallback.
+        return "x86_64-unknown-linux-gnu"
     raise RuntimeError(f"No vendored Pi/Node distribution for {sys.platform}/{machine}")
 
 
 def load_locks():
-    pi = read_json(PI_VENDOR / "runtime.lock.json")
+    pi = read_json(PI_VENDOR / "pi-1.7.0-runtime.lock.json")
     node = read_json(NODE_LOCK)
     package = read_json(PI_VENDOR / "package.json")
     npm = read_json(PI_VENDOR / "package-lock.json")
@@ -124,7 +130,7 @@ def recipe_files(pi):
     manifest = ROOT / relative_path(pi["patch_manifest"])
     if not manifest.resolve().is_relative_to(PI_VENDOR.resolve()) or manifest.is_symlink():
         raise RuntimeError("Pi patch manifest leaves vendor/pi")
-    files = [PI_VENDOR / name for name in ("runtime.lock.json", "package.json", "package-lock.json")]
+    files = [PI_VENDOR / name for name in ("pi-1.7.0-runtime.lock.json", "package.json", "package-lock.json")]
     files.extend((NODE_LOCK, manifest))
     for patch in read_json(manifest).get("patches", []):
         for field in ("source_patch", "dist_patch"):
@@ -143,23 +149,63 @@ def recipe_hashes(pi):
     return {path.relative_to(ROOT).as_posix(): sha256(path) for path in recipe_files(pi)}
 
 
+def archive_file(unpacked, name):
+    """Resolve a required file inside the unpacked distribution.
+
+    Windows archives keep every file at the archive root; the Linux
+    distribution places the executable under bin/ and the bundled npm tree
+    under lib/. Only these declared layouts are accepted — never a search
+    over arbitrary archive content.
+    """
+    base = relative_path(name)
+    for candidate in (base, Path("bin") / base, Path("lib") / base):
+        path = unpacked / candidate
+        if path.is_file():
+            return path
+    raise RuntimeError(f"Required Node archive file is missing: {name}")
+
+
 def extract_node(archive, destination, artifact):
     expected = artifact["archive_root"]
     seen = set()
-    with zipfile.ZipFile(archive) as source:
-        for item in source.infolist():
-            relative = relative_path(item.filename.rstrip("/"))
-            if relative.parts[0] != expected or (item.external_attr >> 16) & 0o170000 == 0o120000:
-                raise RuntimeError(f"Node archive entry leaves its root or is a symlink: {item.filename}")
-            key = relative.as_posix().casefold()
-            if key in seen:
-                raise RuntimeError(f"Duplicate Node archive path: {item.filename}")
-            seen.add(key)
-        source.extractall(destination)
+    if archive.name.endswith(".zip"):
+        with zipfile.ZipFile(archive) as source:
+            for item in source.infolist():
+                relative = relative_path(item.filename.rstrip("/"))
+                if relative.parts[0] != expected or (item.external_attr >> 16) & 0o170000 == 0o120000:
+                    raise RuntimeError(f"Node archive entry leaves its root or is a symlink: {item.filename}")
+                key = relative.as_posix().casefold()
+                if key in seen:
+                    raise RuntimeError(f"Duplicate Node archive path: {item.filename}")
+                seen.add(key)
+            source.extractall(destination)
+    elif archive.name.endswith((".tar.gz", ".tgz", ".tar.xz")):
+        with tarfile.open(archive) as source:
+            members = list(source)
+            for item in members:
+                relative = relative_path(item.name.rstrip("/"))
+                if relative.parts[0] != expected:
+                    raise RuntimeError(f"Node archive entry leaves its root: {item.name}")
+                key = relative.as_posix().casefold()
+                if key in seen:
+                    raise RuntimeError(f"Duplicate Node archive path: {item.name}")
+                seen.add(key)
+            # The official Linux distribution ships bin/ symlink shims (npm,
+            # npx, corepack) into its own tree. Nothing they point at is used:
+            # the runtime copies only the declared runtime_files and invokes
+            # npm through node_modules/npm/bin/npm-cli.js. Extract real files
+            # and directories only, so no link can escape or dangle.
+            for item in members:
+                if item.issym() or item.islnk():
+                    continue
+                if not item.isfile() and not item.isdir():
+                    raise RuntimeError(f"Unsupported Node archive entry: {item.name}")
+                source.extract(item, destination, filter="data")
+    else:
+        raise RuntimeError(f"Unsupported Node archive format: {archive.name}")
     unpacked = destination / expected
     for name in artifact["runtime_files"] + ["node_modules/npm/bin/npm-cli.js"]:
-        if not (unpacked / relative_path(name)).is_file():
-            raise RuntimeError(f"Required Node archive file is missing: {name}")
+        archive_file(unpacked, name)
     return unpacked
 
 
@@ -197,10 +243,14 @@ def process_environment(node_directory, state):
                                       "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS"}}
     for directory in (state, state / "AppData/Roaming", state / "AppData/Local"):
         directory.mkdir(parents=True, exist_ok=True)
-    environment.update({"PATH": str(node_directory) + os.pathsep + str(Path(os.environ.get("SYSTEMROOT", "C:/Windows")) / "System32"),
+    if sys.platform == "win32":
+        path_tail = str(Path(os.environ.get("SYSTEMROOT", "C:/Windows")) / "System32")
+    else:
+        path_tail = os.defpath
+    environment.update({"PATH": str(node_directory) + os.pathsep + path_tail,
                         "USERPROFILE": str(state), "HOME": str(state), "APPDATA": str(state / "AppData/Roaming"),
                         "LOCALAPPDATA": str(state / "AppData/Local"), "TEMP": str(state), "TMP": str(state),
-                        "PI_OFFLINE": "1", "PI_TELEMETRY": "0", "NPM_CONFIG_UPDATE_NOTIFIER": "false"})
+                        "PI_OFFLINE": "1", "NPM_CONFIG_UPDATE_NOTIFIER": "false"})
     return environment
 
 
@@ -379,21 +429,24 @@ def prepare(destination, cache, offline=False, node_archive=None):
         runtime = prefix / NODE_ROOT
         runtime.mkdir(parents=True)
         for filename in artifact["runtime_files"]:
-            shutil.copy2(unpacked / relative_path(filename), runtime / filename)
+            # Copy to the same flat runtime root on every target so the
+            # installed layout (and the product's Node-relative path,
+            # e.g. node.exe on Windows) stays identical across distributions.
+            shutil.copy2(archive_file(unpacked, filename), runtime / filename)
         sdk_root = prefix / PI_ROOT
         sdk_root.mkdir(parents=True)
         for filename in ("package.json", "package-lock.json"):
             shutil.copy2(PI_VENDOR / filename, sdk_root / filename)
         state = work / "build-state"
         environment = process_environment(unpacked, state)
-        interpreter = unpacked / artifact["executable"]
+        interpreter = archive_file(unpacked, artifact["executable"])
         if checked_run([interpreter, "--version"], environment, work) != "v" + node["node_version"]:
             raise RuntimeError("Verified Node archive reports an unexpected version")
         user_config = state / "user.npmrc"
         global_config = state / "global.npmrc"
         user_config.write_text("", encoding="utf-8")
         global_config.write_text("", encoding="utf-8")
-        npm_cli = unpacked / "node_modules/npm/bin/npm-cli.js"
+        npm_cli = archive_file(unpacked, "node_modules/npm/bin/npm-cli.js")
         command = [interpreter, npm_cli, "ci", "--ignore-scripts", "--omit=dev", "--include=optional",
                    "--bin-links=false", "--no-audit", "--no-fund", "--engine-strict=true",
                    "--registry=https://registry.npmjs.org/", "--cache=" + str(cache / "npm"),
@@ -420,7 +473,9 @@ def prepare(destination, cache, offline=False, node_archive=None):
 
 def smoke(prefix):
     metadata = verify_stage(prefix)
-    node = prefix / NODE_ROOT / "node.exe"
+    pi, node, package, npm = load_locks()
+    target = native_target()
+    node = prefix / NODE_ROOT / node["distributions"][target]["executable"]
     with tempfile.TemporaryDirectory(prefix="sicnu-pi-smoke-") as temporary:
         environment = process_environment(node.parent, Path(temporary))
         output = checked_run([node, "--input-type=module", "-e", """

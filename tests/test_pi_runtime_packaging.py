@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -22,16 +23,23 @@ SPEC.loader.exec_module(runtime)
 
 class PiRuntimePackagingTests(unittest.TestCase):
     def test_release_recipes_pin_one_coherent_sdk_and_node(self):
-        pi = runtime.read_json(ROOT / "vendor/pi/runtime.lock.json")
+        pi = runtime.read_json(ROOT / "vendor/pi/pi-1.7.0-runtime.lock.json")
         node = runtime.read_json(ROOT / "vendor/node/runtime.lock.json")
         package = runtime.read_json(ROOT / "vendor/pi/package.json")
-        self.assertEqual(pi["pi_version"], "1.5.2")
-        self.assertEqual(pi["source"]["commit"], "b4afdddf44e059c67ccf5097e5317d913521b470")
+        self.assertEqual(pi["pi_version"], "1.7.0")
+        self.assertEqual(pi["source"]["commit"], "fb0fe823539f6d04850f6e34748c01f01f212e1f")
         self.assertEqual(set(package["dependencies"].values()), {pi["pi_version"]})
         self.assertEqual(node["node_version"], "24.22.3")
-        artifact = node["distributions"]["x86_64-pc-windows-msvc"]
-        self.assertEqual(artifact["sha256"], "e612af99f626ab415ea225af6bce5c971feb448cb5cae250bb1c3fa50c5f7d9f")
-        self.assertNotIn("npm", artifact["runtime_files"])
+        windows = node["distributions"]["x86_64-pc-windows-msvc"]
+        self.assertEqual(windows["sha256"], "e612af99f626ab415ea225af6bce5c971feb448cb5cae250bb1c3fa50c5f7d9f")
+        self.assertEqual(windows["executable"], "node.exe")
+        self.assertNotIn("npm", windows["runtime_files"])
+        # Linux exists for build-host verification only; the shipped target
+        # above stays the product distribution.
+        linux = node["distributions"]["x86_64-unknown-linux-gnu"]
+        self.assertEqual(linux["sha256"], "061ec3e3062115705b56b51fa9cc330ab50d34b6969387d4e4b1a50c6809acc2")
+        self.assertEqual(linux["executable"], "node")
+        self.assertNotIn("npm", linux["runtime_files"])
 
     def test_unsafe_paths_are_rejected_before_filesystem_access(self):
         for value in ("../escape", "a/../../escape", "/absolute", "C:/absolute", "a\\..\\escape", "./file", ""):
@@ -39,12 +47,55 @@ class PiRuntimePackagingTests(unittest.TestCase):
                 runtime.relative_path(value)
 
     def test_unsupported_host_does_not_fall_back_to_system_node(self):
-        for system, machine in (("linux", "x86_64"), ("darwin", "arm64"), ("win32", "arm64")):
+        for system, machine, expected in (("linux", "x86_64", "x86_64-unknown-linux-gnu"),
+                                          ("win32", "amd64", "x86_64-pc-windows-msvc")):
+            with self.subTest(system=system, machine=machine), \
+                 patch.object(runtime.sys, "platform", system), \
+                 patch.object(runtime.platform, "machine", return_value=machine):
+                self.assertEqual(runtime.native_target(), expected)
+        for system, machine in (("darwin", "arm64"), ("win32", "arm64"), ("linux", "aarch64")):
             with self.subTest(system=system, machine=machine), \
                  patch.object(runtime.sys, "platform", system), \
                  patch.object(runtime.platform, "machine", return_value=machine):
                 with self.assertRaisesRegex(RuntimeError, "No vendored Pi/Node distribution"):
                     runtime.native_target()
+
+    def test_node_tar_skips_link_shims_and_rejects_unsafe_entries(self):
+        artifact = {"archive_root": "node-test", "runtime_files": ["node"]}
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive = root / "node.tar.gz"
+            with tarfile.open(archive, "w:gz") as output:
+                def add(name, data=b""):
+                    member = tarfile.TarInfo(name)
+                    member.size = len(data)
+                    output.addfile(member, io.BytesIO(data))
+
+                add("node-test/bin/node", b"fake node")
+                add("node-test/lib/node_modules/npm/bin/npm-cli.js", b"fake npm cli")
+                link = tarfile.TarInfo("node-test/bin/npm")
+                link.type = tarfile.SYMTYPE
+                link.linkname = "../lib/node_modules/npm/bin/npm-cli.js"
+                output.addfile(link)
+                add("node-test/LICENSE", b"license")
+            unpacked = runtime.extract_node(archive, root / "unpacked", artifact)
+            # The link shim is skipped; real files extract.
+            self.assertTrue((unpacked / "bin/node").is_file())
+            self.assertFalse((unpacked / "bin/npm").is_symlink() or (unpacked / "bin/npm").exists())
+        for names, message in (
+                (("node-test/../../escape",), "Unsafe"),
+                (("other/file",), "root"),
+                (("node-test/A", "node-test/a"), "Duplicate")):
+            with self.subTest(names=names), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                archive = root / "node.tar.gz"
+                with tarfile.open(archive, "w:gz") as output:
+                    for name in names:
+                        member = tarfile.TarInfo(name)
+                        member.size = 0
+                        output.addfile(member, io.BytesIO(b""))
+                with self.assertRaisesRegex(RuntimeError, message):
+                    runtime.extract_node(archive, root / "unpacked", artifact)
 
     def test_node_zip_rejects_escape_wrong_root_symlink_and_case_collision(self):
         artifact = {"archive_root": "node-test", "runtime_files": []}
@@ -175,10 +226,10 @@ class PiRuntimePackagingTests(unittest.TestCase):
                     self.assertEqual(marker.read_bytes(), b"owned external marker")
 
     def test_verify_stage_rejects_other_targets_versions_and_recipe_identity(self):
-        pi = {"pi_version": "1.5.2"}
+        pi = {"pi_version": "1.7.0"}
         artifact = {"url": "https://nodejs.org/dist/node.zip", "sha256": "1" * 64}
         node = {"node_version": "24.22.3", "distributions": {"x86_64-pc-windows-msvc": artifact}}
-        original = {"schema": "sicnu.pi-runtime/1", "target": "x86_64-pc-windows-msvc", "pi_version": "1.5.2",
+        original = {"schema": "sicnu.pi-runtime/1", "target": "x86_64-pc-windows-msvc", "pi_version": "1.7.0",
                     "node_version": "24.22.3", "node_source": artifact, "recipes": {"source": "2" * 64}}
         for changes in ({"target": "aarch64-apple-darwin"}, {"pi_version": "9.9.9"},
                         {"node_version": "0.0.0"}, {"recipes": {}}, {"node_source": {}}):
@@ -191,11 +242,11 @@ class PiRuntimePackagingTests(unittest.TestCase):
                     with self.assertRaisesRegex(RuntimeError, "pinned native recipe"):
                         runtime.verify_stage(prefix)
     def test_npm_lock_requires_exact_release_integrity_and_registry_sources(self):
-        package = {"dependencies": {"@earendil-works/pi-coding-agent": "1.5.2"}}
+        package = {"dependencies": {"@earendil-works/pi-coding-agent": "1.7.0"}}
         integrity = "sha512-" + base64.b64encode(hashlib.sha512(b"fixture bytes").digest()).decode("ascii")
-        pi = {"pi_version": "1.5.2", "package": "@earendil-works/pi-coding-agent", "package_integrity": integrity}
+        pi = {"pi_version": "1.7.0", "package": "@earendil-works/pi-coding-agent", "package_integrity": integrity}
         valid = {"lockfileVersion": 3, "packages": {"": {"dependencies": package["dependencies"]},
-                 "node_modules/@earendil-works/pi-coding-agent": {"version": "1.5.2", "resolved": "https://registry.npmjs.org/pi/-/pi.tgz", "integrity": integrity}}}
+                 "node_modules/@earendil-works/pi-coding-agent": {"version": "1.7.0", "resolved": "https://registry.npmjs.org/pi/-/pi.tgz", "integrity": integrity}}}
         runtime.validate_npm_lock(valid, package, pi)
         for change, message in (({"version": "1.5.3"}, "exactly pinned"),
                                 ({"integrity": ""}, "integrity"), ({"integrity": None}, "integrity"),
@@ -216,8 +267,8 @@ class PiRuntimePackagingTests(unittest.TestCase):
             target.parent.mkdir(parents=True)
             original, modified = b"const options = {};\n", b"const options = {authContext};\n"
             target.write_bytes(original)
-            pi = {"pi_version": "1.5.2", "source": {"commit": "a" * 40}}
-            recipe = {"schema": "sicnu.pi-vendor-patches/1", "upstream": {"version": "1.5.2", "commit": "a" * 40},
+            pi = {"pi_version": "1.7.0", "source": {"commit": "a" * 40}}
+            recipe = {"schema": "sicnu.pi-vendor-patches/1", "upstream": {"version": "1.7.0", "commit": "a" * 40},
                       "patches": [{"id": "auth-context", "files": [{"path": "dist/runtime.js", "before_sha256": hashlib.sha256(original).hexdigest(),
                                   "after_sha256": hashlib.sha256(modified).hexdigest(), "replacements": [{"before": original.decode(), "after": modified.decode(), "count": 1}]}]}]}
             manifest = root / "manifest.json"
@@ -233,8 +284,8 @@ class PiRuntimePackagingTests(unittest.TestCase):
             target = root / "sdk/runtime.js"
             target.parent.mkdir()
             target.write_bytes(b"original")
-            pi = {"pi_version": "1.5.2", "source": {"commit": "a" * 40}}
-            recipe = {"schema": "sicnu.pi-vendor-patches/1", "upstream": {"version": "1.5.2", "commit": "a" * 40}, "patches": [{"id": "auth", "files": [
+            pi = {"pi_version": "1.7.0", "source": {"commit": "a" * 40}}
+            recipe = {"schema": "sicnu.pi-vendor-patches/1", "upstream": {"version": "1.7.0", "commit": "a" * 40}, "patches": [{"id": "auth", "files": [
                        {"path": "runtime.js", "before_sha256": hashlib.sha256(b"original").hexdigest(), "after_sha256": "0" * 64,
                         "replacements": [{"before": "original", "after": "modified", "count": 1}]}]}]}
             manifest = root / "manifest.json"
@@ -250,7 +301,8 @@ class PiRuntimePackagingTests(unittest.TestCase):
             environment = runtime.process_environment(Path(temporary) / "node", Path(temporary) / "state")
             for key in ("NODE_OPTIONS", "NODE_PATH", "NPM_CONFIG_USERCONFIG", "AWS_SECRET_ACCESS_KEY", "GOOGLE_APPLICATION_CREDENTIALS", "OPENAI_API_KEY"):
                 self.assertNotIn(key, environment)
-            self.assertEqual(environment["PI_TELEMETRY"], "0")
+            self.assertEqual(environment["PI_OFFLINE"], "1")
+            self.assertNotIn("PI_TELEMETRY", environment)
             self.assertTrue(Path(environment["USERPROFILE"]).is_relative_to(Path(temporary)))
 
 
