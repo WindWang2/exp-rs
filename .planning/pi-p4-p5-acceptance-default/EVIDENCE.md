@@ -87,17 +87,24 @@
 status: **not-executed**
 
 - 依据：凭据/端点/模型三个环境变量（名称见 DECISIONS D5，含敏感字样故此处不写名）全部 UNSET（2026-12-03 探测，BASELINE §8）；`llm_config_manager` 无产品级密钥环境变量（D5）。
-- 真实开关分支已实现并在无密钥下验证 SKIP/失败语义（Phase 2 取证）；Windows 宿主全链路（SDK/product/python 三 stage + 真实端点）待密钥与 Windows 宿主，均 not-executed。
+- 终态取证（2026-12-03，Phase 2）：
+  - 驱动 `--real`（无凭据）→ 退出码 **3** + `build-logs/pi-p4-real/report-en-real.json` 写出 `status: not-executed` 与原因（五项前置缺失）。
+  - 测试二进制 `SICNU_PI_P4_REAL=1`（无凭据/无 stage）→ Catch2 SKIP，缺项清单逐名列出（"test cases: 1 | 1 skipped"）。
+  - Python 门控 `python3 tests/test_pi_p4_real_model.py`（无 gate）→ skipped=1、exit 0（默认跳过语义 ✓）；注册于 ctest `test_pi_p4_real_model`（TIMEOUT 3600，RUN_SERIAL）。
+- 真实开关分支已实现；Windows 宿主全链路（SDK/product/python 三 stage + 真实端点）待密钥与 Windows 宿主，均 not-executed。
 - 采样记录：无（0 次真实调用；不伪造）。
+- 脱敏断言（gate 3）：`rg -n -i 'sk-|api[_-]?key|Bearer ' .planning/…/EVIDENCE.md build-logs/pi-p4-real/ build-logs/pi-p5-screenshots/` → **exit 1，0 行命中**。
 
 ## 验收矩阵逐行（GOAL Mission 四行）
 
 | 行 | 命令 | 退出码 | 截图 | 状态 |
 | --- | --- | --- | --- | --- |
-| SDK 与模型兼容 | Phase 1 取证 | — | — | pending |
-| 离线·搬迁 | `pwsh scripts/pi_p5_release_probe.ps1 ...` | — | — | pending（本机预期 not-executed，guard 取证见 Phase 4） |
-| 结果界面 | Phase 1 取证 | — | — | pending |
-| 双语 | Phase 1 取证 | — | — | pending |
+| SDK 与模型兼容 | gate 1 en/zh 两次驱动（staged Pi prefix + 真实 `sicnu.pi/1` + protocol.mjs/checkpoint.mjs + usage/metrics） | 0/0 | build-logs/pi-p5-screenshots/approval-full-{en,zh_CN}.png | passed（fixture 端点；真实 StepFun 见 P4-REAL → not-executed） |
+| 离线·搬迁 | `pwsh scripts/pi_p5_release_probe.ps1 …`（Windows 全链路） | — | — | **not-executed**（本机无 pwsh/MSVC；guard 取证见 Phase 4） |
+| 结果界面 | 同 gate 1（结果卡 assetId + `agentShowResult` + GDAL 12 像元 oracle） | 0/0 | build-logs/pi-p5-screenshots/result-{en,zh_CN}.png | passed |
+| 双语 | 同 gate 1（en + zh_CN，appliedLanguage + expectedLang 绑定 + 译文标签断言） | 0/0 | build-logs/pi-p5-screenshots/{approval,result,restored}-{en,zh_CN}.png | passed |
+
+→ 四行未全部通过（离线·搬迁 not-executed）→ 按 D10：默认常量不翻转，`default-flip: not-executed`（Phase 5 落定）。
 
 ## OUT_OF_SCOPE
 
