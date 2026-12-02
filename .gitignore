@@ -881,3 +881,8 @@ r6_dev.cmd
 !.planning/r35-t01-science/
 .planning/r35-t01-science/*
 !.planning/r35-t01-science/*.md
+
+# 02 feature-platform-capabilities-202612 track planning artifacts (markdown only).
+!.planning/feature-platform-capabilities-202612/
+.planning/feature-platform-capabilities-202612/*
+!.planning/feature-platform-capabilities-202612/*.md
