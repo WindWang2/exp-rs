@@ -41,11 +41,20 @@ Behavior: copies every selected artifact into `destPath` and writes
 per entry. Budgets: ≤ 2 GiB combined and ≤ 500 files per run — exceeding
 either refuses the run with `EXPORT_TOO_LARGE` BEFORE anything is written.
 The destination must not exist (`EXPORT_DEST_INVALID` on collision) and must
-not overlap the governed asset tree. A failed/missing source is recorded in
-the manifest as `"status":"missing"` and the overall result is
-`EXPORT_PARTIAL` (the rest is still delivered). Exports are staged and
-published by an atomic rename — a failed run never leaves a half-populated
-directory.
+not overlap the governed asset tree — the comparison runs on the
+weakly-canonical (deepest-existing-ancestor) form via the containment
+authority, so a symlinked destination cannot smuggle an export into the
+tree, and a path that cannot be resolved safely refuses closed. A
+failed/missing source is recorded in the manifest as `"status":"missing"`
+and the overall result is `EXPORT_PARTIAL` (the rest is still delivered).
+Exports are staged and published by an atomic rename — a failed run never
+leaves a half-populated directory. A custom `zipPath` must also not land
+inside a governed directory (the default `<dest>.zip` inherits the
+destination's clearance); the zip is built at a temp path and moved over
+the target only on success, so a failed zip never destroys a previous
+deliverable. When the zip step fails after the directory export succeeded,
+the result stays a success envelope with `zipFailed: true` and the export's
+`manifestPath` intact.
 
 Statuses: `EXPORT_OK`, `EXPORT_PARTIAL`, `EXPORT_TOO_LARGE`,
 `EXPORT_DEST_INVALID`, `EXPORT_IO_ERROR`.
@@ -60,12 +69,16 @@ contains `destPath` at the gate.
 Cleans up mistaken-run outputs. Required: `confirm: true` (`CONFIRM_REQUIRED`
 otherwise) and a selection via `assetIds` or `executionId`. The discard goes
 through `DataManager::reap` — the catalog entry is removed and the source
-file deleted (DeletableSource-gated).
+file deleted (DeletableSource-gated). Each discarded entry reports
+`fileDeleted`; when the file could not be deleted the entry carries a
+`warning` instead of silently overstating the discard.
 
 Reference protection: when ANY selected artifact is referenced by downstream
 lineage, the WHOLE discard is refused with `LINEAGE_REFERENCED` — no partial
-discard. Orphaned records (missing files) are still discarded via the catalog
-entry.
+discard. Orphaned records are NOT exempt: lineage edges live in the
+workspace store independent of file existence (and reap prunes dependency
+edges), so discarding an orphaned-but-referenced artifact would destroy
+downstream provenance — it is refused like any referenced record.
 
 ## Registration surfaces
 

@@ -13,10 +13,13 @@
 #include "processing/framework/execution_id.h"
 #include "processing/framework/output_catalog.h"
 #include "processing/framework/output_export.h"
+#include "tool_catalog/workspace_containment.h"
 #include "workspace_state.h"
 
 #include <qgsziputils.h>
 
+#include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -855,10 +858,15 @@ class AssetListOutputsTool final : public SpatialTool
                                                "INVALID_PARAMETER", "validation", false );
 
         sicnu::outputs::OutputCatalog catalog;
-                const QVector<sicnu::outputs::OutputRecord> snapshot = collectOutputRecords( manager, ws );
+        bool truncated = false;
+        const QVector<sicnu::outputs::OutputRecord> snapshot = collectOutputRecords( manager, ws, &truncated );
         catalog.replaceRecords( std::vector<sicnu::outputs::OutputRecord>( snapshot.cbegin(), snapshot.cend() ) );
+        // The catalog cursor is an int: clamp instead of a narrowing cast —
+        // an offset past INT_MAX would wrap negative and read as "empty page".
+        const long long offset =
+            std::min( clampOffset( input ), static_cast<qint64>( std::numeric_limits<int>::max() ) );
         const sicnu::outputs::OutputPage page = catalog.query( query, clampLimit( input ),
-                                                               static_cast<int>( clampOffset( input ) ) );
+                                                               static_cast<int>( offset ) );
 
         Json::Value out( Json::objectValue );
         Json::Value outputs( Json::arrayValue );
@@ -880,6 +888,8 @@ class AssetListOutputsTool final : public SpatialTool
         out["count"] = ( Json::Int64 ) page.records.size();
         out["total"] = ( Json::Int64 ) page.total;
         out["nextCursor"] = page.nextCursor;
+        if ( truncated )
+            out["truncated"] = true;
         return SpatialToolResult::ok( out );
     }
 };
@@ -887,19 +897,32 @@ class AssetListOutputsTool final : public SpatialTool
 namespace
 {
 
-/// True when `child` equals or lives inside directory `parent` (canonical
-/// comparison; either path missing canonically fails the check closed).
-bool pathWithin( const QString &child, const QString &parent )
+/// Tri-state outcome of the governed-tree overlap comparison. Comparison
+/// runs on the weakly-canonical form via the containment authority
+/// (workspace_containment.h is THE sandbox implementation): symlinks are
+/// resolved per OS on the deepest existing ancestor, so a `link/..`-shaped
+/// path cannot fold lexically the way QFileInfo::absoluteFilePath() would,
+/// and case sensitivity follows the platform filesystem.
+enum class Overlap
 {
-    const QFileInfo childInfo( child );
-    const QFileInfo parentInfo( parent );
-    const QString c = childInfo.exists() ? childInfo.canonicalFilePath() : childInfo.absoluteFilePath();
-    QString p = parentInfo.exists() ? parentInfo.canonicalFilePath() : parentInfo.absoluteFilePath();
-    if ( p.isEmpty() || c.isEmpty() )
-        return false;
-    if ( !p.endsWith( QLatin1Char( '/' ) ) )
-        p += QLatin1Char( '/' );
-    return c == p.left( p.size() - 1 ) || c.startsWith( p );
+    No,
+    Yes,
+    /// Either path could not be classified safely (dangling symlink, ".."
+    /// below the existing root, ...). The caller MUST refuse closed —
+    /// absence of proof is not proof of absence.
+    Unknown,
+};
+
+Overlap pathsOverlap( const QString &a, const QString &b )
+{
+    namespace containment = sicnu::agent::tool_catalog::containment;
+    const QString ca = containment::weaklyCanonicalPath( a );
+    const QString cb = containment::weaklyCanonicalPath( b );
+    if ( ca.isEmpty() || cb.isEmpty() )
+        return Overlap::Unknown;
+    if ( containment::canonicalPathWithin( ca, cb ) || containment::canonicalPathWithin( cb, ca ) )
+        return Overlap::Yes;
+    return Overlap::No;
 }
 
 } // namespace
@@ -991,11 +1014,45 @@ class AssetExportTool final : public SpatialTool
         // The destination must not sit inside the governed tree and must not
         // swallow governed sources: refuse when the destination contains (or
         // equals) any selected source, or when a source contains the
-        // destination (exporting into an artifact's own directory).
+        // destination (exporting into an artifact's own directory). An
+        // unresolvable path also refuses — absence of proof is not proof of
+        // absence. (exportOutputsToDirectory re-checks the same invariant on
+        // the std::filesystem side; this loop names the offending record.)
+        // A CUSTOM zipPath must additionally not land inside a governed
+        // directory; the default <dest>.zip sits beside the already-cleared
+        // destination and inherits its clearance.
+        const bool wantZip = input.isMember( "zip" ) && input["zip"].isBool() && input["zip"].asBool();
+        QString customZipParent;
+        if ( wantZip && input.isMember( "zipPath" ) && input["zipPath"].isString() &&
+             !input["zipPath"].asString().empty() )
+            customZipParent =
+                QFileInfo( QString::fromStdString( input["zipPath"].asString() ) ).absolutePath();
         for ( const sicnu::outputs::OutputRecord &record : all )
         {
             const QString sourceDir = QFileInfo( QString::fromStdString( record.path ) ).absolutePath();
-            if ( pathWithin( sourceDir, destPath ) || pathWithin( destPath, sourceDir ) )
+            const Overlap overlap = pathsOverlap( sourceDir, destPath );
+            Overlap zipOverlap = Overlap::No;
+            if ( !customZipParent.isEmpty() )
+            {
+                // One direction only: the zip is a FILE — it must not be
+                // placed inside a governed directory, but a governed
+                // directory beside or below the zip's parent is untouched.
+                namespace containment = sicnu::agent::tool_catalog::containment;
+                const QString sourceCanon = containment::weaklyCanonicalPath( sourceDir );
+                const QString zipCanon = containment::weaklyCanonicalPath( customZipParent );
+                if ( sourceCanon.isEmpty() || zipCanon.isEmpty() )
+                    zipOverlap = Overlap::Unknown;
+                else
+                    zipOverlap = containment::canonicalPathWithin( zipCanon, sourceCanon ) ? Overlap::Yes
+                                                                                           : Overlap::No;
+            }
+            if ( overlap == Overlap::Unknown || zipOverlap == Overlap::Unknown )
+                return SpatialToolResult::failure(
+                    QStringLiteral( "destination cannot be resolved safely (refusing closed): %1" )
+                        .arg( destPath )
+                        .toStdString(),
+                    "EXPORT_DEST_INVALID", "validation", false );
+            if ( overlap == Overlap::Yes || zipOverlap == Overlap::Yes )
                 return SpatialToolResult::failure(
                     QStringLiteral( "destination %1 overlaps the governed asset tree of %2" )
                         .arg( destPath, record.path )
@@ -1023,8 +1080,9 @@ class AssetExportTool final : public SpatialTool
         out["destination"] = destPath.toStdString();
 
         // Optional zip deliverable (Qt-side adapter; the export itself stays
-        // a directory + manifest on disk).
-        const bool wantZip = input.isMember( "zip" ) && input["zip"].isBool() && input["zip"].asBool();
+        // a directory + manifest on disk). A zip failure must not discard the
+        // successful directory export's envelope — the caller can still read
+        // manifestPath/copied/missing, with zipFailed marking the delivery.
         if ( wantZip )
         {
             const QString zipPath = input.isMember( "zipPath" ) && input["zipPath"].isString()
@@ -1032,8 +1090,12 @@ class AssetExportTool final : public SpatialTool
                                         : destPath + QStringLiteral( ".zip" );
             QString zipError;
             if ( !zipExportedDirectory( destPath, zipPath, &zipError ) )
-                return SpatialToolResult::failure( zipError.toStdString(), "EXPORT_ZIP_FAILED", "io", false );
-            out["zipPath"] = zipPath.toStdString();
+            {
+                out["zipFailed"] = true;
+                out["zipError"] = zipError.toStdString();
+            }
+            else
+                out["zipPath"] = zipPath.toStdString();
         }
 
         // Optional verification pass against the written manifest.
@@ -1120,20 +1182,13 @@ class AssetDiscardTool final : public SpatialTool
                                                "validation", false );
 
         // Whole refusal: if ANY selected artifact is lineage-referenced, the
-        // entire discard is rejected (no skip-and-continue). Orphaned
-        // records (file already gone) have no lineage to protect and are
-        // still discarded via their catalog entry.
-        QVector<sicnu::outputs::OutputRecord> candidates;
-        candidates.reserve( static_cast<qsizetype>( selected.size() ) );
-        for ( const sicnu::outputs::OutputRecord &record : selected )
-            if ( record.state != sicnu::outputs::OutputState::Orphaned )
-                candidates.push_back( record );
-        QVector<sicnu::outputs::OutputRecord> referenced;
-        if ( !candidates.isEmpty() )
-        {
-            referenced = candidates;
-            applyLineageReferences( referenced, ws );
-        }
+        // entire discard is rejected (no skip-and-continue). Orphaned records
+        // (file already gone) are NOT exempt: lineage edges live in the
+        // workspace store independent of file existence, and reap prunes
+        // dependency edges — discarding a referenced orphan would silently
+        // destroy downstream provenance targets.
+        QVector<sicnu::outputs::OutputRecord> referenced( selected.cbegin(), selected.cend() );
+        applyLineageReferences( referenced, ws );
         Json::Value offenders( Json::arrayValue );
         for ( const sicnu::outputs::OutputRecord &record : referenced )
         {
@@ -1164,7 +1219,26 @@ class AssetDiscardTool final : public SpatialTool
             }
             const sicnu::data::ReapResult reaped = manager->reap( sicnu::data::ReapRequest{ *assetId } );
             if ( reaped.unloaded )
-                discarded.append( record.assetId );
+            {
+                // "Discarded" must never overstate: the catalog entry is
+                // gone, but the source file may survive (deletion failure,
+                // non-deletable persistence). Surface it per record.
+                Json::Value entry( Json::objectValue );
+                entry["assetId"] = record.assetId;
+                entry["fileDeleted"] = reaped.sourceDeleted;
+                if ( !reaped.sourceDeleted )
+                {
+                    QStringList warnings;
+                    for ( const sicnu::data::Diagnostic &diagnostic : reaped.diagnostics )
+                        if ( diagnostic.severity != sicnu::data::DiagnosticSeverity::Info )
+                            warnings << diagnostic.message;
+                    entry["warning"] = ( warnings.isEmpty()
+                                             ? QStringLiteral( "source file was not deleted" )
+                                             : warnings.join( QStringLiteral( "; " ) ) )
+                                           .toStdString();
+                }
+                discarded.append( entry );
+            }
             else
                 failed.append( record.assetId );
         }
@@ -1204,13 +1278,20 @@ std::optional<sicnu::processing::ExecutionId> executionIdFromTaskReference( cons
 } // namespace
 
 QVector<sicnu::outputs::OutputRecord> collectOutputRecords( const sicnu::data::DataManager *dataManager,
-                                                            const sicnu::workspace::WorkspaceService *workspace )
+                                                            const sicnu::workspace::WorkspaceService *workspace,
+                                                            bool *truncatedOut )
 {
     QVector<sicnu::outputs::OutputRecord> records;
+    if ( truncatedOut )
+        *truncatedOut = false;
     if ( !workspace || !workspace->isStoreOpen() )
         return records;
 
     const QVector<GovernedAsset> rows = workspace->store().allAssets( kMaxOutputScanRows );
+    // The mirror hit the scan cap: assets past it are invisible to this
+    // snapshot — disclose, never silently hide.
+    if ( truncatedOut )
+        *truncatedOut = rows.size() >= kMaxOutputScanRows;
     for ( const GovernedAsset &row : rows )
     {
         // Only algorithm-produced assets are generated outputs: the execution
@@ -1286,12 +1367,37 @@ bool zipExportedDirectory( const QString &dir, const QString &zipPath, QString *
             *error = QStringLiteral( "export directory is empty: %1" ).arg( dir );
         return false;
     }
-    // QgsZipUtils::zip refuses to overwrite; remove a stale target first.
-    QFile::remove( zipPath );
-    if ( !QgsZipUtils::zip( zipPath, files, /*overwrite=*/false ) )
+    // Publish atomically: zip to a unique temp path first, then move over
+    // the target. Zipping straight onto the target would destroy the
+    // previous deliverable on failure, and (overwrite=false being ZIP_CREATE
+    // without ZIP_EXCL) silently APPEND duplicate entries to a stale archive
+    // that could not be removed.
+    const QString tempZip = QStringLiteral( "%1.tmp-%2-%3" )
+                                .arg( zipPath )
+                                .arg( QCoreApplication::applicationPid() )
+                                .arg( QDateTime::currentMSecsSinceEpoch() );
+    if ( !QgsZipUtils::zip( tempZip, files, /*overwrite=*/false ) )
     {
+        QFile::remove( tempZip );
         if ( error )
             *error = QStringLiteral( "zip failed for %1" ).arg( zipPath );
+        return false;
+    }
+    const QFileInfo targetInfo( zipPath );
+    if ( targetInfo.exists() && !QFile::remove( zipPath ) )
+    {
+        // Leave the temp archive in place and name it: the fresh deliverable
+        // survives even though the replace failed.
+        if ( error )
+            *error = QStringLiteral( "cannot replace existing zip %1 (fresh archive kept at %2)" )
+                         .arg( zipPath, tempZip );
+        return false;
+    }
+    if ( !QFile::rename( tempZip, zipPath ) )
+    {
+        if ( error )
+            *error = QStringLiteral( "cannot publish zip %1 (fresh archive kept at %2)" )
+                         .arg( zipPath, tempZip );
         return false;
     }
     return true;

@@ -25,6 +25,7 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QSettings>
+#include <QTimer>
 #include <QTreeView>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -135,6 +136,22 @@ void ResultsPanelWidget::refresh()
                                  .arg( m_lastRecords.size() )
                                  .arg( m_model->rowCount() ) );
     updateActionStates();
+}
+
+void ResultsPanelWidget::scheduleRefresh()
+{
+    // Event-driven refresh coalescing (GOAL: event-driven, never polled).
+    // Each committed asset can fire assetAdded AND assetChanged; each event
+    // here collapses into one bounded collection pass 250 ms after the last
+    // event instead of one full rescan per signal on the GUI thread.
+    if ( !m_refreshDebounce )
+    {
+        m_refreshDebounce = new QTimer( this );
+        m_refreshDebounce->setSingleShot( true );
+        m_refreshDebounce->setInterval( 250 );
+        connect( m_refreshDebounce, &QTimer::timeout, this, &ResultsPanelWidget::refresh );
+    }
+    m_refreshDebounce->start();
 }
 
 void ResultsPanelWidget::setRecordsForTest( QVector<sicnu::outputs::OutputRecord> records )
@@ -270,8 +287,11 @@ void ResultsPanelWidget::onExportFinished()
     m_exportBtn->setText( tr( "Export / download…" ) );
     const sicnu::outputs::ExportResult result = watcher->result();
     if ( result.status == sicnu::outputs::ExportStatus::InvalidDestination ||
-         result.status == sicnu::outputs::ExportStatus::IoError )
+         result.status == sicnu::outputs::ExportStatus::IoError ||
+         result.status == sicnu::outputs::ExportStatus::TooLarge )
     {
+        // TooLarge included: nothing was written (budget pre-check), so there
+        // is no destination to announce — never shape this as a success.
         QMessageBox::warning( this, tr( "Export" ), QString::fromStdString( result.error ) );
         return;
     }
@@ -334,6 +354,17 @@ void ResultsPanelWidget::onDiscard()
     {
         QMessageBox::warning( this, tr( "Discard" ),
                               tr( "Discard failed; see diagnostics for details." ) );
+    }
+    else if ( !result.sourceDeleted )
+    {
+        // The catalog entry is gone but the file survived (deletion failure
+        // or non-deletable persistence) — never let "discarded" overstate.
+        QString detail =
+            tr( "The catalog entry was removed, but the source file remains on disk." );
+        for ( const sicnu::data::Diagnostic &diagnostic : result.diagnostics )
+            if ( diagnostic.severity != sicnu::data::DiagnosticSeverity::Info )
+                detail += QStringLiteral( "\n" ) + diagnostic.message;
+        QMessageBox::warning( this, tr( "Discard" ), detail );
     }
     refresh();
 }

@@ -455,3 +455,104 @@ TEST_CASE( "asset:export and asset:discard do not execute before host approval; 
     services.setDataManager( nullptr );
     services.setWorkspaceService( nullptr );
 }
+
+TEST_CASE( "asset:discard refuses orphaned-but-referenced artifacts and reports file deletion",
+           "[agent][asset_output_tools][orphan]" )
+{
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    DataManager manager;
+    OutputCommitter committer( &manager );
+    // asset1 <- lineage <- asset2; then asset1's FILE vanishes (orphan).
+    const AssetId inputAsset = commitOutput( dir, committer, manager,
+                                             QStringLiteral( "orphan_src.tif" ), QStringLiteral( "task-51" ) );
+    sicnu::data::DerivationInput derivedFrom;
+    derivedFrom.assetId = inputAsset;
+    derivedFrom.revision = sicnu::data::AssetRevision::initial();
+    const AssetId derivedAsset = commitOutput( dir, committer, manager,
+                                               QStringLiteral( "orphan_out.tif" ), QStringLiteral( "task-52" ),
+                                               QVector<sicnu::data::DerivationInput>{ derivedFrom } );
+
+    sicnu::workspace::WorkspaceService workspace;
+    REQUIRE( workspace.openStore( dir.filePath( QStringLiteral( "gov.db" ) ) ) );
+    workspace.bindDataManager( &manager );
+    REQUIRE( workspace.mirrorAllAssets() == 2 );
+
+    sicnu::agent::spatial_tools::registerGovernanceTools();
+    auto &services = sicnu::agent::AgentServices::instance();
+    services.setDataManager( &manager );
+    services.setWorkspaceService( &workspace );
+    auto &registry = sicnu::agent::spatial_tools::SpatialToolRegistry::instance();
+
+    // The lineage edge lives in the store INDEPENDENT of file existence.
+    sicnu::workspace::GovernanceStore::LineageEdge edge;
+    edge.outputAssetId = derivedAsset.toString();
+    edge.inputAssetId = inputAsset.toString();
+    edge.operatorId = QStringLiteral( "sicnu:fixture" );
+    REQUIRE( workspace.store().addLineageEdges( { edge }, false ) );
+
+    // Orphan the source: the record stays (state=orphaned), the file is gone.
+    const QString sourceOfInput = dir.filePath( QStringLiteral( "orphan_src.tif" ) );
+    REQUIRE( QFile::remove( sourceOfInput ) );
+
+    SECTION( "orphaned is a file-state fact, not a lineage exemption" )
+    {
+        const auto out = registry.find( "asset:discard" )->get()->execute(
+            parseInput( QStringLiteral( "{\"assetIds\":[\"%1\"],\"confirm\":true}" )
+                            .arg( inputAsset.toString() ) ) );
+        REQUIRE( !out.success );
+        REQUIRE( out.errorCode == "LINEAGE_REFERENCED" );
+        // No catalog entry was destroyed: downstream provenance survives.
+        REQUIRE( manager.asset( inputAsset ).has_value() );
+        REQUIRE( manager.asset( derivedAsset ).has_value() );
+    }
+
+    SECTION( "successful discard reports whether the file was deleted" )
+    {
+        const auto out = registry.find( "asset:discard" )->get()->execute(
+            parseInput( QStringLiteral( "{\"assetIds\":[\"%1\"],\"confirm\":true}" )
+                            .arg( derivedAsset.toString() ) ) );
+        REQUIRE( out.success );
+        REQUIRE( out.output["discarded"].size() == 1 );
+        REQUIRE( out.output["discarded"][0]["assetId"].asString() == derivedAsset.toString().toStdString() );
+        REQUIRE( out.output["discarded"][0]["fileDeleted"].asBool() );
+        REQUIRE( QFile::exists( dir.filePath( QStringLiteral( "orphan_out.tif" ) ) ) == false );
+    }
+
+    services.setDataManager( nullptr );
+    services.setWorkspaceService( nullptr );
+}
+
+TEST_CASE( "bare-number provenance task references normalize to the Execution Id wire form",
+           "[agent][asset_output_tools][execution_id]" )
+{
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    DataManager manager;
+    OutputCommitter committer( &manager );
+    // PRODUCTION writes the BARE form (QString::number(taskId)) into
+    // provenance.taskReference — the collector must normalize it, never
+    // hand-build "task-".
+    const AssetId asset = commitOutput( dir, committer, manager,
+                                        QStringLiteral( "bare_ref.tif" ), QStringLiteral( "77" ) );
+
+    sicnu::workspace::WorkspaceService workspace;
+    REQUIRE( workspace.openStore( dir.filePath( QStringLiteral( "gov.db" ) ) ) );
+    workspace.bindDataManager( &manager );
+    REQUIRE( workspace.mirrorAllAssets() == 1 );
+
+    sicnu::agent::spatial_tools::registerGovernanceTools();
+    auto &services = sicnu::agent::AgentServices::instance();
+    services.setDataManager( &manager );
+    services.setWorkspaceService( &workspace );
+    auto &registry = sicnu::agent::spatial_tools::SpatialToolRegistry::instance();
+
+    const auto out = registry.find( "asset:list_outputs" )->get()->execute( parseInput( "{}" ) );
+    REQUIRE( out.success );
+    REQUIRE( out.output["total"].asInt64() == 1 );
+    REQUIRE( out.output["outputs"][0]["executionId"].asString() == "task-77" );
+    REQUIRE( out.output["outputs"][0]["assetId"].asString() == asset.toString().toStdString() );
+
+    services.setDataManager( nullptr );
+    services.setWorkspaceService( nullptr );
+}

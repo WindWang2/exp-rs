@@ -22,6 +22,54 @@ namespace
 constexpr const char *kManifestSchema = "sicnu.output-manifest/1";
 constexpr size_t kShaChunkSize = 64 * 1024;
 
+/// True when `child` equals or lives below directory `parent` (both paths
+/// already weakly canonical). Lexicographic component-wise comparison.
+bool canonicalContains( const fs::path &parent, const fs::path &child )
+{
+  if ( parent == child )
+    return true;
+  auto pIt = parent.begin();
+  auto cIt = child.begin();
+  for ( ; pIt != parent.end(); ++pIt, ++cIt )
+  {
+    if ( cIt == child.end() || *pIt != *cIt )
+      return false;
+  }
+  return true;
+}
+
+/// True when any existing component of `path` (deepest first) is a symlink
+/// whose target does not resolve. std::filesystem::weakly_canonical folds
+/// such components lexically into the non-existent tail, so a dangling
+/// `link/out` destination would otherwise slip past the overlap check and
+/// only fail late at rename time.
+bool hasDanglingSymlinkComponent( const fs::path &path )
+{
+  std::error_code walkEc;
+  fs::path head = path;
+  while ( !head.empty() && head != head.root_path() )
+  {
+    if ( fs::is_symlink( head, walkEc ) )
+    {
+      if ( walkEc )
+        return true;
+      const fs::path target = fs::read_symlink( head, walkEc );
+      if ( walkEc )
+        return true;
+      const fs::path resolved = target.is_absolute() ? target : head.parent_path() / target;
+      if ( !fs::exists( resolved, walkEc ) || walkEc )
+        return true;
+      return false; // a resolving symlink is safe — the canonical pass handles it
+    }
+    if ( fs::exists( head, walkEc ) )
+      return false; // deepest existing component reached: no dangling link below it
+    if ( walkEc )
+      return true;
+    head = head.parent_path();
+  }
+  return false;
+}
+
 std::string uniqueSuffix()
 {
   // Portable uniqueness: monotonic counter + thread id hash + steady clock.
@@ -244,6 +292,32 @@ std::string sha256HexFile( const std::string &path )
 // Manifest
 // ---------------------------------------------------------------------------
 
+namespace
+{
+
+/// Typed string getter — jsoncpp's typed accessors throw Json::LogicError on
+/// a type mismatch, and manifests are untrusted input (verify must answer
+/// "malformed", not crash).
+bool jsonString( const Json::Value &parent, const char *key, std::string &out )
+{
+  const Json::Value &value = parent[key];
+  if ( !value.isString() )
+    return false;
+  out = value.asString();
+  return true;
+}
+
+bool jsonInt64( const Json::Value &parent, const char *key, long long &out )
+{
+  const Json::Value &value = parent[key];
+  if ( !value.isNumeric() )
+    return false;
+  out = value.asInt64();
+  return true;
+}
+
+} // namespace
+
 std::optional<Manifest> parseManifestJson( const std::string &jsonText )
 {
   Json::Value root;
@@ -251,32 +325,43 @@ std::optional<Manifest> parseManifestJson( const std::string &jsonText )
   if ( !reader.parse( jsonText, root ) || !root.isObject() )
     return std::nullopt;
   Manifest manifest;
-  manifest.schema = root.get( "schema", "" ).asString();
-  if ( manifest.schema != kManifestSchema )
+  if ( !jsonString( root, "schema", manifest.schema ) || manifest.schema != kManifestSchema )
     return std::nullopt;
-  manifest.destination = root.get( "destination", "" ).asString();
+  if ( !jsonString( root, "destination", manifest.destination ) )
+    return std::nullopt;
   const Json::Value &entries = root["entries"];
   if ( !entries.isArray() )
     return std::nullopt;
   for ( const Json::Value &entry : entries )
   {
+    if ( !entry.isObject() )
+      return std::nullopt;
     ManifestEntry parsed;
-    parsed.assetId = entry.get( "assetId", "" ).asString();
-    parsed.executionId = entry.get( "executionId", "" ).asString();
-    parsed.file = entry.get( "file", "" ).asString();
-    parsed.sourcePath = entry.get( "sourcePath", "" ).asString();
-    parsed.bytes = entry.get( "bytes", 0 ).asInt64();
-    parsed.sha256 = entry.get( "sha256", "" ).asString();
-    parsed.status = entry.get( "status", "" ).asString();
+    if ( !jsonString( entry, "assetId", parsed.assetId ) ||
+         !jsonString( entry, "executionId", parsed.executionId ) ||
+         !jsonString( entry, "file", parsed.file ) ||
+         !jsonString( entry, "sourcePath", parsed.sourcePath ) ||
+         !jsonInt64( entry, "bytes", parsed.bytes ) ||
+         !jsonString( entry, "sha256", parsed.sha256 ) ||
+         !jsonString( entry, "status", parsed.status ) )
+      return std::nullopt;
     manifest.entries.push_back( parsed );
   }
   const Json::Value &summary = root["summary"];
   if ( summary.isObject() )
   {
-    manifest.summary.total = summary.get( "total", 0 ).asInt();
-    manifest.summary.copied = summary.get( "copied", 0 ).asInt();
-    manifest.summary.missing = summary.get( "missing", 0 ).asInt();
-    manifest.summary.bytes = summary.get( "bytes", 0 ).asInt64();
+    long long value = 0;
+    if ( !jsonInt64( summary, "total", value ) )
+      return std::nullopt;
+    manifest.summary.total = static_cast<int>( value );
+    if ( !jsonInt64( summary, "copied", value ) )
+      return std::nullopt;
+    manifest.summary.copied = static_cast<int>( value );
+    if ( !jsonInt64( summary, "missing", value ) )
+      return std::nullopt;
+    manifest.summary.missing = static_cast<int>( value );
+    if ( !jsonInt64( summary, "bytes", manifest.summary.bytes ) )
+      return std::nullopt;
   }
   return manifest;
 }
@@ -295,6 +380,12 @@ std::string verifyExportedTree( const std::string &manifestPath )
   {
     if ( entry.status != "ok" )
       continue;
+    // Manifests are untrusted input: `file` must be a bare filename — never
+    // a path that escapes (or probes outside) the verified tree.
+    if ( entry.file.empty() || entry.file == "." || entry.file == ".." ||
+         entry.file.find( '/' ) != std::string::npos ||
+         entry.file.find( '\\' ) != std::string::npos )
+      return "unsafe manifest file name: " + entry.file;
     const fs::path file = root / entry.file;
     std::error_code ec;
     if ( !fs::is_regular_file( file, ec ) )
@@ -337,6 +428,45 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
     result.status = ExportStatus::InvalidDestination;
     result.error = "destination already exists: " + destDirText;
     return result;
+  }
+
+  // Governed-tree overlap refusal (GOAL autonomy default 5: the destination
+  // must not live inside the asset tree). Both directions are compared on the
+  // weakly-canonical form — canonicalizing the deepest EXISTING ancestor — so
+  // a symlinked destination cannot smuggle the export into a governed
+  // directory, and an ancestor of one cannot escape the other. A path that
+  // cannot be classified safely refuses closed.
+  const fs::path destCanon = [&]
+  {
+    if ( hasDanglingSymlinkComponent( destDir ) )
+    {
+      ec = std::make_error_code( std::errc::invalid_argument );
+      return fs::path();
+    }
+    return fs::weakly_canonical( destDir, ec );
+  }();
+  if ( ec || destCanon.empty() )
+  {
+    result.status = ExportStatus::InvalidDestination;
+    result.error = "destination cannot be resolved safely: " + destDirText;
+    return result;
+  }
+  for ( const OutputRecord &record : records )
+  {
+    const fs::path sourceDir = fs::path( record.path ).parent_path();
+    const fs::path sourceCanon = fs::weakly_canonical( sourceDir, ec );
+    if ( ec || sourceCanon.empty() )
+    {
+      result.status = ExportStatus::InvalidDestination;
+      result.error = "source directory cannot be resolved safely: " + sourceDir.string();
+      return result;
+    }
+    if ( canonicalContains( sourceCanon, destCanon ) || canonicalContains( destCanon, sourceCanon ) )
+    {
+      result.status = ExportStatus::InvalidDestination;
+      result.error = "destination overlaps the governed asset tree: " + destDirText;
+      return result;
+    }
   }
 
   // Pre-flight budget check: nothing may be created on a TooLarge outcome.
@@ -450,12 +580,25 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
       continue;
     }
 
-    entry.bytes = size;
+    // Account the COPIED bytes: a source appended during the copy must not
+    // leave a manifest that misstates what was actually delivered.
+    const long long copiedSize = static_cast<long long>( fs::file_size( staging / entry.fileName, copyEc ) );
+    if ( copyEc )
+    {
+      entry.ok = false;
+      entry.status = "missing";
+      entry.error = "staged stat failed: " + copyEc.message();
+      result.missing++;
+      result.entries.push_back( std::move( entry ) );
+      continue;
+    }
+
+    entry.bytes = copiedSize;
     entry.sha256 = sha256HexFile( ( staging / entry.fileName ).string() );
     entry.ok = true;
     entry.status = "ok";
     result.copied++;
-    result.totalBytes += size;
+    result.totalBytes += copiedSize;
     result.entries.push_back( std::move( entry ) );
   }
 
@@ -511,7 +654,7 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
     // published location.
     result.manifestPath = ( destDir / "manifest.json" ).string();
   }
-  if ( ec )
+  else
   {
     // The pre-flight existence check and this rename race with concurrent
     // publishers: if the destination appeared in between, FAIL CLOSED —
@@ -520,15 +663,13 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
     if ( fs::exists( destDir, existsEc ) )
       return failOut( ExportStatus::InvalidDestination,
                       "destination appeared concurrently: " + destDirText );
-    // The destination still does not exist (parent vanished or transient
-    // rename failure): retry once through a copy-based publish so a partial
-    // result is still delivered honestly.
-    std::error_code copyAllEc;
-    fs::copy( staging, destDir, fs::copy_options::recursive, copyAllEc );
-    if ( copyAllEc )
+    // Destination still absent: retry the rename once (transient failures);
+    // a recursive copy fallback would risk exactly the half-populated /
+    // merged-destination outcomes the header contract forbids.
+    ec.clear();
+    fs::rename( staging, destDir, ec );
+    if ( ec )
       return failOut( ExportStatus::IoError, "publish failed: " + ec.message() );
-    std::error_code rmEc;
-    fs::remove_all( staging, rmEc );
     result.manifestPath = ( destDir / "manifest.json" ).string();
   }
 

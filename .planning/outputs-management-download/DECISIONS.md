@@ -52,3 +52,18 @@ GOAL 引用的 `tests/cli_workflow_execution.py` 在 master 不存在（属开�
 
 ## D-015 · Phase 提交粒度（2026-12-03）
 WP-B 文件与 WP-A 共享 tests/CMakeLists.txt 等注册文件；为保持每个 commit 可构建，Phase 1 与 Phase 2 合并为一次 commit（各自 gate 证据独立留在 EVIDENCE.md）。后续 Phase 3–5 同理按"可构建"边界提交。
+
+## D-016 · purge 接线 evaluateRetention（Phase 8，取代 D-013 的"逐条直删"）（2026-12-03）
+审查 #2 P1-3：purge --temp 无视文档承诺的保留规则（evaluateRetention 无生产调用方）。**默认**：purge --temp 改为 `evaluateRetention` 的显式"立即评估"面——规则读自应用偏好（CLI 显式以 app 的 org/app 构造 QSettings，因 CLI 自身身份不同）、先盖 lineageReferenced（逐记录有界查询）、评估后仅对 temp 态 purge 候选执行逐条事务性 reap（archived 候选仅报 `archivedPurgeCandidates` 不动）、`--dry-run` 输出真实计划（rule/带 reason 的候选/kept/markedOrphaned）且不审计。output_retention.cpp 并入 sicnu_processing 库（此前仅测试直编）。e2e 断言计划形态（重载只见 committed 资产是序列化产品语义——D-013 不变），删除语义由 test_output_retention + test_data_manager_reap API 级覆盖。
+
+## D-017 · 重叠拒绝下沉到 output_export 核心（Phase 8，取代 D-014 的"仅工具级"）（2026-12-03）
+审查 #2 P1-1 + #3 P2-1：`pathWithin` 用 `canonicalFilePath/absoluteFilePath` 是 containment 权威明令禁止的漂移副本——词法折叠 `link/..`，符号链接目标可绕过重叠拒绝。**默认**：双向 contains 判定下沉进 Qt-free `exportOutputsToDirectory`（`fs::weakly_canonical` = 最深存在祖先规范化 + dest 悬空符号链接组件显式拒绝 + 无法解析拒绝关闭），CLI/工具两个面自动继承；agent 工具侧保留 `pathsOverlap` 三态判定（Overlap::Yes/No/Unknown——Unknown 拒绝关闭）用于点名违规记录与自定义 zipPath 单向检查（zip 是文件，不得落入治理目录内；默认 `<dest>.zip` 与 dest 同级继承其许可）。
+
+## D-018 · asset:discard 在 MCP 面仅 confirm 门（Phase 8，justified）（2026-12-03）
+审查 #2 P2-11：standalone MCP 面 discard 无 copilot 审批，confirm:true 是同一请求内的字段。**评估后维持 GOAL 原文**：GOAL 默认 3 明确 discard 审批形态即 `confirm: true`（copilot 面另有 approvalRequested+asset-write 双门）；MCP server 是 stdio 本机同用户进程（无网络暴露）；discard 只能按 id 作用于已加载工程的治理资产（非任意路径）。后续硬化选项（会话级使能开关，如 SICNU_MCP_TRUST_CUSTOM_TOOLS 模式）记为 follow-up，不阻塞本 track。
+
+## D-019 · 跨进程租约不可见（Phase 8，justified + 文档化）（2026-12-03）
+审查 #2 P2-12：CLI purge 与桌面会话分属进程，租约/强依赖保护是进程内状态。**默认**：修复成本（跨进程建议锁/会话标记协议）超出本 track 范围；在 docs/cli/outputs.md 与 docs/agent/output-retention.md 写明"applied purge 请在工程未被他处打开时执行"的单写者约束，审计 failed[] 继续语义不变。
+
+## D-020 · 面板刷新合并（Phase 8）（2026-12-03）
+审查 #2 P2-13：assetAdded+assetChanged 每次提交各触发一次全量采集（GUI 线程 O(assets)）。**默认**：新增 `scheduleRefresh()`（250ms 单发 QTimer 合并，事件源专用），Refresh 按钮与 runIdle 终态仍直连 `refresh()`（显式意图立即生效）；移除从未实现的 `m_refreshGeneration` 字段与"协作取消"头注释（P3-19，诚实契约）。GUI 线程外移采集记为 follow-up。

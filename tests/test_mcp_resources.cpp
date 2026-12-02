@@ -13,6 +13,8 @@
 
 #include <filesystem>
 
+#include <sys/stat.h>
+
 namespace
 {
 
@@ -190,4 +192,25 @@ TEST_CASE( "resources/read refuses out-of-scope URIs and missing files with type
     const auto recentEmpty = sicnu::agent::readOutputResource( {}, "exp-rs://outputs/recent" );
     REQUIRE( !recentEmpty.ok );
     REQUIRE( recentEmpty.errorCode == -32001 );
+}
+
+TEST_CASE( "resources/read refuses a non-regular file at a governed path",
+           "[agent][mcp_resources][fifo]" )
+{
+    const auto dir = makeTempDir();
+    // A FIFO at a governed path (reachable via asset:relink with a
+    // workspace-writable path) must answer "missing" — never hang the open
+    // or yield a bogus size that turns into a length_error.
+    const auto fifo = dir / "pipe.tif";
+    REQUIRE( ::mkfifo( fifo.c_str(), 0644 ) == 0 );
+
+    std::vector<sicnu::outputs::OutputRecord> records;
+    records.push_back( makeRecord( "task-3", "cccc", 3000, fifo.string() ) );
+
+    const auto read = sicnu::agent::readOutputResource( records, "exp-rs://outputs/task-3/cccc" );
+    REQUIRE( !read.ok );
+    REQUIRE( read.errorCode == -32001 );
+    REQUIRE( read.errorMessage.find( "not a regular file" ) != std::string::npos );
+
+    std::filesystem::remove_all( dir );
 }

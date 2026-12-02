@@ -76,6 +76,54 @@ Phase 2 涉及文件：governance_tools.{h,cpp}（collector + 三工具 + zip �
 - theme parity：ctest test_theme_selector_parity 4/4（未新增颜色/令牌）
 - 实现提交 `5fdae98c7a`（WP-A..E 全量）+ 规划基线 `e9ce7dcbc1`；rebase origin/master 干净（up to date）
 
+## Phase 7 — 交叉复核（3 只读子代理）
+
+| Review | 形态 | 结论 | 产出 |
+| --- | --- | --- | --- |
+| #1 基线审计 | Phase 0（见 BASELINE.md §5） | 记录型，无代码发现 | D-001 |
+| #2 对抗性审查 | 只读子代理（路径穿越/符号链接/审批绕过/discard 血缘/异步裸指针/URI 注入/blob 上限/脱敏/并发竞态 + 既有 data_manager/qgsziputils 旁证） | 3×P1、11×P2、7×P3；核心 seam 无注入/审批绕过确认 | REVIEW_LOG.md S2-* |
+| #3 标准/规范审查 | 只读子代理（AGENTS.md 四准则、workspace_containment、MCP 形状逐字段、ADR 0177、ui-architecture §9、完成门禁逐条复跑） | PASS with conditions：1×P1（流程）、1×P2、4×P3；全部门禁命令原样复跑通过 | REVIEW_LOG.md S3-* |
+
+P0/P1 open = 0；P2/P3 全部 fixed or justified（处置：D-016…D-020）。
+
+## Phase 8 — 修复（全部 gates 复跑）
+
+| 修复 | 根因 | 类别 |
+| --- | --- | --- |
+| 重叠拒绝下沉 output_export 核心（weakly-canonical 双向 + 悬空符号链接拒绝 + 拒绝关闭），CLI/工具两面继承 | S2-P1-1 / S3-P2-1：pathWithin 词法折叠 `link/..` | 功能缺陷（P1） |
+| resources/read：非普通文件先行拒绝、读上限 cap+1、resources/* 三分支 try/catch | S2-P1-2：FIFO 挂起 + 未捕获异常 → std::terminate | 功能缺陷（P1） |
+| purge --temp 接线 evaluateRetention（偏好规则、血缘盖章、--temp 作用域、真实 dry-run 计划）；output_retention.cpp 入 sicnu_processing | S2-P1-3：保留策略无生产调用方 | 功能缺陷（P1） |
+| 导出 rename 失败兜底移除（重试一次 + fail closed） | S2-P2-4：copy 兜底可留半填充目的地 | 功能缺陷 |
+| discard两面 fileDeleted/warning；孤儿豁免取消 | S2-P2-5/6：reap 诊断被丢弃、孤儿豁免破坏整体拒绝 | 功能缺陷 |
+| Dock TooLarge 警告分支（不再伪装成功通知） | S2-P2-7 | 功能缺陷 |
+| zip 临时文件 + 成功后替换 | S2-P2-8：先删后压破坏旧交付物 | 功能缺陷 |
+| verify 类型守卫 + CLI try/catch + QFile open | S2-P2-10：不可信 manifest → LogicError 崩溃 | 功能缺陷 |
+| parseManifestJson 全字段类型守卫；verifyExportedTree 裸文件名纪律 | S2-P2-10 / S2-P3-14 | 功能缺陷 |
+| scheduleRefresh 250ms 合并 + 移除死字段 m_refreshGeneration | S2-P2-13 / S2-P3-19 | 性能/契约 |
+| 游标 INT_MAX clamp；zip 失败保留 envelope（zipFailed）；list_outputs truncated 披露；entry.bytes 重述自暂存副本；discard 输出对象化（assetId/fileDeleted） | S2-P3-15/16/17/20 | 加固 |
+| 新增测试：符号链接目标走私、悬空符号链接拒绝关闭、类型不匹配 manifest、manifest 文件名穿越、FIFO 拒绝、孤儿+被引用整体拒绝、BARE taskReference 归一化、e2e 重叠拒绝/坏 manifest/purge 计划形态 | 修复的回归锚 | 测试 |
+| 翻译 +1（面板"目录条目已移除…"） | 新 tr() 串 | i18n |
+
+justified（不修，理由记录）：S2-P2-11（discard MCP 面仅 confirm 门——GOAL 原文指定 + 本机 stdio + 仅治理资产；D-018）、S2-P2-12（跨进程租约——单写者约束文档化；D-019）、S2-P3-21（manifest 绝对路径为设计内）、S3-P3-4（错误码切分与 GOAL 默认 2 一致）。
+
+### Phase 8 后 gate 复跑（全部通过）
+
+| Gate | 结果 |
+| --- | --- |
+| ctest -R test_output_catalog -j1 | **14/14**（+4 新用例） |
+| ctest -R test_mcp_resources -j1 | **6/6**（+1 FIFO 用例） |
+| ctest -R test_asset_output_tools -j1 | **6/6**（+2 新用例） |
+| ctest -R test_results_panel -j1 | 2/2 |
+| ctest -R test_output_retention -j1 | 7/7 |
+| ctest -R test_preferences_outputs -j1 | 1/1 |
+| ctest -R test_agent_copilot_ui -j1 | 18/18 |
+| ctest -R test_theme_selector_parity -j1 | 4/4 |
+| ctest -R cli_outputs -j1 | 2/2（"all checks passed"，+9 新断言） |
+| ctest -R test_surface_snapshot 等 -j1（合计 39 用例含 parity/prefs/panel） | 100% passed |
+| node resources_bridge 6/6 + surface/no_drift/parity 14/14 | pass |
+| 翻译 freshness gate | PASS（unfinished=0，new=0） |
+| surface 快照重生成 | 376 工具，零 diff（输出 schema 不入快照） |
+
 ## OUT_OF_SCOPE
 
 - `resources/subscribe`（MCP 资源变更通知）：后续项（GOAL 默认 6 预列）。

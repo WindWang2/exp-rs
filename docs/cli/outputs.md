@@ -35,25 +35,43 @@ E-6). Behavior mirrors the agent tool: `manifest.json`
 budget (exceeding → `E-2:VALIDATION_FAILURE` `EXPORT_TOO_LARGE`), atomic
 staged publish, per-entry `status:"missing"` on failures with the run
 ending `EXPORT_PARTIAL` (exit 3, the manifest names what is missing).
+The destination must not overlap the governed asset tree — neither inside a
+source directory nor an ancestor of one, compared on the weakly-canonical
+(deepest-existing-ancestor) form so a symlinked destination cannot smuggle
+an export into the tree; an unresolvable path refuses closed
+(`E-3:EXECUTION_FAILURE` `EXPORT_DEST_INVALID`).
 `--zip[=<path>]` additionally zips the exported tree (default
-`<dest>.zip`).
+`<dest>.zip`, published atomically — a failed zip never destroys a
+previous deliverable).
 
 ## outputs verify
 
 Re-opens an exported tree: every `ok` manifest entry must exist under the
 directory with matching size and SHA-256. Exit 0 clean; exit 2
-(`E-2:VALIDATION_FAILURE`) on a missing manifest, size mismatch or digest
-mismatch.
+(`E-2:VALIDATION_FAILURE`) on a missing manifest, size mismatch, digest
+mismatch or a type-mismatched (untrusted) manifest document.
 
 ## outputs purge
 
-`--temp` discards temporary-state outputs through the DataManager's
-transactional reap (per-record: a failing file deletion never aborts the
-sweep and is audited into the retention record's `failed[]` list). Committed
-outputs are never purged here. `--dry-run` prints the plan (candidates)
-without deleting anything. Every applied run appends an audit record
-(schema `sicnu.retention-record/1`) to the workspace audit trail (see
-`docs/agent/output-retention.md`).
+`purge --temp` is the EXPLICIT "evaluate now" surface for the retention
+rules (the policy never runs automatically at startup). It evaluates every
+generated output through `evaluateRetention` with the rules from the
+application preferences (`preferences/outputs/retentionDays`, default 7 —
+0 keeps everything; `preferences/outputs/quotaMB`, default 0 = off):
+committed records are protected, lineage-referenced records are protected,
+orphaned records are only marked. `--temp` scopes the applied sweep to
+TEMP-state purge candidates (archived purge candidates are reported as
+`archivedPurgeCandidates`, never touched). Each candidate is reaped
+transactionally: a failing file deletion never aborts the sweep and is
+audited into the retention record's `failed[]` list. `--dry-run` prints the
+actual plan (rule echoed, candidates with reasons, kept/markedOrphaned
+counts) without deleting or auditing anything. Every applied run appends an
+audit record (schema `sicnu.retention-record/1`) to the workspace audit
+trail (see `docs/agent/output-retention.md`).
+
+Note: `purge` runs in its own process and cannot see leases held by a
+running desktop session (leases are in-process by design). Run applied
+purges while the project is not open elsewhere.
 
 ## Exit codes
 
@@ -61,6 +79,7 @@ without deleting anything. Every applied run appends an audit record
 | --- | --- |
 | success (incl. `--dry-run`) | 0 |
 | partial export (`EXPORT_PARTIAL`) | 3 (`E-3:EXECUTION_FAILURE`) |
+| destination invalid / unresolvable (`EXPORT_DEST_INVALID`) | 3 (`E-3:EXECUTION_FAILURE`) |
 | usage error / unknown subcommand / unknown project / unknown ids / unbounded export | 6 (`E-6:INVALID_INPUT`) |
 | export budget exceeded (`EXPORT_TOO_LARGE`) | 2 (`E-2:VALIDATION_FAILURE`) |
 | verify mismatch / missing manifest | 2 (`E-2:VALIDATION_FAILURE`) |

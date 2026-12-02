@@ -36,9 +36,15 @@ class ResultsPanelWidget : public QWidget
     explicit ResultsPanelWidget( QWidget *parent = nullptr );
 
     /// Recollects the snapshot from the authoritative stores (governance
-    /// mirror + provenance). Safe to call repeatedly; an in-flight refresh
-    /// is superseded by a newer generation (cooperative cancellation).
+    /// mirror + provenance). Synchronous and safe to call repeatedly.
     void refresh();
+
+    /// Coalescing entry point for EVENT sources (run terminal states, asset
+    /// commits): bursts of assetAdded/assetChanged signals — up to two per
+    /// committed asset — collapse into one collection pass after the burst
+    /// settles, instead of one full rescan per signal on the GUI thread.
+    /// The Refresh button bypasses the debounce (explicit user intent).
+    void scheduleRefresh();
 
     /// Test seam: installs a snapshot directly (no services required).
     void setRecordsForTest( QVector<sicnu::outputs::OutputRecord> records );
@@ -78,7 +84,7 @@ class ResultsPanelWidget : public QWidget
     QPointer<QPushButton> m_copyPathBtn;
     QPointer<QPushButton> m_discardBtn;
     QPointer<QLabel> m_summaryLabel;
-    quint64 m_refreshGeneration = 0;
+    class QTimer *m_refreshDebounce = nullptr;
     QVector<sicnu::outputs::OutputRecord> m_lastRecords;
     /// Export worker state: one run at a time; the cancel flag is cooperative
     /// (checked between files by output_export). Results return through a

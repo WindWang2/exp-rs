@@ -203,6 +203,8 @@ add_library(sicnu_processing SHARED
     # seam shared by agent tools, MCP resources, the Dock panel and the CLI.
     framework/output_catalog.cpp
     framework/output_export.cpp
+    # WP-E retention evaluation — production caller: `outputs purge` (CLI).
+    framework/output_retention.cpp
     framework/collection_import_service.cpp
 
     providers/gdal_tools/provider.cpp

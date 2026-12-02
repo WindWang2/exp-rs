@@ -59,24 +59,25 @@ std::string base64Encode( const std::string &raw )
   return out;
 }
 
-std::string readFileForRead( const std::string &path, long long *sizeOut, bool *ok )
+/// Reads at most `maxBytes + 1` bytes so a file that grew past the cap
+/// between the caller's size check and this open is DETECTED (size > cap),
+/// never blindly inflated into memory. No seekg/tellg: a non-regular file
+/// that slips through would previously produce tellg() == -1 and an
+/// std::string length_error.
+std::string readFileForRead( const std::string &path, long long maxBytes, long long *sizeOut, bool *ok )
 {
   *ok = false;
+  *sizeOut = 0;
   std::ifstream in( path, std::ios::binary );
   if ( !in )
     return {};
-  in.seekg( 0, std::ios::end );
-  const long long size = static_cast<long long>( in.tellg() );
-  in.seekg( 0, std::ios::beg );
-  std::string content( static_cast<size_t>( size ), '\0' );
-  in.read( content.data(), static_cast<std::streamsize>( size ) );
-  if ( !in.eof() && in.gcount() != static_cast<std::streamsize>( size ) )
-  {
-    if ( !in.good() )
-      return {};
-    content.resize( static_cast<size_t>( in.gcount() ) );
-  }
-  *sizeOut = size;
+  std::string content( static_cast<size_t>( maxBytes ) + 1, '\0' );
+  in.read( content.data(), static_cast<std::streamsize>( content.size() ) );
+  const std::streamsize got = in.gcount();
+  if ( got < 0 || in.bad() || ( got == 0 && !in.eof() ) )
+    return {};
+  content.resize( static_cast<size_t>( got ) );
+  *sizeOut = static_cast<long long>( got );
   *ok = true;
   return content;
 }
@@ -263,6 +264,17 @@ OutputResourceRead readOutputResource( const std::vector<OutputRecord> &records,
 
   result.mimeType = outputResourceMimeType( *found );
 
+  // A non-regular file at a governed path (FIFO, device — reachable via
+  // asset:relink with a workspace-writable path) must answer "missing"
+  // instead of hanging the open or yielding a bogus size.
+  std::error_code typeEc;
+  if ( !std::filesystem::is_regular_file( found->path, typeEc ) )
+  {
+    result.errorCode = -32001;
+    result.errorMessage = "resource missing: not a regular file: " + found->path;
+    return result;
+  }
+
   // Size comes FIRST: a file beyond the blob cap is never fully read into
   // memory (the digest streams in 64 KiB chunks instead).
   std::error_code sizeEc;
@@ -275,22 +287,33 @@ OutputResourceRead readOutputResource( const std::vector<OutputRecord> &records,
   }
   result.sizeBytes = declaredSize;
 
-  if ( declaredSize <= kMaxResourceBlobBytes )
+  bool useBlob = declaredSize <= kMaxResourceBlobBytes;
+  std::string content;
+  if ( useBlob )
   {
     long long size = 0;
     bool readable = false;
-    const std::string content = readFileForRead( found->path, &size, &readable );
+    content = readFileForRead( found->path, kMaxResourceBlobBytes, &size, &readable );
     if ( !readable )
     {
       result.errorCode = -32001;
       result.errorMessage = "resource missing: " + found->path;
       return result;
     }
-    result.sha256 = sicnu::outputs::sha256HexBytes( content.data(), content.size() );
-    result.ok = true;
-    result.blob = true;
-    result.blobBase64 = base64Encode( content );
-    return result;
+    if ( size > kMaxResourceBlobBytes )
+    {
+      // Grew past the cap between the stat and the read — fall through to
+      // the streamed manifest answer instead of holding cap+1 bytes.
+      useBlob = false;
+    }
+    else
+    {
+      result.sha256 = sicnu::outputs::sha256HexBytes( content.data(), content.size() );
+      result.ok = true;
+      result.blob = true;
+      result.blobBase64 = base64Encode( content );
+      return result;
+    }
   }
 
   // Large artifact: manifest + chunked-read guidance instead of bytes. The

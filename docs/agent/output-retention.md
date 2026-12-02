@@ -35,7 +35,23 @@ evaluation, bounded O(n log n) for ≤ 10,000 records).
 
 Hard protections (enforced in `evaluateRetention`, not configurable):
 committed records keep (`committed-protected`); lineage-referenced records
-keep (`lineage-referenced`); orphaned records mark (`file-missing`).
+keep (`lineage-referenced`); orphaned records mark (`file-missing`). The
+lineage fact is stamped from the workspace store before evaluation — it is
+independent of file existence, so an orphaned-but-referenced record is
+still protected.
+
+## Evaluation surface (`outputs purge --temp`)
+
+`outputs purge --temp [--dry-run]` is the production caller of
+`evaluateRetention`: it reads the rules from the preferences above, stamps
+lineage references, evaluates, and reports the plan (`rule`, candidates
+with reasons, `kept`, `markedOrphaned`). `--temp` scopes the APPLIED sweep
+to temp-state purge candidates — archived purge candidates are reported
+(`archivedPurgeCandidates`) but never touched by `--temp`; sweeping them is
+a future explicit scope. `--dry-run` prints the plan and audits nothing.
+Cross-process note: leases are in-process, so an applied purge cannot see a
+desktop session holding the project — run it while the project is closed
+elsewhere.
 
 ## Audit trail
 

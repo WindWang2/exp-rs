@@ -33,11 +33,18 @@ exp-rs://outputs/recent                     virtual head of the recent listing
 
 - `uri` required. Out-of-scope/malformed URI or unknown
   `(executionId, assetId)` → JSON-RPC `-32602`.
-- Missing/unreadable backing file → `-32001` (implementation-defined MCP
-  server-error range; the codebase reserves `-32002` for server-not-initialized).
+- Missing/unreadable backing file, or a NON-REGULAR file at the governed
+  path (FIFO/device — reachable via `asset:relink` with a
+  workspace-writable path) → `-32001` (implementation-defined MCP
+  server-error range; the codebase reserves `-32002` for
+  server-not-initialized). Non-regular files are refused before any open,
+  so a named pipe can never hang the read.
 - **≤ 8 MiB**: one content entry `{uri, mimeType, blob}` — base64 of the
   whole file, plus sha256 over the same bytes (server-computed; the digest
-  is cross-implementation-tested against Qt's `QCryptographicHash`).
+  is cross-implementation-tested against Qt's `QCryptographicHash`). The
+  read is bounded at the blob cap even if the file grows between the size
+  check and the open — a grown file answers with the manifest form instead
+  of allocating past the cap.
 - **> 8 MiB**: `{uri, mimeType, text}` where `text` is a
   `sicnu.resource-manifest/1` JSON document carrying `path`, `sizeBytes`,
   `sha256`, `blobLimitBytes` and a `readHint` instructing chunked traversal

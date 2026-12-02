@@ -389,14 +389,15 @@ void AgentCopilotDockWidget::setContext( data::DataManager *dataManager, QgsMapC
   m_rasterDisplayService.setMapCanvas( canvas );
   InteractionToolRegistry::instance().registerBuiltinTools( &m_viewControlService, &m_rasterDisplayService, dataManager );
   // Asset commit events refresh the outputs panel (GOAL 05: event-driven).
-  // UniqueConnection: setContext runs on every project change; the previous
-  // manager's connections died with it.
+  // scheduleRefresh coalesces bursts (assetAdded + assetChanged per commit)
+  // into one bounded collection pass; UniqueConnection: setContext runs on
+  // every project change; the previous manager's connections died with it.
   if ( dataManager && m_resultsPanel )
   {
     connect( dataManager, &sicnu::data::DataManager::assetAdded,
-             m_resultsPanel, &ResultsPanelWidget::refresh, Qt::UniqueConnection );
+             m_resultsPanel, &ResultsPanelWidget::scheduleRefresh, Qt::UniqueConnection );
     connect( dataManager, &sicnu::data::DataManager::assetChanged,
-             m_resultsPanel, &ResultsPanelWidget::refresh, Qt::UniqueConnection );
+             m_resultsPanel, &ResultsPanelWidget::scheduleRefresh, Qt::UniqueConnection );
   }
   if ( m_resultsPanel ) m_resultsPanel->refresh();
   refreshConversationIdentity();
@@ -1587,8 +1588,9 @@ void AgentCopilotDockWidget::connectToolHost()
             card->layout()->addWidget( show );
             connect( show, &QPushButton::clicked, this, [this, asset]() { emit showResultOnMapRequested( asset ); } );
           }
-          // Asset commit event → refresh the outputs panel (GOAL 05).
-          if ( m_resultsPanel ) m_resultsPanel->refresh();
+          // Asset commit event → refresh the outputs panel (GOAL 05);
+          // debounced so a run committing many outputs coalesces.
+          if ( m_resultsPanel ) m_resultsPanel->scheduleRefresh();
         }
       }
       if ( m_runtime ) m_runtime->completeTool( run, callId, result );

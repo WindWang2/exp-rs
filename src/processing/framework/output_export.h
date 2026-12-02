@@ -85,11 +85,16 @@ struct ExportResult
 };
 
 /// Exports `records` into `destDir` as plain files + `manifest.json`
-/// (schema `sicnu.output-manifest/1`). The destination must not exist.
-/// Files are copied into a uniquely-named staging directory next to
-/// `destDir`, then atomically renamed onto `destDir` — a failed run never
-/// leaves a half-populated destination. Duplicate file names inside one run
-/// get `assetId`-prefixed disambiguation. Qt-free: std::filesystem only.
+/// (schema `sicnu.output-manifest/1`). The destination must not exist and
+/// must not overlap the governed asset tree: neither the destination nor any
+/// selected record's source directory may contain the other, compared on the
+/// weakly-canonical (deepest-existing-ancestor) form so a symlinked
+/// destination cannot smuggle an export inside a governed directory; a path
+/// that cannot be resolved safely refuses closed. Files are copied into a
+/// uniquely-named staging directory next to `destDir`, then atomically
+/// renamed onto `destDir` — a failed run never leaves a half-populated
+/// destination. Duplicate file names inside one run get `assetId`-prefixed
+/// disambiguation. Qt-free: std::filesystem only.
 ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
                                        const std::string &destDir,
                                        const ExportOptions &options );

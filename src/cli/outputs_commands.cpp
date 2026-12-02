@@ -21,10 +21,12 @@
 #include "data/governance/workspace_service.h"
 #include "processing/framework/output_catalog.h"
 #include "processing/framework/output_export.h"
+#include "processing/framework/output_retention.h"
 
 #include <qgsproject.h>
 
 #include <QDateTime>
+#include <QSettings>
 
 #include <cstdio>
 #include <QDomDocument>
@@ -189,17 +191,35 @@ int sicnu::cli::commandOutputs( const QString &sub, QStringList args, const CliI
                               exprs_ns::exitCodeValue( exprs_ns::ExitCode::ValidationFailure ), {},
                               "manifest not found: " + manifestPath.toStdString(), &details );
         }
-        const std::string mismatch = sicnu::outputs::verifyExportedTree( manifestPath.toStdString() );
+        // A manifest is untrusted input; the parsers are type-guarded, and
+        // this guard keeps any residual exception on the documented exit-2
+        // path instead of terminating the CLI.
+        std::string mismatch;
+        try
+        {
+            mismatch = sicnu::outputs::verifyExportedTree( manifestPath.toStdString() );
+        }
+        catch ( const std::exception &e )
+        {
+            mismatch = std::string( "manifest verification failed: " ) + e.what();
+        }
+        catch ( ... )
+        {
+            mismatch = "manifest verification failed";
+        }
         Json::Value data( Json::objectValue );
         data["manifest"] = manifestPath.toStdString();
         data["verified"] = mismatch.empty();
-        if ( const auto parsed =
-                 sicnu::outputs::parseManifestJson(
-                     QFile( manifestPath ).readAll().toStdString() ) )
+        QFile manifestFile( manifestPath );
+        if ( manifestFile.open( QIODevice::ReadOnly ) )
         {
-            data["entries"] = static_cast<Json::Int64>( parsed->entries.size() );
-            data["copied"] = parsed->summary.copied;
-            data["missing"] = parsed->summary.missing;
+            if ( const auto parsed = sicnu::outputs::parseManifestJson(
+                     manifestFile.readAll().toStdString() ) )
+            {
+                data["entries"] = static_cast<Json::Int64>( parsed->entries.size() );
+                data["copied"] = parsed->summary.copied;
+                data["missing"] = parsed->summary.missing;
+            }
         }
         if ( !mismatch.empty() )
         {
@@ -411,28 +431,73 @@ int sicnu::cli::commandOutputs( const QString &sub, QStringList args, const CliI
     }
 
     // ---------------- purge ----------------
-    // purge --temp: discards temporary-state generated outputs through the
-    // DataManager's task-temporary sweep (the same transactional reap the
-    // failed-task path uses). --dry-run lists the plan without deleting.
+    // purge --temp is the EXPLICIT "evaluate now" surface for the retention
+    // rules (GOAL autonomy default 5 — the policy never runs at startup).
+    // The evaluator (output_retention) decides: committed records protected,
+    // lineage-referenced records protected, age window (default 7 days,
+    // 0 = keep forever), quota sweep oldest-first. --temp scopes the applied
+    // sweep to temp-state candidates (archived purge candidates are reported,
+    // never touched here). --dry-run prints the pure plan: nothing deleted,
+    // nothing audited.
     if ( sub == QLatin1String( "purge" ) )
     {
         if ( !hasFlag( args, QStringLiteral( "--temp" ) ) )
             return invalidUsage( io, sub, usage, QStringLiteral( "purge requires --temp (only the temporary scope is implemented)" ) );
         const bool dryRun = hasFlag( args, QStringLiteral( "--dry-run" ) );
 
+        // Rules come from the SAME preferences the desktop app writes —
+        // constructed with the app's org/app explicitly, because the CLI's
+        // own QSettings identity differs.
+        const QSettings appPreferences( QStringLiteral( "SICNU" ), QStringLiteral( "SICNU GEO RS" ) );
+        sicnu::outputs::RetentionRule rule;
+        rule.retentionDays =
+            appPreferences.value( QStringLiteral( "preferences/outputs/retentionDays" ), 7 ).toInt();
+        rule.quotaMB =
+            appPreferences.value( QStringLiteral( "preferences/outputs/quotaMB" ), 0 ).toInt();
+
         QVector<sicnu::outputs::OutputRecord> records = collectFromProject( loaded );
-        QVector<sicnu::outputs::OutputRecord> tempRecords;
-        for ( const sicnu::outputs::OutputRecord &record : records )
-            if ( record.state == sicnu::outputs::OutputState::Temp )
-                tempRecords.push_back( record );
+        // The lineage fact is a hard protection (referenced records are never
+        // purged): stamp it before evaluation — one bounded query per record.
+        sicnu::agent::spatial_tools::applyLineageReferences(
+            records, &loaded.context->workspaceService() );
+
+        const long long nowMs = QDateTime::currentMSecsSinceEpoch();
+        const sicnu::outputs::RetentionPlan plan = sicnu::outputs::evaluateRetention(
+            std::vector<sicnu::outputs::OutputRecord>( records.cbegin(), records.cend() ),
+            rule, nowMs, dryRun );
+
+        // --temp scope: reap only temp-state purge candidates.
+        std::vector<sicnu::outputs::RetentionCandidate> scoped;
+        int archivedCandidates = 0;
+        for ( const sicnu::outputs::RetentionCandidate &candidate : plan.candidates )
+        {
+            if ( candidate.action != sicnu::outputs::RetentionAction::Purge )
+                continue;
+            if ( candidate.record.state == sicnu::outputs::OutputState::Temp )
+                scoped.push_back( candidate );
+            else
+                archivedCandidates++;
+        }
 
         Json::Value data( Json::objectValue );
         data["dryRun"] = dryRun;
+        Json::Value ruleJson( Json::objectValue );
+        ruleJson["retentionDays"] = static_cast<Json::Int64>( rule.retentionDays );
+        ruleJson["quotaMB"] = static_cast<Json::Int64>( rule.quotaMB );
+        data["rule"] = ruleJson;
         Json::Value candidates( Json::arrayValue );
-        for ( const sicnu::outputs::OutputRecord &record : tempRecords )
-            candidates.append( recordToJson( record ) );
+        for ( const sicnu::outputs::RetentionCandidate &candidate : scoped )
+        {
+            Json::Value entry = recordToJson( candidate.record );
+            entry["reason"] = candidate.reason;
+            candidates.append( entry );
+        }
         data["candidates"] = candidates;
-        data["candidateCount"] = static_cast<Json::Int64>( tempRecords.size() );
+        data["candidateCount"] = static_cast<Json::Int64>( scoped.size() );
+        data["archivedPurgeCandidates"] = archivedCandidates;
+        data["kept"] = plan.kept;
+        data["markedOrphaned"] = plan.markedOrphaned;
+        data["liveBytes"] = static_cast<Json::Int64>( plan.totalBytes );
 
         if ( dryRun )
         {
@@ -446,11 +511,11 @@ int sicnu::cli::commandOutputs( const QString &sub, QStringList args, const CliI
         // the warning is audited into failed[]), and there is never a
         // half-deleted record.
         int purged = 0;
-        int kept = 0;
         QStringList failed;
         Json::Value discarded( Json::arrayValue );
-        for ( const sicnu::outputs::OutputRecord &record : tempRecords )
+        for ( const sicnu::outputs::RetentionCandidate &candidate : scoped )
         {
+            const sicnu::outputs::OutputRecord &record = candidate.record;
             const auto assetId =
                 sicnu::data::AssetId::fromString( QString::fromStdString( record.assetId ) );
             if ( !assetId )
@@ -468,23 +533,21 @@ int sicnu::cli::commandOutputs( const QString &sub, QStringList args, const CliI
                     failed << QStringLiteral( "%1: %2" )
                                   .arg( QString::fromStdString( record.assetId ), diagnostic.message );
             }
-            else
-            {
-                kept++;
-            }
         }
         data["discarded"] = discarded;
         data["discardedCount"] = purged;
-        data["kept"] = kept;
+        data["kept"] = static_cast<Json::Int64>( scoped.size() ) - purged;
 
         // Audit record (schema sicnu.retention-record/1) appended to the
         // workspace audit trail — every applied retention run is audited.
         sicnu::workspace::RetentionRecord auditRecord;
-        auditRecord.evaluatedAtMs = QDateTime::currentMSecsSinceEpoch();
+        auditRecord.evaluatedAtMs = nowMs;
         auditRecord.dryRun = false;
         auditRecord.actor = QStringLiteral( "cli" );
-        auditRecord.kept = kept;
+        auditRecord.kept = scoped.size() - purged;
         auditRecord.purged = purged;
+        auditRecord.markedOrphaned = plan.markedOrphaned;
+        auditRecord.totalBytes = plan.totalBytes;
         auditRecord.failed = failed;
         sicnu::workspace::RetentionRecord::append( loaded.context->workspaceService(),
                                                    auditRecord );

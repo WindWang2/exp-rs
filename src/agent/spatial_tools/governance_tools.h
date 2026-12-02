@@ -43,8 +43,12 @@ void registerGovernanceTools();
 /// / asset:export / asset:discard, the MCP resources branch, the Dock outputs
 /// panel and the CLI outputs commands. Either pointer may be null (an empty
 /// snapshot is returned) — callers surface their own unavailability.
+/// `truncatedOut` (optional) is set true when the governance mirror held at
+/// least the scan cap, so callers can disclose a bounded view instead of
+/// silently hiding assets past the cap.
 QVector<sicnu::outputs::OutputRecord> collectOutputRecords( const sicnu::data::DataManager *dataManager,
-                                                            const sicnu::workspace::WorkspaceService *workspace );
+                                                            const sicnu::workspace::WorkspaceService *workspace,
+                                                            bool *truncatedOut = nullptr );
 
 /// Marks `lineageReferenced` for every record from downstream lineage. Only
 /// call on bounded sets (≤ ~500) — one lineage query per record. Used by
@@ -56,8 +60,10 @@ void applyLineageReferences( QVector<sicnu::outputs::OutputRecord> &records,
 /// Zips one exported directory (as produced by output_export — directory +
 /// manifest.json) into `zipPath` using the QGIS-bundled zip writer (the
 /// Qt-side adapter: output_export itself stays Qt-free and only produces a
-/// directory). Overwrites an existing `zipPath` on success; returns false
-/// with `error` set on failure.
+/// directory). The zip is built at a unique temp path and only then moved
+/// onto `zipPath` — a failed zip never destroys a previous deliverable, and
+/// a stale target that cannot be removed is refused instead of appended to.
+/// Returns false with `error` set on failure.
 bool zipExportedDirectory( const QString &dir, const QString &zipPath, QString *error );
 
 } // namespace sicnu::agent::spatial_tools

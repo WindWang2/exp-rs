@@ -118,6 +118,21 @@ def main():
         )
 
         # ---------- export success ----------
+        # Governed-tree overlap refusal (core seam): a destination inside the
+        # fixture asset tree is refused before anything is written.
+        dest_inside = os.path.join(fixture_dir, "export-inside")
+        code, env, _, _ = run_cli(
+            cli, "outputs", "export", project, f"--dest={dest_inside}",
+            "--execution=task-101", "--json",
+        )
+        check("export into governed tree exits 3", code == EXIT_EXECUTION_FAILURE, f"exit={code}")
+        check(
+            "overlap refusal names the governed tree",
+            "overlaps" in str((env or {}).get("error", "")),
+            str(env)[:200],
+        )
+        check("overlap refusal created nothing", not os.path.exists(dest_inside))
+
         dest_ok = os.path.join(tmp, "export-ok")
         code, env, _, _ = run_cli(
             cli,
@@ -182,8 +197,21 @@ def main():
         code, env, _, _ = run_cli(cli, "outputs", "verify", dest_ok, "--json")
         check("outputs verify (fresh export) exits 0", code == EXIT_OK, f"exit={code}")
 
+        # A type-mismatched manifest is untrusted input: verify must answer
+        # the documented exit-2 path, never crash the CLI.
+        bad_dir = os.path.join(tmp, "bad-manifest")
+        os.makedirs(bad_dir, exist_ok=True)
+        with open(os.path.join(bad_dir, "manifest.json"), "w", encoding="utf-8") as fh:
+            json.dump({"schema": [], "entries": []}, fh)
+        code, env, _, _ = run_cli(cli, "outputs", "verify", bad_dir, "--json")
+        check("outputs verify (type-mismatched manifest) exits 2", code == EXIT_VALIDATION_FAILURE, f"exit={code}")
+        check(
+            "type-mismatched manifest answers malformed",
+            "malformed" in str((env or {}).get("error", "")),
+            str(env)[:200],
+        )
+
         if os.path.exists(dest_ok):
-            entries_dir = os.path.join(dest_ok, os.listdir(dest_ok)[0])
             # Tamper one exported byte.
             tampered = [f for f in os.listdir(dest_ok) if f != "manifest.json"]
             if tampered:
@@ -193,13 +221,20 @@ def main():
                 check("outputs verify (tampered byte) exits 2", code == EXIT_VALIDATION_FAILURE, f"exit={code}")
 
         # ---------- purge ----------
+        # The reload sees committed assets only (TaskTemporary assets are
+        # session-scoped by serializer contract), so the plan here is a
+        # shape check: rules echoed, no temp candidates, orphan accounting.
         code, env, _, _ = run_cli(cli, "outputs", "purge", "--temp", project, "--dry-run", "--json")
         check("outputs purge --dry-run exits 0", code == EXIT_OK, f"exit={code}")
         data = (env or {}).get("data") or {}
         check("dry run is a plan (dryRun true)", data.get("dryRun") is True, str(data)[:200])
+        check("dry run echoes the retention rule", isinstance(data.get("rule"), dict), str(data)[:200])
+        check("dry run counts candidates", isinstance(data.get("candidateCount"), int), str(data)[:200])
 
         code, env, _, _ = run_cli(cli, "outputs", "purge", "--temp", project, "--json")
         check("outputs purge --temp exits 0", code == EXIT_OK, f"exit={code}")
+        data = (env or {}).get("data") or {}
+        check("applied purge reports counts", data.get("discardedCount") == 0 and "kept" in data, str(data)[:200])
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

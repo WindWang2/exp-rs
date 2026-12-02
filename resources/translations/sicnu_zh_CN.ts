@@ -99104,6 +99104,10 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
         <source>Discard failed; see diagnostics for details.</source>
         <translation>丢弃失败；详情请查看诊断信息。</translation>
     </message>
+    <message>
+        <source>The catalog entry was removed, but the source file remains on disk.</source>
+        <translation>目录条目已移除，但源文件仍保留在磁盘上。</translation>
+    </message>
 </context>
 <context>
     <name>sicnu::agent::runtime::AgentToolHost</name>

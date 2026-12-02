@@ -18,19 +18,20 @@ Outputs management track (GOAL 05). Branch `zcode/outputs-management-download`, 
 
 ## Test evidence（local only — no CI）
 
-见 `.planning/outputs-management-download/EVIDENCE.md`（每个 gate 一条命令 + 退出码）。关键 gates：
+见 `.planning/outputs-management-download/EVIDENCE.md`（每个 gate 一条命令 + 退出码）。关键 gates（Phase 8 修复后复跑）：
 
-- `ctest -R test_output_catalog -j1` → 10/10
-- `ctest -R test_mcp_resources -j1` → 5/5；`node --test pi/test/resources_bridge.test.mjs` → 6/6
-- `ctest -R test_asset_output_tools -j1` → 4/4（含宿主审批类别 `asset-write` 与 discard confirm 用例）
+- `ctest -R test_output_catalog -j1` → 14/14（含符号链接目标走私/悬空符号链接/类型不匹配 manifest/manifest 文件名穿越新用例）
+- `ctest -R test_mcp_resources -j1` → 6/6（+FIFO 拒绝）；`node --test pi/test/resources_bridge.test.mjs` → 6/6
+- `ctest -R test_asset_output_tools -j1` → 6/6（含宿主审批类别 `asset-write`、discard confirm、孤儿+被引用整体拒绝、BARE taskReference 归一化）
 - `ctest -R test_results_panel -j1` → 2/2；`ctest -R test_agent_copilot_ui -j1` → 18/18（dock 页签重构零回归）
-- `ctest -R cli_outputs -j1` → 2/2（python 子进程 e2e，真实 `sicnu_geo_rs_cli` × fixture 工程；`cli_commands.cpp` diff +13 ≤ 15）
+- `ctest -R cli_outputs -j1` → 2/2（python 子进程 e2e，真实 `sicnu_geo_rs_cli` × fixture 工程，含重叠拒绝/坏 manifest/purge 计划形态断言；`cli_commands.cpp` diff +13 ≤ 15）
 - `ctest -R 'test_output_retention|test_preferences_outputs' -j1` → 8/8（committed/引用保护、配额 oldest-first、孤儿标记、retention-record ms roundtrip）
-- `python3 scripts/check_translation_freshness.py --repo-root .` → PASS（44/44 填译，unfinished=0）；`ctest -R test_theme_selector_parity -j1` → 4/4
-- GOAL 不可判定词检查 → 0 hits
+- `python3 scripts/check_translation_freshness.py --repo-root .` → PASS（45/45 填译，unfinished=0）；`ctest -R test_theme_selector_parity -j1` → 4/4
+- GOAL 不可判定词检查 → 0 hits；三份独立审查写入 REVIEW_LOG.md，P0/P1 open = 0
 
 ## Notes for reviewers
 
+- 本 track 在提交后跑了两轮只读审查子代理（对抗性 + 标准/规范），发现 3×P1、~15×P2 并全部修复（重叠拒绝下沉 output_export 核心并免疫符号链接、resources/read 非-regular-file 守卫、purge 接线保留规则评估器等）；处置台账见 `.planning/outputs-management-download/REVIEW_LOG.md`，决策见 DECISIONS.md D-016…D-020。
 - `resources/subscribe` 明确列为后续项（OUT_OF_SCOPE）；`prompts/*` 归 02；`pi/mcp_bridge.ts` 归 03。
 - 与开放 PR 的重叠：#2252（cli_commands.cpp，hunk 不相交）、#2253（mcp_server.cpp prompts 分支相邻，语义无重叠）——rebase 处理，见 DECISIONS.md D-002。
 - P0 (out of scope)：无。

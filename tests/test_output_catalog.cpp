@@ -283,7 +283,11 @@ TEST_CASE( "output_export treats a non-file source as a failed entry and stays p
   const auto dir = makeTempDir( "export-nonfile" );
   // The record's path is a DIRECTORY, not a regular file: export must not
   // copy it, must record the entry as missing and must stay EXPORT_PARTIAL.
-  const auto pseudoSource = dir / "not-a-file";
+  // The pseudo source lives one level under `dir` so the destination below
+  // is a SIBLING of the governed directory (the overlap refusal must not
+  // fire here — this case exercises the per-entry missing path).
+  const auto governedDir = dir / "governed";
+  const auto pseudoSource = governedDir / "not-a-file";
   std::filesystem::create_directories( pseudoSource );
 
   sicnu::outputs::OutputRecord a = makeRecord( "task-1", "aaaa", 1000 );
@@ -295,6 +299,103 @@ TEST_CASE( "output_export treats a non-file source as a failed entry and stays p
   REQUIRE( result.entries.size() == 1 );
   REQUIRE( result.entries[0].ok == false );
   REQUIRE( result.entries[0].status == "missing" );
+
+  std::filesystem::remove_all( dir );
+}
+
+TEST_CASE( "output_export refuses destinations overlapping the governed tree", "[outputs][export][overlap]" )
+{
+  const auto dir = makeTempDir( "export-overlap" );
+  const auto sourceDir = dir / "governed";
+  writeFile( sourceDir / "a.tif", "AAA" );
+  sicnu::outputs::OutputRecord a = makeRecord( "task-1", "aaaa", 1000 );
+  a.path = ( sourceDir / "a.tif" ).string();
+
+  // Destination INSIDE a governed source directory.
+  const auto inside = sicnu::outputs::exportOutputsToDirectory(
+      { a }, ( sourceDir / "out" ).string(), {} );
+  REQUIRE( inside.status == sicnu::outputs::ExportStatus::InvalidDestination );
+  REQUIRE( inside.error.find( "overlaps" ) != std::string::npos );
+  REQUIRE( !std::filesystem::exists( sourceDir / "out" ) );
+
+  // Destination is an ANCESTOR of a governed directory (would swallow it).
+  const auto ancestor = sicnu::outputs::exportOutputsToDirectory( { a }, dir.string(), {} );
+  REQUIRE( ancestor.status == sicnu::outputs::ExportStatus::InvalidDestination );
+  REQUIRE( !std::filesystem::exists( dir / "manifest.json" ) );
+
+  std::filesystem::remove_all( dir );
+}
+
+TEST_CASE( "a symlinked destination cannot smuggle an export into the governed tree",
+           "[outputs][export][overlap][symlink]" )
+{
+  const auto dir = makeTempDir( "export-symlink" );
+  const auto sourceDir = dir / "governed";
+  writeFile( sourceDir / "a.tif", "AAA" );
+  sicnu::outputs::OutputRecord a = makeRecord( "task-1", "aaaa", 1000 );
+  a.path = ( sourceDir / "a.tif" ).string();
+
+  // /link → governed; the destination /link/out does not exist, so a lexical
+  // comparison would see no overlap. The weakly-canonical check must.
+  const auto link = dir / "link";
+  std::filesystem::create_directory_symlink( sourceDir, link );
+  const auto smuggled = sicnu::outputs::exportOutputsToDirectory(
+      { a }, ( link / "out" ).string(), {} );
+  REQUIRE( smuggled.status == sicnu::outputs::ExportStatus::InvalidDestination );
+  // Nothing materialized behind the symlink either.
+  REQUIRE( !std::filesystem::exists( sourceDir / "out" ) );
+
+  // A dangling symlink destination cannot be classified safely: refuse
+  // closed rather than guess.
+  const auto dangling = dir / "dangling";
+  std::filesystem::create_directory_symlink( dir / "nowhere", dangling );
+  const auto unsafe = sicnu::outputs::exportOutputsToDirectory(
+      { a }, ( dangling / "out" ).string(), {} );
+  REQUIRE( unsafe.status == sicnu::outputs::ExportStatus::InvalidDestination );
+
+  std::filesystem::remove_all( dir );
+}
+
+TEST_CASE( "parseManifestJson refuses type-mismatched manifests", "[outputs][export][manifest]" )
+{
+  // jsoncpp typed getters throw on a type mismatch; manifests are untrusted
+  // input, so every field must be guarded (verify answers "malformed", the
+  // CLI exits 2 — it never crashes).
+  REQUIRE( !sicnu::outputs::parseManifestJson( R"({"schema": [], "entries": []})" ) );
+  REQUIRE( !sicnu::outputs::parseManifestJson(
+      R"({"schema": "sicnu.output-manifest/1", "destination": 5, "entries": []})" ) );
+  REQUIRE( !sicnu::outputs::parseManifestJson(
+      R"({"schema": "sicnu.output-manifest/1", "entries": [ {"assetId": [], "bytes": 0}]})" ) );
+  REQUIRE( !sicnu::outputs::parseManifestJson(
+      R"({"schema": "sicnu.output-manifest/1", "entries": [ {"bytes": "big"}]})" ) );
+  REQUIRE( !sicnu::outputs::parseManifestJson(
+      R"({"schema": "sicnu.output-manifest/1", "entries": "not-an-array"})" ) );
+  REQUIRE( !sicnu::outputs::parseManifestJson(
+      R"({"schema": "sicnu.output-manifest/1", "entries": [], "summary": {"copied": "x"}})" ) );
+}
+
+TEST_CASE( "verifyExportedTree refuses manifest file names that escape the tree",
+           "[outputs][export][verify]" )
+{
+  const auto dir = makeTempDir( "export-verify-traversal" );
+  const auto sourceDir = dir / "governed";
+  const std::string secret = "TOP-SECRET-CONTENT";
+  writeFile( sourceDir / "secret.tif", secret );
+
+  // A hand-crafted manifest claiming a `..`-shaped entry: verifying it must
+  // not stat/hash the outside file — it answers "unsafe file name".
+  const auto exported = dir / "exported";
+  std::filesystem::create_directories( exported );
+  writeFile( exported / "manifest.json",
+             R"({"schema": "sicnu.output-manifest/1", "destination": ")" +
+                 exported.string() +
+                 R"(", "entries": [{"assetId": "x", "executionId": "task-1", )"
+                 R"("file": "../governed/secret.tif", "sourcePath": "p", "bytes": 18, )"
+                 R"("sha256": "00", "status": "ok"}], )"
+                 R"("summary": {"total": 1, "copied": 1, "missing": 0, "bytes": 18}})" );
+
+  const std::string mismatch = sicnu::outputs::verifyExportedTree( ( exported / "manifest.json" ).string() );
+  REQUIRE( mismatch.find( "unsafe manifest file name" ) != std::string::npos );
 
   std::filesystem::remove_all( dir );
 }

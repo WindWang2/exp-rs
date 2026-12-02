@@ -803,20 +803,66 @@ void McpServer::handleRequest(const QVariantMap &request)
     }
     else if (method == QStringLiteral("resources/list"))
     {
-        sendResourceList(id, params);
+        // Same guard discipline as tools/call: resource collection touches
+        // the governance stores and the filesystem — an exception must
+        // degrade to a JSON-RPC internal error, never escape and terminate
+        // the process.
+        try
+        {
+            sendResourceList(id, params);
+        }
+        catch ( const std::exception &e )
+        {
+            if ( !isNotification )
+                sendError( id, -32603,
+                           QStringLiteral( "resources/list failed: " ) + QString::fromUtf8( e.what() ) );
+        }
+        catch ( ... )
+        {
+            if ( !isNotification )
+                sendError( id, -32603, QStringLiteral( "resources/list failed" ) );
+        }
     }
     else if (method == QStringLiteral("resources/read"))
     {
-        sendResourceRead(id, params);
+        try
+        {
+            sendResourceRead(id, params);
+        }
+        catch ( const std::exception &e )
+        {
+            if ( !isNotification )
+                sendError( id, -32603,
+                           QStringLiteral( "resources/read failed: " ) + QString::fromUtf8( e.what() ) );
+        }
+        catch ( ... )
+        {
+            if ( !isNotification )
+                sendError( id, -32603, QStringLiteral( "resources/read failed" ) );
+        }
     }
     else if (method == QStringLiteral("resources/templates/list"))
     {
-        const Json::Value templates = sicnu::agent::outputResourceTemplates();
-        const QByteArray raw = QByteArray::fromStdString( Json::writeString( Json::StreamWriterBuilder(), templates ) );
-        QVariantMap result;
-        result.insert( QStringLiteral("resourceTemplates"),
-                       QJsonDocument::fromJson( raw ).toVariant() );
-        sendResponse(id, result);
+        try
+        {
+            const Json::Value templates = sicnu::agent::outputResourceTemplates();
+            const QByteArray raw = QByteArray::fromStdString( Json::writeString( Json::StreamWriterBuilder(), templates ) );
+            QVariantMap result;
+            result.insert( QStringLiteral("resourceTemplates"),
+                           QJsonDocument::fromJson( raw ).toVariant() );
+            sendResponse(id, result);
+        }
+        catch ( const std::exception &e )
+        {
+            if ( !isNotification )
+                sendError( id, -32603,
+                           QStringLiteral( "resources/templates/list failed: " ) + QString::fromUtf8( e.what() ) );
+        }
+        catch ( ... )
+        {
+            if ( !isNotification )
+                sendError( id, -32603, QStringLiteral( "resources/templates/list failed" ) );
+        }
     }
     else if (method == QStringLiteral("prompts/list"))
     {
