@@ -68,7 +68,8 @@ public:
   /// reopened. Returns false on failure (service keeps running memory-only —
   /// governed state then persists through the project DOM only).
   bool openWorkspaceStore( const QString &projectFile );
-  /// Closes any open store and reopens at @p projectFile (Save As path).
+  /// Transfers the current workspace to the newly saved project's database.
+  /// On failure its saved governed document remains available for later saves.
   bool reopenWorkspaceStore( const QString &projectFile );
   /// Closes the governance store (memory-only mode) and drops the cached
   /// governed document. Used when a project open fails after the store was

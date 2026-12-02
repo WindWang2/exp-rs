@@ -49,6 +49,9 @@ class WorkspaceService : public QObject
 
     // --- store lifecycle ------------------------------------------------------
     bool openStore( const QString &dbPath, QString *errorOut = nullptr );
+    /// After a successful project Save As, move the session onto an independent
+    /// database. If it cannot be populated, subsequent saves use the saved DOM.
+    bool saveStoreAs( const QString &dbPath );
     void closeStore();
     bool isStoreOpen() const { return m_store.isOpen(); }
     /// True when the store can be trusted as a serialization source right
