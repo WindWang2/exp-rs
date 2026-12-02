@@ -131,7 +131,8 @@ justified（不修，理由记录）：S2-P2-11（discard MCP 面仅 confirm 门
 | fetch + rebase origin/master | "当前分支 zcode/outputs-management-download 是最新的"（无需冲突处理） |
 | 存在性断言 1（`.agents/skills/*/SKILL.md` 引用存在性） | 无 MISSING 输出，exit 0 ✅ |
 | 存在性断言 2（`docs/agents/*.md` / `review/*` / `.planning/*/[A-Z_]+.md` 引用存在性） | 无 MISSING 输出，exit 0 ✅ |
-| push | （第 7 步执行时回填） |
+| push | `git push -u origin zcode/outputs-management-download` → exit 0，new branch（无 hook/BLOCKED，无需重试，未 force-push） |
+| PR | `gh pr create --base master --head zcode/outputs-management-download …` → exit 0 → **PR #2255**（https://github.com/WindWang2/exp-rs/pull/2255）；按 runbook **不合并**、不等待 checks，报告 URL 后停止 |
 
 ## OUT_OF_SCOPE
 
