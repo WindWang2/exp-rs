@@ -722,7 +722,14 @@ export default async function (pi: ExtensionAPI) {
     // the bridged slice): a bridged tool whose sanitized name collides is
     // rejected explicitly and reported — a second registerTool would either
     // throw in the host or silently shadow the first registration (R29-T03).
-    const claimedPiNames = new Set<string>(["exprs_status", "exprs_wait_for_execution"]);
+    const claimedPiNames = new Set<string>([
+      "exprs_status",
+      "exprs_wait_for_execution",
+      // track 02 WP B: the prompts projection tools (registered in
+      // registerPromptTools below) claim these names first.
+      "exprs_list_prompts",
+      "exprs_get_prompt",
+    ]);
     let count = 0;
     for (const tool of tools ?? []) {
       const category = toolCategory(tool.name);
@@ -964,10 +971,68 @@ export default async function (pi: ExtensionAPI) {
       "exp-rs bridge: no binary found. Build the project (build/sicnu_geo_rs) or set EXP_RS_MCP_BIN to the desktop binary; it is launched with --mcp.";
     return;
   }
+  // Track 02 WP B: the MCP prompts surface (recipe-catalog projection) as
+  // two read-only bridged tools — same transport, no second protocol
+  // (docs/agent/mcp-prompts.md). Name contract: prompts are 'recipe/<id>';
+  // the arguments of exprs_get_prompt are the recipe's declared slots.
+  const registerPromptTools = (): void => {
+    pi.registerTool({
+      name: "exprs_list_prompts",
+      label: "exp-rs exprs_list_prompts",
+      description:
+        "[exp-rs exprs_list_prompts] List the harness recipe catalog as MCP prompts: each entry is { name: 'recipe/<id>', title, description, arguments } with the recipe's declared slots as arguments. Opt-in pagination: limit (clamped to 1-100, default 50) + numeric cursor continuation.",
+      parameters: {
+        type: "object",
+        properties: {
+          limit: { type: "number", description: "Page size, clamped to 1-100 (default 50)." },
+          cursor: { type: "number", description: "Numeric offset from a previous nextCursor." },
+        },
+      } as any,
+      async execute(_toolCallId, params, _onUpdate) {
+        const request: Record<string, unknown> = {};
+        if (Number.isFinite(params.limit)) request.limit = params.limit;
+        if (Number.isFinite(params.cursor)) request.cursor = params.cursor;
+        const res = await bridge.request("prompts/list", request);
+        return {
+          content: [{ type: "text" as const, text: stableStringify(res) }],
+          details: res,
+        };
+      },
+    });
+    pi.registerTool({
+      name: "exprs_get_prompt",
+      label: "exp-rs exprs_get_prompt",
+      description:
+        "[exp-rs exprs_get_prompt] Render one recipe prompt. name must be 'recipe/<recipe_id>'; arguments keys must match the recipe's declared slots (required slots must be bound). Returns the rendered user message (path-safe text, max 64 KiB). Unknown prompt / unknown argument / missing required slot is a typed -32602 error.",
+      parameters: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "Prompt name: 'recipe/<recipe_id>'." },
+          arguments: {
+            type: "object",
+            description: "Slot values keyed by declared slot name.",
+          },
+        },
+        required: ["name"],
+      } as any,
+      async execute(_toolCallId, params, _onUpdate) {
+        const res = await bridge.request("prompts/get", {
+          name: params.name,
+          arguments: params.arguments ?? {},
+        });
+        return {
+          content: [{ type: "text" as const, text: stableStringify(res) }],
+          details: res,
+        };
+      },
+    });
+  };
+
   try {
     await bridge.start();
     const count = await registerBridgedTools();
     registerWaitTool();
+    registerPromptTools();
     bridgeNote.text = `startup: bridged ${count} tools from ${bin}`;
     console.log(`[exp-rs-spatial] bridged ${count} tools from ${bin}`);
   } catch (err: any) {
