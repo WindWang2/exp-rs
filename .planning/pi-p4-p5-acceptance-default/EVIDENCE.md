@@ -182,7 +182,32 @@ status: **not-executed**
 | P2 "绝不落盘"措辞 | C++ 注释、DECISIONS D5、model-validation.md 措辞修正为"进程本地重定向存储、结束前覆写空白 profile"；测试两分支结束前 `setActiveProfile(acceptance-cleanup)` 清空 | 重建+复跑 |
 | P3 批次 | 真实分支按钮改用 `agentApproveOperation` 定位（保留 primary 兜底）；恢复后续断言 `RESTORED_FOLLOWUP:prior=` 到达；四组合测试加截图钩子（env 门控，仅新增）；backend_default 前缀注释如实化；BASELINE 交叉引用 D11→D9、D7→D5；子环境清理 `NODE_OPTIONS/NODE_PATH/PYTHONPATH/PYTHONHOME`；探针死代码移除 + 入口 pwsh≥7.4 守卫；`managed-env` 目录显式创建 | 重建+复跑+文档 |
 
-修复后回归（见 Phase 7 取证行）：验收驱动 en/zh 复跑通过、backend_default 2/2、存在。
+修复后回归取证（2026-12-03）：
+
+| 检查 | 命令 | 退出码 | 结果 |
+| --- | --- | --- | --- |
+| 修复后构建 | `cmake --build build-dev --target test_python_agent_gui_delivery test_agent_backend_default -j2` | 0 | 0 error（中间一次失败如实保留于 build-targets-4.log：前向声明缺失，修复后 build-targets-5.log exit 0） |
+| gate 1 复跑（en） | `python3 scripts/pi_p4_acceptance.py --language en --runs 1` | 0 | passed（含新增 `RESTORED_FOLLOWUP` 断言与凭据清理守卫） |
+| gate 1 复跑（zh_CN） | 同上 `--language zh_CN` | 0 | passed |
+| backend_default 复跑 | `ctest -R 'agent_backend::' -j1`（日志刷新至 `build-logs/pi-p4-real/ctest-agent-backend-default.log`） | 0 | 2/2 passed |
+| gate 3 复扫 | `rg -n -i 'sk-|api[_-]?key|Bearer ' …EVIDENCE.md build-logs/pi-p4-real/ build-logs/pi-p5-screenshots/` | — | 唯一命中 = EVIDENCE.md 中 gate 3 检查命令自身行（规则明文豁免）；其余 0 命中 |
+| gate 8 计数 | `grep -cE '\| P0 \|\|\| P1 \|.*open' REVIEW_LOG.md`（等效命令） | 0 | 0 |
+| gate 9 复验 | `grep -E "尽量\|适当\|必要时\|合理\|充分\|酌情" GOAL.md \| grep -vc "grep -E"`（等效） | 0 | 0 |
+
+### git status --porcelain（Phase 7 commit 8c54c8bc81 前）
+
+```text
+ M .planning/pi-p4-p5-acceptance-default/BASELINE.md
+ M .planning/pi-p4-p5-acceptance-default/DECISIONS.md
+ M .planning/pi-p4-p5-acceptance-default/EVIDENCE.md
+ M docs/development/pi-product-agent/windows-packaging.md
+ M scripts/pi_p4_acceptance.py
+ M scripts/pi_p5_release_probe.ps1
+ M tests/test_agent_backend_default.cpp
+ M tests/test_python_agent_gui_delivery.cpp
+?? .planning/pi-p4-p5-acceptance-default/PR_BODY.md
+?? .planning/pi-p4-p5-acceptance-default/REVIEW_LOG.md
+```
 
 ## OUT_OF_SCOPE
 
