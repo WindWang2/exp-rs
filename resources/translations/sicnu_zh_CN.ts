@@ -1,5 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!DOCTYPE TS>
+<?xml version='1.0' encoding='utf-8'?>
 <TS version="2.1" language="zh_CN" sourcelanguage="en">
 <context>
     <name>AgentOpsControlCenterDock</name>
@@ -391,7 +390,7 @@
         <translation>将掩膜（1 = 被遮挡，0 = 有效）应用到产品栅格：被遮挡像元在所有波段置为 NoData，得到分析就绪影像。</translation>
     </message>
     <message>
-        <source>A binary mask raster (band 1; &gt; 0 means obscured). Usually the output of the &apos;QA Mask&apos; dialog;With different grids but the same CRS, nearest-neighbour alignment happens automatically.</source>
+        <source>A binary mask raster (band 1; &gt; 0 means obscured). Usually the output of the 'QA Mask' dialog;With different grids but the same CRS, nearest-neighbour alignment happens automatically.</source>
         <translation>二值掩膜栅格（第 1 波段，&gt;0 视为被遮挡）。通常是“QA 掩膜”对话框的输出；网格不同且 CRS 相同时会自动最近邻对齐。</translation>
     </message>
     <message>
@@ -403,7 +402,7 @@
         <translation>高级选项与对齐</translation>
     </message>
     <message>
-        <source>By default the input band&apos;s own NoData is reused; specify a value only when the input band has none.</source>
+        <source>By default the input band's own NoData is reused; specify a value only when the input band has none.</source>
         <translation>默认复用输入波段自身的 NoData；仅在输入波段未定义 NoData 时才需要指定。</translation>
     </message>
     <message>
@@ -411,7 +410,7 @@
         <translation>指定输出 NoData 值</translation>
     </message>
     <message>
-        <source>When ticked, obscured pixels are written with this NoData value (instead of the input band&apos;s own NoData).Required when the input bands define no NoData.</source>
+        <source>When ticked, obscured pixels are written with this NoData value (instead of the input band's own NoData).Required when the input bands define no NoData.</source>
         <translation>勾选后，被遮挡像元写入该 NoData 值（替代输入波段自带 NoData）。输入波段未定义 NoData 时此项必填。</translation>
     </message>
     <message>
@@ -1239,7 +1238,7 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
         <translation>图层对比</translation>
     </message>
     <message>
-        <source>Select the left/right comparison layers and press &apos;Load Comparison&apos;; supports a draggable swipe divider, side-by-side and quick blink toggling.</source>
+        <source>Select the left/right comparison layers and press 'Load Comparison'; supports a draggable swipe divider, side-by-side and quick blink toggling.</source>
         <translation>选择左右对比图层后点击「加载对比」，支持分割线卷帘 (Swipe)、并排对比与快速闪烁切换。</translation>
     </message>
     <message>
@@ -1551,7 +1550,7 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
         <translation>效果类型</translation>
     </message>
     <message>
-        <source>This effect doesn&apos;t have any editable properties</source>
+        <source>This effect doesn't have any editable properties</source>
         <translation>此效果没有任何可编辑属性</translation>
     </message>
 </context>
@@ -1895,7 +1894,7 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
         <translation>执行此步</translation>
     </message>
     <message>
-        <source>Runs the current step&apos;s action.</source>
+        <source>Runs the current step's action.</source>
         <translation>执行当前步骤的操作。</translation>
     </message>
     <message>
@@ -1915,11 +1914,11 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
         <translation>无法创建输出目录：%1。请检查磁盘空间和权限，然后重新运行此步骤。</translation>
     </message>
     <message>
-        <source>&quot;%1&quot; cancelled — run it again before finishing the experiment.</source>
+        <source>"%1" cancelled — run it again before finishing the experiment.</source>
         <translation>“%1”已取消，请重新运行后再完成实验。</translation>
     </message>
     <message>
-        <source>&quot;%1&quot; failed: %2 — fix the problem and run this step again; the experiment cannot be completed while a step has failed.</source>
+        <source>"%1" failed: %2 — fix the problem and run this step again; the experiment cannot be completed while a step has failed.</source>
         <translation>“%1”失败：%2。请解决问题并重新运行此步骤；存在失败步骤时无法完成实验。</translation>
     </message>
     <message>
@@ -1959,7 +1958,7 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
         <translation>&lt;p&gt;恭喜！你已完成 &lt;b&gt;%1&lt;/b&gt; 实验。&lt;/p&gt;&lt;p&gt;可以继续尝试其他实验，或调整参数进行更多探索。&lt;/p&gt;</translation>
     </message>
     <message>
-        <source>Action &quot;%1&quot; does not exist on the main window; the experiment spec may be outdated.</source>
+        <source>Action "%1" does not exist on the main window; the experiment spec may be outdated.</source>
         <translation>主窗口上不存在操作 “%1”，实验规格可能已过期。</translation>
     </message>
     <message>
@@ -1975,7 +1974,7 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
         <translation>执行此步</translation>
     </message>
     <message>
-        <source>&quot;%1&quot; finished. Output: %2</source>
+        <source>"%1" finished. Output: %2</source>
         <translation>“%1” 完成。输出：%2</translation>
     </message>
     <message>
@@ -2706,7 +2705,7 @@ RS Studio 是面向现代遥感科研、高校教学与工业生产的新一代�
         <translation>处理中…</translation>
     </message>
     <message>
-        <source>The custom kernel must be a list of numbers separated by spaces (e.g. &quot;0 -1 0 -1 5 -1 0 -1 0&quot;).</source>
+        <source>The custom kernel must be a list of numbers separated by spaces (e.g. "0 -1 0 -1 5 -1 0 -1 0").</source>
         <translation>自定义卷积核必须是以空格分隔的数字列表（例如“0 -1 0 -1 5 -1 0 -1 0”）。</translation>
     </message>
     <message>
@@ -2829,7 +2828,7 @@ RS Studio 是面向现代遥感科研、高校教学与工业生产的新一代�
         <translation>符号图层类型</translation>
     </message>
     <message>
-        <source>This layer doesn&apos;t have any editable properties</source>
+        <source>This layer doesn't have any editable properties</source>
         <translation>此图层没有任何可编辑属性</translation>
     </message>
     <message>
@@ -3993,7 +3992,7 @@ Creates an offset or an offset copy of a geometry:
 Click to select a geometry to offset.
 2nd click to specify offset distance.
 Ctrl+2nd click to offset a copy of the selected geometry.
-Ctrl+click with snapping to select another layer&apos;s geometry to copy and offset.
+Ctrl+click with snapping to select another layer's geometry to copy and offset.
 </source>
         <translation>偏移曲线
 创建几何图形的偏移或偏移副本：
@@ -4969,7 +4968,7 @@ Shows placeholders for labels which could not be placed, e.g. due to overlaps wi
 <context>
     <name>MaterialWidgetBase</name>
     <message>
-        <source>This material doesn&apos;t have any editable properties</source>
+        <source>This material doesn't have any editable properties</source>
         <translation>此材质没有任何可编辑属性</translation>
     </message>
 </context>
@@ -5912,6 +5911,62 @@ Shows placeholders for labels which could not be placed, e.g. due to overlaps wi
         <translation>外部工具</translation>
     </message>
     <message>
+        <source>Generated Outputs Delivery</source>
+        <translation>生成产物交付</translation>
+    </message>
+    <message>
+        <source>Default directory for exporting generated outputs...</source>
+        <translation>导出生成产物的默认目录…</translation>
+    </message>
+    <message>
+        <source>Prefill for the outputs panel and CLI export destination prompt.</source>
+        <translation>产物面板与 CLI 导出目标提示的预填目录。</translation>
+    </message>
+    <message>
+        <source>Default Download Directory</source>
+        <translation>默认下载目录</translation>
+    </message>
+    <message>
+        <source>Retention Policy</source>
+        <translation>保留策略</translation>
+    </message>
+    <message>
+        <source>Rules used by an explicit retention evaluation (outputs purge). Nothing is deleted automatically.</source>
+        <translation>供显式保留评估（outputs purge）使用的规则。系统不会自动删除任何内容。</translation>
+    </message>
+    <message>
+        <source> days</source>
+        <translation> 天</translation>
+    </message>
+    <message>
+        <source>Keep forever (no age purge)</source>
+        <translation>永久保留（不按期限清理）</translation>
+    </message>
+    <message>
+        <source>Temporary and archived outputs older than this are purge candidates. Committed outputs are never auto-deleted.</source>
+        <translation>超过该期限的临时与已归档产物会成为清理候选。已提交产物永远不会被自动删除。</translation>
+    </message>
+    <message>
+        <source>Keep outputs for</source>
+        <translation>产物保留期限</translation>
+    </message>
+    <message>
+        <source>Quota off</source>
+        <translation>不启用配额</translation>
+    </message>
+    <message>
+        <source>Size budget for temporary and archived outputs; oldest are purged first when exceeded. 0 disables the quota.</source>
+        <translation>临时与已归档产物的容量预算；超出时优先清理最旧的。0 表示不启用配额。</translation>
+    </message>
+    <message>
+        <source>Storage quota</source>
+        <translation>存储配额</translation>
+    </message>
+    <message>
+        <source>Generated Outputs</source>
+        <translation>生成产物</translation>
+    </message>
+    <message>
         <source>Version 1.0.0</source>
         <translation>版本 1.0.0</translation>
     </message>
@@ -5942,6 +5997,10 @@ Shows placeholders for labels which could not be placed, e.g. due to overlaps wi
     <message>
         <source>Log files (*.log);;All files (*)</source>
         <translation>日志文件 (*.log);;所有文件 (*)</translation>
+    </message>
+    <message>
+        <source>Select Default Download Directory</source>
+        <translation>选择默认下载目录</translation>
     </message>
     <message>
         <source>Interface Language</source>
@@ -6536,8 +6595,8 @@ CN 预检不可用: %1</translation>
         <translation>导入失败。</translation>
     </message>
     <message>
-        <source>Imported %1 bands into collection &quot;%2&quot;.</source>
-        <translation>已将 %1 个波段导入集合 &quot;%2&quot;。</translation>
+        <source>Imported %1 bands into collection "%2".</source>
+        <translation>已将 %1 个波段导入集合 "%2"。</translation>
     </message>
     <message>
         <source>Import %1</source>
@@ -6658,11 +6717,11 @@ CN 预检不可用: %1</translation>
         <translation>显示包围盒</translation>
     </message>
     <message>
-        <source>Show camera&apos;s view center</source>
+        <source>Show camera's view center</source>
         <translation>显示相机视图中心</translation>
     </message>
     <message>
-        <source>Show camera&apos;s rotation center</source>
+        <source>Show camera's rotation center</source>
         <translation>显示相机旋转中心</translation>
     </message>
     <message>
@@ -6968,7 +7027,7 @@ CN 预检不可用: %1</translation>
         <translation>无法打开影像，无法检查像元网格兼容性。</translation>
     </message>
     <message>
-        <source>Skipping auto-load for unsupported output type &apos;%1&apos; (%2).</source>
+        <source>Skipping auto-load for unsupported output type '%1' (%2).</source>
         <translation>输出类型“%1”不支持自动加载（%2），已跳过。</translation>
     </message>
     <message>
@@ -7720,10 +7779,6 @@ Status: source missing — recoverable by re-linking
         <translation>资产</translation>
     </message>
     <message>
-        <source>Showing first %1 of %2 items — use the filter to narrow down</source>
-        <translation>仅显示前 %1 项 / 共 %2 项 — 使用过滤缩小范围</translation>
-    </message>
-    <message>
         <source>The data manager is unavailable.</source>
         <translation>数据管理器不可用。</translation>
     </message>
@@ -7764,7 +7819,7 @@ Status: source missing — recoverable by re-linking
         <translation>预检集合</translation>
     </message>
     <message>
-        <source>Checks raster alignment, time and platform consistency of the collection&apos;s scenes.</source>
+        <source>Checks raster alignment, time and platform consistency of the collection's scenes.</source>
         <translation>检查该集合场景的栅格对齐、时间与平台一致性。</translation>
     </message>
     <message>
@@ -7872,7 +7927,7 @@ Revision: %2</source>
         <translation>查看属性</translation>
     </message>
     <message>
-        <source>Refreshes this asset&apos;s meta information in the inspector below.</source>
+        <source>Refreshes this asset's meta information in the inspector below.</source>
         <translation>在下方检视器中刷新该资产的元信息。</translation>
     </message>
     <message>
@@ -8136,7 +8191,7 @@ Revision: %2</source>
         <translation>CRS 异常</translation>
     </message>
     <message>
-        <source>Selection extends beyond layer&apos;s coordinate system</source>
+        <source>Selection extends beyond layer's coordinate system</source>
         <translation>选择范围超出图层坐标系</translation>
     </message>
     <message>
@@ -8308,7 +8363,7 @@ Revision: %2</source>
         <translation>缩放到图层</translation>
     </message>
     <message>
-        <source>Zooms to the current layer&apos;s extent.</source>
+        <source>Zooms to the current layer's extent.</source>
         <translation>缩放到当前图层范围。</translation>
     </message>
     <message>
@@ -8344,7 +8399,7 @@ Revision: %2</source>
         <translation>打开属性表</translation>
     </message>
     <message>
-        <source>View/edit the current vector layer&apos;s attribute table.</source>
+        <source>View/edit the current vector layer's attribute table.</source>
         <translation>查看/编辑当前矢量图层属性表。</translation>
     </message>
     <message>
@@ -8752,7 +8807,7 @@ Revision: %2</source>
         <translation>上一个视口</translation>
     </message>
     <message>
-        <source>Restores the active view&apos;s previous viewport (undoes one pan/zoom).</source>
+        <source>Restores the active view's previous viewport (undoes one pan/zoom).</source>
         <translation>恢复活动视图的上一个视口（撤销一次平移/缩放）。</translation>
     </message>
     <message>
@@ -8760,7 +8815,7 @@ Revision: %2</source>
         <translation>活动视图已链接</translation>
     </message>
     <message>
-        <source>Toggles the active view&apos;s membership in the default link group.</source>
+        <source>Toggles the active view's membership in the default link group.</source>
         <translation>切换活动视图在默认链接组中的成员身份。</translation>
     </message>
     <message>
@@ -9154,17 +9209,17 @@ Revision: %2</source>
         <translation>工具配置中未指定命令</translation>
     </message>
     <message>
-        <source>OTB application &apos;%1&apos; not found.
+        <source>OTB application '%1' not found.
 Install OTB or set the OTB path in Preferences (Tools tab) or SICNU_OTB_PATH.</source>
         <translation>未找到 OTB 应用程序“%1”。
 请安装 OTB，或在首选项（工具选项卡）中设置 OTB 路径，或设置 SICNU_OTB_PATH。</translation>
     </message>
     <message>
-        <source>Command &apos;%1&apos; not found. Ensure the tool is installed and on PATH.</source>
+        <source>Command '%1' not found. Ensure the tool is installed and on PATH.</source>
         <translation>未找到命令“%1”。请确保该工具已安装并在 PATH 中。</translation>
     </message>
     <message>
-        <source>Failed to build arguments for tool &apos;%1&apos;.</source>
+        <source>Failed to build arguments for tool '%1'.</source>
         <translation>为工具“%1”构建参数失败。</translation>
     </message>
     <message>
@@ -9172,11 +9227,11 @@ Install OTB or set the OTB path in Preferences (Tools tab) or SICNU_OTB_PATH.</s
         <translation>无效的 timeout_seconds 值；将使用默认的 30 分钟看门狗。</translation>
     </message>
     <message>
-        <source>GDAL tool &apos;%1&apos; failed</source>
+        <source>GDAL tool '%1' failed</source>
         <translation>GDAL 工具“%1”失败</translation>
     </message>
     <message>
-        <source>GDAL tool &apos;%1&apos; failed: %2</source>
+        <source>GDAL tool '%1' failed: %2</source>
         <translation>GDAL 工具“%1”失败：%2</translation>
     </message>
     <message>
@@ -9340,11 +9395,11 @@ Install OTB or set the OTB path in Preferences (Tools tab) or SICNU_OTB_PATH.</s
         <translation>无法存储默认信任策略。</translation>
     </message>
     <message>
-        <source>Could not store &apos;CA file path&apos; in authentication storage.</source>
+        <source>Could not store 'CA file path' in authentication storage.</source>
         <translation>无法将“CA 文件路径”存储到认证存储中。</translation>
     </message>
     <message>
-        <source>Could not store &apos;CA file allow invalids&apos; setting in authentication storage.</source>
+        <source>Could not store 'CA file allow invalids' setting in authentication storage.</source>
         <translation>无法将“CA 文件允许无效证书”设置存储到认证存储中。</translation>
     </message>
     <message>
@@ -9352,11 +9407,11 @@ Install OTB or set the OTB path in Preferences (Tools tab) or SICNU_OTB_PATH.</s
         <translation>无法为导入的证书设置信任策略。</translation>
     </message>
     <message>
-        <source>Could not remove &apos;CA file path&apos; from authentication storage.</source>
+        <source>Could not remove 'CA file path' from authentication storage.</source>
         <translation>无法从认证存储中移除“CA 文件路径”。</translation>
     </message>
     <message>
-        <source>Could not remove &apos;CA file allow invalids&apos; setting from authentication storage.</source>
+        <source>Could not remove 'CA file allow invalids' setting from authentication storage.</source>
         <translation>无法从认证存储中移除“CA 文件允许无效证书”设置。</translation>
     </message>
     <message>
@@ -9798,7 +9853,7 @@ Only available when the layer uses a categorized symbol renderer.</source>
         <translation>字段包含颜色。</translation>
     </message>
     <message>
-        <source>Combo box with values that can be used within the column&apos;s type. Must be supported by the provider.</source>
+        <source>Combo box with values that can be used within the column's type. Must be supported by the provider.</source>
         <translation>组合框包含可在该列类型中使用的值。必须由数据提供者支持。</translation>
     </message>
     <message>
@@ -10048,7 +10103,7 @@ Try to remove them before trying deleting these components.</source>
         <translation>收藏的 Processing 算法</translation>
     </message>
     <message>
-        <source>Could not find algorithm &apos;%1&apos;. Check if corresponding algorithm provider is enabled.</source>
+        <source>Could not find algorithm '%1'. Check if corresponding algorithm provider is enabled.</source>
         <translation>找不到算法“%1”。请检查相应的算法数据提供者是否已启用。</translation>
     </message>
     <message>
@@ -10200,11 +10255,11 @@ Try to remove them before trying deleting these components.</source>
         <translation>删除 %1“%2”…</translation>
     </message>
     <message>
-        <source>Are you sure you want to delete layer &apos;%1&apos; from datasource?</source>
+        <source>Are you sure you want to delete layer '%1' from datasource?</source>
         <translation>确定要从数据源中删除图层“%1”吗？</translation>
     </message>
     <message>
-        <source>The layer &apos;%1&apos; cannot be deleted because it is in the current project as &apos;%2&apos;, remove it from the project and retry.</source>
+        <source>The layer '%1' cannot be deleted because it is in the current project as '%2', remove it from the project and retry.</source>
         <translation>无法删除图层“%1”，因为它以“%2”存在于当前项目中，请先从项目中移除后重试。</translation>
     </message>
     <message>
@@ -10212,7 +10267,7 @@ Try to remove them before trying deleting these components.</source>
         <translation>删除 %1</translation>
     </message>
     <message>
-        <source>Are you sure you want to delete &apos;%1&apos;?</source>
+        <source>Are you sure you want to delete '%1'?</source>
         <translation>确定要删除“%1”吗？</translation>
     </message>
     <message>
@@ -10312,7 +10367,7 @@ Try to remove them before trying deleting these components.</source>
         <translation>复制 SQL 命令</translation>
     </message>
     <message>
-        <source>Inserts the relation ID for the relation named &apos;%1&apos;.</source>
+        <source>Inserts the relation ID for the relation named '%1'.</source>
         <translation>插入名为“%1”的关系的关系 ID。</translation>
     </message>
     <message>
@@ -10320,7 +10375,7 @@ Try to remove them before trying deleting these components.</source>
         <translation>当前值</translation>
     </message>
     <message>
-        <source>Inserts the layer ID for the layer named &apos;%1&apos;.</source>
+        <source>Inserts the layer ID for the layer named '%1'.</source>
         <translation>插入名为“%1”的图层的图层 ID。</translation>
     </message>
     <message>
@@ -10352,7 +10407,7 @@ Do you want to continue?</source>
         <translation>QGIS 帮助</translation>
     </message>
     <message>
-        <source>Trying to open help using key &apos;%1&apos;. Full URI is &apos;%2&apos;…</source>
+        <source>Trying to open help using key '%1'. Full URI is '%2'…</source>
         <translation>正在尝试使用键“%1”打开帮助。完整 URI 为“%2”…</translation>
     </message>
     <message>
@@ -10412,7 +10467,7 @@ Do you want to continue?</source>
         <translation>标注掩膜</translation>
     </message>
     <message>
-        <source>Label mask for &apos;%1&apos; rule</source>
+        <source>Label mask for '%1' rule</source>
         <translation>“%1”规则的标注掩膜</translation>
     </message>
     <message>
@@ -10442,19 +10497,19 @@ Do you want to continue?</source>
         </translation>
     </message>
     <message>
-        <source>Invalid position &apos;%1&apos; for field insertion.</source>
+        <source>Invalid position '%1' for field insertion.</source>
         <translation>用于字段插入的位置“%1”无效。</translation>
     </message>
     <message>
-        <source>Invalid position &apos;%1&apos; for field removal.</source>
+        <source>Invalid position '%1' for field removal.</source>
         <translation>用于字段移除的位置“%1”无效。</translation>
     </message>
     <message>
-        <source>Invalid position &apos;%1&apos; for color insertion.</source>
+        <source>Invalid position '%1' for color insertion.</source>
         <translation>用于颜色插入的位置“%1”无效。</translation>
     </message>
     <message>
-        <source>Invalid position &apos;%1&apos; for color ramp insertion.</source>
+        <source>Invalid position '%1' for color ramp insertion.</source>
         <translation>用于色带插入的位置“%1”无效。</translation>
     </message>
     <message>
@@ -10534,7 +10589,7 @@ Do you want to continue?</source>
         <translation>场景</translation>
     </message>
     <message>
-        <source>Save style &apos;%1&apos; to DB (%2)</source>
+        <source>Save style '%1' to DB (%2)</source>
         <translation>将样式“%1”保存到数据库 (%2)</translation>
     </message>
     <message>
@@ -11106,7 +11161,7 @@ Do you want to continue?</source>
         <translation>向要素所有部分绘制线</translation>
     </message>
     <message>
-        <source>Feature&apos;s anchor point position</source>
+        <source>Feature's anchor point position</source>
         <translation>要素锚点位置</translation>
     </message>
     <message>
@@ -11114,7 +11169,7 @@ Do you want to continue?</source>
         <translation>字符串 </translation>
     </message>
     <message>
-        <source>Label&apos;s anchor point position</source>
+        <source>Label's anchor point position</source>
         <translation>标注锚点位置</translation>
     </message>
     <message>
@@ -11146,7 +11201,7 @@ Do you want to continue?</source>
         <translation>边距</translation>
     </message>
     <message>
-        <source>string of four doubles &apos;&lt;b&gt;top,right,bottom,left&lt;/b&gt;&apos; or array of doubles &lt;b&gt;[top, right, bottom, left]&lt;/b&gt;</source>
+        <source>string of four doubles '&lt;b&gt;top,right,bottom,left&lt;/b&gt;' or array of doubles &lt;b&gt;[top, right, bottom, left]&lt;/b&gt;</source>
         <translation>四个双精度数的字符串“&lt;b&gt;上,右,下,左&lt;/b&gt;”或双精度数数组 &lt;b&gt;[上, 右, 下, 左]&lt;/b&gt;</translation>
     </message>
     <message>
@@ -11384,11 +11439,11 @@ Only the first 999 classes have been generated.</source>
         <translation>指数必须大于 0</translation>
     </message>
     <message>
-        <source>Cannot find layer with name or ID &apos;%1&apos;</source>
+        <source>Cannot find layer with name or ID '%1'</source>
         <translation>找不到名称或 ID 为“%1”的图层</translation>
     </message>
     <message>
-        <source>No such aggregate &apos;%1&apos;</source>
+        <source>No such aggregate '%1'</source>
         <translation>不存在聚合函数“%1”</translation>
     </message>
     <message>
@@ -11404,7 +11459,7 @@ Only the first 999 classes have been generated.</source>
         <translation>关系聚合函数不能在此上下文中使用</translation>
     </message>
     <message>
-        <source>Cannot find relation with id &apos;%1&apos;</source>
+        <source>Cannot find relation with id '%1'</source>
         <translation>找不到 ID 为“%1”的关系</translation>
     </message>
     <message>
@@ -11416,19 +11471,19 @@ Only the first 999 classes have been generated.</source>
         <translation>指定语言时，转换为 DateTime 需要格式</translation>
     </message>
     <message>
-        <source>Cannot convert &apos;%1&apos; to DateTime</source>
+        <source>Cannot convert '%1' to DateTime</source>
         <translation>无法将“%1”转换为 DateTime</translation>
     </message>
     <message>
-        <source>&apos;%1-%2-%3&apos; is not a valid date</source>
+        <source>'%1-%2-%3' is not a valid date</source>
         <translation>“%1-%2-%3”不是有效日期</translation>
     </message>
     <message>
-        <source>&apos;%1-%2-%3&apos; is not a valid time</source>
+        <source>'%1-%2-%3' is not a valid time</source>
         <translation>“%1-%2-%3”不是有效时间</translation>
     </message>
     <message>
-        <source>&apos;%1&apos; is not a valid time zone ID</source>
+        <source>'%1' is not a valid time zone ID</source>
         <translation>“%1”不是有效的时区 ID</translation>
     </message>
     <message>
@@ -11460,7 +11515,7 @@ Only the first 999 classes have been generated.</source>
         <translation>replace 函数需要 2 或 3 个参数</translation>
     </message>
     <message>
-        <source>Invalid regular expression &apos;%1&apos;: %2</source>
+        <source>Invalid regular expression '%1': %2</source>
         <translation>无效的正则表达式“%1”: %2</translation>
     </message>
     <message>
@@ -11568,7 +11623,7 @@ Only the first 999 classes have been generated.</source>
         <translation>无法打开 sqlite 数据库 %1。错误 %2。 </translation>
     </message>
     <message>
-        <source>Cannot convert &apos;%1&apos; to coordinate reference system</source>
+        <source>Cannot convert '%1' to coordinate reference system</source>
         <translation>无法将“%1”转换为坐标系</translation>
     </message>
     <message>
@@ -11580,7 +11635,7 @@ Only the first 999 classes have been generated.</source>
         <translation>指定语言时，转换为 Date 需要格式</translation>
     </message>
     <message>
-        <source>Cannot convert &apos;%1&apos; to Date</source>
+        <source>Cannot convert '%1' to Date</source>
         <translation>无法将“%1”转换为 Date</translation>
     </message>
     <message>
@@ -11588,16 +11643,16 @@ Only the first 999 classes have been generated.</source>
         <translation>指定语言时，转换为 Time 需要格式</translation>
     </message>
     <message>
-        <source>Cannot convert &apos;%1&apos; to Time</source>
+        <source>Cannot convert '%1' to Time</source>
         <translation>无法将“%1”转换为 Time</translation>
     </message>
     <message>
-        <source>Invalid formatting parameter: &apos;%1&apos;. It must be empty, or &apos;suffix&apos; or &apos;aligned&apos;.</source>
-        <translation>无效的格式化参数: “%1”。它必须为空，或为 &apos;suffix&apos; 或 &apos;aligned&apos;。</translation>
+        <source>Invalid formatting parameter: '%1'. It must be empty, or 'suffix' or 'aligned'.</source>
+        <translation>无效的格式化参数: “%1”。它必须为空，或为 'suffix' 或 'aligned'。</translation>
     </message>
     <message>
-        <source>Invalid axis name: &apos;%1&apos;. It must be either &apos;x&apos; or &apos;y&apos;.</source>
-        <translation>无效的轴名称: “%1”。必须为 &apos;x&apos; 或 &apos;y&apos;。</translation>
+        <source>Invalid axis name: '%1'. It must be either 'x' or 'y'.</source>
+        <translation>无效的轴名称: “%1”。必须为 'x' 或 'y'。</translation>
     </message>
     <message>
         <source>Function `%1` requires a value which represents a possible file path</source>
@@ -11700,12 +11755,12 @@ Only the first 999 classes have been generated.</source>
         <translation>函数 `buffer_by_m` 需要线几何图形。</translation>
     </message>
     <message>
-        <source>Function &apos;rotate&apos; requires a point value for the center</source>
-        <translation>函数 &apos;rotate&apos; 需要一个点值作为中心</translation>
+        <source>Function 'rotate' requires a point value for the center</source>
+        <translation>函数 'rotate' 需要一个点值作为中心</translation>
     </message>
     <message>
-        <source>Function &apos;scale&apos; requires a point value for the center</source>
-        <translation>函数 &apos;scale&apos; 需要一个点值作为中心</translation>
+        <source>Function 'scale' requires a point value for the center</source>
+        <translation>函数 'scale' 需要一个点值作为中心</translation>
     </message>
     <message>
         <source>Error caught in concave_hull() function: %1</source>
@@ -11766,23 +11821,23 @@ Only the first 999 classes have been generated.</source>
         <translation>两个颜色参数必须具有兼容的颜色类型（CMYK 或 RGB/HSV/HSL）</translation>
     </message>
     <message>
-        <source>Cannot convert &apos;%1:%2:%3&apos; to color</source>
+        <source>Cannot convert '%1:%2:%3' to color</source>
         <translation>无法将“%1:%2:%3”转换为颜色</translation>
     </message>
     <message>
-        <source>Cannot convert &apos;%1:%2:%3:%4&apos; to color</source>
+        <source>Cannot convert '%1:%2:%3:%4' to color</source>
         <translation>无法将“%1:%2:%3:%4”转换为颜色</translation>
     </message>
     <message>
-        <source>&quot;%1&quot; is not a valid color ramp</source>
+        <source>"%1" is not a valid color ramp</source>
         <translation>“%1”不是有效的色带</translation>
     </message>
     <message>
-        <source>Cannot convert &apos;%1:%2:%3:%4:%5&apos; to color</source>
+        <source>Cannot convert '%1:%2:%3:%4:%5' to color</source>
         <translation>无法将“%1:%2:%3:%4:%5”转换为颜色</translation>
     </message>
     <message>
-        <source>Unknown color component &apos;%1&apos;</source>
+        <source>Unknown color component '%1'</source>
         <translation>未知的颜色分量“%1”</translation>
     </message>
     <message>
@@ -11790,7 +11845,7 @@ Only the first 999 classes have been generated.</source>
         <translation>创建色带至少需要两种颜色</translation>
     </message>
     <message>
-        <source>Cannot convert &apos;%1&apos; to color</source>
+        <source>Cannot convert '%1' to color</source>
         <translation>无法将“%1”转换为颜色</translation>
     </message>
     <message>
@@ -11810,7 +11865,7 @@ Only the first 999 classes have been generated.</source>
         <translation>图层的波段编号 %1 无效</translation>
     </message>
     <message>
-        <source>Invalid raster statistic: &apos;%1&apos;</source>
+        <source>Invalid raster statistic: '%1'</source>
         <translation>无效的栅格统计量: “%1”</translation>
     </message>
     <message>
@@ -11818,7 +11873,7 @@ Only the first 999 classes have been generated.</source>
         <translation>函数 `raster_statistic` 需要有效的栅格图层。</translation>
     </message>
     <message>
-        <source>No such option &apos;%1&apos;</source>
+        <source>No such option '%1'</source>
         <translation>不存在选项“%1”</translation>
     </message>
     <message>
@@ -11830,7 +11885,7 @@ Only the first 999 classes have been generated.</source>
         <translation>此系统上不可用哈希方法 %1。</translation>
     </message>
     <message>
-        <source>Layer &apos;%1&apos; could not be loaded.</source>
+        <source>Layer '%1' could not be loaded.</source>
         <translation>无法加载图层“%1”。</translation>
     </message>
     <message>
@@ -11838,7 +11893,7 @@ Only the first 999 classes have been generated.</source>
         <translation>输入的颜色无效</translation>
     </message>
     <message>
-        <source>Cannot convert &apos;%1&apos; to gradient ramp</source>
+        <source>Cannot convert '%1' to gradient ramp</source>
         <translation>无法将“%1”转换为渐变色带</translation>
     </message>
     <message>
@@ -11846,7 +11901,7 @@ Only the first 999 classes have been generated.</source>
         <translation>输入的坐标系(CRS)无效</translation>
     </message>
     <message>
-        <source>Cannot convert &apos;%1&apos; to CRS</source>
+        <source>Cannot convert '%1' to CRS</source>
         <translation>无法将“%1”转换为坐标系(CRS)</translation>
     </message>
     <message>
@@ -11854,7 +11909,7 @@ Only the first 999 classes have been generated.</source>
         <translation>输入的时区无效</translation>
     </message>
     <message>
-        <source>Cannot convert &apos;%1&apos; to a time zone</source>
+        <source>Cannot convert '%1' to a time zone</source>
         <translation>无法将“%1”转换为时区</translation>
     </message>
     <message>
@@ -11862,7 +11917,7 @@ Only the first 999 classes have been generated.</source>
         <translation>无法将值转换为文件路径</translation>
     </message>
     <message>
-        <source>Cannot convert &apos;%1&apos; to boolean</source>
+        <source>Cannot convert '%1' to boolean</source>
         <translation>无法将“%1”转换为布尔值</translation>
     </message>
     <message>
@@ -11870,27 +11925,27 @@ Only the first 999 classes have been generated.</source>
         <translation>该值不是二进制值</translation>
     </message>
     <message>
-        <source>Cannot convert &apos;%1&apos; to double</source>
+        <source>Cannot convert '%1' to double</source>
         <translation>无法将“%1”转换为 double</translation>
     </message>
     <message>
-        <source>Cannot convert &apos;%1&apos; to int</source>
+        <source>Cannot convert '%1' to int</source>
         <translation>无法将“%1”转换为 int</translation>
     </message>
     <message>
-        <source>Cannot convert &apos;%1&apos; to native int</source>
+        <source>Cannot convert '%1' to native int</source>
         <translation>无法将“%1”转换为 native int</translation>
     </message>
     <message>
-        <source>Cannot convert &apos;%1&apos; to interval</source>
+        <source>Cannot convert '%1' to interval</source>
         <translation>无法将“%1”转换为时间间隔</translation>
     </message>
     <message>
-        <source>Cannot convert &apos;%1&apos; to array</source>
+        <source>Cannot convert '%1' to array</source>
         <translation>无法将“%1”转换为数组</translation>
     </message>
     <message>
-        <source>Cannot convert &apos;%1&apos; to map</source>
+        <source>Cannot convert '%1' to map</source>
         <translation>无法将“%1”转换为映射</translation>
     </message>
     <message>
@@ -11946,7 +12001,7 @@ Only the first 999 classes have been generated.</source>
         <translation>图层 %1，字段 %2: 关系 %4 中配置的被引用字段 (%3) 无效</translation>
     </message>
     <message>
-        <source>Cannot parse JSON like string &apos;%1&apos; Error: %2</source>
+        <source>Cannot parse JSON like string '%1' Error: %2</source>
         <translation>无法解析类 JSON 字符串“%1” 错误: %2</translation>
     </message>
     <message>
@@ -12075,11 +12130,11 @@ Only the first 999 classes have been generated.</source>
         <translation>此操作需要基于 SFCGAL 2.1 或更高版本的 QGIS 构建</translation>
     </message>
     <message>
-        <source>Operation &apos;%1&apos; does not apply to primitive.</source>
+        <source>Operation '%1' does not apply to primitive.</source>
         <translation>操作“%1”不适用于图元。</translation>
     </message>
     <message>
-        <source>Operation &apos;%1&apos; does not apply to geometry.</source>
+        <source>Operation '%1' does not apply to geometry.</source>
         <translation>操作“%1”不适用于几何图形。</translation>
     </message>
     <message>
@@ -12899,7 +12954,7 @@ Only the first 999 classes have been generated.</source>
         <translation>Aa</translation>
     </message>
     <message>
-        <source>Label position geometry is not in layer coordinates reference system. Layer CRS: &apos;%1&apos;, Geometry CRS: &apos;%2&apos;</source>
+        <source>Label position geometry is not in layer coordinates reference system. Layer CRS: '%1', Geometry CRS: '%2'</source>
         <translation>标注位置几何图形不在图层坐标系中。图层坐标系(CRS): “%1”，几何图形坐标系(CRS): “%2”</translation>
     </message>
     <message>
@@ -12911,7 +12966,7 @@ Only the first 999 classes have been generated.</source>
         <translation>%1 标注无法导出为 SLD</translation>
     </message>
     <message>
-        <source>Labels containing expressions cannot be exported to SLD. Skipping label &apos;%1&apos;</source>
+        <source>Labels containing expressions cannot be exported to SLD. Skipping label '%1'</source>
         <translation>包含表达式的标注无法导出为 SLD。正在跳过标注“%1”</translation>
     </message>
     <message>
@@ -13443,8 +13498,8 @@ Only the first 999 classes have been generated.</source>
         <translation>地图坐标系(CRS)</translation>
     </message>
     <message>
-        <source>string representing a CRS, either an authority/id pair (e.g. &apos;EPSG:4326&apos;), a proj string prefixes by &quot;PROJ:&quot; (e.g. &apos;PROJ: +proj=...&apos;) or a WKT string prefixed by &quot;WKT:&quot; (e.g. &apos;WKT:GEOGCRS[&quot;WGS 84&quot;...]&apos;)</source>
-        <translation>表示坐标系(CRS)的字符串，可以是 authority/id 对（例如 &apos;EPSG:4326&apos;）、以 &quot;PROJ:&quot; 为前缀的 proj 字符串（例如 &apos;PROJ: +proj=...&apos;）或以 &quot;WKT:&quot; 为前缀的 WKT 字符串（例如 &apos;WKT:GEOGCRS[&quot;WGS 84&quot;...]&apos;）</translation>
+        <source>string representing a CRS, either an authority/id pair (e.g. 'EPSG:4326'), a proj string prefixes by "PROJ:" (e.g. 'PROJ: +proj=...') or a WKT string prefixed by "WKT:" (e.g. 'WKT:GEOGCRS["WGS 84"...]')</source>
+        <translation>表示坐标系(CRS)的字符串，可以是 authority/id 对（例如 'EPSG:4326'）、以 "PROJ:" 为前缀的 proj 字符串（例如 'PROJ: +proj=...'）或以 "WKT:" 为前缀的 WKT 字符串（例如 'WKT:GEOGCRS["WGS 84"...]'）</translation>
     </message>
     <message>
         <source>Temporal range start date / time</source>
@@ -13813,19 +13868,19 @@ Only the first 999 classes have been generated.</source>
         <translation>面 %1 是流形</translation>
     </message>
     <message>
-        <source>Mesh layer &quot;%1&quot; not support mesh editing</source>
+        <source>Mesh layer "%1" not support mesh editing</source>
         <translation>网格图层“%1”不支持网格编辑</translation>
     </message>
     <message>
-        <source>Mesh layer &quot;%1&quot; already in editing mode</source>
+        <source>Mesh layer "%1" already in editing mode</source>
         <translation>网格图层“%1”已处于编辑模式</translation>
     </message>
     <message>
-        <source>Unable to start editing of mesh layer &quot;%1&quot;: %2</source>
+        <source>Unable to start editing of mesh layer "%1": %2</source>
         <translation>无法开始编辑网格图层“%1”: %2</translation>
     </message>
     <message>
-        <source>Edited mesh layer &quot;%1&quot; can&apos;t be save due to an error: %2</source>
+        <source>Edited mesh layer "%1" can't be save due to an error: %2</source>
         <translation>由于错误，已编辑的网格图层“%1”无法保存: %2</translation>
     </message>
     <message>
@@ -14013,23 +14068,23 @@ Only the first 999 classes have been generated.</source>
         <translation>网络超时</translation>
     </message>
     <message>
-        <source>Unable to create cache directory &quot;%1&quot;</source>
+        <source>Unable to create cache directory "%1"</source>
         <translation>无法创建缓存目录“%1”</translation>
     </message>
     <message>
-        <source>Unable to read cache file &quot;%1&quot;</source>
+        <source>Unable to read cache file "%1"</source>
         <translation>无法读取缓存文件“%1”</translation>
     </message>
     <message>
-        <source>Unable to open cache file &quot;%1&quot;</source>
+        <source>Unable to open cache file "%1"</source>
         <translation>无法打开缓存文件“%1”</translation>
     </message>
     <message>
-        <source>Unable to write to cache file &quot;%1&quot;, error: &quot;%2&quot;</source>
+        <source>Unable to write to cache file "%1", error: "%2"</source>
         <translation>无法写入缓存文件“%1”，错误: “%2”</translation>
     </message>
     <message>
-        <source>Unable to remove cache file &quot;%1&quot;</source>
+        <source>Unable to remove cache file "%1"</source>
         <translation>无法移除缓存文件“%1”</translation>
     </message>
     <message>
@@ -14169,7 +14224,7 @@ Only the first 999 classes have been generated.</source>
         <translation>无法打开 %1 进行读取</translation>
     </message>
     <message>
-        <source>Unable to recognize %1 as a LAZ file: &quot;%2&quot;</source>
+        <source>Unable to recognize %1 as a LAZ file: "%2"</source>
         <translation>无法将 %1 识别为 LAZ 文件: “%2”</translation>
     </message>
     <message>
@@ -14177,19 +14232,19 @@ Only the first 999 classes have been generated.</source>
         <translation>无效的 COPC 文件</translation>
     </message>
     <message>
-        <source>Can&apos;t write statistics to remote file &quot;%1&quot;</source>
+        <source>Can't write statistics to remote file "%1"</source>
         <translation>无法将统计数据写入远程文件“%1”</translation>
     </message>
     <message>
-        <source>Can&apos;t write statistics to &quot;%1&quot;: laz version != 1.4</source>
+        <source>Can't write statistics to "%1": laz version != 1.4</source>
         <translation>无法将统计数据写入“%1”: laz 版本 != 1.4</translation>
     </message>
     <message>
-        <source>Can&apos;t write statistics to &quot;%1&quot;: file already contains COPC statistics!</source>
+        <source>Can't write statistics to "%1": file already contains COPC statistics!</source>
         <translation>无法将统计数据写入“%1”: 文件已包含 COPC 统计数据！</translation>
     </message>
     <message>
-        <source>Couldn&apos;t open COPC file &quot;%1&quot; to write statistics</source>
+        <source>Couldn't open COPC file "%1" to write statistics</source>
         <translation>无法打开 COPC 文件“%1”以写入统计数据</translation>
     </message>
     <message>
@@ -14369,7 +14424,7 @@ Only the first 999 classes have been generated.</source>
         <translation>从 COPC 文件加载统计 JSON 失败，原因: %1</translation>
     </message>
     <message>
-        <source>Unable to calculate statistics for node %1, error: &quot;%2&quot;</source>
+        <source>Unable to calculate statistics for node %1, error: "%2"</source>
         <translation>无法计算节点 %1 的统计数据，错误: “%2”</translation>
     </message>
     <message>
@@ -14429,7 +14484,7 @@ Only the first 999 classes have been generated.</source>
         </translation>
     </message>
     <message>
-        <source>Output &apos;%1&apos; from algorithm &apos;%2&apos;</source>
+        <source>Output '%1' from algorithm '%2'</source>
         <translation>来自算法“%2”的输出“%1”</translation>
     </message>
     <message>
@@ -14481,7 +14536,7 @@ Only the first 999 classes have been generated.</source>
         <translation>您尝试运行的模型包含不可用的算法: &lt;i&gt;%1&lt;/i&gt;</translation>
     </message>
     <message>
-        <source>&apos;%1&apos; from algorithm &apos;%2&apos;</source>
+        <source>'%1' from algorithm '%2'</source>
         <translation>来自算法“%2”的“%1”</translation>
     </message>
     <message>
@@ -14529,7 +14584,7 @@ Only the first 999 classes have been generated.</source>
         <translation>为算法 %2 注册了重复的输出 %1</translation>
     </message>
     <message>
-        <source>No parameter definition for the sink &apos;%1&apos;</source>
+        <source>No parameter definition for the sink '%1'</source>
         <translation>接收器“%1”没有参数定义</translation>
     </message>
     <message>
@@ -14685,7 +14740,7 @@ Only the first 999 classes have been generated.</source>
         <translation>无效的坐标系(CRS)</translation>
     </message>
     <message>
-        <source>Error creating geometry: &quot;%1&quot;</source>
+        <source>Error creating geometry: "%1"</source>
         <translation>创建几何图形时出错: “%1”</translation>
     </message>
     <message>
@@ -14697,7 +14752,7 @@ Only the first 999 classes have been generated.</source>
         <translation>%1 文件</translation>
     </message>
     <message>
-        <source>Invalid number parameter &quot;%1&quot;: min value %2 is &gt;= max value %3!</source>
+        <source>Invalid number parameter "%1": min value %2 is &gt;= max value %3!</source>
         <translation>无效的数字参数“%1”: 最小值 %2 &gt;= 最大值 %3！</translation>
     </message>
     <message>
@@ -14717,7 +14772,7 @@ Only the first 999 classes have been generated.</source>
         <translation>默认扩展名</translation>
     </message>
     <message>
-        <source>Invalid datetime parameter &quot;%1&quot;: min value %2 is &gt;= max value %3!</source>
+        <source>Invalid datetime parameter "%1": min value %2 is &gt;= max value %3!</source>
         <translation>无效的日期时间参数“%1”: 最小值 %2 &gt;= 最大值 %3！</translation>
     </message>
     <message>
@@ -14769,20 +14824,20 @@ Only the first 999 classes have been generated.</source>
         <translation>expression:SOME EXPRESSION 使用通过自定义 QGIS 表达式计算的数据定义值</translation>
     </message>
     <message>
-        <source>A valid QGIS expression string, e.g &quot;road_name&quot; = &apos;MAIN RD&apos;</source>
-        <translation>有效的 QGIS 表达式字符串，例如 &quot;road_name&quot; = &apos;MAIN RD&apos;</translation>
+        <source>A valid QGIS expression string, e.g "road_name" = 'MAIN RD'</source>
+        <translation>有效的 QGIS 表达式字符串，例如 "road_name" = 'MAIN RD'</translation>
     </message>
     <message>
-        <source>str: CRS auth ID (e.g. &apos;EPSG:3111&apos;)</source>
-        <translation>str: 坐标系(CRS)机构 ID（例如 &apos;EPSG:3111&apos;）</translation>
+        <source>str: CRS auth ID (e.g. 'EPSG:3111')</source>
+        <translation>str: 坐标系(CRS)机构 ID（例如 'EPSG:3111'）</translation>
     </message>
     <message>
-        <source>str: CRS PROJ4 (e.g. &apos;PROJ4:…&apos;)</source>
-        <translation>str: 坐标系(CRS) PROJ4（例如 &apos;PROJ4:…&apos;）</translation>
+        <source>str: CRS PROJ4 (e.g. 'PROJ4:…')</source>
+        <translation>str: 坐标系(CRS) PROJ4（例如 'PROJ4:…'）</translation>
     </message>
     <message>
-        <source>str: CRS WKT (e.g. &apos;WKT:…&apos;)</source>
-        <translation>str: 坐标系(CRS) WKT（例如 &apos;WKT:…&apos;）</translation>
+        <source>str: CRS WKT (e.g. 'WKT:…')</source>
+        <translation>str: 坐标系(CRS) WKT（例如 'WKT:…'）</translation>
     </message>
     <message>
         <source>str: layer ID. CRS of layer is used.</source>
@@ -14809,16 +14864,16 @@ Only the first 999 classes have been generated.</source>
         <translation>QgsProcessingFeatureSourceDefinition: 使用源的坐标系(CRS)</translation>
     </message>
     <message>
-        <source>CRS as an auth ID (e.g. &apos;EPSG:3111&apos;)</source>
-        <translation>以机构 ID 表示的坐标系(CRS)（例如 &apos;EPSG:3111&apos;）</translation>
+        <source>CRS as an auth ID (e.g. 'EPSG:3111')</source>
+        <translation>以机构 ID 表示的坐标系(CRS)（例如 'EPSG:3111'）</translation>
     </message>
     <message>
-        <source>CRS as a PROJ4 string (e.g. &apos;PROJ4:…&apos;)</source>
-        <translation>以 PROJ4 字符串表示的坐标系(CRS)（例如 &apos;PROJ4:…&apos;）</translation>
+        <source>CRS as a PROJ4 string (e.g. 'PROJ4:…')</source>
+        <translation>以 PROJ4 字符串表示的坐标系(CRS)（例如 'PROJ4:…'）</translation>
     </message>
     <message>
-        <source>CRS as a WKT string (e.g. &apos;WKT:…&apos;)</source>
-        <translation>以 WKT 字符串表示的坐标系(CRS)（例如 &apos;WKT:…&apos;）</translation>
+        <source>CRS as a WKT string (e.g. 'WKT:…')</source>
+        <translation>以 WKT 字符串表示的坐标系(CRS)（例如 'WKT:…'）</translation>
     </message>
     <message>
         <source>Path to a layer. The CRS of the layer is used.</source>
@@ -14833,20 +14888,20 @@ Only the first 999 classes have been generated.</source>
         <translation>list[str]: 表示浮点数的字符串列表</translation>
     </message>
     <message>
-        <source>str: as two comma delimited floats, e.g. &apos;1,10&apos;</source>
-        <translation>str: 以逗号分隔的两个浮点数，例如 &apos;1,10&apos;</translation>
+        <source>str: as two comma delimited floats, e.g. '1,10'</source>
+        <translation>str: 以逗号分隔的两个浮点数，例如 '1,10'</translation>
     </message>
     <message>
-        <source>Two comma separated numeric values, e.g. &apos;1,10&apos;</source>
-        <translation>两个以逗号分隔的数值，例如 &apos;1,10&apos;</translation>
+        <source>Two comma separated numeric values, e.g. '1,10'</source>
+        <translation>两个以逗号分隔的数值，例如 '1,10'</translation>
     </message>
     <message>
-        <source>str: as an &apos;x,y&apos; string, e.g. &apos;1.5,10.1&apos;</source>
-        <translation>str: &apos;x,y&apos; 字符串，例如 &apos;1.5,10.1&apos;</translation>
+        <source>str: as an 'x,y' string, e.g. '1.5,10.1'</source>
+        <translation>str: 'x,y' 字符串，例如 '1.5,10.1'</translation>
     </message>
     <message>
-        <source>Point coordinate as an &apos;x,y&apos; string, e.g. &apos;1.5,10.1&apos;</source>
-        <translation>以 &apos;x,y&apos; 字符串表示的点坐标，例如 &apos;1.5,10.1&apos;</translation>
+        <source>Point coordinate as an 'x,y' string, e.g. '1.5,10.1'</source>
+        <translation>以 'x,y' 字符串表示的点坐标，例如 '1.5,10.1'</translation>
     </message>
     <message>
         <source>str: as Well-Known Text string (WKT)</source>
@@ -14857,20 +14912,20 @@ Only the first 999 classes have been generated.</source>
         <translation>Well-Known Text 字符串 (WKT)</translation>
     </message>
     <message>
-        <source>str: as string representation of int, e.g. &apos;1&apos;</source>
-        <translation>str: 整数的字符串表示，例如 &apos;1&apos;</translation>
+        <source>str: as string representation of int, e.g. '1'</source>
+        <translation>str: 整数的字符串表示，例如 '1'</translation>
     </message>
     <message>
-        <source>Number of selected option, e.g. &apos;1&apos;</source>
-        <translation>所选选项的编号，例如 &apos;1&apos;</translation>
+        <source>Number of selected option, e.g. '1'</source>
+        <translation>所选选项的编号，例如 '1'</translation>
     </message>
     <message>
-        <source>Comma separated list of options, e.g. &apos;1,3&apos;</source>
-        <translation>以逗号分隔的选项列表，例如 &apos;1,3&apos;</translation>
+        <source>Comma separated list of options, e.g. '1,3'</source>
+        <translation>以逗号分隔的选项列表，例如 '1,3'</translation>
     </message>
     <message>
-        <source>str: as comma delimited list of x min, x max, y min, y max. E.g. &apos;4,10,101,105&apos;</source>
-        <translation>str: 以逗号分隔的 x 最小值、x 最大值、y 最小值、y 最大值列表。例如 &apos;4,10,101,105&apos;</translation>
+        <source>str: as comma delimited list of x min, x max, y min, y max. E.g. '4,10,101,105'</source>
+        <translation>str: 以逗号分隔的 x 最小值、x 最大值、y 最小值、y 最大值列表。例如 '4,10,101,105'</translation>
     </message>
     <message>
         <source>str: layer ID. Extent of layer is used.</source>
@@ -14893,8 +14948,8 @@ Only the first 999 classes have been generated.</source>
         <translation>QgsProcessingFeatureSourceDefinition: 使用源的范围</translation>
     </message>
     <message>
-        <source>A comma delimited string of x min, x max, y min, y max. E.g. &apos;4,10,101,105&apos;</source>
-        <translation>以逗号分隔的 x 最小值、x 最大值、y 最小值、y 最大值字符串。例如 &apos;4,10,101,105&apos;</translation>
+        <source>A comma delimited string of x min, x max, y min, y max. E.g. '4,10,101,105'</source>
+        <translation>以逗号分隔的 x 最小值、x 最大值、y 最小值、y 最大值字符串。例如 '4,10,101,105'</translation>
     </message>
     <message>
         <source>Path to a layer. The extent of the layer is used.</source>
@@ -14961,16 +15016,16 @@ Only the first 999 classes have been generated.</source>
         <translation>表示现有栅格波段编号的整数值</translation>
     </message>
     <message>
-        <source>str: destination vector file, e.g. &apos;d:/test.shp&apos;</source>
-        <translation>str: 目标矢量文件，例如 &apos;d:/test.shp&apos;</translation>
+        <source>str: destination vector file, e.g. 'd:/test.shp'</source>
+        <translation>str: 目标矢量文件，例如 'd:/test.shp'</translation>
     </message>
     <message>
-        <source>str: &apos;memory:&apos; to store result in temporary memory layer</source>
-        <translation>str: &apos;memory:&apos; 将结果存储在临时内存图层中</translation>
+        <source>str: 'memory:' to store result in temporary memory layer</source>
+        <translation>str: 'memory:' 将结果存储在临时内存图层中</translation>
     </message>
     <message>
-        <source>str: using vector provider ID prefix and destination URI, e.g. &apos;postgres:…&apos; to store result in PostGIS table</source>
-        <translation>str: 使用矢量数据提供者 ID 前缀和目标 URI，例如 &apos;postgres:…&apos; 将结果存储在 PostGIS 表中</translation>
+        <source>str: using vector provider ID prefix and destination URI, e.g. 'postgres:…' to store result in PostGIS table</source>
+        <translation>str: 使用矢量数据提供者 ID 前缀和目标 URI，例如 'postgres:…' 将结果存储在 PostGIS 表中</translation>
     </message>
     <message>
         <source>str: name of print layout in current project</source>
@@ -15037,12 +15092,12 @@ Only the first 999 classes have been generated.</source>
         <translation>点云图层的路径</translation>
     </message>
     <message>
-        <source>&quot;main&quot;: main annotation layer for a project</source>
-        <translation>&quot;main&quot;: 项目的主注记图层</translation>
+        <source>"main": main annotation layer for a project</source>
+        <translation>"main": 项目的主注记图层</translation>
     </message>
     <message>
-        <source>Layer ID for an annotation layer, or &quot;main&quot; for the main annotation layer in a project.</source>
-        <translation>注记图层的图层 ID，或使用 &quot;main&quot; 表示项目的主注记图层。</translation>
+        <source>Layer ID for an annotation layer, or "main" for the main annotation layer in a project.</source>
+        <translation>注记图层的图层 ID，或使用 "main" 表示项目的主注记图层。</translation>
     </message>
     <message>
         <source>Path for new point cloud layer</source>
@@ -15121,8 +15176,8 @@ Only the first 999 classes have been generated.</source>
         <translation>算法版本:</translation>
     </message>
     <message>
-        <source>Cannot store existing FID values in temporary GeoPackage layer, these will be moved to &quot;OLD_FID&quot; instead.</source>
-        <translation>无法在临时 GeoPackage 图层中存储现有的 FID 值，这些值将被移动到 &quot;OLD_FID&quot;。</translation>
+        <source>Cannot store existing FID values in temporary GeoPackage layer, these will be moved to "OLD_FID" instead.</source>
+        <translation>无法在临时 GeoPackage 图层中存储现有的 FID 值，这些值将被移动到 "OLD_FID"。</translation>
     </message>
     <message>
         <source>Error writing feature # %1 to output layer: %2</source>
@@ -15133,8 +15188,8 @@ Only the first 999 classes have been generated.</source>
         <translation>写入要素时出现 %1 个错误，仅报告了前 %2 个。</translation>
     </message>
     <message>
-        <source>Invalid data defined parameter for %1, requires &apos;expression&apos; or &apos;field&apos; values.</source>
-        <translation>%1 的数据定义参数无效，需要 &apos;expression&apos; 或 &apos;field&apos; 值。</translation>
+        <source>Invalid data defined parameter for %1, requires 'expression' or 'field' values.</source>
+        <translation>%1 的数据定义参数无效，需要 'expression' 或 'field' 值。</translation>
     </message>
     <message>
         <source>Feature could not be written to %1: %2</source>
@@ -15838,28 +15893,28 @@ Error(%2): %3</source>
         <translation>普特宁斯 P3</translation>
     </message>
     <message>
-        <source>Putnins P3&apos;</source>
-        <translation>普特宁斯 P3&apos;</translation>
+        <source>Putnins P3'</source>
+        <translation>普特宁斯 P3'</translation>
     </message>
     <message>
-        <source>Putnins P4&apos;</source>
-        <translation>普特宁斯 P4&apos;</translation>
+        <source>Putnins P4'</source>
+        <translation>普特宁斯 P4'</translation>
     </message>
     <message>
         <source>Putnins P5</source>
         <translation>普特宁斯 P5</translation>
     </message>
     <message>
-        <source>Putnins P5&apos;</source>
-        <translation>普特宁斯 P5&apos;</translation>
+        <source>Putnins P5'</source>
+        <translation>普特宁斯 P5'</translation>
     </message>
     <message>
         <source>Putnins P6</source>
         <translation>普特宁斯 P6</translation>
     </message>
     <message>
-        <source>Putnins P6&apos;</source>
-        <translation>普特宁斯 P6&apos;</translation>
+        <source>Putnins P6'</source>
+        <translation>普特宁斯 P6'</translation>
     </message>
     <message>
         <source>Quartic Authalic</source>
@@ -16120,7 +16175,7 @@ Error(%2): %3</source>
         <translation> * %1</translation>
     </message>
     <message>
-        <source>Encoding is not correctly set. A non &apos;System&apos; encoding is required</source>
+        <source>Encoding is not correctly set. A non 'System' encoding is required</source>
         <translation>编码设置不正确。需要非“系统”的编码</translation>
     </message>
     <message>
@@ -16128,7 +16183,7 @@ Error(%2): %3</source>
         <translation>图层短名称无效。它必须以不带重音的字母开头，后跟字母、数字、点、连字符或下划线</translation>
     </message>
     <message>
-        <source>One or more layers or groups have the same name or short name. Both the &apos;name&apos; and &apos;short name&apos; for layers and groups must be unique</source>
+        <source>One or more layers or groups have the same name or short name. Both the 'name' and 'short name' for layers and groups must be unique</source>
         <translation>一个或多个图层或组具有相同的名称或短名称。图层和组的“名称”和“短名称”都必须唯一</translation>
     </message>
     <message>
@@ -16208,7 +16263,7 @@ Error(%2): %3</source>
         <translation>栅格属性表没有列，无法保存。</translation>
     </message>
     <message>
-        <source>GDAL error creating column &apos;%1, raster attribute table could not be saved.</source>
+        <source>GDAL error creating column '%1, raster attribute table could not be saved.</source>
         <translation>GDAL 创建列“%1 时出错，无法保存栅格属性表。</translation>
     </message>
     <message>
@@ -16224,7 +16279,7 @@ Error(%2): %3</source>
         <translation>%1[%2] 错误 %3: %4</translation>
     </message>
     <message>
-        <source>There was an error deleting &apos;%1&apos; on &apos;%2&apos;!</source>
+        <source>There was an error deleting '%1' on '%2'!</source>
         <translation>在“%2”上删除“%1”时出错！</translation>
     </message>
     <message>
@@ -16252,7 +16307,7 @@ Error(%2): %3</source>
         <translation>创建数据库失败（OGR 错误: %1）</translation>
     </message>
     <message>
-        <source>Unable to save project. It&apos;s not possible to create the destination table on the database. &lt;b&gt;%1&lt;/b&gt;: %2</source>
+        <source>Unable to save project. It's not possible to create the destination table on the database. &lt;b&gt;%1&lt;/b&gt;: %2</source>
         <translation>无法保存项目。无法在数据库上创建目标表。&lt;b&gt;%1&lt;/b&gt;: %2</translation>
     </message>
     <message>
@@ -16276,7 +16331,7 @@ Error(%2): %3</source>
         <translation>无法重命名项目 %1: %2</translation>
     </message>
     <message>
-        <source>Table &apos;%1&apos; was not found in schema &apos;%2&apos;</source>
+        <source>Table '%1' was not found in schema '%2'</source>
         <translation>在架构“%2”中未找到表“%1”</translation>
     </message>
     <message>
@@ -16776,7 +16831,7 @@ Error(%2): %3</source>
         <translation>UKOOA P1/90</translation>
     </message>
     <message>
-        <source>URI %1 doesn&apos;t end with .shp or .dbf</source>
+        <source>URI %1 doesn't end with .shp or .dbf</source>
         <translation>URI %1 未以 .shp 或 .dbf 结尾</translation>
     </message>
     <message>
@@ -16800,8 +16855,8 @@ Error(%2): %3</source>
         <translation>创建字段 %1 失败</translation>
     </message>
     <message>
-        <source>Too many files opened (%1). Cannot open %2. You may raise the limit with the &apos;ulimit -n number_of_files&apos; command before starting QGIS.</source>
-        <translation>打开的文件过多（%1）。无法打开 %2。可以在启动 QGIS 前使用 &apos;ulimit -n 文件数&apos; 命令提高限制。</translation>
+        <source>Too many files opened (%1). Cannot open %2. You may raise the limit with the 'ulimit -n number_of_files' command before starting QGIS.</source>
+        <translation>打开的文件过多（%1）。无法打开 %2。可以在启动 QGIS 前使用 'ulimit -n 文件数' 命令提高限制。</translation>
     </message>
     <message>
         <source>Too many files opened (%1). Cannot open %2</source>
@@ -16878,56 +16933,56 @@ please provide a new name:</source>
         <translation>未找到图层：%1</translation>
     </message>
     <message>
-        <source>Operation &apos;createVectorLayerExporterDestinationUri&apos; is not supported</source>
-        <translation>不支持操作 &apos;createVectorLayerExporterDestinationUri&apos;</translation>
+        <source>Operation 'createVectorLayerExporterDestinationUri' is not supported</source>
+        <translation>不支持操作 'createVectorLayerExporterDestinationUri'</translation>
     </message>
     <message>
-        <source>Operation &apos;tableUri&apos; is not supported</source>
-        <translation>不支持操作 &apos;tableUri&apos;</translation>
+        <source>Operation 'tableUri' is not supported</source>
+        <translation>不支持操作 'tableUri'</translation>
     </message>
     <message>
-        <source>Operation &apos;%1&apos; is not supported for this connection</source>
-        <translation>此连接不支持操作 &apos;%1&apos;</translation>
+        <source>Operation '%1' is not supported for this connection</source>
+        <translation>此连接不支持操作 '%1'</translation>
     </message>
     <message>
-        <source>Operation &apos;createVectorTable&apos; is not supported</source>
-        <translation>不支持操作 &apos;createVectorTable&apos;</translation>
+        <source>Operation 'createVectorTable' is not supported</source>
+        <translation>不支持操作 'createVectorTable'</translation>
     </message>
     <message>
         <source>Provider %1 has no %2 method</source>
         <translation>数据提供者 %1 没有 %2 方法</translation>
     </message>
     <message>
-        <source>Could not create a vector layer for table &apos;%1&apos; in schema &apos;%2&apos;</source>
-        <translation>无法为架构 &apos;%2&apos; 中的表 &apos;%1&apos; 创建矢量图层</translation>
+        <source>Could not create a vector layer for table '%1' in schema '%2'</source>
+        <translation>无法为架构 '%2' 中的表 '%1' 创建矢量图层</translation>
     </message>
     <message>
-        <source>Could not find field &apos;%1&apos; in table &apos;%2&apos; in schema &apos;%3&apos;</source>
-        <translation>在架构 &apos;%3&apos; 的表 &apos;%2&apos; 中找不到字段 &apos;%1&apos;</translation>
+        <source>Could not find field '%1' in table '%2' in schema '%3'</source>
+        <translation>在架构 '%3' 的表 '%2' 中找不到字段 '%1'</translation>
     </message>
     <message>
-        <source>Unknown error deleting field &apos;%1&apos; in table &apos;%2&apos; in schema &apos;%3&apos;</source>
-        <translation>在架构 &apos;%3&apos; 的表 &apos;%2&apos; 中删除字段 &apos;%1&apos; 时发生未知错误</translation>
+        <source>Unknown error deleting field '%1' in table '%2' in schema '%3'</source>
+        <translation>在架构 '%3' 的表 '%2' 中删除字段 '%1' 时发生未知错误</translation>
     </message>
     <message>
-        <source>Field &apos;%1&apos; in table &apos;%2&apos; in schema &apos;%3&apos; already exists</source>
-        <translation>架构 &apos;%3&apos; 中表 &apos;%2&apos; 的字段 &apos;%1&apos; 已存在</translation>
+        <source>Field '%1' in table '%2' in schema '%3' already exists</source>
+        <translation>架构 '%3' 中表 '%2' 的字段 '%1' 已存在</translation>
     </message>
     <message>
-        <source>Unknown error adding field &apos;%1&apos; in table &apos;%2&apos; in schema &apos;%3&apos;</source>
-        <translation>在架构 &apos;%3&apos; 的表 &apos;%2&apos; 中添加字段 &apos;%1&apos; 时发生未知错误</translation>
+        <source>Unknown error adding field '%1' in table '%2' in schema '%3'</source>
+        <translation>在架构 '%3' 的表 '%2' 中添加字段 '%1' 时发生未知错误</translation>
     </message>
     <message>
-        <source>Field &apos;%1&apos; in table &apos;%2&apos; in does not exist</source>
-        <translation>表 &apos;%2&apos; 中的字段 &apos;%1&apos; 不存在</translation>
+        <source>Field '%1' in table '%2' in does not exist</source>
+        <translation>表 '%2' 中的字段 '%1' 不存在</translation>
     </message>
     <message>
-        <source>A field with name &apos;%1&apos; already exists in table &apos;%2&apos;</source>
-        <translation>表 &apos;%2&apos; 中已存在名为 &apos;%1&apos; 的字段</translation>
+        <source>A field with name '%1' already exists in table '%2'</source>
+        <translation>表 '%2' 中已存在名为 '%1' 的字段</translation>
     </message>
     <message>
-        <source>Unknown error renaming field &apos;%1&apos; in table &apos;%2&apos; to &apos;%3&apos;</source>
-        <translation>将表 &apos;%2&apos; 中的字段 &apos;%1&apos; 重命名为 &apos;%3&apos; 时发生未知错误</translation>
+        <source>Unknown error renaming field '%1' in table '%2' to '%3'</source>
+        <translation>将表 '%2' 中的字段 '%1' 重命名为 '%3' 时发生未知错误</translation>
     </message>
     <message>
         <source>The %1 provider does not support database creation</source>
@@ -17026,16 +17081,16 @@ please provide a new name:</source>
         <translation>未计数</translation>
     </message>
     <message>
-        <source>No &apos;@iot.count&apos; value in response</source>
-        <translation>响应中没有 &apos;@iot.count&apos; 值</translation>
+        <source>No '@iot.count' value in response</source>
+        <translation>响应中没有 '@iot.count' 值</translation>
     </message>
     <message>
         <source>Error parsing response: %1</source>
         <translation>解析响应时出错：%1</translation>
     </message>
     <message>
-        <source>No &apos;value&apos; in response</source>
-        <translation>响应中没有 &apos;value&apos;</translation>
+        <source>No 'value' in response</source>
+        <translation>响应中没有 'value'</translation>
     </message>
     <message>
         <source>Things</source>
@@ -17276,16 +17331,16 @@ please provide a new name:</source>
         <translation>无法将内容打包为 zip</translation>
     </message>
     <message>
-        <source>Unable to save zip file &apos;%1&apos;</source>
-        <translation>无法保存 zip 文件 &apos;%1&apos;</translation>
+        <source>Unable to save zip file '%1'</source>
+        <translation>无法保存 zip 文件 '%1'</translation>
     </message>
     <message>
         <source>Unable to execute</source>
         <translation>无法执行</translation>
     </message>
     <message>
-        <source>%1 &apos;%2&apos;: %3</source>
-        <translation>%1 &apos;%2&apos;: %3</translation>
+        <source>%1 '%2': %3</source>
+        <translation>%1 '%2': %3</translation>
     </message>
     <message>
         <source>Could not create transform to calculate true north</source>
@@ -17336,12 +17391,12 @@ please provide a new name:</source>
         <translation>无效的 ICC 配置文件</translation>
     </message>
     <message>
-        <source>File access error &apos;%1&apos;</source>
-        <translation>文件访问错误 &apos;%1&apos;</translation>
+        <source>File access error '%1'</source>
+        <translation>文件访问错误 '%1'</translation>
     </message>
     <message>
-        <source>Error while writing to file &apos;%1&apos;</source>
-        <translation>写入文件 &apos;%1&apos; 时出错</translation>
+        <source>Error while writing to file '%1'</source>
+        <translation>写入文件 '%1' 时出错</translation>
     </message>
     <message>
         <source>Invalid connection id</source>
@@ -17452,24 +17507,24 @@ please provide a new name:</source>
         <translation>不通过 WFS 公开</translation>
     </message>
     <message>
-        <source>Value &quot;%1&quot; is too large for integer field</source>
-        <translation>值 &quot;%1&quot; 对整数字段而言过大</translation>
+        <source>Value "%1" is too large for integer field</source>
+        <translation>值 "%1" 对整数字段而言过大</translation>
     </message>
     <message>
-        <source>Value &quot;%1&quot; is not a number</source>
-        <translation>值 &quot;%1&quot; 不是数字</translation>
+        <source>Value "%1" is not a number</source>
+        <translation>值 "%1" 不是数字</translation>
     </message>
     <message>
-        <source>Value &quot;%1&quot; is too large for long long field</source>
-        <translation>值 &quot;%1&quot; 对长整型（long long）字段而言过大</translation>
+        <source>Value "%1" is too large for long long field</source>
+        <translation>值 "%1" 对长整型（long long）字段而言过大</translation>
     </message>
     <message>
-        <source>Could not convert value &quot;%1&quot; to target list type</source>
-        <translation>无法将值 &quot;%1&quot; 转换为目标列表类型</translation>
+        <source>Could not convert value "%1" to target list type</source>
+        <translation>无法将值 "%1" 转换为目标列表类型</translation>
     </message>
     <message>
-        <source>Could not convert value &quot;%1&quot; to target type &quot;%2&quot;</source>
-        <translation>无法将值 &quot;%1&quot; 转换为目标类型 &quot;%2&quot;</translation>
+        <source>Could not convert value "%1" to target type "%2"</source>
+        <translation>无法将值 "%1" 转换为目标类型 "%2"</translation>
     </message>
     <message>
         <source>String of length %1 exceeds maximum field length (%2)</source>
@@ -17782,8 +17837,8 @@ please provide a new name:</source>
         <translation>尚未实现一元算子的这种用法</translation>
     </message>
     <message>
-        <source>Unary operator &apos;%1&apos; not implemented yet</source>
-        <translation>一元算子 &apos;%1&apos; 尚未实现</translation>
+        <source>Unary operator '%1' not implemented yet</source>
+        <translation>一元算子 '%1' 尚未实现</translation>
     </message>
     <message>
         <source>Binary operator %1 not implemented yet</source>
@@ -17794,8 +17849,8 @@ please provide a new name:</source>
         <translation>不支持的字面值类型：%1</translation>
     </message>
     <message>
-        <source>&lt;BBOX&gt; is currently supported only in form: bbox(@geometry, geomFromWKT(&apos;…&apos;))</source>
-        <translation>&lt;BBOX&gt; 目前仅支持以下形式：bbox(@geometry, geomFromWKT(&apos;…&apos;))</translation>
+        <source>&lt;BBOX&gt; is currently supported only in form: bbox(@geometry, geomFromWKT('…'))</source>
+        <translation>&lt;BBOX&gt; 目前仅支持以下形式：bbox(@geometry, geomFromWKT('…'))</translation>
     </message>
     <message>
         <source>Unable to translate spatial operator: at least one must refer to geometry.</source>
@@ -17894,24 +17949,24 @@ please provide a new name:</source>
         <translation>仅 WFS 2.0 支持连接</translation>
     </message>
     <message>
-        <source>unable to convert &apos;%1&apos; element to a valid expression: it is not supported yet or it has invalid arguments</source>
-        <translation>无法将 &apos;%1&apos; 元素转换为有效的表达式：尚不支持或参数无效</translation>
+        <source>unable to convert '%1' element to a valid expression: it is not supported yet or it has invalid arguments</source>
+        <translation>无法将 '%1' 元素转换为有效的表达式：尚不支持或参数无效</translation>
     </message>
     <message>
-        <source>&apos;%1&apos; binary operator not supported.</source>
-        <translation>不支持二元算子 &apos;%1&apos;。</translation>
+        <source>'%1' binary operator not supported.</source>
+        <translation>不支持二元算子 '%1'。</translation>
     </message>
     <message>
-        <source>invalid left operand for &apos;%1&apos; binary operator</source>
-        <translation>二元算子 &apos;%1&apos; 的左操作数无效</translation>
+        <source>invalid left operand for '%1' binary operator</source>
+        <translation>二元算子 '%1' 的左操作数无效</translation>
     </message>
     <message>
-        <source>invalid right operand for &apos;%1&apos; binary operator</source>
-        <translation>二元算子 &apos;%1&apos; 的右操作数无效</translation>
+        <source>invalid right operand for '%1' binary operator</source>
+        <translation>二元算子 '%1' 的右操作数无效</translation>
     </message>
     <message>
-        <source>only one operand for &apos;%1&apos; binary operator</source>
-        <translation>二元算子 &apos;%1&apos; 只有一个操作数</translation>
+        <source>only one operand for '%1' binary operator</source>
+        <translation>二元算子 '%1' 只有一个操作数</translation>
     </message>
     <message>
         <source>No OGC Geometry found</source>
@@ -17926,12 +17981,12 @@ please provide a new name:</source>
         <translation>%1：应为 Literal，实际为 %2</translation>
     </message>
     <message>
-        <source>&apos;%1&apos; is an invalid or not supported content for %2:Literal</source>
-        <translation>&apos;%1&apos; 是 %2:Literal 的无效或不受支持的内容</translation>
+        <source>'%1' is an invalid or not supported content for %2:Literal</source>
+        <translation>'%1' 是 %2:Literal 的无效或不受支持的内容</translation>
     </message>
     <message>
-        <source>invalid operand for &apos;%1&apos; unary operator</source>
-        <translation>一元算子 &apos;%1&apos; 的操作数无效</translation>
+        <source>invalid operand for '%1' unary operator</source>
+        <translation>一元算子 '%1' 的操作数无效</translation>
     </message>
     <message>
         <source>%1:Function expected, got %2</source>
@@ -17986,7 +18041,7 @@ please provide a new name:</source>
         <translation>执行删除查询时出错。</translation>
     </message>
     <message>
-        <source>Unable to save layer style. It&apos;s not possible to create the destination table on the database.</source>
+        <source>Unable to save layer style. It's not possible to create the destination table on the database.</source>
         <translation>无法保存图层样式。无法在数据库上创建目标表。</translation>
     </message>
     <message>
@@ -18074,8 +18129,8 @@ please provide a new name:</source>
         <translation>在 %2 中构建 OpenCL 程序时发生错误 %1</translation>
     </message>
     <message>
-        <source>Polymorphic relations for &quot;%1&quot;</source>
-        <translation>&quot;%1&quot; 的多态关系</translation>
+        <source>Polymorphic relations for "%1"</source>
+        <translation>"%1" 的多态关系</translation>
     </message>
     <message>
         <source>Cannot find end of double quoted string: %1</source>
@@ -18134,11 +18189,11 @@ please provide a new name:</source>
         <translation>int [0-100]</translation>
     </message>
     <message>
-        <source>string [&lt;b&gt;r,g,b,a&lt;/b&gt;] as int 0-255 or #&lt;b&gt;AARRGGBB&lt;/b&gt; as hex or &lt;b&gt;color&lt;/b&gt; as color&apos;s name</source>
+        <source>string [&lt;b&gt;r,g,b,a&lt;/b&gt;] as int 0-255 or #&lt;b&gt;AARRGGBB&lt;/b&gt; as hex or &lt;b&gt;color&lt;/b&gt; as color's name</source>
         <translation>字符串 [&lt;b&gt;r,g,b,a&lt;/b&gt;]，取 0-255 的整数；或 #&lt;b&gt;AARRGGBB&lt;/b&gt;，取十六进制；或 &lt;b&gt;color&lt;/b&gt;，取颜色名称</translation>
     </message>
     <message>
-        <source>string [&lt;b&gt;r,g,b&lt;/b&gt;] as int 0-255 or #&lt;b&gt;RRGGBB&lt;/b&gt; as hex or &lt;b&gt;color&lt;/b&gt; as color&apos;s name</source>
+        <source>string [&lt;b&gt;r,g,b&lt;/b&gt;] as int 0-255 or #&lt;b&gt;RRGGBB&lt;/b&gt; as hex or &lt;b&gt;color&lt;/b&gt; as color's name</source>
         <translation>字符串 [&lt;b&gt;r,g,b&lt;/b&gt;]，取 0-255 的整数；或 #&lt;b&gt;RRGGBB&lt;/b&gt;，取十六进制；或 &lt;b&gt;color&lt;/b&gt;，取颜色名称</translation>
     </message>
     <message>
@@ -18146,12 +18201,12 @@ please provide a new name:</source>
         <translation>double 坐标 [&lt;b&gt;X,Y&lt;/b&gt;]</translation>
     </message>
     <message>
-        <source>string of doubles &apos;&lt;b&gt;width,height&lt;/b&gt;&apos; or array of doubles &lt;b&gt;[width, height]&lt;/b&gt;</source>
-        <translation>双精度字符串 &apos;&lt;b&gt;width,height&lt;/b&gt;&apos; 或双精度数组 &lt;b&gt;[width, height]&lt;/b&gt;</translation>
+        <source>string of doubles '&lt;b&gt;width,height&lt;/b&gt;' or array of doubles &lt;b&gt;[width, height]&lt;/b&gt;</source>
+        <translation>双精度字符串 '&lt;b&gt;width,height&lt;/b&gt;' 或双精度数组 &lt;b&gt;[width, height]&lt;/b&gt;</translation>
     </message>
     <message>
-        <source>string of doubles &apos;&lt;b&gt;x,y&lt;/b&gt;&apos; or array of doubles &lt;b&gt;[x, y]&lt;/b&gt;</source>
-        <translation>双精度字符串 &apos;&lt;b&gt;x,y&lt;/b&gt;&apos; 或双精度数组 &lt;b&gt;[x, y]&lt;/b&gt;</translation>
+        <source>string of doubles '&lt;b&gt;x,y&lt;/b&gt;' or array of doubles &lt;b&gt;[x, y]&lt;/b&gt;</source>
+        <translation>双精度字符串 '&lt;b&gt;x,y&lt;/b&gt;' 或双精度数组 &lt;b&gt;[x, y]&lt;/b&gt;</translation>
     </message>
     <message>
         <source>DateTime or string representation of a DateTime</source>
@@ -18366,7 +18421,7 @@ please provide a new name:</source>
         <translation>几何图形化简失败 - 跳过</translation>
     </message>
     <message>
-        <source>geometry&apos;s coordinates are too close to each other and simplification failed - skipping</source>
+        <source>geometry's coordinates are too close to each other and simplification failed - skipping</source>
         <translation>几何图形的坐标彼此过近，化简失败 - 跳过</translation>
     </message>
     <message>
@@ -18458,7 +18513,7 @@ please provide a new name:</source>
         <translation>链（英制，Sears 1922）</translation>
     </message>
     <message>
-        <source>chains (Clarke&apos;s)</source>
+        <source>chains (Clarke's)</source>
         <comment>distance</comment>
         <translation>链（Clarke）</translation>
     </message>
@@ -18498,7 +18553,7 @@ please provide a new name:</source>
         <translation>英尺（英制，Sears 1922）</translation>
     </message>
     <message>
-        <source>feet (Clarke&apos;s)</source>
+        <source>feet (Clarke's)</source>
         <comment>distance</comment>
         <translation>英尺（Clarke）</translation>
     </message>
@@ -18558,7 +18613,7 @@ please provide a new name:</source>
         <translation>令（英制，Sears 1922）</translation>
     </message>
     <message>
-        <source>links (Clarke&apos;s)</source>
+        <source>links (Clarke's)</source>
         <comment>distance</comment>
         <translation>令（Clarke）</translation>
     </message>
@@ -18588,7 +18643,7 @@ please provide a new name:</source>
         <translation>码（英制，Sears 1922）</translation>
     </message>
     <message>
-        <source>yards (Clarke&apos;s)</source>
+        <source>yards (Clarke's)</source>
         <comment>distance</comment>
         <translation>码（Clarke）</translation>
     </message>
@@ -19263,11 +19318,11 @@ please provide a new name:</source>
         <translation>派卡</translation>
     </message>
     <message>
-        <source>Profile folder doesn&apos;t exist</source>
+        <source>Profile folder doesn't exist</source>
         <translation>配置文件夹不存在</translation>
     </message>
     <message>
-        <source>qgis.db doesn&apos;t exist in the user&apos;s profile folder</source>
+        <source>qgis.db doesn't exist in the user's profile folder</source>
         <translation>qgis.db 不在用户配置文件夹中</translation>
     </message>
     <message>
@@ -19439,8 +19494,8 @@ please provide a new name:</source>
         <translation>给定的文件名为空</translation>
     </message>
     <message>
-        <source>OGR driver for &apos;%1&apos; not found (OGR error: %2)</source>
-        <translation>未找到 &apos;%1&apos; 的 OGR 驱动（OGR 错误：%2）</translation>
+        <source>OGR driver for '%1' not found (OGR error: %2)</source>
+        <translation>未找到 '%1' 的 OGR 驱动（OGR 错误：%2）</translation>
     </message>
     <message>
         <source>Creation of data source failed (OGR error: %1)</source>
@@ -19519,8 +19574,8 @@ please provide a new name:</source>
         <translation>默认情况下，写入 .csv 文件的要素几何图形会被丢弃。可以通过指定 GEOMETRY=AS_WKT 以 WKT 表示形式导出几何图形。也可以通过指定 GEOMETRY=AS_XYZ、GEOMETRY=AS_XY 或 GEOMETRY=AS_YX 将点几何图形导出为其 X,Y,Z 分量。</translation>
     </message>
     <message>
-        <source>Name of geometry column. Only used if GEOMETRY=AS_WKT. Defaults to &apos;WKT&apos;.</source>
-        <translation>几何图形列的名称。仅在 GEOMETRY=AS_WKT 时使用。默认为 &apos;WKT&apos;。</translation>
+        <source>Name of geometry column. Only used if GEOMETRY=AS_WKT. Defaults to 'WKT'.</source>
+        <translation>几何图形列的名称。仅在 GEOMETRY=AS_WKT 时使用。默认为 'WKT'。</translation>
     </message>
     <message>
         <source>Create the associated .csvt file to describe the type of each column of the layer and its optional width and precision. This option also creates a .prj file which stores coordinate system information.</source>
@@ -19641,7 +19696,7 @@ If set to YES:  RFC 8142 standard: GeoJSON Text Sequences  (geojsons).</source>
         <translation>放在页眉中 &lt;id&gt; 元素内的值。如果未提供，将使用虚拟值，因为该元素是必需的。</translation>
     </message>
     <message>
-        <source>If provided, this URI will be inserted as the schema location. Note that the schema file isn&apos;t actually accessed by OGR, so it is up to the user to ensure it will match the schema of the OGR produced GML data file.</source>
+        <source>If provided, this URI will be inserted as the schema location. Note that the schema file isn't actually accessed by OGR, so it is up to the user to ensure it will match the schema of the OGR produced GML data file.</source>
         <translation>如果提供，此 URI 将作为架构位置插入。请注意，OGR 实际上不会访问该架构文件，因此用户需确保它与 OGR 生成的 GML 数据文件的架构相匹配。</translation>
     </message>
     <message>
@@ -19657,16 +19712,16 @@ If set to YES:  RFC 8142 standard: GeoJSON Text Sequences  (geojsons).</source>
         <translation>可设置为 TRUE，以避免在 GML 文件中写入应用目标命名空间的前缀。</translation>
     </message>
     <message>
-        <source>Defaults to &apos;http://ogr.maptools.org/&apos;. This is the application target namespace.</source>
-        <translation>默认为 &apos;http://ogr.maptools.org/&apos;。这是应用目标命名空间。</translation>
+        <source>Defaults to 'http://ogr.maptools.org/'. This is the application target namespace.</source>
+        <translation>默认为 'http://ogr.maptools.org/'。这是应用目标命名空间。</translation>
     </message>
     <message>
         <source>GML version to use.</source>
         <translation>要使用的 GML 版本。</translation>
     </message>
     <message>
-        <source>Only valid when FORMAT=GML3/GML3Degree/GML3.2. Default to YES. If YES, SRS with EPSG authority will be written with the &apos;urn:ogc:def:crs:EPSG::&apos; prefix. In the case the SRS is a geographic SRS without explicit AXIS order, but that the same SRS authority code imported with ImportFromEPSGA() should be treated as lat/long, then the function will take care of coordinate order swapping. If set to NO, SRS with EPSG authority will be written with the &apos;EPSG:&apos; prefix, even if they are in lat/long order.</source>
-        <translation>仅在 FORMAT=GML3/GML3Degree/GML3.2 时有效。默认为 YES。如果为 YES，具有 EPSG 授权的 SRS 将以 &apos;urn:ogc:def:crs:EPSG::&apos; 前缀写入。如果 SRS 是没有显式 AXIS 顺序的地理 SRS，但使用 ImportFromEPSGA() 导入的相同 SRS 授权代码应被视为纬度/经度，则函数将负责坐标顺序交换。如果设置为 NO，具有 EPSG 授权的 SRS 将以 &apos;EPSG:&apos; 前缀写入，即使它们是纬度/经度顺序。</translation>
+        <source>Only valid when FORMAT=GML3/GML3Degree/GML3.2. Default to YES. If YES, SRS with EPSG authority will be written with the 'urn:ogc:def:crs:EPSG::' prefix. In the case the SRS is a geographic SRS without explicit AXIS order, but that the same SRS authority code imported with ImportFromEPSGA() should be treated as lat/long, then the function will take care of coordinate order swapping. If set to NO, SRS with EPSG authority will be written with the 'EPSG:' prefix, even if they are in lat/long order.</source>
+        <translation>仅在 FORMAT=GML3/GML3Degree/GML3.2 时有效。默认为 YES。如果为 YES，具有 EPSG 授权的 SRS 将以 'urn:ogc:def:crs:EPSG::' 前缀写入。如果 SRS 是没有显式 AXIS 顺序的地理 SRS，但使用 ImportFromEPSGA() 导入的相同 SRS 授权代码应被视为纬度/经度，则函数将负责坐标顺序交换。如果设置为 NO，具有 EPSG 授权的 SRS 将以 'EPSG:' 前缀写入，即使它们是纬度/经度顺序。</translation>
     </message>
     <message>
         <source>only valid when FORMAT=GML3/GML3Degree/GML3.2) Default to YES. If set to NO, the &lt;gml:boundedBy&gt; element will not be written for each feature.</source>
@@ -19701,12 +19756,12 @@ If set to YES:  RFC 8142 standard: GeoJSON Text Sequences  (geojsons).</source>
         <translation>如果指定 GPX_USE_EXTENSIONS=YES，额外字段将写入 &lt;extensions&gt; 标签内。</translation>
     </message>
     <message>
-        <source>Only used if GPX_USE_EXTENSIONS=YES and GPX_EXTENSIONS_NS_URL is set. The namespace value used for extension tags. By default, &apos;ogr&apos;.</source>
-        <translation>仅在 GPX_USE_EXTENSIONS=YES 且 GPX_EXTENSIONS_NS_URL 已设置时使用。用于扩展标签的命名空间值。默认为 &apos;ogr&apos;。</translation>
+        <source>Only used if GPX_USE_EXTENSIONS=YES and GPX_EXTENSIONS_NS_URL is set. The namespace value used for extension tags. By default, 'ogr'.</source>
+        <translation>仅在 GPX_USE_EXTENSIONS=YES 且 GPX_EXTENSIONS_NS_URL 已设置时使用。用于扩展标签的命名空间值。默认为 'ogr'。</translation>
     </message>
     <message>
-        <source>Only used if GPX_USE_EXTENSIONS=YES and GPX_EXTENSIONS_NS is set. The namespace URI. By default, &apos;http://osgeo.org/gdal&apos;.</source>
-        <translation>仅在 GPX_USE_EXTENSIONS=YES 且 GPX_EXTENSIONS_NS 已设置时使用。命名空间 URI。默认为 &apos;http://osgeo.org/gdal&apos;。</translation>
+        <source>Only used if GPX_USE_EXTENSIONS=YES and GPX_EXTENSIONS_NS is set. The namespace URI. By default, 'http://osgeo.org/gdal'.</source>
+        <translation>仅在 GPX_USE_EXTENSIONS=YES 且 GPX_EXTENSIONS_NS 已设置时使用。命名空间 URI。默认为 'http://osgeo.org/gdal'。</translation>
     </message>
     <message>
         <source>By default files are created with the line termination conventions of the local platform (CR/LF on win32 or LF on all other systems). This may be overridden through use of the LINEFORMAT layer creation option which may have a value of CRLF (DOS format) or LF (Unix format).</source>
@@ -19729,7 +19784,7 @@ If set to YES:  RFC 8142 standard: GeoJSON Text Sequences  (geojsons).</source>
         <translation>DOCUMENT_ID 数据源创建选项可用于指定根 &lt;Document&gt; 节点的 id。默认值为 root_doc。</translation>
     </message>
     <message>
-        <source>Use this to turn on &apos;quick spatial index mode&apos;. In this mode writing files can be about 5 times faster, but spatial queries can be up to 30 times slower.</source>
+        <source>Use this to turn on 'quick spatial index mode'. In this mode writing files can be about 5 times faster, but spatial queries can be up to 30 times slower.</source>
         <translation>使用此选项可开启“快速空间索引模式”。在此模式下，写入文件的速度可提高约 5 倍，但空间查询可能慢达 30 倍。</translation>
     </message>
     <message>
@@ -19825,12 +19880,12 @@ If set to YES:  RFC 8142 standard: GeoJSON Text Sequences  (geojsons).</source>
         <translation>控制几何图形列使用的格式。默认为 WKB。这通常更节省空间和处理效率，但比 WKT（Well Known Text）更难检查或在简单应用程序中使用。</translation>
     </message>
     <message>
-        <source>Controls whether layer and field names will be laundered for easier use in SQLite. Laundered names will be converted to lower case and some special characters(&apos; - #) will be changed to underscores.</source>
-        <translation>控制图层和字段名称是否会被清洗以便在 SQLite 中更易使用。清洗后的名称将转换为小写，某些特殊字符(&apos; - #)将更改为下划线。</translation>
+        <source>Controls whether layer and field names will be laundered for easier use in SQLite. Laundered names will be converted to lower case and some special characters(' - #) will be changed to underscores.</source>
+        <translation>控制图层和字段名称是否会被清洗以便在 SQLite 中更易使用。清洗后的名称将转换为小写，某些特殊字符(' - #)将更改为下划线。</translation>
     </message>
     <message>
-        <source>column_name1[,column_name2, …] A list of (String) columns that must be compressed with ZLib DEFLATE algorithm. This might be beneficial for databases that have big string blobs. However, use with care, since the value of such columns will be seen as compressed binary content with other SQLite utilities (or previous OGR versions). With OGR, when inserting, modifying or querying compressed columns, compression/decompression is done transparently. However, such columns cannot be (easily) queried with an attribute filter or WHERE clause. Note: in table definition, such columns have the &apos;VARCHAR_deflate&apos; declaration type.</source>
-        <translation>column_name1[,column_name2, …] 必须使用 ZLib DEFLATE 算法压缩的（字符串）列的列表。对于具有大型字符串 blob 的数据库，这可能有益。但请谨慎使用，因为在使用其他 SQLite 工具（或早期 OGR 版本）时，此类列的值将被视为压缩的二进制内容。使用 OGR 时，插入、修改或查询压缩列时，压缩/解压缩是透明完成的。但是，此类列无法（轻易）通过属性过滤器或 WHERE 子句查询。注意：在表定义中，此类列的声明类型为 &apos;VARCHAR_deflate&apos;。</translation>
+        <source>column_name1[,column_name2, …] A list of (String) columns that must be compressed with ZLib DEFLATE algorithm. This might be beneficial for databases that have big string blobs. However, use with care, since the value of such columns will be seen as compressed binary content with other SQLite utilities (or previous OGR versions). With OGR, when inserting, modifying or querying compressed columns, compression/decompression is done transparently. However, such columns cannot be (easily) queried with an attribute filter or WHERE clause. Note: in table definition, such columns have the 'VARCHAR_deflate' declaration type.</source>
+        <translation>column_name1[,column_name2, …] 必须使用 ZLib DEFLATE 算法压缩的（字符串）列的列表。对于具有大型字符串 blob 的数据库，这可能有益。但请谨慎使用，因为在使用其他 SQLite 工具（或早期 OGR 版本）时，此类列的值将被视为压缩的二进制内容。使用 OGR 时，插入、修改或查询压缩列时，压缩/解压缩是透明完成的。但是，此类列无法（轻易）通过属性过滤器或 WHERE 子句查询。注意：在表定义中，此类列的声明类型为 'VARCHAR_deflate'。</translation>
     </message>
     <message>
         <source>SQLite</source>
@@ -19849,12 +19904,12 @@ If set to YES:  RFC 8142 standard: GeoJSON Text Sequences  (geojsons).</source>
         <translation>如果几何图形 BLOB 的格式是 SpatiaLite 类型，则此选项可用于控制是否必须使用几何图形（LINESTRING、POLYGON）的压缩格式。</translation>
     </message>
     <message>
-        <source>Used to force the SRID number of the SRS associated with the layer. When this option isn&apos;t specified and that a SRS is associated with the layer, a search is made in the spatial_ref_sys to find a match for the SRS, and, if there is no match, a new entry is inserted for the SRS in the spatial_ref_sys table. When the SRID option is specified, this search (and the eventual insertion of a new entry) will not be done: the specified SRID is used as such.</source>
+        <source>Used to force the SRID number of the SRS associated with the layer. When this option isn't specified and that a SRS is associated with the layer, a search is made in the spatial_ref_sys to find a match for the SRS, and, if there is no match, a new entry is inserted for the SRS in the spatial_ref_sys table. When the SRID option is specified, this search (and the eventual insertion of a new entry) will not be done: the specified SRID is used as such.</source>
         <translation>用于强制指定与图层关联的 SRS 的 SRID 编号。如果未指定此选项且图层关联了 SRS，则会在 spatial_ref_sys 中搜索与该 SRS 匹配的项；如果没有匹配项，则在 spatial_ref_sys 表中为该 SRS 插入新条目。指定 SRID 选项时，将不进行此搜索（也不会插入新条目）：直接使用指定的 SRID。</translation>
     </message>
     <message>
-        <source>column_name1[,column_name2, …] A list of (String) columns that must be compressed with ZLib DEFLATE algorithm. This might be beneficial for databases that have big string blobs. However, use with care, since the value of such columns will be seen as compressed binary content with other SQLite utilities (or previous OGR versions). With OGR, when inserting, modifying or queryings compressed columns, compression/decompression is done transparently. However, such columns cannot be (easily) queried with an attribute filter or WHERE clause. Note: in table definition, such columns have the &apos;VARCHAR_deflate&apos; declaration type.</source>
-        <translation>column_name1[,column_name2, …] 必须使用 ZLib DEFLATE 算法压缩的（字符串）列的列表。对于具有大型字符串 blob 的数据库，这可能有益。但请谨慎使用，因为在使用其他 SQLite 工具（或早期 OGR 版本）时，此类列的值将被视为压缩的二进制内容。使用 OGR 时，插入、修改或查询压缩列时，压缩/解压缩是透明完成的。但是，此类列无法（轻易）通过属性过滤器或 WHERE 子句查询。注意：在表定义中，此类列的声明类型为 &apos;VARCHAR_deflate&apos;。</translation>
+        <source>column_name1[,column_name2, …] A list of (String) columns that must be compressed with ZLib DEFLATE algorithm. This might be beneficial for databases that have big string blobs. However, use with care, since the value of such columns will be seen as compressed binary content with other SQLite utilities (or previous OGR versions). With OGR, when inserting, modifying or queryings compressed columns, compression/decompression is done transparently. However, such columns cannot be (easily) queried with an attribute filter or WHERE clause. Note: in table definition, such columns have the 'VARCHAR_deflate' declaration type.</source>
+        <translation>column_name1[,column_name2, …] 必须使用 ZLib DEFLATE 算法压缩的（字符串）列的列表。对于具有大型字符串 blob 的数据库，这可能有益。但请谨慎使用，因为在使用其他 SQLite 工具（或早期 OGR 版本）时，此类列的值将被视为压缩的二进制内容。使用 OGR 时，插入、修改或查询压缩列时，压缩/解压缩是透明完成的。但是，此类列无法（轻易）通过属性过滤器或 WHERE 子句查询。注意：在表定义中，此类列的声明类型为 'VARCHAR_deflate'。</translation>
     </message>
     <message>
         <source>Override the header file used - in place of header.dxf.</source>
@@ -19897,16 +19952,16 @@ If set to YES:  RFC 8142 standard: GeoJSON Text Sequences  (geojsons).</source>
         <translation>设置图层名称别名。</translation>
     </message>
     <message>
-        <source>Set name of geometry column in new layer. Defaults to &apos;SHAPE&apos;.</source>
-        <translation>在新图层中设置几何图形列的名称。默认为 &apos;SHAPE&apos;。</translation>
+        <source>Set name of geometry column in new layer. Defaults to 'SHAPE'.</source>
+        <translation>在新图层中设置几何图形列的名称。默认为 'SHAPE'。</translation>
     </message>
     <message>
-        <source>Whether the values of the geometry column can be NULL. Can be set to NO so that geometry is required. Default to &apos;YES&apos;.</source>
-        <translation>几何图形列的值是否可以为 NULL。可设置为 NO 以要求必须提供几何图形。默认为 &apos;YES&apos;。</translation>
+        <source>Whether the values of the geometry column can be NULL. Can be set to NO so that geometry is required. Default to 'YES'.</source>
+        <translation>几何图形列的值是否可以为 NULL。可设置为 NO 以要求必须提供几何图形。默认为 'YES'。</translation>
     </message>
     <message>
-        <source>Name of the OID column to create. Defaults to &apos;OBJECTID&apos;.</source>
-        <translation>要创建的 OID 列的名称。默认为 &apos;OBJECTID&apos;。</translation>
+        <source>Name of the OID column to create. Defaults to 'OBJECTID'.</source>
+        <translation>要创建的 OID 列的名称。默认为 'OBJECTID'。</translation>
     </message>
     <message>
         <source>A list of strings of format field_name=fgdb_field_type (separated by comma) to force the FileGDB column type of fields to be created.</source>
@@ -19977,8 +20032,8 @@ If set to YES:  RFC 8142 standard: GeoJSON Text Sequences  (geojsons).</source>
         <translation>几何图形列的格式。</translation>
     </message>
     <message>
-        <source>Controls whether layer and field names will be laundered for easier use. Laundered names will be converted to lower case and some special characters(&apos; - #) will be changed to underscores.</source>
-        <translation>控制图层和字段名称是否会被清洗以便更易使用。清洗后的名称将转换为小写，某些特殊字符(&apos; - #)将更改为下划线。</translation>
+        <source>Controls whether layer and field names will be laundered for easier use. Laundered names will be converted to lower case and some special characters(' - #) will be changed to underscores.</source>
+        <translation>控制图层和字段名称是否会被清洗以便更易使用。清洗后的名称将转换为小写，某些特殊字符(' - #)将更改为下划线。</translation>
     </message>
     <message>
         <source>Name for the geometry column. Defaults to wkb_geometry for GEOM_TYPE=geometry or the_geog for GEOM_TYPE=geography</source>
@@ -20041,8 +20096,8 @@ If set to YES:  RFC 8142 standard: GeoJSON Text Sequences  (geojsons).</source>
         <translation>无法就地覆盖 OGR 图层</translation>
     </message>
     <message>
-        <source>Failed to transform feature with ID &apos;%1&apos;. Writing stopped. (Exception: %2)</source>
-        <translation>变换 ID 为 &apos;%1&apos; 的要素失败。写入已停止。（异常：%2）</translation>
+        <source>Failed to transform feature with ID '%1'. Writing stopped. (Exception: %2)</source>
+        <translation>变换 ID 为 '%1' 的要素失败。写入已停止。（异常：%2）</translation>
     </message>
     <message>
         <source>Feature write errors:</source>
@@ -20065,31 +20120,31 @@ Only %1 of %2 features written.</source>
         <translation>变换失败，写入已停止。（异常：%1）</translation>
     </message>
     <message>
-        <source>Error zip file does not exist: &apos;%1&apos;</source>
-        <translation>错误：zip 文件不存在：&apos;%1&apos;</translation>
+        <source>Error zip file does not exist: '%1'</source>
+        <translation>错误：zip 文件不存在：'%1'</translation>
     </message>
     <message>
         <source>Error zip filename is empty</source>
         <translation>错误：zip 文件名为空</translation>
     </message>
     <message>
-        <source>Error output dir does not exist: &apos;%1&apos;</source>
-        <translation>错误：输出目录不存在：&apos;%1&apos;</translation>
+        <source>Error output dir does not exist: '%1'</source>
+        <translation>错误：输出目录不存在：'%1'</translation>
     </message>
     <message>
-        <source>Error output dir is not a directory: &apos;%1&apos;</source>
-        <translation>错误：输出目录不是目录：&apos;%1&apos;</translation>
+        <source>Error output dir is not a directory: '%1'</source>
+        <translation>错误：输出目录不是目录：'%1'</translation>
     </message>
     <message>
-        <source>Error output dir is not writable: &apos;%1&apos;</source>
-        <translation>错误：输出目录不可写：&apos;%1&apos;</translation>
+        <source>Error output dir is not writable: '%1'</source>
+        <translation>错误：输出目录不可写：'%1'</translation>
     </message>
     <message>
         <source>Zip has %1 entries; refusing above %2</source>
         <translation>zip 包含 %1 个条目；拒绝超过 %2</translation>
     </message>
     <message>
-        <source>Error reading zip entry %1: &apos;%2&apos;</source>
+        <source>Error reading zip entry %1: '%2'</source>
         <translation>读取 ZIP 条目 %1 时出错：“%2”</translation>
     </message>
     <message>
@@ -20097,7 +20152,7 @@ Only %1 of %2 features written.</source>
         <translation>超出 zip 条目大小上限（条目 %1，声明为 %2 字节）</translation>
     </message>
     <message>
-        <source>Error opening zip entry %1: &apos;%2&apos;</source>
+        <source>Error opening zip entry %1: '%2'</source>
         <translation>打开 ZIP 条目 %1 时出错：“%2”</translation>
     </message>
     <message>
@@ -20113,52 +20168,52 @@ Only %1 of %2 features written.</source>
         <translation>无法写入 %1</translation>
     </message>
     <message>
-        <source>Error reading file: &apos;%1&apos;</source>
-        <translation>读取文件时出错：&apos;%1&apos;</translation>
+        <source>Error reading file: '%1'</source>
+        <translation>读取文件时出错：'%1'</translation>
     </message>
     <message>
-        <source>Error getting files: &apos;%1&apos;</source>
-        <translation>获取文件时出错：&apos;%1&apos;</translation>
+        <source>Error getting files: '%1'</source>
+        <translation>获取文件时出错：'%1'</translation>
     </message>
     <message>
-        <source>Error opening zip archive: &apos;%1&apos; (Error code: %2)</source>
-        <translation>打开 zip 归档时出错：&apos;%1&apos;（错误代码：%2）</translation>
+        <source>Error opening zip archive: '%1' (Error code: %2)</source>
+        <translation>打开 zip 归档时出错：'%1'（错误代码：%2）</translation>
     </message>
     <message>
-        <source>Error input file does not exist: &apos;%1&apos;</source>
-        <translation>错误：输入文件不存在：&apos;%1&apos;</translation>
+        <source>Error input file does not exist: '%1'</source>
+        <translation>错误：输入文件不存在：'%1'</translation>
     </message>
     <message>
-        <source>Error adding file &apos;%1&apos;: %2</source>
-        <translation>添加文件 &apos;%1&apos; 时出错：%2</translation>
+        <source>Error adding file '%1': %2</source>
+        <translation>添加文件 '%1' 时出错：%2</translation>
     </message>
     <message>
-        <source>Error creating data source &apos;%1&apos;: %2</source>
-        <translation>创建数据源 &apos;%1&apos; 时出错：%2</translation>
+        <source>Error creating data source '%1': %2</source>
+        <translation>创建数据源 '%1' 时出错：%2</translation>
     </message>
     <message>
-        <source>Error creating zip archive &apos;%1&apos;: %2</source>
-        <translation>创建 zip 归档 &apos;%1&apos; 时出错：%2</translation>
+        <source>Error creating zip archive '%1': %2</source>
+        <translation>创建 zip 归档 '%1' 时出错：%2</translation>
     </message>
     <message>
         <source>Error file name in zip is empty</source>
         <translation>错误：zip 中的文件名为空</translation>
     </message>
     <message>
-        <source>Error opening zip archive &apos;%1&apos;: %2</source>
-        <translation>打开 zip 归档 &apos;%1&apos; 时出错：%2</translation>
+        <source>Error opening zip archive '%1': %2</source>
+        <translation>打开 zip 归档 '%1' 时出错：%2</translation>
     </message>
     <message>
-        <source>File &apos;%1&apos; not found in zip archive &apos;%2&apos;: %3</source>
-        <translation>在 zip 归档 &apos;%2&apos; 中未找到文件 &apos;%1&apos;：%3</translation>
+        <source>File '%1' not found in zip archive '%2': %3</source>
+        <translation>在 zip 归档 '%2' 中未找到文件 '%1'：%3</translation>
     </message>
     <message>
-        <source>Could not open file &apos;%1&apos; in zip archive &apos;%2&apos;: %3</source>
-        <translation>无法打开 zip 归档 &apos;%2&apos; 中的文件 &apos;%1&apos;：%3</translation>
+        <source>Could not open file '%1' in zip archive '%2': %3</source>
+        <translation>无法打开 zip 归档 '%2' 中的文件 '%1'：%3</translation>
     </message>
     <message>
-        <source>Error reading file &apos;%1&apos; from zip archive &apos;%2&apos;.</source>
-        <translation>从 zip 归档 &apos;%2&apos; 读取文件 &apos;%1&apos; 时出错。</translation>
+        <source>Error reading file '%1' from zip archive '%2'.</source>
+        <translation>从 zip 归档 '%2' 读取文件 '%1' 时出错。</translation>
     </message>
     <message>
         <source>Error loading OpenCL program source from path %1</source>
@@ -20305,39 +20360,39 @@ Only %1 of %2 features written.</source>
         <translation>线刻度居中</translation>
     </message>
     <message>
-        <source>Can&apos;t set value for setting. Value &apos;%1&apos; is less than minimum value &apos;%2&apos;.</source>
-        <translation>无法为设置赋值。值 &apos;%1&apos; 小于最小值 &apos;%2&apos;。</translation>
+        <source>Can't set value for setting. Value '%1' is less than minimum value '%2'.</source>
+        <translation>无法为设置赋值。值 '%1' 小于最小值 '%2'。</translation>
     </message>
     <message>
-        <source>Can&apos;t set value for setting. Value &apos;%1&apos; is greater than maximum value &apos;%2&apos;.</source>
-        <translation>无法为设置赋值。值 &apos;%1&apos; 大于最大值 &apos;%2&apos;。</translation>
+        <source>Can't set value for setting. Value '%1' is greater than maximum value '%2'.</source>
+        <translation>无法为设置赋值。值 '%1' 大于最大值 '%2'。</translation>
     </message>
     <message>
-        <source>Settings tree node &apos;%1&apos; already holds a child setting with key &apos;%2&apos;.</source>
-        <translation>设置树节点 &apos;%1&apos; 已包含键为 &apos;%2&apos; 的子设置。</translation>
+        <source>Settings tree node '%1' already holds a child setting with key '%2'.</source>
+        <translation>设置树节点 '%1' 已包含键为 '%2' 的子设置。</translation>
     </message>
     <message>
-        <source>Settings tree node &apos;%1&apos; already holds a child node with key &apos;%2&apos;, but it is not a named list..</source>
-        <translation>设置树节点 &apos;%1&apos; 已包含键为 &apos;%2&apos; 的子节点，但它不是命名列表..</translation>
+        <source>Settings tree node '%1' already holds a child node with key '%2', but it is not a named list..</source>
+        <translation>设置树节点 '%1' 已包含键为 '%2' 的子节点，但它不是命名列表..</translation>
     </message>
     <message>
-        <source>Settings tree node &apos;%1&apos; already holds a child tree node with key &apos;%2&apos;.</source>
-        <translation>设置树节点 &apos;%1&apos; 已包含键为 &apos;%2&apos; 的子树节点。</translation>
+        <source>Settings tree node '%1' already holds a child tree node with key '%2'.</source>
+        <translation>设置树节点 '%1' 已包含键为 '%2' 的子树节点。</translation>
     </message>
     <message>
-        <source>The number of given parent named items (%1) for the node &apos;%2&apos; doesn&apos;t match with the number of named items in the key (%3).</source>
-        <translation>节点 &apos;%2&apos; 的给定父命名项数 (%1) 与键中命名项数 (%3) 不匹配。</translation>
+        <source>The number of given parent named items (%1) for the node '%2' doesn't match with the number of named items in the key (%3).</source>
+        <translation>节点 '%2' 的给定父命名项数 (%1) 与键中命名项数 (%3) 不匹配。</translation>
     </message>
     <message>
-        <source>The named list node &apos;%1&apos; has no option to set the current selected entry.</source>
-        <translation>命名列表节点 &apos;%1&apos; 没有设置当前所选条目的选项。</translation>
+        <source>The named list node '%1' has no option to set the current selected entry.</source>
+        <translation>命名列表节点 '%1' 没有设置当前所选条目的选项。</translation>
     </message>
     <message>
-        <source>The number of given parent named items (%1) doesn&apos;t match with the number of named items in the key (%2).</source>
+        <source>The number of given parent named items (%1) doesn't match with the number of named items in the key (%2).</source>
         <translation>给定的父命名项数 (%1) 与键中命名项数 (%2) 不匹配。</translation>
     </message>
     <message>
-        <source>Current implementation of QgsSettingsTreeNamedListNode::items doesn&apos;t handle more than 5 parent named items</source>
+        <source>Current implementation of QgsSettingsTreeNamedListNode::items doesn't handle more than 5 parent named items</source>
         <translation>QgsSettingsTreeNamedListNode::items 的当前实现不能处理超过 5 个父命名项</translation>
     </message>
     <message>
@@ -20629,8 +20684,8 @@ Only %1 of %2 features written.</source>
         <translation>自定义虚线模式</translation>
     </message>
     <message>
-        <source>[&lt;b&gt;&lt;dash&gt;;&lt;space&gt;&lt;/b&gt;] e.g. &apos;8;2;1;2&apos;</source>
-        <translation>[&lt;b&gt;&lt;dash&gt;;&lt;space&gt;&lt;/b&gt;] 例如 &apos;8;2;1;2&apos;</translation>
+        <source>[&lt;b&gt;&lt;dash&gt;;&lt;space&gt;&lt;/b&gt;] e.g. '8;2;1;2'</source>
+        <translation>[&lt;b&gt;&lt;dash&gt;;&lt;space&gt;&lt;/b&gt;] 例如 '8;2;1;2'</translation>
     </message>
     <message>
         <source>Line cap style</source>
@@ -20881,16 +20936,16 @@ Only %1 of %2 features written.</source>
         <translation>几何图形生成器</translation>
     </message>
     <message>
-        <source>Brush style &apos;%1&apos; is not supported for SLD</source>
-        <translation>SLD 不支持画刷样式 &apos;%1&apos;</translation>
+        <source>Brush style '%1' is not supported for SLD</source>
+        <translation>SLD 不支持画刷样式 '%1'</translation>
     </message>
     <message>
         <source>WARNING: Custom dash pattern required but not provided. Using default dash pattern.</source>
         <translation>警告：需要自定义虚线模式但未提供。将使用默认虚线模式。</translation>
     </message>
     <message>
-        <source>Pen style &apos;%1&apos; is not supported for SLD</source>
-        <translation>SLD 不支持画笔样式 &apos;%1&apos;</translation>
+        <source>Pen style '%1' is not supported for SLD</source>
+        <translation>SLD 不支持画笔样式 '%1'</translation>
     </message>
     <message>
         <source>Parser error encountered when converting expression to SLD: %1 - Expression was: %2</source>
@@ -20901,8 +20956,8 @@ Only %1 of %2 features written.</source>
         <translation>矢量场符号图层无法转换为 SLD</translation>
     </message>
     <message>
-        <source>JSON is not a valid Cesium 3D Tiles source (does not contain &quot;root&quot; value)</source>
-        <translation>JSON 不是有效的 Cesium 3D Tiles 源（不包含 &quot;root&quot; 值）</translation>
+        <source>JSON is not a valid Cesium 3D Tiles source (does not contain "root" value)</source>
+        <translation>JSON 不是有效的 Cesium 3D Tiles 源（不包含 "root" 值）</translation>
     </message>
     <message>
         <source>JSON is not a valid Cesium 3D Tiles source (unsupported boundingVolume format)</source>
@@ -20933,11 +20988,11 @@ Only %1 of %2 features written.</source>
         <translation>意外的切片格式：%1</translation>
     </message>
     <message>
-        <source>Invalid CRS &apos;%1&apos;!</source>
-        <translation>无效的坐标系 (CRS) &apos;%1&apos;！</translation>
+        <source>Invalid CRS '%1'!</source>
+        <translation>无效的坐标系 (CRS) '%1'！</translation>
     </message>
     <message>
-        <source>Bounds array doesn&apos;t have 4 items</source>
+        <source>Bounds array doesn't have 4 items</source>
         <translation>边界数组没有 4 个项</translation>
     </message>
     <message>
@@ -21005,16 +21060,16 @@ Only %1 of %2 features written.</source>
         <translation>Glob</translation>
     </message>
     <message>
-        <source>Topological points added by &apos;%1&apos;</source>
-        <translation>由 &apos;%1&apos; 添加的拓扑点</translation>
+        <source>Topological points added by '%1'</source>
+        <translation>由 '%1' 添加的拓扑点</translation>
     </message>
     <message>
         <source>List of features to merge is empty</source>
         <translation>要合并的要素列表为空</translation>
     </message>
     <message>
-        <source>Could not store value &apos;%1&apos; in field of type %2: %3</source>
-        <translation>无法在类型为 %2 的字段中存储值 &apos;%1&apos;：%3</translation>
+        <source>Could not store value '%1' in field of type %2: %3</source>
+        <translation>无法在类型为 %2 的字段中存储值 '%1'：%3</translation>
     </message>
     <message>
         <source>Merged features</source>
@@ -21031,8 +21086,8 @@ Only %1 of %2 features written.</source>
 %3</translation>
     </message>
     <message>
-        <source>Parser error for field &quot;%1&quot; with expression &quot;%2&quot;: %3</source>
-        <translation>字段 &quot;%1&quot; 的表达式 &quot;%2&quot; 发生解析器错误：%3</translation>
+        <source>Parser error for field "%1" with expression "%2": %3</source>
+        <translation>字段 "%1" 的表达式 "%2" 发生解析器错误：%3</translation>
     </message>
     <message>
         <source>Import was canceled at %1 of %2</source>
@@ -21043,12 +21098,12 @@ Only %1 of %2 features written.</source>
         <translation>矢量导入</translation>
     </message>
     <message>
-        <source>Failed to transform a feature with ID &apos;%1&apos; to single part. Writing stopped.</source>
-        <translation>无法将 ID 为 &apos;%1&apos; 的要素变换为单个部分。写入已停止。</translation>
+        <source>Failed to transform a feature with ID '%1' to single part. Writing stopped.</source>
+        <translation>无法将 ID 为 '%1' 的要素变换为单个部分。写入已停止。</translation>
     </message>
     <message>
-        <source>Evaluation error in expression &quot;%1&quot;: %2</source>
-        <translation>表达式 &quot;%1&quot; 的求值错误：%2</translation>
+        <source>Evaluation error in expression "%1": %2</source>
+        <translation>表达式 "%1" 的求值错误：%2</translation>
     </message>
     <message>
         <source>Only %1 of %2 features written.</source>
@@ -21387,12 +21442,12 @@ Last frames:
         <translation>%1：跳过不支持的表达式</translation>
     </message>
     <message>
-        <source>%1: Skipping unsupported expression &quot;%2&quot;</source>
-        <translation>%1：跳过不支持的表达式 &quot;%2&quot;</translation>
+        <source>%1: Skipping unsupported expression "%2"</source>
+        <translation>%1：跳过不支持的表达式 "%2"</translation>
     </message>
     <message>
-        <source>%1: Could not retrieve sprite &apos;%2&apos;</source>
-        <translation>%1：无法检索精灵 &apos;%2&apos;</translation>
+        <source>%1: Could not retrieve sprite '%2'</source>
+        <translation>%1：无法检索精灵 '%2'</translation>
     </message>
     <message>
         <source>%1: Skipping unsupported sprite type (%2).</source>
@@ -21407,8 +21462,8 @@ Last frames:
         <translation>%1：跳过不支持的表达式部分</translation>
     </message>
     <message>
-        <source>Invalid source type &quot;%1&quot; for source &quot;%2&quot;</source>
-        <translation>源 &quot;%2&quot; 的源类型 &quot;%1&quot; 无效</translation>
+        <source>Invalid source type "%1" for source "%2"</source>
+        <translation>源 "%2" 的源类型 "%1" 无效</translation>
     </message>
     <message>
         <source>%1 scheme is not supported for raster source %2</source>
@@ -21439,36 +21494,36 @@ Last frames:
         <translation>找到的切片索引节点其子树定义在不同的索引文件中 -- 尚不支持此功能！</translation>
     </message>
     <message>
-        <source>Error reading metadata: &apos;%1&apos;</source>
-        <translation>读取元数据时出错：&apos;%1&apos;</translation>
+        <source>Error reading metadata: '%1'</source>
+        <translation>读取元数据时出错：'%1'</translation>
     </message>
     <message>
-        <source>Error reading style definition: &apos;%1&apos;</source>
-        <translation>读取样式定义时出错：&apos;%1&apos;</translation>
+        <source>Error reading style definition: '%1'</source>
+        <translation>读取样式定义时出错：'%1'</translation>
     </message>
     <message>
-        <source>Error reading sprite definition: &apos;%1&apos;</source>
-        <translation>读取精灵定义时出错：&apos;%1&apos;</translation>
+        <source>Error reading sprite definition: '%1'</source>
+        <translation>读取精灵定义时出错：'%1'</translation>
     </message>
     <message>
-        <source>Error reading sprite image: &apos;%1&apos;</source>
-        <translation>读取精灵图像时出错：&apos;%1&apos;</translation>
+        <source>Error reading sprite image: '%1'</source>
+        <translation>读取精灵图像时出错：'%1'</translation>
     </message>
     <message>
         <source>Error reading layer metadata (line %1, col %2): %3</source>
         <translation>读取图层元数据时出错（第 %1 行，第 %2 列）：%3</translation>
     </message>
     <message>
-        <source>Error reading layer metadata: &apos;%1&apos;</source>
-        <translation>读取图层元数据时出错：&apos;%1&apos;</translation>
+        <source>Error reading layer metadata: '%1'</source>
+        <translation>读取图层元数据时出错：'%1'</translation>
     </message>
     <message>
         <source>Error extracting bundle contents as gzip: %1</source>
         <translation>以 gzip 提取捆绑包内容时出错：%1</translation>
     </message>
     <message>
-        <source>Error reading tile: &apos;%1&apos;</source>
-        <translation>读取切片时出错：&apos;%1&apos;</translation>
+        <source>Error reading tile: '%1'</source>
+        <translation>读取切片时出错：'%1'</translation>
     </message>
     <message>
         <source>VTPK Vector Tiles data provider</source>
@@ -21971,12 +22026,12 @@ Last frames:
         <translation>变换输出（文本文件）</translation>
     </message>
     <message>
-        <source>GDAL tool &apos;%1&apos; not found. Ensure GDAL tools are installed.</source>
-        <translation>未找到 GDAL 工具 &apos;%1&apos;。请确保已安装 GDAL 工具。</translation>
+        <source>GDAL tool '%1' not found. Ensure GDAL tools are installed.</source>
+        <translation>未找到 GDAL 工具 '%1'。请确保已安装 GDAL 工具。</translation>
     </message>
     <message>
-        <source>Failed to build arguments for GDAL tool &apos;%1&apos;.</source>
-        <translation>为 GDAL 工具 &apos;%1&apos; 构建参数失败。</translation>
+        <source>Failed to build arguments for GDAL tool '%1'.</source>
+        <translation>为 GDAL 工具 '%1' 构建参数失败。</translation>
     </message>
     <message>
         <source>Running: %1</source>
@@ -22115,8 +22170,8 @@ Last frames:
         <translation>解析工具 %1 失败：%2</translation>
     </message>
     <message>
-        <source>Tool in %1 has no &apos;id&apos; field</source>
-        <translation>%1 中的工具没有 &apos;id&apos; 字段</translation>
+        <source>Tool in %1 has no 'id' field</source>
+        <translation>%1 中的工具没有 'id' 字段</translation>
     </message>
     <message>
         <source>Skipping tool %1 in %2: duplicate id</source>
@@ -22383,12 +22438,12 @@ Last frames:
         <translation>校正</translation>
     </message>
     <message>
-        <source>OTB application &apos;%1&apos; not found. Ensure OTB is installed.</source>
-        <translation>未找到 OTB 应用程序 &apos;%1&apos;。请确保已安装 OTB。</translation>
+        <source>OTB application '%1' not found. Ensure OTB is installed.</source>
+        <translation>未找到 OTB 应用程序 '%1'。请确保已安装 OTB。</translation>
     </message>
     <message>
-        <source>OTB application &apos;%1&apos; produced no command line.</source>
-        <translation>OTB 应用程序 &apos;%1&apos; 未生成命令行。</translation>
+        <source>OTB application '%1' produced no command line.</source>
+        <translation>OTB 应用程序 '%1' 未生成命令行。</translation>
     </message>
     <message>
         <source>Running: %1 %2</source>
@@ -22611,20 +22666,20 @@ Last frames:
         <translation>监督</translation>
     </message>
     <message>
-        <source>OTB application &apos;%1&apos; not found.
+        <source>OTB application '%1' not found.
 Expected at: tools/otb/otbcli_%1
 Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</source>
-        <translation>未找到 OTB 应用程序 &apos;%1&apos;。
+        <translation>未找到 OTB 应用程序 '%1'。
 预期位置：tools/otb/otbcli_%1
 请设置 SICNU_OTB_PATH 环境变量或在首选项中配置 OTB 路径。</translation>
     </message>
     <message>
-        <source>Failed to build arguments for OTB application &apos;%1&apos;.</source>
-        <translation>为 OTB 应用程序 &apos;%1&apos; 构建参数失败。</translation>
+        <source>Failed to build arguments for OTB application '%1'.</source>
+        <translation>为 OTB 应用程序 '%1' 构建参数失败。</translation>
     </message>
     <message>
-        <source>OTB application &apos;%1&apos; failed</source>
-        <translation>OTB 应用程序 &apos;%1&apos; 失败</translation>
+        <source>OTB application '%1' failed</source>
+        <translation>OTB 应用程序 '%1' 失败</translation>
     </message>
     <message>
         <source>Assign Projection</source>
@@ -22787,8 +22842,8 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
         <translation>已提取</translation>
     </message>
     <message>
-        <source>Field &apos;%1&apos; not found</source>
-        <translation>未找到字段 &apos;%1&apos;</translation>
+        <source>Field '%1' not found</source>
+        <translation>未找到字段 '%1'</translation>
     </message>
     <message>
         <source>dem</source>
@@ -22955,8 +23010,8 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
         <translation>无效的栅格尺寸</translation>
     </message>
     <message>
-        <source>CRS mismatch: layer &apos;%1&apos; has CRS &apos;%2&apos;, but reference layer has &apos;%3&apos;</source>
-        <translation>坐标系 (CRS) 不匹配：图层 &apos;%1&apos; 的坐标系 (CRS) 为 &apos;%2&apos;，但参考图层为 &apos;%3&apos;</translation>
+        <source>CRS mismatch: layer '%1' has CRS '%2', but reference layer has '%3'</source>
+        <translation>坐标系 (CRS) 不匹配：图层 '%1' 的坐标系 (CRS) 为 '%2'，但参考图层为 '%3'</translation>
     </message>
     <message>
         <source>Expression references band b%1 but only %2 bands are available</source>
@@ -23075,8 +23130,8 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
         <translation>正在计算 NDVI...</translation>
     </message>
     <message>
-        <source>CRS mismatch: red layer has CRS &apos;%1&apos;, but NIR layer has &apos;%2&apos;</source>
-        <translation>坐标系 (CRS) 不匹配：红波段图层的坐标系 (CRS) 为 &apos;%1&apos;，但近红外图层为 &apos;%2&apos;</translation>
+        <source>CRS mismatch: red layer has CRS '%1', but NIR layer has '%2'</source>
+        <translation>坐标系 (CRS) 不匹配：红波段图层的坐标系 (CRS) 为 '%1'，但近红外图层为 '%2'</translation>
     </message>
     <message>
         <source>NIR band</source>
@@ -23171,7 +23226,7 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
         <translation>输入必须是可读取的栅格图层。</translation>
     </message>
     <message>
-        <source>Statistics depend on the raster provider&apos;s cached or computed band stats.</source>
+        <source>Statistics depend on the raster provider's cached or computed band stats.</source>
         <translation>统计信息取决于栅格数据提供者缓存或计算的波段统计。</translation>
     </message>
     <message>
@@ -23347,7 +23402,7 @@ Set SICNU_OTB_PATH environment variable or configure OTB path in Preferences.</s
         <translation>表达式必须使用有效的变量（b1、b2 等）。</translation>
     </message>
     <message>
-        <source>All input bands must have matching spatial extents and resolutions, or they will be resampled to the first layer&apos;s geometry.</source>
+        <source>All input bands must have matching spatial extents and resolutions, or they will be resampled to the first layer's geometry.</source>
         <translation>所有输入波段必须具有匹配的空间范围和分辨率，否则它们将被重采样到第一个图层的几何形状。</translation>
     </message>
     <message>
@@ -24165,15 +24220,15 @@ Remove anyway?</source>
         <translation>（缺失） </translation>
     </message>
     <message>
-        <source>Could not allocate buffer for file &apos;%1&apos; in zip archive &apos;%2&apos;.</source>
+        <source>Could not allocate buffer for file '%1' in zip archive '%2'.</source>
         <translation>无法为文件“%1”分配缓冲区（ZIP 归档：“%2”）。</translation>
     </message>
     <message>
-        <source>File &apos;%1&apos; in zip archive &apos;%2&apos; declares an invalid size (%3 bytes).</source>
+        <source>File '%1' in zip archive '%2' declares an invalid size (%3 bytes).</source>
         <translation>文件“%1”（ZIP 归档：“%2”）声明的大小无效（%3 字节）。</translation>
     </message>
     <message>
-        <source>Fit the active map canvas to this group&apos;s spatial layers.</source>
+        <source>Fit the active map canvas to this group's spatial layers.</source>
         <translation>将活动地图画布缩放至此分组空间图层的范围。</translation>
     </message>
     <message>
@@ -24221,7 +24276,7 @@ Remove anyway?</source>
         <translation>未知类型</translation>
     </message>
     <message>
-        <source>Tool &apos;%1&apos; produced no output on stdout</source>
+        <source>Tool '%1' produced no output on stdout</source>
         <translation>工具“%1”未在标准输出中产生任何内容</translation>
     </message>
     <message>
@@ -24372,9 +24427,9 @@ Remove anyway?</source>
         <translation>保存编辑</translation>
     </message>
     <message>
-        <source>Failed to save edits on layer &apos;%1&apos;:
+        <source>Failed to save edits on layer '%1':
 %2</source>
-        <translation>保存在图层 &apos;%1&apos; 上的编辑失败：
+        <translation>保存在图层 '%1' 上的编辑失败：
 %2</translation>
     </message>
 </context>
@@ -24389,7 +24444,7 @@ Remove anyway?</source>
         <translation>插件</translation>
     </message>
     <message>
-        <source>Plugin &apos;%1&apos; loaded</source>
+        <source>Plugin '%1' loaded</source>
         <translation>插件“%1”已加载</translation>
     </message>
     <message>
@@ -25091,7 +25146,7 @@ If display / processing references exist, their presentations are removed cascad
         <translation>缩放到所有图层范围。</translation>
     </message>
     <message>
-        <source>Zooms to the current layer&apos;s extent.</source>
+        <source>Zooms to the current layer's extent.</source>
         <translation>缩放到当前图层范围。</translation>
     </message>
     <message>
@@ -25703,11 +25758,11 @@ If display / processing references exist, their presentations are removed cascad
         <translation>打开帮助文档。</translation>
     </message>
     <message>
-        <source>What&apos;s This?</source>
+        <source>What's This?</source>
         <translation>这是什么？</translation>
     </message>
     <message>
-        <source>Enter &apos;What&apos;s This?&apos; mode and click any widget for its explanation.</source>
+        <source>Enter 'What's This?' mode and click any widget for its explanation.</source>
         <translation>进入「这是什么」模式，点击任意控件查看说明。</translation>
     </message>
     <message>
@@ -26113,7 +26168,7 @@ This feature only adjusts the map display contrast; it exports no new file.</sou
         <translation>未选中图层。</translation>
     </message>
     <message>
-        <source>Layer CRS set to: %1 for &quot;%2&quot;</source>
+        <source>Layer CRS set to: %1 for "%2"</source>
         <translation>图层“%2”的 CRS 已设置为 %1</translation>
     </message>
     <message>
@@ -26125,7 +26180,7 @@ This feature only adjusts the map display contrast; it exports no new file.</sou
         <translation>卷帘对比至少需要两个栅格图层</translation>
     </message>
     <message>
-        <source>Swipe tool active — move mouse to compare &apos;%1&apos; vs &apos;%2&apos;</source>
+        <source>Swipe tool active — move mouse to compare '%1' vs '%2'</source>
         <translation>卷帘工具已激活——移动鼠标对比“%1”与“%2”</translation>
     </message>
     <message>
@@ -26283,13 +26338,13 @@ Lab auto-recording is opt-out: it enables when a project is opened (setting: %1)
         <translation>未保存的修改</translation>
     </message>
     <message>
-        <source>Layer &apos;%1&apos; has unsaved edits. Save before proceeding?</source>
+        <source>Layer '%1' has unsaved edits. Save before proceeding?</source>
         <translation>图层“%1”有未保存的编辑，是否先保存再继续？</translation>
     </message>
     <message>
-        <source>Failed to save edits on layer &apos;%1&apos;:
+        <source>Failed to save edits on layer '%1':
 %2</source>
-        <translation>保存在图层 &apos;%1&apos; 上的编辑失败：
+        <translation>保存在图层 '%1' 上的编辑失败：
 %2</translation>
     </message>
     <message>
@@ -26321,9 +26376,9 @@ Lab auto-recording is opt-out: it enables when a project is opened (setting: %1)
         <translation>已剪切 %1 个要素</translation>
     </message>
     <message>
-        <source>Failed to remove the cut features from layer &apos;%1&apos;.
+        <source>Failed to remove the cut features from layer '%1'.
 The clipboard holds a copy of the selection; the layer still contains the features.</source>
-        <translation>从图层 &apos;%1&apos; 移除所剪切的要素失败。
+        <translation>从图层 '%1' 移除所剪切的要素失败。
 剪贴板保留了选择集的副本；图层仍包含这些要素。</translation>
     </message>
     <message>
@@ -26415,7 +26470,7 @@ The clipboard holds a copy of the selection; the layer still contains the featur
         <translation>未保存的编辑</translation>
     </message>
     <message>
-        <source>Layer &apos;%1&apos; has unsaved edits. Save changes before switching?</source>
+        <source>Layer '%1' has unsaved edits. Save changes before switching?</source>
         <translation>图层“%1”有未保存的编辑，切换前是否保存？</translation>
     </message>
     <message>
@@ -26491,9 +26546,9 @@ The clipboard holds a copy of the selection; the layer still contains the featur
         <translation>删除要素</translation>
     </message>
     <message>
-        <source>Failed to delete the selected features from layer &apos;%1&apos;.
+        <source>Failed to delete the selected features from layer '%1'.
 The delete was rolled back — the layer still contains the features.</source>
-        <translation>从图层 &apos;%1&apos; 删除所选要素失败。
+        <translation>从图层 '%1' 删除所选要素失败。
 删除已回滚 — 图层仍包含这些要素。</translation>
     </message>
     <message>
@@ -26649,7 +26704,7 @@ Build with SICNU_HAS_OBIA=ON to enable this feature.</source>
         <translation>失败</translation>
     </message>
     <message>
-        <source>Second view open. Use &apos;Active&apos; to switch the display target.</source>
+        <source>Second view open. Use 'Active' to switch the display target.</source>
         <translation>第二视图已打开。可用「活动」切换显示目标。</translation>
     </message>
     <message>
@@ -26787,7 +26842,7 @@ Build with SICNU_HAS_OBIA=ON to enable this feature.</source>
 </translation>
     </message>
     <message>
-        <source>• Workspace &apos;%1&apos; has tasks running
+        <source>• Workspace '%1' has tasks running
 </source>
         <translation>• 工作区「%1」正在运行任务
 </translation>
@@ -26933,9 +26988,9 @@ Cancel these tasks and continue?</source>
     <name>Qgs25DRendererWidget</name>
     <message>
         <source>The 2.5D renderer only can be used with polygon layers. 
-&apos;%1&apos; is not a polygon layer and cannot be rendered in 2.5D.</source>
+'%1' is not a polygon layer and cannot be rendered in 2.5D.</source>
         <translation>2.5D 渲染器只能用于多边形图层。
-&apos;%1&apos; 不是多边形图层，无法以 2.5D 渲染。</translation>
+'%1' 不是多边形图层，无法以 2.5D 渲染。</translation>
     </message>
     <message>
         <source>Select Wall Color</source>
@@ -26977,8 +27032,8 @@ Cancel these tasks and continue?</source>
         <translation>墙体颜色</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Walls will have a different color based on their aspect to make them appear to differently reflect the solar radiation.&lt;/p&gt;&lt;p&gt;&lt;br/&gt;&lt;/p&gt;&lt;p&gt;If this option is enabled, make sure that &lt;span style=&quot; font-style:italic;&quot;&gt;simplification &lt;/span&gt;is disabled on the rendering tab or some colors may be wrong at small scales.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;墙体将根据其朝向呈现不同颜色，使其看起来对太阳辐射的反射不同。&lt;/p&gt;&lt;p&gt;&lt;br/&gt;&lt;/p&gt;&lt;p&gt;如果启用此选项，请确保在渲染选项卡中禁用&lt;span style=&quot; font-style:italic;&quot;&gt;化简&lt;/span&gt;，否则在小比例尺下某些颜色可能不正确。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Walls will have a different color based on their aspect to make them appear to differently reflect the solar radiation.&lt;/p&gt;&lt;p&gt;&lt;br/&gt;&lt;/p&gt;&lt;p&gt;If this option is enabled, make sure that &lt;span style=" font-style:italic;"&gt;simplification &lt;/span&gt;is disabled on the rendering tab or some colors may be wrong at small scales.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;墙体将根据其朝向呈现不同颜色，使其看起来对太阳辐射的反射不同。&lt;/p&gt;&lt;p&gt;&lt;br/&gt;&lt;/p&gt;&lt;p&gt;如果启用此选项，请确保在渲染选项卡中禁用&lt;span style=" font-style:italic;"&gt;化简&lt;/span&gt;，否则在小比例尺下某些颜色可能不正确。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Shade walls based on aspect</source>
@@ -27001,8 +27056,8 @@ Cancel these tasks and continue?</source>
         <translation>°</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Advanced Styling&lt;/span&gt;&lt;br/&gt;This page helps to configure the 2.5D effect as easily as possible with some basic parameters.&lt;/p&gt;&lt;p&gt;Once you have finished the basic styling, you can convert this to another renderer (single, categorized, graduated) and fine-tune the appearance to your liking.&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Overlay problems&lt;/span&gt;&lt;/p&gt;&lt;p&gt;Features are rendered based on their distance to the camera. It is sometimes possible that parts of a feature are in front of another feature by mistake. This happens if any part of the overlapped feature is closer to the camera than the overlapping feature.&lt;/p&gt;&lt;p&gt;In such cases you can avoid rendering problems by cutting the feature in front into smaller pieces.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;高级样式&lt;/span&gt;&lt;br/&gt;此页面帮助您通过一些基本参数尽可能轻松地配置 2.5D 效果。&lt;/p&gt;&lt;p&gt;完成基本样式设置后，您可以将其转换为其他渲染器（单一符号、分类、分级），并按自己的喜好微调外观。&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;叠加问题&lt;/span&gt;&lt;/p&gt;&lt;p&gt;要素根据其与相机的距离进行渲染。有时可能会出现某个要素的一部分错误地位于另一要素前面的情况。当被叠加要素的任何部分比叠加要素更靠近相机时，就会发生这种情况。&lt;/p&gt;&lt;p&gt;在这种情况下，您可以将前面的要素切成更小的部分来避免渲染问题。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;Advanced Styling&lt;/span&gt;&lt;br/&gt;This page helps to configure the 2.5D effect as easily as possible with some basic parameters.&lt;/p&gt;&lt;p&gt;Once you have finished the basic styling, you can convert this to another renderer (single, categorized, graduated) and fine-tune the appearance to your liking.&lt;/p&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;Overlay problems&lt;/span&gt;&lt;/p&gt;&lt;p&gt;Features are rendered based on their distance to the camera. It is sometimes possible that parts of a feature are in front of another feature by mistake. This happens if any part of the overlapped feature is closer to the camera than the overlapping feature.&lt;/p&gt;&lt;p&gt;In such cases you can avoid rendering problems by cutting the feature in front into smaller pieces.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;高级样式&lt;/span&gt;&lt;br/&gt;此页面帮助您通过一些基本参数尽可能轻松地配置 2.5D 效果。&lt;/p&gt;&lt;p&gt;完成基本样式设置后，您可以将其转换为其他渲染器（单一符号、分类、分级），并按自己的喜好微调外观。&lt;/p&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;叠加问题&lt;/span&gt;&lt;/p&gt;&lt;p&gt;要素根据其与相机的距离进行渲染。有时可能会出现某个要素的一部分错误地位于另一要素前面的情况。当被叠加要素的任何部分比叠加要素更靠近相机时，就会发生这种情况。&lt;/p&gt;&lt;p&gt;在这种情况下，您可以将前面的要素切成更小的部分来避免渲染问题。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
 </context>
 <context>
@@ -27124,7 +27179,7 @@ Cancel these tasks and continue?</source>
         <translation>关于</translation>
     </message>
     <message>
-        <source>What&apos;s New</source>
+        <source>What's New</source>
         <translation>新增功能</translation>
     </message>
     <message>
@@ -27174,6 +27229,28 @@ Cancel these tasks and continue?</source>
     <message>
         <source>Join our User Mailing List</source>
         <translation>加入我们的用户邮件列表</translation>
+    </message>
+</context>
+<context>
+    <name>QgsAbstractContentCache</name>
+    <message>
+        <source>%3 request failed [error: %1 - url: %2]</source>
+        <translation>%3 请求失败 [错误: %1 - url: %2]</translation>
+    </message>
+    <message>
+        <source>%4 request error [status: %1 - reason phrase: %2] for %3</source>
+        <translation>%4 请求错误 [状态: %1 - 原因短语: %2]（针对 %3）</translation>
+    </message>
+</context>
+<context>
+    <name>QgsAbstractContentCacheBase</name>
+    <message>
+        <source>%3 request failed [error: %1 - url: %2]</source>
+        <translation>%3 请求失败 [错误: %1 - url: %2]</translation>
+    </message>
+    <message>
+        <source>%4 request error [status: %1 - reason phrase: %2] for %3</source>
+        <translation>%4 请求错误 [状态: %1 - 原因短语: %2]（针对 %3）</translation>
     </message>
 </context>
 <context>
@@ -27237,8 +27314,8 @@ Cancel these tasks and continue?</source>
         <translation>嵌入文件</translation>
     </message>
     <message>
-        <source>Successfully extracted file to &lt;a href=&quot;%1&quot;&gt;%2&lt;/a&gt;</source>
-        <translation>已成功提取文件到 &lt;a href=&quot;%1&quot;&gt;%2&lt;/a&gt;</translation>
+        <source>Successfully extracted file to &lt;a href="%1"&gt;%2&lt;/a&gt;</source>
+        <translation>已成功提取文件到 &lt;a href="%1"&gt;%2&lt;/a&gt;</translation>
     </message>
     <message>
         <source>Error opening %1 for write</source>
@@ -27268,7 +27345,7 @@ Cancel these tasks and continue?</source>
         <translation>%2 上的 %1 个条目仍链接到 %4 上的 %3 个要素。是否要删除它们？</translation>
     </message>
     <message numerus="yes">
-        <source>%n feature(s) on layer &quot;%1&quot;, </source>
+        <source>%n feature(s) on layer "%1", </source>
         <translation>
             <numerusform>图层“%1”上的 %n 个要素， </numerusform>
         </translation>
@@ -27280,7 +27357,7 @@ Cancel these tasks and continue?</source>
         </translation>
     </message>
     <message numerus="yes">
-        <source>Delete %n feature(s) on layer &quot;%1&quot;, %2 as well and all of its other descendants.
+        <source>Delete %n feature(s) on layer "%1", %2 as well and all of its other descendants.
 Delete these features?</source>
         <translation>
             <numerusform>删除图层“%1”上的 %n 个要素，同时删除 %2 及其所有其他后代。
@@ -27302,8 +27379,8 @@ Delete these features?</source>
         <translation>对于 1:n 关系，无法链接到多个要素</translation>
     </message>
     <message>
-        <source>Link existing child features for parent %1 &quot;%2&quot;</source>
-        <translation>为父项 %1 &quot;%2&quot; 链接现有子要素</translation>
+        <source>Link existing child features for parent %1 "%2"</source>
+        <translation>为父项 %1 "%2" 链接现有子要素</translation>
     </message>
 </context>
 <context>
@@ -28009,8 +28086,8 @@ Delete these features?</source>
         <translation>高级设置编辑器</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Changes on this page are dangerous and can break your QGIS installation in various ways. Any change you make is applied immediately, without clicking the &lt;span style=&quot; font-style:italic;&quot;&gt;OK&lt;/span&gt; button.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;此页面上的更改很危险，可能以多种方式破坏您的 QGIS 安装。您所做的任何更改都会立即应用，无需单击&lt;span style=&quot; font-style:italic;&quot;&gt;确定&lt;/span&gt;按钮。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Changes on this page are dangerous and can break your QGIS installation in various ways. Any change you make is applied immediately, without clicking the &lt;span style=" font-style:italic;"&gt;OK&lt;/span&gt; button.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;此页面上的更改很危险，可能以多种方式破坏您的 QGIS 安装。您所做的任何更改都会立即应用，无需单击&lt;span style=" font-style:italic;"&gt;确定&lt;/span&gt;按钮。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Use new settings tree widget (some settings will be missing)</source>
@@ -28186,7 +28263,7 @@ Delete these features?</source>
         <translation>到 </translation>
     </message>
     <message>
-        <source>Set to the project fixed time extent or the extent from the project&apos;s layers</source>
+        <source>Set to the project fixed time extent or the extent from the project's layers</source>
         <translation>设置为项目固定时间范围或项目图层的范围</translation>
     </message>
     <message>
@@ -28268,7 +28345,7 @@ Delete these features?</source>
         <translation>参考比例尺</translation>
     </message>
     <message>
-        <source>Minimum scale, i.e. most &quot;zoomed out&quot;.</source>
+        <source>Minimum scale, i.e. most "zoomed out".</source>
         <translation>最小比例尺，即最大程度“缩小”。</translation>
     </message>
 </context>
@@ -28376,8 +28453,8 @@ Delete these features?</source>
         <translation>指定的坐标系 (CRS)</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Changing this option does not modify the original data source or perform any reprojection of points. Rather, it can be used to override the layer&apos;s CRS within this project if it could not be detected or has been incorrectly detected.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;更改此选项不会修改原始数据源，也不会对点执行任何重投影。相反，如果图层的坐标系 (CRS) 无法检测到或被错误检测，它可用于在此项目中覆盖图层的坐标系 (CRS)。&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;Changing this option does not modify the original data source or perform any reprojection of points. Rather, it can be used to override the layer's CRS within this project if it could not be detected or has been incorrectly detected.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;更改此选项不会修改原始数据源，也不会对点执行任何重投影。相反，如果图层的坐标系 (CRS) 无法检测到或被错误检测，它可用于在此项目中覆盖图层的坐标系 (CRS)。&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Scale Dependen&amp;t Visibility</source>
@@ -28773,8 +28850,8 @@ Delete these features?</source>
         <translation>[错误] 无法创建 qgis.db 私有副本</translation>
     </message>
     <message>
-        <source>Can not make &apos;%1&apos; user writable</source>
-        <translation>无法使 &apos;%1&apos; 对用户可写</translation>
+        <source>Can not make '%1' user writable</source>
+        <translation>无法使 '%1' 对用户可写</translation>
     </message>
     <message>
         <source>Could not open qgis.db</source>
@@ -29285,7 +29362,7 @@ Delete these features?</source>
         <translation>复制操作</translation>
     </message>
     <message>
-        <source>Echo attribute&apos;s value</source>
+        <source>Echo attribute's value</source>
         <translation>回显属性值</translation>
     </message>
     <message>
@@ -29309,7 +29386,7 @@ Delete these features?</source>
         <translation>要素 ID</translation>
     </message>
     <message>
-        <source>Selected field&apos;s value (Identify features tool)</source>
+        <source>Selected field's value (Identify features tool)</source>
         <translation>所选字段的值（识别要素工具）</translation>
     </message>
     <message>
@@ -29329,7 +29406,7 @@ Delete these features?</source>
         <translation>打开文件</translation>
     </message>
     <message>
-        <source>Search on web based on attribute&apos;s value</source>
+        <source>Search on web based on attribute's value</source>
         <translation>根据属性值在网上搜索</translation>
     </message>
     <message>
@@ -29515,8 +29592,8 @@ Delete these features?</source>
         <translation>通知匹配时执行</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;If specified, listen to data source notification and performs action if notification message matches the specified value.&lt;/p&gt;&lt;p&gt;E.g. to match message beginning with &lt;span style=&quot; font-weight:600;&quot;&gt;whatever &lt;/span&gt;use &lt;span style=&quot; font-weight:600;&quot;&gt;^whatever&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;如果指定，将监听数据源通知，并在通知消息与指定值匹配时执行操作。&lt;/p&gt;&lt;p&gt;例如，要匹配以&lt;span style=&quot; font-weight:600;&quot;&gt;whatever &lt;/span&gt;开头的消息，请使用&lt;span style=&quot; font-weight:600;&quot;&gt;^whatever&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;If specified, listen to data source notification and performs action if notification message matches the specified value.&lt;/p&gt;&lt;p&gt;E.g. to match message beginning with &lt;span style=" font-weight:600;"&gt;whatever &lt;/span&gt;use &lt;span style=" font-weight:600;"&gt;^whatever&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;如果指定，将监听数据源通知，并在通知消息与指定值匹配时执行操作。&lt;/p&gt;&lt;p&gt;例如，要匹配以&lt;span style=" font-weight:600;"&gt;whatever &lt;/span&gt;开头的消息，请使用&lt;span style=" font-weight:600;"&gt;^whatever&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Inserts the selected field into the action</source>
@@ -29537,8 +29614,8 @@ Clicking the button will let you select an application to use as the action</sou
         <translation>…</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;The action text defines what happens if the action is triggered.&lt;br/&gt;The content depends on the type.&lt;br/&gt;For the type &lt;span style=&quot; font-style:italic;&quot;&gt;Python&lt;/span&gt; the content should be Python code, if the action is triggered from a button widget embedded in a drag and drop designer form, the form instance is exposed to Python as the  &lt;span style=&quot; font-family:&apos;monospace&apos;;&quot;&gt;form&lt;/span&gt;  variable.&lt;br/&gt;For other types it should be a file or application with optional parameters.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;操作文本定义触发操作时会发生什么。&lt;br/&gt;内容取决于类型。&lt;br/&gt;对于&lt;span style=&quot; font-style:italic;&quot;&gt;Python&lt;/span&gt; 类型，内容应为 Python 代码；如果操作是从拖放设计器表单中嵌入的按钮控件触发的，表单实例将作为 &lt;span style=&quot; font-family:&apos;monospace&apos;;&quot;&gt;form&lt;/span&gt; 变量公开给 Python。&lt;br/&gt;对于其他类型，它应为带有可选参数的文件或应用程序。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;The action text defines what happens if the action is triggered.&lt;br/&gt;The content depends on the type.&lt;br/&gt;For the type &lt;span style=" font-style:italic;"&gt;Python&lt;/span&gt; the content should be Python code, if the action is triggered from a button widget embedded in a drag and drop designer form, the form instance is exposed to Python as the  &lt;span style=" font-family:'monospace';"&gt;form&lt;/span&gt;  variable.&lt;br/&gt;For other types it should be a file or application with optional parameters.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;操作文本定义触发操作时会发生什么。&lt;br/&gt;内容取决于类型。&lt;br/&gt;对于&lt;span style=" font-style:italic;"&gt;Python&lt;/span&gt; 类型，内容应为 Python 代码；如果操作是从拖放设计器表单中嵌入的按钮控件触发的，表单实例将作为 &lt;span style=" font-family:'monospace';"&gt;form&lt;/span&gt; 变量公开给 Python。&lt;br/&gt;对于其他类型，它应为带有可选参数的文件或应用程序。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Enable only when editable</source>
@@ -29634,23 +29711,23 @@ Clicking the button will let you select an application to use as the action</sou
         <translation>无法应用更改。</translation>
     </message>
     <message>
-        <source>Unsaved multiedit changes: &lt;a href=&quot;#apply&quot;&gt;apply changes&lt;/a&gt; or &lt;a href=&quot;#reset&quot;&gt;reset changes&lt;/a&gt;.</source>
-        <translation>未保存的多编辑更改：&lt;a href=&quot;#apply&quot;&gt;应用更改&lt;/a&gt;或&lt;a href=&quot;#reset&quot;&gt;重置更改&lt;/a&gt;。</translation>
+        <source>Unsaved multiedit changes: &lt;a href="#apply"&gt;apply changes&lt;/a&gt; or &lt;a href="#reset"&gt;reset changes&lt;/a&gt;.</source>
+        <translation>未保存的多编辑更改：&lt;a href="#apply"&gt;应用更改&lt;/a&gt;或&lt;a href="#reset"&gt;重置更改&lt;/a&gt;。</translation>
     </message>
     <message>
         <source>Multi edit mode requires at least one selected feature.</source>
         <translation>多编辑模式至少需要一个选定的要素。</translation>
     </message>
     <message numerus="yes">
-        <source>Changes to this form will not be saved. %n field(s) don&apos;t meet their constraints.</source>
+        <source>Changes to this form will not be saved. %n field(s) don't meet their constraints.</source>
         <comment>invalid fields</comment>
         <translation>
             <numerusform>对此表单的更改将不会保存。%n 个字段不满足其约束。</numerusform>
         </translation>
     </message>
     <message>
-        <source>Failed to create widget with type &apos;%1&apos;</source>
-        <translation>创建类型为 &apos;%1&apos; 的控件失败</translation>
+        <source>Failed to create widget with type '%1'</source>
+        <translation>创建类型为 '%1' 的控件失败</translation>
     </message>
     <message>
         <source>&amp;Reset Form</source>
@@ -29697,12 +29774,12 @@ Clicking the button will let you select an application to use as the action</sou
         <translation>过滤要素</translation>
     </message>
     <message>
-        <source>Filter Within (&quot;AND&quot;)</source>
-        <translation>范围内过滤 (&quot;AND&quot;)</translation>
+        <source>Filter Within ("AND")</source>
+        <translation>范围内过滤 ("AND")</translation>
     </message>
     <message>
-        <source>Extend Filter (&quot;OR&quot;)</source>
-        <translation>扩展过滤 (&quot;OR&quot;)</translation>
+        <source>Extend Filter ("OR")</source>
+        <translation>扩展过滤 ("OR")</translation>
     </message>
     <message>
         <source>Close</source>
@@ -30154,7 +30231,7 @@ Clicking the button will let you select an application to use as the action</sou
         <translation>添加字段</translation>
     </message>
     <message>
-        <source>Failed to add field &apos;%1&apos; of type &apos;%2&apos;. Is the field name unique?</source>
+        <source>Failed to add field '%1' of type '%2'. Is the field name unique?</source>
         <translation>添加类型为“%2”的字段“%1”失败，字段名是否唯一？</translation>
     </message>
     <message>
@@ -30170,7 +30247,7 @@ Clicking the button will let you select an application to use as the action</sou
         <translation>无法删除所选属性</translation>
     </message>
     <message numerus="yes">
-        <source>%n feature(s) on layer &quot;%1&quot;, </source>
+        <source>%n feature(s) on layer "%1", </source>
         <translation>
             <numerusform>图层“%1”上有 %n 个要素，</numerusform>
         </translation>
@@ -30182,7 +30259,7 @@ Clicking the button will let you select an application to use as the action</sou
         </translation>
     </message>
     <message>
-        <source>Delete of feature on layer &quot;%1&quot;, %2 as well and all of its other descendants.
+        <source>Delete of feature on layer "%1", %2 as well and all of its other descendants.
 Delete these features?</source>
         <translation>将删除图层“%1”上的要素、%2 及其全部下游要素。
 是否删除这些要素？</translation>
@@ -30334,11 +30411,11 @@ Delete these features?</source>
         <translation>预览</translation>
     </message>
     <message>
-        <source>Using fields in a default value expression only works if &quot;Apply default value on update&quot; is checked.</source>
-        <translation>只有在选中&quot;在更新时应用默认值&quot;时，在默认值表达式中使用字段才有效。</translation>
+        <source>Using fields in a default value expression only works if "Apply default value on update" is checked.</source>
+        <translation>只有在选中"在更新时应用默认值"时，在默认值表达式中使用字段才有效。</translation>
     </message>
     <message>
-        <source>&lt;p&gt;With this option checked, the default value will not only be used when the feature is first created, but also whenever a feature&apos;s attribute or geometry is changed.&lt;/p&gt;&lt;p&gt;This is often useful for a last_modified timestamp or to record the username that last modified the feature.&lt;/p&gt;</source>
+        <source>&lt;p&gt;With this option checked, the default value will not only be used when the feature is first created, but also whenever a feature's attribute or geometry is changed.&lt;/p&gt;&lt;p&gt;This is often useful for a last_modified timestamp or to record the username that last modified the feature.&lt;/p&gt;</source>
         <translation>&lt;p&gt;选中此选项后，默认值不仅在首次创建要素时使用，而且在更改要素的属性或几何图形时也会使用。&lt;/p&gt;&lt;p&gt;这通常适用于 last_modified 时间戳或记录最后修改要素的用户名。&lt;/p&gt;</translation>
     </message>
     <message>
@@ -30631,7 +30708,7 @@ An example is:
 
           def my_form_open(dialog, layer, feature):
 	geom = feature.geometry()
-	control = dialog.findChild(QWidget,&quot;MyLineEdit&quot;)
+	control = dialog.findChild(QWidget,"MyLineEdit")
 
 Reference in function name: my_form_open
 
@@ -30646,7 +30723,7 @@ Reference in function name: my_form_open
 
           def my_form_open(dialog, layer, feature):
 	geom = feature.geometry()
-	control = dialog.findChild(QWidget,&quot;MyLineEdit&quot;)
+	control = dialog.findChild(QWidget,"MyLineEdit")
 
 函数名引用：my_form_open
 
@@ -30667,7 +30744,7 @@ An example is:
 
           def my_form_open(dialog, layer, feature):
 	geom = feature.geometry()
-	control = dialog.findChild(QWidget,&quot;MyLineEdit&quot;)
+	control = dialog.findChild(QWidget,"MyLineEdit")
 
 Reference in function name: my_form_open
 
@@ -30682,7 +30759,7 @@ Reference in function name: my_form_open
 
           def my_form_open(dialog, layer, feature):
 	geom = feature.geometry()
-	control = dialog.findChild(QWidget,&quot;MyLineEdit&quot;)
+	control = dialog.findChild(QWidget,"MyLineEdit")
 
 函数名引用：my_form_open
 
@@ -30889,38 +30966,38 @@ Use this function to add extra logic to your forms.</source>
     </message>
     <message>
         <source># -*- coding: utf-8 -*-
-&quot;&quot;&quot;
+"""
 QGIS forms can have a Python function that is called when the form is
 opened.
 
 Use this function to add extra logic to your forms.
 
-Enter the name of the function in the &quot;Python Init function&quot;
+Enter the name of the function in the "Python Init function"
 field.
 An example follows:
-&quot;&quot;&quot;
+"""
 from qgis.PyQt.QtWidgets import QWidget
 
 def my_form_open(dialog, layer, feature):
     geom = feature.geometry()
-    control = dialog.findChild(QWidget, &quot;MyLineEdit&quot;)
+    control = dialog.findChild(QWidget, "MyLineEdit")
 </source>
         <translation># -*- coding: utf-8 -*-
-&quot;&quot;&quot;
+"""
 QGIS 表单可以有一个在表单打开时调用的 Python
 函数。
 
 使用此函数为表单添加额外逻辑。
 
-在&quot;Python Init function&quot;
+在"Python Init function"
 字段中输入函数名。
 示例如下：
-&quot;&quot;&quot;
+"""
 from qgis.PyQt.QtWidgets import QWidget
 
 def my_form_open(dialog, layer, feature):
     geom = feature.geometry()
-    control = dialog.findChild(QWidget, &quot;MyLineEdit&quot;)
+    control = dialog.findChild(QWidget, "MyLineEdit")
 </translation>
     </message>
     <message>
@@ -31043,7 +31120,7 @@ Operation can NOT be undone!</source>
         <translation>默认信任策略</translation>
     </message>
     <message>
-        <source>Changing the default certificate authority trust policy to &apos;Untrusted&apos; can cause unexpected SSL network connection results.</source>
+        <source>Changing the default certificate authority trust policy to 'Untrusted' can cause unexpected SSL network connection results.</source>
         <translation>将默认证书颁发机构信任策略更改为“不受信任”可能导致 SSL 网络连接出现意外结果。</translation>
     </message>
     <message>
@@ -31494,7 +31571,7 @@ Operation can NOT be undone!</source>
         <translation>移除配置</translation>
     </message>
     <message>
-        <source>Are you sure you want to remove &apos;%1&apos;?
+        <source>Are you sure you want to remove '%1'?
 
 Operation can NOT be undone!</source>
         <translation>确定要移除“%1”吗？
@@ -31509,8 +31586,8 @@ Operation can NOT be undone!</source>
         <translation>已生成</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Unlock to edit the ID&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-style:italic;&quot;&gt;7-character alphanumeric only&lt;/span&gt;&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600; color:#a80b0a;&quot;&gt;Editing may break things!&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;解锁以编辑 ID&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-style:italic;&quot;&gt;仅限 7 个字母数字字符&lt;/span&gt;&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600; color:#a80b0a;&quot;&gt;编辑可能导致问题！&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Unlock to edit the ID&lt;/p&gt;&lt;p&gt;&lt;span style=" font-style:italic;"&gt;7-character alphanumeric only&lt;/span&gt;&lt;/p&gt;&lt;p&gt;&lt;span style=" font-weight:600; color:#a80b0a;"&gt;Editing may break things!&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;解锁以编辑 ID&lt;/p&gt;&lt;p&gt;&lt;span style=" font-style:italic;"&gt;仅限 7 个字母数字字符&lt;/span&gt;&lt;/p&gt;&lt;p&gt;&lt;span style=" font-weight:600; color:#a80b0a;"&gt;编辑可能导致问题！&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>…</source>
@@ -31564,7 +31641,7 @@ Operation can NOT be undone!</source>
         <translation>&lt;ul&gt;&lt;li&gt;&lt;b&gt;方法类型：&lt;/b&gt;%1&lt;/li&gt;&lt;li&gt;&lt;b&gt;配置 ID：&lt;/b&gt;%2&lt;/li&gt;&lt;/ul&gt;</translation>
     </message>
     <message>
-        <source>Configuration &apos;%1&apos; not in database</source>
+        <source>Configuration '%1' not in database</source>
         <translation>配置“%1”不在数据库中</translation>
     </message>
     <message>
@@ -31621,7 +31698,7 @@ Operation can NOT be undone!</source>
 <context>
     <name>QgsAuthConfigurationStorageDb</name>
     <message>
-        <source>Driver &apos;%1&apos; is not available</source>
+        <source>Driver '%1' is not available</source>
         <translation>驱动程序“%1”不可用</translation>
     </message>
     <message>
@@ -31705,7 +31782,7 @@ Error: %2</source>
         <translation>证书为 NULL</translation>
     </message>
     <message>
-        <source>Failed to remove cert identity &apos;%1&apos;</source>
+        <source>Failed to remove cert identity '%1'</source>
         <translation>移除证书身份“%1”失败</translation>
     </message>
     <message>
@@ -31733,7 +31810,7 @@ Error: %2</source>
         <translation>认证数据库中包含多个 ID 为 %1 的证书捆绑包</translation>
     </message>
     <message>
-        <source>Failed to remove certificate identity &apos;%1&apos;</source>
+        <source>Failed to remove certificate identity '%1'</source>
         <translation>移除证书身份“%1”失败</translation>
     </message>
     <message>
@@ -31769,7 +31846,7 @@ Error: %2</source>
         <translation>检索到多个 ID 为 %1 的证书颁发机构</translation>
     </message>
     <message>
-        <source>Failed to remove certificate authority &apos;%1&apos;</source>
+        <source>Failed to remove certificate authority '%1'</source>
         <translation>移除证书颁发机构“%1”失败</translation>
     </message>
     <message>
@@ -31789,7 +31866,7 @@ Error: %2</source>
         <translation>检索到多个 ID 为 %1 的证书信任策略</translation>
     </message>
     <message>
-        <source>Failed to remove certificate trust policy &apos;%1&apos;</source>
+        <source>Failed to remove certificate trust policy '%1'</source>
         <translation>移除证书信任策略“%1”失败</translation>
     </message>
     <message>
@@ -31801,7 +31878,7 @@ Error: %2</source>
         <translation>将凭据存储在 %1 数据库中</translation>
     </message>
     <message>
-        <source>Authentication database contains more than one configuration IDs for &apos;%1&apos;</source>
+        <source>Authentication database contains more than one configuration IDs for '%1'</source>
         <translation>认证数据库中包含多个“%1”的配置 ID</translation>
     </message>
     <message>
@@ -31813,66 +31890,66 @@ Error: %2</source>
         <translation>存储配置：失败，配置无效</translation>
     </message>
     <message>
-        <source>Failed to store config &apos;%1&apos;</source>
+        <source>Failed to store config '%1'</source>
         <translation>存储配置“%1”失败</translation>
     </message>
     <message>
-        <source>Failed to remove config &apos;%1&apos;</source>
+        <source>Failed to remove config '%1'</source>
         <translation>移除配置“%1”失败</translation>
     </message>
     <message>
-        <source>Config &apos;%1&apos; does not exist</source>
+        <source>Config '%1' does not exist</source>
         <translation>配置“%1”不存在</translation>
     </message>
     <message>
-        <source>Failed to query for config &apos;%1&apos;</source>
+        <source>Failed to query for config '%1'</source>
         <translation>查询配置“%1”失败</translation>
     </message>
     <message>
-        <source>Failed to set setting &apos;%1&apos;</source>
+        <source>Failed to set setting '%1'</source>
         <translation>设置配置项“%1”失败</translation>
     </message>
     <message>
-        <source>Failed to query for setting &apos;%1&apos;</source>
+        <source>Failed to query for setting '%1'</source>
         <translation>查询配置项“%1”失败</translation>
     </message>
     <message>
-        <source>Failed to remove setting &apos;%1&apos;</source>
+        <source>Failed to remove setting '%1'</source>
         <translation>移除配置项“%1”失败</translation>
     </message>
     <message>
-        <source>Setting &apos;%1&apos; does not exist</source>
+        <source>Setting '%1' does not exist</source>
         <translation>配置项“%1”不存在</translation>
     </message>
     <message>
-        <source>Failed to empty table &apos;%1&apos;: table does not exist</source>
+        <source>Failed to empty table '%1': table does not exist</source>
         <translation>清空表“%1”失败：表不存在</translation>
     </message>
     <message>
-        <source>Failed to empty table &apos;%1&apos;: unsupported table</source>
+        <source>Failed to empty table '%1': unsupported table</source>
         <translation>清空表“%1”失败：不支持的表</translation>
     </message>
     <message>
-        <source>Failed to empty table &apos;%1&apos;</source>
+        <source>Failed to empty table '%1'</source>
         <translation>清空表“%1”失败</translation>
     </message>
 </context>
 <context>
     <name>QgsAuthConfigurationStorageSqlite</name>
     <message>
-        <source>Auth db directory path &apos;%1&apos; could not be created</source>
+        <source>Auth db directory path '%1' could not be created</source>
         <translation>无法创建认证数据库目录路径“%1”</translation>
     </message>
     <message>
-        <source>Auth db file &apos;%1&apos; could not be created</source>
+        <source>Auth db file '%1' could not be created</source>
         <translation>无法创建认证数据库文件“%1”</translation>
     </message>
     <message>
-        <source>Auth db file &apos;%1&apos; is not readable</source>
+        <source>Auth db file '%1' is not readable</source>
         <translation>认证数据库文件“%1”不可读</translation>
     </message>
     <message>
-        <source>Auth db file &apos;%1&apos; is not writable</source>
+        <source>Auth db file '%1' is not writable</source>
         <translation>认证数据库文件“%1”不可写</translation>
     </message>
     <message>
@@ -31892,7 +31969,7 @@ Error: %2</source>
         <translation>无法打开认证数据库</translation>
     </message>
     <message>
-        <source>Failed to check if table &apos;%1&apos; exists</source>
+        <source>Failed to check if table '%1' exists</source>
         <translation>检查表“%1”是否存在失败</translation>
     </message>
 </context>
@@ -32278,7 +32355,7 @@ Authorities/Issuers: %1%2</source>
         <translation>正在初始化认证管理器</translation>
     </message>
     <message>
-        <source>QCA&apos;s OpenSSL plugin (qca-ossl) is missing</source>
+        <source>QCA's OpenSSL plugin (qca-ossl) is missing</source>
         <translation>缺少 QCA 的 OpenSSL 插件 (qca-ossl)</translation>
     </message>
     <message>
@@ -32572,7 +32649,7 @@ Authorities/Issuers: %1%2</source>
         <translation>将&lt;b&gt;不再使用&lt;/b&gt;您的 %1 来存储和检索主密码。</translation>
     </message>
     <message>
-        <source>There was an error and integration with your %1 has been disabled. You can re-enable it at any time through the &quot;Utilities&quot; menu in the Authentication pane of the options dialog. %2</source>
+        <source>There was an error and integration with your %1 has been disabled. You can re-enable it at any time through the "Utilities" menu in the Authentication pane of the options dialog. %2</source>
         <translation>发生错误，与您的 %1 的集成已被禁用。您可以随时通过选项对话框的认证面板中的“实用工具”菜单重新启用。%2</translation>
     </message>
     <message>
@@ -32753,7 +32830,7 @@ Operation can NOT be undone!</source>
         <translation>已转换配置 %1</translation>
     </message>
     <message>
-        <source>Couldn&apos;t create a Basic authentication configuration!</source>
+        <source>Couldn't create a Basic authentication configuration!</source>
         <translation>无法创建基本认证配置！</translation>
     </message>
 </context>
@@ -33324,8 +33401,8 @@ Operation can NOT be undone!</source>
         <translation>所有文件</translation>
     </message>
     <message>
-        <source>Saved content to &lt;a href=&quot;%1&quot;&gt;%2&lt;/a&gt;</source>
-        <translation>已将内容保存到 &lt;a href=&quot;%1&quot;&gt;%2&lt;/a&gt;</translation>
+        <source>Saved content to &lt;a href="%1"&gt;%2&lt;/a&gt;</source>
+        <translation>已将内容保存到 &lt;a href="%1"&gt;%2&lt;/a&gt;</translation>
     </message>
     <message>
         <source>Error opening %1 for write</source>
@@ -33340,7 +33417,7 @@ Operation can NOT be undone!</source>
         <translation>清除内容</translation>
     </message>
     <message>
-        <source>Are you sure you want the clear this field&apos;s content?</source>
+        <source>Are you sure you want the clear this field's content?</source>
         <translation>确定要清除此字段的内容吗？</translation>
     </message>
 </context>
@@ -33449,7 +33526,7 @@ Operation can NOT be undone!</source>
 <context>
     <name>QgsBlurWidget</name>
     <message>
-        <source>Stack Blur (fast, doesn&apos;t support high dpi)</source>
+        <source>Stack Blur (fast, doesn't support high dpi)</source>
         <translation>堆栈模糊（快速，不支持高 DPI）</translation>
     </message>
     <message>
@@ -33790,8 +33867,8 @@ Operation can NOT be undone!</source>
         <translation>日期格式</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Example formats:&lt;/p&gt;&lt;table border=&quot;0&quot; style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px;&quot; cellspacing=&quot;2&quot; cellpadding=&quot;0&quot; bgcolor=&quot;#f6f6f6&quot;&gt;&lt;thead&gt;&lt;tr&gt;&lt;td style=&quot; vertical-align:top; padding-left:10; padding-right:15; padding-top:5; padding-bottom:5;&quot;&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-family:&apos;Open Sans,sans-serif&apos;; font-size:12px; font-weight:600; color:#363534;&quot;&gt;Format&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td style=&quot; vertical-align:top; padding-left:10; padding-right:15; padding-top:5; padding-bottom:5;&quot;&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-family:&apos;Open Sans,sans-serif&apos;; font-size:12px; font-weight:600; color:#363534;&quot;&gt;Result&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tr&gt;&lt;td bgcolor=&quot;#f6f6f6&quot; style=&quot; vertical-align:top; padding-left:10; padding-right:10; padding-top:3; padding-bottom:3;&quot;&gt;&lt;p&gt;&lt;span style=&quot; font-family:&apos;Open Sans,sans-serif&apos;; font-size:11px; color:#66666e; background-color:#f6f6f6;&quot;&gt;dd.MM.yyyy&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td bgcolor=&quot;#f6f6f6&quot; style=&quot; vertical-align:top; padding-left:10; padding-right:10; padding-top:3; padding-bottom:3;&quot;&gt;&lt;p&gt;&lt;span style=&quot; font-family:&apos;Open Sans,sans-serif&apos;; font-size:11px; color:#66666e; background-color:#f6f6f6;&quot;&gt;21.05.2001&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td bgcolor=&quot;#ffffff&quot; style=&quot; vertical-align:top; padding-left:10; padding-right:10; padding-top:3; padding-bottom:3;&quot;&gt;&lt;p&gt;&lt;span style=&quot; font-family:&apos;Open Sans,sans-serif&apos;; font-size:11px; color:#66666e; background-color:#ffffff;&quot;&gt;ddd MMMM d yy&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td bgcolor=&quot;#ffffff&quot; style=&quot; vertical-align:top; padding-left:10; padding-right:10; padding-top:3; padding-bottom:3;&quot;&gt;&lt;p&gt;&lt;span style=&quot; font-family:&apos;Open Sans,sans-serif&apos;; font-size:11px; color:#66666e; background-color:#ffffff;&quot;&gt;Tue May 21 01&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td bgcolor=&quot;#f6f6f6&quot; style=&quot; vertical-align:top; padding-left:10; padding-right:10; padding-top:3; padding-bottom:3;&quot;&gt;&lt;p&gt;&lt;span style=&quot; font-family:&apos;Open Sans,sans-serif&apos;; font-size:11px; color:#66666e; background-color:#f6f6f6;&quot;&gt;hh:mm:ss.zzz&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td bgcolor=&quot;#f6f6f6&quot; style=&quot; vertical-align:top; padding-left:10; padding-right:10; padding-top:3; padding-bottom:3;&quot;&gt;&lt;p&gt;&lt;span style=&quot; font-family:&apos;Open Sans,sans-serif&apos;; font-size:11px; color:#66666e; background-color:#f6f6f6;&quot;&gt;14:13:09.042&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td bgcolor=&quot;#ffffff&quot; style=&quot; vertical-align:top; padding-left:10; padding-right:10; padding-top:3; padding-bottom:3;&quot;&gt;&lt;p&gt;&lt;span style=&quot; font-family:&apos;Open Sans,sans-serif&apos;; font-size:11px; color:#66666e; background-color:#ffffff;&quot;&gt;h:m:s ap&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td bgcolor=&quot;#ffffff&quot; style=&quot; vertical-align:top; padding-left:10; padding-right:10; padding-top:3; padding-bottom:3;&quot;&gt;&lt;p&gt;&lt;span style=&quot; font-family:&apos;Open Sans,sans-serif&apos;; font-size:11px; color:#66666e; background-color:#ffffff;&quot;&gt;2:13:9 pm&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;&lt;p&gt;&lt;a href=&quot;http://qt-project.org/doc/qt-5.0/qtcore/qdatetime.html#toString&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;Reference documentation&lt;/span&gt;&lt;/a&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;示例格式：&lt;/p&gt;&lt;table border=&quot;0&quot; style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px;&quot; cellspacing=&quot;2&quot; cellpadding=&quot;0&quot; bgcolor=&quot;#f6f6f6&quot;&gt;&lt;thead&gt;&lt;tr&gt;&lt;td style=&quot; vertical-align:top; padding-left:10; padding-right:15; padding-top:5; padding-bottom:5;&quot;&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-family:&apos;Open Sans,sans-serif&apos;; font-size:12px; font-weight:600; color:#363534;&quot;&gt;格式&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td style=&quot; vertical-align:top; padding-left:10; padding-right:15; padding-top:5; padding-bottom:5;&quot;&gt;&lt;p align=&quot;center&quot;&gt;&lt;span style=&quot; font-family:&apos;Open Sans,sans-serif&apos;; font-size:12px; font-weight:600; color:#363534;&quot;&gt;结果&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tr&gt;&lt;td bgcolor=&quot;#f6f6f6&quot; style=&quot; vertical-align:top; padding-left:10; padding-right:10; padding-top:3; padding-bottom:3;&quot;&gt;&lt;p&gt;&lt;span style=&quot; font-family:&apos;Open Sans,sans-serif&apos;; font-size:11px; color:#66666e; background-color:#f6f6f6;&quot;&gt;dd.MM.yyyy&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td bgcolor=&quot;#f6f6f6&quot; style=&quot; vertical-align:top; padding-left:10; padding-right:10; padding-top:3; padding-bottom:3;&quot;&gt;&lt;p&gt;&lt;span style=&quot; font-family:&apos;Open Sans,sans-serif&apos;; font-size:11px; color:#66666e; background-color:#f6f6f6;&quot;&gt;21.05.2001&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td bgcolor=&quot;#ffffff&quot; style=&quot; vertical-align:top; padding-left:10; padding-right:10; padding-top:3; padding-bottom:3;&quot;&gt;&lt;p&gt;&lt;span style=&quot; font-family:&apos;Open Sans,sans-serif&apos;; font-size:11px; color:#66666e; background-color:#ffffff;&quot;&gt;ddd MMMM d yy&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td bgcolor=&quot;#ffffff&quot; style=&quot; vertical-align:top; padding-left:10; padding-right:10; padding-top:3; padding-bottom:3;&quot;&gt;&lt;p&gt;&lt;span style=&quot; font-family:&apos;Open Sans,sans-serif&apos;; font-size:11px; color:#66666e; background-color:#ffffff;&quot;&gt;Tue May 21 01&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td bgcolor=&quot;#f6f6f6&quot; style=&quot; vertical-align:top; padding-left:10; padding-right:10; padding-top:3; padding-bottom:3;&quot;&gt;&lt;p&gt;&lt;span style=&quot; font-family:&apos;Open Sans,sans-serif&apos;; font-size:11px; color:#66666e; background-color:#f6f6f6;&quot;&gt;hh:mm:ss.zzz&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td bgcolor=&quot;#f6f6f6&quot; style=&quot; vertical-align:top; padding-left:10; padding-right:10; padding-top:3; padding-bottom:3;&quot;&gt;&lt;p&gt;&lt;span style=&quot; font-family:&apos;Open Sans,sans-serif&apos;; font-size:11px; color:#66666e; background-color:#f6f6f6;&quot;&gt;14:13:09.042&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td bgcolor=&quot;#ffffff&quot; style=&quot; vertical-align:top; padding-left:10; padding-right:10; padding-top:3; padding-bottom:3;&quot;&gt;&lt;p&gt;&lt;span style=&quot; font-family:&apos;Open Sans,sans-serif&apos;; font-size:11px; color:#66666e; background-color:#ffffff;&quot;&gt;h:m:s ap&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td bgcolor=&quot;#ffffff&quot; style=&quot; vertical-align:top; padding-left:10; padding-right:10; padding-top:3; padding-bottom:3;&quot;&gt;&lt;p&gt;&lt;span style=&quot; font-family:&apos;Open Sans,sans-serif&apos;; font-size:11px; color:#66666e; background-color:#ffffff;&quot;&gt;2:13:9 pm&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;&lt;p&gt;&lt;a href=&quot;http://qt-project.org/doc/qt-5.0/qtcore/qdatetime.html#toString&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;参考文档&lt;/span&gt;&lt;/a&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Example formats:&lt;/p&gt;&lt;table border="0" style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0" bgcolor="#f6f6f6"&gt;&lt;thead&gt;&lt;tr&gt;&lt;td style=" vertical-align:top; padding-left:10; padding-right:15; padding-top:5; padding-bottom:5;"&gt;&lt;p align="center"&gt;&lt;span style=" font-family:'Open Sans,sans-serif'; font-size:12px; font-weight:600; color:#363534;"&gt;Format&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td style=" vertical-align:top; padding-left:10; padding-right:15; padding-top:5; padding-bottom:5;"&gt;&lt;p align="center"&gt;&lt;span style=" font-family:'Open Sans,sans-serif'; font-size:12px; font-weight:600; color:#363534;"&gt;Result&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tr&gt;&lt;td bgcolor="#f6f6f6" style=" vertical-align:top; padding-left:10; padding-right:10; padding-top:3; padding-bottom:3;"&gt;&lt;p&gt;&lt;span style=" font-family:'Open Sans,sans-serif'; font-size:11px; color:#66666e; background-color:#f6f6f6;"&gt;dd.MM.yyyy&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td bgcolor="#f6f6f6" style=" vertical-align:top; padding-left:10; padding-right:10; padding-top:3; padding-bottom:3;"&gt;&lt;p&gt;&lt;span style=" font-family:'Open Sans,sans-serif'; font-size:11px; color:#66666e; background-color:#f6f6f6;"&gt;21.05.2001&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td bgcolor="#ffffff" style=" vertical-align:top; padding-left:10; padding-right:10; padding-top:3; padding-bottom:3;"&gt;&lt;p&gt;&lt;span style=" font-family:'Open Sans,sans-serif'; font-size:11px; color:#66666e; background-color:#ffffff;"&gt;ddd MMMM d yy&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td bgcolor="#ffffff" style=" vertical-align:top; padding-left:10; padding-right:10; padding-top:3; padding-bottom:3;"&gt;&lt;p&gt;&lt;span style=" font-family:'Open Sans,sans-serif'; font-size:11px; color:#66666e; background-color:#ffffff;"&gt;Tue May 21 01&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td bgcolor="#f6f6f6" style=" vertical-align:top; padding-left:10; padding-right:10; padding-top:3; padding-bottom:3;"&gt;&lt;p&gt;&lt;span style=" font-family:'Open Sans,sans-serif'; font-size:11px; color:#66666e; background-color:#f6f6f6;"&gt;hh:mm:ss.zzz&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td bgcolor="#f6f6f6" style=" vertical-align:top; padding-left:10; padding-right:10; padding-top:3; padding-bottom:3;"&gt;&lt;p&gt;&lt;span style=" font-family:'Open Sans,sans-serif'; font-size:11px; color:#66666e; background-color:#f6f6f6;"&gt;14:13:09.042&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td bgcolor="#ffffff" style=" vertical-align:top; padding-left:10; padding-right:10; padding-top:3; padding-bottom:3;"&gt;&lt;p&gt;&lt;span style=" font-family:'Open Sans,sans-serif'; font-size:11px; color:#66666e; background-color:#ffffff;"&gt;h:m:s ap&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td bgcolor="#ffffff" style=" vertical-align:top; padding-left:10; padding-right:10; padding-top:3; padding-bottom:3;"&gt;&lt;p&gt;&lt;span style=" font-family:'Open Sans,sans-serif'; font-size:11px; color:#66666e; background-color:#ffffff;"&gt;2:13:9 pm&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;&lt;p&gt;&lt;a href="http://qt-project.org/doc/qt-5.0/qtcore/qdatetime.html#toString"&gt;&lt;span style=" text-decoration: underline; color:#0000ff;"&gt;Reference documentation&lt;/span&gt;&lt;/a&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;示例格式：&lt;/p&gt;&lt;table border="0" style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px;" cellspacing="2" cellpadding="0" bgcolor="#f6f6f6"&gt;&lt;thead&gt;&lt;tr&gt;&lt;td style=" vertical-align:top; padding-left:10; padding-right:15; padding-top:5; padding-bottom:5;"&gt;&lt;p align="center"&gt;&lt;span style=" font-family:'Open Sans,sans-serif'; font-size:12px; font-weight:600; color:#363534;"&gt;格式&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td style=" vertical-align:top; padding-left:10; padding-right:15; padding-top:5; padding-bottom:5;"&gt;&lt;p align="center"&gt;&lt;span style=" font-family:'Open Sans,sans-serif'; font-size:12px; font-weight:600; color:#363534;"&gt;结果&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tr&gt;&lt;td bgcolor="#f6f6f6" style=" vertical-align:top; padding-left:10; padding-right:10; padding-top:3; padding-bottom:3;"&gt;&lt;p&gt;&lt;span style=" font-family:'Open Sans,sans-serif'; font-size:11px; color:#66666e; background-color:#f6f6f6;"&gt;dd.MM.yyyy&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td bgcolor="#f6f6f6" style=" vertical-align:top; padding-left:10; padding-right:10; padding-top:3; padding-bottom:3;"&gt;&lt;p&gt;&lt;span style=" font-family:'Open Sans,sans-serif'; font-size:11px; color:#66666e; background-color:#f6f6f6;"&gt;21.05.2001&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td bgcolor="#ffffff" style=" vertical-align:top; padding-left:10; padding-right:10; padding-top:3; padding-bottom:3;"&gt;&lt;p&gt;&lt;span style=" font-family:'Open Sans,sans-serif'; font-size:11px; color:#66666e; background-color:#ffffff;"&gt;ddd MMMM d yy&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td bgcolor="#ffffff" style=" vertical-align:top; padding-left:10; padding-right:10; padding-top:3; padding-bottom:3;"&gt;&lt;p&gt;&lt;span style=" font-family:'Open Sans,sans-serif'; font-size:11px; color:#66666e; background-color:#ffffff;"&gt;Tue May 21 01&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td bgcolor="#f6f6f6" style=" vertical-align:top; padding-left:10; padding-right:10; padding-top:3; padding-bottom:3;"&gt;&lt;p&gt;&lt;span style=" font-family:'Open Sans,sans-serif'; font-size:11px; color:#66666e; background-color:#f6f6f6;"&gt;hh:mm:ss.zzz&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td bgcolor="#f6f6f6" style=" vertical-align:top; padding-left:10; padding-right:10; padding-top:3; padding-bottom:3;"&gt;&lt;p&gt;&lt;span style=" font-family:'Open Sans,sans-serif'; font-size:11px; color:#66666e; background-color:#f6f6f6;"&gt;14:13:09.042&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td bgcolor="#ffffff" style=" vertical-align:top; padding-left:10; padding-right:10; padding-top:3; padding-bottom:3;"&gt;&lt;p&gt;&lt;span style=" font-family:'Open Sans,sans-serif'; font-size:11px; color:#66666e; background-color:#ffffff;"&gt;h:m:s ap&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;td bgcolor="#ffffff" style=" vertical-align:top; padding-left:10; padding-right:10; padding-top:3; padding-bottom:3;"&gt;&lt;p&gt;&lt;span style=" font-family:'Open Sans,sans-serif'; font-size:11px; color:#66666e; background-color:#ffffff;"&gt;2:13:9 pm&lt;/span&gt;&lt;/p&gt;&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;&lt;p&gt;&lt;a href="http://qt-project.org/doc/qt-5.0/qtcore/qdatetime.html#toString"&gt;&lt;span style=" text-decoration: underline; color:#0000ff;"&gt;参考文档&lt;/span&gt;&lt;/a&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
 </context>
 <context>
@@ -33805,7 +33882,7 @@ Operation can NOT be undone!</source>
         <translation>样式</translation>
     </message>
     <message>
-        <source>This callout type doesn&apos;t have any editable properties</source>
+        <source>This callout type doesn't have any editable properties</source>
         <translation>此标注线类型没有任何可编辑属性</translation>
     </message>
 </context>
@@ -33909,7 +33986,7 @@ Operation can NOT be undone!</source>
         <translation>删除分类</translation>
     </message>
     <message>
-        <source>The classification field was changed from &apos;%1&apos; to &apos;%2&apos;.
+        <source>The classification field was changed from '%1' to '%2'.
 Should the existing classes be deleted before classification?</source>
         <translation>分类字段已从“%1”更改为“%2”。
 是否在分类前删除现有类别？</translation>
@@ -34052,7 +34129,7 @@ Should the existing classes be deleted before classification?</source>
 <context>
     <name>QgsCheckBoxConfigDlg</name>
     <message>
-        <source>&quot;True&quot; or &quot;False&quot;</source>
+        <source>"True" or "False"</source>
         <translation>“True”或“False”</translation>
     </message>
     <message>
@@ -34225,7 +34302,7 @@ Should the existing classes be deleted before classification?</source>
         <translation>分类后处理</translation>
     </message>
     <message>
-        <source>One dialog per algorithm; results load into this window&apos;s layer management by default</source>
+        <source>One dialog per algorithm; results load into this window's layer management by default</source>
         <translation>每个算法独立对话框；默认加载结果到本窗口图层管理</translation>
     </message>
     <message>
@@ -34249,7 +34326,7 @@ Should the existing classes be deleted before classification?</source>
         <translation>帮助内容</translation>
     </message>
     <message>
-        <source>What&apos;s This? (Shift+F1)</source>
+        <source>What's This? (Shift+F1)</source>
         <translation>这是什么？(Shift+F1)</translation>
     </message>
     <message>
@@ -34549,7 +34626,7 @@ Define classes -&gt; collect ROIs -&gt; train -&gt; preview/apply -&gt; accuracy
         <translation>确认已检查可分性，标记本步完成。</translation>
     </message>
     <message>
-        <source>After checking JM and spectral separability, press &apos;Mark as Reviewed&apos; to finish this step.</source>
+        <source>After checking JM and spectral separability, press 'Mark as Reviewed' to finish this step.</source>
         <translation>检查 JM 与光谱可分性后点「标记已审阅」以完成本步。</translation>
     </message>
     <message>
@@ -34645,13 +34722,13 @@ Define classes -&gt; collect ROIs -&gt; train -&gt; preview/apply -&gt; accuracy
         <translation>数字化工具（点/矩形/多边形/自由绘/魔棒）在上方工具栏；先在类别快览中选中类别再勾绘。</translation>
     </message>
     <message>
-        <source>Post-processing uses one dialog per algorithm. Use the buttons below or the menu &apos;Processing → Post-Classification&apos;.
-By default results load into this window&apos;s layer management on the left; you can also skip this step and go to output.</source>
+        <source>Post-processing uses one dialog per algorithm. Use the buttons below or the menu 'Processing → Post-Classification'.
+By default results load into this window's layer management on the left; you can also skip this step and go to output.</source>
         <translation>后处理为「一算法一对话框」。请用下方按钮或菜单「处理 → 分类后处理」。
 默认会将结果加载到本窗口左侧图层管理。也可跳过本步进入输出。</translation>
     </message>
     <message>
-        <source>Tick artifacts and press &apos;Export Selected&apos;; classification / post-processing rasters can be loaded into the main window layer tree.Any successful export or load completes this step.</source>
+        <source>Tick artifacts and press 'Export Selected'; classification / post-processing rasters can be loaded into the main window layer tree.Any successful export or load completes this step.</source>
         <translation>勾选产物后点「导出所选」；可将分类/后处理栅格加载到主窗口图层树。任一成功导出或加载即完成本步。</translation>
     </message>
     <message>
@@ -35523,7 +35600,7 @@ Choose a different name.</source>
         <translation>关闭</translation>
     </message>
     <message>
-        <source>The file &lt;b&gt;&quot;%1&quot;&lt;/b&gt; has been deleted or is not accessible</source>
+        <source>The file &lt;b&gt;"%1"&lt;/b&gt; has been deleted or is not accessible</source>
         <translation>文件 &lt;b&gt;“%1”&lt;/b&gt; 已被删除或无法访问</translation>
     </message>
     <message>
@@ -35801,7 +35878,7 @@ Choose a different name.</source>
         <translation>保存色带</translation>
     </message>
     <message>
-        <source>Color ramp with name &apos;%1&apos; already exists. Overwrite?</source>
+        <source>Color ramp with name '%1' already exists. Overwrite?</source>
         <translation>名为“%1”的色带已存在。是否覆盖？</translation>
     </message>
 </context>
@@ -35890,8 +35967,8 @@ Choose a different name.</source>
         <translation>数字格式</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-style:italic;&quot;&gt;(Applies to print layout legends only)&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-style:italic;&quot;&gt;（仅适用于打印布局图例）&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-style:italic;"&gt;(Applies to print layout legends only)&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-style:italic;"&gt;（仅适用于打印布局图例）&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Customize</source>
@@ -36559,7 +36636,7 @@ suffix</source>
         <translation>该文件不是快捷键交换文件。</translation>
     </message>
     <message>
-        <source>The file contains shortcuts created with different locale, so you can&apos;t use it.</source>
+        <source>The file contains shortcuts created with different locale, so you can't use it.</source>
         <translation>该文件包含使用其他区域设置创建的快捷键，因此无法使用。</translation>
     </message>
     <message>
@@ -36640,12 +36717,12 @@ suffix</source>
         <translation>此变换需要网格文件“%1”，但该文件在系统上不可用。</translation>
     </message>
     <message>
-        <source>This grid is part of the &lt;i&gt;%1&lt;/i&gt; package, available for download from &lt;a href=&quot;%2&quot;&gt;%2&lt;/a&gt;.</source>
-        <translation>此网格是 &lt;i&gt;%1&lt;/i&gt; 软件包的一部分，可从 &lt;a href=&quot;%2&quot;&gt;%2&lt;/a&gt; 下载。</translation>
+        <source>This grid is part of the &lt;i&gt;%1&lt;/i&gt; package, available for download from &lt;a href="%2"&gt;%2&lt;/a&gt;.</source>
+        <translation>此网格是 &lt;i&gt;%1&lt;/i&gt; 软件包的一部分，可从 &lt;a href="%2"&gt;%2&lt;/a&gt; 下载。</translation>
     </message>
     <message>
-        <source>This grid is available for download from &lt;a href=&quot;%1&quot;&gt;%1&lt;/a&gt;.</source>
-        <translation>此网格可从 &lt;a href=&quot;%1&quot;&gt;%1&lt;/a&gt; 下载。</translation>
+        <source>This grid is available for download from &lt;a href="%1"&gt;%1&lt;/a&gt;.</source>
+        <translation>此网格可从 &lt;a href="%1"&gt;%1&lt;/a&gt; 下载。</translation>
     </message>
     <message>
         <source>Scope</source>
@@ -36668,7 +36745,7 @@ suffix</source>
         <translation>未知</translation>
     </message>
     <message>
-        <source>File &apos;%1&apos; not found in directory &apos;%2&apos;</source>
+        <source>File '%1' not found in directory '%2'</source>
         <translation>在目录“%2”中未找到文件“%1”</translation>
     </message>
     <message>
@@ -36676,8 +36753,8 @@ suffix</source>
         <translation>安装“%1”网格…</translation>
     </message>
     <message>
-        <source>This grid is part of the “&lt;i&gt;%1&lt;/i&gt;” package, available for download from &lt;a href=&quot;%2&quot;&gt;%2&lt;/a&gt;.</source>
-        <translation>此网格是“&lt;i&gt;%1&lt;/i&gt;”软件包的一部分，可从 &lt;a href=&quot;%2&quot;&gt;%2&lt;/a&gt; 下载。</translation>
+        <source>This grid is part of the “&lt;i&gt;%1&lt;/i&gt;” package, available for download from &lt;a href="%2"&gt;%2&lt;/a&gt;.</source>
+        <translation>此网格是“&lt;i&gt;%1&lt;/i&gt;”软件包的一部分，可从 &lt;a href="%2"&gt;%2&lt;/a&gt; 下载。</translation>
     </message>
     <message>
         <source>&lt;p&gt;This transformation requires the grid file “%1”, which is not available for use on the system.&lt;/p&gt;</source>
@@ -36707,7 +36784,7 @@ suffix</source>
         <translation>显示已被取代的变换</translation>
     </message>
     <message>
-        <source>Sets whether &quot;ballpark&quot; fallback transformations can be
+        <source>Sets whether "ballpark" fallback transformations can be
 used in the case that the specified coordinate operation fails
 (such as when coordinates from outside a required grid shift
 file are transformed).</source>
@@ -36806,31 +36883,31 @@ file are transformed).</source>
 <context>
     <name>QgsCopyFileTask</name>
     <message>
-        <source>Source file &apos;%1&apos; does not exist</source>
+        <source>Source file '%1' does not exist</source>
         <translation>源文件“%1”不存在</translation>
     </message>
     <message>
-        <source>Destination file &apos;%1&apos; already exist</source>
+        <source>Destination file '%1' already exist</source>
         <translation>目标文件“%1”已存在</translation>
     </message>
     <message>
-        <source>Destination directory &apos;%1&apos; does not exist</source>
+        <source>Destination directory '%1' does not exist</source>
         <translation>目标目录“%1”不存在</translation>
     </message>
     <message>
-        <source>Could not open &apos;%1&apos; for reading</source>
+        <source>Could not open '%1' for reading</source>
         <translation>无法打开“%1”进行读取</translation>
     </message>
     <message>
-        <source>Could not open &apos;%1&apos; for writing</source>
+        <source>Could not open '%1' for writing</source>
         <translation>无法打开“%1”进行写入</translation>
     </message>
     <message>
-        <source>Fail reading from &apos;%1&apos;</source>
+        <source>Fail reading from '%1'</source>
         <translation>从“%1”读取失败</translation>
     </message>
     <message>
-        <source>Fail writing to &apos;%1&apos;</source>
+        <source>Fail writing to '%1'</source>
         <translation>写入“%1”失败</translation>
     </message>
 </context>
@@ -36852,7 +36929,7 @@ file are transformed).</source>
 
 You have two means of installing them:
 
-1) Install the &quot;Color Ramp Manager&quot; python plugin (you must enable Experimental plugins in the plugin manager) and use it to download latest cpt-city package.
+1) Install the "Color Ramp Manager" python plugin (you must enable Experimental plugins in the plugin manager) and use it to download latest cpt-city package.
 You can install the entire cpt-city archive or a selection for QGIS.
 
 2) Download the complete archive (in svg format) and unzip it to your QGIS settings directory [%1] .
@@ -36892,7 +36969,7 @@ and current file is [%3]</source>
         <translation>%1 渐变详细信息</translation>
     </message>
     <message>
-        <source>You can download a more complete set of cpt-city gradients by installing the &quot;Color Ramp Manager&quot; plugin (you must enable Experimental plugins in the plugin manager).
+        <source>You can download a more complete set of cpt-city gradients by installing the "Color Ramp Manager" plugin (you must enable Experimental plugins in the plugin manager).
 
 </source>
         <translation>您可以安装“Color Ramp Manager”插件（必须在插件管理器中启用实验性插件）来下载更完整的 cpt-city 渐变集。
@@ -37002,7 +37079,7 @@ and current file is [%3]</source>
 <context>
     <name>QgsCreateRasterAttributeTableDialog</name>
     <message>
-        <source>The data provider supports attribute table storage but some drivers do not support &apos;thematic&apos; types, for this reason the option is disabled.</source>
+        <source>The data provider supports attribute table storage but some drivers do not support 'thematic' types, for this reason the option is disabled.</source>
         <translation>数据提供者支持属性表存储，但某些驱动程序不支持“专题（thematic）”类型，因此该选项已被禁用。</translation>
     </message>
     <message>
@@ -37026,7 +37103,7 @@ and current file is [%3]</source>
         <translation>确认覆盖</translation>
     </message>
     <message>
-        <source>Are you sure you want to overwrite the existing attribute table at &apos;%1&apos;?</source>
+        <source>Are you sure you want to overwrite the existing attribute table at '%1'?</source>
         <translation>确定要覆盖“%1”处的现有属性表吗？</translation>
     </message>
     <message>
@@ -37826,8 +37903,8 @@ and current file is [%3]</source>
         <translation>允许 NULL 值</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;The field format allows customizing the format in which the date will be stored in the datasource. &lt;/p&gt;&lt;p&gt;&lt;br/&gt;&lt;/p&gt;&lt;p&gt;Overwriting the field format is&lt;span style=&quot; font-weight:600; font-style:italic;&quot;/&gt;usually&lt;span style=&quot; font-weight:600; font-style:italic;&quot;/&gt;intended for fields that are &lt;span style=&quot; font-weight:600; font-style:italic;&quot;&gt;not&lt;/span&gt; of a date type.&lt;/p&gt;&lt;p&gt;For the display format of the date widget, use the section above.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;字段格式允许自定义日期在数据源中的存储格式。 &lt;/p&gt;&lt;p&gt;&lt;br/&gt;&lt;/p&gt;&lt;p&gt;覆盖字段格式&lt;span style=&quot; font-weight:600; font-style:italic;&quot;/&gt;通常&lt;span style=&quot; font-weight:600; font-style:italic;&quot;/&gt;适用于&lt;span style=&quot; font-weight:600; font-style:italic;&quot;&gt;非&lt;/span&gt;日期类型的字段。&lt;/p&gt;&lt;p&gt;日期部件的显示格式请使用上方的部分。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;The field format allows customizing the format in which the date will be stored in the datasource. &lt;/p&gt;&lt;p&gt;&lt;br/&gt;&lt;/p&gt;&lt;p&gt;Overwriting the field format is&lt;span style=" font-weight:600; font-style:italic;"/&gt;usually&lt;span style=" font-weight:600; font-style:italic;"/&gt;intended for fields that are &lt;span style=" font-weight:600; font-style:italic;"&gt;not&lt;/span&gt; of a date type.&lt;/p&gt;&lt;p&gt;For the display format of the date widget, use the section above.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;字段格式允许自定义日期在数据源中的存储格式。 &lt;/p&gt;&lt;p&gt;&lt;br/&gt;&lt;/p&gt;&lt;p&gt;覆盖字段格式&lt;span style=" font-weight:600; font-style:italic;"/&gt;通常&lt;span style=" font-weight:600; font-style:italic;"/&gt;适用于&lt;span style=" font-weight:600; font-style:italic;"&gt;非&lt;/span&gt;日期类型的字段。&lt;/p&gt;&lt;p&gt;日期部件的显示格式请使用上方的部分。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Overwrite Field Format</source>
@@ -37890,12 +37967,12 @@ and current file is [%3]</source>
         <translation>以数字表示的日，带前导零（01 到 31）</translation>
     </message>
     <message>
-        <source>the abbreviated localized day name (e.g. &apos;Mon&apos; to &apos;Sun&apos;). Uses the system locale to localize the name, i.e. </source>
-        <translation>本地化的缩写日名称（例如 &apos;Mon&apos; 到 &apos;Sun&apos;）。使用系统区域设置来本地化名称，即 </translation>
+        <source>the abbreviated localized day name (e.g. 'Mon' to 'Sun'). Uses the system locale to localize the name, i.e. </source>
+        <translation>本地化的缩写日名称（例如 'Mon' 到 'Sun'）。使用系统区域设置来本地化名称，即 </translation>
     </message>
     <message>
-        <source>the long localized day name (e.g. &apos;Monday&apos; to &apos;</source>
-        <translation>本地化的完整日名称（例如 &apos;Monday&apos; 到 &apos;</translation>
+        <source>the long localized day name (e.g. 'Monday' to '</source>
+        <translation>本地化的完整日名称（例如 'Monday' 到 '</translation>
     </message>
     <message>
         <source>Uses the system locale to localize the name, i.e. </source>
@@ -37910,12 +37987,12 @@ and current file is [%3]</source>
         <translation>以数字表示的月，带前导零（01-12）</translation>
     </message>
     <message>
-        <source>the abbreviated localized month name (e.g. &apos;Jan&apos; to &apos;Dec&apos;). Uses the system locale to localize the name, i.e.</source>
-        <translation>本地化的缩写月名称（例如 &apos;Jan&apos; 到 &apos;Dec&apos;）。使用系统区域设置来本地化名称，即</translation>
+        <source>the abbreviated localized month name (e.g. 'Jan' to 'Dec'). Uses the system locale to localize the name, i.e.</source>
+        <translation>本地化的缩写月名称（例如 'Jan' 到 'Dec'）。使用系统区域设置来本地化名称，即</translation>
     </message>
     <message>
-        <source>the long localized month name (e.g. &apos;January&apos; to &apos;December&apos;). Uses the system locale to localize the name, i.e.</source>
-        <translation>本地化的完整月名称（例如 &apos;January&apos; 到 &apos;December&apos;）。使用系统区域设置来本地化名称，即</translation>
+        <source>the long localized month name (e.g. 'January' to 'December'). Uses the system locale to localize the name, i.e.</source>
+        <translation>本地化的完整月名称（例如 'January' 到 'December'）。使用系统区域设置来本地化名称，即</translation>
     </message>
     <message>
         <source>the year as two digit number (00-99)</source>
@@ -38020,16 +38097,16 @@ and current file is [%3]</source>
         <translation>选择基准变换</translation>
     </message>
     <message>
-        <source>&lt;!DOCTYPE HTML PUBLIC &quot;-//W3C//DTD HTML 4.0//EN&quot; &quot;http://www.w3.org/TR/REC-html40/strict.dtd&quot;&gt;
-&lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
+        <source>&lt;!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.0//EN" "http://www.w3.org/TR/REC-html40/strict.dtd"&gt;
+&lt;html&gt;&lt;head&gt;&lt;meta name="qrichtext" content="1" /&gt;&lt;style type="text/css"&gt;
 p, li { white-space: pre-wrap; }
-&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:&apos;Ubuntu&apos;; font-size:11pt; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-family:&apos;Cantarell&apos;; font-weight:600;&quot;&gt;Multiple operations are possible for converting coordinates between these two Coordinate Reference Systems.&lt;/span&gt;&lt;span style=&quot; font-family:&apos;Cantarell&apos;;&quot;&gt; Please select the appropriate conversion operation, given the desired area of use, origins of your data, and any other constraints which may alter the &amp;quot;fit for purpose&amp;quot; for particular transformation operations.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;!DOCTYPE HTML PUBLIC &quot;-//W3C//DTD HTML 4.0//EN&quot; &quot;http://www.w3.org/TR/REC-html40/strict.dtd&quot;&gt;
-&lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
+&lt;/style&gt;&lt;/head&gt;&lt;body style=" font-family:'Ubuntu'; font-size:11pt; font-weight:400; font-style:normal;"&gt;
+&lt;p style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;"&gt;&lt;span style=" font-family:'Cantarell'; font-weight:600;"&gt;Multiple operations are possible for converting coordinates between these two Coordinate Reference Systems.&lt;/span&gt;&lt;span style=" font-family:'Cantarell';"&gt; Please select the appropriate conversion operation, given the desired area of use, origins of your data, and any other constraints which may alter the &amp;quot;fit for purpose&amp;quot; for particular transformation operations.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.0//EN" "http://www.w3.org/TR/REC-html40/strict.dtd"&gt;
+&lt;html&gt;&lt;head&gt;&lt;meta name="qrichtext" content="1" /&gt;&lt;style type="text/css"&gt;
 p, li { white-space: pre-wrap; }
-&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:&apos;Ubuntu&apos;; font-size:11pt; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-family:&apos;Cantarell&apos;; font-weight:600;&quot;&gt;这两个坐标参考系统之间可以采用多种操作进行坐标转换。&lt;/span&gt;&lt;span style=&quot; font-family:&apos;Cantarell&apos;;&quot;&gt; 请根据所需的使用区域、数据来源以及可能影响特定变换操作 &amp;quot;fit for purpose&amp;quot; 的其他约束条件，选择合适的转换操作。&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+&lt;/style&gt;&lt;/head&gt;&lt;body style=" font-family:'Ubuntu'; font-size:11pt; font-weight:400; font-style:normal;"&gt;
+&lt;p style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;"&gt;&lt;span style=" font-family:'Cantarell'; font-weight:600;"&gt;这两个坐标参考系统之间可以采用多种操作进行坐标转换。&lt;/span&gt;&lt;span style=" font-family:'Cantarell';"&gt; 请根据所需的使用区域、数据来源以及可能影响特定变换操作 &amp;quot;fit for purpose&amp;quot; 的其他约束条件，选择合适的转换操作。&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Source CRS</source>
@@ -38780,8 +38857,8 @@ p, li { white-space: pre-wrap; }
         <translation>自定义分隔符</translation>
     </message>
     <message>
-        <source>The file is a comma separated value file, fields delimited by commas and quoted by &quot;</source>
-        <translation>该文件是逗号分隔值文件，字段以逗号分隔并用 &quot; 括起</translation>
+        <source>The file is a comma separated value file, fields delimited by commas and quoted by "</source>
+        <translation>该文件是逗号分隔值文件，字段以逗号分隔并用 " 括起</translation>
     </message>
     <message>
         <source>CSV (comma separated values)</source>
@@ -38832,8 +38909,8 @@ p, li { white-space: pre-wrap; }
         <translation>引号字符括起可能包含分隔符和换行符的字段</translation>
     </message>
     <message>
-        <source>&quot;</source>
-        <translation>&quot;</translation>
+        <source>"</source>
+        <translation>"</translation>
     </message>
     <message>
         <source>Colon character is one of the delimiters</source>
@@ -38920,8 +38997,8 @@ p, li { white-space: pre-wrap; }
         <translation>第一条记录包含字段名称</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Columns filled with &apos;0/1&apos;, &apos;true/false&apos;, &apos;t/f&apos;, and &apos;yes/no&apos; (case insensitive) are automatically detected as boolean fields. Additional values for TRUE and FALSE can be entered here.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;填充有 &apos;0/1&apos;、&apos;true/false&apos;、&apos;t/f&apos; 和 &apos;yes/no&apos;（不区分大小写）的列会自动检测为布尔字段。可在此处输入 TRUE 和 FALSE 的其他自定义值。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Columns filled with '0/1', 'true/false', 't/f', and 'yes/no' (case insensitive) are automatically detected as boolean fields. Additional values for TRUE and FALSE can be entered here.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;填充有 '0/1'、'true/false'、't/f' 和 'yes/no'（不区分大小写）的列会自动检测为布尔字段。可在此处输入 TRUE 和 FALSE 的其他自定义值。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Custom boolean literals</source>
@@ -39726,8 +39803,8 @@ p, li { white-space: pre-wrap; }
         <translation>按自定义表达式</translation>
     </message>
     <message>
-        <source>&apos;[Please define preview text]&apos;</source>
-        <translation>&apos;[请定义预览文本]&apos;</translation>
+        <source>'[Please define preview text]'</source>
+        <translation>'[请定义预览文本]'</translation>
     </message>
     <message>
         <source>(disabled when attribute table only shows features visible in the current map canvas extent)</source>
@@ -39754,7 +39831,7 @@ p, li { white-space: pre-wrap; }
         <translation>列显示名称</translation>
     </message>
     <message>
-        <source>Could not set column &apos;%1&apos; as display name.
+        <source>Could not set column '%1' as display name.
 Parser error:
 %2</source>
         <translation>无法将列“%1”设置为显示名称。
@@ -40628,7 +40705,7 @@ Parser error:
         <source>The embedded symbols renderer can only be used with layers
 containing embedded styling information.
 
-&apos;%1&apos; does not contain embedded styling and cannot be displayed.</source>
+'%1' does not contain embedded styling and cannot be displayed.</source>
         <translation>嵌入符号渲染器只能用于
 包含嵌入样式信息的图层。
 
@@ -40689,28 +40766,28 @@ containing embedded styling information.
 <context>
     <name>QgsErrorDialogBase</name>
     <message>
-        <source>&lt;!DOCTYPE HTML PUBLIC &quot;-//W3C//DTD HTML 4.0//EN&quot; &quot;http://www.w3.org/TR/REC-html40/strict.dtd&quot;&gt;
-&lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
+        <source>&lt;!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.0//EN" "http://www.w3.org/TR/REC-html40/strict.dtd"&gt;
+&lt;html&gt;&lt;head&gt;&lt;meta name="qrichtext" content="1" /&gt;&lt;style type="text/css"&gt;
 p, li { white-space: pre-wrap; }
-&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:&apos;Arial,Open Sans,sans-serif&apos;; font-size:11pt; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-family:&apos;DejaVu Sans&apos;; font-size:10pt;&quot;&gt;Summary&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;!DOCTYPE HTML PUBLIC &quot;-//W3C//DTD HTML 4.0//EN&quot; &quot;http://www.w3.org/TR/REC-html40/strict.dtd&quot;&gt;
-&lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
+&lt;/style&gt;&lt;/head&gt;&lt;body style=" font-family:'Arial,Open Sans,sans-serif'; font-size:11pt; font-weight:400; font-style:normal;"&gt;
+&lt;p style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;"&gt;&lt;span style=" font-family:'DejaVu Sans'; font-size:10pt;"&gt;Summary&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.0//EN" "http://www.w3.org/TR/REC-html40/strict.dtd"&gt;
+&lt;html&gt;&lt;head&gt;&lt;meta name="qrichtext" content="1" /&gt;&lt;style type="text/css"&gt;
 p, li { white-space: pre-wrap; }
-&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:&apos;Arial,Open Sans,sans-serif&apos;; font-size:11pt; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-family:&apos;DejaVu Sans&apos;; font-size:10pt;&quot;&gt;摘要&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+&lt;/style&gt;&lt;/head&gt;&lt;body style=" font-family:'Arial,Open Sans,sans-serif'; font-size:11pt; font-weight:400; font-style:normal;"&gt;
+&lt;p style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;"&gt;&lt;span style=" font-family:'DejaVu Sans'; font-size:10pt;"&gt;摘要&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
-        <source>&lt;!DOCTYPE HTML PUBLIC &quot;-//W3C//DTD HTML 4.0//EN&quot; &quot;http://www.w3.org/TR/REC-html40/strict.dtd&quot;&gt;
-&lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
+        <source>&lt;!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.0//EN" "http://www.w3.org/TR/REC-html40/strict.dtd"&gt;
+&lt;html&gt;&lt;head&gt;&lt;meta name="qrichtext" content="1" /&gt;&lt;style type="text/css"&gt;
 p, li { white-space: pre-wrap; }
-&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:&apos;Arial,Open Sans,sans-serif&apos;; font-size:11pt; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-family:&apos;DejaVu Sans&apos;; font-size:10pt;&quot;&gt;Detailed report.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;!DOCTYPE HTML PUBLIC &quot;-//W3C//DTD HTML 4.0//EN&quot; &quot;http://www.w3.org/TR/REC-html40/strict.dtd&quot;&gt;
-&lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
+&lt;/style&gt;&lt;/head&gt;&lt;body style=" font-family:'Arial,Open Sans,sans-serif'; font-size:11pt; font-weight:400; font-style:normal;"&gt;
+&lt;p style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;"&gt;&lt;span style=" font-family:'DejaVu Sans'; font-size:10pt;"&gt;Detailed report.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.0//EN" "http://www.w3.org/TR/REC-html40/strict.dtd"&gt;
+&lt;html&gt;&lt;head&gt;&lt;meta name="qrichtext" content="1" /&gt;&lt;style type="text/css"&gt;
 p, li { white-space: pre-wrap; }
-&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:&apos;Arial,Open Sans,sans-serif&apos;; font-size:11pt; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-family:&apos;DejaVu Sans&apos;; font-size:10pt;&quot;&gt;详细报告。&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+&lt;/style&gt;&lt;/head&gt;&lt;body style=" font-family:'Arial,Open Sans,sans-serif'; font-size:11pt; font-weight:400; font-style:normal;"&gt;
+&lt;p style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;"&gt;&lt;span style=" font-family:'DejaVu Sans'; font-size:10pt;"&gt;详细报告。&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Always show details</source>
@@ -40728,8 +40805,8 @@ p, li { white-space: pre-wrap; }
         <translation>无效的 I3S 源：缺少图层类型。</translation>
     </message>
     <message>
-        <source>Missing &apos;nodePages&apos; attribute (should be available in I3S &gt;= 1.7)</source>
-        <translation>缺少 &apos;nodePages&apos; 属性（应存在于 I3S &gt;= 1.7 中）</translation>
+        <source>Missing 'nodePages' attribute (should be available in I3S &gt;= 1.7)</source>
+        <translation>缺少 'nodePages' 属性（应存在于 I3S &gt;= 1.7 中）</translation>
     </message>
     <message>
         <source>Unsupported layer type: </source>
@@ -41019,8 +41096,8 @@ p, li { white-space: pre-wrap; }
         <translation>日期时间：%1 (%2)</translation>
     </message>
     <message>
-        <source>&apos;%1…&apos;</source>
-        <translation>&apos;%1…&apos;</translation>
+        <source>'%1…'</source>
+        <translation>'%1…'</translation>
     </message>
     <message>
         <source>%1…</source>
@@ -41080,7 +41157,7 @@ p, li { white-space: pre-wrap; }
         <translation>对表达式的更改将被丢弃。要继续吗？</translation>
     </message>
     <message>
-        <source>Don&apos;t show this message again</source>
+        <source>Don't show this message again</source>
         <translation>不再显示此消息</translation>
     </message>
     <message>
@@ -41102,7 +41179,7 @@ p, li { white-space: pre-wrap; }
         <translation>搜索…</translation>
     </message>
     <message>
-        <source>&quot;&quot;&quot;Define a new function using the @qgsfunction decorator.
+        <source>"""Define a new function using the @qgsfunction decorator.
 
  Besides its normal arguments, the function may specify the following arguments in its signature
  Those will not need to be specified when calling the function, but will be automatically injected 
@@ -41110,7 +41187,7 @@ p, li { white-space: pre-wrap; }
  : param feature: The current feature
  : param parent: The QgsExpression object
  : param context: ``QgsExpressionContext`` object, that gives access to various additional information like
-                  expression variables. E.g. ``context.variable( &apos;layer_id&apos; )``
+                  expression variables. E.g. ``context.variable( 'layer_id' )``
  : returns: The result of the expression.
 
 
@@ -41128,9 +41205,9 @@ p, li { white-space: pre-wrap; }
  : param referenced_columns: An array of attribute names that are required to run
                              this function. Defaults to [QgsFeatureRequest.ALL_ATTRIBUTES].
  : param params_as_list : Set this to True to pass the function parameters as a list. Can be used to mimic 
-                        behavior before 3.32, when args was not &quot;auto&quot;. Defaults to False.
-&quot;&quot;&quot;</source>
-        <translation>&quot;&quot;&quot;使用 @qgsfunction 装饰器定义新函数。
+                        behavior before 3.32, when args was not "auto". Defaults to False.
+"""</source>
+        <translation>"""使用 @qgsfunction 装饰器定义新函数。
 
  除了常规参数外，函数还可以在其签名中指定以下参数
  调用函数时无需指定这些参数，它们会被自动注入 
@@ -41138,7 +41215,7 @@ p, li { white-space: pre-wrap; }
  : param feature: 当前要素
  : param parent: QgsExpression 对象
  : param context: ``QgsExpressionContext`` 对象，提供对各种附加信息的访问，例如
-                  表达式变量。例如 ``context.variable( &apos;layer_id&apos; )``
+                  表达式变量。例如 ``context.variable( 'layer_id' )``
  : returns: 表达式的结果。
 
 
@@ -41156,8 +41233,8 @@ p, li { white-space: pre-wrap; }
  : param referenced_columns: 运行此函数所需的属性名称数组。
                              默认为 [QgsFeatureRequest.ALL_ATTRIBUTES]。
  : param params_as_list : 设置为 True 可将函数参数作为列表传递。可用于模拟 
-                        3.32 之前、args 不为 &quot;auto&quot; 时的行为。默认为 False。
-&quot;&quot;&quot;</translation>
+                        3.32 之前、args 不为 "auto" 时的行为。默认为 False。
+"""</translation>
     </message>
     <message>
         <source>Show Values</source>
@@ -41188,7 +41265,7 @@ p, li { white-space: pre-wrap; }
         <translation>移除文件</translation>
     </message>
     <message>
-        <source>Failed to remove function file &apos;%1&apos;.</source>
+        <source>Failed to remove function file '%1'.</source>
         <translation>移除函数文件“%1”失败。</translation>
     </message>
     <message>
@@ -41236,7 +41313,7 @@ Saved scripts are auto loaded on QGIS startup.</source>
         <translation>移除存储的表达式</translation>
     </message>
     <message>
-        <source>Do you really want to remove stored expressions &apos;%1&apos;?</source>
+        <source>Do you really want to remove stored expressions '%1'?</source>
         <translation>确实要移除存储的表达式“%1”吗？</translation>
     </message>
     <message>
@@ -41419,8 +41496,8 @@ Saved scripts are auto loaded on QGIS startup.</source>
         <translation>换行</translation>
     </message>
     <message>
-        <source>&apos;\n&apos;</source>
-        <translation>&apos;\n&apos;</translation>
+        <source>'\n'</source>
+        <translation>'\n'</translation>
     </message>
     <message>
         <source>Expected format:</source>
@@ -41501,18 +41578,18 @@ Saved scripts are auto loaded on QGIS startup.</source>
 <context>
     <name>QgsExpressionNodeBinaryOperator</name>
     <message>
-        <source>Can&apos;t perform /, *, or % on DateTime and Interval</source>
+        <source>Can't perform /, *, or % on DateTime and Interval</source>
         <translation>无法对 DateTime 和 Interval 执行 /、* 或 %</translation>
     </message>
 </context>
 <context>
     <name>QgsExpressionNodeColumnRef</name>
     <message>
-        <source>No feature available for field &apos;%1&apos; evaluation</source>
+        <source>No feature available for field '%1' evaluation</source>
         <translation>没有可用于计算字段“%1”的要素</translation>
     </message>
     <message>
-        <source>Field &apos;%1&apos; not found</source>
+        <source>Field '%1' not found</source>
         <translation>未找到字段“%1”</translation>
     </message>
 </context>
@@ -41728,7 +41805,7 @@ Saved scripts are auto loaded on QGIS startup.</source>
         <translation>表达式覆盖</translation>
     </message>
     <message>
-        <source>The expression with label &apos;%1&apos; was already defined.The old expression &quot;%2&quot; will be overwritten by &quot;%3&quot;.Are you sure you want to overwrite the expression?</source>
+        <source>The expression with label '%1' was already defined.The old expression "%2" will be overwritten by "%3".Are you sure you want to overwrite the expression?</source>
         <translation>标签为“%1”的表达式已定义。旧表达式“%2”将被“%3”覆盖。确定要覆盖该表达式吗？</translation>
     </message>
 </context>
@@ -41902,8 +41979,8 @@ Saved scripts are auto loaded on QGIS startup.</source>
         <translation>过滤器</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Filter syntax is borrowed from Qt &lt;a href=&quot;http://doc.qt.io/qt-4.8/qfiledialog.html#getOpenFileName&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;QFileDialog::getOpenFileName&lt;/span&gt;&lt;/a&gt;&lt;span style=&quot; font-family:&apos;Courier New,courier&apos;;&quot;&gt;.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;If you want simple filter on all pdf files, just use:&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-family:&apos;Courier New,courier&apos;;&quot;&gt;*.pdf&lt;/span&gt;&lt;/p&gt;&lt;p&gt;If you want one filter for multiple file extensions (on .pdf, .odt and .doc files):&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-family:&apos;Courier New,courier&apos;;&quot;&gt;*.pdf *.odt *.doc&lt;/span&gt;&lt;/p&gt;&lt;p&gt;If you want to describe your filter, use parentheses:&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-family:&apos;Courier New,courier&apos;;&quot;&gt;Text documents (*.pdf, *.odt, *.doc)&lt;/span&gt;&lt;/p&gt;&lt;p&gt;If you want multiple filters, separate them with &apos;;;&apos;:&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-family:&apos;Courier New,courier&apos;;&quot;&gt;&amp;quot;Images (*.png *.xpm *.jpg);;Text files (*.txt);;XML files (*.xml)&amp;quot;&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;过滤语法借鉴自 Qt &lt;a href=&quot;http://doc.qt.io/qt-4.8/qfiledialog.html#getOpenFileName&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;QFileDialog::getOpenFileName&lt;/span&gt;&lt;/a&gt;&lt;span style=&quot; font-family:&apos;Courier New,courier&apos;;&quot;&gt;.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;如果只想简单过滤所有 pdf 文件，只需使用：&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-family:&apos;Courier New,courier&apos;;&quot;&gt;*.pdf&lt;/span&gt;&lt;/p&gt;&lt;p&gt;如果想对多种文件扩展名（.pdf、.odt 和 .doc 文件）使用一个过滤器：&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-family:&apos;Courier New,courier&apos;;&quot;&gt;*.pdf *.odt *.doc&lt;/span&gt;&lt;/p&gt;&lt;p&gt;如果想描述过滤器，请使用括号：&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-family:&apos;Courier New,courier&apos;;&quot;&gt;Text documents (*.pdf, *.odt, *.doc)&lt;/span&gt;&lt;/p&gt;&lt;p&gt;如果想要多个过滤器，请用 &apos;;;&apos; 分隔：&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-family:&apos;Courier New,courier&apos;;&quot;&gt;&amp;quot;Images (*.png *.xpm *.jpg);;Text files (*.txt);;XML files (*.xml)&amp;quot;&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Filter syntax is borrowed from Qt &lt;a href="http://doc.qt.io/qt-4.8/qfiledialog.html#getOpenFileName"&gt;&lt;span style=" text-decoration: underline; color:#0000ff;"&gt;QFileDialog::getOpenFileName&lt;/span&gt;&lt;/a&gt;&lt;span style=" font-family:'Courier New,courier';"&gt;.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;If you want simple filter on all pdf files, just use:&lt;/p&gt;&lt;p&gt;&lt;span style=" font-family:'Courier New,courier';"&gt;*.pdf&lt;/span&gt;&lt;/p&gt;&lt;p&gt;If you want one filter for multiple file extensions (on .pdf, .odt and .doc files):&lt;/p&gt;&lt;p&gt;&lt;span style=" font-family:'Courier New,courier';"&gt;*.pdf *.odt *.doc&lt;/span&gt;&lt;/p&gt;&lt;p&gt;If you want to describe your filter, use parentheses:&lt;/p&gt;&lt;p&gt;&lt;span style=" font-family:'Courier New,courier';"&gt;Text documents (*.pdf, *.odt, *.doc)&lt;/span&gt;&lt;/p&gt;&lt;p&gt;If you want multiple filters, separate them with ';;':&lt;/p&gt;&lt;p&gt;&lt;span style=" font-family:'Courier New,courier';"&gt;&amp;quot;Images (*.png *.xpm *.jpg);;Text files (*.txt);;XML files (*.xml)&amp;quot;&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;过滤语法借鉴自 Qt &lt;a href="http://doc.qt.io/qt-4.8/qfiledialog.html#getOpenFileName"&gt;&lt;span style=" text-decoration: underline; color:#0000ff;"&gt;QFileDialog::getOpenFileName&lt;/span&gt;&lt;/a&gt;&lt;span style=" font-family:'Courier New,courier';"&gt;.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;如果只想简单过滤所有 pdf 文件，只需使用：&lt;/p&gt;&lt;p&gt;&lt;span style=" font-family:'Courier New,courier';"&gt;*.pdf&lt;/span&gt;&lt;/p&gt;&lt;p&gt;如果想对多种文件扩展名（.pdf、.odt 和 .doc 文件）使用一个过滤器：&lt;/p&gt;&lt;p&gt;&lt;span style=" font-family:'Courier New,courier';"&gt;*.pdf *.odt *.doc&lt;/span&gt;&lt;/p&gt;&lt;p&gt;如果想描述过滤器，请使用括号：&lt;/p&gt;&lt;p&gt;&lt;span style=" font-family:'Courier New,courier';"&gt;Text documents (*.pdf, *.odt, *.doc)&lt;/span&gt;&lt;/p&gt;&lt;p&gt;如果想要多个过滤器，请用 ';;' 分隔：&lt;/p&gt;&lt;p&gt;&lt;span style=" font-family:'Courier New,courier';"&gt;&amp;quot;Images (*.png *.xpm *.jpg);;Text files (*.txt);;XML files (*.xml)&amp;quot;&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Integrated Document Viewer</source>
@@ -41942,7 +42019,7 @@ Saved scripts are auto loaded on QGIS startup.</source>
         <translation>存储类型</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;Way of dealing with attachment file&lt;p&gt;&quot;Select existing file&quot; allows you to pick an existing file from the file system or set an existing URL external resource.&lt;/p&gt;&lt;p&gt;Other items allows you to pick a local resource and store it on an external storage system. You cannot use relative path in this mode and you can only pick file and not directory.&lt;/p&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;Way of dealing with attachment file&lt;p&gt;"Select existing file" allows you to pick an existing file from the file system or set an existing URL external resource.&lt;/p&gt;&lt;p&gt;Other items allows you to pick a local resource and store it on an external storage system. You cannot use relative path in this mode and you can only pick file and not directory.&lt;/p&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
         <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;处理附件文件的方式&lt;p&gt;“选择现有文件”允许您从文件系统中选择现有文件，或设置现有的 URL 外部资源。&lt;/p&gt;&lt;p&gt;其他项允许您选择本地资源并将其存储到外部存储系统。在此模式下不能使用相对路径，并且只能选择文件而不能选择目录。&lt;/p&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
@@ -41954,8 +42031,8 @@ Saved scripts are auto loaded on QGIS startup.</source>
         <translation>路径存储方式</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Select how to store path in the attribute field&lt;/p&gt;&lt;p&gt;&lt;br/&gt;- Absolute path: stores the filenames with their absolute full paths&lt;/p&gt;&lt;p&gt;- Relative to project path: stores the filenames with relative paths from the current QGIS project path.&lt;/p&gt;&lt;p&gt;For example, if your QGIS project is in &lt;span style=&quot; font-style:italic;&quot;&gt;&amp;quot;/home/user/my_project.qgs&amp;quot;&lt;/span&gt; and your filename is &lt;span style=&quot; font-style:italic;&quot;&gt;&amp;quot;/home/user/data/files/test.pdf&amp;quot;&lt;/span&gt;, the attribute will only store &lt;span style=&quot; font-style:italic;&quot;&gt;&amp;quot;data/files/test.pdf&amp;quot;&lt;/span&gt;.&lt;/p&gt;&lt;p&gt;&lt;br/&gt;- Relative to default path: stores the filenames with relative paths from the default path set just above.&lt;/p&gt;&lt;p&gt;For example, if your default path is &lt;span style=&quot; font-style:italic;&quot;&gt;&amp;quot;/home/user/data/&amp;quot;&lt;/span&gt; and your filename is &lt;span style=&quot; font-style:italic;&quot;&gt;&amp;quot;/home/user/data/files/test.pdf&amp;quot;&lt;/span&gt;, the attribute will only store &lt;span style=&quot; font-style:italic;&quot;&gt;&amp;quot;files/test.pdf&amp;quot;&lt;/span&gt;.&lt;/p&gt;&lt;p&gt;&lt;br/&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;选择如何在属性字段中存储路径&lt;/p&gt;&lt;p&gt;&lt;br/&gt;- 绝对路径：以绝对完整路径存储文件名&lt;/p&gt;&lt;p&gt;- 相对于项目路径：以相对于当前 QGIS 项目路径的相对路径存储文件名。&lt;/p&gt;&lt;p&gt;例如，如果您的 QGIS 项目位于 &lt;span style=&quot; font-style:italic;&quot;&gt;&amp;quot;/home/user/my_project.qgs&amp;quot;&lt;/span&gt;，而文件名为 &lt;span style=&quot; font-style:italic;&quot;&gt;&amp;quot;/home/user/data/files/test.pdf&amp;quot;&lt;/span&gt;，则属性中将只存储 &lt;span style=&quot; font-style:italic;&quot;&gt;&amp;quot;data/files/test.pdf&amp;quot;&lt;/span&gt;。&lt;/p&gt;&lt;p&gt;&lt;br/&gt;- 相对于默认路径：以相对于上方设置的默认路径的相对路径存储文件名。&lt;/p&gt;&lt;p&gt;例如，如果默认路径为 &lt;span style=&quot; font-style:italic;&quot;&gt;&amp;quot;/home/user/data/&amp;quot;&lt;/span&gt;，而文件名为 &lt;span style=&quot; font-style:italic;&quot;&gt;&amp;quot;/home/user/data/files/test.pdf&amp;quot;&lt;/span&gt;，则属性中将只存储 &lt;span style=&quot; font-style:italic;&quot;&gt;&amp;quot;files/test.pdf&amp;quot;&lt;/span&gt;。&lt;/p&gt;&lt;p&gt;&lt;br/&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Select how to store path in the attribute field&lt;/p&gt;&lt;p&gt;&lt;br/&gt;- Absolute path: stores the filenames with their absolute full paths&lt;/p&gt;&lt;p&gt;- Relative to project path: stores the filenames with relative paths from the current QGIS project path.&lt;/p&gt;&lt;p&gt;For example, if your QGIS project is in &lt;span style=" font-style:italic;"&gt;&amp;quot;/home/user/my_project.qgs&amp;quot;&lt;/span&gt; and your filename is &lt;span style=" font-style:italic;"&gt;&amp;quot;/home/user/data/files/test.pdf&amp;quot;&lt;/span&gt;, the attribute will only store &lt;span style=" font-style:italic;"&gt;&amp;quot;data/files/test.pdf&amp;quot;&lt;/span&gt;.&lt;/p&gt;&lt;p&gt;&lt;br/&gt;- Relative to default path: stores the filenames with relative paths from the default path set just above.&lt;/p&gt;&lt;p&gt;For example, if your default path is &lt;span style=" font-style:italic;"&gt;&amp;quot;/home/user/data/&amp;quot;&lt;/span&gt; and your filename is &lt;span style=" font-style:italic;"&gt;&amp;quot;/home/user/data/files/test.pdf&amp;quot;&lt;/span&gt;, the attribute will only store &lt;span style=" font-style:italic;"&gt;&amp;quot;files/test.pdf&amp;quot;&lt;/span&gt;.&lt;/p&gt;&lt;p&gt;&lt;br/&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;选择如何在属性字段中存储路径&lt;/p&gt;&lt;p&gt;&lt;br/&gt;- 绝对路径：以绝对完整路径存储文件名&lt;/p&gt;&lt;p&gt;- 相对于项目路径：以相对于当前 QGIS 项目路径的相对路径存储文件名。&lt;/p&gt;&lt;p&gt;例如，如果您的 QGIS 项目位于 &lt;span style=" font-style:italic;"&gt;&amp;quot;/home/user/my_project.qgs&amp;quot;&lt;/span&gt;，而文件名为 &lt;span style=" font-style:italic;"&gt;&amp;quot;/home/user/data/files/test.pdf&amp;quot;&lt;/span&gt;，则属性中将只存储 &lt;span style=" font-style:italic;"&gt;&amp;quot;data/files/test.pdf&amp;quot;&lt;/span&gt;。&lt;/p&gt;&lt;p&gt;&lt;br/&gt;- 相对于默认路径：以相对于上方设置的默认路径的相对路径存储文件名。&lt;/p&gt;&lt;p&gt;例如，如果默认路径为 &lt;span style=" font-style:italic;"&gt;&amp;quot;/home/user/data/&amp;quot;&lt;/span&gt;，而文件名为 &lt;span style=" font-style:italic;"&gt;&amp;quot;/home/user/data/files/test.pdf&amp;quot;&lt;/span&gt;，则属性中将只存储 &lt;span style=" font-style:italic;"&gt;&amp;quot;files/test.pdf&amp;quot;&lt;/span&gt;。&lt;/p&gt;&lt;p&gt;&lt;br/&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Default path</source>
@@ -42045,7 +42122,7 @@ Saved scripts are auto loaded on QGIS startup.</source>
         <translation>正在获取外部资源</translation>
     </message>
     <message>
-        <source>Error while fetching external resource &apos;%1&apos; : %2</source>
+        <source>Error while fetching external resource '%1' : %2</source>
         <translation>获取外部资源“%1”时出错：%2</translation>
     </message>
 </context>
@@ -42068,7 +42145,7 @@ Saved scripts are auto loaded on QGIS startup.</source>
         <translation>正在存储文件 %1 ...</translation>
     </message>
     <message>
-        <source>Storing file &apos;%1&apos; to url &apos;%2&apos; has failed : %3</source>
+        <source>Storing file '%1' to url '%2' has failed : %3</source>
         <translation>将文件“%1”存储到 URL“%2”失败：%3</translation>
     </message>
 </context>
@@ -42377,11 +42454,11 @@ Saved scripts are auto loaded on QGIS startup.</source>
 %1</translation>
     </message>
     <message>
-        <source>Field &quot;%1&quot; created successfully</source>
+        <source>Field "%1" created successfully</source>
         <translation>字段“%1”创建成功</translation>
     </message>
     <message>
-        <source>Field &quot;%1&quot; updated successfully</source>
+        <source>Field "%1" updated successfully</source>
         <translation>字段“%1”更新成功</translation>
     </message>
     <message>
@@ -42405,7 +42482,7 @@ Saved scripts are auto loaded on QGIS startup.</source>
         <translation>请插入表达式</translation>
     </message>
     <message>
-        <source>The expression is invalid. See &quot;(more info)&quot; for details</source>
+        <source>The expression is invalid. See "(more info)" for details</source>
         <translation>表达式无效。详情请参见“(更多信息)”</translation>
     </message>
 </context>
@@ -42604,7 +42681,6 @@ Saved scripts are auto loaded on QGIS startup.</source>
     <name>QgsFieldMappingModel</name>
     <message>
         <source>Field Mapping</source>
-        <extracomment>Emitted by QgsFieldMappingModel::ExpressionContextGenerator::createExpressionContext (src/gui/qgsfieldmappingmodel.cpp:653). The nested class has no tr() of its own, so unqualified lookup finds the enclosing QgsFieldMappingModel QObject's tr — this context is the runtime one. The older tracked copy under QgsFieldMappingModel::ExpressionContextGenerator is stale (lupdate no longer emits it) and was why zh_CN showed English here.</extracomment>
         <translation>字段映射</translation>
     </message>
     <message>
@@ -42654,13 +42730,6 @@ Saved scripts are auto loaded on QGIS startup.</source>
     <message>
         <source>Expression</source>
         <translation>表达式</translation>
-    </message>
-</context>
-<context>
-    <name>QgsFieldMappingModel::ExpressionContextGenerator</name>
-    <message>
-        <source>Field Mapping</source>
-        <translation>字段映射</translation>
     </message>
 </context>
 <context>
@@ -42868,7 +42937,7 @@ Saved scripts are auto loaded on QGIS startup.</source>
         <translation>设置将导入到默认配置文件中，此屏幕只会显示一次。</translation>
     </message>
     <message>
-        <source>I want a clean start. Don&apos;t import my QGIS 2 settings.</source>
+        <source>I want a clean start. Don't import my QGIS 2 settings.</source>
         <translation>我想全新开始。不导入我的 QGIS 2 设置。</translation>
     </message>
     <message>
@@ -42880,16 +42949,16 @@ Saved scripts are auto loaded on QGIS startup.</source>
         <translation>欢迎使用 QGIS 3</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;a href=&quot;https://www.qgis.org/en/site/forusers/visualchangelogVERSION_TOKEN/index.html&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#2a76c6;&quot;&gt;Check out &lt;/span&gt;&lt;/a&gt;the change log for all the great new features introduced with this release!&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;a href=&quot;https://www.qgis.org/en/site/forusers/visualchangelogVERSION_TOKEN/index.html&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#2a76c6;&quot;&gt;查看&lt;/span&gt;&lt;/a&gt;此版本变更日志，了解本次发布引入的所有精彩新功能！&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;a href="https://www.qgis.org/en/site/forusers/visualchangelogVERSION_TOKEN/index.html"&gt;&lt;span style=" text-decoration: underline; color:#2a76c6;"&gt;Check out &lt;/span&gt;&lt;/a&gt;the change log for all the great new features introduced with this release!&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;a href="https://www.qgis.org/en/site/forusers/visualchangelogVERSION_TOKEN/index.html"&gt;&lt;span style=" text-decoration: underline; color:#2a76c6;"&gt;查看&lt;/span&gt;&lt;/a&gt;此版本变更日志，了解本次发布引入的所有精彩新功能！&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
-        <source>Let&apos;s get started!</source>
+        <source>Let's get started!</source>
         <translation>让我们开始吧！</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-style:italic;&quot;&gt;You are running a dev version. We would love your feedback and testing!&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-style:italic;&quot;&gt;您正在使用开发版本。我们期待您的反馈和测试！&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-style:italic;"&gt;You are running a dev version. We would love your feedback and testing!&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-style:italic;"&gt;您正在使用开发版本。我们期待您的反馈和测试！&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
 </context>
 <context>
@@ -43290,7 +43359,7 @@ Saved scripts are auto loaded on QGIS startup.</source>
         <translation>定位到源点</translation>
     </message>
     <message>
-        <source>Pan the source image canvas to this GCP&apos;s source position</source>
+        <source>Pan the source image canvas to this GCP's source position</source>
         <translation>将源影像画布平移到该 GCP 的源位置</translation>
     </message>
     <message>
@@ -43298,7 +43367,7 @@ Saved scripts are auto loaded on QGIS startup.</source>
         <translation>定位到目标点</translation>
     </message>
     <message>
-        <source>Pan the reference / map canvas to this GCP&apos;s target position</source>
+        <source>Pan the reference / map canvas to this GCP's target position</source>
         <translation>将参考/地图画布平移到该 GCP 的目标位置</translation>
     </message>
     <message>
@@ -43430,8 +43499,8 @@ Saved scripts are auto loaded on QGIS startup.</source>
 <context>
     <name>QgsGdalCredentialOptionsWidget</name>
     <message>
-        <source>Consult the &lt;a href=&quot;%1&quot;&gt;GDAL documentation&lt;/a&gt; for credential options.</source>
-        <translation>有关凭据选项，请查阅 &lt;a href=&quot;%1&quot;&gt;GDAL 文档&lt;/a&gt;。</translation>
+        <source>Consult the &lt;a href="%1"&gt;GDAL documentation&lt;/a&gt; for credential options.</source>
+        <translation>有关凭据选项，请查阅 &lt;a href="%1"&gt;GDAL 文档&lt;/a&gt;。</translation>
     </message>
     <message>
         <source>Potentially sensitive credentials are configured! &lt;b&gt;These will be stored in plain text within the QGIS project&lt;/b&gt;.</source>
@@ -43605,8 +43674,8 @@ Would you like to use a streaming method to access this dataset instead (recomme
 是否改用流式方法访问此数据集（推荐）？</translation>
     </message>
     <message>
-        <source>Consult &lt;a href=&quot;%1&quot;&gt;%2 driver help page&lt;/a&gt; for detailed explanations on options</source>
-        <translation>有关选项的详细说明，请查阅 &lt;a href=&quot;%1&quot;&gt;%2 驱动程序帮助页面&lt;/a&gt;</translation>
+        <source>Consult &lt;a href="%1"&gt;%2 driver help page&lt;/a&gt; for detailed explanations on options</source>
+        <translation>有关选项的详细说明，请查阅 &lt;a href="%1"&gt;%2 驱动程序帮助页面&lt;/a&gt;</translation>
     </message>
 </context>
 <context>
@@ -43880,7 +43949,7 @@ Check file and directory permissions on
         <translation>移除项目</translation>
     </message>
     <message>
-        <source>Do you really want to remove the project &quot;%1&quot;?</source>
+        <source>Do you really want to remove the project "%1"?</source>
         <translation>确实要移除项目“%1”吗？</translation>
     </message>
 </context>
@@ -44098,7 +44167,7 @@ Add GCP：在影像上点击像点后，弹出对话框填写地图坐标，或�
         <translation>Image 2 Map：在源影像上取点，地图坐标手填或从主窗口地图拾取（无底图面板）。</translation>
     </message>
     <message>
-        <source>&lt;b&gt;Image Registration · Image 2 Map&lt;/b&gt;&lt;br&gt;Aligned with the QGIS Georeferencer: only the source image to correct is shown; no base map is embedded in this window.&lt;br&gt;&lt;br&gt;&lt;b&gt;Typical Workflow&lt;/b&gt;&lt;br&gt;1. Load a georeferenced base map / vector in the main window&lt;br&gt;2. Open the source image in this window (file or main project layer)&lt;br&gt;3. Press Add GCP and click an image point on the source image&lt;br&gt;4. In the &apos;Enter Map Coordinates&apos; dialog: type X/Y, or press &apos;Pick Point from Map&apos; and click on the main window map&lt;br&gt;5. You can also edit the target X/Y columns directly in the GCP table&lt;br&gt;6. Optionally RPC / polynomial → run the correction&lt;br&gt;&lt;br&gt;No SIFT; no embedded base image panel.</source>
+        <source>&lt;b&gt;Image Registration · Image 2 Map&lt;/b&gt;&lt;br&gt;Aligned with the QGIS Georeferencer: only the source image to correct is shown; no base map is embedded in this window.&lt;br&gt;&lt;br&gt;&lt;b&gt;Typical Workflow&lt;/b&gt;&lt;br&gt;1. Load a georeferenced base map / vector in the main window&lt;br&gt;2. Open the source image in this window (file or main project layer)&lt;br&gt;3. Press Add GCP and click an image point on the source image&lt;br&gt;4. In the 'Enter Map Coordinates' dialog: type X/Y, or press 'Pick Point from Map' and click on the main window map&lt;br&gt;5. You can also edit the target X/Y columns directly in the GCP table&lt;br&gt;6. Optionally RPC / polynomial → run the correction&lt;br&gt;&lt;br&gt;No SIFT; no embedded base image panel.</source>
         <translation>&lt;b&gt;影像配准 · 影像对地图&lt;/b&gt;&lt;br&gt;对齐 QGIS Georeferencer：仅显示待校正源影像，不在本窗口嵌入底图。&lt;br&gt;&lt;br&gt;&lt;b&gt;典型流程&lt;/b&gt;&lt;br&gt;1. 主窗口加载已有地理参考的底图/矢量&lt;br&gt;2. 本窗口打开源影像（文件或主工程图层）&lt;br&gt;3. 点 Add GCP，在源影像上点击像点&lt;br&gt;4. 在「输入地图坐标」对话框中：手填 X/Y，或点「从地图取点」在主窗口地图上点选&lt;br&gt;5. 也可在 GCP 表中直接编辑目标 X/Y 列&lt;br&gt;6. 可选 RPC / 多项式 → 运行校正&lt;br&gt;&lt;br&gt;无 SIFT；无内嵌 Base 影像面板。</translation>
     </message>
 </context>
@@ -44396,7 +44465,7 @@ Add GCP：在影像上点击像点后，弹出对话框填写地图坐标，或�
         <translation>当前拟合总 RMS。点数不足或未拟合时显示 —。</translation>
     </message>
     <message>
-        <source>Ready — open a source image, pick GCPs, set the output and press &apos;Run&apos;</source>
+        <source>Ready — open a source image, pick GCPs, set the output and press 'Run'</source>
         <translation>准备就绪 — 打开源影像并选取 GCP，设置输出后点「运行」</translation>
     </message>
     <message>
@@ -44476,15 +44545,15 @@ Path: %2</source>
         <translation>几何校正帮助</translation>
     </message>
     <message>
-        <source>Shows this window&apos;s workflow and panel explanations.</source>
+        <source>Shows this window's workflow and panel explanations.</source>
         <translation>显示本窗口工作流程与各面板说明。</translation>
     </message>
     <message>
-        <source>What&apos;s This? (Shift+F1)</source>
+        <source>What's This? (Shift+F1)</source>
         <translation>这是什么？(Shift+F1)</translation>
     </message>
     <message>
-        <source>Enter &apos;What&apos;s This?&apos; mode, then click a widget for its explanation.</source>
+        <source>Enter 'What's This?' mode, then click a widget for its explanation.</source>
         <translation>进入「这是什么」模式，再点击控件查看说明。</translation>
     </message>
     <message>
@@ -44560,7 +44629,7 @@ Path: %2</source>
         <translation>运行</translation>
     </message>
     <message>
-        <source>&lt;b&gt;Image Registration / Geometric Correction&lt;/b&gt;&lt;br&gt;&lt;br&gt;1. Open the source image (File)&lt;br&gt;2. Collect GCPs on the SRC and target canvases&lt;br&gt;3. Set the transform method, target CRS and output path on the right&lt;br&gt;4. Check residuals; once point counts and the method are satisfied, press &apos;Run&apos; on the toolbar&lt;br&gt;5. Track progress under &apos;Correction Task&apos;; double-click a finished task to load its result&lt;br&gt;&lt;br&gt;Tip: hover over tool buttons or parameter widgets for detailed explanations.</source>
+        <source>&lt;b&gt;Image Registration / Geometric Correction&lt;/b&gt;&lt;br&gt;&lt;br&gt;1. Open the source image (File)&lt;br&gt;2. Collect GCPs on the SRC and target canvases&lt;br&gt;3. Set the transform method, target CRS and output path on the right&lt;br&gt;4. Check residuals; once point counts and the method are satisfied, press 'Run' on the toolbar&lt;br&gt;5. Track progress under 'Correction Task'; double-click a finished task to load its result&lt;br&gt;&lt;br&gt;Tip: hover over tool buttons or parameter widgets for detailed explanations.</source>
         <translation>&lt;b&gt;影像配准 / 几何校正&lt;/b&gt;&lt;br&gt;&lt;br&gt;1. 打开源影像（File）&lt;br&gt;2. 在 SRC 与目标画布上采集 GCP&lt;br&gt;3. 在右侧设置变换方法、目标 CRS、输出路径&lt;br&gt;4. 查看残差；点数与方法满足后点工具栏「运行」&lt;br&gt;5. 在「校正任务」中查看进度；完成后双击可加载结果&lt;br&gt;&lt;br&gt;提示：将鼠标悬停在工具按钮或参数控件上可查看详细说明。</translation>
     </message>
     <message>
@@ -44614,7 +44683,7 @@ Right-click cancels an unfinished source point. Points should be evenly spread.<
         <translation>删除控制点 (D)：点击标记删除；或在 GCP 表中删除行。</translation>
     </message>
     <message>
-        <source>Runs the geometric correction: after validating GCPs / the output path, the task joins the &apos;Correction Task&apos; list and the warp executes in the background.
+        <source>Runs the geometric correction: after validating GCPs / the output path, the task joins the 'Correction Task' list and the warp executes in the background.
 Multiple runs create multiple tasks; running ones can be cancelled in the task list.</source>
         <translation>运行几何校正：校验 GCP / 输出路径后，将任务加入「校正任务」列表并后台执行 warp。
 可多次运行形成多条任务；运行中可在任务列表取消。</translation>
@@ -44821,7 +44890,7 @@ Multiple runs create multiple tasks; running ones can be cancelled in the task l
     </message>
     <message>
         <source>No usable raster layer in the main project.
-Load an image in the main window first, or use &apos;Open from File&apos;.</source>
+Load an image in the main window first, or use 'Open from File'.</source>
         <translation>主工程中没有可用的栅格图层。
 请先在主窗口加载影像，或改用「从文件打开」。</translation>
     </message>
@@ -44999,7 +45068,7 @@ Needs OpenCV; provided by Image to Image only.</source>
 需要 OpenCV；仅 Image 2 Image 提供。</translation>
     </message>
     <message>
-        <source>Template matching (NCC): predicts the reference search area from the source image&apos;s initial geocoordinates, then runs correlation matching.
+        <source>Template matching (NCC): predicts the reference search area from the source image's initial geocoordinates, then runs correlation matching.
 Suits remote-sensing imagery with approximate coordinates; grid sampling or existing rough GCPs serve as seeds. Needs OpenCV.</source>
         <translation>模板匹配（NCC）：利用源影像初始地理坐标预测参考影像搜索区，再做相关匹配。
 适合已有近似坐标的遥感影像；可网格采样或用现有粗 GCP 作种子。需要 OpenCV。</translation>
@@ -45915,11 +45984,11 @@ gray = no data
 <context>
     <name>QgsGraduatedHistogramWidget</name>
     <message>
-        <source>Ranges are overlapping and can&apos;t be edited by the histogram</source>
+        <source>Ranges are overlapping and can't be edited by the histogram</source>
         <translation>范围重叠，无法通过直方图编辑</translation>
     </message>
     <message>
-        <source>Ranges have gaps and can&apos;t be edited by the histogram</source>
+        <source>Ranges have gaps and can't be edited by the histogram</source>
         <translation>范围存在间隙，无法通过直方图编辑</translation>
     </message>
 </context>
@@ -45966,9 +46035,9 @@ gray = no data
     </message>
     <message>
         <source>Template for the legend text associated with each classification.  
-Use &quot;%1&quot; for the lower bound of the classification, and &quot;%2&quot; for the upper bound.</source>
+Use "%1" for the lower bound of the classification, and "%2" for the upper bound.</source>
         <translation>与每个分类相关联的图例文本模板。
-使用 &quot;%1&quot; 表示分类的下界，&quot;%2&quot; 表示上界。</translation>
+使用 "%1" 表示分类的下界，"%2" 表示上界。</translation>
     </message>
     <message>
         <source>Precision of upper and lower values in label text.
@@ -46399,7 +46468,7 @@ Press cancel to abort breaks calculation or OK to continue.</source>
         <translation>测试连接(&amp;T)</translation>
     </message>
     <message>
-        <source>Only look for user&apos;s tables</source>
+        <source>Only look for user's tables</source>
         <translation>仅查找用户的表</translation>
     </message>
     <message>
@@ -46426,7 +46495,7 @@ Press cancel to abort breaks calculation or OK to continue.</source>
     <name>QgsHeatmapRendererWidget</name>
     <message>
         <source>The heatmap renderer only applies to point and multipoint layers. 
-&apos;%1&apos; is not a point layer and cannot be rendered as a heatmap.</source>
+'%1' is not a point layer and cannot be rendered as a heatmap.</source>
         <translation>热力图渲染器仅适用于点和多点图层。 
 “%1”不是点图层，无法渲染为热力图。</translation>
     </message>
@@ -46466,12 +46535,12 @@ Press cancel to abort breaks calculation or OK to continue.</source>
         <translation>…</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-style:italic;&quot;&gt;Best&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-style:italic;&quot;&gt;最佳&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-style:italic;"&gt;Best&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-style:italic;"&gt;最佳&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-style:italic;&quot;&gt;Fastest&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-style:italic;&quot;&gt;最快&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-style:italic;"&gt;Fastest&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-style:italic;"&gt;最快&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Legend Settings…</source>
@@ -46538,7 +46607,7 @@ Press cancel to abort breaks calculation or OK to continue.</source>
         <translation>加载历史数据库</translation>
     </message>
     <message>
-        <source>Couldn&apos;t open the history database: %1</source>
+        <source>Couldn't open the history database: %1</source>
         <translation>无法打开历史数据库：%1</translation>
     </message>
 </context>
@@ -46782,16 +46851,16 @@ Press cancel to abort breaks calculation or OK to continue.</source>
 <context>
     <name>QgsInstallGridShiftFileDialogBase</name>
     <message>
-        <source>&lt;!DOCTYPE HTML PUBLIC &quot;-//W3C//DTD HTML 4.0//EN&quot; &quot;http://www.w3.org/TR/REC-html40/strict.dtd&quot;&gt;
-&lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
+        <source>&lt;!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.0//EN" "http://www.w3.org/TR/REC-html40/strict.dtd"&gt;
+&lt;html&gt;&lt;head&gt;&lt;meta name="qrichtext" content="1" /&gt;&lt;style type="text/css"&gt;
 p, li { white-space: pre-wrap; }
-&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:&apos;Cantarell&apos;; font-size:11pt; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; font-family:&apos;Cantarell&apos;;&quot;&gt;&lt;br /&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;!DOCTYPE HTML PUBLIC &quot;-//W3C//DTD HTML 4.0//EN&quot; &quot;http://www.w3.org/TR/REC-html40/strict.dtd&quot;&gt;
-&lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
+&lt;/style&gt;&lt;/head&gt;&lt;body style=" font-family:'Cantarell'; font-size:11pt; font-weight:400; font-style:normal;"&gt;
+&lt;p style="-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; font-family:'Cantarell';"&gt;&lt;br /&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.0//EN" "http://www.w3.org/TR/REC-html40/strict.dtd"&gt;
+&lt;html&gt;&lt;head&gt;&lt;meta name="qrichtext" content="1" /&gt;&lt;style type="text/css"&gt;
 p, li { white-space: pre-wrap; }
-&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:&apos;Cantarell&apos;; font-size:11pt; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; font-family:&apos;Cantarell&apos;;&quot;&gt;&lt;br /&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+&lt;/style&gt;&lt;/head&gt;&lt;body style=" font-family:'Cantarell'; font-size:11pt; font-weight:400; font-style:normal;"&gt;
+&lt;p style="-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; font-family:'Cantarell';"&gt;&lt;br /&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Install Grid Shift File</source>
@@ -46888,7 +46957,7 @@ p, li { white-space: pre-wrap; }
     <name>QgsInvertedPolygonRendererWidget</name>
     <message>
         <source>The inverted polygon renderer only applies to polygon and multipolygon layers. 
-&apos;%1&apos; is not a polygon layer and then cannot be displayed</source>
+'%1' is not a polygon layer and then cannot be displayed</source>
         <translation>反转多边形渲染器仅适用于多边形和多多边形图层。 
 “%1”不是多边形图层，因此无法显示</translation>
     </message>
@@ -46907,11 +46976,11 @@ p, li { white-space: pre-wrap; }
 <context>
     <name>QgsJoinDialog</name>
     <message>
-        <source>This option allows values of the joined fields to be automatically reloaded when the &quot;Target Field&quot; is changed</source>
+        <source>This option allows values of the joined fields to be automatically reloaded when the "Target Field" is changed</source>
         <translation>此选项允许在更改“目标字段”时自动重新加载连接字段的值</translation>
     </message>
     <message>
-        <source>This option allows values of the joined layers to be editable if they&apos;re themselves editable</source>
+        <source>This option allows values of the joined layers to be editable if they're themselves editable</source>
         <translation>此选项允许在连接图层本身可编辑时编辑其值</translation>
     </message>
     <message>
@@ -47300,11 +47369,11 @@ CTRL + 单击以跟随链接</translation>
         <translation>障碍物设置</translation>
     </message>
     <message>
-        <source>Over the Feature&apos;s Interior</source>
+        <source>Over the Feature's Interior</source>
         <translation>要素内部上方</translation>
     </message>
     <message>
-        <source>Over the Feature&apos;s Boundary</source>
+        <source>Over the Feature's Boundary</source>
         <translation>要素边界上方</translation>
     </message>
 </context>
@@ -47315,8 +47384,8 @@ CTRL + 单击以跟随链接</translation>
         <translation>障碍物权重</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Setting a higher weight for obstacles means that labels are less likely to cover features in this layer.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;Only labels with a higher priority than this obstacle weight will be placed over these obstacles.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;为障碍物设置更高的权重意味着标注不太可能覆盖此图层中的要素。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;只有优先级高于此障碍物权重的标注才会放置在这些障碍物上。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;Setting a higher weight for obstacles means that labels are less likely to cover features in this layer.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;Only labels with a higher priority than this obstacle weight will be placed over these obstacles.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;为障碍物设置更高的权重意味着标注不太可能覆盖此图层中的要素。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;只有优先级高于此障碍物权重的标注才会放置在这些障碍物上。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Low</source>
@@ -47358,7 +47427,7 @@ CTRL + 单击以跟随链接</translation>
         <translation>基于比例</translation>
     </message>
     <message>
-        <source>Minimum scale, i.e. most &quot;zoomed out&quot;.</source>
+        <source>Minimum scale, i.e. most "zoomed out".</source>
         <translation>最小比例，即最“缩小”的状态。</translation>
     </message>
     <message>
@@ -47629,7 +47698,7 @@ CTRL + 单击以跟随链接</translation>
         <translation>保存文本格式</translation>
     </message>
     <message>
-        <source>Format with name &apos;%1&apos; already exists. Overwrite?</source>
+        <source>Format with name '%1' already exists. Overwrite?</source>
         <translation>名为“%1”的格式已存在。是否覆盖？</translation>
     </message>
     <message>
@@ -47637,7 +47706,7 @@ CTRL + 单击以跟随链接</translation>
         <translation>保存标注设置</translation>
     </message>
     <message>
-        <source>Label settings with the name &apos;%1&apos; already exist. Overwrite?</source>
+        <source>Label settings with the name '%1' already exist. Overwrite?</source>
         <translation>名为“%1”的标注设置已存在。是否覆盖？</translation>
     </message>
     <message>
@@ -48643,7 +48712,7 @@ CTRL + 单击以跟随链接</translation>
         <translation>地图册</translation>
     </message>
     <message>
-        <source>Could not set filename expression to &apos;%1&apos;.
+        <source>Could not set filename expression to '%1'.
 Parser error:
 %2</source>
         <translation>无法将文件名表达式设置为“%1”。
@@ -48683,7 +48752,7 @@ Parser error:
         <translation>更改地图册名称</translation>
     </message>
     <message>
-        <source>Could not set filter expression to &apos;%1&apos;.
+        <source>Could not set filter expression to '%1'.
 Parser error:
 %2</source>
         <translation>无法将过滤器表达式设置为“%1”。
@@ -49250,11 +49319,11 @@ Parser error:
         <translation>添加框架</translation>
     </message>
     <message>
-        <source>Don&apos;t export page if frame is empty</source>
+        <source>Don't export page if frame is empty</source>
         <translation>框架为空时不导出页面</translation>
     </message>
     <message>
-        <source>Don&apos;t draw background if frame is empty</source>
+        <source>Don't draw background if frame is empty</source>
         <translation>框架为空时不绘制背景</translation>
     </message>
 </context>
@@ -49702,8 +49771,8 @@ Parser error:
         <translation>显示网格</translation>
     </message>
     <message>
-        <source>Ctrl+&apos;</source>
-        <translation>Ctrl+&apos;</translation>
+        <source>Ctrl+'</source>
+        <translation>Ctrl+'</translation>
     </message>
     <message>
         <source>S&amp;nap to Grid</source>
@@ -49714,8 +49783,8 @@ Parser error:
         <translation>捕捉到网格</translation>
     </message>
     <message>
-        <source>Ctrl+Shift+&apos;</source>
-        <translation>Ctrl+Shift+&apos;</translation>
+        <source>Ctrl+Shift+'</source>
+        <translation>Ctrl+Shift+'</translation>
     </message>
     <message>
         <source>Manage Guides…</source>
@@ -51387,7 +51456,7 @@ Page setup is available via Layout → Page Properties.</source>
         <translation>垂直参考线</translation>
     </message>
     <message>
-        <source>Resets all other pages&apos; guides to match this page</source>
+        <source>Resets all other pages' guides to match this page</source>
         <translation>重置所有其他页面的参考线以匹配此页面</translation>
     </message>
     <message>
@@ -51525,7 +51594,7 @@ Page setup is available via Layout → Page Properties.</source>
         <translation>框架</translation>
     </message>
     <message>
-        <source>Don&apos;t export page if frame is empty</source>
+        <source>Don't export page if frame is empty</source>
         <translation>框架为空时不导出页面</translation>
     </message>
     <message>
@@ -51537,7 +51606,7 @@ Page setup is available via Layout → Page Properties.</source>
         <translation>调整大小模式</translation>
     </message>
     <message>
-        <source>Don&apos;t draw background if frame is empty</source>
+        <source>Don't draw background if frame is empty</source>
         <translation>框架为空时不绘制背景</translation>
     </message>
     <message>
@@ -52878,7 +52947,7 @@ Page setup is available via Layout → Page Properties.</source>
         <translation>编辑所选项目属性</translation>
     </message>
     <message>
-        <source> Add an expression to the vector layer and each child symbol&apos;s label</source>
+        <source> Add an expression to the vector layer and each child symbol's label</source>
         <translation> 向矢量图层和每个子符号的标注添加表达式</translation>
     </message>
     <message>
@@ -53442,11 +53511,11 @@ Page setup is available via Layout → Page Properties.</source>
         <translation>添加框架</translation>
     </message>
     <message>
-        <source>Don&apos;t export page if frame is empty</source>
+        <source>Don't export page if frame is empty</source>
         <translation>框架为空时不导出页面</translation>
     </message>
     <message>
-        <source>Don&apos;t draw background if frame is empty</source>
+        <source>Don't draw background if frame is empty</source>
         <translation>框架为空时不绘制背景</translation>
     </message>
 </context>
@@ -54442,7 +54511,7 @@ Page setup is available via Layout → Page Properties.</source>
         <translation>下移鹰眼图</translation>
     </message>
     <message>
-        <source>Draw &quot;%1&quot; overview</source>
+        <source>Draw "%1" overview</source>
         <translation>绘制“%1”鹰眼图</translation>
     </message>
     <message>
@@ -55012,7 +55081,7 @@ Page setup is available via Layout → Page Properties.</source>
         <translation>从导出中排除页面</translation>
     </message>
     <message>
-        <source>Resets all other pages&apos; size and background color to match this page</source>
+        <source>Resets all other pages' size and background color to match this page</source>
         <translation>重置所有其他页面的大小和背景颜色以匹配此页面</translation>
     </message>
     <message>
@@ -55677,20 +55746,20 @@ Page setup is available via Layout → Page Properties.</source>
         <translation>单位</translation>
     </message>
     <message>
-        <source>Text used for labeling the scalebar units, e.g., &quot;m&quot; or &quot;km&quot;. This should be matched to reflect the multiplier above.</source>
-        <translation>用于标注比例尺单位的文本，例如 &quot;m&quot; 或 &quot;km&quot;。应与上面的倍率相匹配。</translation>
+        <source>Text used for labeling the scalebar units, e.g., "m" or "km". This should be matched to reflect the multiplier above.</source>
+        <translation>用于标注比例尺单位的文本，例如 "m" 或 "km"。应与上面的倍率相匹配。</translation>
     </message>
     <message>
         <source>Customize</source>
         <translation>自定义</translation>
     </message>
     <message>
-        <source>Specifies the underlying units used for scalebar calculations, e.g., &quot;meters&quot; or &quot;feet&quot;</source>
-        <translation>指定用于比例尺计算的基础单位，例如 &quot;meters&quot; 或 &quot;feet&quot;</translation>
+        <source>Specifies the underlying units used for scalebar calculations, e.g., "meters" or "feet"</source>
+        <translation>指定用于比例尺计算的基础单位，例如 "meters" 或 "feet"</translation>
     </message>
     <message>
-        <source>Specifies how many scalebar units per labeled unit. For example, if your scalebar units are set to &quot;meters&quot;, a multiplier of 1000 will result in the scalebar labels in kilometers.</source>
-        <translation>指定每个标注单位对应多少比例尺单位。例如，如果比例尺单位设置为 &quot;meters&quot;，倍率 1000 将使比例尺标注以千米为单位。</translation>
+        <source>Specifies how many scalebar units per labeled unit. For example, if your scalebar units are set to "meters", a multiplier of 1000 will result in the scalebar labels in kilometers.</source>
+        <translation>指定每个标注单位对应多少比例尺单位。例如，如果比例尺单位设置为 "meters"，倍率 1000 将使比例尺标注以千米为单位。</translation>
     </message>
     <message>
         <source>Scalebar units</source>
@@ -55944,8 +56013,8 @@ Page setup is available via Layout → Page Properties.</source>
         <translation>奇数行</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Check options to enable shading for matching cells. Options lower in this list will take precedence over higher options. For example, if both &amp;quot;&lt;span style=&quot; font-style:italic;&quot;&gt;First row&lt;/span&gt;&amp;quot; and &amp;quot;&lt;span style=&quot; font-style:italic;&quot;&gt;Odd rows&lt;/span&gt;&amp;quot; are checked, the cells in the first row will be shaded using the color specified for &amp;quot;&lt;span style=&quot; font-style:italic;&quot;&gt;First row&lt;/span&gt;&amp;quot;.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;勾选选项以启用匹配单元格的底纹。此列表中靠下的选项优先于靠上的选项。例如，如果同时勾选了 &amp;quot;&lt;span style=&quot; font-style:italic;&quot;&gt;第一行&lt;/span&gt;&amp;quot; 和 &amp;quot;&lt;span style=&quot; font-style:italic;&quot;&gt;奇数行&lt;/span&gt;&amp;quot;，第一行中的单元格将使用为 &amp;quot;&lt;span style=&quot; font-style:italic;&quot;&gt;第一行&lt;/span&gt;&amp;quot; 指定的颜色进行底纹处理。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Check options to enable shading for matching cells. Options lower in this list will take precedence over higher options. For example, if both &amp;quot;&lt;span style=" font-style:italic;"&gt;First row&lt;/span&gt;&amp;quot; and &amp;quot;&lt;span style=" font-style:italic;"&gt;Odd rows&lt;/span&gt;&amp;quot; are checked, the cells in the first row will be shaded using the color specified for &amp;quot;&lt;span style=" font-style:italic;"&gt;First row&lt;/span&gt;&amp;quot;.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;勾选选项以启用匹配单元格的底纹。此列表中靠下的选项优先于靠上的选项。例如，如果同时勾选了 &amp;quot;&lt;span style=" font-style:italic;"&gt;第一行&lt;/span&gt;&amp;quot; 和 &amp;quot;&lt;span style=" font-style:italic;"&gt;奇数行&lt;/span&gt;&amp;quot;，第一行中的单元格将使用为 &amp;quot;&lt;span style=" font-style:italic;"&gt;第一行&lt;/span&gt;&amp;quot; 指定的颜色进行底纹处理。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
 </context>
 <context>
@@ -56254,7 +56323,7 @@ Page setup is available via Layout → Page Properties.</source>
         <translation>保存图例补丁形状</translation>
     </message>
     <message>
-        <source>A legend patch shape with the name &apos;%1&apos; already exists. Overwrite?</source>
+        <source>A legend patch shape with the name '%1' already exists. Overwrite?</source>
         <translation>名为“%1”的图例补丁形状已存在。是否覆盖？</translation>
     </message>
 </context>
@@ -56288,12 +56357,12 @@ Page setup is available via Layout → Page Properties.</source>
         <translation>Z</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;A&lt;span style=&quot; vertical-align:sub;&quot;&gt;2&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;A&lt;span style=&quot; vertical-align:sub;&quot;&gt;2&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;A&lt;span style=" vertical-align:sub;"&gt;2&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;A&lt;span style=" vertical-align:sub;"&gt;2&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;A&lt;span style=&quot; vertical-align:sub;&quot;&gt;0&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;A&lt;span style=&quot; vertical-align:sub;&quot;&gt;0&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;A&lt;span style=" vertical-align:sub;"&gt;0&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;A&lt;span style=" vertical-align:sub;"&gt;0&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Y</source>
@@ -56304,8 +56373,8 @@ Page setup is available via Layout → Page Properties.</source>
         <translation>强度</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;A&lt;span style=&quot; vertical-align:sub;&quot;&gt;1&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;A&lt;span style=&quot; vertical-align:sub;&quot;&gt;1&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;A&lt;span style=" vertical-align:sub;"&gt;1&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;A&lt;span style=" vertical-align:sub;"&gt;1&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Color</source>
@@ -56316,8 +56385,8 @@ Page setup is available via Layout → Page Properties.</source>
         <translation>X</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Attenuation (A&lt;span style=&quot; vertical-align:sub;&quot;&gt;0&lt;/span&gt;+A&lt;span style=&quot; vertical-align:sub;&quot;&gt;1&lt;/span&gt;&amp;times;D+A&lt;span style=&quot; vertical-align:sub;&quot;&gt;2&lt;/span&gt;&amp;times;D&lt;span style=&quot; vertical-align:super;&quot;&gt;2&lt;/span&gt;)&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;衰减 (A&lt;span style=&quot; vertical-align:sub;&quot;&gt;0&lt;/span&gt;+A&lt;span style=&quot; vertical-align:sub;&quot;&gt;1&lt;/span&gt;&amp;times;D+A&lt;span style=&quot; vertical-align:sub;&quot;&gt;2&lt;/span&gt;&amp;times;D&lt;span style=&quot; vertical-align:super;&quot;&gt;2&lt;/span&gt;)&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Attenuation (A&lt;span style=" vertical-align:sub;"&gt;0&lt;/span&gt;+A&lt;span style=" vertical-align:sub;"&gt;1&lt;/span&gt;&amp;times;D+A&lt;span style=" vertical-align:sub;"&gt;2&lt;/span&gt;&amp;times;D&lt;span style=" vertical-align:super;"&gt;2&lt;/span&gt;)&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;衰减 (A&lt;span style=" vertical-align:sub;"&gt;0&lt;/span&gt;+A&lt;span style=" vertical-align:sub;"&gt;1&lt;/span&gt;&amp;times;D+A&lt;span style=" vertical-align:sub;"&gt;2&lt;/span&gt;&amp;times;D&lt;span style=" vertical-align:super;"&gt;2&lt;/span&gt;)&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Azimuth</source>
@@ -56752,7 +56821,7 @@ Load anyway?</source>
         <translation>确认替换属性表</translation>
     </message>
     <message>
-        <source>Raster band %1 already has an associated attribute table loaded from &apos;%2&apos;. Are you sure you want to replace the existing raster attribute table?</source>
+        <source>Raster band %1 already has an associated attribute table loaded from '%2'. Are you sure you want to replace the existing raster attribute table?</source>
         <translation>栅格波段 %1 已有关联的属性表（从“%2”加载）。确定要替换现有的栅格属性表吗？</translation>
     </message>
     <message>
@@ -56786,7 +56855,7 @@ Load anyway?</source>
 <context>
     <name>QgsLocator</name>
     <message>
-        <source>QgsLocatorFilter &apos;%1&apos; could not provide a valid clone</source>
+        <source>QgsLocatorFilter '%1' could not provide a valid clone</source>
         <translation>定位器过滤器“%1”无法提供有效的克隆</translation>
     </message>
 </context>
@@ -56952,11 +57021,11 @@ Load anyway?</source>
         <translation>该文件不是 %1 连接交换文件。</translation>
     </message>
     <message>
-        <source>Connection with name &apos;%1&apos; already exists. Overwrite?</source>
+        <source>Connection with name '%1' already exists. Overwrite?</source>
         <translation>名为“%1”的连接已存在。是否覆盖？</translation>
     </message>
     <message>
-        <source>The HANA connections exchange file version &apos;%1&apos; is not supported.</source>
+        <source>The HANA connections exchange file version '%1' is not supported.</source>
         <translation>不支持 HANA 连接交换文件版本“%1”。</translation>
     </message>
 </context>
@@ -57146,7 +57215,7 @@ Load anyway?</source>
         <translation>目标 Y 坐标（纬度或投影北坐标，支持十进制度或度分秒 DMS）</translation>
     </message>
     <message>
-        <source>Minimizes the registration window when &apos;Pick Point from Map&apos; is clicked, making it easy to pick points on the main canvas</source>
+        <source>Minimizes the registration window when 'Pick Point from Map' is clicked, making it easy to pick points on the main canvas</source>
         <translation>点击「从地图取点」时自动最小化配准窗口，便于在主画布上选点</translation>
     </message>
     <message>
@@ -57161,8 +57230,8 @@ Load anyway?</source>
         <translation>输入地图坐标</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Enter X and Y coordinates (DMS (&lt;span style=&quot; font-style:italic;&quot;&gt;dd mm ss.ss&lt;/span&gt;), DD (&lt;span style=&quot; font-style:italic;&quot;&gt;dd.dd&lt;/span&gt;) or projected coordinates (&lt;span style=&quot; font-style:italic;&quot;&gt;mmmm.mm&lt;/span&gt;)) which correspond with the selected point on the image. Alternatively, click the button with icon of a pencil and then click a corresponding point on map canvas of QGIS to fill in coordinates of that point.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;输入与图像上所选点对应的 X 和 Y 坐标（DMS（&lt;span style=&quot; font-style:italic;&quot;&gt;dd mm ss.ss&lt;/span&gt;）、DD（&lt;span style=&quot; font-style:italic;&quot;&gt;dd.dd&lt;/span&gt;）或投影坐标（&lt;span style=&quot; font-style:italic;&quot;&gt;mmmm.mm&lt;/span&gt;））。或者，单击带铅笔图标的按钮，然后在 QGIS 的地图画布上单击相应的点以填充该点的坐标。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Enter X and Y coordinates (DMS (&lt;span style=" font-style:italic;"&gt;dd mm ss.ss&lt;/span&gt;), DD (&lt;span style=" font-style:italic;"&gt;dd.dd&lt;/span&gt;) or projected coordinates (&lt;span style=" font-style:italic;"&gt;mmmm.mm&lt;/span&gt;)) which correspond with the selected point on the image. Alternatively, click the button with icon of a pencil and then click a corresponding point on map canvas of QGIS to fill in coordinates of that point.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;输入与图像上所选点对应的 X 和 Y 坐标（DMS（&lt;span style=" font-style:italic;"&gt;dd mm ss.ss&lt;/span&gt;）、DD（&lt;span style=" font-style:italic;"&gt;dd.dd&lt;/span&gt;）或投影坐标（&lt;span style=" font-style:italic;"&gt;mmmm.mm&lt;/span&gt;））。或者，单击带铅笔图标的按钮，然后在 QGIS 的地图画布上单击相应的点以填充该点的坐标。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>X / East</source>
@@ -57538,7 +57607,7 @@ Load anyway?</source>
         <translation>仅重绘图层。</translation>
     </message>
     <message>
-        <source>This mode is useful for animation or when the layer&apos;s style will be updated at regular intervals. Canvas updates are deferred in order to avoid refreshing multiple times if more than one layer has an auto update interval set.</source>
+        <source>This mode is useful for animation or when the layer's style will be updated at regular intervals. Canvas updates are deferred in order to avoid refreshing multiple times if more than one layer has an auto update interval set.</source>
         <translation>此模式适用于动画或图层样式定期更新的情况。为避免在多个图层设置了自动更新间隔时多次刷新，画布更新将被延迟。</translation>
     </message>
 </context>
@@ -57739,11 +57808,11 @@ Load anyway?</source>
         <translation>归属</translation>
     </message>
     <message>
-        <source>Attribution&apos;s title indicates the provider of the layer.</source>
+        <source>Attribution's title indicates the provider of the layer.</source>
         <translation>归属的标题指示图层的提供者。</translation>
     </message>
     <message>
-        <source>Attribution&apos;s title indicates the provider of the data layer.</source>
+        <source>Attribution's title indicates the provider of the data layer.</source>
         <translation>归属的标题指示数据图层的提供者。</translation>
     </message>
     <message>
@@ -57751,7 +57820,7 @@ Load anyway?</source>
         <translation>URL</translation>
     </message>
     <message>
-        <source>Attribution&apos;s url gives a link to the webpage of the provider of the data layer.</source>
+        <source>Attribution's url gives a link to the webpage of the provider of the data layer.</source>
         <translation>归属的 URL 提供指向数据图层提供者网页的链接。</translation>
     </message>
     <message>
@@ -58026,7 +58095,7 @@ Load anyway?</source>
         <translation>高程图 %1x%2 内存不足</translation>
     </message>
     <message>
-        <source>There was a problem transforming the layer&apos;s extent. Layer skipped.</source>
+        <source>There was a problem transforming the layer's extent. Layer skipped.</source>
         <translation>转换图层范围时出现问题。已跳过该图层。</translation>
     </message>
     <message>
@@ -58168,7 +58237,7 @@ Rasterizing the map is recommended when such effects are used.</source>
         <translation>已添加部件</translation>
     </message>
     <message>
-        <source>New part&apos;s geometry is empty or invalid.</source>
+        <source>New part's geometry is empty or invalid.</source>
         <translation>新部件的几何为空或无效。</translation>
     </message>
     <message>
@@ -58269,7 +58338,7 @@ Rasterizing the map is recommended when such effects are used.</source>
         <translation>请从图形数字化工具栏中选择一个选项以捕获图形</translation>
     </message>
     <message>
-        <source>Cannot transform the point to the layer&apos;s coordinate system</source>
+        <source>Cannot transform the point to the layer's coordinate system</source>
         <translation>无法将该点转换到图层的坐标系</translation>
     </message>
     <message>
@@ -58306,7 +58375,7 @@ Rasterizing the map is recommended when such effects are used.</source>
         <translation>倒角或圆角</translation>
     </message>
     <message>
-        <source>Generated geometry is not valid: &apos;%1&apos;. </source>
+        <source>Generated geometry is not valid: '%1'. </source>
         <translation>生成的几何无效：“%1”。</translation>
     </message>
     <message>
@@ -58337,7 +58406,7 @@ Rasterizing the map is recommended when such effects are used.</source>
         <translation>已删除多部件要素的一个部件</translation>
     </message>
     <message>
-        <source>Couldn&apos;t remove the selected part.</source>
+        <source>Couldn't remove the selected part.</source>
         <translation>无法移除所选部件。</translation>
     </message>
     <message>
@@ -58379,15 +58448,15 @@ Rasterizing the map is recommended when such effects are used.</source>
         <translation>此图层的数据提供者不支持添加要素。</translation>
     </message>
     <message>
-        <source>Wrong editing tool, cannot apply the &apos;capture point&apos; tool on this vector layer</source>
+        <source>Wrong editing tool, cannot apply the 'capture point' tool on this vector layer</source>
         <translation>编辑工具错误，无法在此矢量图层上使用“捕获点”工具</translation>
     </message>
     <message>
-        <source>Wrong editing tool, cannot apply the &apos;capture line&apos; tool on this vector layer</source>
+        <source>Wrong editing tool, cannot apply the 'capture line' tool on this vector layer</source>
         <translation>编辑工具错误，无法在此矢量图层上使用“捕获线”工具</translation>
     </message>
     <message>
-        <source>Wrong editing tool, cannot apply the &apos;capture polygon&apos; tool on this vector layer</source>
+        <source>Wrong editing tool, cannot apply the 'capture polygon' tool on this vector layer</source>
         <translation>编辑工具错误，无法在此矢量图层上使用“捕获多边形”工具</translation>
     </message>
 </context>
@@ -58913,7 +58982,7 @@ Rasterizing the map is recommended when such effects are used.</source>
         <translation>线已反转。</translation>
     </message>
     <message>
-        <source>Couldn&apos;t reverse the selected part.</source>
+        <source>Couldn't reverse the selected part.</source>
         <translation>无法反转所选部件。</translation>
     </message>
 </context>
@@ -59196,7 +59265,7 @@ Rasterizing the map is recommended when such effects are used.</source>
         <translation>要素已修剪/延伸。</translation>
     </message>
     <message>
-        <source>Couldn&apos;t trim or extend the feature.</source>
+        <source>Couldn't trim or extend the feature.</source>
         <translation>无法修剪或延伸该要素。</translation>
     </message>
 </context>
@@ -59319,8 +59388,8 @@ Rasterizing the map is recommended when such effects are used.</source>
 <context>
     <name>QgsMaskSymbolLayerWidgetBase</name>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;The sub-symbol of a mask symbol layer defines a mask shape. Its color property will be ignored and only the opacity of the shape will be used as a mask shape.&lt;/p&gt;&lt;p&gt;This shape should then be selected as a &lt;span style=&quot; font-style:italic;&quot;&gt;mask source&lt;/span&gt; in the Masks properties of a layer in order to enable masking.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;掩膜符号图层的子符号定义掩膜形状。其颜色属性将被忽略，仅使用形状的不透明度作为掩膜形状。&lt;/p&gt;&lt;p&gt;随后应在图层的掩膜属性中将此形状选为&lt;span style=&quot; font-style:italic;&quot;&gt;掩膜源&lt;/span&gt;，以启用掩膜。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;The sub-symbol of a mask symbol layer defines a mask shape. Its color property will be ignored and only the opacity of the shape will be used as a mask shape.&lt;/p&gt;&lt;p&gt;This shape should then be selected as a &lt;span style=" font-style:italic;"&gt;mask source&lt;/span&gt; in the Masks properties of a layer in order to enable masking.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;掩膜符号图层的子符号定义掩膜形状。其颜色属性将被忽略，仅使用形状的不透明度作为掩膜形状。&lt;/p&gt;&lt;p&gt;随后应在图层的掩膜属性中将此形状选为&lt;span style=" font-style:italic;"&gt;掩膜源&lt;/span&gt;，以启用掩膜。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
 </context>
 <context>
@@ -59495,7 +59564,7 @@ Rasterizing the map is recommended when such effects are used.</source>
         <translation>几何图形</translation>
     </message>
     <message>
-        <source>Unsupported typeName &apos;%1&apos;. Will be handled as string.</source>
+        <source>Unsupported typeName '%1'. Will be handled as string.</source>
         <translation>不支持的类型名“%1”。将按字符串处理。</translation>
     </message>
     <message>
@@ -59507,7 +59576,7 @@ Rasterizing the map is recommended when such effects are used.</source>
         <translation>无法将几何图形类型为 %1 的要素添加到类型为 %2 的图层</translation>
     </message>
     <message>
-        <source>Could not store attribute &quot;%1&quot;: %2</source>
+        <source>Could not store attribute "%1": %2</source>
         <translation>无法存储属性“%1”：%2</translation>
     </message>
     <message>
@@ -59601,7 +59670,7 @@ Rasterizing the map is recommended when such effects are used.</source>
         <translation>从选择集中移除要素</translation>
     </message>
     <message>
-        <source>Resets all fields to &quot;Skip&quot;</source>
+        <source>Resets all fields to "Skip"</source>
         <translation>将所有字段重置为“跳过”</translation>
     </message>
     <message>
@@ -59613,7 +59682,7 @@ Rasterizing the map is recommended when such effects are used.</source>
     <name>QgsMergedFeatureRendererWidget</name>
     <message>
         <source>The merged feature renderer only applies to line and polygon layers. 
-&apos;%1&apos; is not a line or polygon layer and then cannot be displayed</source>
+'%1' is not a line or polygon layer and then cannot be displayed</source>
         <translation>合并要素渲染器仅适用于线和多边形图层。
 “%1”不是线或多边形图层，因此无法显示</translation>
     </message>
@@ -59936,7 +60005,7 @@ Rasterizing the map is recommended when such effects are used.</source>
         <translation>移除数据集组</translation>
     </message>
     <message>
-        <source>This dataset group can&apos;t be removed because other dataset groups depend on it:
+        <source>This dataset group can't be removed because other dataset groups depend on it:
 %1</source>
         <translation>无法移除此数据集组，因为其他数据集组依赖于它：
 %1</translation>
@@ -60079,8 +60148,8 @@ Rasterizing the map is recommended when such effects are used.</source>
         <translation>缩放</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;The elevation will be taken from the mesh vertices.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;Elevation scaling and offset can be used to manually correct elevation values from the layer. The scale is applied to the raster values before adding the offset.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;高程将取自网格顶点。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;高程缩放和偏移可用于手动校正图层的高程值。缩放将在添加偏移之前应用于栅格值。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;The elevation will be taken from the mesh vertices.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;Elevation scaling and offset can be used to manually correct elevation values from the layer. The scale is applied to the raster values before adding the offset.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;高程将取自网格顶点。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;高程缩放和偏移可用于手动校正图层的高程值。缩放将在添加偏移之前应用于栅格值。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Offset</source>
@@ -60099,12 +60168,12 @@ Rasterizing the map is recommended when such effects are used.</source>
         <translation>限制</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;The mesh layer is associated with a fixed elevation range.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;This mode can be used when a layer has a single fixed elevation, or a range (slice) of elevation values. If a range is specified, mesh values will be extruded over this range.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;网格图层与固定的高程范围相关联。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;此模式可用于图层具有单个固定高程或一系列（切片）高程值的情况。如果指定了范围，网格值将在此范围内拉伸。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;The mesh layer is associated with a fixed elevation range.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;This mode can be used when a layer has a single fixed elevation, or a range (slice) of elevation values. If a range is specified, mesh values will be extruded over this range.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;网格图层与固定的高程范围相关联。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;此模式可用于图层具有单个固定高程或一系列（切片）高程值的情况。如果指定了范围，网格值将在此范围内拉伸。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Each group in the mesh layer is associated with a fixed elevation range.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;This mode can be used when a layer has elevation data exposed through different dataset groups.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;网格图层中的每个组都与固定的高程范围相关联。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;此模式可用于图层通过不同数据集组公开高程数据的情况。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;Each group in the mesh layer is associated with a fixed elevation range.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;This mode can be used when a layer has elevation data exposed through different dataset groups.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;网格图层中的每个组都与固定的高程范围相关联。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;此模式可用于图层通过不同数据集组公开高程数据的情况。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>...</source>
@@ -60326,8 +60395,8 @@ Rasterizing the map is recommended when such effects are used.</source>
         <translation>已指定的坐标系（CRS）</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Changing this option does not modify the original data source or perform any reprojection of the mesh. Rather, it can be used to override the layer&apos;s CRS within this project if it could not be detected or has been incorrectly detected.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;更改此选项不会修改原始数据源，也不会对网格执行任何重投影。它只可用于在本项目中覆盖图层的坐标系（CRS），适用于无法检测到或检测错误的情况。&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;Changing this option does not modify the original data source or perform any reprojection of the mesh. Rather, it can be used to override the layer's CRS within this project if it could not be detected or has been incorrectly detected.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;更改此选项不会修改原始数据源，也不会对网格执行任何重投影。它只可用于在本项目中覆盖图层的坐标系（CRS），适用于无法检测到或检测错误的情况。&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Always treat as a static dataset even if the temporal navigation is on</source>
@@ -60600,7 +60669,7 @@ Rasterizing the map is recommended when such effects are used.</source>
         <translation>示例：高程 -0.5 至 -2.5</translation>
     </message>
     <message>
-        <source> Elevation averaging method averages the values based on range defined absolute value to the model&apos;s datum. The range is defined in the same length units as defined by model (e.g. meters). The elevation will be truncated at the surface and bed levels.</source>
+        <source> Elevation averaging method averages the values based on range defined absolute value to the model's datum. The range is defined in the same length units as defined by model (e.g. meters). The elevation will be truncated at the surface and bed levels.</source>
         <translation> 高程平均方法基于相对于模型基准面的绝对值定义的范围计算平均值。该范围使用与模型相同的长度单位定义（例如米）。高程将在表面和床面高程处截断。</translation>
     </message>
     <message>
@@ -60636,7 +60705,7 @@ Rasterizing the map is recommended when such effects are used.</source>
         <translation>高度（相对于床面高程）</translation>
     </message>
     <message>
-        <source>Elevation (absolute to model&apos;s datum)</source>
+        <source>Elevation (absolute to model's datum)</source>
         <translation>高程（相对于模型基准面的绝对值）</translation>
     </message>
 </context>
@@ -61173,7 +61242,7 @@ Rasterizing the map is recommended when such effects are used.</source>
         <translation>QGIS 消息</translation>
     </message>
     <message>
-        <source>Don&apos;t show this message again</source>
+        <source>Don't show this message again</source>
         <translation>不再显示此消息</translation>
     </message>
 </context>
@@ -61328,8 +61397,8 @@ Rasterizing the map is recommended when such effects are used.</source>
         <translation>有关 %1 的历史。</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Keywords are optional, and provide a way to provide additional descriptive information about the %1. Edits made in the categories tab will update the category entry below. For the concept, we suggest to use a standard based vocabulary such as &lt;a href=&quot;https://www.eionet.europa.eu/gemet/en/inspire-themes/&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;GEMET.&lt;/span&gt;&lt;/a&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;关键字为可选项，提供一种为 %1 补充描述性信息的方式。在类别选项卡中所做的编辑将更新下面的类别条目。对于概念，建议使用基于标准的词汇表，例如 &lt;a href=&quot;https://www.eionet.europa.eu/gemet/en/inspire-themes/&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;GEMET。&lt;/span&gt;&lt;/a&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Keywords are optional, and provide a way to provide additional descriptive information about the %1. Edits made in the categories tab will update the category entry below. For the concept, we suggest to use a standard based vocabulary such as &lt;a href="https://www.eionet.europa.eu/gemet/en/inspire-themes/"&gt;&lt;span style=" text-decoration: underline; color:#0000ff;"&gt;GEMET.&lt;/span&gt;&lt;/a&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;关键字为可选项，提供一种为 %1 补充描述性信息的方式。在类别选项卡中所做的编辑将更新下面的类别条目。对于概念，建议使用基于标准的词汇表，例如 &lt;a href="https://www.eionet.europa.eu/gemet/en/inspire-themes/"&gt;&lt;span style=" text-decoration: underline; color:#0000ff;"&gt;GEMET。&lt;/span&gt;&lt;/a&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Set from %1</source>
@@ -61431,7 +61500,7 @@ Rasterizing the map is recommended when such effects are used.</source>
         <translation>标题</translation>
     </message>
     <message>
-        <source>While a formal vocabulary is not imposed, it is advised to use the ISO 19115 MD_ScopeCode values. E.g. &apos;dataset&apos; or &apos;series&apos;. If unsure about which type to select, use &apos;dataset&apos;.</source>
+        <source>While a formal vocabulary is not imposed, it is advised to use the ISO 19115 MD_ScopeCode values. E.g. 'dataset' or 'series'. If unsure about which type to select, use 'dataset'.</source>
         <translation>虽然不强求使用正式词汇表，但建议使用 ISO 19115 MD_ScopeCode 值，例如“dataset”或“series”。如果不确定选择哪种类型，请使用“dataset”。</translation>
     </message>
     <message>
@@ -61451,7 +61520,7 @@ Rasterizing the map is recommended when such effects are used.</source>
         <translation>作者</translation>
     </message>
     <message>
-        <source>Usually the returned string will follow either the ISO 639.2 or ISO 3166 specifications, e.g. &apos;ENG&apos; or &apos;SPA&apos;, however this is not a hard requirement and the caller must account for non compliant values.</source>
+        <source>Usually the returned string will follow either the ISO 639.2 or ISO 3166 specifications, e.g. 'ENG' or 'SPA', however this is not a hard requirement and the caller must account for non compliant values.</source>
         <translation>返回的字符串通常遵循 ISO 639.2 或 ISO 3166 规范，例如“ENG”或“SPA”，但这并非硬性要求，调用方必须考虑不合规的值。</translation>
     </message>
     <message>
@@ -61583,7 +61652,7 @@ Rasterizing the map is recommended when such effects are used.</source>
         <translation>此数据集的坐标系和空间范围。</translation>
     </message>
     <message>
-        <source>The coordinate reference system described by the layer&apos;s metadata</source>
+        <source>The coordinate reference system described by the layer's metadata</source>
         <translation>图层元数据所描述的坐标系</translation>
     </message>
     <message>
@@ -61679,7 +61748,7 @@ Rasterizing the map is recommended when such effects are used.</source>
         <translation>地址</translation>
     </message>
     <message>
-        <source>Type of address, e.g &apos;postal&apos;</source>
+        <source>Type of address, e.g 'postal'</source>
         <translation>地址类型，例如“postal”</translation>
     </message>
     <message>
@@ -61775,7 +61844,7 @@ Rasterizing the map is recommended when such effects are used.</source>
         <translation>验证</translation>
     </message>
     <message>
-        <source>Validation is not enforced, but it&apos;s recommended to resolve any validation issues listed here.</source>
+        <source>Validation is not enforced, but it's recommended to resolve any validation issues listed here.</source>
         <translation>验证并非强制，但建议解决此处列出的所有验证问题。</translation>
     </message>
 </context>
@@ -61965,8 +62034,8 @@ See the log for more information.</source>
         <translation>PNG 文件 (*.png *.PNG)</translation>
     </message>
     <message>
-        <source>Successfully exported model as image to &lt;a href=&quot;%1&quot;&gt;%2&lt;/a&gt;</source>
-        <translation>已成功将模型导出为图像至 &lt;a href=&quot;%1&quot;&gt;%2&lt;/a&gt;</translation>
+        <source>Successfully exported model as image to &lt;a href="%1"&gt;%2&lt;/a&gt;</source>
+        <translation>已成功将模型导出为图像至 &lt;a href="%1"&gt;%2&lt;/a&gt;</translation>
     </message>
     <message>
         <source>Save Model as PDF</source>
@@ -61977,8 +62046,8 @@ See the log for more information.</source>
         <translation>PDF 文件 (*.pdf *.PDF)</translation>
     </message>
     <message>
-        <source>Successfully exported model as PDF to &lt;a href=&quot;%1&quot;&gt;%2&lt;/a&gt;</source>
-        <translation>已成功将模型导出为 PDF 至 &lt;a href=&quot;%1&quot;&gt;%2&lt;/a&gt;</translation>
+        <source>Successfully exported model as PDF to &lt;a href="%1"&gt;%2&lt;/a&gt;</source>
+        <translation>已成功将模型导出为 PDF 至 &lt;a href="%1"&gt;%2&lt;/a&gt;</translation>
     </message>
     <message>
         <source>Save Model as SVG</source>
@@ -61989,8 +62058,8 @@ See the log for more information.</source>
         <translation>SVG 文件 (*.svg *.SVG)</translation>
     </message>
     <message>
-        <source>Successfully exported model as SVG to &lt;a href=&quot;%1&quot;&gt;%2&lt;/a&gt;</source>
-        <translation>已成功将模型导出为 SVG 至 &lt;a href=&quot;%1&quot;&gt;%2&lt;/a&gt;</translation>
+        <source>Successfully exported model as SVG to &lt;a href="%1"&gt;%2&lt;/a&gt;</source>
+        <translation>已成功将模型导出为 SVG 至 &lt;a href="%1"&gt;%2&lt;/a&gt;</translation>
     </message>
     <message>
         <source>Save Model as Python Script</source>
@@ -62001,8 +62070,8 @@ See the log for more information.</source>
         <translation>Processing 脚本 (*.py *.PY)</translation>
     </message>
     <message>
-        <source>Successfully exported model as Python script to &lt;a href=&quot;%1&quot;&gt;%2&lt;/a&gt;</source>
-        <translation>已成功将模型导出为 Python 脚本至 &lt;a href=&quot;%1&quot;&gt;%2&lt;/a&gt;</translation>
+        <source>Successfully exported model as Python script to &lt;a href="%1"&gt;%2&lt;/a&gt;</source>
+        <translation>已成功将模型导出为 Python 脚本至 &lt;a href="%1"&gt;%2&lt;/a&gt;</translation>
     </message>
     <message>
         <source>Model Designer</source>
@@ -62645,7 +62714,7 @@ See the log for more information.</source>
     <message>
         <source>HEADS UP: You have opted to save your password. It will be stored in plain text in your project files and in your home directory on Unix-like systems, or in your user profile on Windows
 
-Untick save if you don&apos;t wish to be the case.</source>
+Untick save if you don't wish to be the case.</source>
         <translation>注意：您已选择保存密码。该密码将以纯文本形式存储在项目文件中，以及 Unix 类系统中您的主目录或 Windows 上的用户配置文件中
 
 如果不希望如此，请取消勾选保存。</translation>
@@ -62794,15 +62863,15 @@ enhancement</source>
         <translation>重置为原始值</translation>
     </message>
     <message>
-        <source>All features in selection have equal value for &apos;%1&apos;</source>
+        <source>All features in selection have equal value for '%1'</source>
         <translation>选择集中所有要素的“%1”值相同</translation>
     </message>
     <message>
-        <source>Some features in selection have different values for &apos;%1&apos;</source>
+        <source>Some features in selection have different values for '%1'</source>
         <translation>选择集中部分要素的“%1”值不同</translation>
     </message>
     <message>
-        <source>Values for &apos;%1&apos; have unsaved changes</source>
+        <source>Values for '%1' have unsaved changes</source>
         <translation>“%1”的值有未保存的更改</translation>
     </message>
 </context>
@@ -62981,7 +63050,7 @@ enhancement</source>
         <translation>新建辅助字段</translation>
     </message>
     <message>
-        <source>Invalid name. Auxiliary field &apos;%1&apos; already exists.</source>
+        <source>Invalid name. Auxiliary field '%1' already exists.</source>
         <translation>名称无效。辅助字段“%1”已存在。</translation>
     </message>
     <message>
@@ -63053,7 +63122,7 @@ enhancement</source>
         <translation>选择一个数据库架构并为新表输入唯一的名称</translation>
     </message>
     <message>
-        <source>A table named &apos;%1&apos; already exists</source>
+        <source>A table named '%1' already exists</source>
         <translation>名为“%1”的表已存在</translation>
     </message>
     <message>
@@ -63286,7 +63355,7 @@ enhancement</source>
         <translation>创建新的 %1 连接</translation>
     </message>
     <message>
-        <source>Edit %1 Connection &quot;%2&quot;</source>
+        <source>Edit %1 Connection "%2"</source>
         <translation>编辑 %1 连接“%2”</translation>
     </message>
     <message>
@@ -63396,7 +63465,7 @@ enhancement</source>
     <message>
         <source>WARNING: You have entered a password. It will be stored in unsecured plain text in your project files and your home directory (Unix-like OS) or user profile (Windows). If you want to avoid this, press Cancel and either:
 
-a) Don&apos;t provide a password in the connection settings — it will be requested interactively when needed;
+a) Don't provide a password in the connection settings — it will be requested interactively when needed;
 b) Use the Configuration tab to add your credentials in an HTTP Basic Authentication method and store them in an encrypted database.</source>
         <translation>警告：您已输入密码。该密码将以不安全的纯文本形式存储在项目文件和您的主目录（Unix 类操作系统）或用户配置文件（Windows）中。如果要避免这种情况，请按“取消”，然后：
 
@@ -63551,8 +63620,8 @@ b) 使用“配置”选项卡，以 HTTP 基本认证方式添加凭据并将�
         <translation>忽略轴方向（WFS 1.1/WFS 2.0）</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;This might be necessary on some &lt;span style=&quot; font-weight:600;&quot;&gt;broken&lt;/span&gt; ESRI map servers when using WFS-T 1.1.0.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;在某些使用 WFS-T 1.1.0 的&lt;span style=&quot; font-weight:600;&quot;&gt;有缺陷的&lt;/span&gt; ESRI 地图服务器上，这可能是有必要的。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;This might be necessary on some &lt;span style=" font-weight:600;"&gt;broken&lt;/span&gt; ESRI map servers when using WFS-T 1.1.0.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;在某些使用 WFS-T 1.1.0 的&lt;span style=" font-weight:600;"&gt;有缺陷的&lt;/span&gt; ESRI 地图服务器上，这可能是有必要的。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Use GML2 encoding for transactions</source>
@@ -63892,7 +63961,7 @@ Extended error information:
         <translation>空间参考 ID</translation>
     </message>
     <message>
-        <source>Specify the coordinate reference system of the layer&apos;s geometry.</source>
+        <source>Specify the coordinate reference system of the layer's geometry.</source>
         <translation>指定图层几何图形的坐标系。</translation>
     </message>
     <message>
@@ -64198,7 +64267,7 @@ Error message: %1</source>
 <context>
     <name>QgsNumericFormatSelectorBase</name>
     <message>
-        <source>This format doesn&apos;t have any editable properties</source>
+        <source>This format doesn't have any editable properties</source>
         <translation>此格式没有任何可编辑的属性</translation>
     </message>
     <message>
@@ -64400,7 +64469,7 @@ Prefer cache: load from cache if available, otherwise load from network. Note th
 
 Prefer network: default value; load from the network if the cached entry is older than the network entry
 
-Always network: always load from network and do not check if the cache has a valid entry (similar to the &quot;Reload&quot; feature in browsers)
+Always network: always load from network and do not check if the cache has a valid entry (similar to the "Reload" feature in browsers)
 </source>
         <translation>缓存首选项
 
@@ -64504,7 +64573,7 @@ Always network: always load from network and do not check if the cache has a val
         <translation>无法激活 FOREIGN_KEY 约束</translation>
     </message>
     <message>
-        <source>Field &apos;%1&apos; from layer %2 has been converted from a list to a string of comma-separated values.</source>
+        <source>Field '%1' from layer %2 has been converted from a list to a string of comma-separated values.</source>
         <translation>图层 %2 中的字段“%1”已从列表转换为逗号分隔值的字符串。</translation>
     </message>
     <message>
@@ -64540,7 +64609,7 @@ Always network: always load from network and do not check if the cache has a val
         <translation>图层创建失败（OGR 错误：%1）</translation>
     </message>
     <message>
-        <source>Field &apos;%1&apos; from layer %2 has been converted from a list to a JSON-formatted string value.</source>
+        <source>Field '%1' from layer %2 has been converted from a list to a JSON-formatted string value.</source>
         <translation>图层 %2 中的字段“%1”已从列表转换为 JSON 格式的字符串值。</translation>
     </message>
     <message>
@@ -64548,7 +64617,7 @@ Always network: always load from network and do not check if the cache has a val
         <translation>字段 %1 创建失败（OGR 错误：%2）</translation>
     </message>
     <message>
-        <source>Feature cannot be copied to the offline layer, please check if the online layer &apos;%1&apos; is still accessible.</source>
+        <source>Feature cannot be copied to the offline layer, please check if the online layer '%1' is still accessible.</source>
         <translation>无法将要素复制到离线图层，请检查在线图层“%1”是否仍可访问。</translation>
     </message>
     <message>
@@ -64702,7 +64771,7 @@ Always network: always load from network and do not check if the cache has a val
         <translation>%1 已成功删除。</translation>
     </message>
     <message>
-        <source>The %1 &apos;%2&apos; cannot be deleted because it is in the current project as &apos;%3&apos;, remove it from the project and retry.</source>
+        <source>The %1 '%2' cannot be deleted because it is in the current project as '%3', remove it from the project and retry.</source>
         <translation>无法删除%1“%2”，因为它以“%3”的身份存在于当前项目中，请将其从项目中移除后重试。</translation>
     </message>
 </context>
@@ -64797,7 +64866,7 @@ Always network: always load from network and do not check if the cache has a val
         <translation>无效的属性索引</translation>
     </message>
     <message>
-        <source>Error renaming field %1: name &apos;%2&apos; already exists</source>
+        <source>Error renaming field %1: name '%2' already exists</source>
         <translation>重命名字段 %1 时出错：名称“%2”已存在</translation>
     </message>
     <message>
@@ -64821,7 +64890,7 @@ Always network: always load from network and do not check if the cache has a val
         <translation>不允许更改要素 %1 的要素 ID。</translation>
     </message>
     <message>
-        <source>Field %1 of feature %2 doesn&apos;t exist.</source>
+        <source>Field %1 of feature %2 doesn't exist.</source>
         <translation>要素 %2 的字段 %1 不存在。</translation>
     </message>
     <message>
@@ -64900,7 +64969,7 @@ Always network: always load from network and do not check if the cache has a val
         <translation>文件扩展名 %1 不支持用于创建数据库</translation>
     </message>
     <message>
-        <source>OGR driver for &apos;%1&apos; not found (OGR error: %2)</source>
+        <source>OGR driver for '%1' not found (OGR error: %2)</source>
         <translation>未找到“%1”的 OGR 驱动（OGR 错误：%2）</translation>
     </message>
     <message>
@@ -64983,8 +65052,8 @@ Always network: always load from network and do not check if the cache has a val
         <translation>打开目录</translation>
     </message>
     <message>
-        <source>Consult &lt;a href=&quot;%1&quot;&gt;%2 driver help page&lt;/a&gt; for detailed explanations on options</source>
-        <translation>有关选项的详细说明，请查阅 &lt;a href=&quot;%1&quot;&gt;%2 驱动帮助页面&lt;/a&gt;</translation>
+        <source>Consult &lt;a href="%1"&gt;%2 driver help page&lt;/a&gt; for detailed explanations on options</source>
+        <translation>有关选项的详细说明，请查阅 &lt;a href="%1"&gt;%2 驱动帮助页面&lt;/a&gt;</translation>
     </message>
 </context>
 <context>
@@ -65719,8 +65788,8 @@ Always network: always load from network and do not check if the cache has a val
         <translation>DPI</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;If respect screen DPI is activated, symbology on the map canvas will be rendered with appropriate screen DPI. This means that a symbol with 1mm size will be rendered with 1mm size on every screen (provided it is configured correctly at the system).&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Note:&lt;/span&gt;&lt;/p&gt;&lt;p&gt;If disabled, this will activate legacy behavior (QGIS &amp;lt;= 3.20) and will render symbology on the map canvas smaller on HiDPI screens.&lt;/p&gt;&lt;p&gt;Requires a restart&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;如果启用遵循屏幕 DPI，地图画布上的符号系统将按适当的屏幕 DPI 渲染。这意味着 1 毫米大小的符号在每个屏幕上都会以 1 毫米大小渲染（前提是系统配置正确）。&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;注意：&lt;/span&gt;&lt;/p&gt;&lt;p&gt;如果禁用，将启用旧行为（QGIS &amp;lt;= 3.20），并在 HiDPI 屏幕上以较小的尺寸渲染地图画布上的符号系统。&lt;/p&gt;&lt;p&gt;需要重启&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;If respect screen DPI is activated, symbology on the map canvas will be rendered with appropriate screen DPI. This means that a symbol with 1mm size will be rendered with 1mm size on every screen (provided it is configured correctly at the system).&lt;/p&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;Note:&lt;/span&gt;&lt;/p&gt;&lt;p&gt;If disabled, this will activate legacy behavior (QGIS &amp;lt;= 3.20) and will render symbology on the map canvas smaller on HiDPI screens.&lt;/p&gt;&lt;p&gt;Requires a restart&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;如果启用遵循屏幕 DPI，地图画布上的符号系统将按适当的屏幕 DPI 渲染。这意味着 1 毫米大小的符号在每个屏幕上都会以 1 毫米大小渲染（前提是系统配置正确）。&lt;/p&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;注意：&lt;/span&gt;&lt;/p&gt;&lt;p&gt;如果禁用，将启用旧行为（QGIS &amp;lt;= 3.20），并在 HiDPI 屏幕上以较小的尺寸渲染地图画布上的符号系统。&lt;/p&gt;&lt;p&gt;需要重启&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Respect screen DPI</source>
@@ -65965,7 +66034,7 @@ The bigger the number, the faster zooming with the mouse wheel will be.</source>
         <translation>填充颜色</translation>
     </message>
     <message>
-        <source>Don&apos;t update rubber band during vertex editing</source>
+        <source>Don't update rubber band during vertex editing</source>
         <translation>顶点编辑期间不更新橡皮筋</translation>
     </message>
     <message>
@@ -66185,8 +66254,8 @@ The bigger the number, the faster zooming with the mouse wheel will be.</source>
         <translation>瓦片或要素请求出错时的最大重试次数</translation>
     </message>
     <message>
-        <source>This value will be prepended before the QGIS version and the OS, e.g. &quot;Mozilla/5.0 QGIS/33801/Ubuntu 22.04.4 LTS&quot;</source>
-        <translation>此值将置于 QGIS 版本和操作系统之前，例如 &quot;Mozilla/5.0 QGIS/33801/Ubuntu 22.04.4 LTS&quot;</translation>
+        <source>This value will be prepended before the QGIS version and the OS, e.g. "Mozilla/5.0 QGIS/33801/Ubuntu 22.04.4 LTS"</source>
+        <translation>此值将置于 QGIS 版本和操作系统之前，例如 "Mozilla/5.0 QGIS/33801/Ubuntu 22.04.4 LTS"</translation>
     </message>
     <message>
         <source>User-Agent prefix</source>
@@ -66257,7 +66326,7 @@ The bigger the number, the faster zooming with the mouse wheel will be.</source>
         <translation>代理类型</translation>
     </message>
     <message>
-        <source>Default uses system&apos;s proxy</source>
+        <source>Default uses system's proxy</source>
         <translation>默认使用系统代理</translation>
     </message>
     <message>
@@ -66273,8 +66342,8 @@ The bigger the number, the faster zooming with the mouse wheel will be.</source>
         <translation>定位器过滤器</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Some of the internal C++ processing core algorithms and renderers can take advantage of an OpenCL compatible device to increase the performances.&lt;br/&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;QGIS OpenCL support is highly experimental and can crash QGIS because of bugs in the underlying libraries, enable at your own risk!&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;部分内部 C++ 处理核心算法和渲染器可以利用兼容 OpenCL 的设备来提升性能。&lt;br/&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;QGIS 的 OpenCL 支持仍处于高度实验阶段，可能因底层库中的错误导致 QGIS 崩溃，启用风险自负！&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Some of the internal C++ processing core algorithms and renderers can take advantage of an OpenCL compatible device to increase the performances.&lt;br/&gt;&lt;span style=" font-weight:600;"&gt;QGIS OpenCL support is highly experimental and can crash QGIS because of bugs in the underlying libraries, enable at your own risk!&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;部分内部 C++ 处理核心算法和渲染器可以利用兼容 OpenCL 的设备来提升性能。&lt;br/&gt;&lt;span style=" font-weight:600;"&gt;QGIS 的 OpenCL 支持仍处于高度实验阶段，可能因底层库中的错误导致 QGIS 崩溃，启用风险自负！&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Enable OpenCL acceleration</source>
@@ -66285,22 +66354,22 @@ The bigger the number, the faster zooming with the mouse wheel will be.</source>
         <translation>在此系统上找到以下 OpenCL 设备（更改默认设备需要重启 QGIS）。</translation>
     </message>
     <message>
-        <source>&lt;!DOCTYPE HTML PUBLIC &quot;-//W3C//DTD HTML 4.0//EN&quot; &quot;http://www.w3.org/TR/REC-html40/strict.dtd&quot;&gt;
-&lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;meta charset=&quot;utf-8&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
+        <source>&lt;!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.0//EN" "http://www.w3.org/TR/REC-html40/strict.dtd"&gt;
+&lt;html&gt;&lt;head&gt;&lt;meta name="qrichtext" content="1" /&gt;&lt;meta charset="utf-8" /&gt;&lt;style type="text/css"&gt;
 p, li { white-space: pre-wrap; }
 hr { height: 1px; border-width: 0; }
-li.unchecked::marker { content: &quot;\2610&quot;; }
-li.checked::marker { content: &quot;\2612&quot;; }
-&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:&apos;Noto Sans&apos;; font-size:10pt; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;!DOCTYPE HTML PUBLIC &quot;-//W3C//DTD HTML 4.0//EN&quot; &quot;http://www.w3.org/TR/REC-html40/strict.dtd&quot;&gt;
-&lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;meta charset=&quot;utf-8&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
+li.unchecked::marker { content: "\2610"; }
+li.checked::marker { content: "\2612"; }
+&lt;/style&gt;&lt;/head&gt;&lt;body style=" font-family:'Noto Sans'; font-size:10pt; font-weight:400; font-style:normal;"&gt;
+&lt;p style="-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;"&gt;&lt;br /&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.0//EN" "http://www.w3.org/TR/REC-html40/strict.dtd"&gt;
+&lt;html&gt;&lt;head&gt;&lt;meta name="qrichtext" content="1" /&gt;&lt;meta charset="utf-8" /&gt;&lt;style type="text/css"&gt;
 p, li { white-space: pre-wrap; }
 hr { height: 1px; border-width: 0; }
-li.unchecked::marker { content: &quot;\2610&quot;; }
-li.checked::marker { content: &quot;\2612&quot;; }
-&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:&apos;Noto Sans&apos;; font-size:10pt; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot;-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;br /&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+li.unchecked::marker { content: "\2610"; }
+li.checked::marker { content: "\2612"; }
+&lt;/style&gt;&lt;/head&gt;&lt;body style=" font-family:'Noto Sans'; font-size:10pt; font-weight:400; font-style:normal;"&gt;
+&lt;p style="-qt-paragraph-type:empty; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;"&gt;&lt;br /&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Import Palette…</source>
@@ -66427,7 +66496,7 @@ Missing some of the .ui template objects:
         <translation>包含附加几何图形属性</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;b&gt;Only list the existing geometry types and don&apos;t offer to add others.&lt;/b&gt;&lt;/p&gt;
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;b&gt;Only list the existing geometry types and don't offer to add others.&lt;/b&gt;&lt;/p&gt;
 &lt;p&gt;When the layer is setup various metadata is required for the Oracle table. This includes information such as the table row count, geometry type and spatial extents of the data in the geometry column. If the table contains a large number of rows determining this metadata is time consuming.&lt;/p&gt;&lt;p&gt;By activating this option the following fast table metadata operations are done:&lt;/p&gt;&lt;p&gt;1) Row count is determined from all_tables.num_rows.&lt;/p&gt;&lt;p&gt;2) Table extents are always determined with the SDO_TUNE.EXTENTS_OF function even if a layer filter is applied.&lt;/p&gt;&lt;p&gt;3) The table geometry is determined from the first 100 non-null geometry rows in the table.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
         <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;b&gt;仅列出现有的几何图形类型，不提供添加其他类型。&lt;/b&gt;&lt;/p&gt;
 &lt;p&gt;设置图层时，Oracle 表需要各种元数据。包括行数、几何图形类型以及几何图形列中数据的空间范围等信息。如果表包含大量行，确定这些元数据将非常耗时。&lt;/p&gt;&lt;p&gt;激活此选项后，将执行以下快速表元数据操作：&lt;/p&gt;&lt;p&gt;1) 行数由 all_tables.num_rows 确定。&lt;/p&gt;&lt;p&gt;2) 即使应用了图层过滤器，表范围也始终使用 SDO_TUNE.EXTENTS_OF 函数确定。&lt;/p&gt;&lt;p&gt;3) 表几何图形由表中前 100 个非空几何图形行确定。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
@@ -66455,7 +66524,7 @@ Missing some of the .ui template objects:
         <translation>搜索空间表时，将搜索范围限制为用户拥有的表。</translation>
     </message>
     <message>
-        <source>Only look for user&apos;s tables</source>
+        <source>Only look for user's tables</source>
         <translation>仅查找用户的表</translation>
     </message>
     <message>
@@ -66962,7 +67031,7 @@ Should the existing classes be deleted?</source>
         <translation>仅显示图层注册表中的图层</translation>
     </message>
     <message>
-        <source>Don&apos;t resolve type of unrestricted columns (GEOMETRY)</source>
+        <source>Don't resolve type of unrestricted columns (GEOMETRY)</source>
         <translation>不解析未受限列的类型（GEOMETRY）</translation>
     </message>
     <message>
@@ -67016,7 +67085,7 @@ Should the existing classes be deleted?</source>
         <translation>搜索不在 geometry_columns 表中的空间表时，将搜索范围限制为 public 架构中的表（对某些数据库，这可以节省大量时间）</translation>
     </message>
     <message>
-        <source>Only look in the &apos;public&apos; schema</source>
+        <source>Only look in the 'public' schema</source>
         <translation>仅在“public”架构中查找</translation>
     </message>
 </context>
@@ -67377,8 +67446,8 @@ Should the existing classes be deleted?</source>
         <translation>重新安装实验版</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;If you are provided with a zip package containing a plugin to install, please select the file below and click the &lt;span style=&quot; font-style:italic;&quot;&gt;Install plugin&lt;/span&gt; button.&lt;/p&gt;&lt;p&gt;Please note for most users this function is not applicable, as the preferable way is to install plugins from a repository.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;如果您获得了一个包含要安装插件的 zip 压缩包，请在下面选择该文件并单击&lt;span style=&quot; font-style:italic;&quot;&gt;安装插件&lt;/span&gt;按钮。&lt;/p&gt;&lt;p&gt;请注意，对大多数用户而言此功能并不适用，因为首选方式是从软件源安装插件。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;If you are provided with a zip package containing a plugin to install, please select the file below and click the &lt;span style=" font-style:italic;"&gt;Install plugin&lt;/span&gt; button.&lt;/p&gt;&lt;p&gt;Please note for most users this function is not applicable, as the preferable way is to install plugins from a repository.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;如果您获得了一个包含要安装插件的 zip 压缩包，请在下面选择该文件并单击&lt;span style=" font-style:italic;"&gt;安装插件&lt;/span&gt;按钮。&lt;/p&gt;&lt;p&gt;请注意，对大多数用户而言此功能并不适用，因为首选方式是从软件源安装插件。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>ZIP file</source>
@@ -67397,24 +67466,24 @@ Should the existing classes be deleted?</source>
         <translation>启动时检查更新</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;If this function is enabled, QGIS will inform you every 3 days when a plugin update is available.&lt;/span&gt; Otherwise, fetching repositories will be performed during opening of the Plugin Manager window.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;如果启用此功能，QGIS 将每 3 天在有插件更新可用时通知您。&lt;/span&gt;否则，将在打开插件管理器窗口期间获取软件源。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;If this function is enabled, QGIS will inform you every 3 days when a plugin update is available.&lt;/span&gt; Otherwise, fetching repositories will be performed during opening of the Plugin Manager window.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;如果启用此功能，QGIS 将每 3 天在有插件更新可用时通知您。&lt;/span&gt;否则，将在打开插件管理器窗口期间获取软件源。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Show also Experimental Plugins</source>
         <translation>同时显示实验性插件</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Experimental plugins are generally unsuitable for production use.&lt;/span&gt; These plugins are in early stages of development, and should be considered &apos;incomplete&apos; or &apos;proof of concept&apos; tools. QGIS does not recommend installing these plugins unless you intend to use them for testing purposes.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;实验性插件通常不适合生产使用。&lt;/span&gt;这些插件处于早期开发阶段，应被视为“不完整”或“概念验证”工具。除非您打算将其用于测试目的，QGIS 不建议安装这些插件。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;Experimental plugins are generally unsuitable for production use.&lt;/span&gt; These plugins are in early stages of development, and should be considered 'incomplete' or 'proof of concept' tools. QGIS does not recommend installing these plugins unless you intend to use them for testing purposes.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;实验性插件通常不适合生产使用。&lt;/span&gt;这些插件处于早期开发阶段，应被视为“不完整”或“概念验证”工具。除非您打算将其用于测试目的，QGIS 不建议安装这些插件。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Show also Deprecated Plugins</source>
         <translation>同时显示已弃用插件</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Deprecated plugins are generally unsuitable for production use.&lt;/span&gt; These plugins are unmaintained, and should be considered &apos;obsolete&apos; tools. QGIS does not recommend installing these plugins unless you still need it and there are no other alternatives available.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;已弃用插件通常不适合生产使用。&lt;/span&gt;这些插件无人维护，应被视为“过时”工具。除非您仍需要它且没有其他替代品，QGIS 不建议安装这些插件。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;Deprecated plugins are generally unsuitable for production use.&lt;/span&gt; These plugins are unmaintained, and should be considered 'obsolete' tools. QGIS does not recommend installing these plugins unless you still need it and there are no other alternatives available.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;已弃用插件通常不适合生产使用。&lt;/span&gt;这些插件无人维护，应被视为“过时”工具。除非您仍需要它且没有其他替代品，QGIS 不建议安装这些插件。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Plugin Repositories</source>
@@ -67778,8 +67847,8 @@ enhancement</source>
         <translation>自动设置偏移，使点云中最低点的高程为 0。</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Elevation scaling and offset can be used to manually correct elevation values in the point cloud at render time.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;The scale is applied to the point cloud elevation values before adding the offset.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;高程缩放和偏移可用于在渲染时手动校正点云中的高程值。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;缩放将先应用于点云高程值，然后再加上偏移。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;Elevation scaling and offset can be used to manually correct elevation values in the point cloud at render time.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;The scale is applied to the point cloud elevation values before adding the offset.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;高程缩放和偏移可用于在渲染时手动校正点云中的高程值。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;缩放将先应用于点云高程值，然后再加上偏移。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Profile Chart Accuracy</source>
@@ -67798,7 +67867,7 @@ enhancement</source>
         <translation>解释</translation>
     </message>
     <message>
-        <source>Respect layer&apos;s coloring</source>
+        <source>Respect layer's coloring</source>
         <translation>遵循图层的着色</translation>
     </message>
     <message>
@@ -67840,7 +67909,7 @@ enhancement</source>
 <context>
     <name>QgsPointCloudExpressionNodeAttributeRef</name>
     <message>
-        <source>Attribute &apos;%1&apos; not found</source>
+        <source>Attribute '%1' not found</source>
         <translation>未找到属性“%1”</translation>
     </message>
 </context>
@@ -68074,8 +68143,8 @@ enhancement</source>
         <translation>已指定的坐标系（CRS）</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Changing this option does not modify the original data source or perform any reprojection of points. Rather, it can be used to override the layer&apos;s CRS within this project if it could not be detected or has been incorrectly detected.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;更改此选项不会修改原始数据源，也不会对点执行任何重投影。它只可用于在本项目中覆盖图层的坐标系（CRS），适用于无法检测到或检测错误的情况。&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;Changing this option does not modify the original data source or perform any reprojection of points. Rather, it can be used to override the layer's CRS within this project if it could not be detected or has been incorrectly detected.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;更改此选项不会修改原始数据源，也不会对点执行任何重投影。它只可用于在本项目中覆盖图层的坐标系（CRS），适用于无法检测到或检测错误的情况。&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Provider Feature Filter</source>
@@ -68339,7 +68408,7 @@ enhancement</source>
 %1</translation>
     </message>
     <message>
-        <source>&quot;%1&quot; not recognized as an available attribute.</source>
+        <source>"%1" not recognized as an available attribute.</source>
         <translation>“%1”未被识别为可用属性。</translation>
     </message>
     <message>
@@ -68472,7 +68541,7 @@ enhancement</source>
         <translation>渲染器设置</translation>
     </message>
     <message>
-        <source>This renderer doesn&apos;t implement a graphical interface.</source>
+        <source>This renderer doesn't implement a graphical interface.</source>
         <translation>此渲染器未实现图形界面。</translation>
     </message>
     <message>
@@ -68611,7 +68680,7 @@ enhancement</source>
         <translation>未选择图层。</translation>
     </message>
     <message>
-        <source>Invalid point cloud URL &quot;%1&quot;, please make sure your URL ends with /ept.json or .copc.laz or .vpc</source>
+        <source>Invalid point cloud URL "%1", please make sure your URL ends with /ept.json or .copc.laz or .vpc</source>
         <translation>无效的点云 URL“%1”，请确保您的 URL 以 /ept.json、.copc.laz 或 .vpc 结尾</translation>
     </message>
 </context>
@@ -68689,7 +68758,7 @@ enhancement</source>
     </message>
     <message>
         <source>The point cluster renderer only applies to (single) point layers. 
-&apos;%1&apos; is not a (single) point layer and cannot be displayed by the point cluster renderer.</source>
+'%1' is not a (single) point layer and cannot be displayed by the point cluster renderer.</source>
         <translation>点聚类渲染器仅适用于（单个）点图层。
 “%1”不是（单个）点图层，无法由点聚类渲染器显示。</translation>
     </message>
@@ -68749,7 +68818,7 @@ enhancement</source>
     </message>
     <message>
         <source>The point displacement renderer only applies to (single) point layers. 
-&apos;%1&apos; is not a (single) point layer and cannot be displayed by the point displacement renderer.</source>
+'%1' is not a (single) point layer and cannot be displayed by the point displacement renderer.</source>
         <translation>点置换渲染器仅适用于（单个）点图层。
 “%1”不是（单个）点图层，无法由点置换渲染器显示。</translation>
     </message>
@@ -68870,7 +68939,7 @@ enhancement</source>
 <context>
     <name>QgsPolymorphicRelation</name>
     <message>
-        <source>Cannot create relation. Unexpected tag &apos;%1&apos;</source>
+        <source>Cannot create relation. Unexpected tag '%1'</source>
         <translation>无法创建关系。意外的标记“%1”</translation>
     </message>
 </context>
@@ -69057,8 +69126,8 @@ enhancement</source>
 <context>
     <name>QgsProcessingAggregateWidgetWrapper</name>
     <message>
-        <source>an array of map items, each containing a &apos;name&apos;, &apos;type&apos;, &apos;aggregate&apos; and &apos;input&apos; value (and optional &apos;length&apos; and &apos;precision&apos; values).</source>
-        <translation>映射项数组，每项包含 &apos;name&apos;、&apos;type&apos;、&apos;aggregate&apos; 和 &apos;input&apos; 值（以及可选的 &apos;length&apos; 和 &apos;precision&apos; 值）。</translation>
+        <source>an array of map items, each containing a 'name', 'type', 'aggregate' and 'input' value (and optional 'length' and 'precision' values).</source>
+        <translation>映射项数组，每项包含 'name'、'type'、'aggregate' 和 'input' 值（以及可选的 'length' 和 'precision' 值）。</translation>
     </message>
 </context>
 <context>
@@ -69229,8 +69298,8 @@ enhancement</source>
 <context>
     <name>QgsProcessingAnnotationLayerWidgetWrapper</name>
     <message>
-        <source>name of an annotation layer, or &quot;main&quot; for the main annotation layer</source>
-        <translation>注记图层的名称，主注记图层使用 &quot;main&quot;</translation>
+        <source>name of an annotation layer, or "main" for the main annotation layer</source>
+        <translation>注记图层的名称，主注记图层使用 "main"</translation>
     </message>
 </context>
 <context>
@@ -69281,8 +69350,8 @@ enhancement</source>
 <context>
     <name>QgsProcessingBandWidgetWrapper</name>
     <message>
-        <source>selected band numbers as an array of numbers, or semicolon separated string of options (e.g. &apos;1;3&apos;)</source>
-        <translation>以数字数组表示的所选波段号，或以分号分隔的选项字符串（例如 &apos;1;3&apos;）</translation>
+        <source>selected band numbers as an array of numbers, or semicolon separated string of options (e.g. '1;3')</source>
+        <translation>以数字数组表示的所选波段号，或以分号分隔的选项字符串（例如 '1;3'）</translation>
     </message>
 </context>
 <context>
@@ -69480,8 +69549,8 @@ enhancement</source>
 <context>
     <name>QgsProcessingCoordinateOperationWidgetWrapper</name>
     <message>
-        <source>Proj coordinate operation string, e.g. &apos;+proj=pipeline +step +inv...&apos;</source>
-        <translation>Proj 坐标操作字符串，例如 &apos;+proj=pipeline +step +inv...&apos;</translation>
+        <source>Proj coordinate operation string, e.g. '+proj=pipeline +step +inv...'</source>
+        <translation>Proj 坐标操作字符串，例如 '+proj=pipeline +step +inv...'</translation>
     </message>
 </context>
 <context>
@@ -69810,8 +69879,8 @@ enhancement</source>
         <translation>[未选择]</translation>
     </message>
     <message>
-        <source>selected option index (starting from 0), array of indices, or comma separated string of options (e.g. &apos;1,3&apos;)</source>
-        <translation>所选选项的索引（从 0 开始）、索引数组，或以逗号分隔的选项字符串（例如 &apos;1,3&apos;）</translation>
+        <source>selected option index (starting from 0), array of indices, or comma separated string of options (e.g. '1,3')</source>
+        <translation>所选选项的索引（从 0 开始）、索引数组，或以逗号分隔的选项字符串（例如 '1,3'）</translation>
     </message>
 </context>
 <context>
@@ -69870,7 +69939,7 @@ enhancement</source>
         <translation>未设置</translation>
     </message>
     <message>
-        <source>string of the format &apos;x min,x max,y min,y max&apos; or a geometry value (bounding box is used)</source>
+        <source>string of the format 'x min,x max,y min,y max' or a geometry value (bounding box is used)</source>
         <translation>格式为“x 最小值,x 最大值,y 最小值,y 最大值”的字符串，或几何图形值（使用其包围盒）</translation>
     </message>
 </context>
@@ -70112,8 +70181,8 @@ enhancement</source>
 <context>
     <name>QgsProcessingFieldMapWidgetWrapper</name>
     <message>
-        <source>an array of map items, each containing a &apos;name&apos;, &apos;type&apos; and &apos;expression&apos; values (and optional &apos;length&apos; and &apos;precision&apos; values).</source>
-        <translation>映射项数组，每项包含 &apos;name&apos;、&apos;type&apos; 和 &apos;expression&apos; 值（以及可选的 &apos;length&apos; 和 &apos;precision&apos; 值）。</translation>
+        <source>an array of map items, each containing a 'name', 'type' and 'expression' values (and optional 'length' and 'precision' values).</source>
+        <translation>映射项数组，每项包含 'name'、'type' 和 'expression' 值（以及可选的 'length' 和 'precision' 值）。</translation>
     </message>
 </context>
 <context>
@@ -70183,8 +70252,8 @@ enhancement</source>
 <context>
     <name>QgsProcessingFieldWidgetWrapper</name>
     <message>
-        <source>selected field names as an array of names, or semicolon separated string of options (e.g. &apos;fid;place_name&apos;)</source>
-        <translation>以名称数组表示的所选字段名称，或以分号分隔的选项字符串（例如 &apos;fid;place_name&apos;）</translation>
+        <source>selected field names as an array of names, or semicolon separated string of options (e.g. 'fid;place_name')</source>
+        <translation>以名称数组表示的所选字段名称，或以分号分隔的选项字符串（例如 'fid;place_name'）</translation>
     </message>
 </context>
 <context>
@@ -70460,7 +70529,7 @@ enhancement</source>
         <translation>将“%1”保存到数据库表</translation>
     </message>
     <message>
-        <source>Append &quot;%1&quot; to Layer</source>
+        <source>Append "%1" to Layer</source>
         <translation>将“%1”追加到图层</translation>
     </message>
     <message>
@@ -70532,7 +70601,7 @@ enhancement</source>
         <translation>选择文件</translation>
     </message>
     <message>
-        <source>Browse for &quot;%1&quot;</source>
+        <source>Browse for "%1"</source>
         <translation>浏览“%1”</translation>
     </message>
 </context>
@@ -70608,8 +70677,8 @@ enhancement</source>
         <translation>[未选择]</translation>
     </message>
     <message>
-        <source>map theme as a string value (e.g. &apos;base maps&apos;)</source>
-        <translation>字符串形式的地图主题（例如 &apos;base maps&apos;）</translation>
+        <source>map theme as a string value (e.g. 'base maps')</source>
+        <translation>字符串形式的地图主题（例如 'base maps'）</translation>
     </message>
 </context>
 <context>
@@ -71084,8 +71153,8 @@ enhancement</source>
 <context>
     <name>QgsProcessingPointCloudAttributeWidgetWrapper</name>
     <message>
-        <source>selected attribute names as an array of names, or semicolon separated string of options (e.g. &apos;X;Intensity&apos;)</source>
-        <translation>数组形式的所选属性名称，或以分号分隔的选项字符串（例如 &apos;X;Intensity&apos;）</translation>
+        <source>selected attribute names as an array of names, or semicolon separated string of options (e.g. 'X;Intensity')</source>
+        <translation>数组形式的所选属性名称，或以分号分隔的选项字符串（例如 'X;Intensity'）</translation>
     </message>
 </context>
 <context>
@@ -71136,7 +71205,7 @@ enhancement</source>
 %1</translation>
     </message>
     <message>
-        <source>&quot;%1&quot; not recognized as an available attribute.</source>
+        <source>"%1" not recognized as an available attribute.</source>
         <translation>无法将“%1”识别为可用属性。</translation>
     </message>
     <message>
@@ -71221,19 +71290,19 @@ enhancement</source>
         <translation>默认值</translation>
     </message>
     <message>
-        <source>Point as &apos;x,y&apos;</source>
-        <translation>点，格式为 &apos;x,y&apos;</translation>
+        <source>Point as 'x,y'</source>
+        <translation>点，格式为 'x,y'</translation>
     </message>
 </context>
 <context>
     <name>QgsProcessingPointWidgetWrapper</name>
     <message>
-        <source>Point as &apos;x,y&apos;</source>
-        <translation>点，格式为 &apos;x,y&apos;</translation>
+        <source>Point as 'x,y'</source>
+        <translation>点，格式为 'x,y'</translation>
     </message>
     <message>
-        <source>string of the format &apos;x,y&apos; or a geometry value (centroid is used)</source>
-        <translation>格式为 &apos;x,y&apos; 的字符串或几何值（使用质心）</translation>
+        <source>string of the format 'x,y' or a geometry value (centroid is used)</source>
+        <translation>格式为 'x,y' 的字符串或几何值（使用质心）</translation>
     </message>
 </context>
 <context>
@@ -71311,8 +71380,8 @@ enhancement</source>
         <translation>未设置</translation>
     </message>
     <message>
-        <source>string as two comma delimited floats, e.g. &apos;1,10&apos;</source>
-        <translation>字符串，为两个逗号分隔的浮点数，例如 &apos;1,10&apos;</translation>
+        <source>string as two comma delimited floats, e.g. '1,10'</source>
+        <translation>字符串，为两个逗号分隔的浮点数，例如 '1,10'</translation>
     </message>
 </context>
 <context>
@@ -71974,8 +72043,8 @@ enhancement</source>
         <translation>无法将项目保存到存储 %1</translation>
     </message>
     <message>
-        <source>Unable to save auxiliary storage (&apos;%1&apos;)</source>
-        <translation>无法保存辅助存储（&apos;%1&apos;）</translation>
+        <source>Unable to save auxiliary storage ('%1')</source>
+        <translation>无法保存辅助存储（'%1'）</translation>
     </message>
     <message>
         <source>Unable to save attachments archive</source>
@@ -71994,8 +72063,8 @@ enhancement</source>
         <translation>只有当所有图层都不可编辑时，才能更改事务模式。</translation>
     </message>
     <message>
-        <source>Unable to unzip file &apos;%1&apos;</source>
-        <translation>无法解压文件 &apos;%1&apos;</translation>
+        <source>Unable to unzip file '%1'</source>
+        <translation>无法解压文件 '%1'</translation>
     </message>
     <message>
         <source>Zip archive does not provide a project file</source>
@@ -72010,8 +72079,8 @@ enhancement</source>
         <translation>无法写入临时 qgs 文件</translation>
     </message>
     <message>
-        <source>Unable to save auxiliary storage file (&apos;%1&apos;). The project has been saved but the latest changes to auxiliary data cannot be recovered. It is recommended to reload the project.</source>
-        <translation>无法保存辅助存储文件（&apos;%1&apos;）。项目已保存，但辅助数据的最新更改无法恢复。建议重新加载项目。</translation>
+        <source>Unable to save auxiliary storage file ('%1'). The project has been saved but the latest changes to auxiliary data cannot be recovered. It is recommended to reload the project.</source>
+        <translation>无法保存辅助存储文件（'%1'）。项目已保存，但辅助数据的最新更改无法恢复。建议重新加载项目。</translation>
     </message>
     <message>
         <source>Unable to perform zip</source>
@@ -72723,7 +72792,7 @@ enhancement</source>
         <translation>地图册打印请求的最大要素数</translation>
     </message>
     <message>
-        <source>GetCapabilities response would skip name attribute for group items while leaving title attribute as is, thus showing the group but making it impossible to include the whole group (rather than it&apos;s elements) in subsequent GetMap request LAYERS parameter.</source>
+        <source>GetCapabilities response would skip name attribute for group items while leaving title attribute as is, thus showing the group but making it impossible to include the whole group (rather than it's elements) in subsequent GetMap request LAYERS parameter.</source>
         <translation>GetCapabilities 响应将跳过分组项的 name 属性而保留 title 属性不变，从而显示该分组，但无法在后续 GetMap 请求的 LAYERS 参数中包含整个分组（而非其元素）。</translation>
     </message>
     <message>
@@ -72839,7 +72908,7 @@ enhancement</source>
         <translation>移除所选 CRS</translation>
     </message>
     <message>
-        <source>Fetch all CRS&apos;s from layers</source>
+        <source>Fetch all CRS's from layers</source>
         <translation>从图层获取所有 CRS</translation>
     </message>
     <message>
@@ -73033,15 +73102,37 @@ enhancement</source>
         <translation>传感器</translation>
     </message>
     <message>
-        <source>When connected, a sensor will passively capture data in the background. The latest captured data can be accessed within expressions using the &lt;i&gt;sensor_data(&apos;sensor name&apos;)&lt;/i&gt; function.</source>
-        <translation>连接后，传感器将在后台被动采集数据。可以使用 &lt;i&gt;sensor_data(&apos;sensor name&apos;)&lt;/i&gt; 函数在表达式中访问最新采集的数据。</translation>
+        <source>When connected, a sensor will passively capture data in the background. The latest captured data can be accessed within expressions using the &lt;i&gt;sensor_data('sensor name')&lt;/i&gt; function.</source>
+        <translation>连接后，传感器将在后台被动采集数据。可以使用 &lt;i&gt;sensor_data('sensor name')&lt;/i&gt; 函数在表达式中访问最新采集的数据。</translation>
     </message>
 </context>
 <context>
     <name>QgsProjectSnappingSettings</name>
     <message>
-        <source>Cannot read individual settings. Unexpected tag &apos;%1&apos;</source>
-        <translation>无法读取单个设置。意外的标记 &apos;%1&apos;</translation>
+        <source>Cannot read individual settings. Unexpected tag '%1'</source>
+        <translation>无法读取单个设置。意外的标记 '%1'</translation>
+    </message>
+</context>
+<context>
+    <name>QgsProjectStoredObjectManagerModel</name>
+    <message>
+        <source>Rename Layout</source>
+        <translation>重命名布局</translation>
+    </message>
+    <message>
+        <source>There is already a layout named “%1”.</source>
+        <translation>已存在名为“%1”的布局。</translation>
+    </message>
+</context>
+<context>
+    <name>QgsProjectStoredObjectManagerModelBase</name>
+    <message>
+        <source>Rename Layout</source>
+        <translation>重命名布局</translation>
+    </message>
+    <message>
+        <source>There is already a layout named “%1”.</source>
+        <translation>已存在名为“%1”的布局。</translation>
     </message>
 </context>
 <context>
@@ -73066,7 +73157,7 @@ enhancement</source>
         <translation>您是否信任此项目的作者？</translation>
     </message>
     <message>
-        <source>This project contains executable scripts which you should only allow if you trust the authors of this project. If you don&apos;t trust or you are unsure, we recommend denying.</source>
+        <source>This project contains executable scripts which you should only allow if you trust the authors of this project. If you don't trust or you are unsure, we recommend denying.</source>
         <translation>此项目包含可执行脚本，只有在信任此项目作者的情况下才应允许。如果您不信任或不确定，我们建议拒绝。</translation>
     </message>
     <message>
@@ -73419,8 +73510,8 @@ enhancement</source>
         <translation>解析错误：%1</translation>
     </message>
     <message>
-        <source>&apos;%1&apos; field missing</source>
-        <translation>缺少 &apos;%1&apos; 字段</translation>
+        <source>'%1' field missing</source>
+        <translation>缺少 '%1' 字段</translation>
     </message>
     <message>
         <source>&lt;b&gt;Data defined override&lt;/b&gt;&lt;br&gt;</source>
@@ -73763,8 +73854,8 @@ enhancement</source>
         <translation>设置 %1 上的数据提供者过滤器（数据提供者：%2）</translation>
     </message>
     <message>
-        <source>Enter a &lt;a href=&quot;%1&quot;&gt;%2&lt;/a&gt; to filter the layer</source>
-        <translation>输入 &lt;a href=&quot;%1&quot;&gt;%2&lt;/a&gt; 以过滤图层</translation>
+        <source>Enter a &lt;a href="%1"&gt;%2&lt;/a&gt; to filter the layer</source>
+        <translation>输入 &lt;a href="%1"&gt;%2&lt;/a&gt; 以过滤图层</translation>
     </message>
     <message>
         <source>Enter a %1 to filter the layer</source>
@@ -73857,14 +73948,14 @@ The data provider said:
         <translation>字段</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
+        <source>&lt;html&gt;&lt;head&gt;&lt;meta name="qrichtext" content="1" /&gt;&lt;style type="text/css"&gt;
 p, li { white-space: pre-wrap; }
-&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:&apos;Sans Serif&apos;; font-size:9pt; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;List of fields in this vector file&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
+&lt;/style&gt;&lt;/head&gt;&lt;body style=" font-family:'Sans Serif'; font-size:9pt; font-weight:400; font-style:normal;"&gt;
+&lt;p style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;"&gt;List of fields in this vector file&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head&gt;&lt;meta name="qrichtext" content="1" /&gt;&lt;style type="text/css"&gt;
 p, li { white-space: pre-wrap; }
-&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:&apos;Sans Serif&apos;; font-size:9pt; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;此矢量文件中的字段列表&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+&lt;/style&gt;&lt;/head&gt;&lt;body style=" font-family:'Sans Serif'; font-size:9pt; font-weight:400; font-style:normal;"&gt;
+&lt;p style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;"&gt;此矢量文件中的字段列表&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Values</source>
@@ -73875,42 +73966,42 @@ p, li { white-space: pre-wrap; }
         <translation>使用未过滤的图层</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
+        <source>&lt;html&gt;&lt;head&gt;&lt;meta name="qrichtext" content="1" /&gt;&lt;style type="text/css"&gt;
 p, li { white-space: pre-wrap; }
-&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:&apos;Sans Serif&apos;; font-size:9pt; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Retrieve &lt;span style=&quot; font-weight:600;&quot;&gt;all&lt;/span&gt; the record in the vector file (&lt;span style=&quot; font-style:italic;&quot;&gt;if the table is big, the operation can consume some time&lt;/span&gt;)&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
+&lt;/style&gt;&lt;/head&gt;&lt;body style=" font-family:'Sans Serif'; font-size:9pt; font-weight:400; font-style:normal;"&gt;
+&lt;p style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;"&gt;Retrieve &lt;span style=" font-weight:600;"&gt;all&lt;/span&gt; the record in the vector file (&lt;span style=" font-style:italic;"&gt;if the table is big, the operation can consume some time&lt;/span&gt;)&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head&gt;&lt;meta name="qrichtext" content="1" /&gt;&lt;style type="text/css"&gt;
 p, li { white-space: pre-wrap; }
-&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:&apos;Sans Serif&apos;; font-size:9pt; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;检索矢量文件中的&lt;span style=&quot; font-weight:600;&quot;&gt;所有&lt;/span&gt;记录（&lt;span style=&quot; font-style:italic;&quot;&gt;如果表很大，此操作可能耗费一些时间&lt;/span&gt;）&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+&lt;/style&gt;&lt;/head&gt;&lt;body style=" font-family:'Sans Serif'; font-size:9pt; font-weight:400; font-style:normal;"&gt;
+&lt;p style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;"&gt;检索矢量文件中的&lt;span style=" font-weight:600;"&gt;所有&lt;/span&gt;记录（&lt;span style=" font-style:italic;"&gt;如果表很大，此操作可能耗费一些时间&lt;/span&gt;）&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>All</source>
         <translation>所有</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
+        <source>&lt;html&gt;&lt;head&gt;&lt;meta name="qrichtext" content="1" /&gt;&lt;style type="text/css"&gt;
 p, li { white-space: pre-wrap; }
-&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:&apos;Sans Serif&apos;; font-size:9pt; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;Take a &lt;span style=&quot; font-weight:600;&quot;&gt;sample&lt;/span&gt; of records in the vector file&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
+&lt;/style&gt;&lt;/head&gt;&lt;body style=" font-family:'Sans Serif'; font-size:9pt; font-weight:400; font-style:normal;"&gt;
+&lt;p style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;"&gt;Take a &lt;span style=" font-weight:600;"&gt;sample&lt;/span&gt; of records in the vector file&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head&gt;&lt;meta name="qrichtext" content="1" /&gt;&lt;style type="text/css"&gt;
 p, li { white-space: pre-wrap; }
-&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:&apos;Sans Serif&apos;; font-size:9pt; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;提取矢量文件中记录的&lt;span style=&quot; font-weight:600;&quot;&gt;样本&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+&lt;/style&gt;&lt;/head&gt;&lt;body style=" font-family:'Sans Serif'; font-size:9pt; font-weight:400; font-style:normal;"&gt;
+&lt;p style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;"&gt;提取矢量文件中记录的&lt;span style=" font-weight:600;"&gt;样本&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Sample</source>
         <translation>样本</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
+        <source>&lt;html&gt;&lt;head&gt;&lt;meta name="qrichtext" content="1" /&gt;&lt;style type="text/css"&gt;
 p, li { white-space: pre-wrap; }
-&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:&apos;Sans Serif&apos;; font-size:9pt; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;List of values for the current field.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
+&lt;/style&gt;&lt;/head&gt;&lt;body style=" font-family:'Sans Serif'; font-size:9pt; font-weight:400; font-style:normal;"&gt;
+&lt;p style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;"&gt;List of values for the current field.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head&gt;&lt;meta name="qrichtext" content="1" /&gt;&lt;style type="text/css"&gt;
 p, li { white-space: pre-wrap; }
-&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:&apos;Sans Serif&apos;; font-size:9pt; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;当前字段的值列表。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+&lt;/style&gt;&lt;/head&gt;&lt;body style=" font-family:'Sans Serif'; font-size:9pt; font-weight:400; font-style:normal;"&gt;
+&lt;p style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;"&gt;当前字段的值列表。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Operators</source>
@@ -74157,7 +74248,7 @@ p, li { white-space: pre-wrap; }
         <translation>加载图层</translation>
     </message>
     <message>
-        <source>Disable &apos;Fast Access to Features at ID&apos; capability to force keeping the attribute table in memory (e.g. in case of expensive views)</source>
+        <source>Disable 'Fast Access to Features at ID' capability to force keeping the attribute table in memory (e.g. in case of expensive views)</source>
         <translation>禁用“按 ID 快速访问要素”能力，以强制将属性表保留在内存中（例如在视图开销很大的情况下）</translation>
     </message>
     <message>
@@ -74458,20 +74549,20 @@ p, li { white-space: pre-wrap; }
         <translation>字段名称不能为空。</translation>
     </message>
     <message>
-        <source>A field with name &apos;%1&apos; already exists.</source>
-        <translation>已存在名为 &apos;%1&apos; 的字段。</translation>
+        <source>A field with name '%1' already exists.</source>
+        <translation>已存在名为 '%1' 的字段。</translation>
     </message>
     <message>
-        <source>A field with unique usage &apos;%1&apos; already exists.</source>
-        <translation>已存在用法为 &apos;%1&apos; 的唯一字段。</translation>
+        <source>A field with unique usage '%1' already exists.</source>
+        <translation>已存在用法为 '%1' 的唯一字段。</translation>
     </message>
     <message>
         <source>A color ramp can only be added to an athematic attribute table.</source>
         <translation>色带只能添加到非主题属性表。</translation>
     </message>
     <message>
-        <source>A field with name &apos;%1&apos; was not found.</source>
-        <translation>未找到名为 &apos;%1&apos; 的字段。</translation>
+        <source>A field with name '%1' was not found.</source>
+        <translation>未找到名为 '%1' 的字段。</translation>
     </message>
     <message>
         <source>Row element count differs from field count (%1).</source>
@@ -74801,8 +74892,8 @@ p, li { white-space: pre-wrap; }
         <translation>颜色</translation>
     </message>
     <message>
-        <source>This data is part of a color definition: click on &apos;%1&apos; column to edit.</source>
-        <translation>此数据是颜色定义的一部分：单击 &apos;%1&apos; 列进行编辑。</translation>
+        <source>This data is part of a color definition: click on '%1' column to edit.</source>
+        <translation>此数据是颜色定义的一部分：单击 '%1' 列进行编辑。</translation>
     </message>
 </context>
 <context>
@@ -75070,7 +75161,7 @@ p, li { white-space: pre-wrap; }
 <context>
     <name>QgsRasterDataProvider</name>
     <message>
-        <source>Couldn&apos;t create raster block.</source>
+        <source>Couldn't create raster block.</source>
         <translation>无法创建栅格块。</translation>
     </message>
     <message>
@@ -75269,8 +75360,8 @@ p, li { white-space: pre-wrap; }
         <translation>偏移</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;The pixel values in the layer represent an elevation surface, such as a Digital Elevation Model (DEM).&lt;/span&gt;&lt;/p&gt;&lt;p&gt;Elevation scaling and offset can be used to manually correct elevation values from the layer. The scale is applied to the raster values before adding the offset.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;图层中的像素值表示高程表面，例如数字高程模型 (DEM)。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;高程缩放和偏移可用于手动校正图层中的高程值。先对栅格值应用缩放，再加上偏移。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;The pixel values in the layer represent an elevation surface, such as a Digital Elevation Model (DEM).&lt;/span&gt;&lt;/p&gt;&lt;p&gt;Elevation scaling and offset can be used to manually correct elevation values from the layer. The scale is applied to the raster values before adding the offset.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;图层中的像素值表示高程表面，例如数字高程模型 (DEM)。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;高程缩放和偏移可用于手动校正图层中的高程值。先对栅格值应用缩放，再加上偏移。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Band</source>
@@ -75289,24 +75380,24 @@ p, li { white-space: pre-wrap; }
         <translation>限制</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;The raster layer (or selected raster band) is associated with a fixed elevation range.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;This mode can be used when a layer has a single fixed elevation, or a range (slice) of elevation values. If a range is specified, pixels will be extruded over this range.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;栅格图层（或所选栅格波段）与固定的高程范围相关联。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;当图层具有单个固定高程或高程值范围（切片）时，可以使用此模式。如果指定了范围，像素将在此范围内挤出。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;The raster layer (or selected raster band) is associated with a fixed elevation range.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;This mode can be used when a layer has a single fixed elevation, or a range (slice) of elevation values. If a range is specified, pixels will be extruded over this range.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;栅格图层（或所选栅格波段）与固定的高程范围相关联。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;当图层具有单个固定高程或高程值范围（切片）时，可以使用此模式。如果指定了范围，像素将在此范围内挤出。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>...</source>
         <translation>...</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Each band in the raster layer is associated with a fixed elevation range.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;This mode can be used when a layer has elevation data exposed through different raster bands.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;栅格图层中的每个波段都与固定的高程范围相关联。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;当图层通过不同栅格波段公开高程数据时，可以使用此模式。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;Each band in the raster layer is associated with a fixed elevation range.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;This mode can be used when a layer has elevation data exposed through different raster bands.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;栅格图层中的每个波段都与固定的高程范围相关联。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;当图层通过不同栅格波段公开高程数据时，可以使用此模式。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Lower </source>
         <translation>下限 </translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Each band in the raster layer is associated with an elevation range, calculated via expressions.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;This mode can be used when a layer has elevation data exposed through different raster bands.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;栅格图层中的每个波段都与通过表达式计算的高程范围相关联。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;当图层通过不同栅格波段公开高程数据时，可以使用此模式。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;Each band in the raster layer is associated with an elevation range, calculated via expressions.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;This mode can be used when a layer has elevation data exposed through different raster bands.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;栅格图层中的每个波段都与通过表达式计算的高程范围相关联。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;当图层通过不同栅格波段公开高程数据时，可以使用此模式。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Profile Chart Appearance</source>
@@ -75815,8 +75906,8 @@ Click on help button to get valid creation options for this format.</source>
         <translation>创建 %1 数据提供者</translation>
     </message>
     <message>
-        <source>Cannot instantiate the &apos;%1&apos; data provider</source>
-        <translation>无法实例化 &apos;%1&apos; 数据提供者</translation>
+        <source>Cannot instantiate the '%1' data provider</source>
+        <translation>无法实例化 '%1' 数据提供者</translation>
     </message>
     <message>
         <source>Could not insert provider into layer pipe (provider: %1, URI: %2)</source>
@@ -76116,8 +76207,8 @@ Click on help button to get valid creation options for this format.</source>
         <translation>指定的坐标参考系统 (CRS)</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Changing this option does not modify the original data source or perform any reprojection of the raster layer. Rather, it can be used to override the layer&apos;s CRS within this project if it could not be detected or has been incorrectly detected.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;The Processing “&lt;span style=&quot; font-style:italic;&quot;&gt;Warp (reproject)&lt;/span&gt;” tool should be used to reproject a raster source and permanently change the data source&apos;s CRS.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;更改此选项不会修改原始数据源，也不会对栅格图层执行任何重投影。相反，如果图层的 CRS 无法检测到或检测错误，它可用于在此项目内覆盖图层的 CRS。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;应使用处理工具“&lt;span style=&quot; font-style:italic;&quot;&gt;Warp (reproject)&lt;/span&gt;”来重投影栅格源并永久更改数据源的 CRS。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;Changing this option does not modify the original data source or perform any reprojection of the raster layer. Rather, it can be used to override the layer's CRS within this project if it could not be detected or has been incorrectly detected.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;The Processing “&lt;span style=" font-style:italic;"&gt;Warp (reproject)&lt;/span&gt;” tool should be used to reproject a raster source and permanently change the data source's CRS.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;更改此选项不会修改原始数据源，也不会对栅格图层执行任何重投影。相反，如果图层的 CRS 无法检测到或检测错误，它可用于在此项目内覆盖图层的 CRS。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;应使用处理工具“&lt;span style=" font-style:italic;"&gt;Warp (reproject)&lt;/span&gt;”来重投影栅格源并永久更改数据源的 CRS。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Layer Source</source>
@@ -76236,22 +76327,22 @@ Click on help button to get valid creation options for this format.</source>
         <translation>分辨率</translation>
     </message>
     <message>
-        <source>&lt;!DOCTYPE HTML PUBLIC &quot;-//W3C//DTD HTML 4.0//EN&quot; &quot;http://www.w3.org/TR/REC-html40/strict.dtd&quot;&gt;
-&lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;meta charset=&quot;utf-8&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
+        <source>&lt;!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.0//EN" "http://www.w3.org/TR/REC-html40/strict.dtd"&gt;
+&lt;html&gt;&lt;head&gt;&lt;meta name="qrichtext" content="1" /&gt;&lt;meta charset="utf-8" /&gt;&lt;style type="text/css"&gt;
 p, li { white-space: pre-wrap; }
 hr { height: 1px; border-width: 0; }
-li.unchecked::marker { content: &quot;\2610&quot;; }
-li.checked::marker { content: &quot;\2612&quot;; }
-&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:&apos;Noto Sans&apos;; font-size:10pt; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-family:&apos;Cantarell&apos;; font-size:11pt;&quot;&gt;&lt;br /&gt;&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;!DOCTYPE HTML PUBLIC &quot;-//W3C//DTD HTML 4.0//EN&quot; &quot;http://www.w3.org/TR/REC-html40/strict.dtd&quot;&gt;
-&lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;meta charset=&quot;utf-8&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
+li.unchecked::marker { content: "\2610"; }
+li.checked::marker { content: "\2612"; }
+&lt;/style&gt;&lt;/head&gt;&lt;body style=" font-family:'Noto Sans'; font-size:10pt; font-weight:400; font-style:normal;"&gt;
+&lt;p style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;"&gt;&lt;span style=" font-family:'Cantarell'; font-size:11pt;"&gt;&lt;br /&gt;&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.0//EN" "http://www.w3.org/TR/REC-html40/strict.dtd"&gt;
+&lt;html&gt;&lt;head&gt;&lt;meta name="qrichtext" content="1" /&gt;&lt;meta charset="utf-8" /&gt;&lt;style type="text/css"&gt;
 p, li { white-space: pre-wrap; }
 hr { height: 1px; border-width: 0; }
-li.unchecked::marker { content: &quot;\2610&quot;; }
-li.checked::marker { content: &quot;\2612&quot;; }
-&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:&apos;Noto Sans&apos;; font-size:10pt; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-family:&apos;Cantarell&apos;; font-size:11pt;&quot;&gt;&lt;br /&gt;&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+li.unchecked::marker { content: "\2610"; }
+li.checked::marker { content: "\2612"; }
+&lt;/style&gt;&lt;/head&gt;&lt;body style=" font-family:'Noto Sans'; font-size:10pt; font-weight:400; font-style:normal;"&gt;
+&lt;p style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;"&gt;&lt;span style=" font-family:'Cantarell'; font-size:11pt;"&gt;&lt;br /&gt;&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Build Pyramids</source>
@@ -76290,7 +76381,7 @@ li.checked::marker { content: &quot;\2612&quot;; }
         <translation>启用地图提示</translation>
     </message>
     <message>
-        <source>Map tips are shown when moving mouse over raster cells of the currently selected layer when the &apos;Show Map Tips&apos; action is toggled on.</source>
+        <source>Map tips are shown when moving mouse over raster cells of the currently selected layer when the 'Show Map Tips' action is toggled on.</source>
         <translation>当“显示地图提示”操作开启时，在鼠标移过当前所选图层的栅格单元时将显示地图提示。</translation>
     </message>
     <message>
@@ -76612,15 +76703,15 @@ datasets with maximum width and height specified below.</source>
         <translation>M/d/yyyy h:mm AP</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;The layer will be rendered whenever the map&apos;s temporal range overlaps the date time defined below.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;只要地图的时间范围与下面定义的日期时间重叠，就会渲染该图层。&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;The layer will be rendered whenever the map's temporal range overlaps the date time defined below.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;只要地图的时间范围与下面定义的日期时间重叠，就会渲染该图层。&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Date</source>
         <translation>日期</translation>
     </message>
     <message>
-        <source>&lt;p&gt;&lt;b&gt;The layer will be rendered whenever the map&apos;s temporal range overlaps the range defined below.&lt;/b&gt;&lt;/p&gt;</source>
+        <source>&lt;p&gt;&lt;b&gt;The layer will be rendered whenever the map's temporal range overlaps the range defined below.&lt;/b&gt;&lt;/p&gt;</source>
         <translation>&lt;p&gt;&lt;b&gt;只要地图的时间范围与下面定义的范围重叠，就会渲染该图层。&lt;/b&gt;&lt;/p&gt;</translation>
     </message>
     <message>
@@ -76632,16 +76723,16 @@ datasets with maximum width and height specified below.</source>
         <translation>结束日期</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;The layer&apos;s data provider will automatically handle temporal settings for the layer.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;图层的数据提供者将自动处理图层的时间设置。&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;The layer's data provider will automatically handle temporal settings for the layer.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;图层的数据提供者将自动处理图层的时间设置。&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;The layer will automatically be redrawn whenever the temporal range is changed, but no time based filtering will be applied to the layer.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;This configuration is useful when the layer has renderer settings which vary based on the temporal range. For instance, when it is using time-dependent data-defined renderer expressions.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;每当时间范围更改时，图层将自动重绘，但不会对图层应用基于时间的过滤。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;当图层具有随时间范围变化的渲染器设置时，此配置非常有用。例如，当它使用依赖时间的数据定义渲染器表达式时。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;The layer will automatically be redrawn whenever the temporal range is changed, but no time based filtering will be applied to the layer.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;This configuration is useful when the layer has renderer settings which vary based on the temporal range. For instance, when it is using time-dependent data-defined renderer expressions.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;每当时间范围更改时，图层将自动重绘，但不会对图层应用基于时间的过滤。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;当图层具有随时间范围变化的渲染器设置时，此配置非常有用。例如，当它使用依赖时间的数据定义渲染器表达式时。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Each band in the raster layer is associated with a fixed time range.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;This mode can be used when a layer has temporal data exposed through different raster bands.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;栅格图层中的每个波段都与固定的时间范围相关联。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;当图层通过不同栅格波段公开时间数据时，可以使用此模式。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;Each band in the raster layer is associated with a fixed time range.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;This mode can be used when a layer has temporal data exposed through different raster bands.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;栅格图层中的每个波段都与固定的时间范围相关联。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;当图层通过不同栅格波段公开时间数据时，可以使用此模式。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>...</source>
@@ -76656,11 +76747,11 @@ datasets with maximum width and height specified below.</source>
         <translation>偏移</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;The pixel values in the layer represent a temporal value. &lt;/span&gt;&lt;/p&gt;&lt;p&gt; The offset is used to define the starting datetime while scaling identifies the scale – e.g. 1 day or 1 week - of each pixel value.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;图层中的像素值表示时间值。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;偏移用于定义起始日期时间，而缩放标识每个像素值的尺度 – 例如 1 天或 1 周。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;The pixel values in the layer represent a temporal value. &lt;/span&gt;&lt;/p&gt;&lt;p&gt; The offset is used to define the starting datetime while scaling identifies the scale – e.g. 1 day or 1 week - of each pixel value.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;图层中的像素值表示时间值。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;偏移用于定义起始日期时间，而缩放标识每个像素值的尺度 – 例如 1 天或 1 周。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
-        <source>If checked, pixels will be shown whenever their defined temporal value falls within or before the map&apos;s temporal range</source>
+        <source>If checked, pixels will be shown whenever their defined temporal value falls within or before the map's temporal range</source>
         <translation>如果选中，只要像素定义的时间值在地图时间范围之内或之前，就会显示这些像素</translation>
     </message>
     <message>
@@ -77201,16 +77292,16 @@ standard de&amp;viation ×</source>
 <context>
     <name>QgsRelation</name>
     <message>
-        <source>Cannot create relation. Unexpected tag &apos;%1&apos;</source>
-        <translation>无法创建关联。意外的标记 &apos;%1&apos;</translation>
+        <source>Cannot create relation. Unexpected tag '%1'</source>
+        <translation>无法创建关联。意外的标记 '%1'</translation>
     </message>
     <message>
-        <source>Relation defined for layer &apos;%1&apos; which does not exist.</source>
-        <translation>为不存在的图层 &apos;%1&apos; 定义了关联。</translation>
+        <source>Relation defined for layer '%1' which does not exist.</source>
+        <translation>为不存在的图层 '%1' 定义了关联。</translation>
     </message>
     <message>
-        <source>Relation defined for layer &apos;%1&apos; which is not of type VectorLayer.</source>
-        <translation>为图层 &apos;%1&apos; 定义的关联不是 VectorLayer 类型。</translation>
+        <source>Relation defined for layer '%1' which is not of type VectorLayer.</source>
+        <translation>为图层 '%1' 定义的关联不是 VectorLayer 类型。</translation>
     </message>
 </context>
 <context>
@@ -77389,8 +77480,8 @@ standard de&amp;viation ×</source>
         <translation>多重编辑模式不支持添加几何要素</translation>
     </message>
     <message>
-        <source>Create child feature for parent %1 &quot;%2&quot;</source>
-        <translation>为父项 %1 &quot;%2&quot; 创建子要素</translation>
+        <source>Create child feature for parent %1 "%2"</source>
+        <translation>为父项 %1 "%2" 创建子要素</translation>
     </message>
     <message>
         <source>Digitize the geometry for the new feature on layer %1. Press &amp;lt;ESC&amp;gt; to cancel.</source>
@@ -77626,8 +77717,8 @@ standard de&amp;viation ×</source>
         <translation>标识要关联的 %1 的要素。按 &amp;lt;ESC&amp;gt; 取消。</translation>
     </message>
     <message>
-        <source>Link feature to %1 &quot;%2&quot; : Digitize the geometry for the new feature on layer %3. Press &amp;lt;ESC&amp;gt; to cancel.</source>
-        <translation>将要素链接到 %1 &quot;%2&quot;：在图层 %3 上数字化新要素的几何图形。按 &amp;lt;ESC&amp;gt; 取消。</translation>
+        <source>Link feature to %1 "%2" : Digitize the geometry for the new feature on layer %3. Press &amp;lt;ESC&amp;gt; to cancel.</source>
+        <translation>将要素链接到 %1 "%2"：在图层 %3 上数字化新要素的几何图形。按 &amp;lt;ESC&amp;gt; 取消。</translation>
     </message>
 </context>
 <context>
@@ -77711,7 +77802,7 @@ standard de&amp;viation ×</source>
         <translation>渲染器设置</translation>
     </message>
     <message>
-        <source>This renderer doesn&apos;t implement a graphical interface.</source>
+        <source>This renderer doesn't implement a graphical interface.</source>
         <translation>此渲染器未实现图形界面。</translation>
     </message>
     <message>
@@ -77753,7 +77844,7 @@ standard de&amp;viation ×</source>
 <context>
     <name>QgsRendererRasterPropsWidgetBase</name>
     <message>
-        <source>This renderer doesn&apos;t implement a graphical interface.</source>
+        <source>This renderer doesn't implement a graphical interface.</source>
         <translation>此渲染器未实现图形界面。</translation>
     </message>
     <message>
@@ -78555,8 +78646,8 @@ features are found</source>
         <translation>请输入用于拆分规则的比例分母，以逗号分隔（例如 1000,5000）：</translation>
     </message>
     <message>
-        <source>&quot;%1&quot; is not valid scale denominator, ignoring it.</source>
-        <translation>&quot;%1&quot; 不是有效的比例分母，将忽略它。</translation>
+        <source>"%1" is not valid scale denominator, ignoring it.</source>
+        <translation>"%1" 不是有效的比例分母，将忽略它。</translation>
     </message>
     <message>
         <source>Symbol Levels</source>
@@ -78709,7 +78800,7 @@ and only the geometry column of the main typename can be used as the geometry co
         <translation>算子</translation>
     </message>
     <message>
-        <source>Columns&apos; values</source>
+        <source>Columns' values</source>
         <translation>列的值</translation>
     </message>
     <message>
@@ -78785,7 +78876,7 @@ and only the geometry column of the main typename can be used as the geometry co
         <translation>最小值（不含）</translation>
     </message>
     <message>
-        <source>Minimum scale, i.e. most &quot;zoomed out&quot;. This limit is exclusive, that means the layer will not be displayed on this scale.</source>
+        <source>Minimum scale, i.e. most "zoomed out". This limit is exclusive, that means the layer will not be displayed on this scale.</source>
         <translation>最小比例，即最“缩小”的状态。此限制是不含的，表示图层不会在此比例下显示。</translation>
     </message>
     <message>
@@ -78793,7 +78884,7 @@ and only the geometry column of the main typename can be used as the geometry co
         <translation>最大值（含）</translation>
     </message>
     <message>
-        <source>Maximum scale, i.e. most &quot;zoomed in&quot;. This limit is inclusive, that means the layer will be displayed on this scale.</source>
+        <source>Maximum scale, i.e. most "zoomed in". This limit is inclusive, that means the layer will be displayed on this scale.</source>
         <translation>最大比例，即最“放大”的状态。此限制是包含的，表示图层将在此比例下显示。</translation>
     </message>
 </context>
@@ -79167,8 +79258,8 @@ and only the geometry column of the main typename can be used as the geometry co
         <translation>连接失败：%1</translation>
     </message>
     <message>
-        <source>No &apos;value&apos; array in response</source>
-        <translation>响应中没有 &apos;value&apos; 数组</translation>
+        <source>No 'value' array in response</source>
+        <translation>响应中没有 'value' 数组</translation>
     </message>
     <message>
         <source>Could not find url for %1</source>
@@ -79469,14 +79560,14 @@ and only the geometry column of the main typename can be used as the geometry co
         <translation>字段</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
+        <source>&lt;html&gt;&lt;head&gt;&lt;meta name="qrichtext" content="1" /&gt;&lt;style type="text/css"&gt;
 p, li { white-space: pre-wrap; }
-&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:&apos;Sans Serif&apos;; font-size:9pt; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;List of fields in this vector file&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
+&lt;/style&gt;&lt;/head&gt;&lt;body style=" font-family:'Sans Serif'; font-size:9pt; font-weight:400; font-style:normal;"&gt;
+&lt;p style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;"&gt;List of fields in this vector file&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head&gt;&lt;meta name="qrichtext" content="1" /&gt;&lt;style type="text/css"&gt;
 p, li { white-space: pre-wrap; }
-&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:&apos;Sans Serif&apos;; font-size:9pt; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;此矢量文件中的字段列表&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+&lt;/style&gt;&lt;/head&gt;&lt;body style=" font-family:'Sans Serif'; font-size:9pt; font-weight:400; font-style:normal;"&gt;
+&lt;p style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;"&gt;此矢量文件中的字段列表&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Operators</source>
@@ -79688,8 +79779,8 @@ p, li { white-space: pre-wrap; }
 <context>
     <name>QgsSimpleCopyExternalStorageFetchedContent</name>
     <message>
-        <source>File &apos;%1&apos; does not exist</source>
-        <translation>文件 &apos;%1&apos; 不存在</translation>
+        <source>File '%1' does not exist</source>
+        <translation>文件 '%1' 不存在</translation>
     </message>
 </context>
 <context>
@@ -80036,11 +80127,11 @@ enhancement</source>
         <translation>px</translation>
     </message>
     <message>
-        <source>Minimum scale from which snapping is enabled (i.e. most &quot;zoomed out&quot; scale)</source>
+        <source>Minimum scale from which snapping is enabled (i.e. most "zoomed out" scale)</source>
         <translation>启用捕捉的最小比例尺（即最“缩小”的比例尺）</translation>
     </message>
     <message>
-        <source>Maximum scale up to which snapping is enabled (i.e. most &quot;zoomed in&quot; scale)</source>
+        <source>Maximum scale up to which snapping is enabled (i.e. most "zoomed in" scale)</source>
         <translation>启用捕捉的最大比例尺（即最“放大”的比例尺）</translation>
     </message>
 </context>
@@ -80226,11 +80317,11 @@ Beware that this option will be applied on all vertices of the edited geometries
         <translation>编辑高级配置</translation>
     </message>
     <message>
-        <source>Minimum scale from which snapping is enabled (i.e. most &quot;zoomed out&quot; scale)</source>
+        <source>Minimum scale from which snapping is enabled (i.e. most "zoomed out" scale)</source>
         <translation>启用捕捉的最小比例尺（即最“缩小”的比例尺）</translation>
     </message>
     <message>
-        <source>Maximum scale up to which snapping is enabled (i.e. most &quot;zoomed in&quot; scale)</source>
+        <source>Maximum scale up to which snapping is enabled (i.e. most "zoomed in" scale)</source>
         <translation>启用捕捉的最大比例尺（即最“放大”的比例尺）</translation>
     </message>
     <message>
@@ -80349,8 +80440,8 @@ Beware that this option will be applied on all vertices of the edited geometries
         <translation>添加字段</translation>
     </message>
     <message>
-        <source>Failed to add field &apos;%1&apos; of type &apos;%2&apos;. Is the field name unique?</source>
-        <translation>添加类型为 &apos;%2&apos; 的字段 &apos;%1&apos; 失败。字段名称是否唯一？</translation>
+        <source>Failed to add field '%1' of type '%2'. Is the field name unique?</source>
+        <translation>添加类型为 '%2' 的字段 '%1' 失败。字段名称是否唯一？</translation>
     </message>
     <message>
         <source>Deleted attributes</source>
@@ -80365,8 +80456,8 @@ Beware that this option will be applied on all vertices of the edited geometries
         <translation>重命名字段</translation>
     </message>
     <message>
-        <source>Failed to rename field to &apos;%1&apos;. Is the field name unique?</source>
-        <translation>将字段重命名为 &apos;%1&apos; 失败。字段名称是否唯一？</translation>
+        <source>Failed to rename field to '%1'. Is the field name unique?</source>
+        <translation>将字段重命名为 '%1' 失败。字段名称是否唯一？</translation>
     </message>
 </context>
 <context>
@@ -80626,7 +80717,7 @@ Beware that this option will be applied on all vertices of the edited geometries
         <translation>未设置</translation>
     </message>
     <message>
-        <source>Use Project&apos;s Temporal Extent</source>
+        <source>Use Project's Temporal Extent</source>
         <translation>使用项目的时间范围</translation>
     </message>
     <message>
@@ -81424,24 +81515,24 @@ Beware that this option will be applied on all vertices of the edited geometries
         <translation>粘贴符号</translation>
     </message>
     <message>
-        <source>A symbol with the name &apos;%1&apos; already exists. Overwrite?</source>
-        <translation>已存在名为 &apos;%1&apos; 的符号。是否覆盖？</translation>
+        <source>A symbol with the name '%1' already exists. Overwrite?</source>
+        <translation>已存在名为 '%1' 的符号。是否覆盖？</translation>
     </message>
     <message>
         <source>Paste Label Settings</source>
         <translation>粘贴标注设置</translation>
     </message>
     <message>
-        <source>A label setting with the name &apos;%1&apos; already exists. Overwrite?</source>
-        <translation>已存在名为 &apos;%1&apos; 的标注设置。是否覆盖？</translation>
+        <source>A label setting with the name '%1' already exists. Overwrite?</source>
+        <translation>已存在名为 '%1' 的标注设置。是否覆盖？</translation>
     </message>
     <message>
         <source>Paste Text Format</source>
         <translation>粘贴文本格式</translation>
     </message>
     <message>
-        <source>A format with the name &apos;%1&apos; already exists. Overwrite?</source>
-        <translation>已存在名为 &apos;%1&apos; 的格式。是否覆盖？</translation>
+        <source>A format with the name '%1' already exists. Overwrite?</source>
+        <translation>已存在名为 '%1' 的格式。是否覆盖？</translation>
     </message>
     <message>
         <source>Import Symbol</source>
@@ -81540,8 +81631,8 @@ Overwrite?</source>
         <translation>无法保存未命名的文本格式。请输入名称。</translation>
     </message>
     <message>
-        <source>Text format with name &apos;%1&apos; already exists. Overwrite?</source>
-        <translation>已存在名为 &apos;%1&apos; 的文本格式。是否覆盖？</translation>
+        <source>Text format with name '%1' already exists. Overwrite?</source>
+        <translation>已存在名为 '%1' 的文本格式。是否覆盖？</translation>
     </message>
     <message>
         <source>Text Format Name</source>
@@ -81588,8 +81679,8 @@ Overwrite?</source>
         <translation>无法保存未命名的符号。请输入名称。</translation>
     </message>
     <message>
-        <source>Symbol with name &apos;%1&apos; already exists. Overwrite?</source>
-        <translation>已存在名为 &apos;%1&apos; 的符号。是否覆盖？</translation>
+        <source>Symbol with name '%1' already exists. Overwrite?</source>
+        <translation>已存在名为 '%1' 的符号。是否覆盖？</translation>
     </message>
     <message>
         <source>Symbol Name</source>
@@ -81652,8 +81743,8 @@ Overwrite?</source>
         <translation>无法保存未命名的色带。请输入名称。</translation>
     </message>
     <message>
-        <source>Color ramp with name &apos;%1&apos; already exists. Overwrite?</source>
-        <translation>已存在名为 &apos;%1&apos; 的色带。是否覆盖？</translation>
+        <source>Color ramp with name '%1' already exists. Overwrite?</source>
+        <translation>已存在名为 '%1' 的色带。是否覆盖？</translation>
     </message>
     <message>
         <source>Color Ramp Name</source>
@@ -81676,8 +81767,8 @@ Overwrite?</source>
         <translation>无法保存未命名的标注设置。请输入名称。</translation>
     </message>
     <message>
-        <source>Label settings with the name &apos;%1&apos; already exist. Overwrite?</source>
-        <translation>已存在名为 &apos;%1&apos; 的标注设置。是否覆盖？</translation>
+        <source>Label settings with the name '%1' already exist. Overwrite?</source>
+        <translation>已存在名为 '%1' 的标注设置。是否覆盖？</translation>
     </message>
     <message>
         <source>Label Settings Name</source>
@@ -81700,8 +81791,8 @@ Overwrite?</source>
         <translation>无法保存未命名的图例面片形状。请输入名称。</translation>
     </message>
     <message>
-        <source>A legend patch shape with the name &apos;%1&apos; already exists. Overwrite?</source>
-        <translation>已存在名为 &apos;%1&apos; 的图例面片形状。是否覆盖？</translation>
+        <source>A legend patch shape with the name '%1' already exists. Overwrite?</source>
+        <translation>已存在名为 '%1' 的图例面片形状。是否覆盖？</translation>
     </message>
     <message>
         <source>Legend Patch Shape Name</source>
@@ -81724,8 +81815,8 @@ Overwrite?</source>
         <translation>无法保存未命名的 3D 符号。请输入名称。</translation>
     </message>
     <message>
-        <source>A 3D symbol with the name &apos;%1&apos; already exists. Overwrite?</source>
-        <translation>已存在名为 &apos;%1&apos; 的 3D 符号。是否覆盖？</translation>
+        <source>A 3D symbol with the name '%1' already exists. Overwrite?</source>
+        <translation>已存在名为 '%1' 的 3D 符号。是否覆盖？</translation>
     </message>
     <message>
         <source>3D Symbol Name</source>
@@ -82495,7 +82586,7 @@ Kindly select a group or smart group you might want to delete.</source>
         <translation> fps</translation>
     </message>
     <message>
-        <source>The symbol will be animated using the specified frame rate. The &lt;code&gt;@symbol_frame&lt;/code&gt; variable can be used in symbol property expressions in order to dynamically alter the symbol&apos;s appearance over time.</source>
+        <source>The symbol will be animated using the specified frame rate. The &lt;code&gt;@symbol_frame&lt;/code&gt; variable can be used in symbol property expressions in order to dynamically alter the symbol's appearance over time.</source>
         <translation>符号将使用指定的帧率进行动画。可以在符号属性表达式中使用 &lt;code&gt;@symbol_frame&lt;/code&gt; 变量，以便随时间动态改变符号的外观。</translation>
     </message>
 </context>
@@ -82665,7 +82756,7 @@ Kindly select a group or smart group you might want to delete.</source>
         <translation>下移</translation>
     </message>
     <message>
-        <source>Lock symbol layer&apos;s color</source>
+        <source>Lock symbol layer's color</source>
         <translation>锁定符号图层的颜色</translation>
     </message>
 </context>
@@ -82735,8 +82826,8 @@ Kindly select a group or smart group you might want to delete.</source>
         <translation>保存符号</translation>
     </message>
     <message>
-        <source>Symbol with name &apos;%1&apos; already exists. Overwrite?</source>
-        <translation>已存在名为 &apos;%1&apos; 的符号。是否覆盖？</translation>
+        <source>Symbol with name '%1' already exists. Overwrite?</source>
+        <translation>已存在名为 '%1' 的符号。是否覆盖？</translation>
     </message>
 </context>
 <context>
@@ -83284,15 +83375,15 @@ Kindly select a group or smart group you might want to delete.</source>
         <translation>旋转标记以跟随线方向</translation>
     </message>
     <message>
-        <source>Tool to create blank segments where hashed lines won&apos;t be displayed</source>
+        <source>Tool to create blank segments where hashed lines won't be displayed</source>
         <translation>用于创建空白分段的工具，散线符号将不在这些分段中显示</translation>
     </message>
     <message>
-        <source>Tool to create blank segments where marker lines won&apos;t be displayed</source>
+        <source>Tool to create blank segments where marker lines won't be displayed</source>
         <translation>用于创建空白分段的工具，标记线将不在这些分段中显示</translation>
     </message>
     <message>
-        <source>This tool is disabled because map canvas interaction is only possible from Layer Styling panel, Layer properties dialog doesn&apos;t allow blank segments creation.</source>
+        <source>This tool is disabled because map canvas interaction is only possible from Layer Styling panel, Layer properties dialog doesn't allow blank segments creation.</source>
         <translation>此工具已被禁用，因为地图画布交互只能在图层样式面板中进行，图层属性对话框不允许创建空白分段。</translation>
     </message>
     <message>
@@ -83315,7 +83406,7 @@ Kindly select a group or smart group you might want to delete.</source>
         <translation>设置为预设项目范围</translation>
     </message>
     <message>
-        <source>Set to Single Layer&apos;s Range</source>
+        <source>Set to Single Layer's Range</source>
         <translation>设置为单个图层的范围</translation>
     </message>
     <message>
@@ -83374,8 +83465,8 @@ Kindly select a group or smart group you might want to delete.</source>
         <translation>M/d/yyyy h:mm AP</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;≤ &lt;span style=&quot; font-style:italic;&quot;&gt;t&lt;/span&gt; &amp;lt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;≤ &lt;span style=&quot; font-style:italic;&quot;&gt;t&lt;/span&gt; &amp;lt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;≤ &lt;span style=" font-style:italic;"&gt;t&lt;/span&gt; &amp;lt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;≤ &lt;span style=" font-style:italic;"&gt;t&lt;/span&gt; &amp;lt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Automatically reset and repeat the animation endlessly</source>
@@ -83659,7 +83750,7 @@ Kindly select a group or smart group you might want to delete.</source>
         <translation>沿要素周围的顺时针圆形排列标注候选位置，优先选择要素右上方。</translation>
     </message>
     <message>
-        <source>Arranges label candidates in a cluster around the feature&apos;s centroid, preferring placements directly over the centroid.</source>
+        <source>Arranges label candidates in a cluster around the feature's centroid, preferring placements directly over the centroid.</source>
         <translation>在要素质心周围聚集排列标注候选位置，优先选择质心正上方。</translation>
     </message>
     <message>
@@ -83667,7 +83758,7 @@ Kindly select a group or smart group you might want to delete.</source>
         <translation>将标注候选位置直接排列在要素上方，或距要素预设偏移处。</translation>
     </message>
     <message>
-        <source>Arranges label candidates directly over the feature&apos;s centroid, or at a preset offset from the centroid.</source>
+        <source>Arranges label candidates directly over the feature's centroid, or at a preset offset from the centroid.</source>
         <translation>将标注候选位置直接排列在要素质心上方，或距质心预设偏移处。</translation>
     </message>
     <message>
@@ -83675,7 +83766,7 @@ Kindly select a group or smart group you might want to delete.</source>
         <translation>沿表示要素的概括线平行排列标注候选位置。优先选择落在较平直线段上的位置。</translation>
     </message>
     <message>
-        <source>Arranges label candidates parallel to a generalised line representing the polygon&apos;s perimeter. Placements which fall over straighter portions of the perimeter are preferred.</source>
+        <source>Arranges label candidates parallel to a generalised line representing the polygon's perimeter. Placements which fall over straighter portions of the perimeter are preferred.</source>
         <translation>沿表示多边形周长的概括线平行排列标注候选位置。优先选择落在周长较平直部分上的位置。</translation>
     </message>
     <message>
@@ -83691,7 +83782,7 @@ Kindly select a group or smart group you might want to delete.</source>
         <translation>标注候选位置沿要素长度方向水平排列。</translation>
     </message>
     <message>
-        <source>Arranges label candidates scattered throughout the polygon. Labels are rotated to respect the polygon&apos;s orientation, with placements further from the edges of the polygon preferred.</source>
+        <source>Arranges label candidates scattered throughout the polygon. Labels are rotated to respect the polygon's orientation, with placements further from the edges of the polygon preferred.</source>
         <translation>在整个多边形内散布排列标注候选位置。标注会旋转以遵循多边形的走向，且优先选择距多边形边缘较远的位置。</translation>
     </message>
     <message>
@@ -83699,7 +83790,7 @@ Kindly select a group or smart group you might want to delete.</source>
         <translation>标注候选位置放置在要素周围的预定义位置上。优先选择制图效果最佳的位置，例如要素右上方和右下方。</translation>
     </message>
     <message>
-        <source>Arranges candidates following the curvature of the feature&apos;s perimeter. Placements which fall over straighter portions of the perimeter are preferred.</source>
+        <source>Arranges candidates following the curvature of the feature's perimeter. Placements which fall over straighter portions of the perimeter are preferred.</source>
         <translation>沿要素周长的弯曲走向排列候选位置。优先选择落在周长较平直部分上的位置。</translation>
     </message>
     <message>
@@ -83751,7 +83842,7 @@ Kindly select a group or smart group you might want to delete.</source>
         <translation>最低标注部件</translation>
     </message>
     <message>
-        <source>Overlapping labels will never be placed for the layer, even if it means some labels will be missing. (To see unplaced labels use the &quot;Show Unplaced Labels&quot; toolbar action.)</source>
+        <source>Overlapping labels will never be placed for the layer, even if it means some labels will be missing. (To see unplaced labels use the "Show Unplaced Labels" toolbar action.)</source>
         <translation>该图层绝不会放置重叠标注，即使这意味着某些标注会缺失。（要查看未放置的标注，请使用“显示未放置标注”工具栏操作。）</translation>
     </message>
     <message>
@@ -83779,7 +83870,7 @@ Kindly select a group or smart group you might want to delete.</source>
         <translation>保存文本格式</translation>
     </message>
     <message>
-        <source>Format with name &apos;%1&apos; already exists. Overwrite?</source>
+        <source>Format with name '%1' already exists. Overwrite?</source>
         <translation>名为“%1”的格式已存在。是否覆盖？</translation>
     </message>
     <message>
@@ -84110,7 +84201,7 @@ Kindly select a group or smart group you might want to delete.</source>
         <translation>画笔连接样式</translation>
     </message>
     <message>
-        <source>Color buffer&apos;s fill</source>
+        <source>Color buffer's fill</source>
         <translation>缓冲区填充颜色</translation>
     </message>
     <message>
@@ -84126,8 +84217,8 @@ Kindly select a group or smart group you might want to delete.</source>
         <translation>启用掩膜</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;This mask shape should then be selected as a &lt;span style=&quot; font-style:italic;&quot;&gt;mask source&lt;/span&gt; in the Masks properties of a layer in order to enable masking.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;随后应在图层的掩膜属性中将此掩膜形状选为&lt;span style=&quot; font-style:italic;&quot;&gt;掩膜源&lt;/span&gt;，以启用掩膜效果。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;This mask shape should then be selected as a &lt;span style=" font-style:italic;"&gt;mask source&lt;/span&gt; in the Masks properties of a layer in order to enable masking.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;随后应在图层的掩膜属性中将此掩膜形状选为&lt;span style=" font-style:italic;"&gt;掩膜源&lt;/span&gt;，以启用掩膜效果。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Draw background</source>
@@ -84218,7 +84309,7 @@ Kindly select a group or smart group you might want to delete.</source>
         <translation>仅模糊 alpha 像素</translation>
     </message>
     <message>
-        <source>Label&apos;s rotation is ignored</source>
+        <source>Label's rotation is ignored</source>
         <translation>忽略标注旋转</translation>
     </message>
     <message>
@@ -84246,7 +84337,7 @@ Kindly select a group or smart group you might want to delete.</source>
         <translation>绘制标注牵引线</translation>
     </message>
     <message>
-        <source>This callout type doesn&apos;t have any editable properties</source>
+        <source>This callout type doesn't have any editable properties</source>
         <translation>此标注牵引线类型没有任何可编辑的属性</translation>
     </message>
     <message>
@@ -84334,8 +84425,8 @@ Kindly select a group or smart group you might want to delete.</source>
         <translation>字符放置</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;The Placement Mode option controls the overall placement of labels relative to their corresponding features.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;放置模式选项控制标注相对于对应要素的整体放置方式。&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;The Placement Mode option controls the overall placement of labels relative to their corresponding features.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;放置模式选项控制标注相对于对应要素的整体放置方式。&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Position priority</source>
@@ -84434,8 +84525,8 @@ Kindly select a group or smart group you might want to delete.</source>
         <translation>弯曲字符间的最大角度</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Generates or transforms the geometry to be used for labeling&lt;/span&gt;&lt;/p&gt;&lt;p&gt;The expression will be applied to each feature while rendering and the label will be placed based on the expression result.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;生成或变换用于标注的几何图形&lt;/span&gt;&lt;/p&gt;&lt;p&gt;该表达式将在渲染时应用于每个要素，并依据表达式结果放置标注。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;Generates or transforms the geometry to be used for labeling&lt;/span&gt;&lt;/p&gt;&lt;p&gt;The expression will be applied to each feature while rendering and the label will be placed based on the expression result.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;生成或变换用于标注的几何图形&lt;/span&gt;&lt;/p&gt;&lt;p&gt;该表达式将在渲染时应用于每个要素，并依据表达式结果放置标注。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Geometry Generator</source>
@@ -84514,13 +84605,13 @@ Kindly select a group or smart group you might want to delete.</source>
         <translation>依比例尺可见</translation>
     </message>
     <message>
-        <source>Maximum scale, i.e. most &quot;zoomed in&quot;.
+        <source>Maximum scale, i.e. most "zoomed in".
 This limit is inclusive, that means the label will be displayed on this scale.</source>
         <translation>最大比例尺，即最“放大”的状态。
 此限制为包含性，即在该比例尺下仍会显示标注。</translation>
     </message>
     <message>
-        <source>Minimum scale, i.e. most &quot;zoomed out&quot;.
+        <source>Minimum scale, i.e. most "zoomed out".
 This limit is exclusive, that means the label will not be displayed on this scale.</source>
         <translation>最小比例尺，即最“缩小”的状态。
 此限制为排除性，即在该比例尺下不会显示标注。</translation>
@@ -84801,8 +84892,8 @@ This limit is exclusive, that means the label will not be displayed on this scal
         <translation>自动设置偏移，使场景中的最低点高程为 0。</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Elevation scaling and offset can be used to manually correct elevation values in the tiled scene at render time.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;The scale is applied to the tiled scene elevation values before adding the offset.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;高程缩放和偏移可用于在渲染时手动校正切片场景中的高程值。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;先对切片场景高程值应用缩放，再加上偏移。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;Elevation scaling and offset can be used to manually correct elevation values in the tiled scene at render time.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;The scale is applied to the tiled scene elevation values before adding the offset.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;高程缩放和偏移可用于在渲染时手动校正切片场景中的高程值。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;先对切片场景高程值应用缩放，再加上偏移。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
 </context>
 <context>
@@ -84944,8 +85035,8 @@ This limit is exclusive, that means the label will not be displayed on this scal
         <translation>已指定的坐标系 (CRS)</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Changing this option does not modify the original data source or perform any reprojection of data. Rather, it can be used to override the layer&apos;s CRS within this project if it could not be detected or has been incorrectly detected.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;更改此选项不会修改原始数据源，也不会对数据进行任何重投影。它仅用于在无法检测到图层坐标系或检测错误时，在本项目中覆盖图层的坐标系。&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;Changing this option does not modify the original data source or perform any reprojection of data. Rather, it can be used to override the layer's CRS within this project if it could not be detected or has been incorrectly detected.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;更改此选项不会修改原始数据源，也不会对数据进行任何重投影。它仅用于在无法检测到图层坐标系或检测错误时，在本项目中覆盖图层的坐标系。&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Scale Dependent Visibility</source>
@@ -84959,7 +85050,7 @@ This limit is exclusive, that means the label will not be displayed on this scal
         <translation>渲染器设置</translation>
     </message>
     <message>
-        <source>This renderer doesn&apos;t implement a graphical interface.</source>
+        <source>This renderer doesn't implement a graphical interface.</source>
         <translation>此渲染器未实现图形界面。</translation>
     </message>
     <message>
@@ -85122,19 +85213,19 @@ This limit is exclusive, that means the label will not be displayed on this scal
         <translation>QGIS 小贴士！</translation>
     </message>
     <message>
-        <source>&lt;!DOCTYPE HTML PUBLIC &quot;-//W3C//DTD HTML 4.0//EN&quot; &quot;http://www.w3.org/TR/REC-html40/strict.dtd&quot;&gt;
-&lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
+        <source>&lt;!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.0//EN" "http://www.w3.org/TR/REC-html40/strict.dtd"&gt;
+&lt;html&gt;&lt;head&gt;&lt;meta name="qrichtext" content="1" /&gt;&lt;style type="text/css"&gt;
 p, li { white-space: pre-wrap; }
-&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:&apos;.AppleSystemUIFont&apos;; font-size:13pt; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-family:&apos;Open Sans,sans-serif&apos;; font-size:10pt;&quot;&gt;A nice tip goes here…&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;!DOCTYPE HTML PUBLIC &quot;-//W3C//DTD HTML 4.0//EN&quot; &quot;http://www.w3.org/TR/REC-html40/strict.dtd&quot;&gt;
-&lt;html&gt;&lt;head&gt;&lt;meta name=&quot;qrichtext&quot; content=&quot;1&quot; /&gt;&lt;style type=&quot;text/css&quot;&gt;
+&lt;/style&gt;&lt;/head&gt;&lt;body style=" font-family:'.AppleSystemUIFont'; font-size:13pt; font-weight:400; font-style:normal;"&gt;
+&lt;p style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;"&gt;&lt;span style=" font-family:'Open Sans,sans-serif'; font-size:10pt;"&gt;A nice tip goes here…&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.0//EN" "http://www.w3.org/TR/REC-html40/strict.dtd"&gt;
+&lt;html&gt;&lt;head&gt;&lt;meta name="qrichtext" content="1" /&gt;&lt;style type="text/css"&gt;
 p, li { white-space: pre-wrap; }
-&lt;/style&gt;&lt;/head&gt;&lt;body style=&quot; font-family:&apos;.AppleSystemUIFont&apos;; font-size:13pt; font-weight:400; font-style:normal;&quot;&gt;
-&lt;p style=&quot; margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;&quot;&gt;&lt;span style=&quot; font-family:&apos;Open Sans,sans-serif&apos;; font-size:10pt;&quot;&gt;此处是一条精彩小贴士…&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+&lt;/style&gt;&lt;/head&gt;&lt;body style=" font-family:'.AppleSystemUIFont'; font-size:13pt; font-weight:400; font-style:normal;"&gt;
+&lt;p style=" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;"&gt;&lt;span style=" font-family:'Open Sans,sans-serif'; font-size:10pt;"&gt;此处是一条精彩小贴士…&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
-        <source>I&apos;ve had enough tips, don&apos;t show this on start up any more!</source>
+        <source>I've had enough tips, don't show this on start up any more!</source>
         <translation>我已经受够了这些小贴士，启动时不要再显示！</translation>
     </message>
 </context>
@@ -85323,7 +85414,7 @@ p, li { white-space: pre-wrap; }
 <context>
     <name>QgsUserProfileManager</name>
     <message>
-        <source>Cannot write &apos;%1&apos;</source>
+        <source>Cannot write '%1'</source>
         <translation>无法写入“%1”</translation>
     </message>
     <message>
@@ -85331,7 +85422,7 @@ p, li { white-space: pre-wrap; }
         <translation>无法将主数据库复制到 %1</translation>
     </message>
     <message>
-        <source>Can not make &apos;%1&apos; user writable</source>
+        <source>Can not make '%1' user writable</source>
         <translation>无法将“%1”设为用户可写</translation>
     </message>
     <message>
@@ -85462,7 +85553,7 @@ p, li { white-space: pre-wrap; }
 <context>
     <name>QgsValueMapConfigDlg</name>
     <message>
-        <source>Value &apos;%1&apos; has been trimmed (maximum field length: %2)</source>
+        <source>Value '%1' has been trimmed (maximum field length: %2)</source>
         <translation>值“%1”已被裁剪（字段最大长度：%2）</translation>
     </message>
     <message>
@@ -85514,7 +85605,7 @@ Error was: %2</source>
         <translation>无错误</translation>
     </message>
     <message>
-        <source>Add &quot;NULL&quot; value</source>
+        <source>Add "NULL" value</source>
         <translation>添加“NULL”值</translation>
     </message>
     <message>
@@ -85824,7 +85915,7 @@ Error was: %2</source>
         <translation>勾选后，剖面图中的要素将使用与 2D 地图上相同的符号或颜色显示。</translation>
     </message>
     <message>
-        <source>Respect layer&apos;s symbology</source>
+        <source>Respect layer's symbology</source>
         <translation>遵循图层符号系统</translation>
     </message>
     <message>
@@ -86057,7 +86148,7 @@ Error was: %2</source>
         <translation>移除重复节点</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;The geometry precision defines the maximum precision of geometry coordinates that should be stored on this layer. A snap to grid algorithm will be applied on every geometry entering this layer, resulting in coordinates being rounded to multiples of this value. The operation is applied in this layer&apos;s coordinate reference system.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;The geometry precision defines the maximum precision of geometry coordinates that should be stored on this layer. A snap to grid algorithm will be applied on every geometry entering this layer, resulting in coordinates being rounded to multiples of this value. The operation is applied in this layer's coordinate reference system.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
         <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;几何精度定义了此图层上应存储的几何坐标的最大精度。每个进入此图层的几何图形都会应用捕捉到网格算法，使坐标四舍五入为此值的倍数。该操作在此图层的坐标参考系统中执行。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
@@ -86101,7 +86192,7 @@ Error was: %2</source>
         </translation>
     </message>
     <message numerus="yes">
-        <source>ERROR: %n feature(s) not added - provider doesn&apos;t support adding features.</source>
+        <source>ERROR: %n feature(s) not added - provider doesn't support adding features.</source>
         <comment>not added features count</comment>
         <translation>
             <numerusform>错误：%n 个要素未添加 - 数据提供者不支持添加要素。</numerusform>
@@ -86183,7 +86274,7 @@ Error was: %2</source>
         <translation>错误：%1 个属性和 %2 个几何图形未更改。</translation>
     </message>
     <message>
-        <source>ERROR: %1 geometries not changed. Data provider &apos;%2&apos; does not have ChangeFeatures or ChangeGeometries capabilities</source>
+        <source>ERROR: %1 geometries not changed. Data provider '%2' does not have ChangeFeatures or ChangeGeometries capabilities</source>
         <comment>not changed geometries count</comment>
         <translation>错误：%1 个几何图形未更改。数据提供者“%2”不具有 ChangeFeatures 或 ChangeGeometries 能力</translation>
     </message>
@@ -86202,7 +86293,7 @@ Error was: %2</source>
         </translation>
     </message>
     <message>
-        <source>ERROR: %1 attribute value change(s) not applied. Data provider &apos;%2&apos; does not have ChangeFeatures or ChangeAttributeValues capabilities</source>
+        <source>ERROR: %1 attribute value change(s) not applied. Data provider '%2' does not have ChangeFeatures or ChangeAttributeValues capabilities</source>
         <comment>not changed attribute values count</comment>
         <translation>错误：%1 个属性值更改未应用。数据提供者“%2”不具有 ChangeFeatures 或 ChangeAttributeValues 能力</translation>
     </message>
@@ -86252,43 +86343,43 @@ Error was: %2</source>
 <context>
     <name>QgsVectorLayerEditBufferGroup</name>
     <message>
-        <source>Can&apos;t start editing invalid layer &apos;%1&apos;.</source>
+        <source>Can't start editing invalid layer '%1'.</source>
         <translation>无法开始编辑无效图层“%1”。</translation>
     </message>
     <message>
-        <source>Can&apos;t start editing layer &apos;%1&apos; with invalid data provider.</source>
+        <source>Can't start editing layer '%1' with invalid data provider.</source>
         <translation>无法开始编辑使用无效数据提供者的图层“%1”。</translation>
     </message>
     <message>
-        <source>Can&apos;t start editing. Layer &apos;%1&apos; doesn&apos;t support editing.</source>
+        <source>Can't start editing. Layer '%1' doesn't support editing.</source>
         <translation>无法开始编辑。图层“%1”不支持编辑。</translation>
     </message>
     <message>
-        <source>Can&apos;t rollback after start editing failure. Roll back detailed errors: %1</source>
+        <source>Can't rollback after start editing failure. Roll back detailed errors: %1</source>
         <translation>开始编辑失败后无法回滚。回滚详细错误：%1</translation>
     </message>
     <message>
-        <source>ERROR: data source &apos;%1&apos;, is not available for transactions.</source>
+        <source>ERROR: data source '%1', is not available for transactions.</source>
         <translation>错误：数据源“%1”不可用于事务。</translation>
     </message>
     <message>
-        <source>ERROR: could not start a transaction on data provider &apos;%1&apos;, detailed error: &apos;%2&apos;.</source>
+        <source>ERROR: could not start a transaction on data provider '%1', detailed error: '%2'.</source>
         <translation>错误：无法在数据提供者“%1”上启动事务，详细错误：“%2”。</translation>
     </message>
     <message>
-        <source>ERROR: could not add layer &apos;%1&apos; to transaction on data provider &apos;%2&apos;.</source>
+        <source>ERROR: could not add layer '%1' to transaction on data provider '%2'.</source>
         <translation>错误：无法将图层“%1”添加到数据提供者“%2”上的事务中。</translation>
     </message>
     <message>
-        <source>ERROR: edit buffer of layer &apos;%1&apos; is not valid.</source>
+        <source>ERROR: edit buffer of layer '%1' is not valid.</source>
         <translation>错误：图层“%1”的编辑缓冲区无效。</translation>
     </message>
     <message>
-        <source>ERROR: could not commit a transaction, detailed error: &apos;%1&apos;.</source>
+        <source>ERROR: could not commit a transaction, detailed error: '%1'.</source>
         <translation>错误：无法提交事务，详细错误：“%1”。</translation>
     </message>
     <message>
-        <source>WARNING: changes to layer &apos;%1&apos; were already sent to data provider and cannot be rolled back.</source>
+        <source>WARNING: changes to layer '%1' were already sent to data provider and cannot be rolled back.</source>
         <translation>警告：对图层“%1”的更改已发送到数据提供者，无法回滚。</translation>
     </message>
     <message>
@@ -86296,15 +86387,15 @@ Error was: %2</source>
         <translation>警告：对以下图层的更改已发送到数据提供者，无法回滚：</translation>
     </message>
     <message>
-        <source>- &apos;%1&apos;</source>
+        <source>- '%1'</source>
         <translation>- “%1”</translation>
     </message>
     <message>
-        <source>Layer &apos;%1&apos; doesn&apos;t have a valid data provider</source>
+        <source>Layer '%1' doesn't have a valid data provider</source>
         <translation>图层“%1”没有有效的数据提供者</translation>
     </message>
     <message>
-        <source>Circular relation between some layers. Correct saving order of layers can&apos;t be guaranteed</source>
+        <source>Circular relation between some layers. Correct saving order of layers can't be guaranteed</source>
         <translation>某些图层之间存在循环关系。无法保证正确的图层保存顺序</translation>
     </message>
 </context>
@@ -86602,7 +86693,7 @@ Error was: %2</source>
         <translation>保存样式</translation>
     </message>
     <message>
-        <source>Style &apos;%1&apos; saved</source>
+        <source>Style '%1' saved</source>
         <translation>样式“%1”已保存</translation>
     </message>
     <message>
@@ -86865,7 +86956,7 @@ Error was: %2</source>
         <translation>图例</translation>
     </message>
     <message>
-        <source>Manage the layer&apos;s legend</source>
+        <source>Manage the layer's legend</source>
         <translation>管理图层图例</translation>
     </message>
     <message>
@@ -86893,8 +86984,8 @@ Error was: %2</source>
         <translation>已指定的坐标系 (CRS)</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Changing this option does not modify the original data source or perform any reprojection of features. Rather, it can be used to override the layer&apos;s CRS within this project if it could not be detected or has been incorrectly detected.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;The Processing “&lt;span style=&quot; font-style:italic;&quot;&gt;Reproject Layer&lt;/span&gt;” tool should be used to reproject features and permanently change a data source&apos;s CRS.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;更改此选项不会修改原始数据源，也不会对要素进行任何重投影。它仅用于在无法检测到图层坐标系或检测错误时，在本项目中覆盖图层的坐标系。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;应使用处理工具“&lt;span style=&quot; font-style:italic;&quot;&gt;重投影图层&lt;/span&gt;”来重投影要素并永久更改数据源的坐标系。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;Changing this option does not modify the original data source or perform any reprojection of features. Rather, it can be used to override the layer's CRS within this project if it could not be detected or has been incorrectly detected.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;The Processing “&lt;span style=" font-style:italic;"&gt;Reproject Layer&lt;/span&gt;” tool should be used to reproject features and permanently change a data source's CRS.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;更改此选项不会修改原始数据源，也不会对要素进行任何重投影。它仅用于在无法检测到图层坐标系或检测错误时，在本项目中覆盖图层的坐标系。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;应使用处理工具“&lt;span style=" font-style:italic;"&gt;重投影图层&lt;/span&gt;”来重投影要素并永久更改数据源的坐标系。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Layer Source</source>
@@ -86993,7 +87084,7 @@ Error was: %2</source>
         <translation>显示名称</translation>
     </message>
     <message>
-        <source>The feature display name is used in identify results, locator searches and the attribute table&apos;s dual view list.</source>
+        <source>The feature display name is used in identify results, locator searches and the attribute table's dual view list.</source>
         <translation>要素显示名称用于识别结果、定位器搜索以及属性表的双视图列表。</translation>
     </message>
     <message>
@@ -87001,7 +87092,7 @@ Error was: %2</source>
         <translation>启用地图提示</translation>
     </message>
     <message>
-        <source>Map tips are shown when moving mouse over features of the currently selected layer when the &apos;Show Map Tips&apos; action is toggled on. If no HTML code is set below, the feature display name is used.</source>
+        <source>Map tips are shown when moving mouse over features of the currently selected layer when the 'Show Map Tips' action is toggled on. If no HTML code is set below, the feature display name is used.</source>
         <translation>当“显示地图提示”操作开启时，鼠标移到当前所选图层的要素上会显示地图提示。如果下方未设置 HTML 代码，则使用要素显示名称。</translation>
     </message>
     <message>
@@ -87029,7 +87120,7 @@ Error was: %2</source>
         <translation>…</translation>
     </message>
     <message>
-        <source>The sort order expression is used to sort features displayed in the attribute table&apos;s views as well as the relation editor widget.</source>
+        <source>The sort order expression is used to sort features displayed in the attribute table's views as well as the relation editor widget.</source>
         <translation>排序顺序表达式用于对属性表视图以及关系编辑器部件中显示的要素进行排序。</translation>
     </message>
     <message>
@@ -87109,7 +87200,7 @@ Error was: %2</source>
         <translation>强制图层渲染为栅格（可减小导出文件大小）</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Some data providers can notify QGIS (e.g. PostgreSQL) with a message. If this is the case for this layer&apos;s data provider, notification will refresh the layer. &lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Some data providers can notify QGIS (e.g. PostgreSQL) with a message. If this is the case for this layer's data provider, notification will refresh the layer. &lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
         <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;某些数据提供者可以向 QGIS 发送通知消息（例如 PostgreSQL）。如果此图层数据提供者支持，通知将刷新图层。 &lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
@@ -87455,7 +87546,7 @@ Error was: %2</source>
         <translation>结束日期</translation>
     </message>
     <message>
-        <source>&lt;p&gt;&lt;b&gt;&lt;i&gt;All&lt;/i&gt; features from the layer will be rendered whenever the map&apos;s temporal range overlaps the range defined below.&lt;/b&gt;&lt;/p&gt;</source>
+        <source>&lt;p&gt;&lt;b&gt;&lt;i&gt;All&lt;/i&gt; features from the layer will be rendered whenever the map's temporal range overlaps the range defined below.&lt;/b&gt;&lt;/p&gt;</source>
         <translation>&lt;p&gt;&lt;b&gt;只要地图的时间范围与下方定义的范围重叠，图层中的&lt;i&gt;所有&lt;/i&gt;要素都将被渲染。&lt;/b&gt;&lt;/p&gt;</translation>
     </message>
     <message>
@@ -87471,11 +87562,11 @@ Error was: %2</source>
         <translation>&lt;p&gt;以&lt;i&gt;月&lt;/i&gt;为单位的事件持续时间按每月固定 30 天计算，以&lt;i&gt;年&lt;/i&gt;、&lt;i&gt;十年&lt;/i&gt;或&lt;i&gt;世纪&lt;/i&gt;为单位的持续时间按每年 365.25 天计算。&lt;/p&gt;</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Individual features from the layer will be rendered if the field&apos;s value falls within the map&apos;s temporal range.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;If a duration is set for the events then the event will be considered as occurring from &lt;span style=&quot; font-style:italic;&quot;&gt;Field ≤ t &amp;lt; Field + duration&lt;/span&gt;.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;如果字段值落在地图的时间范围内，图层中的各个要素将被渲染。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;如果为事件设置了持续时间，则事件将被视为发生在&lt;span style=&quot; font-style:italic;&quot;&gt;字段 ≤ t &amp;lt; 字段 + 持续时间&lt;/span&gt;期间。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;Individual features from the layer will be rendered if the field's value falls within the map's temporal range.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;If a duration is set for the events then the event will be considered as occurring from &lt;span style=" font-style:italic;"&gt;Field ≤ t &amp;lt; Field + duration&lt;/span&gt;.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;如果字段值落在地图的时间范围内，图层中的各个要素将被渲染。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;如果为事件设置了持续时间，则事件将被视为发生在&lt;span style=" font-style:italic;"&gt;字段 ≤ t &amp;lt; 字段 + 持续时间&lt;/span&gt;期间。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
-        <source>If checked, then features will be shown whenever their defined temporal value falls within or before the map&apos;s temporal range</source>
+        <source>If checked, then features will be shown whenever their defined temporal value falls within or before the map's temporal range</source>
         <translation>勾选后，只要要素定义的时间值落在地图时间范围内或早于地图时间范围，就会显示该要素</translation>
     </message>
     <message>
@@ -87491,8 +87582,8 @@ Error was: %2</source>
         <translation>结束字段</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Individual features from the layer will be rendered if the range specified by the &lt;/span&gt;&lt;span style=&quot; font-weight:600; font-style:italic;&quot;&gt;Start&lt;/span&gt;&lt;span style=&quot; font-weight:600;&quot;&gt; and &lt;/span&gt;&lt;span style=&quot; font-weight:600; font-style:italic;&quot;&gt;End&lt;/span&gt;&lt;span style=&quot; font-weight:600;&quot;&gt; fields overlaps the map&apos;s temporal range.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;Each event will be considered as occurring from &lt;span style=&quot; font-style:italic;&quot;&gt;Start field ≤ t &amp;lt; End field&lt;/span&gt;.&lt;/p&gt;&lt;p&gt;If the &lt;span style=&quot; font-style:italic;&quot;&gt;Start&lt;/span&gt; field choice is empty, then features will be treated as having no start date. Similarly if the &lt;span style=&quot; font-style:italic;&quot;&gt;End&lt;/span&gt; field choice is empty, then features will be treated as having no end date.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;如果由&lt;/span&gt;&lt;span style=&quot; font-weight:600; font-style:italic;&quot;&gt;开始&lt;/span&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;和&lt;/span&gt;&lt;span style=&quot; font-weight:600; font-style:italic;&quot;&gt;结束&lt;/span&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;字段指定的时间范围与地图的时间范围重叠，图层中的各个要素将被渲染。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;每个事件将被视为发生在起&lt;span style=&quot; font-style:italic;&quot;&gt;始字段 ≤ t &amp;lt; 结束字段&lt;/span&gt;之间。&lt;/p&gt;&lt;p&gt;如果&lt;span style=&quot; font-style:italic;&quot;&gt;开始&lt;/span&gt;字段选择为空，则要素将被视为没有开始日期。类似地，如果&lt;span style=&quot; font-style:italic;&quot;&gt;结束&lt;/span&gt;字段选择为空，则要素将被视为没有结束日期。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;Individual features from the layer will be rendered if the range specified by the &lt;/span&gt;&lt;span style=" font-weight:600; font-style:italic;"&gt;Start&lt;/span&gt;&lt;span style=" font-weight:600;"&gt; and &lt;/span&gt;&lt;span style=" font-weight:600; font-style:italic;"&gt;End&lt;/span&gt;&lt;span style=" font-weight:600;"&gt; fields overlaps the map's temporal range.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;Each event will be considered as occurring from &lt;span style=" font-style:italic;"&gt;Start field ≤ t &amp;lt; End field&lt;/span&gt;.&lt;/p&gt;&lt;p&gt;If the &lt;span style=" font-style:italic;"&gt;Start&lt;/span&gt; field choice is empty, then features will be treated as having no start date. Similarly if the &lt;span style=" font-style:italic;"&gt;End&lt;/span&gt; field choice is empty, then features will be treated as having no end date.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;如果由&lt;/span&gt;&lt;span style=" font-weight:600; font-style:italic;"&gt;开始&lt;/span&gt;&lt;span style=" font-weight:600;"&gt;和&lt;/span&gt;&lt;span style=" font-weight:600; font-style:italic;"&gt;结束&lt;/span&gt;&lt;span style=" font-weight:600;"&gt;字段指定的时间范围与地图的时间范围重叠，图层中的各个要素将被渲染。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;每个事件将被视为发生在起&lt;span style=" font-style:italic;"&gt;始字段 ≤ t &amp;lt; 结束字段&lt;/span&gt;之间。&lt;/p&gt;&lt;p&gt;如果&lt;span style=" font-style:italic;"&gt;开始&lt;/span&gt;字段选择为空，则要素将被视为没有开始日期。类似地，如果&lt;span style=" font-style:italic;"&gt;结束&lt;/span&gt;字段选择为空，则要素将被视为没有结束日期。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Event duration field</source>
@@ -87503,12 +87594,12 @@ Error was: %2</source>
         <translation>事件持续时间单位</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Individual features from the layer will be rendered if the temporal range defined by the &lt;/span&gt;&lt;span style=&quot; font-weight:600; font-style:italic;&quot;&gt;Start&lt;/span&gt;&lt;span style=&quot; font-weight:600;&quot;&gt; and &lt;/span&gt;&lt;span style=&quot; font-weight:600; font-style:italic;&quot;&gt;Event Duration&lt;/span&gt;&lt;span style=&quot; font-weight:600;&quot;&gt; fields overlaps the map&apos;s temporal range.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;Each event will be considered as occurring from S&lt;span style=&quot; font-style:italic;&quot;&gt;tart field ≤ t &amp;lt; Start field + Event duration&lt;/span&gt;.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;如果由&lt;/span&gt;&lt;span style=&quot; font-weight:600; font-style:italic;&quot;&gt;开始&lt;/span&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;和&lt;/span&gt;&lt;span style=&quot; font-weight:600; font-style:italic;&quot;&gt;事件持续时间&lt;/span&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;字段定义的时间范围与地图的时间范围重叠，图层中的各个要素将被渲染。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;每个事件将被视为发生在起&lt;span style=&quot; font-style:italic;&quot;&gt;始字段 ≤ t &amp;lt; 开始字段 + 事件持续时间&lt;/span&gt;之间。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;Individual features from the layer will be rendered if the temporal range defined by the &lt;/span&gt;&lt;span style=" font-weight:600; font-style:italic;"&gt;Start&lt;/span&gt;&lt;span style=" font-weight:600;"&gt; and &lt;/span&gt;&lt;span style=" font-weight:600; font-style:italic;"&gt;Event Duration&lt;/span&gt;&lt;span style=" font-weight:600;"&gt; fields overlaps the map's temporal range.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;Each event will be considered as occurring from S&lt;span style=" font-style:italic;"&gt;tart field ≤ t &amp;lt; Start field + Event duration&lt;/span&gt;.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;如果由&lt;/span&gt;&lt;span style=" font-weight:600; font-style:italic;"&gt;开始&lt;/span&gt;&lt;span style=" font-weight:600;"&gt;和&lt;/span&gt;&lt;span style=" font-weight:600; font-style:italic;"&gt;事件持续时间&lt;/span&gt;&lt;span style=" font-weight:600;"&gt;字段定义的时间范围与地图的时间范围重叠，图层中的各个要素将被渲染。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;每个事件将被视为发生在起&lt;span style=" font-style:italic;"&gt;始字段 ≤ t &amp;lt; 开始字段 + 事件持续时间&lt;/span&gt;之间。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Individual features from the layer will be rendered if the range specified by the &lt;/span&gt;&lt;span style=&quot; font-weight:600; font-style:italic;&quot;&gt;Start&lt;/span&gt;&lt;span style=&quot; font-weight:600;&quot;&gt; and &lt;/span&gt;&lt;span style=&quot; font-weight:600; font-style:italic;&quot;&gt;End&lt;/span&gt;&lt;span style=&quot; font-weight:600;&quot;&gt; expressions overlaps the map&apos;s temporal range.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;Each event will be considered as occurring from S&lt;span style=&quot; font-style:italic;&quot;&gt;tart expression ≤ t &amp;lt; End expression&lt;/span&gt;.&lt;/p&gt;&lt;p&gt;If the &lt;span style=&quot; font-style:italic;&quot;&gt;Start&lt;/span&gt; expression choice is empty, then features will be treated as having no start date. Similarly if the &lt;span style=&quot; font-style:italic;&quot;&gt;End&lt;/span&gt; expression choice is empty, then features will be treated as having no end date.&lt;/p&gt;&lt;p&gt;The &lt;span style=&quot; font-style:italic;&quot;&gt;Start&lt;/span&gt; and &lt;span style=&quot; font-style:italic;&quot;&gt;End&lt;/span&gt; expressions must return date or datetime values.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;如果由&lt;/span&gt;&lt;span style=&quot; font-weight:600; font-style:italic;&quot;&gt;开始&lt;/span&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;和&lt;/span&gt;&lt;span style=&quot; font-weight:600; font-style:italic;&quot;&gt;结束&lt;/span&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;表达式指定的时间范围与地图的时间范围重叠，图层中的各个要素将被渲染。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;每个事件将被视为发生在起&lt;span style=&quot; font-style:italic;&quot;&gt;始表达式 ≤ t &amp;lt; 结束表达式&lt;/span&gt;之间。&lt;/p&gt;&lt;p&gt;如果&lt;span style=&quot; font-style:italic;&quot;&gt;开始&lt;/span&gt;表达式选择为空，则要素将被视为没有开始日期。类似地，如果&lt;span style=&quot; font-style:italic;&quot;&gt;结束&lt;/span&gt;表达式选择为空，则要素将被视为没有结束日期。&lt;/p&gt;&lt;p&gt;&lt;span style=&quot; font-style:italic;&quot;&gt;开始&lt;/span&gt;和&lt;span style=&quot; font-style:italic;&quot;&gt;结束&lt;/span&gt;表达式必须返回日期或日期时间值。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;Individual features from the layer will be rendered if the range specified by the &lt;/span&gt;&lt;span style=" font-weight:600; font-style:italic;"&gt;Start&lt;/span&gt;&lt;span style=" font-weight:600;"&gt; and &lt;/span&gt;&lt;span style=" font-weight:600; font-style:italic;"&gt;End&lt;/span&gt;&lt;span style=" font-weight:600;"&gt; expressions overlaps the map's temporal range.&lt;/span&gt;&lt;/p&gt;&lt;p&gt;Each event will be considered as occurring from S&lt;span style=" font-style:italic;"&gt;tart expression ≤ t &amp;lt; End expression&lt;/span&gt;.&lt;/p&gt;&lt;p&gt;If the &lt;span style=" font-style:italic;"&gt;Start&lt;/span&gt; expression choice is empty, then features will be treated as having no start date. Similarly if the &lt;span style=" font-style:italic;"&gt;End&lt;/span&gt; expression choice is empty, then features will be treated as having no end date.&lt;/p&gt;&lt;p&gt;The &lt;span style=" font-style:italic;"&gt;Start&lt;/span&gt; and &lt;span style=" font-style:italic;"&gt;End&lt;/span&gt; expressions must return date or datetime values.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;如果由&lt;/span&gt;&lt;span style=" font-weight:600; font-style:italic;"&gt;开始&lt;/span&gt;&lt;span style=" font-weight:600;"&gt;和&lt;/span&gt;&lt;span style=" font-weight:600; font-style:italic;"&gt;结束&lt;/span&gt;&lt;span style=" font-weight:600;"&gt;表达式指定的时间范围与地图的时间范围重叠，图层中的各个要素将被渲染。&lt;/span&gt;&lt;/p&gt;&lt;p&gt;每个事件将被视为发生在起&lt;span style=" font-style:italic;"&gt;始表达式 ≤ t &amp;lt; 结束表达式&lt;/span&gt;之间。&lt;/p&gt;&lt;p&gt;如果&lt;span style=" font-style:italic;"&gt;开始&lt;/span&gt;表达式选择为空，则要素将被视为没有开始日期。类似地，如果&lt;span style=" font-style:italic;"&gt;结束&lt;/span&gt;表达式选择为空，则要素将被视为没有结束日期。&lt;/p&gt;&lt;p&gt;&lt;span style=" font-style:italic;"&gt;开始&lt;/span&gt;和&lt;span style=" font-style:italic;"&gt;结束&lt;/span&gt;表达式必须返回日期或日期时间值。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>End expression</source>
@@ -88036,8 +88127,8 @@ Error was: %2</source>
         <translation>已指定的坐标系 (CRS)</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;Changing this option does not modify the original data source or perform any reprojection of the vector tile layer. Rather, it can be used to override the layer&apos;s CRS within this project if it could not be detected or has been incorrectly detected.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-weight:600;&quot;&gt;更改此选项不会修改原始数据源，也不会对矢量切片图层进行任何重投影。它仅用于在无法检测到图层坐标系或检测错误时，在本项目中覆盖图层的坐标系。&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;Changing this option does not modify the original data source or perform any reprojection of the vector tile layer. Rather, it can be used to override the layer's CRS within this project if it could not be detected or has been incorrectly detected.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-weight:600;"&gt;更改此选项不会修改原始数据源，也不会对矢量切片图层进行任何重投影。它仅用于在无法检测到图层坐标系或检测错误时，在本项目中覆盖图层的坐标系。&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Layer Source</source>
@@ -88304,7 +88395,7 @@ Error was: %2</source>
         <translation>未显示在地图画布上的要素的顶点未被选中。</translation>
     </message>
     <message>
-        <source>Topological points added by &apos;Vertex Tool&apos;</source>
+        <source>Topological points added by 'Vertex Tool'</source>
         <translation>“顶点工具”添加的拓扑点</translation>
     </message>
     <message>
@@ -88664,12 +88755,12 @@ Error was: %2</source>
 <context>
     <name>QgsWmsDimensionDialog</name>
     <message>
-        <source>OAPIF supports &quot;Name&quot; and &quot;Date&quot; only. For &quot;WMS&quot;, &quot;Time&quot; and &quot;Elevation&quot; are predefined values according to OGC specifications but it can be user-defined.</source>
-        <translation>OAPIF 仅支持 &quot;Name&quot; 和 &quot;Date&quot;。对于 &quot;WMS&quot;，&quot;Time&quot; 和 &quot;Elevation&quot; 是 OGC 规范预定义的值，但也可以由用户自定义。</translation>
+        <source>OAPIF supports "Name" and "Date" only. For "WMS", "Time" and "Elevation" are predefined values according to OGC specifications but it can be user-defined.</source>
+        <translation>OAPIF 仅支持 "Name" 和 "Date"。对于 "WMS"，"Time" 和 "Elevation" 是 OGC 规范预定义的值，但也可以由用户自定义。</translation>
     </message>
     <message>
-        <source>If a string is used, it must be formatted according to &lt;a href=&quot;https://www.iso.org/iso-8601-date-and-time-format.html&quot;&gt;ISO8601&lt;/a&gt;.</source>
-        <translation>如果使用字符串，必须按照 &lt;a href=&quot;https://www.iso.org/iso-8601-date-and-time-format.html&quot;&gt;ISO8601&lt;/a&gt; 格式化。</translation>
+        <source>If a string is used, it must be formatted according to &lt;a href="https://www.iso.org/iso-8601-date-and-time-format.html"&gt;ISO8601&lt;/a&gt;.</source>
+        <translation>如果使用字符串，必须按照 &lt;a href="https://www.iso.org/iso-8601-date-and-time-format.html"&gt;ISO8601&lt;/a&gt; 格式化。</translation>
     </message>
 </context>
 <context>
@@ -88741,8 +88832,8 @@ Error was: %2</source>
         <translation>静态 WMS-T 时间范围</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;The static WMS-T options are disabled because the layer is set to &lt;span style=&quot; font-weight:600;&quot;&gt;Dynamic Temporal Control&lt;/span&gt;. To enable them first disable &lt;span style=&quot; font-weight:600;&quot;&gt;Dynamic Temporal Control&lt;/span&gt;.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;静态 WMS-T 选项已被禁用，因为图层设置为&lt;span style=&quot; font-weight:600;&quot;&gt;动态时间控制&lt;/span&gt;。要启用这些选项，请先禁用&lt;span style=&quot; font-weight:600;&quot;&gt;动态时间控制&lt;/span&gt;。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;The static WMS-T options are disabled because the layer is set to &lt;span style=" font-weight:600;"&gt;Dynamic Temporal Control&lt;/span&gt;. To enable them first disable &lt;span style=" font-weight:600;"&gt;Dynamic Temporal Control&lt;/span&gt;.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;静态 WMS-T 选项已被禁用，因为图层设置为&lt;span style=" font-weight:600;"&gt;动态时间控制&lt;/span&gt;。要启用这些选项，请先禁用&lt;span style=" font-weight:600;"&gt;动态时间控制&lt;/span&gt;。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>Server default</source>
@@ -88753,7 +88844,7 @@ Error was: %2</source>
         <translation>预定义范围</translation>
     </message>
     <message>
-        <source>Follow project&apos;s temporal range</source>
+        <source>Follow project's temporal range</source>
         <translation>跟随项目时间范围</translation>
     </message>
     <message>
@@ -88761,8 +88852,8 @@ Error was: %2</source>
         <translation>开始日期</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-style:italic;&quot;&gt;If the capabilities of this layer move out of this time range the range will be reset to layer&apos;s advertised default layer time range.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-style:italic;&quot;&gt;如果此图层的能力文档超出了该时间范围，范围将重置为图层公布的默认图层时间范围。&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-style:italic;"&gt;If the capabilities of this layer move out of this time range the range will be reset to layer's advertised default layer time range.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-style:italic;"&gt;如果此图层的能力文档超出了该时间范围，范围将重置为图层公布的默认图层时间范围。&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>M/d/yyyy H:mm:ss AP</source>
@@ -88793,7 +88884,7 @@ Error was: %2</source>
         <translation>使用指定的 WMS-T 参考时间</translation>
     </message>
     <message>
-        <source>No reference time is reported in the layer&apos;s capabilities.</source>
+        <source>No reference time is reported in the layer's capabilities.</source>
         <translation>图层能力文档中未报告参考时间。</translation>
     </message>
 </context>
@@ -89000,7 +89091,7 @@ Error was: %2</source>
         <translation>Landsat MTL (*_MTL.txt);;Sentinel-2 MTD (MTD_MSI*.xml);;所有文件 (*)</translation>
     </message>
     <message>
-        <source>Sensor metadata file not found; falling back to the raster&apos;s embedded GDAL scale/offset.</source>
+        <source>Sensor metadata file not found; falling back to the raster's embedded GDAL scale/offset.</source>
         <translation>未找到传感器元数据文件；将回退到栅格内嵌 GDAL scale/offset。</translation>
     </message>
     <message>
@@ -89051,7 +89142,7 @@ Error was: %2</source>
         <translation>流程</translation>
     </message>
     <message>
-        <source>Brief overview of this tool. Press &apos;Help&apos; for parameter explanations.</source>
+        <source>Brief overview of this tool. Press 'Help' for parameter explanations.</source>
         <translation>本工具功能简介。点「帮助」查看参数说明。</translation>
     </message>
     <message>
@@ -90107,10 +90198,6 @@ Error was: %2</source>
         <source>Band %1</source>
         <translation>波段 %1</translation>
     </message>
-    <message>
-        <source>Superseded.</source>
-        <translation>已被新请求替代。</translation>
-    </message>
 </context>
 <context>
     <name>RsAccuracyDialog</name>
@@ -90138,7 +90225,7 @@ Error was: %2</source>
         <translation>完成全图分类（含验证/holdout 精度）后在此显示 OA、Kappa 与混淆矩阵。</translation>
     </message>
     <message>
-        <source>Overall accuracy OA, Kappa, confusion matrix (rows = truth, columns = prediction), producer&apos;s / user&apos;s accuracy and F1.</source>
+        <source>Overall accuracy OA, Kappa, confusion matrix (rows = truth, columns = prediction), producer's / user's accuracy and F1.</source>
         <translation>总体精度 OA、Kappa、混淆矩阵（行=真实，列=预测）、制图/用户精度与 F1。</translation>
     </message>
     <message>
@@ -90158,11 +90245,11 @@ Error was: %2</source>
         <translation>类别</translation>
     </message>
     <message>
-        <source>Producer&apos;s Accuracy</source>
+        <source>Producer's Accuracy</source>
         <translation>制图精度</translation>
     </message>
     <message>
-        <source>User&apos;s Accuracy</source>
+        <source>User's Accuracy</source>
         <translation>用户精度</translation>
     </message>
     <message>
@@ -90170,7 +90257,7 @@ Error was: %2</source>
         <translation>F1</translation>
     </message>
     <message>
-        <source>Producer&apos;s accuracy ≈ recall; user&apos;s accuracy ≈ precision; F1 is their harmonic mean.</source>
+        <source>Producer's accuracy ≈ recall; user's accuracy ≈ precision; F1 is their harmonic mean.</source>
         <translation>制图精度≈召回率；用户精度≈精确率；F1 为二者调和平均。</translation>
     </message>
     <message>
@@ -90985,7 +91072,7 @@ Enter positive band numbers separated by commas (e.g. 1,2,3).</source>
         <translation>参数说明</translation>
     </message>
     <message>
-        <source>Opens the full &apos;Correction Parameters&apos; explanation (transform method, point counts, resampling, RMS, CRS, output).</source>
+        <source>Opens the full 'Correction Parameters' explanation (transform method, point counts, resampling, RMS, CRS, output).</source>
         <translation>打开「校正参数」完整说明（变换方法、点数、重采样、RMS、CRS、输出）。</translation>
     </message>
     <message>
@@ -91226,13 +91313,13 @@ Enter positive band numbers separated by commas (e.g. 1,2,3).</source>
     </message>
     <message>
         <source>This panel controls all write-out parameters of the geometric correction.
-Hover the section titles and widgets for details; press &apos;Parameter Description&apos; for the full documentation.</source>
+Hover the section titles and widgets for details; press 'Parameter Description' for the full documentation.</source>
         <translation>本面板控制几何校正的全部写出参数。
 悬停各分区标题与控件可看详细说明；点「参数说明」查看完整文档。</translation>
     </message>
     <message>
         <source>[Transform] Fits a geometric model from source image coordinates to target coordinates using GCPs.
-Each method needs a different minimum point count; fitting is unreliable below it and &apos;Run&apos; is disabled.
+Each method needs a different minimum point count; fitting is unreliable below it and 'Run' is disabled.
 Same-scene registration usually needs only Linear or a first-order polynomial; use higher orders / TPS for complex distortions.</source>
         <translation>【坐标变换】用 GCP 拟合「源影像坐标 → 目标坐标」的几何模型。
 不同方法所需最少点数不同；实际点数不足时无法可靠拟合，「运行」会禁用。
@@ -91261,13 +91348,13 @@ Tip: with exactly the minimum points, DOF = 0 and residuals approach 0 — that 
 提示：点数刚好等于最少点数时 DOF=0，残差会接近 0，不能说明精度好，应多采点。</translation>
     </message>
     <message>
-        <source>Minimum points: the lower bound of &apos;enabled&apos; GCPs required by the current transform method.
+        <source>Minimum points: the lower bound of 'enabled' GCPs required by the current transform method.
 For example, a cubic polynomial usually needs about 10 points. Below the minimum, fitting is unreliable.</source>
         <translation>最少点数：当前变换方法要求的「已启用」GCP 下限。
 例如三次多项式通常约 10 点。未达下限时不能可靠拟合。</translation>
     </message>
     <message>
-        <source>Usable points: the number of control points ticked &apos;enabled&apos; in the GCP table.
+        <source>Usable points: the number of control points ticked 'enabled' in the GCP table.
 Only enabled points take part in the fit and RMS computation.</source>
         <translation>实际可用点数：GCP 表中勾选「启用」的控制点个数。
 只有启用的点参与拟合与 RMS 计算。</translation>
@@ -91275,7 +91362,7 @@ Only enabled points take part in the fit and RMS computation.</source>
     <message>
         <source>Degrees of freedom DOF = usable points − minimum points.
 • DOF &lt; 0: not enough points to fit
-• DOF = 0: exactly determined; residuals are &apos;fitted away&apos; to almost always 0, with no statistical meaning
+• DOF = 0: exactly determined; residuals are 'fitted away' to almost always 0, with no statistical meaning
 • DOF &gt; 0: over-determined; assess accuracy via RMS — collecting more evenly distributed points is advisable</source>
         <translation>自由度 DOF = 实际可用点数 − 最少点数。
 • DOF &lt; 0：点数不够，无法拟合
@@ -91284,7 +91371,7 @@ Only enabled points take part in the fit and RMS computation.</source>
     </message>
     <message>
         <source>[Resampling] Pixel interpolation used when warping the source image onto the target grid by the transform model.
-Affects only the output&apos;s smoothness / sharpness; the GCP geometric fit itself is unchanged.</source>
+Affects only the output's smoothness / sharpness; the GCP geometric fit itself is unchanged.</source>
         <translation>【重采样】将源影像按变换模型「扭曲」到目标网格时的像元插值方式。
 只影响输出影像的平滑/锐利程度，不改变 GCP 几何拟合本身。</translation>
     </message>
@@ -91327,7 +91414,7 @@ Usually 0; if 0 is a valid DN, use e.g. 65535 instead and set it as NoData in th
 常用 0；若 0 是有效 DN，可改为如 65535 并在结果中设 NoData。</translation>
     </message>
     <message>
-        <source>[RMS Error] Root mean square of &apos;predicted − observed&apos; positions over enabled GCPs.
+        <source>[RMS Error] Root mean square of 'predicted − observed' positions over enabled GCPs.
 Usually in source image pixels (px). With accurate conjugate points and a suitable model, the RMS should be small.
 With DOF = 0, residuals are fitted to nearly 0 and do not represent real accuracy — collect more points.</source>
         <translation>【RMS 误差】启用 GCP 上「预测位置 − 观测位置」的均方根。
@@ -91378,7 +91465,7 @@ I2I 加载参考影像后会尽量自动设为参考 CRS。</translation>
     </message>
     <message>
         <source>[Output] Save path of the corrected GeoTIFF.
-The toolbar &apos;Run&apos; enables only after a valid path is entered (and GCP counts / fitting conditions are met).
+The toolbar 'Run' enables only after a valid path is entered (and GCP counts / fitting conditions are met).
 The task list records this path so the result can be loaded into the main project when finished.</source>
         <translation>【输出】校正后的 GeoTIFF 保存路径。
 必须填写有效路径后，工具栏「运行」才会启用（且 GCP 数量与拟合需满足条件）。
@@ -91605,7 +91692,7 @@ I2I 加载参考影像后会尽量自动设为参考 CRS。</translation>
         <translation>加载到主图</translation>
     </message>
     <message>
-        <source>Load the selected task&apos;s output paths into the main program layers</source>
+        <source>Load the selected task's output paths into the main program layers</source>
         <translation>将选中任务的输出路径加载到主程序图层</translation>
     </message>
     <message>
@@ -91685,7 +91772,7 @@ I2I 加载参考影像后会尽量自动设为参考 CRS。</translation>
         <translation>取消排队或运行中的任务（会弹出确认）。</translation>
     </message>
     <message>
-        <source>Loads the selected task&apos;s output paths into the main program layers (successful tasks only).</source>
+        <source>Loads the selected task's output paths into the main program layers (successful tasks only).</source>
         <translation>将选中任务的输出路径加载到主程序图层（仅成功任务）。</translation>
     </message>
     <message>
@@ -91865,7 +91952,7 @@ Right-click for details / stop / load</source>
         <translation>取消任务</translation>
     </message>
     <message>
-        <source>Cancel task &apos;%1&apos;?
+        <source>Cancel task '%1'?
 A running task will be aborted; intermediate results already produced are not rolled back.</source>
         <translation>确定取消任务「%1」？
 运行中的任务将被中止，已产生的中间结果不会回滚。</translation>
@@ -91879,7 +91966,7 @@ A running task will be aborted; intermediate results already produced are not ro
     <message>
         <source>The Task Center aggregates all algorithm tasks submitted through the Task Center (JobEngine is the internal execution adapter).
 
-• The list shows title, status and progress; when the &apos;Load&apos; column is ticked, outputs are loaded into the main view automatically on task success.
+• The list shows title, status and progress; when the 'Load' column is ticked, outputs are loaded into the main view automatically on task success.
 • Right-click a task: view details (method/parameters/inputs/outputs), stop, load outputs, copy info.
 • Right-click empty list space: refresh, clear finished, this help.
 • Cancellation, logs and final states are authoritative in the Task Center; this panel is a projection and holds no independent lifecycle state.</source>
@@ -91967,7 +92054,7 @@ A running task will be aborted; intermediate results already produced are not ro
         <translation>重试任务</translation>
     </message>
     <message>
-        <source>Resubmit task &apos;%1&apos;?
+        <source>Resubmit task '%1'?
 A new task will be created with the same parameters.</source>
         <translation>重新提交任务「%1」？
 将以相同参数创建一个新任务。</translation>
@@ -92143,7 +92230,7 @@ A new task will be created with the same parameters.</source>
         <translation>OBIA — 面向对象分类</translation>
     </message>
     <message>
-        <source>Map canvas: shows the image, segmentation boundaries and classification results. Use the &apos;Select Objects&apos; tool to inspect/label objects.</source>
+        <source>Map canvas: shows the image, segmentation boundaries and classification results. Use the 'Select Objects' tool to inspect/label objects.</source>
         <translation>地图画布：显示影像、分割边界与分类结果。用「选择对象」工具点选对象以查看/赋类。</translation>
     </message>
     <message>
@@ -92775,7 +92862,7 @@ No silent teaching fallback for the hierarchy path.</source>
         <translation>复制类别 ID</translation>
     </message>
     <message>
-        <source>Copies this class&apos;s ID to the clipboard.</source>
+        <source>Copies this class's ID to the clipboard.</source>
         <translation>把该类别的 ID 复制到剪贴板。</translation>
     </message>
     <message>
@@ -92787,7 +92874,7 @@ No silent teaching fallback for the hierarchy path.</source>
         <translation>名称：</translation>
     </message>
     <message>
-        <source>Class %1 renamed to &apos;%2&apos;</source>
+        <source>Class %1 renamed to '%2'</source>
         <translation>类别 %1 已更名为「%2」</translation>
     </message>
     <message>
@@ -92807,7 +92894,7 @@ No silent teaching fallback for the hierarchy path.</source>
         <translation>新类别</translation>
     </message>
     <message>
-        <source>Inserted class %1 &apos;%2&apos;</source>
+        <source>Inserted class %1 '%2'</source>
         <translation>已插入类别 %1「%2」</translation>
     </message>
     <message>
@@ -92815,7 +92902,7 @@ No silent teaching fallback for the hierarchy path.</source>
         <translation>删除类别</translation>
     </message>
     <message>
-        <source>Delete class %1 &apos;%2&apos;?
+        <source>Delete class %1 '%2'?
 Object labels already assigned to this class are not cleared automatically and can be reassigned.</source>
         <translation>确定删除类别 %1「%2」？
 已赋该类的对象标签不会被自动清除，可重新赋类。</translation>
@@ -92837,7 +92924,7 @@ Object labels already assigned to this class are not cleared automatically and c
         <translation>查看对象信息</translation>
     </message>
     <message>
-        <source>Shows the object&apos;s shape/spectral/hierarchy statistics in the info panel below.</source>
+        <source>Shows the object's shape/spectral/hierarchy statistics in the info panel below.</source>
         <translation>在下方信息面板显示该对象的形状/光谱/层级统计。</translation>
     </message>
     <message>
@@ -92845,7 +92932,7 @@ Object labels already assigned to this class are not cleared automatically and c
         <translation>复制对象 ID</translation>
     </message>
     <message>
-        <source>Copies this object&apos;s ID to the clipboard.</source>
+        <source>Copies this object's ID to the clipboard.</source>
         <translation>把该对象 ID 复制到剪贴板。</translation>
     </message>
     <message>
@@ -92992,7 +93079,7 @@ Object labels already assigned to this class are not cleared automatically and c
         <translation>对同类像元做连通域标记，输出斑块编号栅格。</translation>
     </message>
     <message>
-        <source>Remaps class ids by the &apos;old class → new class&apos; table; unlisted classes stay unchanged.</source>
+        <source>Remaps class ids by the 'old class → new class' table; unlisted classes stay unchanged.</source>
         <translation>按「旧类 → 新类」表重映射类别编号；未列出的类保持不变。</translation>
     </message>
     <message>
@@ -93116,7 +93203,7 @@ Object labels already assigned to this class are not cleared automatically and c
         <translation>完成后加载结果到分类窗口图层管理</translation>
     </message>
     <message>
-        <source>Ticked by default: result rasters / vectors join this classification window&apos;s layer tree on the left instead of only being written to files.</source>
+        <source>Ticked by default: result rasters / vectors join this classification window's layer tree on the left instead of only being written to files.</source>
         <translation>默认勾选：结果栅格/矢量加入本分类窗口左侧图层树，而非仅写文件。</translation>
     </message>
     <message>
@@ -93603,7 +93690,7 @@ Object labels already assigned to this class are not cleared automatically and c
         <translation>同步主视图</translation>
     </message>
     <message>
-        <source>Clone the main view&apos;s display layers into this view (rendered independently)</source>
+        <source>Clone the main view's display layers into this view (rendered independently)</source>
         <translation>将主视图中的显示图层克隆到此视图（独立渲染）</translation>
     </message>
     <message>
@@ -93812,7 +93899,7 @@ Object labels already assigned to this class are not cleared automatically and c
         <translation>算法开始时间：%1</translation>
     </message>
     <message>
-        <source>&lt;b&gt;Algorithm &apos;%1&apos; starting&amp;hellip;&lt;/b&gt;</source>
+        <source>&lt;b&gt;Algorithm '%1' starting&amp;hellip;&lt;/b&gt;</source>
         <translation>&lt;b&gt;算法“%1”正在启动…&lt;/b&gt;</translation>
     </message>
     <message>
@@ -93870,11 +93957,11 @@ Object labels already assigned to this class are not cleared automatically and c
         <translation>功能说明</translation>
     </message>
     <message>
-        <source>Fill in inputs, parameters and output paths on the dialog&apos;s tabs, then run.Hover widgets for more hints; press &apos;Help&apos; for the full explanation (if available).</source>
+        <source>Fill in inputs, parameters and output paths on the dialog's tabs, then run.Hover widgets for more hints; press 'Help' for the full explanation (if available).</source>
         <translation>在对话框各标签页中填写输入、参数与输出路径后运行。悬停控件可查看提示；按“帮助”查看完整说明（如有）。</translation>
     </message>
     <message>
-        <source>Tip: hover over any widget to see its explanation;Menu Help → What&apos;s This? (Shift+F1), then click a widget;The GDAL / OTB algorithms in the toolbox have their own help and command previews.</source>
+        <source>Tip: hover over any widget to see its explanation;Menu Help → What's This? (Shift+F1), then click a widget;The GDAL / OTB algorithms in the toolbox have their own help and command previews.</source>
         <translation>提示：悬停任意控件可查看说明；菜单“帮助 → 这是什么？”（Shift+F1）后点击控件可查看说明；工具箱中的 GDAL / OTB 算法自带帮助与命令预览。</translation>
     </message>
     <message>
@@ -94127,7 +94214,7 @@ The first components usually contain most of the variance; used for decorrelatio
     </message>
     <message>
         <source>[Method] Switches within the same dialog: contrast stretch / spatial filtering / band ratio · IHS / SAR speckle filtering.
-Each sub-page&apos;s parameters match the corresponding standalone menu tool; see the hover descriptions.
+Each sub-page's parameters match the corresponding standalone menu tool; see the hover descriptions.
 [Output] Enhanced result GeoTIFF.</source>
         <translation>【Method】在同一对话框切换：对比度拉伸 / 空间滤波 / 波段比值·IHS / SAR 斑点滤波。
 各子页参数与对应独立菜单工具一致；详见悬停说明。
@@ -94172,7 +94259,7 @@ Supports + − * / and parentheses.
 • Radiance: W/(m²·sr·µm), computed from gain and offset
 • TOA Reflectance: dimensionless reflectance [0, 1], corrected with the solar elevation and sun–earth distance
 • Brightness Temperature: Kelvin temperature (K) of thermal infrared bands
-[Band] Tick &apos;process all bands&apos; or choose a specific band.
+[Band] Tick 'process all bands' or choose a specific band.
 [Metadata file] Auto-detect or manually choose a Landsat MTL text or Sentinel-2 MTD XML to extract calibration gain/offset and the sun elevation.
 [Output] Calibrated float GeoTIFF.</source>
         <translation>【物理量 Unit】
@@ -94294,7 +94381,7 @@ Some options take full effect only after a restart.</source>
     <message>
         <source>[Left / Right Layer] Raster layers from the project.
 [Load] Loads into the comparison view to inspect registration, change or classification differences.
-Complements the main window&apos;s swipe: this tool is a side-by-side comparison.</source>
+Complements the main window's swipe: this tool is a side-by-side comparison.</source>
         <translation>【Left / Right Layer】工程中的栅格图层。
 【Load】加载到对比视图，便于检查配准、变化或分类差异。
 与主窗口「卷帘 Swipe」互补：本工具为并排对照。</translation>
@@ -94364,7 +94451,7 @@ Even after importing results into the GCP table, inspect outliers visually.</sou
 [Open] A file or a main project layer.
 [Sync zoom] Off by default; do not force sync with different CRSs or when checking row/column on the same scene.
 [SIFT] Auto-matches GCPs (OpenCV).
-[Correction parameters] The panel on the right: transform / resampling / RMS / CRS / output (see &apos;Parameter Description&apos;).
+[Correction parameters] The panel on the right: transform / resampling / RMS / CRS / output (see 'Parameter Description').
 [GCP table] Row/column and residuals; right-click to locate / enable-disable / delete.
 [Task] Tracks warp progress after running and loads the result.</source>
         <translation>【画布】左=源 (Warp)，右=参考 (Base)；两侧打开后才可 Add/Move/Delete GCP。
@@ -94412,7 +94499,7 @@ Minimum / actual points / DOF: DOF = actual − minimum; residual assessment nee
     <message>
         <source>Columns: map coordinates, pixel column/row on both sides, residuals ΔX/ΔY/RMS, enabled state.
 Right-click: locate, enable / disable, edit, delete. Delete removes the selection.
-For same-scene registration, &apos;col src / row src&apos; should be close to &apos;col ref / row ref&apos;.</source>
+For same-scene registration, 'col src / row src' should be close to 'col ref / row ref'.</source>
         <translation>列：地图坐标、两侧像元列/行、残差 ΔX/ΔY/RMS、启用状态。
 右键：定位、启用/禁用、编辑、删除。Delete 删除选中。
 同景配准「列源/行源」应接近「列参/行参」。</translation>
@@ -94433,7 +94520,7 @@ For same-scene registration, &apos;col src / row src&apos; should be close to &a
         <source>[Workflow] Load image → define classes → collect ROIs → set algorithm / bands / ignored values → train and classify → accuracy assessment.
 [ROI Tools] Collect training samples with point / rectangle / polygon / freehand / magic wand.
 [Setup bar] Algorithm, bands, training ratio, NoData / ignored values, output path; preview / cross-validation / apply.
-[Accuracy] OA, Kappa, confusion matrix, producer&apos;s / user&apos;s accuracy.</source>
+[Accuracy] OA, Kappa, confusion matrix, producer's / user's accuracy.</source>
         <translation>【流程】加载影像 → 定义类别 → 采集 ROI → 设置算法/波段/忽略值 → 训练分类 → 精度评价。
 【ROI 工具】点/矩形/多边形/自由手/魔棒采集训练样本。
 【设置栏】算法、波段、训练比例、NoData/忽略值、输出路径；预览/交叉验证/应用。
@@ -94513,7 +94600,7 @@ Refills from the current level when switching levels; segmentation must be done 
     </message>
     <message>
         <source>Shows shape, spectral and hierarchy statistics of the object selected on the canvas (read-only HTML).
-Use the &apos;Select Objects&apos; map tool to click objects on the canvas and refresh.</source>
+Use the 'Select Objects' map tool to click objects on the canvas and refresh.</source>
         <translation>展示画布上选中对象的形状、光谱与层级统计（只读 HTML）。
 使用「选择对象」地图工具在画布点选对象即可刷新。</translation>
     </message>
@@ -94538,7 +94625,7 @@ Use the &apos;Select Objects&apos; map tool to click objects on the canvas and r
     <message>
         <source>[Tree] Project data assets and collections; the color bar on the left shows status (green = available, red = unavailable).
 [Right-click] Add to display, promote to project persistent, unload, view properties, copy source path.
-[Double-click] Same as &apos;Add to Display&apos;. The meta information inspector is below.</source>
+[Double-click] Same as 'Add to Display'. The meta information inspector is below.</source>
         <translation>【树】工程数据资产与集合；左侧色条表示状态（绿=可用，红=不可用）。
 【右键】添加到显示、提升为工程持久、卸载、查看属性、复制源路径。
 【双击】等同于「添加到显示」。下方为元信息检视器。</translation>
@@ -94550,9 +94637,9 @@ Use the &apos;Select Objects&apos; map tool to click objects on the canvas and r
     <message>
         <source>[OA] Overall accuracy. [Kappa] Agreement coefficient.
 [Confusion matrix] Rows = truth, columns = prediction.
-[Producer&apos;s accuracy] Share of a class&apos;s true samples classified correctly (recall).
-[User&apos;s accuracy] Share of a class&apos;s predictions that are correct (precision).
-[F1] Harmonic mean of producer&apos;s and user&apos;s accuracy. [Export CSV] Saves the report.</source>
+[Producer's accuracy] Share of a class's true samples classified correctly (recall).
+[User's accuracy] Share of a class's predictions that are correct (precision).
+[F1] Harmonic mean of producer's and user's accuracy. [Export CSV] Saves the report.</source>
         <translation>【OA】总体精度。【Kappa】一致性系数。
 【混淆矩阵】行=真实，列=预测。
 【制图精度】某类真实被正确分出的比例（召回）。
@@ -94642,7 +94729,7 @@ Executes the merge after source and target classes are chosen.</source>
     <message>
         <source>[Menu layout]
 • Project: open/save, import, STAC, layouts and reports
-• Edit: feature editing; digitizing tools live in the &apos;Edit → Digitizing&apos; submenu
+• Edit: feature editing; digitizing tools live in the 'Edit → Digitizing' submenu
 • View: zoom, pan, identify, measure, compare / swipe
 • Layer: add/remove rasters and vectors, project CRS
 • Raster: preprocessing (incl. image registration), image enhancement, bands and transforms
@@ -94650,7 +94737,7 @@ Executes the merge after source and target classes are chosen.</source>
 • Vector: geometry processing, overlay, spatial selection, attributes and projection
 • Processing: toolbox / history / batch
 • Settings / Window / Help
-Hover menu items and dialog widgets for parameter explanations; Shift+F1 is &apos;What&apos;s This?&apos;.</source>
+Hover menu items and dialog widgets for parameter explanations; Shift+F1 is 'What's This?'.</source>
         <translation>【菜单布局】
 • 工程：打开/保存、导入、STAC、布局与报告
 • 编辑：要素编辑；数字化工具在「编辑→数字化」子菜单
@@ -94809,7 +94896,7 @@ Hover menu items and dialog widgets for parameter explanations; Shift+F1 is &apo
         <translation>偏移</translation>
     </message>
     <message>
-        <source>Offset from existing vertices at which to insert smoothed vertices. Larger values result in &quot;looser&quot; smoothing, smaller values result in &quot;tight&quot; smoothing.</source>
+        <source>Offset from existing vertices at which to insert smoothed vertices. Larger values result in "looser" smoothing, smaller values result in "tight" smoothing.</source>
         <translation>插入平滑顶点时距现有顶点的偏移。值越大平滑越“宽松”，值越小平滑越“紧凑”。</translation>
     </message>
     <message>
@@ -95431,8 +95518,8 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
         <translation>无法验证连接</translation>
     </message>
     <message>
-        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-family:&apos;Sans Serif&apos;; font-size:11pt; font-weight:600; color:#ff0000;&quot;&gt;Warning&lt;/span&gt;&lt;span style=&quot; font-family:&apos;Sans Serif&apos;; font-size:11pt; color:#ff0000;&quot;&gt;:&lt;/span&gt;&lt;span style=&quot; font-family:&apos;Sans Serif&apos;; font-size:8pt; color:#000000;&quot;&gt; One or more SSL errors have occurred validating the host you are connecting to. Review the following list of errors and click Ignore to continue, or Cancel to abort the connection.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
-        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=&quot; font-family:&apos;Sans Serif&apos;; font-size:11pt; font-weight:600; color:#ff0000;&quot;&gt;警告&lt;/span&gt;&lt;span style=&quot; font-family:&apos;Sans Serif&apos;; font-size:11pt; color:#ff0000;&quot;&gt;：&lt;/span&gt;&lt;span style=&quot; font-family:&apos;Sans Serif&apos;; font-size:8pt; color:#000000;&quot;&gt;验证您正在连接的主机时发生了一个或多个 SSL 错误。请查看以下错误列表，点击“忽略”继续，或点击“取消”中止连接。&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
+        <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-family:'Sans Serif'; font-size:11pt; font-weight:600; color:#ff0000;"&gt;Warning&lt;/span&gt;&lt;span style=" font-family:'Sans Serif'; font-size:11pt; color:#ff0000;"&gt;:&lt;/span&gt;&lt;span style=" font-family:'Sans Serif'; font-size:8pt; color:#000000;"&gt; One or more SSL errors have occurred validating the host you are connecting to. Review the following list of errors and click Ignore to continue, or Cancel to abort the connection.&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
+        <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;span style=" font-family:'Sans Serif'; font-size:11pt; font-weight:600; color:#ff0000;"&gt;警告&lt;/span&gt;&lt;span style=" font-family:'Sans Serif'; font-size:11pt; color:#ff0000;"&gt;：&lt;/span&gt;&lt;span style=" font-family:'Sans Serif'; font-size:8pt; color:#000000;"&gt;验证您正在连接的主机时发生了一个或多个 SSL 错误。请查看以下错误列表，点击“忽略”继续，或点击“取消”中止连接。&lt;/span&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
         <source>View Certificate Chain</source>
@@ -95577,10 +95664,6 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
         <source>Failed to load COG from STAC asset.</source>
         <translation>从 STAC 资产加载 COG 失败。</translation>
     </message>
-    <message>
-        <source>Failed to register/display STAC COG via Data Manager.</source>
-        <translation>无法通过数据管理器注册或显示 STAC COG。</translation>
-    </message>
 </context>
 <context>
     <name>StandardCoordinateReferenceSystemsModel</name>
@@ -95656,25 +95739,6 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
     <message>
         <source>Unit</source>
         <translation>单位</translation>
-    </message>
-</context>
-<context>
-    <name>T</name>
-    <message>
-        <source>%3 request failed [error: %1 - url: %2]</source>
-        <translation>%3 请求失败 [错误: %1 - url: %2]</translation>
-    </message>
-    <message>
-        <source>%4 request error [status: %1 - reason phrase: %2] for %3</source>
-        <translation>%4 请求错误 [状态: %1 - 原因短语: %2]（针对 %3）</translation>
-    </message>
-    <message>
-        <source>Rename Layout</source>
-        <translation>重命名布局</translation>
-    </message>
-    <message>
-        <source>There is already a layout named “%1”.</source>
-        <translation>已存在名为“%1”的布局。</translation>
     </message>
 </context>
 <context>
@@ -95815,7 +95879,7 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
         <translation>仅过滤列表显示；参与计算的是全部未移除的时相。</translation>
     </message>
     <message>
-        <source>Not prechecked yet: press &apos;Precheck&apos; to verify time / grid / radiometric consistency.</source>
+        <source>Not prechecked yet: press 'Precheck' to verify time / grid / radiometric consistency.</source>
         <translation>尚未预检：点击“预检”检查时间/网格/辐射一致性。</translation>
     </message>
     <message>
@@ -95935,7 +95999,7 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
         <translation>地图坐标，例如 460000.5, 3390020.25（与点/多边形二选一）</translation>
     </message>
     <message>
-        <source>The point coordinates must share the epoch collection&apos;s CRS.</source>
+        <source>The point coordinates must share the epoch collection's CRS.</source>
         <translation>点坐标须与时相集合同一坐标系。</translation>
     </message>
     <message>
@@ -96347,7 +96411,7 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
         <translation>重命名变量</translation>
     </message>
     <message>
-        <source>A variable with the name &quot;%1&quot; already exists in this context.</source>
+        <source>A variable with the name "%1" already exists in this context.</source>
         <translation>此上下文中已存在名为“%1”的变量。</translation>
     </message>
 </context>
@@ -96860,7 +96924,7 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
         <translation>字符</translation>
     </message>
     <message>
-        <source>Type in characters directly, or enter a character&apos;s hexadecimal value.</source>
+        <source>Type in characters directly, or enter a character's hexadecimal value.</source>
         <translation>直接输入字符，或输入字符的十六进制值。</translation>
     </message>
     <message>
@@ -97831,7 +97895,7 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
         <translation>短划线长度</translation>
     </message>
     <message>
-        <source>If checked, the &quot;first vertex&quot; or &quot;last vertex&quot; placements will also render at the first and last vertex for every part of multipart geometries</source>
+        <source>If checked, the "first vertex" or "last vertex" placements will also render at the first and last vertex for every part of multipart geometries</source>
         <translation>勾选后，“第一个顶点”或“最后一个顶点”放置方式还将渲染到多部件几何图形每个部分的第一个和最后一个顶点处</translation>
     </message>
     <message>
@@ -98019,7 +98083,7 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
         <translation>算子未注册：%1</translation>
     </message>
     <message>
-        <source>Workspace &apos;%1&apos; is open. Complete the interactive steps in the dedicated window;The task panel shows parameters of operator steps (e.g. rs:obia_segment / rs:obia_classify).</source>
+        <source>Workspace '%1' is open. Complete the interactive steps in the dedicated window;The task panel shows parameters of operator steps (e.g. rs:obia_segment / rs:obia_classify).</source>
         <translation>工作空间「%1」已打开。请在专用窗口中完成交互步骤；任务面板可查看算子型步骤（如 rs:obia_segment / rs:obia_classify）的参数。</translation>
     </message>
     <message>
@@ -98121,14 +98185,14 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
 <context>
     <name>chart_category</name>
     <message>
-        <source>The chart item category, e.g. &apos;fruit&apos; or &apos;june&apos;.</source>
+        <source>The chart item category, e.g. 'fruit' or 'june'.</source>
         <translation>图表项的类别，例如“fruit”或“june”。</translation>
     </message>
 </context>
 <context>
     <name>chart_series_name</name>
     <message>
-        <source>The chart item&apos;s series name, e.g. &apos;Series 1&apos;.</source>
+        <source>The chart item's series name, e.g. 'Series 1'.</source>
         <translation>图表项的系列名称，例如“Series 1”。</translation>
     </message>
 </context>
@@ -98171,7 +98235,7 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
     <name>current_parent_feature</name>
     <message>
         <source>Only usable in an embedded form context, represents the feature currently being edited in the parent form.
-Can be used in a form/row context to filter the related features using a value from the feature currently edited in the parent form, to make sure that the filter still works with standalone forms it is recommended to wrap this variable in a &apos;coalesce()&apos;.</source>
+Can be used in a form/row context to filter the related features using a value from the feature currently edited in the parent form, to make sure that the filter still works with standalone forms it is recommended to wrap this variable in a 'coalesce()'.</source>
         <translation>仅可在嵌入式表单上下文中使用，表示父表单中当前正在编辑的要素。
 可在表单/行上下文中，使用父表单中当前编辑要素的某个值来过滤相关要素；为确保过滤器在独立表单中仍然有效，建议将此变量包装在“coalesce()”中。</translation>
     </message>
@@ -98180,7 +98244,7 @@ Can be used in a form/row context to filter the related features using a value f
     <name>current_parent_geometry</name>
     <message>
         <source>Only usable in an embedded form context, represents the geometry of the feature currently being edited in the parent form.
-Can be used in a form/row context to filter the related features using a value from the feature currently edited in the parent form, to make sure that the filter still works with standalone forms it is recommended to wrap this variable in a &apos;coalesce()&apos;.</source>
+Can be used in a form/row context to filter the related features using a value from the feature currently edited in the parent form, to make sure that the filter still works with standalone forms it is recommended to wrap this variable in a 'coalesce()'.</source>
         <translation>仅可在嵌入式表单上下文中使用，表示父表单中当前正在编辑的要素的几何图形。
 可在表单/行上下文中，使用父表单中当前编辑要素的某个值来过滤相关要素；为确保过滤器在独立表单中仍然有效，建议将此变量包装在“coalesce()”中。</translation>
     </message>
@@ -98333,7 +98397,7 @@ Can be used in a form/row context to filter the related features using a value f
 <context>
     <name>plot_axis</name>
     <message>
-        <source>The associated plot axis, e.g. &apos;x&apos; or &apos;y&apos;.</source>
+        <source>The associated plot axis, e.g. 'x' or 'y'.</source>
         <translation>关联的绘图轴，例如“x”或“y”。</translation>
     </message>
 </context>
@@ -98440,7 +98504,7 @@ Can be used in a form/row context to filter the related features using a value f
     </message>
     <message>
         <source>Ask the copilot to inspect data, explain a workflow or draft a remote-sensing operation.
-For example: &quot;Explain NDVI on the current raster&quot; or &quot;Draft a change-detection workflow&quot;.
+For example: "Explain NDVI on the current raster" or "Draft a change-detection workflow".
 
 Workspace context is not shared until you enable it above. Write-shaped tool calls still require approval.</source>
         <translation>可以要求 AI 副驾驶检查数据、解释工作流或起草遥感操作。
@@ -98577,8 +98641,8 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
         <translation>已完成</translation>
     </message>
     <message>
-        <source>&lt;font color=&apos;red&apos;&gt;Error: %1&lt;/font&gt;</source>
-        <translation>&lt;font color=&apos;red&apos;&gt;错误：%1&lt;/font&gt;</translation>
+        <source>&lt;font color='red'&gt;Error: %1&lt;/font&gt;</source>
+        <translation>&lt;font color='red'&gt;错误：%1&lt;/font&gt;</translation>
     </message>
     <message>
         <source>Preparing to run tool: &lt;b&gt;%1&lt;/b&gt;</source>
@@ -98689,6 +98753,18 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
         <translation>恢复已保存的 Pi 对话记录，不重新启动任务</translation>
     </message>
     <message>
+        <source>Chat</source>
+        <translation>对话</translation>
+    </message>
+    <message>
+        <source>Outputs</source>
+        <translation>产物</translation>
+    </message>
+    <message>
+        <source>Outputs exported to %1%2</source>
+        <translation>产物已导出至 %1%2</translation>
+    </message>
+    <message>
         <source>This Pi session continues to use %1. Clear or restore the conversation to start a new session using the updated model settings.</source>
         <translation>当前 Pi 会话继续使用 %1。清空或恢复对话后，新会话将采用更新后的模型设置。</translation>
     </message>
@@ -98721,7 +98797,7 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
         <translation>记录的执行 %1 当前报告为终态。该历史任务未重新执行。</translation>
     </message>
     <message>
-        <source>Wait for this conversation&apos;s native tasks to reach a terminal state before restoring history.</source>
+        <source>Wait for this conversation's native tasks to reach a terminal state before restoring history.</source>
         <translation>请等待当前对话的原生任务进入终态后，再恢复对话记录。</translation>
     </message>
     <message>
@@ -98909,6 +98985,127 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
     </message>
 </context>
 <context>
+    <name>sicnu::agent::LlmStreamingClient</name>
+    <message>
+        <source>Refusing invalid model endpoint URL; expected an HTTP(S) base URL without embedded credentials, query or fragment.</source>
+        <translation>拒绝使用无效的模型端点 URL；请使用不含内嵌凭据、查询参数或片段的 HTTP(S) 基础 URL。</translation>
+    </message>
+    <message>
+        <source>Refusing to send the API key over plaintext http to a non-loopback host (%1); use an https endpoint or a local runtime.</source>
+        <translation>拒绝通过明文 HTTP 向非回环主机（%1）发送 API 密钥；请使用 HTTPS 端点或本地运行时。</translation>
+    </message>
+</context>
+<context>
+    <name>sicnu::agent::ResultsPanelModel</name>
+    <message>
+        <source>file missing</source>
+        <translation>文件缺失</translation>
+    </message>
+    <message>
+        <source>outputs</source>
+        <translation>个产物</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>名称</translation>
+    </message>
+    <message>
+        <source>Execution</source>
+        <translation>执行</translation>
+    </message>
+    <message>
+        <source>State</source>
+        <translation>状态</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>大小</translation>
+    </message>
+    <message>
+        <source>Completed</source>
+        <translation>完成时间</translation>
+    </message>
+</context>
+<context>
+    <name>sicnu::agent::ResultsPanelWidget</name>
+    <message>
+        <source>Filter by name, path or execution…</source>
+        <translation>按名称、路径或执行过滤…</translation>
+    </message>
+    <message>
+        <source>All states</source>
+        <translation>全部状态</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>刷新</translation>
+    </message>
+    <message>
+        <source>Show on map</source>
+        <translation>在地图上显示</translation>
+    </message>
+    <message>
+        <source>Open folder</source>
+        <translation>打开文件夹</translation>
+    </message>
+    <message>
+        <source>Export / download…</source>
+        <translation>导出 / 下载…</translation>
+    </message>
+    <message>
+        <source>Copy path</source>
+        <translation>复制路径</translation>
+    </message>
+    <message>
+        <source>Discard</source>
+        <translation>丢弃</translation>
+    </message>
+    <message>
+        <source>%1 outputs in %2 runs</source>
+        <translation>%1 个产物，来自 %2 次运行</translation>
+    </message>
+    <message>
+        <source>Could not open %1</source>
+        <translation>无法打开 %1</translation>
+    </message>
+    <message>
+        <source>Choose export destination</source>
+        <translation>选择导出目标</translation>
+    </message>
+    <message>
+        <source>Cancel export</source>
+        <translation>取消导出</translation>
+    </message>
+    <message>
+        <source>Export</source>
+        <translation>导出</translation>
+    </message>
+    <message>
+        <source>Export cancelled — already copied files are in the destination; see manifest.json.</source>
+        <translation>导出已取消——已复制的文件保留在目标目录中；详见 manifest.json。</translation>
+    </message>
+    <message>
+        <source>Export finished with missing entries; see manifest.json.</source>
+        <translation>导出完成但存在缺失条目；详见 manifest.json。</translation>
+    </message>
+    <message>
+        <source>This artifact is referenced by downstream lineage and cannot be discarded.</source>
+        <translation>该产物已被下游血缘引用，无法丢弃。</translation>
+    </message>
+    <message>
+        <source>Discard output</source>
+        <translation>丢弃产物</translation>
+    </message>
+    <message>
+        <source>Discard %1 and delete its file? This cannot be undone.</source>
+        <translation>丢弃 %1 并删除其文件？此操作不可撤销。</translation>
+    </message>
+    <message>
+        <source>Discard failed; see diagnostics for details.</source>
+        <translation>丢弃失败；详情请查看诊断信息。</translation>
+    </message>
+</context>
+<context>
     <name>sicnu::agent::runtime::AgentToolHost</name>
     <message>
         <source>Tool request cancelled before dispatch.</source>
@@ -98931,7 +99128,7 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
         <translation>已批准的 Python 脚本或环境已变化，请重新审阅此操作。</translation>
     </message>
     <message>
-        <source>Tool is not in this session&apos;s bounded catalog.</source>
+        <source>Tool is not in this session's bounded catalog.</source>
         <translation>工具不在本会话的限定工具目录中。</translation>
     </message>
     <message>
@@ -99860,7 +100057,7 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
         <translation>比较失败</translation>
     </message>
     <message>
-        <source>No report loaded — open a live study or press &apos;Load NDVI/threshold demo&apos; to inspect the synthetic sample.</source>
+        <source>No report loaded — open a live study or press 'Load NDVI/threshold demo' to inspect the synthetic sample.</source>
         <translation>未加载报告 — 请打开实时研究或点击“加载 NDVI/阈值演示”以查看合成样例。</translation>
     </message>
     <message>
@@ -99954,14 +100151,6 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
     <message>
         <source>Experiment store open: %1. Set the input raster, then Run Study.</source>
         <translation>实验存储库已打开：%1。请设置输入栅格，然后运行研究。</translation>
-    </message>
-    <message>
-        <source>Experiment store open: %1
-Study outputs will be committed under %2
-Set the input raster, then Run Study.</source>
-        <translation>实验存储库已打开：%1
-研究结果将提交到 %2
-请设置输入栅格，然后运行研究。</translation>
     </message>
     <message>
         <source>Load fault scenario (sicnu.lab.faults/1)</source>
@@ -100060,10 +100249,6 @@ Import now? The run lands as Created evidence (never as executed).</source>
         <translation>（草稿）</translation>
     </message>
     <message>
-        <source>A previous studio session exists but cannot be read; it was not restored.</source>
-        <translation>先前的工作室会话存在，但无法读取，因此未恢复。</translation>
-    </message>
-    <message>
         <source>Dry-run precheck for %1 → experiment %2:
 </source>
         <translation>对 %1 → 实验 %2 进行模拟预检：
@@ -100108,14 +100293,6 @@ Import now? The run lands as Created evidence (never as executed).</source>
         <translation>已打开的存储库中没有实验；导入证据需要指定所属的目标实验。</translation>
     </message>
     <message>
-        <source>The saved studio session is damaged and was not restored. Design anew or re-open your experiment store.</source>
-        <translation>保存的工作室会话已损坏，未予恢复。请重新设计研究或重新打开实验存储库。</translation>
-    </message>
-    <message>
-        <source>The saved studio session was written by another version and was not restored.</source>
-        <translation>保存的工作室会话由其他版本写入，未予恢复。</translation>
-    </message>
-    <message>
         <source>conflict: %1
 </source>
         <translation>冲突：%1
@@ -100137,12 +100314,6 @@ Import now? The run lands as Created evidence (never as executed).</source>
         <source>warning: %1
 </source>
         <translation>警告：%1
-</translation>
-    </message>
-    <message>
-        <source>would install run %1 (original %2)%3
-</source>
-        <translation>将导入运行 %1（原始运行 %2）%3
 </translation>
     </message>
     <message>
@@ -100590,8 +100761,8 @@ The resume journal is unavailable.</source>
         <translation>&lt;tr&gt;&lt;td&gt;要素数&lt;/td&gt;&lt;td&gt;%1&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;几何类型&lt;/td&gt;&lt;td&gt;%2&lt;/td&gt;&lt;/tr&gt;</translation>
     </message>
     <message>
-        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;&lt;table cellspacing=&apos;2&apos;&gt;&lt;tr&gt;&lt;td&gt;Type&lt;/td&gt;&lt;td&gt;%2&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;Status&lt;/td&gt;&lt;td&gt;%3&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;CRS&lt;/td&gt;&lt;td&gt;%4&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;Extent&lt;/td&gt;&lt;td&gt;%5&lt;/td&gt;&lt;/tr&gt;%6&lt;/table&gt;</source>
-        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;&lt;table cellspacing=&apos;2&apos;&gt;&lt;tr&gt;&lt;td&gt;类型&lt;/td&gt;&lt;td&gt;%2&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;状态&lt;/td&gt;&lt;td&gt;%3&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;CRS&lt;/td&gt;&lt;td&gt;%4&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;范围&lt;/td&gt;&lt;td&gt;%5&lt;/td&gt;&lt;/tr&gt;%6&lt;/table&gt;</translation>
+        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;&lt;table cellspacing='2'&gt;&lt;tr&gt;&lt;td&gt;Type&lt;/td&gt;&lt;td&gt;%2&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;Status&lt;/td&gt;&lt;td&gt;%3&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;CRS&lt;/td&gt;&lt;td&gt;%4&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;Extent&lt;/td&gt;&lt;td&gt;%5&lt;/td&gt;&lt;/tr&gt;%6&lt;/table&gt;</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;&lt;table cellspacing='2'&gt;&lt;tr&gt;&lt;td&gt;类型&lt;/td&gt;&lt;td&gt;%2&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;状态&lt;/td&gt;&lt;td&gt;%3&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;CRS&lt;/td&gt;&lt;td&gt;%4&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;范围&lt;/td&gt;&lt;td&gt;%5&lt;/td&gt;&lt;/tr&gt;%6&lt;/table&gt;</translation>
     </message>
     <message>
         <source>General</source>
@@ -101004,7 +101175,7 @@ The resume journal is unavailable.</source>
         <translation>资产标识</translation>
     </message>
     <message>
-        <source>Asset status is &apos;%1&apos; — results may be unreadable or inconsistent with the catalog.</source>
+        <source>Asset status is '%1' — results may be unreadable or inconsistent with the catalog.</source>
         <translation>资产状态为「%1」——结果可能不可读或与目录不一致。</translation>
     </message>
     <message>
@@ -101214,8 +101385,8 @@ The resume journal is unavailable.</source>
         <translation>&lt;tr&gt;&lt;td&gt;%1&lt;/td&gt;&lt;/tr&gt;</translation>
     </message>
     <message>
-        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Identified as a SAR product (heuristics from source / name; explicit detection can override).&lt;table cellspacing=&apos;2&apos;&gt;&lt;tr&gt;&lt;td&gt;Bands&lt;/td&gt;&lt;td&gt;%2&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;CRS&lt;/td&gt;&lt;td&gt;%3&lt;/td&gt;&lt;/tr&gt;%4&lt;/table&gt;&lt;br&gt;%5</source>
-        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;已识别为 SAR 产品（基于数据源/名称启发式，可被显式判定覆盖）。&lt;table cellspacing=&apos;2&apos;&gt;&lt;tr&gt;&lt;td&gt;波段&lt;/td&gt;&lt;td&gt;%2&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;CRS&lt;/td&gt;&lt;td&gt;%3&lt;/td&gt;&lt;/tr&gt;%4&lt;/table&gt;&lt;br&gt;%5</translation>
+        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Identified as a SAR product (heuristics from source / name; explicit detection can override).&lt;table cellspacing='2'&gt;&lt;tr&gt;&lt;td&gt;Bands&lt;/td&gt;&lt;td&gt;%2&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;CRS&lt;/td&gt;&lt;td&gt;%3&lt;/td&gt;&lt;/tr&gt;%4&lt;/table&gt;&lt;br&gt;%5</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;已识别为 SAR 产品（基于数据源/名称启发式，可被显式判定覆盖）。&lt;table cellspacing='2'&gt;&lt;tr&gt;&lt;td&gt;波段&lt;/td&gt;&lt;td&gt;%2&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;CRS&lt;/td&gt;&lt;td&gt;%3&lt;/td&gt;&lt;/tr&gt;%4&lt;/table&gt;&lt;br&gt;%5</translation>
     </message>
     <message>
         <source>Undefined</source>
@@ -101456,8 +101627,8 @@ The resume journal is unavailable.</source>
         <translation>&lt;tr&gt;&lt;td&gt;%1&lt;/td&gt;&lt;td&gt;%2&lt;/td&gt;&lt;/tr&gt;</translation>
     </message>
     <message>
-        <source>&lt;tr&gt;&lt;td colspan=&apos;2&apos;&gt;... and %1 more fields&lt;/td&gt;&lt;/tr&gt;</source>
-        <translation>&lt;tr&gt;&lt;td colspan=&apos;2&apos;&gt;…及其余 %1 个字段&lt;/td&gt;&lt;/tr&gt;</translation>
+        <source>&lt;tr&gt;&lt;td colspan='2'&gt;... and %1 more fields&lt;/td&gt;&lt;/tr&gt;</source>
+        <translation>&lt;tr&gt;&lt;td colspan='2'&gt;…及其余 %1 个字段&lt;/td&gt;&lt;/tr&gt;</translation>
     </message>
     <message>
         <source>Editing (unsaved changes)</source>
@@ -101476,8 +101647,8 @@ The resume journal is unavailable.</source>
         <translation>可编辑（未开始）</translation>
     </message>
     <message>
-        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;&lt;table cellspacing=&apos;2&apos;&gt;&lt;tr&gt;&lt;td&gt;Features&lt;/td&gt;&lt;td&gt;%2&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;Selected features&lt;/td&gt;&lt;td&gt;%3&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;Geometry type&lt;/td&gt;&lt;td&gt;%4&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;CRS&lt;/td&gt;&lt;td&gt;%5&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;Edit state&lt;/td&gt;&lt;td&gt;%6&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;Fields&lt;/td&gt;&lt;td&gt;%7&lt;/td&gt;&lt;/tr&gt;%8%9&lt;/table&gt;</source>
-        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;&lt;table cellspacing=&apos;2&apos;&gt;&lt;tr&gt;&lt;td&gt;要素&lt;/td&gt;&lt;td&gt;%2&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;选中要素&lt;/td&gt;&lt;td&gt;%3&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;几何类型&lt;/td&gt;&lt;td&gt;%4&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;CRS&lt;/td&gt;&lt;td&gt;%5&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;编辑状态&lt;/td&gt;&lt;td&gt;%6&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;字段&lt;/td&gt;&lt;td&gt;%7&lt;/td&gt;&lt;/tr&gt;%8%9&lt;/table&gt;</translation>
+        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;&lt;table cellspacing='2'&gt;&lt;tr&gt;&lt;td&gt;Features&lt;/td&gt;&lt;td&gt;%2&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;Selected features&lt;/td&gt;&lt;td&gt;%3&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;Geometry type&lt;/td&gt;&lt;td&gt;%4&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;CRS&lt;/td&gt;&lt;td&gt;%5&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;Edit state&lt;/td&gt;&lt;td&gt;%6&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;Fields&lt;/td&gt;&lt;td&gt;%7&lt;/td&gt;&lt;/tr&gt;%8%9&lt;/table&gt;</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;&lt;table cellspacing='2'&gt;&lt;tr&gt;&lt;td&gt;要素&lt;/td&gt;&lt;td&gt;%2&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;选中要素&lt;/td&gt;&lt;td&gt;%3&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;几何类型&lt;/td&gt;&lt;td&gt;%4&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;CRS&lt;/td&gt;&lt;td&gt;%5&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;编辑状态&lt;/td&gt;&lt;td&gt;%6&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;字段&lt;/td&gt;&lt;td&gt;%7&lt;/td&gt;&lt;/tr&gt;%8%9&lt;/table&gt;</translation>
     </message>
     <message>
         <source>Undefined</source>
@@ -102135,7 +102306,7 @@ Provenance badges: system fact | authoring guidance | inferred</source>
         <translation>运行中 0 / %1</translation>
     </message>
     <message numerus="yes">
-        <source>discovery refused %n entry(ies) (skipped, not graded): %1 — see the report for each refusal&apos;s reason and remedy</source>
+        <source>discovery refused %n entry(ies) (skipped, not graded): %1 — see the report for each refusal's reason and remedy</source>
         <translation>
             <numerusform>发现时拒绝了 %n 个条目（已跳过、未评分）：%1 — 各条目的拒绝原因与补救见报告</numerusform>
         </translation>
@@ -102365,8 +102536,8 @@ Provenance badges: system fact | authoring guidance | inferred</source>
 <context>
     <name>sicnu::workflow::gui::PipelineCanvasWidget</name>
     <message>
-        <source>Run up to node &apos;%1&apos;</source>
-        <translation>执行至此节点 &apos;%1&apos;</translation>
+        <source>Run up to node '%1'</source>
+        <translation>执行至此节点 '%1'</translation>
     </message>
     <message>
         <source>View Live Execution Log</source>
@@ -102770,11 +102941,11 @@ Pick a preset template on the right or build a pipeline with the toolbar</source
         <translation>简短的 QGIS 版本字符串。</translation>
     </message>
     <message>
-        <source>Operating system name, e.g., &apos;windows&apos;, &apos;linux&apos; or &apos;osx&apos;.</source>
+        <source>Operating system name, e.g., 'windows', 'linux' or 'osx'.</source>
         <translation>操作系统名称，例如“windows”、“linux”或“osx”。</translation>
     </message>
     <message>
-        <source>QGIS platform, e.g., &apos;desktop&apos; or &apos;server&apos;.</source>
+        <source>QGIS platform, e.g., 'desktop' or 'server'.</source>
         <translation>QGIS 平台，例如“desktop”或“server”。</translation>
     </message>
     <message>
@@ -102782,11 +102953,11 @@ Pick a preset template on the right or build a pipeline with the toolbar</source
         <translation>当前 QGIS 区域设置的双字母标识符。</translation>
     </message>
     <message>
-        <source>Current user&apos;s operating system account name.</source>
+        <source>Current user's operating system account name.</source>
         <translation>当前用户的操作系统账户名。</translation>
     </message>
     <message>
-        <source>Current user&apos;s operating system user name (if available).</source>
+        <source>Current user's operating system user name (if available).</source>
         <translation>当前用户的操作系统用户名（如可用）。</translation>
     </message>
     <message>
@@ -102806,7 +102977,7 @@ Pick a preset template on the right or build a pipeline with the toolbar</source
         <translation>当前项目的文件名。</translation>
     </message>
     <message>
-        <source>Base name of current project&apos;s filename (without path and extension).</source>
+        <source>Base name of current project's filename (without path and extension).</source>
         <translation>当前项目文件名的基本名称（不含路径和扩展名）。</translation>
     </message>
     <message>
@@ -102814,7 +102985,7 @@ Pick a preset template on the right or build a pipeline with the toolbar</source
         <translation>当前项目的主目录路径。</translation>
     </message>
     <message>
-        <source>Identifier for the coordinate reference system of project (e.g., &apos;EPSG:4326&apos;).</source>
+        <source>Identifier for the coordinate reference system of project (e.g., 'EPSG:4326').</source>
         <translation>项目坐标参考系统的标识符（例如“EPSG:4326”）。</translation>
     </message>
     <message>
@@ -102822,7 +102993,7 @@ Pick a preset template on the right or build a pipeline with the toolbar</source
         <translation>项目的坐标参考系统（完整定义）。</translation>
     </message>
     <message>
-        <source>Unit of the project&apos;s CRS.</source>
+        <source>Unit of the project's CRS.</source>
         <translation>项目坐标系 (CRS) 的单位。</translation>
     </message>
     <message>
@@ -102846,7 +103017,7 @@ Pick a preset template on the right or build a pipeline with the toolbar</source
         <translation>项目坐标参考系统的 WKT 定义。</translation>
     </message>
     <message>
-        <source>Identifier for the vertical coordinate reference system of the project (e.g., &apos;EPSG:5703&apos;).</source>
+        <source>Identifier for the vertical coordinate reference system of the project (e.g., 'EPSG:5703').</source>
         <translation>项目垂直坐标参考系统的标识符（例如“EPSG:5703”）。</translation>
     </message>
     <message>
@@ -102926,7 +103097,7 @@ Pick a preset template on the right or build a pipeline with the toolbar</source
         <translation>当前图层坐标系 (CRS) 的椭球缩写。</translation>
     </message>
     <message>
-        <source>Identifier for the vertical coordinate reference system of the layer (e.g., &apos;EPSG:5703&apos;).</source>
+        <source>Identifier for the vertical coordinate reference system of the layer (e.g., 'EPSG:5703').</source>
         <translation>图层垂直坐标参考系统的标识符（例如“EPSG:5703”）。</translation>
     </message>
     <message>
@@ -102942,7 +103113,7 @@ Pick a preset template on the right or build a pipeline with the toolbar</source
         <translation>图层垂直坐标参考系统的 WKT 定义。</translation>
     </message>
     <message>
-        <source>The current feature being evaluated. This can be used with the &apos;attribute&apos; function to evaluate attribute values from the current feature.</source>
+        <source>The current feature being evaluated. This can be used with the 'attribute' function to evaluate attribute values from the current feature.</source>
         <translation>当前正在求值的要素。可与“attribute”函数配合使用，以从当前要素求值属性值。</translation>
     </message>
     <message>
@@ -103042,7 +103213,7 @@ Pick a preset template on the right or build a pipeline with the toolbar</source
         <translation>布局项的高度（毫米）。</translation>
     </message>
     <message>
-        <source>ID of current map destination. This will be &apos;canvas&apos; for canvas renders, and the item ID for layout map renders.</source>
+        <source>ID of current map destination. This will be 'canvas' for canvas renders, and the item ID for layout map renders.</source>
         <translation>当前地图目标的 ID。画布渲染时为“canvas”，布局地图渲染时为项 ID。</translation>
     </message>
     <message>
@@ -103070,7 +103241,7 @@ Pick a preset template on the right or build a pipeline with the toolbar</source
         <translation>地图的高度。</translation>
     </message>
     <message>
-        <source>Coordinate reference system of map (e.g., &apos;EPSG:4326&apos;).</source>
+        <source>Coordinate reference system of map (e.g., 'EPSG:4326').</source>
         <translation>地图的坐标参考系统（例如“EPSG:4326”）。</translation>
     </message>
     <message>
@@ -103114,23 +103285,23 @@ Pick a preset template on the right or build a pipeline with the toolbar</source
         <translation>地图中可见的地图图层列表。</translation>
     </message>
     <message>
-        <source>Start of the map&apos;s temporal time range (as a datetime value)</source>
+        <source>Start of the map's temporal time range (as a datetime value)</source>
         <translation>地图时间范围的开始（作为日期时间值）</translation>
     </message>
     <message>
-        <source>End of the map&apos;s temporal time range (as a datetime value)</source>
+        <source>End of the map's temporal time range (as a datetime value)</source>
         <translation>地图时间范围的结束（作为日期时间值）</translation>
     </message>
     <message>
-        <source>Duration of the map&apos;s temporal time range (as an interval value)</source>
+        <source>Duration of the map's temporal time range (as an interval value)</source>
         <translation>地图时间范围的持续时间（作为间隔值）</translation>
     </message>
     <message>
-        <source>Lower elevation of the map&apos;s elevation range</source>
+        <source>Lower elevation of the map's elevation range</source>
         <translation>地图高程范围的下限</translation>
     </message>
     <message>
-        <source>Upper elevation of the map&apos;s elevation range</source>
+        <source>Upper elevation of the map's elevation range</source>
         <translation>地图高程范围的上限</translation>
     </message>
     <message>
@@ -103158,15 +103329,15 @@ Pick a preset template on the right or build a pipeline with the toolbar</source
         <translation>动画播放期间帧时间步长单位的字符串表示</translation>
     </message>
     <message>
-        <source>Start of the animation&apos;s overall temporal time range (as a datetime value)</source>
+        <source>Start of the animation's overall temporal time range (as a datetime value)</source>
         <translation>动画整体时间范围的开始（作为日期时间值）</translation>
     </message>
     <message>
-        <source>End of the animation&apos;s overall temporal time range (as a datetime value)</source>
+        <source>End of the animation's overall temporal time range (as a datetime value)</source>
         <translation>动画整体时间范围的结束（作为日期时间值）</translation>
     </message>
     <message>
-        <source>Duration of the animation&apos;s overall temporal time range (as an interval value)</source>
+        <source>Duration of the animation's overall temporal time range (as an interval value)</source>
         <translation>动画整体时间范围的持续时间（作为间隔值）</translation>
     </message>
     <message>
@@ -103194,7 +103365,7 @@ Pick a preset template on the right or build a pipeline with the toolbar</source
         <translation>当前网格注记值。</translation>
     </message>
     <message>
-        <source>Current grid annotation axis (e.g., &apos;x&apos; for longitude, &apos;y&apos; for latitude).</source>
+        <source>Current grid annotation axis (e.g., 'x' for longitude, 'y' for latitude).</source>
         <translation>当前网格注记轴（例如经度为“x”，纬度为“y”）。</translation>
     </message>
     <message>
@@ -103210,11 +103381,11 @@ Pick a preset template on the right or build a pipeline with the toolbar</source
         <translation>存储当前列号。</translation>
     </message>
     <message>
-        <source>Last cursor position on the canvas in the project&apos;s geographical coordinates.</source>
+        <source>Last cursor position on the canvas in the project's geographical coordinates.</source>
         <translation>画布上光标最近一次的位置，以项目地理坐标表示。</translation>
     </message>
     <message>
-        <source>Last cursor position on the canvas in the current layers&apos;s geographical coordinates. QGIS Server: When used in a maptip expression for a raster layer, this variable holds the GetFeatureInfo position.</source>
+        <source>Last cursor position on the canvas in the current layers's geographical coordinates. QGIS Server: When used in a maptip expression for a raster layer, this variable holds the GetFeatureInfo position.</source>
         <translation>画布上光标最近一次的位置，以当前图层的地理坐标表示。QGIS Server：在栅格图层的地图提示表达式中使用时，此变量保存 GetFeatureInfo 的位置。</translation>
     </message>
     <message>
@@ -103250,7 +103421,7 @@ Pick a preset template on the right or build a pipeline with the toolbar</source
         <translation>&lt;p&gt;一个数组，每个捕捉到的点对应一个元素。&lt;/p&gt;&lt;p&gt;每个元素是包含以下键的映射：&lt;/p&gt;&lt;dl&gt;&lt;dt&gt;valid&lt;/dt&gt;&lt;dd&gt;指示捕捉结果是否有效的布尔值&lt;/dd&gt;&lt;dt&gt;layer&lt;/dt&gt;&lt;dd&gt;捕捉到的要素所在的图层&lt;/dd&gt;&lt;dt&gt;feature_id&lt;/dt&gt;&lt;dd&gt;捕捉到的要素的要素 ID&lt;/dd&gt;&lt;dt&gt;vertex_index&lt;/dt&gt;&lt;dd&gt;捕捉到的顶点的索引&lt;/dd&gt;&lt;dt&gt;distance&lt;/dt&gt;&lt;dd&gt;捕捉时光标与捕捉点之间的距离&lt;/dd&gt;&lt;/dl&gt;</translation>
     </message>
     <message>
-        <source>Number of parts in rendered feature&apos;s geometry.</source>
+        <source>Number of parts in rendered feature's geometry.</source>
         <translation>所渲染要素几何图形中的部分数量。</translation>
     </message>
     <message>
@@ -103262,11 +103433,11 @@ Pick a preset template on the right or build a pipeline with the toolbar</source
         <translation>正在渲染的要素的当前几何图形环编号（仅对多边形要素有效）。外环的值为 0。</translation>
     </message>
     <message>
-        <source>Number of points in the rendered geometry&apos;s part. It is only meaningful for line geometries and for symbol layers that set this variable.</source>
+        <source>Number of points in the rendered geometry's part. It is only meaningful for line geometries and for symbol layers that set this variable.</source>
         <translation>所渲染几何图形部分中的点数。仅对线几何图形以及设置此变量的符号图层有意义。</translation>
     </message>
     <message>
-        <source>Current point number in the rendered geometry&apos;s part. It is only meaningful for line geometries and for symbol layers that set this variable.</source>
+        <source>Current point number in the rendered geometry's part. It is only meaningful for line geometries and for symbol layers that set this variable.</source>
         <translation>所渲染几何图形部分中的当前点编号。仅对线几何图形以及设置此变量的符号图层有意义。</translation>
     </message>
     <message>
@@ -103288,69 +103459,6 @@ Pick a preset template on the right or build a pipeline with the toolbar</source
     <message>
         <source>&lt;p&gt;Current value: %1&lt;/p&gt;</source>
         <translation>&lt;p&gt;当前值：%1&lt;/p&gt;</translation>
-    </message>
-</context>
-<context>
-    <name>QgsAbstractContentCacheBase</name>
-    <message>
-        <source>%3 request failed [error: %1 - url: %2]</source>
-        <extracomment>Runtime context inherited by QgsAbstractContentCache templates; lupdate extracts their calls under T.</extracomment>
-        <translation>%3 请求失败 [错误: %1 - url: %2]</translation>
-    </message>
-    <message>
-        <source>%4 request error [status: %1 - reason phrase: %2] for %3</source>
-        <extracomment>Runtime context inherited by QgsAbstractContentCache templates; retain the extracted T entry too.</extracomment>
-        <translation>%4 请求错误 [状态: %1 - 原因短语: %2]（针对 %3）</translation>
-    </message>
-</context>
-<context>
-    <name>QgsProjectStoredObjectManagerModelBase</name>
-    <message>
-        <source>Rename Layout</source>
-        <extracomment>Runtime context inherited by QgsProjectStoredObjectManagerModel templates; lupdate extracts their calls under T.</extracomment>
-        <translation>重命名布局</translation>
-    </message>
-    <message>
-        <source>There is already a layout named “%1”.</source>
-        <extracomment>Runtime context inherited by QgsProjectStoredObjectManagerModel templates; retain the extracted T entry too.</extracomment>
-        <translation>已存在名为“%1”的布局。</translation>
-    </message>
-</context>
-<context>
-    <name>sicnu::agent::LlmStreamingClient</name>
-    <message>
-        <source>Refusing invalid model endpoint URL; expected an HTTP(S) base URL without embedded credentials, query or fragment.</source>
-        <translation>拒绝使用无效的模型端点 URL；请使用不含内嵌凭据、查询参数或片段的 HTTP(S) 基础 URL。</translation>
-    </message>
-    <message>
-        <source>Refusing to send the API key over plaintext http to a non-loopback host (%1); use an https endpoint or a local runtime.</source>
-        <translation>拒绝通过明文 HTTP 向非回环主机（%1）发送 API 密钥；请使用 HTTPS 端点或本地运行时。</translation>
-    </message>
-</context>
-<context>
-    <name>QgsAbstractContentCache</name>
-    <message>
-        <source>%3 request failed [error: %1 - url: %2]</source>
-        <extracomment>lupdate extraction alias for QgsAbstractContentCache&lt;T&gt; methods. The runtime lookup goes through the inherited QgsAbstractContentCacheBase::tr (src/core/qgsabstractcontentcache.h:236 declares no Q_DECLARE_TR_FUNCTIONS on the template), whose context above carries the same translation. Kept so the freshness gate keeps flagging genuinely new strings.</extracomment>
-        <translation>%3 请求失败 [错误: %1 - url: %2]</translation>
-    </message>
-    <message>
-        <source>%4 request error [status: %1 - reason phrase: %2] for %3</source>
-        <extracomment>lupdate extraction alias for QgsAbstractContentCache&lt;T&gt; methods; runtime lookup uses QgsAbstractContentCacheBase.</extracomment>
-        <translation>%4 请求错误 [状态: %1 - 原因短语: %2]（针对 %3）</translation>
-    </message>
-</context>
-<context>
-    <name>QgsProjectStoredObjectManagerModel</name>
-    <message>
-        <source>Rename Layout</source>
-        <extracomment>lupdate extraction alias for the QgsProjectStoredObjectManagerModel template; the runtime lookup uses the QgsProjectStoredObjectManagerModelBase context above.</extracomment>
-        <translation>重命名布局</translation>
-    </message>
-    <message>
-        <source>There is already a layout named “%1”.</source>
-        <extracomment>lupdate extraction alias for the QgsProjectStoredObjectManagerModel template; the runtime lookup uses the QgsProjectStoredObjectManagerModelBase context above.</extracomment>
-        <translation>已存在名为“%1”的布局。</translation>
     </message>
 </context>
 </TS>

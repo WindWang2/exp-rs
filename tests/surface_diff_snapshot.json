@@ -15764,6 +15764,74 @@
       "name" : "data:list_layers"
     },
     {
+      "description" : "Discard generated outputs from a mistaken run: removes the asset from the catalog and deletes its source file. Requires confirm=true. WHOLE refusal when ANY selected artifact is referenced by downstream lineage (no partial discard). Select with assetIds or executionId.",
+      "family" : "asset",
+      "inputSchema" : 
+      {
+        "properties" : 
+        {
+          "assetIds" : 
+          {
+            "type" : "array"
+          },
+          "confirm" : 
+          {
+            "type" : "boolean"
+          },
+          "executionId" : 
+          {
+            "type" : "string"
+          }
+        },
+        "required" : 
+        [
+          "confirm"
+        ],
+        "type" : "object"
+      },
+      "name" : "asset:discard"
+    },
+    {
+      "description" : "Deliver generated outputs into a user-named destination directory (optionally zipped): copies each artifact, writes manifest.json (schema sicnu.output-manifest/1) with sha256 digests. Budget: <= 2 GiB and <= 500 files per run. Select with assetIds or executionId.",
+      "family" : "asset",
+      "inputSchema" : 
+      {
+        "properties" : 
+        {
+          "assetIds" : 
+          {
+            "type" : "array"
+          },
+          "destPath" : 
+          {
+            "type" : "string"
+          },
+          "executionId" : 
+          {
+            "type" : "string"
+          },
+          "verify" : 
+          {
+            "type" : "boolean"
+          },
+          "zip" : 
+          {
+            "type" : "boolean"
+          },
+          "zipPath" : 
+          {
+            "type" : "string"
+          }
+        },
+        "required" : 
+        [
+          "destPath"
+        ],
+        "type" : "object"
+      },
+      "name" : "asset:export"
+    },
+    {
       "description" : "Full governed record for one asset: locator, kind/state, enrichment (fingerprint, sensor, modality, CRS, bands), tags, lineage summary and dependent results.",
       "family" : "asset",
       "inputSchema" : 
@@ -15782,6 +15850,47 @@
         "type" : "object"
       },
       "name" : "asset:inspect"
+    },
+    {
+      "description" : "List generated outputs (artifacts committed by runs) with execution id, asset id, path, size, state (temp/committed/archived/orphaned) and completion time. Filters: executionId, time window (fromMs/toMs), state, kind. Paginated (limit <= 100).",
+      "family" : "asset",
+      "inputSchema" : 
+      {
+        "properties" : 
+        {
+          "cursor" : 
+          {
+            "type" : "integer"
+          },
+          "executionId" : 
+          {
+            "type" : "string"
+          },
+          "fromMs" : 
+          {
+            "type" : "integer"
+          },
+          "kind" : 
+          {
+            "type" : "string"
+          },
+          "limit" : 
+          {
+            "type" : "integer"
+          },
+          "state" : 
+          {
+            "type" : "string"
+          },
+          "toMs" : 
+          {
+            "type" : "integer"
+          }
+        },
+        "required" : [],
+        "type" : "object"
+      },
+      "name" : "asset:list_outputs"
     },
     {
       "description" : "Relink one asset to a new locator (identity is preserved; structure compatibility is enforced by the data manager). Optionally verify the target content fingerprint first.",

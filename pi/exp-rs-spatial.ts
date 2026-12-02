@@ -118,11 +118,13 @@ function detectBinary(): string | null {
   return null;
 }
 
-/** Categories (tool prefixes) to bridge; meta = the protocol-level tools. */
+/** Categories (tool prefixes) to bridge; meta = the protocol-level tools.
+ * `asset` includes the generated-outputs lifecycle tools (GOAL 05):
+ * asset:list_outputs / asset:export / asset:discard. */
 function wantedCategories(): Set<string> {
   const raw =
     process.env.EXP_RS_TOOL_CATEGORIES ??
-    "meta,spatial,data,temporal,cartography,symbology,workflow,workspace,layout,harness,mission";
+    "meta,spatial,data,temporal,cartography,symbology,workflow,workspace,layout,harness,mission,asset";
   const set = new Set<string>();
   for (const part of raw.split(",")) {
     const trimmed = part.trim().toLowerCase();
@@ -711,6 +713,68 @@ export default async function (pi: ExtensionAPI) {
     });
   };
 
+  /** Outputs management (GOAL 05): MCP resources/* for generated outputs,
+   * projected as two Pi tools. resources/list → exprs_list_output_resources
+   * (paged exp-rs://outputs URIs); resources/read → exprs_read_output_resource
+   * (≤ 8 MiB returns the base64 blob; larger files return the export
+   * manifest with a chunked-read hint). These ride the protocol methods, not
+   * the bridged tool catalog, so they register unconditionally beside the
+   * bridged slice (same shell-owned naming rule as exprs_status). */
+  const registerResourcesTools = () => {
+    pi.registerTool({
+      name: "exprs_list_output_resources",
+      label: "List exp-rs generated outputs",
+      description:
+        "List generated outputs committed by exp-rs runs as MCP resources (exp-rs://outputs/{executionId}/{assetId}). Paginated: pass the returned next_cursor to continue.",
+      parameters: {
+        type: "object",
+        properties: {
+          limit: { type: "number", description: "Page size (default 50, max 100)" },
+          cursor: { type: "number", description: "next_cursor from the previous page" },
+        },
+      } as any,
+      async execute(_toolCallId, params, signal) {
+        const args: Record<string, unknown> = {};
+        if (typeof params.limit === "number" && Number.isFinite(params.limit))
+          args.limit = Math.trunc(params.limit);
+        if (typeof params.cursor === "number" && Number.isFinite(params.cursor))
+          args.cursor = Math.trunc(params.cursor);
+        const result = await requestOrAbort(bridge, "resources/list", args, signal);
+        const text = JSON.stringify(result);
+        return {
+          content: [{ type: "text" as const, text: truncateTail(text) }],
+          details: structuredDetails(result, text),
+        };
+      },
+    });
+    pi.registerTool({
+      name: "exprs_read_output_resource",
+      label: "Read exp-rs generated output",
+      description:
+        "Read one generated output resource by uri (from exprs_list_output_resources; 'exp-rs://outputs/recent' reads the most recent). Files ≤ 8 MiB return base64 in blob; larger files return a manifest JSON with the path and a chunked-read hint (artifact_read).",
+      parameters: {
+        type: "object",
+        properties: {
+          uri: { type: "string", description: "exp-rs://outputs/{executionId}/{assetId} or exp-rs://outputs/recent" },
+        },
+        required: ["uri"],
+      } as any,
+      async execute(_toolCallId, params, signal) {
+        const result = await requestOrAbort(
+          bridge,
+          "resources/read",
+          { uri: String(params.uri ?? "") },
+          signal,
+        );
+        const text = JSON.stringify(result);
+        return {
+          content: [{ type: "text" as const, text: truncateTail(text) }],
+          details: structuredDetails(result, text),
+        };
+      },
+    });
+  };
+
   const registerBridgedTools = async (): Promise<number> => {
     // includeSchemas: the bridge registers Pi tools WITH parameter schemas,
     // so it explicitly opts into the embedded-schema listing (the #701
@@ -959,6 +1023,7 @@ export default async function (pi: ExtensionAPI) {
   // before anything can fail, so a half-registered session is still
   // observable — "child alive" is never the only signal.
   registerStatusTool();
+  registerResourcesTools();
   if (!bin) {
     bridgeNote.text =
       "exp-rs bridge: no binary found. Build the project (build/sicnu_geo_rs) or set EXP_RS_MCP_BIN to the desktop binary; it is launched with --mcp.";

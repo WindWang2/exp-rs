@@ -38,6 +38,11 @@
 #include "agent/tool_catalog/workspace_containment.h"
 #include "agent/tool_catalog/surface_progress.h"
 #include "agent/tool_catalog/surface_redaction.h"
+#include "agent/spatial_tools/governance_tools.h"
+#include "agent/mcp_resources.h"
+#include "agent/spatial_tools/governance_tools.h"
+#include "processing/framework/output_catalog.h"
+#include "workspace_state.h"
 #include "agent/spatial_tools/spatial_tool.h"
 #include "agent/data_platform_tools.h"
 
@@ -798,8 +803,19 @@ void McpServer::handleRequest(const QVariantMap &request)
     }
     else if (method == QStringLiteral("resources/list"))
     {
+        sendResourceList(id, params);
+    }
+    else if (method == QStringLiteral("resources/read"))
+    {
+        sendResourceRead(id, params);
+    }
+    else if (method == QStringLiteral("resources/templates/list"))
+    {
+        const Json::Value templates = sicnu::agent::outputResourceTemplates();
+        const QByteArray raw = QByteArray::fromStdString( Json::writeString( Json::StreamWriterBuilder(), templates ) );
         QVariantMap result;
-        result[QStringLiteral("resources")] = QVariantList();
+        result.insert( QStringLiteral("resourceTemplates"),
+                       QJsonDocument::fromJson( raw ).toVariant() );
         sendResponse(id, result);
     }
     else if (method == QStringLiteral("prompts/list"))
@@ -1637,6 +1653,98 @@ QVariantMap McpServer::handleArtifactRead(const QVariantMap &arguments)
         result[QStringLiteral("content")] = text;
     }
     return result;
+}
+
+// --- Outputs management track (GOAL 05 / WP-B): MCP resources/* ------------
+
+namespace
+{
+
+/// The generated-outputs snapshot for resources/*: shared collector over the
+/// wired services; either missing service yields an empty snapshot (resources
+/// answer "no outputs" instead of failing the protocol surface).
+std::vector<sicnu::outputs::OutputRecord> outputRecordsForResources()
+{
+    const auto &services = sicnu::agent::AgentServices::instance();
+    const QVector<sicnu::outputs::OutputRecord> records =
+        sicnu::agent::spatial_tools::collectOutputRecords( services.dataManager(),
+                                                           services.workspaceService() );
+    return std::vector<sicnu::outputs::OutputRecord>( records.cbegin(), records.cend() );
+}
+
+} // namespace
+
+void McpServer::sendResourceList(const QVariant &id, const QVariantMap &params)
+{
+    int cursor = 0;
+    const QString rawCursor = params.value(QStringLiteral("cursor")).toString();
+    if (!rawCursor.isEmpty())
+    {
+        bool cursorOk = false;
+        const int parsedCursor = rawCursor.toInt(&cursorOk);
+        if (!cursorOk || parsedCursor < 0)
+        {
+            sendError(id, -32602,
+                      QStringLiteral("resources/list: cursor must be a non-negative integer, got: %1")
+                          .arg(rawCursor.left(64)));
+            return;
+        }
+        cursor = parsedCursor;
+    }
+    const int limit = params.value(QStringLiteral("limit")).toInt();
+
+    const sicnu::agent::OutputResourcePage page =
+        sicnu::agent::listOutputResources( outputRecordsForResources(), limit, cursor );
+    QVariantList resources;
+    for (const sicnu::agent::OutputResourceDescriptor &descriptor : page.resources)
+    {
+        QVariantMap entry;
+        entry.insert(QStringLiteral("uri"), QString::fromStdString(descriptor.uri));
+        entry.insert(QStringLiteral("name"), QString::fromStdString(descriptor.name));
+        entry.insert(QStringLiteral("description"), QString::fromStdString(descriptor.description));
+        if (!descriptor.mimeType.empty())
+            entry.insert(QStringLiteral("mimeType"), QString::fromStdString(descriptor.mimeType));
+        resources.append(entry);
+    }
+    QVariantMap result;
+    result.insert(QStringLiteral("resources"), resources);
+    if (page.nextCursor != 0)
+        result.insert(QStringLiteral("nextCursor"), page.nextCursor);
+    sendResponse(id, result);
+}
+
+void McpServer::sendResourceRead(const QVariant &id, const QVariantMap &params)
+{
+    const QString uri = params.value(QStringLiteral("uri")).toString();
+    if (uri.isEmpty())
+    {
+        sendError(id, -32602, QStringLiteral("resources/read: uri is required"));
+        return;
+    }
+    const sicnu::agent::OutputResourceRead read =
+        sicnu::agent::readOutputResource( outputRecordsForResources(), uri.toStdString() );
+    if (!read.ok)
+    {
+        sendError(id, read.errorCode, QString::fromStdString(read.errorMessage));
+        return;
+    }
+    QVariantMap content;
+    content.insert(QStringLiteral("uri"), QString::fromStdString(read.uri));
+    content.insert(QStringLiteral("mimeType"), QString::fromStdString(read.mimeType));
+    if (read.blob)
+        content.insert(QStringLiteral("blob"), QString::fromStdString(read.blobBase64));
+    else
+    {
+        // Large artifact: the manifest rides as the text content; the chunked
+        // traversal hint is inside it (artifact_read on manifestJson.path).
+        content.insert(QStringLiteral("text"),
+                       QString::fromStdString(Json::writeString(Json::StreamWriterBuilder(), read.manifestJson)));
+    }
+    QVariantList contents;
+    contents.append(content);
+    QVariantMap result;
+    result.insert(QStringLiteral("contents"), contents);
+    sendResponse(id, result);
 }
 
 // MCP Handlers implementation

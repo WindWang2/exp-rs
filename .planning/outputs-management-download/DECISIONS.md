@@ -40,3 +40,15 @@ GOAL 默认 2 指定文件缺失 → `-32001 resource missing`。现有 mcp_serv
 
 ## D-011 · CLI e2e 范式（2026-12-03）
 GOAL 引用的 `tests/cli_workflow_execution.py` 在 master 不存在（属开放 PR #2252）。**默认**：`tests/cli_outputs.py` 用 Python subprocess 驱动真实 `sicnu_geo_rs_cli`（`$<TARGET_FILE:sicnu_geo_rs_cli>` 编入），`add_test(NAME cli_outputs COMMAND ${Python_EXECUTABLE} …)` 注册——与 #2252 落地后形态兼容，避免 C++ popen 重复造轮子。
+
+## D-012 · Dock 宿主准入扩展（2026-12-03）
+`agent_tool_host.cpp` 的 copilot 目录原先只收录 `readDiscovery` 命中的 spatial 工具（:172-173），执行路由同样（:841）。**默认**：新增 `spatialOutputsWrite(id)` 精确集 {asset:export, asset:discard}，目录过滤与执行路由改为 `readDiscovery || spatialOutputsWrite`；审批保持默认拒绝路径（不在 safeView/readDiscovery → needsApproval=true），approvalPlan 为两工具打 `category: asset-write`。`asset:list_outputs` 进 readDiscovery（只读免审批）。
+
+## D-013 · WP-D purge 语义（2026-12-03）
+`outputs purge --temp` 按记录逐条 reap（每条事务性：unloaded 先行，删除失败降级为警告继续）——满足"中途失败无半删、failed[] 列出并继续"；每次应用写一条 `RetentionRecord`（schema sicnu.retention-record/1）进 workspace 审计。`--dry-run` 纯计划不审计。仅序列化 ProjectPersistent 资产 → 重载后 temp 候选为空是产品语义，CLI e2e 对 purge 断言 exit 0 与 dryRun 标记，实际 temp 清理在 `test_data_manager_reap.cpp`（既有）API 级覆盖。
+
+## D-014 · 导出目标"不进工程资产树"的判定（2026-12-03）
+无"工程资产根"概念可查（治理层无单一 root）。**默认**：工具级规则 = 目标目录不得与任一选中产物的源目录重叠（双向 contains 判定，canonical 路径，任一路径无法 canonical 则拒绝关闭）；MCP 面的 SICNU_MCP_WORKSPACE 包含性由既有 `validateWorkspacePaths` 参数扫描承担。
+
+## D-015 · Phase 提交粒度（2026-12-03）
+WP-B 文件与 WP-A 共享 tests/CMakeLists.txt 等注册文件；为保持每个 commit 可构建，Phase 1 与 Phase 2 合并为一次 commit（各自 gate 证据独立留在 EVIDENCE.md）。后续 Phase 3–5 同理按"可构建"边界提交。

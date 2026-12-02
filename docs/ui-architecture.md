@@ -13,7 +13,9 @@ Top:    Ribbon (tabs: 工程 编辑 矢量编辑 地图 数据 预处理 增强 
 Left:   数据管理 (Data assets) | 工作区治理 (Results & governance) | 视图图层 | 文件浏览
 Center: Map canvas / Layout studio / primary work areas (classification, OBIA, georeferencer)
 Right:  one shared tab group: 处理工具箱, inspector docks (识别/光谱/拉伸),
-        任务 panel, 流程 editor, AI Copilot, 时序/数据集/模型/实验/制图/视觉分析
+        任务 panel, 流程 editor, AI Copilot (页签: 对话 / 产物 OutputsTab —
+        生成产物按运行分组, 上图/打开文件夹/导出/复制路径/丢弃),
+        时序/数据集/模型/实验/制图/视觉分析
 Bottom: 任务中心 (RsJobPanel) | 系统日志
 ```
 

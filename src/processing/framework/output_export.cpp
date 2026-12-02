@@ -1,0 +1,539 @@
+#include "processing/framework/output_export.h"
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <json/json.h>
+#include <set>
+#include <thread>
+
+namespace sicnu::outputs
+{
+
+namespace fs = std::filesystem;
+
+namespace
+{
+
+constexpr const char *kManifestSchema = "sicnu.output-manifest/1";
+constexpr size_t kShaChunkSize = 64 * 1024;
+
+std::string uniqueSuffix()
+{
+  // Portable uniqueness: monotonic counter + thread id hash + steady clock.
+  static std::atomic<long long> counter{ 0 };
+  const auto now = std::chrono::steady_clock::now().time_since_epoch().count();
+  const auto tid = std::hash<std::thread::id>{}( std::this_thread::get_id() );
+  return std::to_string( counter.fetch_add( 1 ) ) + "-" + std::to_string( tid ) + "-" + std::to_string( now );
+}
+
+/// File name inside the export: base name of the source, disambiguated with
+/// the assetId when two records collide on one name. Traversal-safe: the
+/// result is a single path component — "." / ".." / separators never pass.
+std::string exportFileNameFor( const OutputRecord &record, std::set<std::string> &usedNames )
+{
+  std::string name = fs::path( record.path ).filename().string();
+  if ( name.empty() || name == "." || name == ".." ||
+       name.find( '/' ) != std::string::npos || name.find( '\\' ) != std::string::npos )
+    name = record.assetId + ".bin";
+  if ( !usedNames.insert( name ).second )
+  {
+    const size_t dot = name.rfind( '.' );
+    const std::string stem = dot == std::string::npos ? name : name.substr( 0, dot );
+    const std::string ext = dot == std::string::npos ? std::string() : name.substr( dot );
+    name = record.assetId + "-" + stem + ext;
+    // UUID-asset collisions are practically impossible; still, keep the
+    // loop bounded instead of silently writing one file over another.
+    int attempt = 1;
+    while ( !usedNames.insert( name ).second && attempt < 100 )
+      name = record.assetId + "-" + stem + "-" + std::to_string( attempt++ ) + ext;
+  }
+  return name;
+}
+
+} // namespace
+
+std::string exportStatusToString( ExportStatus status )
+{
+  switch ( status )
+  {
+    case ExportStatus::Success:
+      return "EXPORT_OK";
+    case ExportStatus::Partial:
+      return "EXPORT_PARTIAL";
+    case ExportStatus::TooLarge:
+      return "EXPORT_TOO_LARGE";
+    case ExportStatus::InvalidDestination:
+      return "EXPORT_DEST_INVALID";
+    case ExportStatus::IoError:
+      return "EXPORT_IO_ERROR";
+  }
+  return "EXPORT_IO_ERROR";
+}
+
+// ---------------------------------------------------------------------------
+// SHA-256 (FIPS 180-4), compact implementation, no external dependency.
+// ---------------------------------------------------------------------------
+
+namespace
+{
+
+struct Sha256Context
+{
+  uint32_t state[8];
+  uint64_t bitLen = 0;
+  uint8_t buffer[64] = {};
+  size_t bufferLen = 0;
+};
+
+constexpr uint32_t kShaK[64] = {
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+};
+
+uint32_t rotr( uint32_t value, unsigned bits )
+{
+  return ( value >> bits ) | ( value << ( 32 - bits ) );
+}
+
+void sha256Init( Sha256Context &ctx )
+{
+  ctx.state[0] = 0x6a09e667;
+  ctx.state[1] = 0xbb67ae85;
+  ctx.state[2] = 0x3c6ef372;
+  ctx.state[3] = 0xa54ff53a;
+  ctx.state[4] = 0x510e527f;
+  ctx.state[5] = 0x9b05688c;
+  ctx.state[6] = 0x1f83d9ab;
+  ctx.state[7] = 0x5be0cd19;
+  ctx.bitLen = 0;
+  ctx.bufferLen = 0;
+}
+
+void sha256Transform( Sha256Context &ctx, const uint8_t *chunk )
+{
+  uint32_t w[64];
+  for ( int i = 0; i < 16; ++i )
+    w[i] = ( uint32_t( chunk[i * 4] ) << 24 ) | ( uint32_t( chunk[i * 4 + 1] ) << 16 ) |
+           ( uint32_t( chunk[i * 4 + 2] ) << 8 ) | uint32_t( chunk[i * 4 + 3] );
+  for ( int i = 16; i < 64; ++i )
+  {
+    const uint32_t s0 = rotr( w[i - 15], 7 ) ^ rotr( w[i - 15], 18 ) ^ ( w[i - 15] >> 3 );
+    const uint32_t s1 = rotr( w[i - 2], 17 ) ^ rotr( w[i - 2], 19 ) ^ ( w[i - 2] >> 10 );
+    w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+  }
+
+  uint32_t a = ctx.state[0], b = ctx.state[1], c = ctx.state[2], d = ctx.state[3];
+  uint32_t e = ctx.state[4], f = ctx.state[5], g = ctx.state[6], h = ctx.state[7];
+
+  for ( int i = 0; i < 64; ++i )
+  {
+    const uint32_t s1 = rotr( e, 6 ) ^ rotr( e, 11 ) ^ rotr( e, 25 );
+    const uint32_t ch = ( e & f ) ^ ( ~e & g );
+    const uint32_t temp1 = h + s1 + ch + kShaK[i] + w[i];
+    const uint32_t s0 = rotr( a, 2 ) ^ rotr( a, 13 ) ^ rotr( a, 22 );
+    const uint32_t maj = ( a & b ) ^ ( a & c ) ^ ( b & c );
+    const uint32_t temp2 = s0 + maj;
+    h = g;
+    g = f;
+    f = e;
+    e = d + temp1;
+    d = c;
+    c = b;
+    b = a;
+    a = temp1 + temp2;
+  }
+
+  ctx.state[0] += a;
+  ctx.state[1] += b;
+  ctx.state[2] += c;
+  ctx.state[3] += d;
+  ctx.state[4] += e;
+  ctx.state[5] += f;
+  ctx.state[6] += g;
+  ctx.state[7] += h;
+}
+
+void sha256Update( Sha256Context &ctx, const char *data, size_t length )
+{
+  ctx.bitLen += static_cast<uint64_t>( length ) * 8;
+  const auto *bytes = reinterpret_cast<const uint8_t *>( data );
+  while ( length > 0 )
+  {
+    const size_t take = std::min( length, sizeof( ctx.buffer ) - ctx.bufferLen );
+    std::memcpy( ctx.buffer + ctx.bufferLen, bytes, take );
+    ctx.bufferLen += take;
+    bytes += take;
+    length -= take;
+    if ( ctx.bufferLen == sizeof( ctx.buffer ) )
+    {
+      sha256Transform( ctx, ctx.buffer );
+      ctx.bufferLen = 0;
+    }
+  }
+}
+
+std::string sha256FinalHex( Sha256Context &ctx )
+{
+  const size_t savedLen = ctx.bufferLen;
+  uint8_t pad[72];
+  std::memset( pad, 0, sizeof( pad ) );
+  pad[0] = 0x80;
+  // 0x80 + zero pad so that (savedLen + padLen) % 64 == 56; sha256Update
+  // transforms full 64-byte blocks on the way, leaving bufferLen == 56.
+  const size_t padLen = savedLen < 56 ? 56 - savedLen : 120 - savedLen;
+  const uint64_t bitLen = ctx.bitLen;
+  sha256Update( ctx, reinterpret_cast<const char *>( pad ), padLen );
+  // Append the 64-bit big-endian length manually (bitLen must not be
+  // re-counted by sha256Update).
+  uint8_t lenBytes[8];
+  for ( int i = 0; i < 8; ++i )
+    lenBytes[i] = static_cast<uint8_t>( ( bitLen >> ( 56 - i * 8 ) ) & 0xFF );
+  std::memcpy( ctx.buffer + ctx.bufferLen, lenBytes, 8 );
+  ctx.bufferLen += 8;
+  sha256Transform( ctx, ctx.buffer );
+
+  static const char *kHex = "0123456789abcdef";
+  std::string hex;
+  hex.reserve( 64 );
+  for ( const uint32_t word : ctx.state )
+    for ( int shift = 28; shift >= 0; shift -= 4 )
+      hex.push_back( kHex[( word >> shift ) & 0xF] );
+  return hex;
+}
+
+} // namespace
+
+std::string sha256HexBytes( const char *data, size_t length )
+{
+  Sha256Context ctx;
+  sha256Init( ctx );
+  sha256Update( ctx, data, length );
+  return sha256FinalHex( ctx );
+}
+
+std::string sha256HexFile( const std::string &path )
+{
+  std::ifstream in( path, std::ios::binary );
+  if ( !in )
+    return {};
+  Sha256Context ctx;
+  sha256Init( ctx );
+  std::vector<char> chunk( kShaChunkSize );
+  while ( in.good() )
+  {
+    in.read( chunk.data(), static_cast<std::streamsize>( chunk.size() ) );
+    const size_t got = static_cast<size_t>( in.gcount() );
+    if ( got > 0 )
+      sha256Update( ctx, chunk.data(), got );
+  }
+  return in.eof() ? sha256FinalHex( ctx ) : std::string();
+}
+
+// ---------------------------------------------------------------------------
+// Manifest
+// ---------------------------------------------------------------------------
+
+std::optional<Manifest> parseManifestJson( const std::string &jsonText )
+{
+  Json::Value root;
+  Json::Reader reader;
+  if ( !reader.parse( jsonText, root ) || !root.isObject() )
+    return std::nullopt;
+  Manifest manifest;
+  manifest.schema = root.get( "schema", "" ).asString();
+  if ( manifest.schema != kManifestSchema )
+    return std::nullopt;
+  manifest.destination = root.get( "destination", "" ).asString();
+  const Json::Value &entries = root["entries"];
+  if ( !entries.isArray() )
+    return std::nullopt;
+  for ( const Json::Value &entry : entries )
+  {
+    ManifestEntry parsed;
+    parsed.assetId = entry.get( "assetId", "" ).asString();
+    parsed.executionId = entry.get( "executionId", "" ).asString();
+    parsed.file = entry.get( "file", "" ).asString();
+    parsed.sourcePath = entry.get( "sourcePath", "" ).asString();
+    parsed.bytes = entry.get( "bytes", 0 ).asInt64();
+    parsed.sha256 = entry.get( "sha256", "" ).asString();
+    parsed.status = entry.get( "status", "" ).asString();
+    manifest.entries.push_back( parsed );
+  }
+  const Json::Value &summary = root["summary"];
+  if ( summary.isObject() )
+  {
+    manifest.summary.total = summary.get( "total", 0 ).asInt();
+    manifest.summary.copied = summary.get( "copied", 0 ).asInt();
+    manifest.summary.missing = summary.get( "missing", 0 ).asInt();
+    manifest.summary.bytes = summary.get( "bytes", 0 ).asInt64();
+  }
+  return manifest;
+}
+
+std::string verifyExportedTree( const std::string &manifestPath )
+{
+  std::ifstream in( manifestPath, std::ios::binary );
+  if ( !in )
+    return "manifest not readable: " + manifestPath;
+  const std::string text( ( std::istreambuf_iterator<char>( in ) ), std::istreambuf_iterator<char>() );
+  const auto manifest = parseManifestJson( text );
+  if ( !manifest )
+    return "manifest malformed or foreign schema";
+  const fs::path root = fs::path( manifestPath ).parent_path();
+  for ( const ManifestEntry &entry : manifest->entries )
+  {
+    if ( entry.status != "ok" )
+      continue;
+    const fs::path file = root / entry.file;
+    std::error_code ec;
+    if ( !fs::is_regular_file( file, ec ) )
+      return "missing exported file: " + entry.file;
+    const long long size = static_cast<long long>( fs::file_size( file, ec ) );
+    if ( ec )
+      return "stat failed: " + entry.file;
+    if ( size != entry.bytes )
+      return "size mismatch for " + entry.file;
+    const std::string digest = sha256HexFile( file.string() );
+    if ( digest.empty() || digest != entry.sha256 )
+      return "sha256 mismatch for " + entry.file;
+  }
+  return {};
+}
+
+// ---------------------------------------------------------------------------
+// Export
+// ---------------------------------------------------------------------------
+
+ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
+                                       const std::string &destDirText,
+                                       const ExportOptions &options )
+{
+  ExportResult result;
+
+  const long long byteBudget = options.maxTotalBytes < 0 ? kMaxExportBytes : options.maxTotalBytes;
+  const int fileBudget = options.maxFiles < 0 ? kMaxExportFiles : options.maxFiles;
+
+  if ( destDirText.empty() )
+  {
+    result.status = ExportStatus::InvalidDestination;
+    result.error = "destination is empty";
+    return result;
+  }
+  const fs::path destDir = fs::path( destDirText );
+  std::error_code ec;
+  if ( fs::exists( destDir, ec ) )
+  {
+    result.status = ExportStatus::InvalidDestination;
+    result.error = "destination already exists: " + destDirText;
+    return result;
+  }
+
+  // Pre-flight budget check: nothing may be created on a TooLarge outcome.
+  long long totalBytes = 0;
+  for ( const OutputRecord &record : records )
+  {
+    totalBytes += record.sizeBytes > 0 ? record.sizeBytes : 0;
+    if ( totalBytes > byteBudget )
+    {
+      result.status = ExportStatus::TooLarge;
+      result.error = "combined size " + std::to_string( totalBytes ) + " exceeds budget " +
+                     std::to_string( byteBudget );
+      return result;
+    }
+  }
+  if ( static_cast<int>( records.size() ) > fileBudget )
+  {
+    result.status = ExportStatus::TooLarge;
+    result.error = "file count " + std::to_string( records.size() ) + " exceeds budget " +
+                   std::to_string( fileBudget );
+    return result;
+  }
+
+  // Staging directory lives next to the destination so the final rename is
+  // a same-filesystem atomic move.
+  const fs::path stagingRoot = options.stagingRoot.empty() ? destDir.parent_path() : fs::path( options.stagingRoot );
+  if ( stagingRoot.empty() )
+  {
+    result.status = ExportStatus::InvalidDestination;
+    result.error = "destination has no parent directory";
+    return result;
+  }
+  const fs::path staging = stagingRoot / ( ".exp-rs-export-" + uniqueSuffix() );
+  std::error_code mkEc;
+  fs::create_directories( staging, mkEc );
+  if ( mkEc )
+  {
+    result.status = ExportStatus::IoError;
+    result.error = "cannot create staging directory " + staging.string() + ": " + mkEc.message();
+    return result;
+  }
+
+  auto failOut = [&]( ExportStatus status, const std::string &message )
+  {
+    std::error_code rmEc;
+    fs::remove_all( staging, rmEc );
+    result.status = status;
+    result.error = message;
+    return result;
+  };
+
+  std::set<std::string> usedNames;
+  for ( const OutputRecord &record : records )
+  {
+    if ( options.shouldStop && options.shouldStop() )
+    {
+      // Cooperative cancel: everything not yet copied is recorded as a
+      // cancelled entry (status "missing" + error note) so the manifest
+      // stays an honest inventory; the loop keeps the accounting intact.
+      ExportEntry entry;
+      entry.assetId = record.assetId;
+      entry.executionId = record.executionId;
+      entry.sourcePath = record.path;
+      entry.fileName = exportFileNameFor( record, usedNames );
+      entry.ok = false;
+      entry.status = "missing";
+      entry.error = "cancelled";
+      result.missing++;
+      result.entries.push_back( std::move( entry ) );
+      continue;
+    }
+
+    ExportEntry entry;
+    entry.assetId = record.assetId;
+    entry.executionId = record.executionId;
+    entry.sourcePath = record.path;
+    entry.fileName = exportFileNameFor( record, usedNames );
+
+    std::error_code fileEc;
+    const bool regular = fs::is_regular_file( record.path, fileEc ) && !fileEc;
+    if ( !regular )
+    {
+      entry.ok = false;
+      entry.status = "missing";
+      entry.error = "source is not a readable regular file";
+      result.missing++;
+      result.entries.push_back( std::move( entry ) );
+      continue;
+    }
+
+    const long long size = static_cast<long long>( fs::file_size( record.path, fileEc ) );
+    if ( fileEc )
+    {
+      entry.ok = false;
+      entry.status = "missing";
+      entry.error = "stat failed: " + fileEc.message();
+      result.missing++;
+      result.entries.push_back( std::move( entry ) );
+      continue;
+    }
+
+    std::error_code copyEc;
+    fs::copy_file( record.path, staging / entry.fileName, fs::copy_options::overwrite_existing, copyEc );
+    if ( copyEc )
+    {
+      entry.ok = false;
+      entry.status = "missing";
+      entry.error = "copy failed: " + copyEc.message();
+      result.missing++;
+      result.entries.push_back( std::move( entry ) );
+      continue;
+    }
+
+    entry.bytes = size;
+    entry.sha256 = sha256HexFile( ( staging / entry.fileName ).string() );
+    entry.ok = true;
+    entry.status = "ok";
+    result.copied++;
+    result.totalBytes += size;
+    result.entries.push_back( std::move( entry ) );
+  }
+
+  // Manifest first inside staging, then one rename publishes everything.
+  Json::Value manifestRoot( Json::objectValue );
+  manifestRoot["schema"] = kManifestSchema;
+  const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                       std::chrono::system_clock::now().time_since_epoch() )
+                       .count();
+  manifestRoot["createdAtMs"] = static_cast<Json::Int64>( nowMs );
+  manifestRoot["destination"] = fs::weakly_canonical( destDir, ec ).string();
+  Json::Value entriesJson( Json::arrayValue );
+  for ( const ExportEntry &entry : result.entries )
+  {
+    Json::Value entryJson( Json::objectValue );
+    entryJson["assetId"] = entry.assetId;
+    entryJson["executionId"] = entry.executionId;
+    entryJson["file"] = entry.fileName;
+    entryJson["sourcePath"] = entry.sourcePath;
+    entryJson["bytes"] = static_cast<Json::Int64>( entry.bytes );
+    entryJson["sha256"] = entry.sha256;
+    entryJson["status"] = entry.status;
+    if ( !entry.error.empty() )
+      entryJson["error"] = entry.error;
+    entriesJson.append( entryJson );
+  }
+  manifestRoot["entries"] = entriesJson;
+  Json::Value summary( Json::objectValue );
+  summary["total"] = static_cast<Json::Int>( result.entries.size() );
+  summary["copied"] = result.copied;
+  summary["missing"] = result.missing;
+  summary["bytes"] = static_cast<Json::Int64>( result.totalBytes );
+  manifestRoot["summary"] = summary;
+
+  Json::StreamWriterBuilder builder;
+  builder["indentation"] = "  ";
+  const std::string manifestText = Json::writeString( builder, manifestRoot );
+  {
+    std::ofstream out( staging / "manifest.json", std::ios::binary | std::ios::trunc );
+    if ( !out )
+      return failOut( ExportStatus::IoError, "cannot write manifest" );
+    out << manifestText;
+    out.flush();
+    if ( !out )
+      return failOut( ExportStatus::IoError, "manifest write failed" );
+  }
+  result.manifestPath = ( staging / "manifest.json" ).string();
+
+  fs::rename( staging, destDir, ec );
+  if ( !ec )
+  {
+    // The staged manifest moved with the rename — repoint the result at its
+    // published location.
+    result.manifestPath = ( destDir / "manifest.json" ).string();
+  }
+  if ( ec )
+  {
+    // The pre-flight existence check and this rename race with concurrent
+    // publishers: if the destination appeared in between, FAIL CLOSED —
+    // never merge our staged files into a tree someone else created.
+    std::error_code existsEc;
+    if ( fs::exists( destDir, existsEc ) )
+      return failOut( ExportStatus::InvalidDestination,
+                      "destination appeared concurrently: " + destDirText );
+    // The destination still does not exist (parent vanished or transient
+    // rename failure): retry once through a copy-based publish so a partial
+    // result is still delivered honestly.
+    std::error_code copyAllEc;
+    fs::copy( staging, destDir, fs::copy_options::recursive, copyAllEc );
+    if ( copyAllEc )
+      return failOut( ExportStatus::IoError, "publish failed: " + ec.message() );
+    std::error_code rmEc;
+    fs::remove_all( staging, rmEc );
+    result.manifestPath = ( destDir / "manifest.json" ).string();
+  }
+
+  result.status = result.missing > 0 ? ExportStatus::Partial : ExportStatus::Success;
+  return result;
+}
+
+} // namespace sicnu::outputs

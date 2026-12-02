@@ -1,0 +1,79 @@
+# Generated-output retention: state machine, rules and audit
+
+Outputs management track (GOAL 05 / WP-E). Retention defines how generated
+outputs age out — as an EXPLICIT evaluation, never an automatic startup
+sweep: nothing is deleted on launch, and no timer runs. The surfaces expose
+"evaluate now" and dry-run only (`outputs purge --temp [--dry-run]` in the
+CLI; the preferences page supplies the rules).
+
+## State machine
+
+```
+temp → committed → archived
+                    ↘ orphaned (backing file vanished; the record stays)
+```
+
+- `temp` — pre-publish staging or task-scope temporary outputs
+  (`PersistencePolicy::TaskTemporary`).
+- `committed` — published, governed assets. **Never auto-deleted.**
+- `archived` — moved into the retention scope by an explicit transition
+  (`sicnu::outputs::applyRetentionTransition`, temp → archived only).
+- `orphaned` — evaluation found the record's file missing. The record is
+  kept and the finding is reported (`MarkOrphaned`); retention never
+  silently deletes records.
+
+Core: `src/processing/framework/output_retention.{h,cpp}` (Qt-free, pure
+evaluation, bounded O(n log n) for ≤ 10,000 records).
+
+## Rules (defaults from the Generated Outputs preferences page)
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `preferences/outputs/retentionDays` | 7 | temp/archived older than this become purge candidates; 0 = age purging off |
+| `preferences/outputs/quotaMB` | 0 | combined budget over non-committed outputs; 0 = quota off; when exceeded, oldest temp/archived unreferenced records purge first |
+| `preferences/outputs/defaultDownloadDir` | (empty) | prefill for export destinations |
+
+Hard protections (enforced in `evaluateRetention`, not configurable):
+committed records keep (`committed-protected`); lineage-referenced records
+keep (`lineage-referenced`); orphaned records mark (`file-missing`).
+
+## Audit trail
+
+Every APPLIED retention run appends an audit record with schema
+`sicnu.retention-record/1` to the workspace governance audit trail
+(`WorkspaceService::audit` → `GovernanceStore::appendAudit`; actor
+`retention`, action `outputs.retention`):
+
+```json
+{"schema":"sicnu.retention-record/1","evaluatedAt":1764723456789.0,
+ "dryRun":false,"actor":"cli","kept":3,"archived":0,"purged":2,
+ "markedOrphaned":1,"totalBytes":5242880.0,"failed":["asset-x: …"]}
+```
+
+`evaluatedAt` is epoch **milliseconds** written as a JSON double and read
+back to `qint64` (`retention_records.h` documents the convention; the
+round trip is precision-tested). `failed[]` lists files whose deletion
+failed — the sweep continues, the failure is surfaced, and the catalog never
+points at a deleted file. Dry-run evaluations are NOT audited (they are pure
+plans).
+
+## Reading records back
+
+`RetentionRecord::tail(service, limit)` walks the newest audit entries and
+returns the retention-shaped ones (newest first).
+
+## Where retention runs
+
+| Surface | Action |
+| --- | --- |
+| CLI | `outputs purge --temp [--dry-run]` (see `docs/cli/outputs.md`) |
+| Preferences | the Generated Outputs page configures the rules only — configuration is never a schedule |
+| Dock / tools | listing surfaces the state; discard stays user-confirmed and reference-guarded |
+
+## Tests
+
+`ctest -R "test_output_retention|test_preferences_outputs"` — committed
+protection, reference protection, quota order, orphan marking, the
+temp→archived transition, the audit-record ms-precision round trip, and the
+three preference keys' persistence. Startup non-automation is enforced by
+`rg -n -i 'retention' src/app/main.cpp src/app/main_window.cpp` → 0 hits.

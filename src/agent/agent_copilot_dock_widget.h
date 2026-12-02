@@ -33,6 +33,11 @@ namespace sicnu::data
 class DataManager;
 }
 
+namespace sicnu::agent
+{
+class ResultsPanelWidget;
+}
+
 class QgsMapCanvas;
 class QgsRubberBand;
 
@@ -243,6 +248,10 @@ class SICNU_AGENT_EXPORT AgentCopilotDockWidget : public QDockWidget
       QPointer<QLabel> durationLabel;
       bool expanded = true;
     } m_runInspector;
+
+    /// Outputs panel (GOAL 05 / WP-C): the "产物" tab. Owned as a child of
+    /// the tab widget; raw pointer because the dock outlives it 1:1.
+    ResultsPanelWidget *m_resultsPanel = nullptr;
 };
 
 } // namespace sicnu::agent

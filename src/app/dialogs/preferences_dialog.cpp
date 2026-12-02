@@ -13,6 +13,7 @@
 #include <QDialogButtonBox>
 #include <QSettings>
 #include <QFileDialog>
+#include <QSpinBox>
 #include <QMessageBox>
 #include <QCheckBox>
 #include <QScrollArea>
@@ -93,6 +94,7 @@ PreferencesDialog::PreferencesDialog(QWidget *parent)
 
     setupGeneralTab();
     setupToolsTab();
+    setupOutputsTab();
     setupAboutTab();
     // Plugin-contributed pages last (ExpRS Developer Platform 3.0). The map
     // is CONSUMED: addTab reparents (and the dialog eventually deletes) each
@@ -259,6 +261,59 @@ void PreferencesDialog::setupToolsTab()
     m_tabWidget->addTab( scrollablePage( tab ), tr( "External Tools" ) );
 }
 
+void PreferencesDialog::setupOutputsTab()
+{
+    // Outputs management (GOAL 05 / WP-E): default download directory +
+    // retention configuration. The policy is NOT scheduled anywhere — the
+    // CLI/Dock retention evaluation reads these values on an explicit run.
+    auto *tab = new QWidget();
+    auto *tabLayout = new QVBoxLayout( tab );
+    tabLayout->setContentsMargins( 8, 8, 8, 8 );
+    tabLayout->setSpacing( 10 );
+
+    auto *downloadGroup = SicnuUi::makeGroup( tab, tr( "Generated Outputs Delivery" ) );
+    auto *downloadForm = SicnuUi::makeFormLayout( downloadGroup );
+
+    m_defaultDownloadDirEdit = new QLineEdit( downloadGroup );
+    m_defaultDownloadDirEdit->setObjectName( QStringLiteral( "preferencesOutputsDownloadDir" ) );
+    m_defaultDownloadDirEdit->setPlaceholderText( tr( "Default directory for exporting generated outputs..." ) );
+    SicnuDialogHelp::tip( m_defaultDownloadDirEdit,
+                          tr( "Prefill for the outputs panel and CLI export destination prompt." ) );
+    auto *dirBrowseBtn = SicnuUi::makeBrowseButton( downloadGroup, tr( "Browse..." ) );
+    connect( dirBrowseBtn, &QPushButton::clicked, this, &PreferencesDialog::onBrowseDownloadDir );
+    downloadForm->addRow( tr( "Default Download Directory" ),
+                          SicnuUi::makeFieldActionRow( m_defaultDownloadDirEdit, dirBrowseBtn ) );
+    tabLayout->addWidget( downloadGroup );
+
+    auto *retentionGroup = SicnuUi::makeGroup(
+        tab, tr( "Retention Policy" ),
+        tr( "Rules used by an explicit retention evaluation (outputs purge). Nothing is deleted automatically." ) );
+    auto *retentionForm = SicnuUi::makeFormLayout( retentionGroup );
+
+    m_retentionDaysSpin = new QSpinBox( retentionGroup );
+    m_retentionDaysSpin->setObjectName( QStringLiteral( "preferencesOutputsRetentionDays" ) );
+    m_retentionDaysSpin->setRange( 0, 3650 );
+    m_retentionDaysSpin->setSuffix( tr( " days" ) );
+    m_retentionDaysSpin->setSpecialValueText( tr( "Keep forever (no age purge)" ) );
+    SicnuDialogHelp::tip( m_retentionDaysSpin,
+                          tr( "Temporary and archived outputs older than this are purge candidates. Committed outputs are never auto-deleted." ) );
+    retentionForm->addRow( tr( "Keep outputs for" ), m_retentionDaysSpin );
+
+    m_quotaMbSpin = new QSpinBox( retentionGroup );
+    m_quotaMbSpin->setObjectName( QStringLiteral( "preferencesOutputsQuotaMb" ) );
+    m_quotaMbSpin->setRange( 0, 1024 * 1024 );
+    m_quotaMbSpin->setSuffix( QStringLiteral( " MiB" ) );
+    m_quotaMbSpin->setSpecialValueText( tr( "Quota off" ) );
+    SicnuDialogHelp::tip( m_quotaMbSpin,
+                          tr( "Size budget for temporary and archived outputs; oldest are purged first when exceeded. 0 disables the quota." ) );
+    retentionForm->addRow( tr( "Storage quota" ), m_quotaMbSpin );
+    tabLayout->addWidget( retentionGroup );
+
+    tabLayout->addStretch( 1 );
+
+    m_tabWidget->addTab( scrollablePage( tab ), tr( "Generated Outputs" ) );
+}
+
 void PreferencesDialog::setupAboutTab()
 {
     auto *tab = new QWidget();
@@ -379,6 +434,36 @@ void PreferencesDialog::setLogFilePath(const QString &path)
     m_logFilePathEdit->setText(path);
 }
 
+QString PreferencesDialog::defaultDownloadDir() const
+{
+    return m_defaultDownloadDirEdit->text();
+}
+
+void PreferencesDialog::setDefaultDownloadDir(const QString &path)
+{
+    m_defaultDownloadDirEdit->setText(path);
+}
+
+int PreferencesDialog::retentionDays() const
+{
+    return m_retentionDaysSpin->value();
+}
+
+void PreferencesDialog::setRetentionDays(int days)
+{
+    m_retentionDaysSpin->setValue(days);
+}
+
+int PreferencesDialog::quotaMB() const
+{
+    return m_quotaMbSpin->value();
+}
+
+void PreferencesDialog::setQuotaMB(int mb)
+{
+    m_quotaMbSpin->setValue(mb);
+}
+
 void PreferencesDialog::loadSettings()
 {
     QSettings settings;
@@ -390,6 +475,10 @@ void PreferencesDialog::loadSettings()
     setOtbPath(settings.value("tools/otbPath", "").toString());
     setLogToFile(settings.value("logging/logToFile", false).toBool());
     setLogFilePath(settings.value("logging/logFilePath", "").toString());
+    // Outputs management (GOAL 05): defaults 7 days, quota off.
+    setDefaultDownloadDir(settings.value("preferences/outputs/defaultDownloadDir", "").toString());
+    setRetentionDays(settings.value("preferences/outputs/retentionDays", 7).toInt());
+    setQuotaMB(settings.value("preferences/outputs/quotaMB", 0).toInt());
     // Reading preferences must not mutate the live project CRS (#1810/APP-D-1
     // residue). The default CRS is consumed only when the user changes it.
 }
@@ -406,6 +495,9 @@ void PreferencesDialog::saveSettings()
     settings.setValue("tools/otbPath", otbPath());
     settings.setValue("logging/logToFile", logToFile());
     settings.setValue("logging/logFilePath", logFilePath());
+    settings.setValue("preferences/outputs/defaultDownloadDir", defaultDownloadDir());
+    settings.setValue("preferences/outputs/retentionDays", retentionDays());
+    settings.setValue("preferences/outputs/quotaMB", quotaMB());
     // Apply to the live project only on an explicit CRS change — saving an
     // unrelated preference must never rewrite the project's CRS.
     if ( defaultCrs() != previousCrs )
@@ -438,6 +530,13 @@ void PreferencesDialog::onBrowseLogPath()
                                                 tr("Log files (*.log);;All files (*)"));
     if (!path.isEmpty())
         m_logFilePathEdit->setText(path);
+}
+
+void PreferencesDialog::onBrowseDownloadDir()
+{
+    QString path = QFileDialog::getExistingDirectory(this, tr("Select Default Download Directory"));
+    if (!path.isEmpty())
+        m_defaultDownloadDirEdit->setText(path);
 }
 
 void PreferencesDialog::onLogToFileToggled(bool checked)
