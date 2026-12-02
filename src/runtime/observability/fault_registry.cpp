@@ -135,6 +135,26 @@ uint32_t armedFaultCount()
     return g_armedCount.load( std::memory_order_relaxed );
 }
 
+std::vector<ArmedFaultSnapshot> armedFaults()
+{
+    std::vector<ArmedFaultSnapshot> snapshot;
+    if ( g_armedCount.load( std::memory_order_relaxed ) == 0 )
+        return snapshot;
+    std::lock_guard<std::mutex> lock( registryMutex() );
+    snapshot.reserve( registryMap().size() );
+    for ( const auto &[name, entry] : registryMap() )
+    {
+        ArmedFaultSnapshot item;
+        item.name = name;
+        item.mode = entry.mode;
+        item.remaining = entry.mode == Mode::EveryNth ? entry.period : entry.remaining;
+        item.calls = entry.calls;
+        item.payload = entry.payload;
+        snapshot.push_back( std::move( item ) );
+    }
+    return snapshot;
+}
+
 ArmedFault::ArmedFault( FaultAction action )
 {
     armFault( std::move( action ) );

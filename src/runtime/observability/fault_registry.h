@@ -27,6 +27,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace sicnu::runtime::observability::fault
 {
@@ -65,6 +66,20 @@ void disarmAllFaults();
 std::string faultPayload( const std::string &name );
 /// Number of currently armed faults (0 = global fast path).
 uint32_t armedFaultCount();
+
+/// Read-only snapshot of the currently armed faults (track 02 WP C): name,
+/// mode, remaining firings / period and payload per entry, sorted by name.
+/// Mutates nothing — the observability panel reads this; arming stays a
+/// test-side operation.
+struct ArmedFaultSnapshot
+{
+    std::string name;
+    Mode mode = Mode::NextN;
+    uint32_t remaining = 0; ///< NextN: firings left; EveryNth: period
+    uint64_t calls = 0;     ///< probe invocations since armed
+    std::string payload;
+};
+std::vector<ArmedFaultSnapshot> armedFaults();
 
 /// Safety net for tests: arm on construction, disarmAll on destruction —
 /// even when an assertion throws mid-test.
