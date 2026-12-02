@@ -1,0 +1,14 @@
+{
+  "id": "gdal_tools:gdaladdo",
+  "task": "overview-building",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "Build or clear internal overview levels on an existing raster (GDAL addo). In-place derived data; improves display access.",
+  "tags": [
+    "addo",
+    "overviews",
+    "pyramids"
+  ],
+  "authoring": "handcrafted"
+}

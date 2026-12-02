@@ -1,0 +1,13 @@
+{
+  "id": "otb_tools:otb_haralick_texture",
+  "task": "texture-analysis",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "Haralick texture feature rasters (OTB).",
+  "tags": [
+    "haralick",
+    "texture",
+    "otb"
+  ]
+}

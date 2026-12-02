@@ -1,0 +1,14 @@
+{
+  "id": "gdal_tools:gdal_translate",
+  "task": "conversion",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "Format conversion, subsetting and reprojection on copy (GDAL translate). Use for format normalization before processing chains.",
+  "tags": [
+    "translate",
+    "conversion",
+    "format"
+  ],
+  "authoring": "handcrafted"
+}

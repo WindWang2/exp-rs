@@ -1,0 +1,13 @@
+{
+  "id": "qgis_algorithms:raster_statistics",
+  "task": "statistics",
+  "input": "raster",
+  "output": "table",
+  "gpu": false,
+  "notes": "Per-band or per-zone statistics over a raster (native).",
+  "tags": [
+    "statistics",
+    "zonal"
+  ],
+  "authoring": "handcrafted"
+}

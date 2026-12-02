@@ -1,0 +1,13 @@
+{
+  "id": "otb_tools:otb_bundle_to_perfect_sensor",
+  "task": "pansharpening",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "Fuse PAN + XS bundle into a perfect-sensor simulation (OTB bundle to perfect sensor).",
+  "tags": [
+    "pansharpen",
+    "fusion",
+    "otb"
+  ]
+}

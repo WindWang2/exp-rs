@@ -1,0 +1,13 @@
+{
+  "id": "gdal_tools:gdalwarp",
+  "task": "reprojection",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "Reproject, clip (cutline) or resample a raster to a target CRS/grid (GDAL warp). Prefer for CRS harmonization before change detection.",
+  "tags": [
+    "warp",
+    "reproject",
+    "clip"
+  ]
+}

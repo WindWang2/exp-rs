@@ -1,0 +1,12 @@
+{
+  "id": "gdal_tools:gdal_rasterize",
+  "task": "rasterization",
+  "input": "vector",
+  "output": "raster",
+  "gpu": false,
+  "notes": "Burn vector features/attributes into a raster grid (GDAL rasterize).",
+  "tags": [
+    "rasterize",
+    "burn"
+  ]
+}

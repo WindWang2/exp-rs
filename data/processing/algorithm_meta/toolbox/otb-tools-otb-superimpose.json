@@ -1,0 +1,13 @@
+{
+  "id": "otb_tools:otb_superimpose",
+  "task": "geometry",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "Resample a moving image onto a reference grid (OTB superimpose) — the co-registration seam before multi-date stacks.",
+  "tags": [
+    "superimpose",
+    "coregistration",
+    "otb"
+  ]
+}
