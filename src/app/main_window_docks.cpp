@@ -22,6 +22,8 @@
 #include "agent/agent_copilot_dock_widget.h"
 #include "agent/tools/agent_session_adapter.h"  // productionAgentOpsDriver (R29-T03)
 #include "app/agent_ops/agent_ops_control_center_dock.h"  // R29-T03 WP09
+#include "app/dialogs/data_doctor_dialog.h"  // track 02 WP A
+#include "app/dialogs/runtime_observability_dialog.h"  // track 02 WP C
 #include "agent/workspace_state.h"
 #include "widgets/spectral_profile_widget.h"
 #include "widgets/spectral_workbench_panel.h"
@@ -432,6 +434,35 @@ void QgisDesktopWindow::setupDockWidgets()
         dock->hide();
     }
 
+    // Data Doctor (track 02 WP A): the read-only doctor kernel's desktop
+    // face — batch dataset examination runs on the bounded UI-scan pool;
+    // the only repair path is an explicit operator task through the Task
+    // Center seam. Hidden by default like the other power-user docks;
+    // toggled from the Window menu below.
+    {
+        auto *dock = new QDockWidget( tr( "Data Doctor" ), this );
+        dock->setObjectName( QStringLiteral( "DataDoctorDock" ) );
+        dock->setWidget( new sicnu::app::DataDoctorDialog( dock ) );
+        m_dataDoctorDock = dock;
+        addDockWidget( Qt::RightDockWidgetArea, dock );
+        tabifyDockWidget( m_workflowDock, dock );
+        dock->hide();
+    }
+
+    // Runtime Observability (track 02 WP C): read-only projection over the
+    // GPU plane, model session pool, agent.run.metrics trace events and the
+    // fault registry. The panel never mutates what it shows; polling stops
+    // when hidden. Hidden by default; toggled from the Window menu below.
+    {
+        auto *dock = new QDockWidget( tr( "Runtime Observability" ), this );
+        dock->setObjectName( QStringLiteral( "RuntimeObservabilityDock" ) );
+        dock->setWidget( new sicnu::app::RuntimeObservabilityDialog( dock ) );
+        m_runtimeObservabilityDock = dock;
+        addDockWidget( Qt::RightDockWidgetArea, dock );
+        tabifyDockWidget( m_workflowDock, dock );
+        dock->hide();
+    }
+
     // Window menu — add dock toggle actions
     // Data Manager toggle is added in setupDataManagerPanel() (created later).
     if (m_windowMenu) {
@@ -455,6 +486,10 @@ void QgisDesktopWindow::setupDockWidgets()
             m_windowMenu->addAction( m_teachingAdminDock->toggleViewAction() );
         if ( m_agentOpsDock )
             m_windowMenu->addAction( m_agentOpsDock->toggleViewAction() );
+        if ( m_dataDoctorDock )
+            m_windowMenu->addAction( m_dataDoctorDock->toggleViewAction() );
+        if ( m_runtimeObservabilityDock )
+            m_windowMenu->addAction( m_runtimeObservabilityDock->toggleViewAction() );
         // Task panel dock is created after setupDockWidgets (setupRibbonAndTaskPanel);
         // its toggle action is added there once the dock exists.
         m_windowMenu->addSeparator();
