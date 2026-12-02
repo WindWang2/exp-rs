@@ -106,6 +106,27 @@ status: **not-executed**
 
 → 四行未全部通过（离线·搬迁 not-executed）→ 按 D10：默认常量不翻转，`default-flip: not-executed`（Phase 5 落定）。
 
+## Phase 4 — 工作包 C 续：探针运行取证（2026-12-03）
+
+| 检查 | 命令 | 退出码 | 结果 |
+| --- | --- | --- | --- |
+| pwsh 可用性 | `which pwsh powershell` | 非 0 | 均 not found（BASELINE §10）→ **探针在本机 not-executed**（D6） |
+| gate 4 | `pwsh scripts/pi_p5_release_probe.ps1 -Language en -OutDir build-logs/pi-p5-<sha>` | — | **not-executed**（无 PowerShell 解释器；Windows 全链路 Requires pwsh ≥ 7.4 + MSVC/dumpbin）。探针脚本已交付：`scripts/pi_p5_release_probe.ps1`（构建复用/单次全量 → staging → 空格+中文搬迁 → 最小 PATH 隔离探测 → 冷启动 → 双语驱动 → 截图 → probe-report.json；非 Windows 宿主 guard 写 executed:false 报告 + exit 3） |
+| Windows ZIP / 截图 | — | — | not-executed（不伪造；两次候选包被停止的先例是不让候选包冒充发布结果） |
+
+验收矩阵「离线·搬迁」行：not-executed（命令与退出码缺位如实标注；上表即证据）。
+
+## Phase 5 — 工作包 D：默认切换与台账（2026-12-03）
+
+| 检查 | 命令 | 退出码 | 结果 |
+| --- | --- | --- | --- |
+| 默认切换判定 | 验收矩阵四行（EVIDENCE 矩阵表） | — | 三行 passed、一行 not-executed → **未全部通过** → 默认常量不翻转（agent_copilot_dock_widget.cpp:204 保持 `"native"`，本 track 未改动该行） |
+| `default-flip` | — | — | **not-executed**（写入依据：方案第 10 节 + D10 规则） |
+| `test_agent_backend_default` | `ctest -R 'agent_backend::' -j1` | 0 | 2/2 passed：断言当前文档化默认 = native、显式 pi/native 双向可达（回退可达性 ✓；若未来四行全过，同一 commit 翻转字面量与 D12 常量即可） |
+| 台账更新 | `docs/development/pi-product-agent/implementation-ledger.md` P4/P5 行 | — | 2026-12-03 结论行已写入（见该文件「2026-12-03 对照（`c728cf9a`）」节） |
+| windows-packaging.md | 「Release probe」节 | — | 已增补（Phase 1 commit febbcfc19e） |
+| model-validation.md | 「Acceptance driver」节 | — | 已增补（Phase 2 commit 6406d84a4d） |
+
 ## OUT_OF_SCOPE
 
 （空——发现即记）
