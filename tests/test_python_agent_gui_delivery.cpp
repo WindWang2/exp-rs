@@ -71,6 +71,10 @@ bool setEnvironmentUtf8( const char *name, const std::optional<QByteArray> &valu
 #endif
 }
 
+// Defined in the Pi acceptance helper block at the bottom of this file; the
+// generated test above uses it for its env-gated screenshot evidence.
+void piAcceptanceGrabWidget( QWidget *widget, const QString &screenshotDir, const QString &name );
+
 void ensureQtApp()
 {
   // Disable the OS credential store before constructing the product dock.
@@ -450,6 +454,11 @@ result.update(valid_pixels=int(valid.sum()), changed_pixels=int((mask == 1).sum(
   // A new Chinese dock restores the completed English Pi conversation from
   // the same saved project. Initialization must not contact the model or
   // replay the native write. Only a new explicit prompt may continue it.
+  const QString fourWayScreenshotDir = qEnvironmentVariable( "SICNU_PI_P4_SCREENSHOT_DIR" );
+  if ( !fourWayScreenshotDir.isEmpty() )
+    piAcceptanceGrabWidget( &dock, fourWayScreenshotDir,
+                            QStringLiteral( "fourway-%1-%2.png" ).arg( chinese ? QStringLiteral( "zh_CN" ) : QStringLiteral( "en" ),
+                                                                       piBackend ? QStringLiteral( "pi" ) : QStringLiteral( "native" ) ) );
   if ( piBackend && !chinese )
   {
     REQUIRE( pythonTaskAdds == 1 );
@@ -520,10 +529,12 @@ result.update(valid_pixels=int(valid.sum()), changed_pixels=int((mask == 1).sum(
 // agent.run.metrics (cost unpriced).
 // Real branch: requires an explicit installed Pi product prefix
 // (SICNU_TEST_PI_PRODUCT_PREFIX), a prepared managed Python environment
-// (SICNU_TEST_PYTHON_ENV_ROOT) and the real-model credentials via
-// SICNU_PI_P4_API_KEY / SICNU_PI_P4_BASE_URL / SICNU_PI_P4_MODEL. Values are
+// (SICNU_TEST_PYTHON_ENV_ROOT) and the real-model credentials via the three
+// SICNU_PI_P4_* environment variables named in DECISIONS D5. Values are
 // injected through LlmConfigManager only; they are never logged or written
-// into evidence.
+// into evidence, and live no longer than the process (with the keychain
+// disabled for tests, the injected profile lands in the redirected
+// process-local settings store, which is blanked again before the run ends).
 // =============================================================================
 
 namespace {
@@ -1082,7 +1093,9 @@ result.update(valid_pixels=int(valid.sum()), changed_pixels=int((mask == 1).sum(
     AgentCopilotDockWidget dock( nullptr, center, piPrefix, checkpointDirectory );
     dock.setContext( &data, nullptr );
 
-    // Credentials come from env vars and stay in memory only.
+    // Credentials come from env vars; with the keychain disabled for tests the
+    // injected profile lives in the redirected process-local settings store
+    // only, and is blanked again before the run ends.
     LlmProviderProfile profile;
     profile.baseUrl = qEnvironmentVariable( "SICNU_PI_P4_BASE_URL" );
     profile.modelName = qEnvironmentVariable( "SICNU_PI_P4_MODEL" );
@@ -1119,10 +1132,15 @@ result.update(valid_pixels=int(valid.sum()), changed_pixels=int((mask == 1).sum(
     }, 900000 ) );
     auto *approval = dock.findChild<QWidget *>( QStringLiteral( "planApprovalCard" ) );
     REQUIRE( approval != nullptr );
-    QPushButton *runButton = nullptr;
-    for ( auto *button : approval->findChildren<QPushButton *>() )
-      if ( button->property( "primary" ).toBool() )
-        runButton = button;
+    QPushButton *runButton = dock.findChild<QPushButton *>( QStringLiteral( "agentApproveOperation" ) );
+    if ( !runButton )
+    {
+      // The real branch runs on the same dock build as the generated fixture;
+      // fall back to the card's primary button if the named control moved.
+      for ( auto *button : approval->findChildren<QPushButton *>() )
+        if ( button->property( "primary" ).toBool() )
+          runButton = button;
+    }
     REQUIRE( runButton != nullptr );
     CHECK( taskId == -1 );
     runButton->click();
@@ -1222,6 +1240,11 @@ result.update(valid_pixels=int(valid.sum()), changed_pixels=int((mask == 1).sum(
         { QStringLiteral( "total" ), static_cast<double>( totalTimer.elapsed() ) } } },
     };
     piAcceptanceWriteEvidence( evidencePath, evidence );
+    // Blank the injected profile so no credential outlives the run in the
+    // redirected settings store.
+    LlmProviderProfile realCleanup;
+    realCleanup.id = QStringLiteral( "acceptance-cleanup" );
+    LlmConfigManager::setActiveProfile( realCleanup );
     return;
   }
 
@@ -1458,6 +1481,11 @@ result.update(valid_pixels=int(valid.sum()), changed_pixels=int((mask == 1).sum(
   CHECK( data.assets().size() == assetsBeforeRestore );
   restoredDock.sendPrompt( QStringLiteral( "Follow-up after restore" ) );
   REQUIRE( piAcceptanceUntil( [&] { return !restoredDock.isRunActive(); }, 120000 ) );
+  bool sawRestoredFollowUp = false;
+  for ( const QLabel *label : restoredDock.findChildren<QLabel *>() )
+    if ( label->text().contains( QStringLiteral( "RESTORED_FOLLOWUP:prior=" ) ) )
+      sawRestoredFollowUp = true;
+  CHECK( sawRestoredFollowUp );
   CHECK( center.allTasks().size() == tasksBeforeRestore );
   CHECK( data.assets().size() == assetsBeforeRestore );
   piAcceptanceGrabWidget( &restoredDock, screenshotDir, QStringLiteral( "restored-%1.png" ).arg( language ) );
@@ -1492,4 +1520,9 @@ result.update(valid_pixels=int(valid.sum()), changed_pixels=int((mask == 1).sum(
       { QStringLiteral( "total" ), static_cast<double>( totalTimer.elapsed() ) } } },
   };
   piAcceptanceWriteEvidence( evidencePath, evidence );
+  // Blank the fixture profile so the redirected settings store holds no
+  // endpoint/key pairing after the run.
+  LlmProviderProfile fixtureCleanup;
+  fixtureCleanup.id = QStringLiteral( "acceptance-cleanup" );
+  LlmConfigManager::setActiveProfile( fixtureCleanup );
 }

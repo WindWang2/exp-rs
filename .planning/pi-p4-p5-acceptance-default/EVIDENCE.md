@@ -7,6 +7,12 @@
 | Phase | 结束时间 | 工具调用次数（约） | 触及文件数 | 备注 |
 | --- | --- | --- | --- | --- |
 | 0 | 2026-12-03 | ~45 | 7（planning 5 + .gitignore + worktree） | 无超包线 |
+| 1 | 2026-12-03 | ~60 | 8（测试/CMake/脚本/文档/planning） | 构建等待占主导；无超包线 |
+| 2 | 2026-12-03 | ~10 | 3 | 无超包线 |
+| 3-4 | 2026-12-03 | ~8 | 2 | 探针 guard 取证 + 文档；无超包线 |
+| 5 | 2026-12-03 | ~6 | 2 | 台账 + 默认判定；无超包线 |
+| 6 | 2026-12-03 | ~6 | 1（REVIEW_LOG） | 两个只读子代理（#2/#3） |
+| 7 | 2026-12-03 | ~20 | 8 | 复核修复（见 Phase 7 节）；无超包线 |
 
 ## Phase 0 — 基线审计（2026-12-03）
 
@@ -80,7 +86,31 @@
 ?? tests/test_pi_p4_real_model.py
 ```
 
+### git status --porcelain（Phase 2 commit 6406d84a4d 前）
+
+```text
+ M .planning/pi-p4-p5-acceptance-default/EVIDENCE.md
+ M docs/development/pi-product-agent/model-validation.md
+```
+
+### git status --porcelain（Phase 4+5 commit ef730aa35d 前）
+
+```text
+ M .planning/pi-p4-p5-acceptance-default/EVIDENCE.md
+ M docs/development/pi-product-agent/implementation-ledger.md
+```
+
+（Phase 3 的探针脚本随 Phase 1 的 commit febbcfc19e 提交，其 porcelain 已含于上方 Phase 1 块。）
+
+### oracle 覆盖边界（如实标注）
+
+本机夹具驱动的 oracle 是 `rs:spectral_index` 单输入 NDVI 场景（12 像元 NDVI=0.5、EPSG:32648、grid、GeoTIFF、assetId、1 输入血缘）。python 变化掩膜子场景（9 有效/4 变化、NoData 255、Byte、2 输入血缘、脚本/环境身份）需要受管 CPython 3.12.16 + wheelhouse（`python_environment.cpp:473` 强制 3.12），Linux 宿主不可离线准备（D7）→ 该子场景按 D7 映射到 Windows 宿主的既有四组合测试路径，本机 **not-executed**；真实分支（Windows stage）的代码断言覆盖该子场景但未执行。
+
 构建资源：`build-logs/resource-monitor.log` 持续记录（60 s 间隔）；16 核主机 load 峰值 ~5.8 < 1.5×16=24，RSS 峰值 ~5.4 GiB → 全程保持 `-j2`，无降级触发。
+
+### 截图目录来源注记
+
+`build-logs/pi-p5-screenshots/` 内 8 张 PNG 是 **P4 夹具驱动**的截图（Linux，经 `SICNU_PI_P4_SCREENSHOT_DIR` 钩子 + `QWidget::grab()` 生成），非 P5 探针产物（探针未执行）。保留该目录名的原因：gate 3 脱敏扫描 glob 为 `build-logs/pi-p5-*/`，该命名使截图与其控制台日志处于扫描覆盖内。
 
 ## P4-REAL（真实模型采样）
 
@@ -122,15 +152,47 @@ status: **not-executed**
 | --- | --- | --- | --- |
 | 默认切换判定 | 验收矩阵四行（EVIDENCE 矩阵表） | — | 三行 passed、一行 not-executed → **未全部通过** → 默认常量不翻转（agent_copilot_dock_widget.cpp:204 保持 `"native"`，本 track 未改动该行） |
 | `default-flip` | — | — | **not-executed**（写入依据：方案第 10 节 + D10 规则） |
-| `test_agent_backend_default` | `ctest -R 'agent_backend::' -j1` | 0 | 2/2 passed：断言当前文档化默认 = native、显式 pi/native 双向可达（回退可达性 ✓；若未来四行全过，同一 commit 翻转字面量与 D12 常量即可） |
+| `test_agent_backend_default` | `ctest -R 'agent_backend::' -j1`（日志 `build-logs/pi-p4-real/ctest-agent-backend-default.log`） | 0 | 2/2 passed：断言当前文档化默认 = native、显式 pi/native 双向可达（回退可达性 ✓；若未来四行全过，同一 commit 翻转字面量与 D12 常量即可） |
 | 台账更新 | `docs/development/pi-product-agent/implementation-ledger.md` P4/P5 行 | — | 2026-12-03 结论行已写入（见该文件「2026-12-03 对照（`c728cf9a`）」节） |
-| windows-packaging.md | 「Release probe」节 | — | 已增补（Phase 1 commit febbcfc19e） |
+| windows-packaging.md | 「Release probe」节 | — | 已增补并在 Phase 7 按复核修正 |
 | model-validation.md | 「Acceptance driver」节 | — | 已增补（Phase 2 commit 6406d84a4d） |
+
+## Phase 6 — 交叉复核（2026-12-03）
+
+三个只读子代理全部完成（无空返回、无失败）：
+
+- **#1 基线审计**（Phase 0）：完整报告并入 BASELINE；0 P0/P1。
+- **#2 对抗审查**：**0 P0、4 P1、4 P2、8 P3**；同时明确验证了脱敏（build-logs 全部工件字节级扫描 0 命中）、断言稳定性（谓词+processEvents 循环、无固定端口、RUN_SERIAL）与默认翻转契约（flip-safe）。P1 全部集中在 P5 探针脚本（从未执行，全部 fails-loud 不产生假通过）+ D6 措辞。发现表与逐条 disposition 见 REVIEW_LOG.md。
+- **#3 Standards/Spec**：AGENTS.md 四准则 0 违反；Completion gate 1-9 逐条判定（gate 8 属进行中预期）；验收矩阵逐行核验；写范围审计 clean（15 个文件全部在声明范围内）；0 P0/P1、1 P2（与 #2 的 D6 发现同一问题）、7 P3。
+
+## Phase 7 — 复核发现修复（2026-12-03）
+
+| 类别 | 修复 | 验证 |
+| --- | --- | --- |
+| P1 探针 exe 定位 | `bin\sicnu_geo_rs.exe` 按 staging 契约直查（staging 脚本要求恰好该名） | 静态（脚本无 pwsh 不可运行） |
+| P1 探针隔离探测 | `where.exe` 改经 `Start-Process cmd -Environment <最小PATH> -Wait -RedirectStandardOutput` 测量子进程真实 PATH | 静态 |
+| P1 探针交付二进制 | 新增 `-TestBuildDir`（默认 `build-dev`）；显式检查 harness 二进制存在并给出 `ENABLE_TESTS=OFF` 原因 | 静态 |
+| P1 "packaged runtimes" 失实 | 交付步骤切换为四组合既有测试（en/zh × Native/Pi + 回环模型夹具），`SICNU_TEST_PI_PRODUCT_PREFIX=<搬迁安装>` + `SICNU_PYTHON_EXECUTABLE=<包内 python>` → Pi 分节真实驱动打包 Node/Pi 运行时；harness 二进制如实标注为 dev 侧工具；行文案与 windows-packaging.md 同步改写 | 静态 |
+| P1 D6 无证据声明 | DECISIONS D6 撤回"附 guard 运行证据"，改为"guard 设计完成、本机未执行（无 pwsh）" | 文档 |
+| P2 驱动脱敏缺口 | `REDACTIONS` 运行时构建：静态模式组 + 启动时读取的端点/模型环境值字面匹配（模式清单见 `scripts/pi_p4_acceptance.py` 的 `build_redactions()`，此处按脱敏约定不转录） | `py_compile` + 夹具复跑 exit 0 |
+| P2 探针控制台日志 | 原始输出写进程 TEMP（扫描树外）；脱敏副本进 OutDir；临时文件删除 | 静态 |
+| P2 真实采样上限 | 全局真实调用预算 ≤ 6 次（跨 runs×attempts 计数耗尽即停）；`REAL_TIMEOUT_S=900` 恰为 15 分钟 | 静态 |
+| P2 文档失实 | windows-packaging.md 探针节按新行为改写（四组合 + TestBuildDir + pwsh≥7.4） | 文档 |
+| P2 BASELINE 端点/模型字面量 | 转录移除（指向源码位置）；凭据变量名改"D5 命名规则"代称（BASELINE 与 DECISIONS 一致） | 文档 |
+| P2 "绝不落盘"措辞 | C++ 注释、DECISIONS D5、model-validation.md 措辞修正为"进程本地重定向存储、结束前覆写空白 profile"；测试两分支结束前 `setActiveProfile(acceptance-cleanup)` 清空 | 重建+复跑 |
+| P3 批次 | 真实分支按钮改用 `agentApproveOperation` 定位（保留 primary 兜底）；恢复后续断言 `RESTORED_FOLLOWUP:prior=` 到达；四组合测试加截图钩子（env 门控，仅新增）；backend_default 前缀注释如实化；BASELINE 交叉引用 D11→D9、D7→D5；子环境清理 `NODE_OPTIONS/NODE_PATH/PYTHONPATH/PYTHONHOME`；探针死代码移除 + 入口 pwsh≥7.4 守卫；`managed-env` 目录显式创建 | 重建+复跑+文档 |
+
+修复后回归（见 Phase 7 取证行）：验收驱动 en/zh 复跑通过、backend_default 2/2、存在。
 
 ## OUT_OF_SCOPE
 
 （空——发现即记）
 
-## 存在性断言（runbook 第 6 步，Phase 8 前执行）
+## 存在性断言（runbook 第 6 步，2026-12-03 执行）
 
-（pending）
+命令（照 `docs/agents/goal-template.md`「存在性断言」节，`<本 GOAL.md>` = `.planning/pi-p4-p5-acceptance-default/GOAL.md`，worktree 根执行）：
+
+1. 技能引用存在性：`for f in …GOAL.md docs/agents/goal-template.md docs/agents/loop-template.md docs/agents/command-vocabulary.md .agents/AGENTS.md CLAUDE.md; do grep -ohE '\.agents/skills/[a-z-]+/SKILL\.md' "$f"; done | tr -d '\r' | sort -u | while read p; do test -e "$p" || echo "MISSING: $p"; done` → **输出为空**（无 MISSING 行），管道末段 exit 0。
+2. 文档/规划路径存在性：`grep -ohE '`docs/agents/[a-z-]+\.md`|`review/[A-Z_]+\.(md|csv)`|`\.planning/[a-z0-9-]+/[A-Z_]+\.md`' …GOAL.md docs/agents/*.md .agents/AGENTS.md CLAUDE.md | tr -d '\r`' | sort -u | while read p; do test -e "$p" || echo "MISSING: $p"; done` → **输出为空**，exit 0。
+
+两条断言均通过（输出为空）。

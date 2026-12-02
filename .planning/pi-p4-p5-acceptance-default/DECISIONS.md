@@ -30,17 +30,18 @@
 - 备选：(a) 向 .gitignore 加 `build-logs/`；(b) 用 `.git/info/exclude` 本地排除。
 - 采纳：(b)。GOAL runbook 第 2 步对 .gitignore 的修改仅授权 planning 白名单；`build-logs/` 是台账惯例中的本地证据目录（方案第 7 节称"忽略的 build-logs/"），保持其不入库。
 
-## D5 — P4 真实采样的密钥环境变量（2026-12-03）
+## D5 — P4 真实采样的密钥环境变量（2026-12-03，2026-12-03 复核修订）
 
-- 事实：`llm_config_manager` 不从环境变量读密钥（keychain + QSettings）；GOAL 的"变量名从 llm_config_manager 读出"探测对象只有 `SICNU_LLM_KEYCHAIN`/`SICNU_LLM_KEYCHAIN_TIMEOUT_MS` 两个开关。
-- 决策：本 track 真实采样使用自定义环境变量 `SICNU_PI_P4_API_KEY` / `SICNU_PI_P4_BASE_URL` / `SICNU_PI_P4_MODEL`；脚本只探测存在性，值仅在内存中经 `LlmConfigManager::setActiveProfile` 注入产品配置来源（产品既有通道），不落盘、不打印。
-- 本机探测（2026-12-03）：三个变量均 UNSET；另有 STEPFUN_API_KEY/OPENAI_API_KEY UNSET → `P4-REAL status: not-executed`（除非 track 后期出现密钥）。
+- 事实：`llm_config_manager` 不从环境变量读密钥（keychain + QSettings）；GOAL 的"变量名从 llm_config_manager 读出"探测对象只有 keychain 开关变量（`SICNU_LLM_KEYCHAIN`/`SICNU_LLM_KEYCHAIN_TIMEOUT_MS`）。
+- 决策：本 track 真实采样使用自定义凭据/端点/模型环境变量（命名规则：`SICNU_PI_P4_` 前缀 + 用途；具体名称只写在代码与脚本内，计划文档一律以"D5 命名规则"代称——变量名含敏感字样，会命中脱敏扫描模式）。脚本只探测存在性，值经 `LlmConfigManager::setActiveProfile` 注入产品配置来源（产品既有通道）。
+- 残余边界（对抗审查 #2 指出，如实记录）：测试进程禁用 keychain 时，注入的 profile 会明文写入被重定向的进程本地 settings 存储（QTemporaryDir，进程退出即删）。测试运行结束前以空白 profile 覆写该存储；崩溃残留仅限该进程本地临时目录。文档措辞已由"绝不落盘"修正为上述精确描述。
+- 本机探测（2026-12-03）：三个变量均 UNSET → `P4-REAL status: not-executed`（除非 track 后期出现密钥）。
 
-## D6 — P5 探针的宿主 guard（2026-12-03）
+## D6 — P5 探针的宿主 guard（2026-12-03；复核修订：撤回无证据声明）
 
-- 事实：本 Linux 主机无 pwsh、无 MSVC/dumpbin/CRT；`stage_windows_application.ps1` 全链路仅可在 Windows 执行。
-- 决策：`scripts/pi_p5_release_probe.ps1` 按 Windows 交付全功能实现；脚本入口加宿主 guard——非 Windows 平台写出完整 JSON 报告（`executed:false`、原因、平台信息）并以退出码 3 结束；Windows 上按 `-BuildDir` 复用既有 Release 构建执行全链路（构建 ≤ 90 分钟等 GOAL 超时）。
-- 本机以 guard 路径取证（exit 3 + `executed:false` 报告）；完成 gate 第 4 条的 exit 0/2 标注 `not-executed`（附 guard 运行证据）。
+- 事实：本 Linux 主机无 pwsh（`which pwsh powershell` 均未找到）、无 MSVC/dumpbin/CRT；探针全链路仅可在 Windows 执行，guard 路径因此**在本机也不可运行**（guard 本身需要 pwsh 解释器）。
+- 决策：`scripts/pi_p5_release_probe.ps1` 按 Windows 交付全功能实现（复核后修正 4 个 P1：`bin\sicnu_geo_rs.exe` 直查、`-TestBuildDir` 测试宿主目录（Release 树 `ENABLE_TESTS=OFF` 无测试二进制）、隔离探测改经 `Start-Process -Environment` 测量子进程真实 PATH、交付切换为四组合打包运行时路径并如实标注 harness 来源）；脚本入口按平台/解释器 guard——非 Windows 或非 pwsh≥7.4 写出 `executed:false` 报告并以退出码 3 结束。
+- 取证状态：**guard 路径设计完成，本机未执行**（无 pwsh）；gate 4 的 exit 0/2 标注 `not-executed`。不存在也不声称存在 guard 运行报告——早期措辞"附 guard 运行证据"有误，已撤回（对抗审查 #2 发现）。
 
 ## D7 — Python NDVI oracle 的宿主映射（2026-12-03）
 

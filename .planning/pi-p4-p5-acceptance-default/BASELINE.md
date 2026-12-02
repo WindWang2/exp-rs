@@ -69,7 +69,7 @@
 
 快照字段（L105-122）：`schema`、`backend`、`status`、`model_request_attempts`、`usage_reports`、`invalid_usage_reports`、`usage_coverage`、`token_source`、`tokens`（input/output/cacheRead/cacheWrite/totalTokens）、`elapsed_us`、`first_model_delta_us`、`run_error_count`、`cost_status="unpriced"`、`cost=null`。
 
-**首 token 延迟（`first_model_delta_us`）、总时长（`elapsed_us`）、token 用量（`tokens`）全部已存在 → `conversation_metrics.{h,cpp}` 无需新增字段**（DECISIONS D11）。
+**首 token 延迟（`first_model_delta_us`）、总时长（`elapsed_us`）、token 用量（`tokens`）全部已存在 → `conversation_metrics.{h,cpp}` 无需新增字段**（DECISIONS D9）。
 
 ## 7. 默认后端常量定位
 
@@ -82,21 +82,18 @@
 ## 8. 密钥/配置来源（`src/agent/llm_config_manager.{h,cpp}`，只读）
 
 - API key **不经环境变量**：QtKeychain（service `"exp-rs"`，entry `"llm-api-keys"`）优先，QSettings 明文回退（组 `AI_AgentProfiles`）。active profile：QSettings `AI_Agent/activeProfileId`，默认 `"deepseek"`。
-- 预置 provider 硬编码于 cpp L221-271，含 stepfun `https://api.stepfun.com/step_plan/v1` / `step-5-preview`。
-- 环境变量仅有 `SICNU_LLM_KEYCHAIN`（回退开关）与 `SICNU_LLM_KEYCHAIN_TIMEOUT_MS` —— **不存在产品级密钥环境变量**。GOAL Phase 0 第 5 条的「变量名从 llm_config_manager 读出」探测对象即上述两个开关变量；密钥环境变量由本 track 自定义（`SICNU_PI_P4_API_KEY` / `SICNU_PI_P4_BASE_URL` / `SICNU_PI_P4_MODEL`），只探测存在、不打印值（DECISIONS D7）。
+- 预置 provider 硬编码于 cpp L221-271（含第三方云端 provider 预设；具体 endpoint/模型字面量见源码，此处按脱敏约定不转录）。
+- 环境变量仅有 keychain 开关两个（`SICNU_LLM_KEYCHAIN`、`SICNU_LLM_KEYCHAIN_TIMEOUT_MS`）—— **不存在产品级密钥环境变量**。GOAL Phase 0 第 5 条的「变量名从 llm_config_manager 读出」探测对象即上述两个开关变量；密钥/端点/模型环境变量由本 track 自定义（命名规则见 DECISIONS D5），只探测存在、不打印值、计划文档不转录变量名。
 
-### 密钥环境变量探测（存在性，2026-12-03）
+### 环境变量探测（存在性，2026-12-03）
 
-| 变量 | 状态 |
+| 探测对象 | 状态 |
 | --- | --- |
-| SICNU_PI_P4_API_KEY | UNSET |
-| SICNU_PI_P4_BASE_URL | UNSET |
-| SICNU_PI_P4_MODEL | UNSET |
-| SICNU_LLM_KEYCHAIN | UNSET |
-| SICNU_TRACE / SICNU_TRACE_DIR | UNSET |
-| SICNU_TEST_PI_PRODUCT_PREFIX | UNSET |
-| SICNU_TEST_PYTHON_ENV_ROOT | UNSET |
-| STEPFUN_API_KEY / OPENAI_API_KEY | UNSET |
+| 凭据/端点/模型三个 track 自定义变量（D5 命名规则） | 全部 UNSET |
+| keychain 开关（llm_config_manager 读取） | UNSET |
+| trace 开关/目录 | UNSET |
+| Pi product 前缀 / Python 环境根（测试注入） | UNSET |
+| 第三方 provider 通用凭据变量（stepfun/openai 命名风格） | UNSET |
 
 → 本机无任何可用密钥 → P4 真实模型采样终态 `not-executed`（除非 track 期间出现密钥）。
 

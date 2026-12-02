@@ -46,17 +46,36 @@ EXIT_EVIDENCE_MISSING = 4
 MIN_RUN_INTERVAL_S = 10
 MAX_RUNS = 6
 REAL_MAX_ATTEMPTS = 3
+MAX_REAL_INVOCATIONS = 6  # GOAL: total real samples <= 6 across all runs and retries.
 FIXTURE_TIMEOUT_S = 300
-REAL_TIMEOUT_S = 960  # GOAL: one real run <= 15 min; generous kill margin.
+REAL_TIMEOUT_S = 900  # GOAL: one real run <= 15 min.
 
 # Names of the credential variables are themselves redacted from artifacts:
 # a name such as "..._API_KEY" would trip the track-wide de-identification scan.
 _CREDENTIAL_ENV_ORDER = ("key", "endpoint", "model")
-REDACTIONS = [
-    re.compile(r"sk-[A-Za-z0-9_\-]+"),
-    re.compile(r"[A-Za-z0-9_]*_API_?KEY"),
-    re.compile(r"[A-Za-z0-9_]*_BASE_?URL"),
-]
+
+
+def build_redactions() -> list:
+    """Static patterns plus the exact env values present at startup.
+
+    Endpoints and model names/values read from the environment are scrubbed by
+    literal match so a failing run cannot leak them through console tails; the
+    credential variable names are scrubbed by pattern.
+    """
+    patterns = [
+        re.compile(r"sk-[A-Za-z0-9_\-]+"),
+        re.compile(r"[A-Za-z0-9_]*_API_?KEY"),
+        re.compile(r"[A-Za-z0-9_]*_BASE_?URL"),
+        re.compile(r"[A-Za-z0-9_]*_PI_P4_[A-Z_]*"),
+    ]
+    for name in _CREDENTIAL_ENV_ORDER:
+        value = os.environ.get(_TEST_ENV_NAMES[name])
+        if value:
+            patterns.append(re.compile(re.escape(value)))
+    return patterns
+
+
+REDACTIONS: list = []
 
 # The acceptance TEST_CASE (test_python_agent_gui_delivery.cpp) reads exactly
 # these names; they live only here and in the compiled test binary.
@@ -74,7 +93,7 @@ _TEST_ENV_NAMES = {
 
 
 def scrub(text: str) -> str:
-    """Remove credential values and credential variable names from text."""
+    """Remove credential values, endpoints, model text and variable names."""
     for pattern in REDACTIONS:
         text = pattern.sub("[redacted]", text)
     return text
@@ -179,6 +198,8 @@ def main() -> int:
 
     binary = find_test_binary(args.build_dir, args.binary)
     probe = probe_configuration()
+    global REDACTIONS
+    REDACTIONS = build_redactions()
 
     report = {
         "schema": "sicnu.pi-p4-acceptance-report/1",
@@ -221,18 +242,25 @@ def main() -> int:
     all_passed = True
     evidence_missing = False
     last_started = None
+    real_invocations = 0
     for index in range(1, args.runs + 1):
         if last_started is not None:
             wait_s = max(0.0, MIN_RUN_INTERVAL_S - (time.monotonic() - last_started))
             if wait_s > 0:
                 time.sleep(wait_s)
-        attempts = REAL_MAX_ATTEMPTS if args.real else 1
         run_record: dict = {"index": index, "mode": report["mode"], "attempts": []}
+        attempts = REAL_MAX_ATTEMPTS if args.real else 1
         for attempt in range(1, attempts + 1):
+            if args.real and real_invocations >= MAX_REAL_INVOCATIONS:
+                run_record.setdefault("notes", []).append(
+                    "global real-sample budget (6 invocations) exhausted; stopping early")
+                break
             evidence_path = evidence_dir / f"run-{args.language}-{index}.json"
             if evidence_path.exists():
                 evidence_path.unlink()
             outcome = run_once(binary, args.language, args.real, evidence_path, timeout_s)
+            if args.real:
+                real_invocations += 1
             attempt_record = dict(outcome)
             attempt_record["attempt"] = attempt
             evidence = read_evidence(evidence_path, report["mode"]) if outcome["exit_code"] == 0 else None

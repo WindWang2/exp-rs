@@ -58,8 +58,9 @@ void ensureQtApp()
   }
 }
 
-// A prefix whose receipt file exists but is not a verified runtime: enough for
-// dock construction with the Pi backend selected, never spawns a process.
+// A receipt-only prefix for realism: dock construction wires the runtime
+// without verifying the receipt or spawning a process, but a laid-out prefix
+// mirrors how production docks are constructed with the Pi backend selected.
 QTemporaryDir *makeReceiptOnlyPrefix()
 {
   auto *prefix = new QTemporaryDir();
