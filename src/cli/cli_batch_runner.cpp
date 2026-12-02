@@ -130,11 +130,10 @@ void interpolate( Json::Value &node, const std::map<std::string, std::string> &v
     }
 }
 
-void writeResultIndex( const std::string &path, const std::vector<TaskRecord> &records,
-                       const Callbacks &callbacks )
+std::string writeResultIndex( const std::string &path, const std::vector<TaskRecord> &records )
 {
     if ( path.empty() )
-        return;
+        return {};
     // R6: the single sidecar write authority — O_EXCL temp (no shared fixed
     // "<path>.tmp" two concurrent batch runs could interleave on), fsync
     // gate, atomic publish. Readers never observe a partial index; a torn
@@ -162,9 +161,9 @@ void writeResultIndex( const std::string &path, const std::vector<TaskRecord> &r
 
     const sicnu::platform::sidecar::WriteResult result =
         sicnu::platform::sidecar::write( { path, payload, "" } );
-    if ( !result && callbacks.log )
-        callbacks.log( "error", std::string( "cannot publish result index " ) + path + ": " +
-                                    result.error );
+    if ( !result )
+        return redactText( "cannot publish result index " + path + ": " + result.error );
+    return {};
 }
 int aggregateExitCode( const std::vector<TaskRecord> &records, bool cancelled )
 {
@@ -615,7 +614,14 @@ Outcome runManifest( const Json::Value &normalized, const Options &options,
     }
 
     outcome.exitCode = aggregateExitCode( outcome.records, outcome.cancelled );
-    writeResultIndex( options.resultIndexPath, outcome.records, callbacks );
+    outcome.resultIndexError = writeResultIndex( options.resultIndexPath, outcome.records );
+    if ( !outcome.resultIndexError.empty() )
+    {
+        if ( outcome.exitCode == 0 )
+            outcome.exitCode = 3; // ExecutionFailure
+        if ( callbacks.log )
+            callbacks.log( "error", outcome.resultIndexError );
+    }
     return outcome;
 }
 

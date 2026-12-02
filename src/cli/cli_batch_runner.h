@@ -20,7 +20,8 @@
 //
 // Task exit codes follow the exprs::ExitCode contract; the run exit code is
 // 0 when every task is ok/skipped, 4 (Cancelled) when interrupted, otherwise
-// the maximum task exit code (worst failure surfaces).
+// the maximum task exit code (worst failure surfaces). Failure to publish a
+// requested result index also makes an otherwise successful run exit 3.
 #pragma once
 
 #include <json/json.h>
@@ -59,6 +60,7 @@ struct Outcome
     int exitCode = 0;
     bool cancelled = false;
     std::vector<TaskRecord> records;
+    std::string resultIndexError;
 };
 
 struct Options

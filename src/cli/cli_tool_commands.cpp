@@ -273,10 +273,22 @@ int commandBatchRun( QStringList args, const CliIO &io )
     }
 
     const int exitCode = outcome.exitCode;
-    const std::string message = exitCode == 0
-        ? std::string()
-        : ( outcome.cancelled ? std::string( "batch cancelled" )
-                              : std::string( "batch finished with failures" ) );
+    std::string message;
+    if ( outcome.cancelled )
+        message = "batch cancelled";
+    else if ( countsFailed > 0 )
+        message = "batch finished with failures";
+    if ( !outcome.resultIndexError.empty() )
+    {
+        if ( !message.empty() )
+            message += ". ";
+        message += outcome.resultIndexError;
+        const CliErrorDetails details {
+            .exitCode = exitCode,
+            .expected = "a writable result index file",
+            .hint = "check the --result-index destination and its parent directory" };
+        return io.finish( false, "batch", data, exitCode, {}, message, &details );
+    }
     return io.finish( exitCode == 0, "batch", data, exitCode, {}, message );
 }
 
