@@ -10,7 +10,12 @@ import { JsonLineDecoder, PrivateSession, ProtocolError, LIMITS } from "./protoc
 
 const ENTRY = "libexec/sicnu-geo-rs/pi-product/main.mjs";
 const NODE_VERSION = "24.22.3";
-const TARGET = "x86_64-pc-windows-msvc";
+// Windows x64 is the shipped target. Linux x64 exists for build-host
+// verification of the same reviewed recipe (scripts/prepare_pi_runtime.py
+// native_target); any other platform keeps the shipped pin and is refused by
+// the receipt check below.
+export const TARGET = process.platform === "linux" && process.arch === "x64"
+  ? "x86_64-unknown-linux-gnu" : "x86_64-pc-windows-msvc";
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 function useOwnedWindowsHome() {
@@ -71,7 +76,7 @@ async function main() {
     if (diagnosticBytes + text.length <= 4096) { diagnosticBytes += text.length; process.stderr.write(text); }
   };
   for (const method of ["log", "info", "debug", "warn", "error"]) console[method] = diagnostic;
-  process.env.PI_OFFLINE = "1"; process.env.PI_TELEMETRY = "0";
+  process.env.PI_OFFLINE = "1";
   const installation = await loadInstallation();
   useOwnedWindowsHome();
   let stopped = false, queuedBytes = 0;

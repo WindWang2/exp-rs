@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import { JsonLineDecoder, ProtocolError, LIMITS, PrivateSession } from "../protocol.mjs";
-import { loadInstallation } from "../main.mjs";
+import { loadInstallation, TARGET } from "../main.mjs";
 import { createControlledSession } from "../controlled-session.mjs";
 import { openAiFixture } from "./fixtures/openai-server.mjs";
 
@@ -31,7 +31,7 @@ test("installed entry independently verifies its SDK receipt, versions and wrapp
   const directory = join(prefix, "libexec/sicnu-geo-rs/pi-product");
   await mkdir(share, { recursive: true }); await mkdir(directory, { recursive: true });
   const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
-  const sdk = { schema: "sicnu.pi-runtime/1", target: "x86_64-pc-windows-msvc", node_version: "24.22.3", pi_version: "1.5.2", recipes: { "b.json": "second", "a.json": "first" } };
+  const sdk = { schema: "sicnu.pi-runtime/1", target: TARGET, node_version: "24.22.3", pi_version: "1.7.0", recipes: { "b.json": "second", "a.json": "first" } };
   const sdkBytes = JSON.stringify(sdk);
   await writeFile(join(share, "pi-runtime.json"), sdkBytes);
   const files = [];
@@ -76,10 +76,10 @@ test("installed private entry exits when the host disconnects during SDK initial
   for (const name of ["pi-coding-agent", "pi-ai"]) {
     const packageDir = join(prefix, "libexec/sicnu-geo-rs/pi-agent/node_modules/@earendil-works", name);
     await mkdir(join(packageDir, "dist"), { recursive: true });
-    await writeFile(join(packageDir, "package.json"), JSON.stringify({ version: "1.5.2", type: "module" }));
+    await writeFile(join(packageDir, "package.json"), JSON.stringify({ version: "1.7.0", type: "module" }));
     await writeFile(join(packageDir, "dist/index.js"), name === "pi-coding-agent" ? 'process.stderr.write("FIXTURE_INITIALIZING\\n"); await new Promise(resolve => setTimeout(resolve, 30000));' : "export {};");
   }
-  const sdk = { schema: "sicnu.pi-runtime/1", target: "x86_64-pc-windows-msvc", node_version: "24.22.3", pi_version: "1.5.2", recipes: {} };
+  const sdk = { schema: "sicnu.pi-runtime/1", target: TARGET, node_version: "24.22.3", pi_version: "1.7.0", recipes: {} };
   const sdkBytes = JSON.stringify(sdk), sdkReceiptSha256 = sha(sdkBytes);
   await writeFile(join(share, "pi-runtime.json"), sdkBytes);
   await writeFile(join(share, "pi-product.json"), JSON.stringify({ schema: "sicnu.pi-product/1", protocol_version: 1, entry: "libexec/sicnu-geo-rs/pi-product/main.mjs", files,
@@ -126,7 +126,7 @@ function fixture(script = async () => {}, { clock, streamFactory, failEmit } = {
     },
   };
   const protocol = new PrivateSession({
-    metadata: { nodeVersion: "24.22.3", piVersion: "1.5.2", sdkReceiptSha256: hash },
+    metadata: { nodeVersion: "24.22.3", piVersion: "1.7.0", sdkReceiptSha256: hash },
     createSession: async (options) => { host = options.onToolRequest; return sdk; }, emit: (frame) => { failEmit?.(frame); frames.push(frame); }, clock,
   });
   let seq = 0;
@@ -137,7 +137,7 @@ function fixture(script = async () => {}, { clock, streamFactory, failEmit } = {
 test("private session validates identity, revision and strict commands before SDK initialization", async () => {
   const f = fixture();
   await f.send("initialize", initialize);
-  assert.deepEqual(f.frames[0], { protocol: "sicnu.pi/1", sessionId: "session", generation: "epoch-1", runId: "", seq: 1, type: "ready", nodeVersion: "24.22.3", piVersion: "1.5.2", sdkReceiptSha256: hash, toolRevision: "qt-catalog-1" });
+  assert.deepEqual(f.frames[0], { protocol: "sicnu.pi/1", sessionId: "session", generation: "epoch-1", runId: "", seq: 1, type: "ready", nodeVersion: "24.22.3", piVersion: "1.7.0", sdkReceiptSha256: hash, toolRevision: "qt-catalog-1" });
   await assert.rejects(f.send("prompt", { text: "hi", approved: true }, "r1"), ProtocolError);
   assert.equal(f.requests(), 0);
   await f.protocol.disconnect();
@@ -304,14 +304,14 @@ const nodeModules = process.env.SICNU_TEST_PI_NODE_MODULES;
 async function realProtocol(t, server, tools = [tool], { clock, profile = {}, onFrame } = {}) {
   const cwd = await mkdtemp(join(tmpdir(), "Pi private 本地 "));
   t.after(() => rm(cwd, { recursive: true, force: true }));
-  process.env.PI_OFFLINE = "1"; process.env.PI_TELEMETRY = "0";
+  process.env.PI_OFFLINE = "1";
   const frames = [];
   let resolveSettled;
   const settled = new Promise((resolve) => { resolveSettled = resolve; });
   let seq = 0, toolRequests = 0;
   const send = (type, payload = {}, runId = "") => protocol.accept({ protocol: "sicnu.pi/1", sessionId: "real-session", generation: "1", runId, seq: ++seq, type, ...payload });
   const protocol = new PrivateSession({
-    metadata: { nodeVersion: "24.22.3", piVersion: "1.5.2", sdkReceiptSha256: hash },
+    metadata: { nodeVersion: "24.22.3", piVersion: "1.7.0", sdkReceiptSha256: hash },
     createSession: (options) => createControlledSession({ ...options, nodeModules }),
     clock,
     emit(frame) {
@@ -428,7 +428,8 @@ test("relocated installed entry completes a real SDK tool loop using only privat
   const sdkReceiptSha256 = createHash("sha256").update(await readFile(join(productPrefix, "share/sicnu-geo-rs/pi-runtime.json"))).digest("hex");
   const env = { ...process.env, PATH: "", HOME: cwd, USERPROFILE: cwd, XDG_CONFIG_HOME: cwd };
   for (const key of ["NODE_OPTIONS", "NODE_PATH", "SICNU_TEST_PI_NODE_MODULES", "SICNU_TEST_PI_PRODUCT_PREFIX"]) delete env[key];
-  const child = spawn(join(productPrefix, "libexec/sicnu-geo-rs/node/node.exe"), [join(productPrefix, "libexec/sicnu-geo-rs/pi-product/main.mjs")], { cwd, env, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+  const relocatedNode = join(productPrefix, "libexec/sicnu-geo-rs/node", process.platform === "win32" ? "node.exe" : "node");
+  const child = spawn(relocatedNode, [join(productPrefix, "libexec/sicnu-geo-rs/pi-product/main.mjs")], { cwd, env, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
   t.after(() => { if (child.exitCode === null) child.kill(); });
   const decoder = new JsonLineDecoder(), frames = [];
   let seq = 0, stderr = "";

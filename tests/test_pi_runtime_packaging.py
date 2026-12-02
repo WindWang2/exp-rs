@@ -302,7 +302,9 @@ class PiRuntimePackagingTests(unittest.TestCase):
             for key in ("NODE_OPTIONS", "NODE_PATH", "NPM_CONFIG_USERCONFIG", "AWS_SECRET_ACCESS_KEY", "GOOGLE_APPLICATION_CREDENTIALS", "OPENAI_API_KEY"):
                 self.assertNotIn(key, environment)
             self.assertEqual(environment["PI_OFFLINE"], "1")
-            self.assertNotIn("PI_TELEMETRY", environment)
+            # The 1.7.0 SDK removed telemetry settings and env entirely; no
+            # telemetry key may leak into the preparation environment again.
+            self.assertFalse(any("TELEMETRY" in key.upper() for key in environment))
             self.assertTrue(Path(environment["USERPROFILE"]).is_relative_to(Path(temporary)))
 
 

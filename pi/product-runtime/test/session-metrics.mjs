@@ -13,7 +13,7 @@ for (const key of Object.keys(process.env)) {
 }
 Object.assign(process.env, {
   HOME: workspace, USERPROFILE: workspace, APPDATA: workspace, LOCALAPPDATA: workspace,
-  TEMP: workspace, TMP: workspace, PI_OFFLINE: "1", PI_TELEMETRY: "0", PATH: path.dirname(process.execPath),
+  TEMP: workspace, TMP: workspace, PI_OFFLINE: "1", PATH: path.dirname(process.execPath),
 });
 globalThis.fetch = async () => { throw new Error("Metrics probe must not make model or catalog requests"); };
 let controlled;

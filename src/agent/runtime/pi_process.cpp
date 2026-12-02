@@ -38,6 +38,21 @@
 #define SICNU_PI_RECIPE_DIGEST ""
 #endif
 
+// The shipped product target is Windows x64; a Linux x64 stage exists so the
+// same reviewed recipe (scripts/prepare_pi_runtime.py native_target, mirrored
+// by pi/product-runtime/main.mjs) verifies on Linux build hosts. On Windows
+// the selection below is the shipped target, byte for byte.
+#if defined(Q_OS_WIN)
+#define SICNU_PI_NODE_EXECUTABLE "node.exe"
+#define SICNU_PI_NATIVE_TARGET "x86_64-pc-windows-msvc"
+#elif defined(Q_OS_LINUX) && defined(Q_PROCESSOR_X86_64)
+#define SICNU_PI_NODE_EXECUTABLE "node"
+#define SICNU_PI_NATIVE_TARGET "x86_64-unknown-linux-gnu"
+#else
+#define SICNU_PI_NODE_EXECUTABLE "node.exe"
+#define SICNU_PI_NATIVE_TARGET "x86_64-pc-windows-msvc"
+#endif
+
 namespace sicnu::agent::runtime
 {
 namespace
@@ -48,7 +63,7 @@ constexpr qsizetype CheckpointLimit = 1024 * 1024;
 constexpr int CheckpointTimeoutMs = 10000;
 constexpr qsizetype MaxCheckpointRequests = 4096;
 constexpr qsizetype MaxExpiredCheckpoints = 16;
-const QString NodeRelative = QStringLiteral( "libexec/sicnu-geo-rs/node/node.exe" );
+const QString NodeRelative = QStringLiteral( "libexec/sicnu-geo-rs/node/" SICNU_PI_NODE_EXECUTABLE );
 const QString EntryRelative = QStringLiteral( "libexec/sicnu-geo-rs/pi-product/main.mjs" );
 const QString SdkReceipt = QStringLiteral( "share/sicnu-geo-rs/pi-runtime.json" );
 const QString ProductReceipt = QStringLiteral( "share/sicnu-geo-rs/pi-product.json" );
@@ -246,8 +261,8 @@ Verification verify( const QString &prefix, const std::shared_ptr<std::atomic_bo
          || product.value( QStringLiteral( "schema" ) ) != QLatin1String( "sicnu.pi-product/1" )
          || product.value( QStringLiteral( "protocol_version" ) ).toInt() != 1
          || product.value( QStringLiteral( "entry" ) ) != EntryRelative
-         || sdk.value( QStringLiteral( "target" ) ) != QLatin1String( "x86_64-pc-windows-msvc" )
-         || sdk.value( QStringLiteral( "pi_version" ) ) != QLatin1String( "1.5.2" )
+         || sdk.value( QStringLiteral( "target" ) ) != QLatin1String( SICNU_PI_NATIVE_TARGET )
+         || sdk.value( QStringLiteral( "pi_version" ) ) != QLatin1String( "1.7.0" )
          || sdk.value( QStringLiteral( "node_version" ) ) != QLatin1String( "24.22.3" )
          || required.value( QStringLiteral( "target" ) ) != sdk.value( QStringLiteral( "target" ) )
          || required.value( QStringLiteral( "pi_version" ) ) != sdk.value( QStringLiteral( "pi_version" ) )
@@ -539,7 +554,7 @@ struct PiProcess::Private
       // signal, only a fresh close window for the pending shutdown.
       if ( ( state != State::Starting && state != State::Closing ) || !runId.isEmpty()
            || event.value( QStringLiteral( "nodeVersion" ) ) != QLatin1String( "24.22.3" )
-           || event.value( QStringLiteral( "piVersion" ) ) != QLatin1String( "1.5.2" )
+           || event.value( QStringLiteral( "piVersion" ) ) != QLatin1String( "1.7.0" )
            || event.value( QStringLiteral( "sdkReceiptSha256" ) ) != sdkHash
            || event.value( QStringLiteral( "toolRevision" ) ) != config.toolRevision )
       { fail( QStringLiteral( "protocol_handshake_mismatch" ) ); return; }
@@ -696,7 +711,6 @@ struct PiProcess::Private
       environment.insert( key, workspace->path() );
     environment.insert( QStringLiteral( "PATH" ), QFileInfo( node ).absolutePath() );
     environment.insert( QStringLiteral( "PI_OFFLINE" ), QStringLiteral( "1" ) );
-    environment.insert( QStringLiteral( "PI_TELEMETRY" ), QStringLiteral( "0" ) );
     process = new QProcess( owner );
     process->setWorkingDirectory( cwd );
     process->setProcessEnvironment( environment );

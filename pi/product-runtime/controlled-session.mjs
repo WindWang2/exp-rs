@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { BlockList, isIP } from "node:net";
 import { restoreCheckpoint } from "./checkpoint.mjs";
 
-export const PI_VERSION = "1.5.2";
+export const PI_VERSION = "1.7.0";
 export const EXCLUDED_TOOLS = Object.freeze([
   "mcp__*", "codemode", "tool_search", "read", "bash", "powershell",
   "edit", "write", "grep", "find", "ls",
@@ -103,12 +103,12 @@ function hostTools(definitions, onToolRequest) {
 
 /**
  * Assemble a single in-memory Pi conversation against the locked, patched SDK.
- * The owner must launch its process with PI_OFFLINE=1 and PI_TELEMETRY=0.
+ * The owner must launch its process with PI_OFFLINE=1.
  * Node retains the current user's permissions; this is not an OS sandbox.
  */
 export async function createControlledSession({ nodeModules, cwd, profile, tools, onToolRequest, systemPrompt, checkpoint, checkpointBindings }) {
-  if (process.env.PI_OFFLINE !== "1" || process.env.PI_TELEMETRY !== "0")
-    throw new Error("Owned Pi process requires PI_OFFLINE=1 and PI_TELEMETRY=0");
+  if (process.env.PI_OFFLINE !== "1")
+    throw new Error("Owned Pi process requires PI_OFFLINE=1");
   if (!isAbsolute(cwd) || typeof systemPrompt !== "string" || !systemPrompt)
     throw new Error("Explicit owned cwd and system prompt are required");
   const baseUrl = validateProfile(profile);
@@ -151,7 +151,6 @@ export async function createControlledSession({ nodeModules, cwd, profile, tools
   const model = modelRuntime.getModel(PROVIDER_ID, profile.model);
   if (!model) throw new Error("Configured model is unavailable");
   const settingsManager = sdk.SettingsManager.inMemory({
-    enableInstallTelemetry: false,
     enableAnalytics: false,
     enableSkillCommands: false,
     cacheWarming: "off",
@@ -173,6 +172,22 @@ export async function createControlledSession({ nodeModules, cwd, profile, tools
     excludeTools: [...EXCLUDED_TOOLS],
     customTools,
   });
+  // 1.7.0 reports models.json/settings problems as diagnostics instead of
+  // failing silently (createAgentSessionServices diagnostics; SettingsManager
+  // drainErrors). The controlled envelope tolerates none: the fixed in-memory
+  // settings set must assemble cleanly, and models.json is never read here
+  // (null models path, in-memory store, explicit model runtime). Any drained
+  // diagnostic is therefore an envelope violation, not a warning to print.
+  const sdkDiagnostics = settingsManager.drainErrors().map((issue) => ({
+    type: "warning",
+    scope: String(issue.scope ?? ""),
+    ...(issue.path === undefined ? {} : { path: String(issue.path) }),
+    message: String(issue.error?.message ?? ""),
+  }));
+  if (sdkDiagnostics.length) {
+    session.dispose();
+    throw new Error(`Pi SDK reported settings diagnostics: ${sdkDiagnostics.map((issue) => issue.message).join("; ")}`);
+  }
   const expected = customTools.map((tool) => tool.name).sort();
   const exposed = session.getActiveToolNames().sort();
   const callable = session.getCallableToolNames().sort();
@@ -183,6 +198,6 @@ export async function createControlledSession({ nodeModules, cwd, profile, tools
   return {
     session,
     prompt: (text) => session.prompt(text, { expandPromptTemplates: false }),
-    diagnostics: () => ({ version: PI_VERSION, authRequests: { ...authRequests }, tools: [...exposed], callableTools: [...callable] }),
+    diagnostics: () => ({ version: PI_VERSION, authRequests: { ...authRequests }, tools: [...exposed], callableTools: [...callable], sdkDiagnostics: [] }),
   };
 }

@@ -19,7 +19,7 @@ const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2
 // assistant toolCall round, the host toolResult, and a final assistant turn.
 function baseCheckpoint() {
   return {
-    schema: "sicnu.pi-checkpoint/1", piVersion: "1.5.2",
+    schema: "sicnu.pi-checkpoint/1", piVersion: "1.7.0",
     checkpointId: "cp-1", conversationId: bindings.conversationId, projectId: bindings.projectId,
     completedRunId: "run-1", toolRevision: bindings.toolRevision,
     sdkReceiptSha256: bindings.sdkReceiptSha256, systemPromptSha256: bindings.systemPromptSha256,
