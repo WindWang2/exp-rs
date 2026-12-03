@@ -246,4 +246,6 @@ Release 测试缓存原本关闭 `ENABLE_TESTS`，开启会改变共享 `qgsconf
 4. **HistoryOnly 恢复**：`AgentConversationRuntime.restoreHistoryOnly` 只呈现历史（`historyRestored` 信号），零 `startSession` 调用（spy 断言）、零模型请求；Dock 三态文案双语（完整恢复 / 只读历史 / 版本拒绝）。Node 侧 `checkpoint_migrate.mjs`（导出 `migrateCheckpoint`，准入策略由宿主提供）完成 history-only 投影与 `droppedEntries`，8/8 测试通过；不进入已安装产品 payload（四文件 receipt 不变）。
 5. **Linux 校验目标**：`vendor/node/runtime.lock.json` 增加官方 linux-x64 归档，`prepare_pi_runtime.py` 支持 tar 提取与 bin/lib 布局解析；Windows 仍是唯一发布目标（C++ verify 与 `SICNU_BUNDLE_PI` 不变）。离线重建 exit 0（16,167 文件全量校验）、relocated smoke exit 0。
 
+**威胁模型（review R2-2）**：运行期收据校验（`pi_process.cpp::verify()` 与 `main.mjs::loadInstallation()`）的边界是"安装树被部分破坏/替换"——同时改写收据与 payload 者等同于安装目录的所有者，属于 prepare/install 时的信任域；那里由 `prepare_pi_runtime.py` 的全量文件收据、`prepare_pi_product.py --verify-install` 与编译期 `SICNU_PI_RECIPE_DIGEST`（七个 recipe 文件）把关。verify→spawn 之间的 TOCTOU 同属该信任域，不扩大运行期校验面。
+
 本地验证：Node/SDK 套件 53/53（0 失败 0 跳过，含 relocated 安装入口真实工具循环）；打包测试 25/25；AuthContext red/green 如上；桥接在隔离 agent dir 下用 1.7.0 CLI 完成 e2e（`pi/test/r40_c_e2e_pi_1_7.test.mjs`，真实 `surface_mcp_host`，用户级 `~/.pi` 快照前后一致）与隔离测试（`r40_c_agent_dir_isolation.test.mjs`）。P4/P5（真实模型、可见 Windows 发布验收）仍按方案归属后续 track，不在本升级内声明。

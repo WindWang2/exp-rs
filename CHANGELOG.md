@@ -17,8 +17,8 @@
   other versions as `checkpoint-unsupported-version`, and refusals never
   rewrite the stored record. The Node side gains
   `pi/product-runtime/checkpoint_migrate.mjs` (`migrateCheckpoint` with
-  `droppedEntries`). Dock restore copy is trilingual-tested bilingual
-  (full / history-only / version-refused).
+  `droppedEntries`). Dock restore copy is bilingual-tested (full /
+  history-only / version-refused, en + zh_CN).
 - **1.7.0 behavior adaptation**: the SDK now embeds the session cwd in
   system-prompt sections; capture scrubs the owned path with the same
   `sicnu-product-owned` token as `header.cwd`. Settings diagnostics are

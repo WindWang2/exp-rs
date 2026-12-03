@@ -117,7 +117,7 @@ export function migrateCheckpoint(input, options) {
     if (!message) { droppedEntries++; continue; }
     // Turns without displayable text carry nothing for the history view:
     // assistant turns that were pure tool calls, image-only user turns.
-    if ((typeof message.content === "string" ? message.content.length : message.content.length) === 0) {
+    if (message.content.length === 0) {
       droppedEntries++;
       continue;
     }

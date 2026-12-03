@@ -22,19 +22,25 @@ const here = dirname(fileURLToPath(import.meta.url));
 const cli = join(here, "..", "node_modules", "@earendil-works", "pi-coding-agent", "dist", "bundle", "cli.js");
 const cliUsable = existsSync(cli);
 
-/** Recursive snapshot of every path name under a directory (or "missing"). */
+/** Recursive snapshot of every path under a directory with its size and
+ * mtime (or "missing") — names alone would miss in-place writes (R2-7). */
 function snapshot(root) {
   if (!existsSync(root)) return "missing";
-  const names = [];
+  const lines = [];
   const walk = (current) => {
-    names.push(current);
     let entries = [];
-    try { entries = readdirSync(current, { withFileTypes: true }); } catch { return; }
-    for (const item of entries) walk(join(current, item.name));
+    try { entries = readdirSync(current, { withFileTypes: true }); } catch { lines.push(`${current}|unreadable`); return; }
+    if (entries.length === 0) { lines.push(`${current}|dir`); return; }
+    for (const item of entries) {
+      const path = join(current, item.name);
+      if (item.isDirectory()) { walk(path); continue; }
+      try { const stat = statSync(path); lines.push(`${path}|${stat.size}|${stat.mtimeMs}`); }
+      catch { lines.push(`${path}|stat-failed`); }
+    }
   };
   walk(root);
-  names.sort();
-  return createHash("sha256").update(names.join("\n")).digest("hex");
+  lines.sort();
+  return createHash("sha256").update(lines.join("\n")).digest("hex");
 }
 
 function runIsolated(args, agentDir, home) {

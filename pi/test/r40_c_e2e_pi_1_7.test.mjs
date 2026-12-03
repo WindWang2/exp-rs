@@ -81,18 +81,25 @@ test(
   { skip: ready ? false : `pi CLI or surface_mcp_host missing (${cli ? "cli ok" : "cli missing"} / ${host || "host missing"}) — NOT_EXECUTED here`, timeout: 180000 },
   async () => {
     const realAgentDir = process.env.PI_CODING_AGENT_DIR || join(process.env.HOME ?? "", ".pi");
+    // Path names alone would miss an in-place write to an existing file
+    // (review R2-7): include each entry's size and mtime.
     const snapshot = (root) => {
       if (!existsSync(root)) return "missing";
-      const names = [];
+      const lines = [];
       const walk = (current) => {
-        names.push(current);
         let entries = [];
-        try { entries = readDir(current, { withFileTypes: true }); } catch { return; }
-        for (const item of entries) walk(join(current, item.name));
+        try { entries = readDir(current, { withFileTypes: true }); } catch { lines.push(`${current}|unreadable`); return; }
+        if (entries.length === 0) { lines.push(`${current}|dir`); return; }
+        for (const item of entries) {
+          const path = join(current, item.name);
+          if (item.isDirectory()) { walk(path); continue; }
+          try { const stat = statSync(path); lines.push(`${path}|${stat.size}|${stat.mtimeMs}`); }
+          catch { lines.push(`${path}|stat-failed`); }
+        }
       };
       walk(root);
-      names.sort();
-      return createHash("sha256").update(names.join("\n")).digest("hex");
+      lines.sort();
+      return createHash("sha256").update(lines.join("\n")).digest("hex");
     };
     const before = snapshot(realAgentDir);
 
@@ -102,6 +109,7 @@ test(
     const agentDir = join(workspace, "agent");
     mkdirSync(home, { recursive: true });
     mkdirSync(agentDir, { recursive: true });
+    const agentDirBefore = new Set(readdirSync(agentDir));
     // The isolated models.json names the loopback fixture provider; the
     // literal fixture key is synthetic and the endpoint is 127.0.0.1 only.
     writeFileSync(join(agentDir, "models.json"), JSON.stringify({
@@ -152,15 +160,21 @@ test(
       assert.equal(code, 0, `CLI exited ${code}; stderr: ${stderr.slice(-2000)}`);
       // The fixture model drove exactly the planned two rounds.
       assert.equal(seen.length, 2, `expected two model requests, saw ${seen.length}`);
-      // The extension's exprs_status answered from the LIVE bridge: the
-      // text carries the real server handshake identity and capabilities.
-      assert.match(stdout, /server: .+ v[\d.]+/ , "exprs_status must report the real host handshake");
-      assert.match(stdout, /bridge capabilities: \d+ tools/, "exprs_status must report the bridged tool count");
+      // The extension's exprs_status answered from the LIVE bridge: the text
+      // must carry the REAL host identity (tests/surface_mcp_host serves
+      // "exp-rs-mcp" v1.0.0) and the real catalog size — a stub or decoy
+      // binary cannot satisfy both (review R2-5).
+      assert.match(stdout, /server: exp-rs-mcp v1\.0\.0/, "exprs_status must report the real host handshake");
+      const capability = stdout.match(/bridge capabilities: (\d+) tools/);
+      assert.ok(capability, "exprs_status must report the bridged tool count");
+      assert.ok(Number(capability[1]) > 100, `the real host bridges its full catalog, saw ${capability[1]}`);
       assert.match(stdout, /Bridge fixture completed\./, "the fixture model's final text must reach CLI output");
       assert.ok(!stdout.includes("r40-fixture-only-key"), "the fixture key must never be echoed");
-      // Isolation: configuration landed inside the owned agent dir…
-      const adopted = readdirSync(agentDir).filter((name) => name.endsWith(".json"));
-      assert.ok(adopted.length > 0, "the CLI must adopt the isolated agent dir");
+      // Isolation: the CLI itself created configuration inside the owned
+      // agent dir. models.json was written by THIS test before the run, so
+      // only entries absent from the pre-run snapshot count (review R2-6).
+      const created = readdirSync(agentDir).filter((name) => !agentDirBefore.has(name));
+      assert.ok(created.length > 0, `the CLI must adopt the isolated agent dir, created ${created.join(",")}`);
       // …no ~/.pi tree appeared in the isolated HOME…
       const leaked = [];
       const scan = (root) => {

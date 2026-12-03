@@ -54,9 +54,7 @@ Ran concurrently with the main-agent audit; report highlights (full report prese
 
 ### Phase 0 commit
 
-```
-(paste git status --porcelain after commit)
-```
+`git status --porcelain` immediately after the commit: **empty** (clean tree).
 
 ### Budget line (GOAL envelope requirement)
 
@@ -170,7 +168,11 @@ Translations: `resources/translations/sicnu_zh_CN.ts` gained the four dock strin
 
 ### C++ — pi runtime trio (gate 3 C++ half)
 
-`ctest --test-dir build-dev -R 'pi_process::|pi_conversation::|conversation_store::' -j1 --output-on-failure` → **exit 0, 34/34 tests passed (100%)**, 9.08 s (`build-logs/phase5-ctest-pi-trio.log`).
+Gate 3's literal command `ctest -R 'test_pi_process|test_pi_conversation_runtime|test_conversation_checkpoint_store'` selects **0 tests** here: the suites register per-case names under `TEST_PREFIX` (`pi_process::…`, `pi_conversation::…`, `conversation_store::…`, `tests/CMakeLists.txt:8865,8874,8877`); the literal run prints `No tests were found!!!` and still exits 0 (`build-logs/gate3-ctest-literal.log`) — a vacuous pass this track refuses to claim. The faithful equivalent:
+
+`QT_QPA_PLATFORM=offscreen SICNU_TEST_PI_NODE=<stage>/libexec/sicnu-geo-rs/node/node SICNU_TEST_PI_PRODUCT_PREFIX=<relocated prefix> ctest --test-dir build-dev -R 'pi_process::|pi_conversation::|conversation_store::' -j1 --output-on-failure` → **exit 0, 34/34 tests passed (100%), 0 Skipped**, 36.87 s (`build-logs/gate3-ctest-provisioned.log`); re-run after the Phase 8 review fixes: exit 0, 34/34, 0 Skipped (`build-logs/phase8-ctest-provisioned.log`).
+
+Honesty note (reviewer R3-1): an earlier unprovisioned run (`build-logs/phase5-ctest-pi-trio.log`) reported ctest's "100% passed out of 34" while **19 of 34 cases were `***Skipped`** (installed-SDK cases require `SICNU_TEST_PI_NODE`/`SICNU_TEST_PI_PRODUCT_PREFIX`); ctest counts skips inside "passed". The provisioned rerun above executes all 34 with zero skips and supersedes it.
 
 ### C++ — fixture-pinned families (gate 6 / dock regression)
 
@@ -207,3 +209,113 @@ Out-of-scope observation for review: `src/agent/CMakeLists.txt` `CMAKE_CONFIGURE
 | 5a | `rg -n 'enableInstallTelemetry\|PI_TELEMETRY\|showCacheMissNotices' pi scripts src/agent/runtime tests \| wc -l` | 0 | **0** |
 | 5b | `rg -n 'diagnostics' pi/product-runtime/test/*.test.mjs \| wc -l` | ≥1 | **3** |
 | 7d | `rg -n '1\.7\.0' pi/README.md \| wc -l` | ≥1 | **4** |
+
+Numeric-metric notes (reviewer R3-10): the Phase 4 row's "3" for gate 7d was measured before the README's final wording (a fourth `1.7.0` mention landed in the Phase 4 commit); the Phase 5 value **4** is final. The Phase 3 translation count 23,927 and the Phase 5 freshness-tool counts (tracked 24,003 / regenerated 23,990) come from different tools/metrics and are not comparable numbers; only the freshness gate's verdict (`unfinished=0`, new messages=0) is asserted.
+
+## Phase-commit inventories (backfilled per reviewer R3-5, 2026-12-03)
+The per-phase `git status --porcelain` snapshots were taken in the working session but only
+summarized in the phase sections above; this appendix is the equivalent machine inventory
+from git history (`git show --name-status` per phase commit). Phase 0's post-commit porcelain
+was empty (clean tree) and is recorded in its section.
+
+### Phase 2 (amended) — `50ad04f7b4`
+```
+M	pi/product-runtime/README.md
+M	pi/product-runtime/checkpoint.mjs
+A	pi/product-runtime/checkpoint_migrate.mjs
+M	pi/product-runtime/controlled-session.mjs
+M	pi/product-runtime/main.mjs
+M	pi/product-runtime/protocol.mjs
+M	pi/product-runtime/test/auth-context.test.mjs
+M	pi/product-runtime/test/checkpoint-protocol.test.mjs
+M	pi/product-runtime/test/checkpoint-redaction.test.mjs
+M	pi/product-runtime/test/checkpoint.test.mjs
+M	pi/product-runtime/test/controlled-session.test.mjs
+M	pi/product-runtime/test/protocol.test.mjs
+M	pi/product-runtime/test/session-metrics.mjs
+M	src/agent/runtime/pi_process.cpp
+M	tests/test_pi_process.cpp
+M	tests/test_pi_runtime_packaging.py
+```
+### Phase 3 — `a1ad90515e`
+```
+M	pi/product-runtime/checkpoint_migrate.mjs
+A	pi/product-runtime/test/checkpoint-migrate.test.mjs
+M	resources/translations/sicnu_zh_CN.ts
+M	src/agent/agent_copilot_dock_widget.cpp
+M	src/agent/runtime/agent_conversation_runtime.h
+M	src/agent/runtime/conversation_checkpoint_store.cpp
+M	src/agent/runtime/conversation_checkpoint_store.h
+M	src/agent/runtime/pi_conversation_runtime.cpp
+M	src/agent/runtime/pi_conversation_runtime.h
+M	tests/test_agent_catalog_locale.cpp
+M	tests/test_conversation_checkpoint_store.cpp
+M	tests/test_pi_conversation_runtime.cpp
+M	tests/test_r31_t02_core.cpp
+M	tests/test_r31_t02_gui.cpp
+```
+### Phase 4 — `74fd862126`
+```
+A	docs/agent/pi-external-bridge.md
+A	pi/.gitignore
+M	pi/README.md
+M	pi/exp-rs-spatial.ts
+M	pi/mcp_bridge.ts
+A	pi/package-lock.json
+M	pi/package.json
+M	pi/test/r29_t03_details_passthrough.test.mjs
+M	pi/test/r29_t03_schema_drift.test.mjs
+M	pi/test/r29_t03_status_tool.test.mjs
+M	pi/test/r30_t05_details_continuation.test.mjs
+M	pi/test/r30_t05_drift_dispatch.test.mjs
+M	pi/test/r30_t05_e2e_real_host.test.mjs
+M	pi/test/r30_t05_e2e_restart_durable.test.mjs
+M	pi/test/r30_t05_wait_semantics.test.mjs
+A	pi/test/r40_c_agent_dir_isolation.test.mjs
+A	pi/test/r40_c_e2e_pi_1_7.test.mjs
+A	pi/test/r40_c_session_shutdown.test.mjs
+```
+### Phase 5 — `c300b9d205`
+```
+M	.planning/pi-sdk-1-7-integration/EVIDENCE.md
+```
+### Phase 6 — `bf76f35505`
+```
+M	.planning/pi-sdk-1-7-integration/DECISIONS.md
+A	.planning/pi-sdk-1-7-integration/PR_BODY.md
+M	CHANGELOG.md
+M	docs/development/pi-product-agent/implementation-ledger.md
+```
+
+## Phase 7 — independent reviews (gate 8)
+
+Two read-only subagents, one duty each, no further spawning. Full findings and dispositions live in `REVIEW_LOG.md`.
+
+| Reviewer | P0 | P1 | P2 | P3 | P4 | Outcome |
+| --- | --- | --- | --- | --- | --- | --- |
+| #2 adversarial (supply chain / migration replay / bridge isolation) | 0 | 1 (R2-1, fixed) | 1 (justified) | 6 (4 fixed, 2 justified) | 3 (2 fixed, 1 justified) | all dispositions closed |
+| #3 standards/spec (AGENTS four rules / acceptance §9 / gates 1–9) | 0 | 3 (R3-1/R3-2/R3-3, all fixed) | 2 (1 fixed, 1 justified) | 4 (2 fixed, 2 justified) | 1 (fixed) | all dispositions closed |
+
+Gate 8 command: `grep -cE '\| P0 \||\| P1 \|.*open' .planning/pi-sdk-1-7-integration/REVIEW_LOG.md` → **0**.
+
+Reviewer #2 clean checks worth recording: all patch/lock hashes recomputed and matched; both patch files applied in memory to the published 1.7.0 bytes with `before/after_sha256` matching and each replacement occurring exactly once; recipe digest recomputed `0e71adc4…` equals the CMake pin and the GUI fixture; cached Node archive matches `061ec3e3…`; `prepare_pi_runtime.py` fail-closed on hash/schema/path/symlink/duplicate checks with `npm ci --ignore-scripts` and `--offline` never reaching `urlopen`; no product path writes under a user-level `~/.pi`; handshake binds receipt hash, versions, tool revision, entry path and native target; no model/tool/workflow path exists in the history-only restore.
+
+## Phase 8 — review fixes (gate 8 P0/P1 = 0)
+
+- **R2-1 (P1, the substantive finding).** Strict five-way binding compared a legacy record's *own* runtime facts (1.5.2 receipt hash, prompt hash, tool revision) with the *current* runtime, so every genuine 1.5.2 record was refused before the history-only branch. Fixed in both layers: C++ `validateCheckpoint` binds history-only to project/conversation only (digest format still validated; full restores keep strict five-way binding); Node `parseLegacyCheckpoint` enters a `historyOnly` mode (`HISTORY_ONLY_BINDING_KEYS`, no current-allowlist membership, tool-name shape still checked). New regressions: store test "Genuine legacy records bind identities only and still restore after the upgrade" (foreign receipt/prompt/catalog → history-only; a pinned foreign snapshot still mismatches and does not rewrite), migrate test "a genuine legacy record with its own runtime bindings still migrates".
+- R3-7/R3-8, R2-9: dead ternary and always-empty `sdkDiagnostics` removed; `test_pi_process` pins `SICNU_TEST_PI_NODE_EXECUTABLE`; `stop()` no longer arms a SIGKILL timer for an already-exited child.
+- R2-5/R2-6/R2-7: e2e asserts the real host identity (`exp-rs-mcp v1.0.0`) and `>100` bridged tools; agent-dir adoption is a pre/post set difference; `~/.pi` snapshots include size+mtime.
+- R2-8/R2-11: in-scope product-agent README now says 1.7.0; product stage regenerated from final sources (`--verify-stage` and `--verify-install` exit 0).
+
+Verification after the fixes (all commands run on the final tree):
+
+| Check | Command | Exit | Result |
+| --- | --- | --- | --- |
+| Migration suite | staged Node `--test product-runtime/test/checkpoint-migrate.test.mjs` | 0 | **9/9** (incl. genuine-legacy case) |
+| Full product suite | staged Node `--test --test-concurrency=1 product-runtime/test/*.test.mjs` | 0 | **62/62, 0 fail, 0 skip** |
+| C++ trio | provisioned ctest `-R 'pi_process::\|pi_conversation::\|conversation_store::' -j1` | 0 | **35/35 (100%), 0 Skipped** (`build-logs/phase8-ctest-provisioned.log`) |
+| Bridge suites | `node --test pi/test/r40_c_e2e_pi_1_7.test.mjs pi/test/r40_c_agent_dir_isolation.test.mjs pi/test/r40_c_session_shutdown.test.mjs` | 0 | **4/4** |
+| `npm test` | `cd pi && npm test` | 0 | 94 tests: 93 pass, 0 fail, 1 pre-existing honest skip (`E3-B` production-binary canary) |
+| GUI restore family | `QT_QPA_PLATFORM=offscreen ./build-dev/tests/test_r31_t02_gui` | 0 | 2 cases, 278 assertions |
+| Packaging | `python -I -B -m unittest discover -s tests -p 'test_pi_*packaging.py' -v` | 0 | 25/25 OK |
+| Stage/prefix | `prepare_pi_product.py --verify-stage` + `--verify-install` | 0 / 0 | integrity and SDK receipt binding passed |

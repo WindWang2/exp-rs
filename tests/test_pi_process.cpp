@@ -176,7 +176,7 @@ struct Prefix
     // the shipped Windows stage, node on the Linux verification stage); the
     // fixture prefix stages it under the same host target's launch layout.
     const QString nodeFileName = QFileInfo( node ).fileName();
-    REQUIRE( ( nodeFileName == QStringLiteral( "node.exe" ) || nodeFileName == QStringLiteral( "node" ) ) );
+    REQUIRE( nodeFileName == QStringLiteral( SICNU_TEST_PI_NODE_EXECUTABLE ) );
     const QString stage = QDir::cleanPath( QFileInfo( node ).absolutePath() + QStringLiteral( "/../../.." ) );
     const auto original = QJsonDocument::fromJson( bytes( QDir( stage ).filePath( QStringLiteral( "share/sicnu-geo-rs/pi-runtime.json" ) ) ) ).object();
     REQUIRE( original.value( QStringLiteral( "node_version" ) ).toString() == QStringLiteral( "24.22.3" ) );

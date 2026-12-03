@@ -3,16 +3,41 @@
 Three independent reviews land here (GOAL Phase 7). Format per row: `| ID | Severity | Area | Finding | Disposition |`.
 
 - Severity scale: P0 (blocker) / P1 (must fix) / P2 / P3 / P4 (note).
-- Disposition: `open` until fixed or justified; gate 8 requires zero `| P0 |` rows and zero `| P1 | … open` rows.
+- Disposition: `open` until fixed or justified; gate 8 requires zero blocker rows (severity P0) and zero must-fix rows (severity P1) left `open`.
 
 ## Reviewer #1 — Phase 0 baseline audit (completed 2026-12-03)
 
 Findings delivered as the baseline audit report (see EVIDENCE.md §Phase 0). No severity rows: audit-only, no defects raised against product code.
 
-## Reviewer #2 — adversarial (supply chain / migration replay / bridge isolation)
+## Reviewer #2 — adversarial (supply chain / migration replay / bridge isolation, completed 2026-12-03)
 
-(pending Phase 7)
+Independent read-only agent; recomputed all patch/lock hashes (match), applied both patch files in memory to the published bytes (before/after match), recomputed the recipe digest `0e71adc4…` (equals CMake + GUI fixture pin), verified cached Node archive `061ec3e3…`, audited fail-closed verification and `~/.pi` confinement.
 
-## Reviewer #3 — standards/spec (AGENTS.md four rules + acceptance-matrix rows + Completion gate)
+| ID | Severity | Area | Finding | Disposition |
+| --- | --- | --- | --- | --- |
+| R2-1 | P1 | Migration | Strict five-way binding (`sdkReceiptSha256`/`toolRevision`/`systemPromptSha256` compared to the CURRENT runtime) refused every genuine 1.5.2 record before the history-only branch could run — the core migration intent was unreachable; the gate fixture passed only because it fabricated matching hashes. | **Fixed (Phase 8).** Store: history-only admission now binds project/conversation only; the runtime-dependent facts stay structurally validated (hex digests, identity) and keep strict five-way binding for full restores (`conversation_checkpoint_store.cpp`). Node: `parseLegacyCheckpoint` admits via `HISTORY_ONLY_BINDING_KEYS` and skips current-allowlist membership (tool-name shape still validated) (`checkpoint.mjs`). New regressions: `test_conversation_checkpoint_store.cpp` "Genuine legacy records bind identities only…" (foreign receipt/prompt/catalog; pinned foreign snapshot still mismatches; refusal does not rewrite) and `checkpoint-migrate.test.mjs` "a genuine legacy record with its own runtime bindings still migrates". Verified: ctest trio 35/35 (0 skipped), product suite 62/62. |
+| R2-2 | P2 | Supply chain | Receipts verify themselves; a crafted prefix whose receipts are rewritten to match fabricated payload passes host verification. | Justified by threat model (recorded): the runtime check defends corruption/partial-replacement of an installed tree; an attacker who can rewrite receipts AND payload owns the installation directory. Trust boundary is prepare/install-time verification (`prepare_pi_*.py`, full-file inventory + hashes) plus the compiled `SICNU_PI_RECIPE_DIGEST` binding the reviewed recipe; a TOCTOU after verify is the same trust domain. Documented in the implementation ledger's upgrade record. |
+| R2-3 | P3 | Supply chain | `src/agent/CMakeLists.txt:284` configure-dependency still names the pre-rename `vendor/pi/runtime.lock.json`. | Justified: file outside the GOAL write scope; harmless (digest computed live via `prepare_pi_product.py`→`prepare_pi_runtime.load_locks()`; other recipe inputs still trigger reconfigure). Recorded for the reviewer in EVIDENCE. |
+| R2-4 | P3 | Migration | History-only projection retains `header.cwd`; test fixture pinned an absolute path. | Justified + fixture corrected: 1.5.2 capture already wrote `sicnu-product-owned` (`git show c728cf9a80:pi/product-runtime/protocol.mjs`, cwd replacement), so real legacy records carry the token; the synthetic fixture now uses the token too and asserts it survives. |
+| R2-5 | P3 | Bridge | e2e could pass against a stub and proxies only the extension-local `exprs_status`. | Fixed as far as the chain allows: the e2e now asserts the REAL host identity `server: exp-rs-mcp v1.0.0` and `bridge capabilities > 100` (a stub with a tiny catalog cannot pass). Real MCP-bridged tool execution (execute/wait/artifact) is covered by the pre-existing `pi/test/r30_t05_e2e_real_host.test.mjs` against the same `surface_mcp_host`; the r40 e2e's added value is the 1.7.0 CLI chain. |
+| R2-6 | P3 | Bridge | Agent-dir adoption assertion was tautological (the test wrote `models.json` itself and then looked for any `*.json`). | **Fixed:** pre-run snapshot of `agentDir`; post-run asserts at least one CLI-created entry (`created` set difference). |
+| R2-7 | P3 | Bridge | `~/.pi` snapshots hashed path names only. | **Fixed:** both r40 snapshots now include per-file size + mtime (dirs and empty dirs recorded); the e2e additionally runs an authenticated session so CLI config/auth writes are exercised. |
+| R2-8 | P3 | Docs | `docs/development/pi-product-agent/README.md` said SDK 1.5.2; `tools/ci/pi_runtime/README.md` still shows 1.5.2 / "three allowlisted files". | Partially fixed: the in-scope README now says 1.7.0. `tools/ci/pi_runtime/README.md` is outside the write scope AND its "three files" claim predates this track (the four-file `PRODUCT_FILES` already existed at `c728cf9a80`); recorded for the reviewer rather than edited. |
+| R2-9 | P4 | Bridge | `stop()` armed a 5 s SIGKILL timer on an already-exited child (exit event never fires again), delaying print-mode exit. | **Fixed:** liveness captured before the latch flip; `terminateChild` skipped for already-exited children. |
+| R2-10 | P4 | Migration | Node/C++ classification differs for non-string `piVersion` (Node `checkpoint-invalid`, C++ `checkpoint-unsupported-version`). | Justified: the C++ typed codes are the product contract; the Node module is the unshipped migration helper whose structural default (`checkpoint-invalid`) matches its own validator; both families remain covered by their suites. |
+| R2-11 | P4 | Supply chain | Checked-in stage stale vs working tree. | **Fixed:** product stage regenerated from final sources; `--verify-stage` and `--verify-install` both exit 0; relocated prefix rebuilt and verified. |
 
-(pending Phase 7)
+## Reviewer #3 — standards/spec (AGENTS.md four rules + acceptance-matrix rows + Completion gate, completed 2026-12-03)
+
+| ID | Severity | Area | Finding | Disposition |
+| --- | --- | --- | --- | --- |
+| R3-1 | P1 | Gate 3 evidence | ctest "100% passed out of 34" hid 19 `***Skipped` installed-SDK cases in the unprovisioned run. | **Fixed:** reran with `SICNU_TEST_PI_NODE` + `SICNU_TEST_PI_PRODUCT_PREFIX` → 34/34 (later 35/35 after R2-1's new case), **0 Skipped**, exit 0; EVIDENCE records both runs and the skip semantics honestly. |
+| R3-2 | P1 | Gate 3 / PR body | Gate 3's literal ctest regex selects 0 discovered cases; PR_BODY printed it as 100% passed. | **Fixed:** PR_BODY states the literal result (`No tests were found!!!`, exit 0, vacuous) and the prefix-aware equivalent with provisioned 0-skip counts; EVIDENCE carries both logs. |
+| R3-3 | P1 | Gate 8 | Only Reviewer #1 was recorded; the gate's own legend line made its grep return 1 forever. | **Fixed:** this file now records all three reviews with dispositions, and the legend is reworded so no row/legend matches the gate patterns; gate grep returns 0 (see EVIDENCE Phase 7). |
+| R3-4 | P2 | Acceptance §9 | "Malicious project extension not probed" claimed unproven. | Justified with evidence: the product suite already plants `cwd/.pi/extensions/bait.mjs` (marker on import), bait `AGENTS.md`/`SYSTEM.md`/settings/auth, and asserts the marker never appears plus no bait text/keys reach provider requests (`controlled-session.test.mjs`, marker assertion). Reviewer missed it; no change needed. |
+| R3-5 | P2 | Evidence trail | No per-phase porcelain / Phase 6–9 entries; Phase 0 placeholder unfilled. | **Fixed:** Phase 0 placeholder filled (clean tree); a backfilled per-commit inventory appendix (`git show --name-status`) records each phase's exact file set; Phase 6–9 evidence now present. |
+| R3-6 | P3 | AGENTS rule 1 | Platform-target mapping and `kLegacyPiVersion` duplicated across files/languages. | Justified: D-016 records the cross-language mirroring decision, why a generated single source is disproportionate, and how both-platform tests bound drift. |
+| R3-7 | P3 | AGENTS rules 2/3 | Dead ternary in `checkpoint_migrate.mjs`; always-empty `sdkDiagnostics` field. | **Fixed:** ternary simplified; the dead field removed (D-009 amended). |
+| R3-8 | P3 | Fixture strength | `test_pi_process` accepted `node.exe` OR `node` instead of the host-target executable. | **Fixed:** assertion now equals `SICNU_TEST_PI_NODE_EXECUTABLE` (the D-015 macro); provisioned ctest 0-skip green. |
+| R3-9 | P3 | Scope bookkeeping | Paths outside the GOAL enumeration (vendor locks, translations, package lock, .gitignore) had no decision record. | Justified + recorded: D-017 classifies each as a required consequence of assigned tasks, none unrelated churn. |
+| R3-10 | P4 | Evidence metrics | Translation counts and README `1.7.0` counts used different metric runs without explanation. | **Fixed:** EVIDENCE adds metric definitions and the supersession note (3 → 4 is final). |

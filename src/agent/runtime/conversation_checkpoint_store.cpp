@@ -182,11 +182,23 @@ QString validateCheckpoint( const Binding &binding, const QByteArray &bytes,
                               QStringLiteral( "completedRunId" ), QStringLiteral( "toolRevision" ) } )
     if ( !checkpoint.value( key ).isString() || !identity( checkpoint.value( key ).toString() ) )
       return QStringLiteral( "checkpoint_invalid" );
+  // Runtime-dependent facts (SDK receipt hash, tool catalog revision, system
+  // prompt hash) legitimately change across an SDK upgrade: a genuine 1.5.2
+  // record stores the 1.5.2 values and can never match the 1.7.0 binding. The
+  // admission table therefore binds history-only records to the stable
+  // identities (project + conversation) and keeps the strict five-way binding
+  // only for full restores. The digest fields stay structurally validated.
+  const bool historyOnly = mode == QLatin1String( "history-only" );
+  for ( const QString &key : { QStringLiteral( "sdkReceiptSha256" ), QStringLiteral( "systemPromptSha256" ) } )
+    if ( !checkpoint.value( key ).isString() || !digest( checkpoint.value( key ).toString() ) )
+      return QStringLiteral( "checkpoint_invalid" );
   if ( checkpoint.value( QStringLiteral( "projectId" ) ).toString() != binding.projectId
-       || checkpoint.value( QStringLiteral( "conversationId" ) ).toString() != binding.conversationId
-       || checkpoint.value( QStringLiteral( "sdkReceiptSha256" ) ).toString() != binding.sdkReceiptSha256
-       || checkpoint.value( QStringLiteral( "toolRevision" ) ).toString() != binding.toolRevision
-       || checkpoint.value( QStringLiteral( "systemPromptSha256" ) ).toString() != binding.systemPromptSha256 )
+       || checkpoint.value( QStringLiteral( "conversationId" ) ).toString() != binding.conversationId )
+    return QStringLiteral( "checkpoint_binding_mismatch" );
+  if ( !historyOnly
+       && ( checkpoint.value( QStringLiteral( "sdkReceiptSha256" ) ).toString() != binding.sdkReceiptSha256
+            || checkpoint.value( QStringLiteral( "toolRevision" ) ).toString() != binding.toolRevision
+            || checkpoint.value( QStringLiteral( "systemPromptSha256" ) ).toString() != binding.systemPromptSha256 ) )
     return QStringLiteral( "checkpoint_binding_mismatch" );
   // SDK entry/tree/tool-pair validation remains in the Node module. Do not
   // create a second implementation of that versioned format in this store.

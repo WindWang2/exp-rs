@@ -317,6 +317,40 @@ TEST_CASE( "Version admission downgrades legacy snapshots to history-only and pr
   REQUIRE( upgraded.checkpointJson == pinned );
 }
 
+TEST_CASE( "Genuine legacy records bind identities only and still restore after the upgrade", "[agent][checkpoint_store]" )
+{
+  application();
+  QTemporaryDir directory;
+  REQUIRE( directory.isValid() );
+  const auto ids = binding();
+  // A record captured by the 1.5.2 runtime carries ITS SDK receipt, system
+  // prompt and tool-catalog hashes — none of which can equal the 1.7.0
+  // binding. History-only admission must therefore bind project/conversation
+  // only (review R2-1: strict five-way binding refused every real record).
+  auto legacyRuntime = ids;
+  legacyRuntime.sdkReceiptSha256 = QString( 64, QLatin1Char( 'c' ) );
+  legacyRuntime.systemPromptSha256 = QString( 64, QLatin1Char( 'd' ) );
+  legacyRuntime.toolRevision = QStringLiteral( "catalog-1.5.2" );
+  ConversationCheckpointStore store( directory.path() );
+  const QByteArray legacy = checkpoint( legacyRuntime, QStringLiteral( "checkpoint-legacy" ), QStringLiteral( "run-legacy" ),
+                                        QStringLiteral( "Earlier approved work completed." ), QStringLiteral( "1.5.2" ) );
+  succeeded( store.saveCompleted( ids, legacy ) );
+  const auto restored = ConversationCheckpointStore( directory.path() ).load( ids );
+  REQUIRE( restored.error.isEmpty() );
+  REQUIRE( restored.restoreMode == QStringLiteral( "history-only" ) );
+  REQUIRE( restored.migratedFrom == QStringLiteral( "1.5.2" ) );
+  REQUIRE( restored.checkpointJson == legacy );
+  // Full restores keep the strict five-way binding: a pinned snapshot whose
+  // runtime facts differ from the current binding is still a mismatch, and
+  // the refusal never replaces the stored record.
+  const QString path = statePath( directory.path() );
+  const QByteArray before = readBytes( path );
+  const QByteArray pinnedForeign = checkpoint( legacyRuntime, QStringLiteral( "checkpoint-pinned" ), QStringLiteral( "run-pinned" ),
+                                               QStringLiteral( "Pinned." ), QStringLiteral( "1.7.0" ) );
+  REQUIRE( store.saveCompleted( ids, pinnedForeign ).error == QStringLiteral( "checkpoint_binding_mismatch" ) );
+  REQUIRE( readBytes( path ) == before );
+}
+
 TEST_CASE( "Newer and unsupported runtime versions are refused with typed codes", "[agent][checkpoint_store]" )
 {
   application();

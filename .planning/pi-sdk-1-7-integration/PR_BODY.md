@@ -20,7 +20,7 @@ Track: `zcode/pi-sdk-1-7-integration` · 基线 `origin/master@c728cf9a80` · �
    - 1.7.0 在系统提示 sections 无条件嵌入会话 cwd → 采集边界以 `sicnu-product-owned` 令牌清洗（与 `header.cwd` 契约一致）。
    - 设置诊断排空后拒绝会话（不"降级运行"）；`diagnostics()` 暴露有界快照。
 3. **checkpoint 版本迁移**（`conversation_checkpoint_store.*`、`pi_conversation_runtime.*`、`agent_conversation_runtime.h`、`checkpoint_migrate.mjs`、Dock）
-   - store 准入表：钉定 → full；1.5.2 → history-only（`restoreMode`/`migratedFrom`，旧落盘文件按 piVersion 派生）；更高 → `checkpoint-newer-than-runtime`；其它 → `checkpoint-unsupported-version`；拒绝不改写既有记录（SHA 不变有测试）。
+   - store 准入表：钉定 → full；1.5.2 → history-only（`restoreMode`/`migratedFrom`，旧落盘文件按 piVersion 派生）；更高 → `checkpoint-newer-than-runtime`；其它 → `checkpoint-unsupported-version`；拒绝不改写既有记录（SHA 不变有测试）。history-only 只绑定 `projectId`/`conversationId`：真实 1.5.2 记录携带的是 1.5.2 的 receipt/prompt/toolRevision（D-018，对抗审查 R2-1 修复），runtime 相关字段仅做结构校验，full 恢复保持严格五元绑定。
    - `checkpoint_migrate.mjs` 导出 `migrateCheckpoint`（准入策略由宿主提供，模块无历史版本字面量）：history-only 投影 + `droppedEntries`；篡改/越界按类型拒绝。8/8 Node 测试。
    - `restoreHistoryOnly` 只呈现历史：`startSession` 调用次数 = 0（spy 断言）、零模型请求；`startSession` 对 legacy 检查点以 `checkpoint_history_only` 拒绝（进程未创建）。Dock 三态文案双语（完整恢复 / 只读历史 / 版本拒绝，4 条新文案含 zh_CN 翻译）。
 4. **外部桥接对齐 1.7.0**（`pi/test/r40_*`、`pi/README.md`、`docs/agent/pi-external-bridge.md`）
@@ -34,13 +34,13 @@ Track: `zcode/pi-sdk-1-7-integration` · 基线 `origin/master@c728cf9a80` · �
 | --- | --- |
 | AuthContext red/green（gate 2） | 未补丁闭包 exit 1（ambient 授权）；补丁闭包 exit 0 |
 | 离线重建 + smoke（gate 2） | exit 0 / exit 0 |
-| Node/SDK 全套件（gate 3） | 53 + 8 = **61 项，0 失败 0 跳过** |
-| `ctest -R 'test_pi_process\|test_pi_conversation_runtime\|test_conversation_checkpoint_store' -j1`（gate 3） | 100% passed（见 EVIDENCE Phase 5） |
+| Node/SDK 全套件（gate 3） | 53 + 9 = **62 项，0 失败 0 跳过**（staged Node 24.22.3；修复后终跑） |
+| ctest（gate 3，C++ 三族） | **34/34，100% passed，0 skipped**（provisioned 环境：`SICNU_TEST_PI_NODE` + `SICNU_TEST_PI_PRODUCT_PREFIX`）；gate 原文的 literal regex 选择 0 项（用例按 `TEST_PREFIX` 注册为 `pi_process::` 等），等价命令为 `-R 'pi_process::\|pi_conversation::\|conversation_store::'`，两者均如实记录于 EVIDENCE Phase 5 |
 | 打包测试（gate 4） | 25/25 OK |
 | 已删除设置零引用 / diagnostics 测试（gate 5） | 0 / 3 |
-| 迁移与准入夹具（gate 6） | migrate 8/8；store `restoreMode==history-only && migratedFrom=="1.5.2"`、`checkpoint-newer-than-runtime`、SHA 不变；runtime `startSession==0` |
+| 迁移与准入夹具（gate 6） | migrate 9/9（含真实 legacy 绑定用例）；store `restoreMode==history-only && migratedFrom=="1.5.2"`、`checkpoint-newer-than-runtime`、SHA 不变、真实 1.5.2 runtime 事实可恢复且 pinned 异绑定仍拒绝；runtime `startSession==0` |
 | 桥接（gate 7） | r40 e2e + isolation exit 0；`npm test` 0 失败；`no_drift` exit 0；`pi/README.md` 1.7.0 ≥1 |
-| 审查（gate 8） | 三份独立审查写入 REVIEW_LOG.md（Phase 7 后补齐最终数字） |
+| 审查（gate 8） | 三份独立审查写入 REVIEW_LOG.md：P0=0、P1=0；对抗审查 R2-1（真实 1.5.2 记录被五元绑定拒绝）与规范审查 R3-1/R3-2/R3-3 均已修复并回归（`grep -cE '\| P0 \||\| P1 \|.*open' REVIEW_LOG.md` → 0） |
 
 ### 已声明的边界
 

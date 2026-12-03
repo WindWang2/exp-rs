@@ -100,7 +100,16 @@ function toolAllowlist(names) {
   }
   return allowed;
 }
-function allowedTool(name, allowed) { if (!allowed.has(name)) fail("CHECKPOINT_TOOL_NOT_ALLOWED"); }
+/** History-only parses have no current-catalog membership to enforce (the
+ * tool set legitimately changed across the upgrade); the tool NAME shape is
+ * still validated because the inert record carries it. */
+function allowedTool(name, allowed) {
+  if (allowed === null) {
+    if (typeof name !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(name)) fail();
+    return;
+  }
+  if (!allowed.has(name)) fail("CHECKPOINT_TOOL_NOT_ALLOWED");
+}
 
 function content(value, kinds, allowed) {
   if (typeof value === "string") { if (!kinds.includes("string")) fail(); return; }
@@ -352,6 +361,12 @@ export function parseCheckpoint(input, bindings) {
   return parseCheckpointAs(input, bindings, [CHECKPOINT_PI_VERSION]);
 }
 
+/** A genuine legacy snapshot stores the runtime facts of ITS runtime (SDK
+ * receipt hash, tool revision, system prompt hash); requiring equality with
+ * the current runtime would refuse every real record. History-only admission
+ * binds the stable identities only. */
+const HISTORY_ONLY_BINDING_KEYS = ["conversationId", "projectId"];
+
 /**
  * Full structural validation of a legacy pre-upgrade snapshot for the
  * history-only projection. The admitted version is a host-supplied admission
@@ -360,10 +375,10 @@ export function parseCheckpoint(input, bindings) {
  */
 export function parseLegacyCheckpoint(input, bindings, legacyPiVersion) {
   if (typeof legacyPiVersion !== "string" || !legacyPiVersion || legacyPiVersion === CHECKPOINT_PI_VERSION) fail();
-  return parseCheckpointAs(input, bindings, [legacyPiVersion]);
+  return parseCheckpointAs(input, bindings, [legacyPiVersion], { historyOnly: true });
 }
 
-function parseCheckpointAs(input, bindings, piVersions) {
+function parseCheckpointAs(input, bindings, piVersions, { historyOnly = false } = {}) {
   if (typeof input === "string") {
     if (Buffer.byteLength(input, "utf8") > MAX_CHECKPOINT_BYTES) fail("CHECKPOINT_TOO_LARGE");
     try { input = JSON.parse(input); } catch { fail("CHECKPOINT_INVALID_JSON"); }
@@ -375,10 +390,10 @@ function parseCheckpointAs(input, bindings, piVersions) {
   for (const key of ["checkpointId", "conversationId", "projectId", "completedRunId", "toolRevision"]) identity(checkpoint[key]);
   for (const key of ["sdkReceiptSha256", "systemPromptSha256"]) hash(checkpoint[key]);
   if (!record(bindings)) fail();
-  for (const key of BINDING_KEYS) {
+  for (const key of historyOnly ? HISTORY_ONLY_BINDING_KEYS : BINDING_KEYS) {
     if (checkpoint[key] !== bindings[key]) fail("CHECKPOINT_BINDING_MISMATCH");
   }
-  const allowed = toolAllowlist(bindings.allowedToolNames);
+  const allowed = historyOnly ? null : toolAllowlist(bindings.allowedToolNames);
   shape(checkpoint.header, ["type", "version", "id", "timestamp", "cwd"], ["parentSession"]);
   if (checkpoint.header.type !== "session") fail();
   if (checkpoint.header.version !== 3) fail("CHECKPOINT_VERSION_UNSUPPORTED");

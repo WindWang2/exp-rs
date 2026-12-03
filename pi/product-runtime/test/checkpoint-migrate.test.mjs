@@ -3,7 +3,6 @@
 // Pure data: this suite never imports the SDK and runs without a prepared stage.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { resolve } from "node:path";
 import { CheckpointError, CHECKPOINT_SCHEMA, CHECKPOINT_PI_VERSION } from "../checkpoint.mjs";
 import { migrateCheckpoint, MigrateError } from "../checkpoint_migrate.mjs";
 
@@ -31,7 +30,8 @@ function legacyBaseline() {
     checkpointId: "checkpoint-1", conversationId: bindings().conversationId, projectId: bindings().projectId,
     completedRunId: "run-1", toolRevision: bindings().toolRevision, sdkReceiptSha256: bindings().sdkReceiptSha256,
     systemPromptSha256: bindings().systemPromptSha256, status: "completed",
-    header: { type: "session", version: 3, id: "sdk-session-1", timestamp: time, cwd: resolve("build-logs/owned-before") },
+    // 1.5.2 capture already replaced the owned path with the token (protocol.mjs).
+    header: { type: "session", version: 3, id: "sdk-session-1", timestamp: time, cwd: "sicnu-product-owned" },
     entries: [
       { type: "model_change", id: "model", parentId: null, timestamp: time, provider: "exp-rs-product", modelId: "step-5-preview" },
       { type: "thinking_level_change", id: "thinking", parentId: "model", timestamp: time, thinkingLevel: "off" },
@@ -49,6 +49,24 @@ function migrateCode(operation, code) {
 function checkpointCode(operation, code) {
   assert.throws(operation, (error) => error instanceof CheckpointError && error.code === code && error.message === code);
 }
+
+test("a genuine legacy record with its own runtime bindings still migrates", () => {
+  // Captured by the 1.5.2 runtime: its own receipt/prompt hashes and catalog
+  // revision, none of which can equal the current runtime's binding. The
+  // current allowlist no longer names the old tool. History-only admission
+  // binds project/conversation only (review R2-1).
+  const legacy = legacyBaseline();
+  legacy.sdkReceiptSha256 = "c".repeat(64);
+  legacy.systemPromptSha256 = "d".repeat(64);
+  legacy.toolRevision = "catalog-1.5.2";
+  const current = { ...options(), allowedToolNames: [] };
+  const { restoreMode, migratedFrom, checkpoint, droppedEntries } = migrateCheckpoint(legacy, current);
+  assert.equal(restoreMode, "history-only");
+  assert.equal(migratedFrom, legacyVersion);
+  assert.equal(droppedEntries, 4);
+  assert.deepEqual(checkpoint.entries.map((value) => value.message.role), ["user", "toolResult", "assistant"]);
+  assert.equal(checkpoint.entries[1].message.toolName, toolName);
+});
 
 test("legacy checkpoint projects to a linear inert history with a dropped-entry count", () => {
   const { restoreMode, migratedFrom, checkpoint, droppedEntries } = migrateCheckpoint(legacyBaseline(), options());
@@ -75,7 +93,7 @@ test("legacy checkpoint projects to a linear inert history with a dropped-entry 
   assert.deepEqual(result, { role: "toolResult", toolCallId: "call-1", toolName,
     content: [{ type: "text", text: "committed" }], isError: false, timestamp: 1 });
   assert.equal(checkpoint.piVersion, legacyVersion);
-  assert.equal(checkpoint.header.cwd, resolve("build-logs/owned-before"));
+  assert.equal(checkpoint.header.cwd, "sicnu-product-owned");
   assert.equal(checkpoint.status, "completed");
 });
 

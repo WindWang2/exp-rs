@@ -198,6 +198,6 @@ export async function createControlledSession({ nodeModules, cwd, profile, tools
   return {
     session,
     prompt: (text) => session.prompt(text, { expandPromptTemplates: false }),
-    diagnostics: () => ({ version: PI_VERSION, authRequests: { ...authRequests }, tools: [...exposed], callableTools: [...callable], sdkDiagnostics: [] }),
+    diagnostics: () => ({ version: PI_VERSION, authRequests: { ...authRequests }, tools: [...exposed], callableTools: [...callable] }),
   };
 }
