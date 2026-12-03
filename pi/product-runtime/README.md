@@ -5,7 +5,7 @@ Current owner: the in-product Qt sidecar (`PiProcess` /
 wrapper only. See `docs/development/pi-product-agent/` for the current
 architecture. The P0–P3 sections below remain the stage write-ups.
 
-This module assembles the pinned, patched Pi 1.5.2 SDK using explicit model,
+This module assembles the pinned, patched Pi 1.7.0 SDK using explicit model,
 memory-only settings/credentials/session storage, an empty resource loader,
 and only the host tool definitions supplied by the caller. It neither starts
 `exp-rs --mcp` nor executes Python or filesystem tools. The Qt host already
@@ -20,7 +20,7 @@ HTTP is allowed only for numeric loopback addresses or exact `localhost`;
 other hosts require HTTPS. Validation happens before the SDK is loaded.
 Tools carry separate provider-safe `name` and native `canonicalId` fields;
 the latter is captured in the tool callback rather than inferred from underscores.
-The owned process must set `PI_OFFLINE=1` and `PI_TELEMETRY=0` before importing
+The owned process must set `PI_OFFLINE=1` before importing
 the SDK. These flags are not an OS sandbox or a ban on the configured model API.
 
 Use the returned `prompt(text)` method to preserve literal user input with
@@ -122,7 +122,7 @@ not evidence that a native task stopped or that assets were committed.
 
 Each run permits 16 model requests, including automatic compaction, and 32
 tool attempts, including unknown tools and parameter refusals. The wrapper
-decorates Pi 1.5.2's documented public `Agent.streamFunction` for request
+decorates Pi 1.7.0's documented public `Agent.streamFunction` for request
 preflight and observes the original stream's single completion for usage.
 It decorates the returned `AssistantMessageEventStream.push` to observe
 producer activity, including summaries that call only `result()` and never

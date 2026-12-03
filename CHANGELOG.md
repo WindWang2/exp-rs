@@ -1,5 +1,6 @@
 # Changelog
 
+<<<<<<< HEAD
 ## [Unreleased] - Foundation Hardening (zcode/foundation-hardening-202612)
 
 Swarm P2 burn-down across the agent / processing / operators / app /
@@ -30,6 +31,7 @@ document ledger.
   `docs/adr/README.md` mapping, new top 0211), stale CLAUDE.md note updated,
   `subagents<=N` template note, and the stale root `build.cmd` moved to
   `scripts/legacy/`.
+
 ## [Unreleased] - Platform capabilities 2026-12 (track 02: feature-platform-capabilities-202612)
 
 Five product surfaces that already had kernels gained their missing front
@@ -79,6 +81,38 @@ Docs: `docs/agent/mcp-prompts.md`, `docs/processing/algorithm-meta.md`,
 `docs/ui-architecture.md` Part VII. All new UI strings are bilingual
 (zh_CN catalog refreshed through the `sicnu_i18n_update` lupdate
 invocation).
+
+## [Unreleased] - Pi SDK 1.7.0 Integration (zcode/pi-sdk-1-7-integration)
+
+- **The vendored in-product Pi SDK is pinned to 1.7.0** (`vendor/pi/`): the
+  1.6.0 `undici` 8.12.4 security closure ships with the product network
+  stack; 1.7.0's removed telemetry surfaces (`enableInstallTelemetry`,
+  `PI_TELEMETRY`) are now zero-reference across wrapper, host, tests and
+  packaging. The AuthContext patch was regenerated against the 1.7.0
+  published bytes (all anchors unchanged; red/green re-proven: unpatched
+  closure authorizes ambient decoy credentials, patched closure refuses).
+- **Checkpoint version admission** (`conversation_checkpoint_store`): the
+  pinned runtime restores fully; legacy 1.5.2 records load as
+  `restoreMode: "history-only"` with `migratedFrom` and are presented
+  read-only (no SDK session is initialized — `startSession` call count is
+  asserted zero); newer versions refuse as `checkpoint-newer-than-runtime`,
+  other versions as `checkpoint-unsupported-version`, and refusals never
+  rewrite the stored record. The Node side gains
+  `pi/product-runtime/checkpoint_migrate.mjs` (`migrateCheckpoint` with
+  `droppedEntries`). Dock restore copy is bilingual-tested (full /
+  history-only / version-refused, en + zh_CN).
+- **1.7.0 behavior adaptation**: the SDK now embeds the session cwd in
+  system-prompt sections; capture scrubs the owned path with the same
+  `sicnu-product-owned` token as `header.cwd`. Settings diagnostics are
+  drained after assembly and refuse the session instead of running degraded.
+- **Linux verification target**: `vendor/node/runtime.lock.json` adds the
+  official linux-x64 archive so the same reviewed recipe prepares and
+  verifies on Linux build hosts; Windows remains the only shipped target.
+- **External bridge on the 1.7.0 CLI** (ADR 0122): e2e with an isolated
+  agent directory (`--agent-dir` / `PI_CODING_AGENT_DIR`) against the real
+  `surface_mcp_host`, plus `pi/test/r40_c_agent_dir_isolation.test.mjs`;
+  `docs/agent/pi-external-bridge.md` records the contract and `pi/README.md`
+  documents 1.7.0 loading.
 
 ## [Unreleased] - Agent Execution Reliability 9.0 (hardening/r9-agent-execution-reliability)
 

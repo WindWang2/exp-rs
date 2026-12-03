@@ -228,7 +228,7 @@ async function realFixture(t, handler) {
   const root = await mkdtemp(join(tmpdir(), "RS Pi P3 checkpoint 中文 "));
   const cwd = join(root, "work-before"), restoredCwd = join(root, "work-after"), home = join(root, "owned-home");
   await Promise.all([mkdir(cwd), mkdir(restoredCwd), mkdir(home)]);
-  const changed = { HOME: home, USERPROFILE: home, APPDATA: join(home, "AppData", "Roaming"), LOCALAPPDATA: join(home, "AppData", "Local"), XDG_CONFIG_HOME: join(home, ".config"), PI_CODING_AGENT_DIR: join(home, ".pi", "agent"), PI_OFFLINE: "1", PI_TELEMETRY: "0" };
+  const changed = { HOME: home, USERPROFILE: home, APPDATA: join(home, "AppData", "Roaming"), LOCALAPPDATA: join(home, "AppData", "Local"), XDG_CONFIG_HOME: join(home, ".config"), PI_CODING_AGENT_DIR: join(home, ".pi", "agent"), PI_OFFLINE: "1" };
   const previous = Object.fromEntries([...Object.keys(changed), "NODE_OPTIONS", "NODE_PATH"].map((key) => [key, process.env[key]]));
   Object.assign(process.env, changed); delete process.env.NODE_OPTIONS; delete process.env.NODE_PATH;
   t.after(async () => {
@@ -339,7 +339,7 @@ test("real locked SDK compaction survives restore and the next approved host loo
   });
   for (let turn = 0; turn < 3; turn++) await fixture.prompt(`Fixture history turn ${turn}`);
   await fixture.session.compact("Keep the host-tool requirement.");
-  assert.equal(summaries, 2, "Fixed 1.5.2 fixture splits history and user-span prefix summaries");
+  assert.equal(summaries, 2, "Fixed compaction fixture splits history and user-span prefix summaries");
   const expectedContext = JSON.parse(JSON.stringify(fixture.session.sessionManager.buildSessionContext()));
   const checkpoint = captureCheckpoint(fixture.session, { ...captureOptions, completedRunId: "run-compacted" });
   assert.ok(checkpoint.entries.some((value) => value.type === "compaction"));

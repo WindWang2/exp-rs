@@ -220,6 +220,15 @@ export function installExitHook(): void {
   });
 }
 
+/** Session teardown: stop every live bridge so no child outlives the session.
+ * The standalone CLI disposes its runtime (emitting `session_shutdown`) and
+ * then relies on the event loop draining — it never calls process.exit(). The
+ * bridge child holds open stdio pipes, so without this the exit hook above is
+ * unreachable (the loop it would run in never drains). */
+export function stopAllBridges(): void {
+  for (const bridge of [...activeBridges]) bridge.stop();
+}
+
 export class McpBridge {
   private child: ChildProcess | null = null;
   private nextId = 1;
@@ -787,6 +796,11 @@ export class McpBridge {
   }
 
   stop(): void {
+    // Capture liveness BEFORE flipping the latch: terminateChild arms a 5 s
+    // SIGKILL fallback timer that is cleared by the child's "exit" event. A
+    // child that already exited will never fire it again, and the stray
+    // timer would keep a print-mode CLI alive for another 5 s (review R2-9).
+    const alreadyExited = this.exited;
     this.stopped = true;
     this.exited = true;
     const err = bridgeFailure("exp-rs MCP bridge stopped", BRIDGE_ERRORS.BRIDGE_STOPPED, false);
@@ -796,7 +810,7 @@ export class McpBridge {
     }
     this.pending.clear();
     const child = this.child;
-    if (child) {
+    if (child && !alreadyExited) {
       // Destroying stdin first (inside terminateChild) makes the server
       // exit on EOF even when this runs inside the process-exit hook,
       // where timers (SIGKILL escalation) never fire (#645).

@@ -99188,6 +99188,22 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
         <source>Earlier completion</source>
         <translation>先前完成</translation>
     </message>
+    <message>
+        <source>The saved conversation was created by a newer Pi runtime and cannot be restored here. Clear the conversation to start a new one. No tasks were restarted.</source>
+        <translation>已保存的对话由更新版本的 Pi 运行时创建，无法在此恢复。请清空当前对话以开始新对话。未重新启动任何任务。</translation>
+    </message>
+    <message>
+        <source>The saved conversation uses a Pi runtime version this application does not support and cannot be restored. Clear the conversation to start a new one. No tasks were restarted.</source>
+        <translation>已保存的对话使用的 Pi 运行时版本不受本应用支持，无法恢复。请清空当前对话以开始新对话。未重新启动任何任务。</translation>
+    </message>
+    <message>
+        <source>Restored earlier history from an older Pi runtime in read-only mode. This history cannot continue as a conversation; clear it to start a new one. No tasks were restarted.</source>
+        <translation>已以只读方式恢复旧版本 Pi 运行时创建的历史记录。该历史无法继续对话；请清空后开始新对话。未重新启动任何任务。</translation>
+    </message>
+    <message>
+        <source>A saved conversation from an older Pi runtime is read-only history and cannot continue as a session. Clear the conversation to start a new one. No tasks were restarted.</source>
+        <translation>旧版本 Pi 运行时的已保存对话是只读历史，无法作为会话继续。请清空当前对话以开始新对话。未重新启动任何任务。</translation>
+    </message>
 </context>
 <context>
     <name>sicnu::agent::LlmSettingsDialog</name>

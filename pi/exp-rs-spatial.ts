@@ -44,6 +44,7 @@ import {
   listAllTools,
   piToolName,
   stableStringify,
+  stopAllBridges,
   toolCategory,
   truncateTail,
 } from "./mcp_bridge.ts";
@@ -297,6 +298,14 @@ function contentToText(result: any): string {
 }
 
 export default async function (pi: ExtensionAPI) {
+  // The session runtime disposes extensions on quit (and on interactive
+  // reload/session replacement): stop the bridge children there so the host
+  // process can drain and exit. Print mode never calls process.exit(), so
+  // an MCP child with open stdio pipes would otherwise pin the CLI forever;
+  // the later request path lazily respawns after a replacement session.
+  pi.on("session_shutdown", () => {
+    stopAllBridges();
+  });
   const categories = wantedCategories();
   const extraArgs = (process.env.EXP_RS_MCP_ARGS ?? "").split(" ").filter(Boolean);
   const bin = detectBinary();

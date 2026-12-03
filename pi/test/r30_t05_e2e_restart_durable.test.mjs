@@ -44,7 +44,7 @@ const productionBin = pick(
 
 function fakePi() {
   const tools = [];
-  return { tools, registerTool(def) { tools.push(def); } };
+  return { tools, on() {}, registerTool(def) { tools.push(def); } };
 }
 const toolByName = (pi, name) => pi.tools.find((t) => t.name === name);
 

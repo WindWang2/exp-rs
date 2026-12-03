@@ -2,11 +2,11 @@
   "schema": "sicnu.pi-vendor-patches/1",
   "package": "@earendil-works/pi-coding-agent",
   "upstream": {
-    "version": "1.5.2",
+    "version": "1.7.0",
     "repository": "https://github.com/earendil-works/pi",
-    "commit": "b4afdddf44e059c67ccf5097e5317d913521b470",
-    "tarball": "https://registry.npmjs.org/@earendil-works/pi-coding-agent/-/pi-coding-agent-1.5.2.tgz",
-    "integrity": "sha512-mUWI04rqF1Vd/m1q+Ps1XeWsTXEVvRUnsmRa83I3Dzua0Tx5bYS93imeqtIfrXf7PkkaR6ERz+AuQhIJlom5yA=="
+    "commit": "fb0fe823539f6d04850f6e34748c01f01f212e1f",
+    "tarball": "https://registry.npmjs.org/@earendil-works/pi-coding-agent/-/pi-coding-agent-1.7.0.tgz",
+    "integrity": "sha512-opRelA1oqV/o+cByICMYU87oiHuICeCkghHMqsZsDwDz9F6qo8HFhoH4J/wZkr6tBeFor7ryOSwEmpZsusYrbA=="
   },
   "patches": [
     {
@@ -15,15 +15,15 @@
       "source_patch": "0001-model-runtime-auth-context.source.patch",
       "source_patch_sha256": "9e90b4dd8d8e077f2a5a41b282c8660421b22e76cfe4eeba8b9abbf4946974d5",
       "upstream_source_path": "packages/coding-agent/src/core/model-runtime.ts",
-      "upstream_source_sha256": "e47685a8b91ad1fc07bf85a93522d88d89d4181d97f2df6fcef11d1e581de1b1",
-      "patched_source_sha256": "689f433760d6386cf2682abbe3e6ba4256e39d38fc75fc9a23e48232fce90192",
+      "upstream_source_sha256": "696c1d1a1624b0e2e4f49007c0535f39512970097f48a5c6937b9a2aa7ad7a4b",
+      "patched_source_sha256": "18235739b269f75799feea2ad74fafdc355a20347d38bf9b5c2d5a470c647e1f",
       "dist_patch": "0001-model-runtime-auth-context.dist.patch",
-      "dist_patch_sha256": "3ba49c13c092667f93a43649c794cbc1cca336225597a499b64695a91d72f59e",
+      "dist_patch_sha256": "7a312cfb7363e3eab55a3ceab92572db56ae9a2f18d770e3ec63687459f64b57",
       "files": [
         {
           "path": "dist/core/model-runtime.js",
-          "before_sha256": "b17018cb70007a194f10b2aaf5ec3631329db20cf853ddc9ce4088e6b4373ab1",
-          "after_sha256": "b59327310e3dd9f412b082463f6d1e1c3bb067453f7f7588d3c74409a14c1aca",
+          "before_sha256": "0f05531e14ed5309b109a63256e9c9a9a4068d6921cb372b7c8375a93414be58",
+          "after_sha256": "480da36c38ecdf65a0a68ba0895e4d2e82977567c5d9f327ff86f694e141e389",
           "replacements": [
             {
               "before": "constructor(credentials, config, modelsPath, modelsStore, providers, modelNetworkEnabled) {",

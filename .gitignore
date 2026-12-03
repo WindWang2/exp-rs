@@ -899,3 +899,7 @@ r6_dev.cmd
 !.planning/outputs-management-download/
 .planning/outputs-management-download/*
 !.planning/outputs-management-download/*.md
+# pi-sdk-1-7-integration track (Pi runtime SDK upgrade) planning artifacts (markdown only).
+!.planning/pi-sdk-1-7-integration/
+.planning/pi-sdk-1-7-integration/*
+!.planning/pi-sdk-1-7-integration/*.md

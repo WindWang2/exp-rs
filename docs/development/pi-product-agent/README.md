@@ -8,7 +8,7 @@ P0–P3 已合入 master。11 月 16 日的候选版已用真实 StepFun 在 Nat
 
 | 职责 | 所有者 |
 | --- | --- |
-| 通用模型循环、流式输出、工具调用循环、对话上下文、会话压缩 | 随包 Node + 锁定的 Pi SDK 1.5.2（`vendor/pi`，由 `pi/product-runtime` 组装） |
+| 通用模型循环、流式输出、工具调用循环、对话上下文、会话压缩 | 随包 Node + 锁定的 Pi SDK 1.7.0（`vendor/pi`，由 `pi/product-runtime` 组装） |
 | 模型配置与凭据持久化、双语 UI、工作区策略、审批、任务执行、取消、结果验证、资产交付 | Qt 宿主：`LlmConfigManager`、`AgentCopilotDockWidget`、`AgentToolHost`、Task Center、`ToolCallDispatcher`、`copilot_tool_gate`、`OutputCommitter` |
 | 科学会话的预算、预检、计划验证、恢复与审计 | 原生 `src/agent_loop/scientific_agent_session.*`（ADR 0175 / AgentOps），不被通用 LLM 循环替换 |
 

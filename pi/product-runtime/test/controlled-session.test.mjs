@@ -49,7 +49,7 @@ async function workspace(t) {
   const changed = {
     HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: join(home, ".config"),
     APPDATA: join(home, "AppData", "Roaming"), LOCALAPPDATA: join(home, "AppData", "Local"),
-    PI_OFFLINE: "1", PI_TELEMETRY: "0", PI_CODING_AGENT_DIR: join(home, ".pi", "agent"),
+    PI_OFFLINE: "1", PI_CODING_AGENT_DIR: join(home, ".pi", "agent"),
     OPENAI_API_KEY: "bait-environment-key",
   };
   const previous = Object.fromEntries(Object.keys(changed).map((key) => [key, process.env[key]]));
@@ -138,7 +138,10 @@ test("Pi SDK runs the host tool loop with an exact controlled loadout and litera
   assert.deepEqual(info.callableTools, [tool.name]);
   for (const name of EXCLUDED_TOOLS) assert.ok(!run.session.getCallableToolNames().includes(name));
   assert.equal(run.session.settingsManager.getCacheWarmingMode(), "off");
-  assert.equal(run.session.settingsManager.getEnableInstallTelemetry(), false);
+  assert.equal(run.session.settingsManager.getEnableAnalytics(), false);
+  // The 1.7.0 SDK removed the install-telemetry setting entirely; the wrapper
+  // must not reference it and the live settings manager must not expose it.
+  assert.equal(typeof run.session.settingsManager.getEnableInstallTelemetry, "undefined");
   await run.prompt("/skill:bait literal input");
   assert.equal(lastUserText(run.server.requests.at(-1).body), "/skill:bait literal input");
   assert.equal(run.server.requests.length, 3);

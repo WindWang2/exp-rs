@@ -17,6 +17,11 @@ namespace sicnu::agent::runtime
 {
 namespace
 {
+// Keep in step with conversation_checkpoint_store.cpp's admission table and
+// pi_process.cpp's pinned handshake version.
+constexpr auto kPinnedPiVersion = "1.7.0";
+constexpr auto kLegacyPiVersion = "1.5.2";
+
 QString safeFailure()
 {
   return QCoreApplication::translate( "sicnu::agent::runtime::PiConversationRuntime", "The Pi conversation could not continue." );
@@ -123,6 +128,21 @@ void PiConversationRuntime::refuseSession( const QString &code )
   if ( alive ) emit settled( {}, true, safeFailure() );
 }
 
+bool PiConversationRuntime::restoreHistoryOnly( const ConversationConfig &config )
+{
+  // Display-only restore of a legacy snapshot. The checkpoint is validated
+  // enough to prove provenance; its content is never interpreted as work and
+  // never reaches the SDK: startSession stays untouched (call count zero).
+  if ( config.checkpoint.value( QStringLiteral( "schema" ) ).toString() != QLatin1String( "sicnu.pi-checkpoint/1" )
+       || config.checkpoint.value( QStringLiteral( "piVersion" ) ).toString() != QLatin1String( kLegacyPiVersion )
+       || config.checkpoint.value( QStringLiteral( "status" ) ).toString() != QLatin1String( "completed" )
+       || config.projectId.isEmpty() || !identity( config.projectId )
+       || !identity( config.toolRevision ) )
+    return false;
+  emit historyRestored( config.checkpoint );
+  return true;
+}
+
 void PiConversationRuntime::startSession( const ConversationConfig &config )
 {
   if ( m_process->state() != PiProcess::State::Idle && m_process->state() != PiProcess::State::Closed )
@@ -142,6 +162,11 @@ void PiConversationRuntime::startSession( const ConversationConfig &config )
   if ( ( !config.projectId.isEmpty() && !identity( config.projectId ) )
        || ( config.projectId.isEmpty() && !config.checkpoint.isEmpty() ) )
   { refuseSession( QStringLiteral( "invalid_checkpoint_binding" ) ); return; }
+  // A legacy snapshot may only be restored as history-only display data. A
+  // live session start with it is a caller bug: refuse it without spawning.
+  if ( !config.checkpoint.isEmpty()
+       && config.checkpoint.value( QStringLiteral( "piVersion" ) ).toString() != QLatin1String( kPinnedPiVersion ) )
+  { refuseSession( QStringLiteral( "checkpoint_history_only" ) ); return; }
   if ( !LlmStreamingClient::endpointSecurityRefusal(
          config.profile.baseUrl, true, true ).isEmpty() )
   { refuseSession( QStringLiteral( "insecure_endpoint" ) ); return; }

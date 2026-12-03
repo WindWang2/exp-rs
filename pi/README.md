@@ -4,7 +4,7 @@ This directory holds two integrations with the [Pi agent runtime](https://pi.dev
 (`@earendil-works/pi-coding-agent`). They are not interchangeable.
 
 1. **In-product copilot (vendored foundation).** The desktop Agent dock can
-   run a packaged Node process plus the locked Pi 1.5.2 SDK. The wrapper
+   run a packaged Node process plus the locked Pi 1.7.0 SDK. The wrapper
    lives in `product-runtime/`. Tools are admitted and executed only by the
    Qt `AgentToolHost` over the private `sicnu.pi/1` protocol. This path does
    **not** spawn `exp-rs --mcp`, does not embed the Pi terminal UI, and does
@@ -16,11 +16,18 @@ This directory holds two integrations with the [Pi agent runtime](https://pi.dev
    `--mcp` process has its own in-memory DataManager and Task Center; it is
    not the GUI execution authority.
 
-Upstream Pi now documents built-in MCP and Codemode. The in-product runtime
-disables those built-ins (no Shell, arbitrary file I/O, arbitrary
-extensions, or Codemode). The external extension below still owns its own
-stdio transport so a standalone Pi CLI can drive exp-rs without relying on
-Pi's built-in MCP client. The original no-MCP-client wording in
+Upstream Pi now documents built-in MCP and Codemode, and since 1.7.0 a
+standalone CLI can also connect MCP servers through that built-in client
+(`pi mcp` configuration) as an **optional** alternative fragment. The
+in-product runtime disables those built-ins (no Shell, arbitrary file I/O,
+arbitrary extensions, or Codemode). The external extension below still owns
+its own stdio transport so a standalone Pi CLI can drive exp-rs without
+relying on Pi's built-in MCP client — that ownership is what the drift guard
+(`test/no_drift.test.mjs`) and the r40 e2e pin. Loading with an isolated
+configuration directory (`PI_CODING_AGENT_DIR`, or the 1.7.0 `--agent-dir`
+flag) keeps the CLI's settings, auth and sessions out of the user-level
+`~/.pi`; `docs/agent/pi-external-bridge.md` records the full contract. The
+original no-MCP-client wording in
 [ADR 0122](../docs/adr/0122-pi-spatial-intelligence-layer.md) is historical;
 that ADR now points here and to the 2026-11-15 product plan for the current
 constraint.
@@ -46,8 +53,9 @@ exp-rs --mcp (stdio JSON-RPC)   // separate process, not the GUI host
 # 1. Build exp-rs (desktop binary carries the MCP server)
 cmake --preset dev-default && cmake --build build-dev
 
-# 2. Load the extension in a standalone Pi CLI
-pi -e pi/exp-rs-spatial.ts
+# 2. Load the extension in a standalone Pi CLI (1.7.0), isolated:
+#    the agent dir keeps settings/auth/sessions out of the user ~/.pi
+pi --agent-dir "$PWD/.pi-exp-rs" -e pi/exp-rs-spatial.ts
 
 # 3. Ask for a spatial task, e.g.
 #    "Inspect data/samples/landsat_sample.tif, then compute NDVI and
