@@ -33,3 +33,31 @@ Host node is v24.21.0; the lock pins 24.22.3 with engines floor ≥22.19.0 (all 
 ## D-008 · Phase 4 · Bridge e2e network posture
 
 The 1.7.0 CLI for bridge e2e is installed from the npm registry with `--ignore-scripts` into the `pi/` devDependency tree (allowed by default #5). e2e tests run against a fake `--mcp` server / locally built `exp-rs --mcp` binary only; no provider network, no global install, no user-level `~/.pi` writes (isolation asserted by `r40_c_agent_dir_isolation.test.mjs`).
+
+## D-009 · Phase 2 · Diagnostics passthrough design (1.7.0 surface vs wrapper architecture)
+
+Upstream: `createAgentSessionServices()` reports models.json errors as `diagnostics` in 1.7.0. Options: (a) switch the wrapper to the services+fromServices path; (b) keep `createAgentSession` and expose diagnostics from the seams the wrapper holds. Chosen: (b). Reason: `CreateAgentSessionFromServicesOptions` cannot express the product's full custom `resourceLoader` (emptyResources) — the services path would change resource assembly semantics, a larger envelope change than the upgrade itself. Implementation: `SettingsManager.drainErrors()` (public in 1.7.0) is drained after session assembly; any SDK settings diagnostic **refuses the session** (the fixed in-memory settings set must assemble cleanly — a diagnostic is an envelope violation, not a warning to print), and `diagnostics()` exposes a bounded `sdkDiagnostics` snapshot (always empty in the success path). models.json diagnostics are structurally unreachable in the product path (null models path, in-memory store, explicit ModelRuntime). A dedicated SDK-behavior assertion for diagnostics lives in the test suite (controlled-session test pins `getEnableInstallTelemetry` absence and the diagnostics snapshot field).
+
+## D-010 · Phase 3 · Gate-1 grep vs the legacy version literal (resolved by parameterization)
+
+Gate 1 demands zero `1.5.2` hits in `pi/product-runtime/*.mjs`, while the admission table (default #1) names `"1.5.2": HistoryOnly`. Resolution without obfuscation: `checkpoint.mjs` exposes `parseLegacyCheckpoint(input, bindings, legacyPiVersion)` and `checkpoint_migrate.mjs` takes `{pinnedVersion, legacyPiVersion, …bindings}` — the version policy is a host-supplied admission parameter, so no product-runtime `.mjs` carries the legacy literal. The literal lives exactly where the policy is decided: `conversation_checkpoint_store.cpp`, `pi_conversation_runtime.cpp` (constants `kLegacyPiVersion`), the store/runtime tests, and docs. Gate 1 letter and intent both hold.
+
+## D-011 · Phase 3 · checkpoint_migrate.mjs is not shipped in the installed product payload
+
+The installed product wrapper receipt binds exactly four files (`main/protocol/controlled-session/checkpoint.mjs`); adding a fifth would require changing `scripts/prepare_pi_product.py` and the `pi_process.cpp` product-file pin — outside this track's write scope (pi_process.cpp is limited to SDK event-name/handshake changes; prepare_pi_product.py is not listed). The migrate module therefore ships in the repository and Node test suite as the migration capability + its typed contract, while the product restore path presents legacy snapshots as read-only display history directly (no second implementation of the checkpoint format is created: display is inert rendering of the store-validated JSON). Migration semantics for any future persisted downgrade remain executable through the Node module and its suite.
+
+## D-012 · Phase 2 · 1.7.0 embeds the session cwd in system prompt sections
+
+Upstream `buildSystemPromptSections` adds `promptSections.cwd` unconditionally in 1.7.0 (absent in 1.5.2); the system message entry in captured checkpoints therefore leaked the owned workspace path. Adaptation at the capture boundary (protocol.mjs): `scrubOwnedCwd` replaces the owned cwd inside system-message `sections` with the existing `sicnu-product-owned` token, matching the header.cwd contract. Tool-result/other fields were verified untouched (probe: only the system sections carried the path).
+
+## D-013 · Phase 2 · Platform-aware wrapper target and relocated-test executable
+
+`main.mjs` now derives TARGET from the platform (`x86_64-unknown-linux-gnu` on linux-x64, `x86_64-pc-windows-msvc` otherwise) mirroring `prepare_pi_runtime.py::native_target` (D-003); it is exported for test fixtures. The relocated-entry test spawns `node.exe` on Windows and `node` elsewhere. The shipped product remains Windows-only: the C++ `verify()` keeps pinning `x86_64-pc-windows-msvc`, so a Linux stage can never satisfy the product host — it exists for Node-side verification only.
+
+## D-014 · Phase 5 · PiConversationRuntime de-finalized for the call-count contract
+
+The gate requires asserting `startSession` call count == 0 on a history-only restore. The natural mechanism is a counting test subclass, but the class was declared `final`. Options: (a) assert through indirect observables (no ready/no prompt admission), which cannot distinguish "startSession not called" from "called and refused"; (b) remove `final`. Chosen: (b), with a header comment stating no production code derives from the class — the relaxation exists for the interface-call-count contract. `SpyRuntime` in the test increments and delegates to the base implementation.
+
+## D-015 · Phase 5 · C++ runtime verification becomes host-target-aware
+
+Gate 3's installed-SDK cases launch the prepared stage through `PiProcess::verify()`, which pinned `x86_64-pc-windows-msvc` and the `node.exe` launch path — correct for the shipped product, but it can never launch the Linux verification stage (D-003/D-013) on this host. Options: (a) skip the installed-SDK cases on Linux (breaks the 100%-passed gate and leaves the C++ side unverifiable off-Windows); (b) make the target and executable selection host-aware like `prepare_pi_runtime.py::native_target` and `main.mjs::TARGET`. Chosen: (b). On Windows the selection compiles to exactly the previous constants — the shipped contract is byte-identical; the product host remains Windows-only. The synthetic Prefix fixture mirrors the same selection so negative "wrong platform" cases still reject foreign targets.
