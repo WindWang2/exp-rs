@@ -224,7 +224,13 @@ QStringList GenericCliAlgorithm::buildArgs( const QVariantMap &parameters,
             }
         }
 
-        if (arg.contains("{") && arg.contains("}")) {
+        // F-S-processing-10-02 (#2160): only an UNRESOLVED PLACEHOLDER token
+        // ({IDENT}) may drop the argument. The old "contains { and }" test
+        // also swallowed literal braces a tool legitimately needs
+        // (e.g. --format={a,b} or embedded JSON snippets).
+        static const QRegularExpression kUnresolvedPlaceholder(
+            QStringLiteral("\\{[A-Za-z_][A-Za-z0-9_.]*\\}"));
+        if (arg.contains(kUnresolvedPlaceholder)) {
             if (feedback)
                 feedback->pushWarning(QObject::tr("Skipping argument with unresolved placeholder: %1").arg(arg));
             continue;

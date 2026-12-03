@@ -12,9 +12,12 @@ void OtbMultiResolutionPyramidAlgorithm::initAlgorithm(const QVariantMap &config
     addParameter(new QgsProcessingParameterNumber("LEVELS", "Number of resolution levels",
                                                   Qgis::ProcessingNumberParameterType::Integer, 5, false, 1, 20));
 
-    QStringList methods;
-    methods << "nearest" << "gaussian" << "mean";
-    addParameter(new QgsProcessingParameterEnum("METHOD", "Resampling method", methods, false, 0));
+    // F-S-processing-11-04 (#2160): the wrapper used to ADVERTISE a
+    // resampling METHOD it never forwarded, while consuming an undeclared
+    // SFACTOR. The OTB application exposes no resampling choice, so the dead
+    // METHOD is removed and the real SFACTOR parameter is declared.
+    addParameter(new QgsProcessingParameterNumber("SFACTOR", "Scale factor between levels",
+                                                  Qgis::ProcessingNumberParameterType::Integer, 2, false, 1));
 
     addParameter(new QgsProcessingParameterRasterDestination("OUTPUT", "Output raster (pyramid)"));
 }

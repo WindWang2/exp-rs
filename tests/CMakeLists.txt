@@ -21305,3 +21305,58 @@ set_target_properties(test_agent_swarm_p2_tool_catalog PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
 )
 sicnu_discover_tests(test_agent_swarm_p2_tool_catalog TEST_PREFIX "test_agent_swarm_p2_tool_catalog::")
+
+add_executable(test_processing_swarm_p2_registration test_processing_swarm_p2_registration.cpp)
+target_link_libraries(test_processing_swarm_p2_registration PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  sicnu_agent
+)
+target_include_directories(test_processing_swarm_p2_registration PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_processing_swarm_p2_registration PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_processing_swarm_p2_registration TEST_PREFIX "test_processing_swarm_p2_registration::")
+
+add_executable(test_processing_swarm_p2_otb test_processing_swarm_p2_otb.cpp)
+target_link_libraries(test_processing_swarm_p2_otb PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  qgis_gui
+  qgis_analysis
+  sicnu_processing
+)
+target_include_directories(test_processing_swarm_p2_otb PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_processing_swarm_p2_otb PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_processing_swarm_p2_otb TEST_PREFIX "test_processing_swarm_p2_otb::")
+
+add_executable(test_processing_swarm_p2_cli test_processing_swarm_p2_cli.cpp)
+target_link_libraries(test_processing_swarm_p2_cli PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  qgis_gui
+  qgis_analysis
+  sicnu_processing
+)
+target_include_directories(test_processing_swarm_p2_cli PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_processing_swarm_p2_cli PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_processing_swarm_p2_cli TEST_PREFIX "test_processing_swarm_p2_cli::")

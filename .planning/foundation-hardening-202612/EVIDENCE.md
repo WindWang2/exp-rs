@@ -113,3 +113,10 @@
 ## Phase 5–8
 
 （待填）
+
+## Phase R3 · processing 模块（2026-12-03）
+
+**处置（8 fixed）**：F-S-processing-02-01（folds 上界 kMaxSelectionFolds=20：schema maximum + 工具拒绝 + 库 clamp）、02-02（CV 折训练集不足 → 候选 too_few_matches 不可行）、03-03（stack_register 缺失 tx/ty/confidence 不再伪造 0/0/1.0——工具与算子双侧校验 + rejected_observations 上报）、11-03（gray-scale/Haralick 声明 CHANNEL、LSMS 声明 MIN_REGION_SIZE）、11-04（MRP 声明 SFACTOR、移除死 METHOD）、11-06（concat INPUT 改 MultipleLayers）、08-03（gdal2xyz SRCWIN / ogr2ogr SPAT / gdal_retile TILE_SIZE 畸形值抛 QgsProcessingException）、10-02（generic_cli 仅丢弃未解析 {IDENT} 占位符，字面大括号参数保留）。
+
+**红→绿证据**：registration 2用例红（schema 无 maximum；折用例先修正共线夹具）→ 绿 8 断言；OTB 3用例红（临时回退补丁 /tmp/otb-fixes.patch 后编译运行 3/3 失败）→ 绿 7 断言；CLI 2用例红（/tmp/r3cli.patch 回退后 2/2 失败、5 断言失败）→ 绿 10 断言；stack_register 用例红（1 failed）→ 绿。
+**相邻回归（8 二进制全绿）**：test_model_selector(28) · test_otb_segmentation_params(115) · test_otb_new_algorithms_params(65) · test_gdal_edit_params(21) · test_generic_cli_manifest(31) · test_gdal_tool_wrapper(33) · test_registration_operators(50) · test_registration_e2e(16)。

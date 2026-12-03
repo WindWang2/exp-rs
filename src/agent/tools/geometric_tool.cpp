@@ -169,6 +169,10 @@ QJsonObject GeometricTool::parameterSchema() const
     foldsProp.insert("type", QStringLiteral("integer"));
     foldsProp.insert("description", QStringLiteral("select_model k-fold count (>= 2)."));
     foldsProp.insert("minimum", 2.0);
+    // F-S-processing-02-01 (#2160): bound the k-fold contract at the surface
+    // so an absurd k cannot stall the O(folds·n) selector loop.
+    foldsProp.insert("maximum",
+                     static_cast<double>(sicnu::registration::kMaxSelectionFolds));
     QJsonObject improvementProp;
     improvementProp.insert("type", QStringLiteral("number"));
     improvementProp.insert("description",
@@ -559,6 +563,13 @@ QJsonObject GeometricTool::selectModel(const QJsonArray& gcpArray, int folds,
                             "Need at least two valid correspondences (source_x/source_y/"
                             "target_x/target_y per point)."));
 
+    // F-S-processing-02-01 (#2160): refuse out-of-contract k at the surface
+    // instead of running an O(folds·n) loop the schema never bounded.
+    if (folds > sicnu::registration::kMaxSelectionFolds)
+        return envelope(false, action,
+                        QStringLiteral("folds must be <= %1 (got %2).")
+                            .arg(sicnu::registration::kMaxSelectionFolds)
+                            .arg(folds));
     sicnu::registration::ModelSelectionOptions options;
     if (folds >= 2)
         options.folds = folds;
@@ -615,6 +626,7 @@ QJsonObject GeometricTool::stackRegister(const QJsonArray& sceneIds,
             ids.push_back(id);
     }
     std::vector<sicnu::registration::StackPairObservation> obs;
+    QJsonArray rejectedObservations;
     for (const auto& item : observations) {
         if (!item.isObject())
             continue;
@@ -622,12 +634,33 @@ QJsonObject GeometricTool::stackRegister(const QJsonArray& sceneIds,
         sicnu::registration::StackPairObservation o;
         o.fromId = obj.value("from_id").toString();
         o.toId = obj.value("to_id").toString();
-        o.tx = obj.value("tx").toDouble();
-        o.ty = obj.value("ty").toDouble();
-        o.confidence = obj.value("confidence").toDouble(1.0);
-        o.inlierCount = obj.value("inlier_count").toInt(1);
-        if (o.fromId.isEmpty() || o.toId.isEmpty())
+        // F-S-processing-03-03 (#2160): tx/ty/confidence were read with
+        // invented defaults (0/0/1.0), fabricating a full-confidence
+        // zero-shift observation out of a malformed entry. Require explicit
+        // numeric values; a missing coordinate is a malformed observation,
+        // never a legitimate zero shift.
+        const QJsonValue txVal = obj.value("tx");
+        const QJsonValue tyVal = obj.value("ty");
+        const QJsonValue confVal = obj.value("confidence");
+        const bool txNumeric = txVal.isDouble();
+        const bool tyNumeric = tyVal.isDouble();
+        const bool confNumeric = confVal.isUndefined() || confVal.isDouble();
+        if (o.fromId.isEmpty() || o.toId.isEmpty() || !txNumeric || !tyNumeric || !confNumeric) {
+            if (!o.fromId.isEmpty() || !o.toId.isEmpty()) {
+                QJsonObject rejected;
+                rejected.insert("from_id", o.fromId);
+                rejected.insert("to_id", o.toId);
+                rejected.insert("reason", !txNumeric ? "tx_not_numeric"
+                                      : !tyNumeric ? "ty_not_numeric"
+                                                   : "confidence_not_numeric");
+                rejectedObservations.append(rejected);
+            }
             continue;
+        }
+        o.tx = txVal.toDouble();
+        o.ty = tyVal.toDouble();
+        o.confidence = confNumeric ? confVal.toDouble() : 1.0;
+        o.inlierCount = obj.value("inlier_count").toInt(1);
         obs.push_back(o);
     }
     if (ids.empty())
@@ -646,6 +679,8 @@ QJsonObject GeometricTool::stackRegister(const QJsonArray& sceneIds,
         data.insert("max_edge_residual_px", sol.maxEdgeResidual);
         data.insert("rms_edge_residual_px", sol.rmsEdgeResidual);
         data.insert("disconnected_scenes", sol.disconnectedScenes);
+        if (!rejectedObservations.isEmpty())
+            data.insert("rejected_observations", rejectedObservations);
         QJsonArray scenes;
         for (const auto& s : sol.scenes) {
             QJsonObject sc;
