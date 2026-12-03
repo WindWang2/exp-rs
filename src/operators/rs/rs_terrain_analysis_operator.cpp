@@ -15,11 +15,11 @@
 
 #include <QString>
 
-#include <ogr_srs_api.h>
-#include <cpl_error.h>
+#include <ogr_spatialref.h>
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <vector>
 
 namespace sicnu::operators::rs {
@@ -33,6 +33,52 @@ const std::vector<std::string> s_products = {
     "curvature_profile", "curvature_plan", "curvature_total",
     "hillshade_multidirectional", "local_relief"
 };
+
+TerrainAnalysis::Grid terrainGrid(const GdalDatasetWrapper &ds, const Json::Value &params) {
+    const bool overrideSize = params.isMember("cellSize") && params["cellSize"].isNumeric();
+    const float cellSize = overrideSize ? static_cast<float>(params["cellSize"].asDouble()) : 30.0f;
+    if (!std::isfinite(cellSize) || cellSize <= 0.0f)
+        throw RSOperatorError(ErrorCode::InvalidParameter, "cellSize must be finite and positive");
+
+    const auto gt = ds.geoTransform();
+    if (!ds.hasGeoTransform()) {
+        // Keep the historical pixel-space scale for ungeoreferenced rasters.
+        const float pixelSize = !overrideSize && std::abs(gt[1]) > 1e-7
+                                ? static_cast<float>(std::abs(gt[1])) : cellSize;
+        return {pixelSize, pixelSize};
+    }
+    if (overrideSize && gt[1] > 0 && gt[5] < 0 && gt[2] == 0 && gt[4] == 0)
+        return {cellSize, cellSize};
+    double colEast = gt[1], colSouth = -gt[4];
+    double rowEast = gt[2], rowSouth = -gt[5];
+    OGRSpatialReference crs;
+    const auto wkt = ds.projection().toUtf8();
+    if (!wkt.isEmpty() && crs.importFromWkt(wkt.constData()) == OGRERR_NONE && crs.IsGeographic()) {
+        const double latitude = MathUtils::sceneCentreLatitudeDeg(gt, ds.height())
+                                + gt[4] * (ds.width() / 2.0);
+        const auto arc = MathUtils::wgs84ArcAtLatitudeDeg(latitude);
+        colEast *= arc.perDegLon;
+        rowEast *= arc.perDegLon;
+        colSouth *= arc.perDegLat;
+        rowSouth *= arc.perDegLat;
+    }
+
+    const double colLength = std::hypot(colEast, colSouth);
+    const double rowLength = std::hypot(rowEast, rowSouth);
+    if (!(colLength > 0.0) || !(rowLength > 0.0))
+        throw RSOperatorError(ErrorCode::InvalidInputData, "DEM geotransform has a zero-length pixel axis");
+    colEast /= colLength;
+    colSouth /= colLength;
+    rowEast /= rowLength;
+    rowSouth /= rowLength;
+    const double det = colEast * rowSouth - rowEast * colSouth;
+    if (!std::isfinite(det) || std::abs(det) <= 1e-12)
+        throw RSOperatorError(ErrorCode::InvalidInputData, "DEM geotransform has singular pixel axes");
+
+    return {overrideSize ? cellSize : static_cast<float>(colLength),
+            overrideSize ? cellSize : static_cast<float>(rowLength),
+            rowSouth / det, -colSouth / det, -rowEast / det, colEast / det};
+}
 
 } // anonymous namespace
 
@@ -126,73 +172,30 @@ Json::Value RsTerrainAnalysisOperator::run(const Json::Value& params,
                               "Failed to open input DEM: " + inputPath);
     }
 
-    // Per-axis pixel size in METRES (#612). A geographic (degree) DEM fed to
-    // the Horn kernels with cellSize in degrees yields dz(m)/dx(deg) and
-    // slope ~90 degrees everywhere - silently. Instead: degrees are
-    // auto-converted to metres per degree at scene-centre latitude (x uses
-    // the longitude arc, y the latitude arc), and anisotropic projected
-    // pixels use |gt[1]| and |gt[5]| separately.
-    float cellSizeX = 30.0f;
-    float cellSizeY = 30.0f;
-    if (params.isMember("cellSize") && params["cellSize"].isNumeric()) {
-        // Explicit cellSize keeps its historical meaning: metres (or map
-        // units) applied to both axes.
-        cellSizeX = cellSizeY = static_cast<float>(params["cellSize"].asDouble());
-    } else {
-        const std::array<double, 6> gt = ds.geoTransform();
-        const double resX = std::abs(gt[1]);
-        const double resY = std::abs(gt[5]);
-        if (resX > 1e-7) {
-            cellSizeX = static_cast<float>(resX);
-            cellSizeY = static_cast<float>(resY > 1e-7 ? resY : resX);
-        }
-        bool isGeographic = false;
-        {
-            const QString wkt = ds.projection();
-            if (!wkt.isEmpty()) {
-                OGRSpatialReferenceH srs = OSRNewSpatialReference(nullptr);
-                if (srs) {
-                    const QByteArray wktBytes = wkt.toUtf8();
-                    char *wktPtr = const_cast<char *>(wktBytes.constData());
-                    if (OSRImportFromWkt(srs, &wktPtr) == OGRERR_NONE && OSRIsGeographic(srs)) {
-                        isGeographic = true;
-                        // Scene-centre WGS84 arc lengths (single owner:
-                        // math_utils), so Horn gradients are metres/metre.
-                        const double phiDeg = MathUtils::sceneCentreLatitudeDeg(gt, ds.height());
-                        const auto arc = MathUtils::wgs84ArcAtLatitudeDeg(phiDeg);
-                        cellSizeX = static_cast<float>(resX * arc.perDegLon);
-                        cellSizeY = static_cast<float>((resY > 1e-7 ? resY : resX) * arc.perDegLat);
-                        context.logInfo("Geographic DEM: converted pixel size to metres "
-                                        "at centre latitude " + std::to_string(phiDeg));
-                    }
-                    OSRDestroySpatialReference(srs);
-                }
-            }
-        }
-        if (!isGeographic) {
-            context.logInfo("Pixel size from geotransform: x=" + std::to_string(cellSizeX) +
-                            " y=" + std::to_string(cellSizeY) + " (map units)");
-        }
-    }
-
-    std::optional<double> outNodata;
-    float computeNodata = std::numeric_limits<float>::quiet_NaN();
+    // Elevation-only neighbourhood statistics do not depend on a grid metric.
+    const bool needsGrid = product != "roughness" && product != "tri"
+                           && product != "tpi" && product != "local_relief";
+    const auto grid = needsGrid ? terrainGrid(ds, params) : TerrainAnalysis::Grid{1, 1};
+    // Keep a declared input sentinel for output when the result can represent it
+    // unambiguously. Kernels always use NaN so a valid result equal to the input
+    // sentinel (or a valid elevation scaled onto it) stays distinguishable.
+    constexpr float computeNodata = std::numeric_limits<float>::quiet_NaN();
+    bool hasNodata = false;
+    double declaredNodata = ds.bandNoDataValue(1, &hasNodata);
     if (params.isMember("nodata") && params["nodata"].isNumeric()) {
-        outNodata = params["nodata"].asDouble();
-        computeNodata = static_cast<float>(*outNodata);
-    } else {
-        bool hasNodata = false;
-        double dsNodata = ds.bandNoDataValue(1, &hasNodata);
-        if (hasNodata && std::isfinite(dsNodata)) {
-            outNodata = dsNodata;
-            computeNodata = static_cast<float>(dsNodata);
-        }
+        declaredNodata = params["nodata"].asDouble();
+        hasNodata = true;
     }
+    const float inputNodata = hasNodata ? static_cast<float>(declaredNodata) : computeNodata;
+    float outputNodata = std::isfinite(inputNodata) ? inputNodata : computeNodata;
 
     const int width = ds.width();
     const int height = ds.height();
 
-    context.logInfo("Computing " + product + " from " + inputPath + " (cellSizeX=" + std::to_string(cellSizeX) + ", cellSizeY=" + std::to_string(cellSizeY) + ", zFactor=" + std::to_string(zFactor) + ")");
+    context.logInfo("Computing " + product + " from " + inputPath + " (zFactor=" + std::to_string(zFactor) + ")");
+    if (needsGrid)
+        context.logInfo("Pixel axis lengths: x=" + std::to_string(grid.cellSizeX)
+                        + ", y=" + std::to_string(grid.cellSizeY));
     context.reportProgress(0.2, "Reading DEM");
 
     // The terrain kernels are 3x3-window computations, so the DEM is streamed
@@ -204,11 +207,11 @@ Json::Value RsTerrainAnalysisOperator::run(const Json::Value& params,
 
     auto runKernel = [&](const float* demTile, float* productTile, int tileW, int tileH) {
         if (product == "slope") {
-            return TerrainAnalysis::slope(demTile, productTile, tileW, tileH, cellSizeX, cellSizeY, computeNodata);
+            return TerrainAnalysis::slope(demTile, productTile, tileW, tileH, grid, computeNodata);
         } else if (product == "aspect") {
-            return TerrainAnalysis::aspect(demTile, productTile, tileW, tileH, cellSizeX, cellSizeY, computeNodata);
+            return TerrainAnalysis::aspect(demTile, productTile, tileW, tileH, grid, computeNodata);
         } else if (product == "hillshade") {
-            return TerrainAnalysis::hillshade(demTile, productTile, tileW, tileH, cellSizeX, cellSizeY, computeNodata,
+            return TerrainAnalysis::hillshade(demTile, productTile, tileW, tileH, grid, computeNodata,
                                               sunAzimuth, sunElevation);
         } else if (product == "roughness") {
             return TerrainAnalysis::roughness(demTile, productTile, tileW, tileH, computeNodata);
@@ -217,13 +220,13 @@ Json::Value RsTerrainAnalysisOperator::run(const Json::Value& params,
         } else if (product == "tpi") {
             return TerrainAnalysis::tpi(demTile, productTile, tileW, tileH, computeNodata);
         } else if (product == "curvature_profile") {
-            return TerrainAnalysis::curvatureProfile(demTile, productTile, tileW, tileH, cellSizeX, cellSizeY, computeNodata);
+            return TerrainAnalysis::curvatureProfile(demTile, productTile, tileW, tileH, grid, computeNodata);
         } else if (product == "curvature_plan") {
-            return TerrainAnalysis::curvaturePlan(demTile, productTile, tileW, tileH, cellSizeX, cellSizeY, computeNodata);
+            return TerrainAnalysis::curvaturePlan(demTile, productTile, tileW, tileH, grid, computeNodata);
         } else if (product == "curvature_total") {
-            return TerrainAnalysis::curvatureTotal(demTile, productTile, tileW, tileH, cellSizeX, cellSizeY, computeNodata);
+            return TerrainAnalysis::curvatureTotal(demTile, productTile, tileW, tileH, grid, computeNodata);
         } else if (product == "hillshade_multidirectional") {
-            return TerrainAnalysis::hillshadeMultidirectional(demTile, productTile, tileW, tileH, cellSizeX, cellSizeY, computeNodata,
+            return TerrainAnalysis::hillshadeMultidirectional(demTile, productTile, tileW, tileH, grid, computeNodata,
                                                               sunElevation);
         } else if (product == "local_relief") {
             return TerrainAnalysis::localRelief(demTile, productTile, tileW, tileH, computeNodata);
@@ -237,12 +240,6 @@ Json::Value RsTerrainAnalysisOperator::run(const Json::Value& params,
         throw RSOperatorError(ErrorCode::FileNotWritable,
                               "Failed to create output raster: " + outputPath);
     }
-    if (outNodata.has_value() && !out.setNoDataValue(*outNodata)) {
-        out.abandon();
-        throw RSOperatorError(ErrorCode::FileNotWritable,
-                              "Failed to declare NoData on output raster: " + outputPath);
-    }
-
     GdalBlockStream stream(ds, 1, kTileDim, kTileDim, kHalo);
 
     const size_t bufPixels = static_cast<size_t>(kTileDim + 2 * kHalo) * (kTileDim + 2 * kHalo);
@@ -252,68 +249,79 @@ Json::Value RsTerrainAnalysisOperator::run(const Json::Value& params,
 
     context.reportProgress(0.5, "Computing " + product);
 
+    bool retryWithNaN = false;
+    auto processTile = [&](const GdalBlockStream::Tile& tile, const float* pixels) {
+        context.throwIfCancelled();
+
+        const int bufW = tile.bufferWidth;
+        const int bufH = tile.bufferHeight;
+        const size_t bufN = static_cast<size_t>(bufW) * bufH;
+        for (size_t i = 0; i < bufN; ++i) {
+            const float v = pixels[i];
+            demBuf[i] = !std::isfinite(v) || v == inputNodata ? computeNodata : v * zFactor;
+        }
+
+        // Full-frame kernels read out-of-bounds neighbors as nodata
+        // (TerrainAnalysis::getCell). The stream's replicate-filled
+        // clamped margins are reset to the compute nodata so the kernels
+        // see exactly the same 3x3 window contents at raster edges as the
+        // full-frame call did (== + isnan semantics unchanged).
+        const int readX = std::max(0, tile.xOffset - kHalo);
+        const int readY = std::max(0, tile.yOffset - kHalo);
+        const int readW = std::min(width, tile.xOffset + tile.width + kHalo) - readX;
+        const int readH = std::min(height, tile.yOffset + tile.height + kHalo) - readY;
+        const int dstX = (tile.xOffset - kHalo < 0) ? (kHalo - tile.xOffset) : 0;
+        const int dstY = (tile.yOffset - kHalo < 0) ? (kHalo - tile.yOffset) : 0;
+        for (int r = 0; r < bufH; ++r) {
+            for (int c = 0; c < bufW; ++c) {
+                if (c < dstX || c >= dstX + readW || r < dstY || r >= dstY + readH) {
+                    demBuf[static_cast<size_t>(r) * bufW + c] = computeNodata;
+                }
+            }
+        }
+
+        if (!runKernel(demBuf.data(), productBuf.data(), bufW, bufH)) {
+            out.abandon();
+            throw RSOperatorError(ErrorCode::ComputationError,
+                                  "Terrain analysis computation failed");
+        }
+
+        // Core pixels always sit at (kHalo, kHalo) in the haloed buffer.
+        for (int r = 0; r < tile.height; ++r) {
+            std::copy_n(productBuf.data() + static_cast<size_t>(r + kHalo) * bufW + kHalo,
+                        tile.width,
+                        coreBuf.data() + static_cast<size_t>(r) * tile.width);
+        }
+        if (std::isfinite(outputNodata)) {
+            const auto end = coreBuf.begin() + static_cast<size_t>(tile.width) * tile.height;
+            for (auto it = coreBuf.begin(); it != end; ++it) {
+                if (*it == outputNodata) {
+                    // An earlier tile may already contain missing samples encoded
+                    // with this value. Rewrite from the start with NaN throughout.
+                    retryWithNaN = true;
+                    return false;
+                }
+                if (!std::isfinite(*it))
+                    *it = outputNodata;
+            }
+        }
+        if (!out.writeTile(1, tile, coreBuf.data())) {
+            out.abandon();
+            throw RSOperatorError(ErrorCode::GdalError,
+                                  "Failed to write tile of output raster: " + outputPath);
+        }
+
+        context.reportProgress(0.25 + 0.45 * (static_cast<double>(tile.index) + 1) / tile.totalTiles,
+                               "Computing " + product);
+        return true;
+    };
     bool complete = false;
     try {
-        complete = stream.forEach([&](const GdalBlockStream::Tile& tile, const float* pixels) {
-            context.throwIfCancelled();
-
-            const int bufW = tile.bufferWidth;
-            const int bufH = tile.bufferHeight;
-            const size_t bufN = static_cast<size_t>(bufW) * bufH;
-            std::copy(pixels, pixels + bufN, demBuf.begin());
-
-            // #700: apply the z factor to the real DEM samples BEFORE the
-            // nodata-margin reset below, so the edge margins keep the exact
-            // sentinel value the kernels test for.
-            if (zFactor != 1.0f) {
-                for (size_t i = 0; i < bufN; ++i) {
-                    float& v = demBuf[i];
-                    if (!std::isnan(v) && v != computeNodata)
-                        v *= zFactor;
-                }
-            }
-
-            // Full-frame kernels read out-of-bounds neighbors as nodata
-            // (TerrainAnalysis::getCell). The stream's replicate-filled
-            // clamped margins are reset to the compute nodata so the kernels
-            // see exactly the same 3x3 window contents at raster edges as the
-            // full-frame call did (== + isnan semantics unchanged).
-            const int readX = std::max(0, tile.xOffset - kHalo);
-            const int readY = std::max(0, tile.yOffset - kHalo);
-            const int readW = std::min(width, tile.xOffset + tile.width + kHalo) - readX;
-            const int readH = std::min(height, tile.yOffset + tile.height + kHalo) - readY;
-            const int dstX = (tile.xOffset - kHalo < 0) ? (kHalo - tile.xOffset) : 0;
-            const int dstY = (tile.yOffset - kHalo < 0) ? (kHalo - tile.yOffset) : 0;
-            for (int r = 0; r < bufH; ++r) {
-                for (int c = 0; c < bufW; ++c) {
-                    if (c < dstX || c >= dstX + readW || r < dstY || r >= dstY + readH) {
-                        demBuf[static_cast<size_t>(r) * bufW + c] = computeNodata;
-                    }
-                }
-            }
-
-            if (!runKernel(demBuf.data(), productBuf.data(), bufW, bufH)) {
-                out.abandon();
-                throw RSOperatorError(ErrorCode::ComputationError,
-                                      "Terrain analysis computation failed");
-            }
-
-            // Core pixels always sit at (kHalo, kHalo) in the haloed buffer.
-            for (int r = 0; r < tile.height; ++r) {
-                std::copy_n(productBuf.data() + static_cast<size_t>(r + kHalo) * bufW + kHalo,
-                            tile.width,
-                            coreBuf.data() + static_cast<size_t>(r) * tile.width);
-            }
-            if (!out.writeTile(1, tile, coreBuf.data())) {
-                out.abandon();
-                throw RSOperatorError(ErrorCode::GdalError,
-                                      "Failed to write tile of output raster: " + outputPath);
-            }
-
-            context.reportProgress(0.25 + 0.45 * (static_cast<double>(tile.index) + 1) / tile.totalTiles,
-                                   "Computing " + product);
-            return true;
-        });
+        complete = stream.forEach(processTile);
+        if (retryWithNaN) {
+            outputNodata = computeNodata;
+            complete = stream.forEach(processTile);
+        }
     } catch (...) {
         out.abandon(); // destructor closes and removes the partial output
         throw;
@@ -324,6 +332,11 @@ Json::Value RsTerrainAnalysisOperator::run(const Json::Value& params,
                               "Failed to read DEM band 1");
     }
 
+    if (hasNodata && !out.setNoDataValue(outputNodata)) {
+        out.abandon();
+        throw RSOperatorError(ErrorCode::FileNotWritable,
+                              "Failed to declare NoData on output raster: " + outputPath);
+    }
     context.throwIfCancelled();
     context.reportProgress(0.8, "Writing output raster");
 
