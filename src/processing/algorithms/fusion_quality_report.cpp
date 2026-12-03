@@ -214,6 +214,7 @@ FusionQualityReport FusionQualityAccumulator::finalize( int bandCount, int width
     report.meanRatio.assign( static_cast<size_t>( bandCount ), 1.0 );
     report.stdRatio.assign( static_cast<size_t>( bandCount ), 1.0 );
     double rmseSum = 0.0;
+    double rmseSqSum = 0.0;
 
     for ( int b = 0; b < bandCount; ++b )
     {
@@ -235,6 +236,7 @@ FusionQualityReport FusionQualityAccumulator::finalize( int bandCount, int width
         refMeanSum += my;
         mseSum += acc.mse;
         rmseSum += rmse;
+        rmseSqSum += rmse * rmse;
         if ( acc.qWindows > 0 )
         {
             qSum += acc.qSum / acc.qWindows;
@@ -258,6 +260,10 @@ FusionQualityReport FusionQualityAccumulator::finalize( int bandCount, int width
     }
 
     const double bandCountD = static_cast<double>( bandCount );
+    // F-S-processing-algorithms-04-03 (#2160): published RASE uses the RMS of
+    // per-band RMSEs, not their arithmetic mean — the mean systematically
+    // under-reported RASE. report.rmse keeps its documented mean meaning.
+    const double rmseRms = bandCount > 0 ? std::sqrt( rmseSqSum / bandCountD ) : 0.0;
     report.rmse = rmseSum / bandCountD;
     report.meanCc = ccSum / bandCountD;
     report.qIndex = qBands > 0 ? qSum / qBands : 0.0;
@@ -287,7 +293,7 @@ FusionQualityReport FusionQualityAccumulator::finalize( int bandCount, int width
 
     const double refMean = refMeanSum / bandCountD;
     if ( std::abs( refMean ) > 1e-12 )
-        report.rase = 100.0 / refMean * report.rmse;
+        report.rase = 100.0 / refMean * rmseRms;
 
     if ( report.ergas > thresholds.maxErgas )
         violate( "ERGAS " + number( report.ergas ) + " exceeds the limit " +

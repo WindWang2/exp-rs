@@ -145,6 +145,13 @@ std::string productLandsatBandRole( const std::string &sensorId, const std::stri
 /// Center wavelength (nm) for a product band name; false when unknown.
 bool productBandWavelengthNm( ProductKind kind, const std::string &bandName, double &wavelengthNm );
 
+/// Sensor-aware form (F-S-geospatial-08-05, #2162): Landsat TM/ETM+ bands use
+/// the LEGACY centre wavelengths (B6 thermal ≈ 11450 nm), not the OLI table
+/// (B6 SWIR1 1610 nm). Roles already honoured the sensor id; wavelengths did
+/// not. Other products ignore @p sensorId.
+bool productBandWavelengthNm( ProductKind kind, const std::string &bandName,
+                              const std::string &sensorId, double &wavelengthNm );
+
 } // namespace sicnu::geo
 
 #endif // SICNU_GEOSPATIAL_PRODUCT_ADAPTERS_H

@@ -102,6 +102,18 @@ Json::Value IoCatalogSearchOperator::schema() const
   params["assetRole"] = makeStringParam( "assetRole", "Qualifying asset role (default: data)", "" );
   params["limit"] = makeIntegerParam( "limit", "Page size (0 = backend default)" );
   params["maxItems"] = makeIntegerParam( "maxItems", "Hard crawl bound" );
+  // F-S-operators-io-01-02 (#2159): fabricIntentFromJson consumes the nested
+  // "query" object (bbox/collections/ids/sensors filters), but no operand
+  // schema declared it — schema-validating agents could not send the filters
+  // the implementations actually read.
+  {
+    Json::Value query( Json::objectValue );
+    query["name"] = "query";
+    query["type"] = "object";
+    query["description"] = "Nested intent filters: bbox [minX,minY,maxX,maxY], collections[], "
+                           "ids[], sensors[], cloudCoverMax, platform, assetRole, limit, maxItems";
+    params["query"] = query;
+  }
   Json::Value root = makeRootSchema( "Search Catalog", description(), params, Json::Value() );
   root["required"] = makeRequired( { "catalog" } );
   stampDeterminismGrade( root, determinismGrade() );
@@ -161,6 +173,18 @@ Json::Value IoCubePlanOperator::schema() const
   params["sceneBudget"] = makeIntegerParam( "sceneBudget", "Maximum selected scenes" );
   params["executionBudgetBytes"] =
     makeIntegerParam( "executionBudgetBytes", "Total byte budget across one execution" );
+  // F-S-operators-io-01-02 (#2159): fabricIntentFromJson consumes the nested
+  // "query" object (bbox/collections/ids/sensors filters), but no operand
+  // schema declared it — schema-validating agents could not send the filters
+  // the implementations actually read.
+  {
+    Json::Value query( Json::objectValue );
+    query["name"] = "query";
+    query["type"] = "object";
+    query["description"] = "Nested intent filters: bbox [minX,minY,maxX,maxY], collections[], "
+                           "ids[], sensors[], cloudCoverMax, platform, assetRole, limit, maxItems";
+    params["query"] = query;
+  }
   Json::Value root = makeRootSchema( "Plan Data Cube", description(), params, Json::Value() );
   root["required"] = makeRequired( { "catalog" } );
   stampDeterminismGrade( root, determinismGrade() );
@@ -216,6 +240,18 @@ Json::Value IoCubeWindowOperator::schema() const
   window["type"] = "object";
   window["description"] = "Window {x,y,w,h} in the shared catalog grid (pixels)";
   params["window"] = window;
+  // F-S-operators-io-01-02 (#2159): fabricIntentFromJson consumes the nested
+  // "query" object (bbox/collections/ids/sensors filters), but no operand
+  // schema declared it — schema-validating agents could not send the filters
+  // the implementations actually read.
+  {
+    Json::Value query( Json::objectValue );
+    query["name"] = "query";
+    query["type"] = "object";
+    query["description"] = "Nested intent filters: bbox [minX,minY,maxX,maxY], collections[], "
+                           "ids[], sensors[], cloudCoverMax, platform, assetRole, limit, maxItems";
+    params["query"] = query;
+  }
   Json::Value root = makeRootSchema( "Read Cube Window", description(), params, Json::Value() );
   root["required"] = makeRequired( { "catalog", "output", "window" } );
   stampDeterminismGrade( root, determinismGrade() );
@@ -310,6 +346,18 @@ Json::Value IoCachePrefetchOperator::schema() const
   params["maxBytes"] = makeIntegerParam( "maxBytes", "Origin bytes this run may pull (0 = plan estimate)" );
   params["chunkWindow"] = makeIntegerParam( "chunkWindow", "Chunks materialized per internal window" );
   params["mirrorDirectory"] = makeStringParam( "mirrorDirectory", "Skip chunks already mirrored", "" );
+  // F-S-operators-io-01-02 (#2159): fabricIntentFromJson consumes the nested
+  // "query" object (bbox/collections/ids/sensors filters), but no operand
+  // schema declared it — schema-validating agents could not send the filters
+  // the implementations actually read.
+  {
+    Json::Value query( Json::objectValue );
+    query["name"] = "query";
+    query["type"] = "object";
+    query["description"] = "Nested intent filters: bbox [minX,minY,maxX,maxY], collections[], "
+                           "ids[], sensors[], cloudCoverMax, platform, assetRole, limit, maxItems";
+    params["query"] = query;
+  }
   Json::Value root = makeRootSchema( "Prefetch Cache", description(), params, Json::Value() );
   root["required"] = makeRequired( { "catalog" } );
   stampDeterminismGrade( root, determinismGrade() );

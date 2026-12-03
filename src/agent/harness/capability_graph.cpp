@@ -328,8 +328,16 @@ Json::Value evaluateFeasibility( const Json::Value &capabilityEntry,
   if ( !temporal.isNull() && temporal.isObject() )
   {
     const int minScenes = temporal.get( "min_scenes", 0 ).asInt();
-    const int sceneCount = understanding.get( "scene_count", understanding.get( "band_count", 0 ) ).asInt();
-    if ( minScenes > 0 && sceneCount > 0 && sceneCount < minScenes )
+    // F-S-agent-harness-01-01 (#2163): band_count must never stand in for
+    // scene_count — a single 13-band Sentinel-2 scene used to satisfy
+    // min_scenes=12. Absent evidence fails closed: an unproven scene count
+    // cannot satisfy a temporal minimum.
+    const int sceneCount = understanding.get( "scene_count", 0 ).asInt();
+    if ( minScenes > 0 && sceneCount <= 0 )
+      block( error_codes::kInvalidParameter,
+             "Temporal capability needs >= " + std::to_string( minScenes ) +
+               " scenes; dataset declares no scene count" );
+    else if ( minScenes > 0 && sceneCount < minScenes )
       block( error_codes::kInvalidParameter,
              "Temporal capability needs >= " + std::to_string( minScenes ) +
                " scenes; dataset provides " + std::to_string( sceneCount ) );

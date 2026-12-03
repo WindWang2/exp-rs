@@ -1,5 +1,6 @@
 // test_georef_match_task_center.cpp — #34 SIFT/template via Task Center seam
 #include <catch2/catch_test_macros.hpp>
+#include <QtTest/QTest>
 
 #include "jobs/job_types.h"
 #include "operators/framework/rs_operator_context.h"
@@ -117,9 +118,8 @@ TEST_CASE( "Georef match Task Center cancel waits for worker exit",
   REQUIRE( taskId > 0 );
   for ( int i = 0; i < 6000 && !workerStarted->load(); ++i )
   {
-    std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
   }
-  REQUIRE( workerStarted->load() );
+  REQUIRE( QTest::qWaitFor( [&]() { return workerStarted->load(); }, 5000 ) );
   REQUIRE( sicnu::TaskCenter::instance().getTaskInfo( taskId ).status
            == sicnu::TaskStatus::Running );
 

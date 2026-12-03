@@ -25,7 +25,7 @@ See [docs/repo-layout.md](docs/repo-layout.md) for the full directory map.
 *   `src/dataset/`: Dataset foundation — SQLite store for datasets/versions/samples/splits, label schemas, fingerprints, leakage/fold audits (ADR 0134/0136).
 *   `src/experiment/`: Experiment foundation — run identity/recording, metrics + evaluation, comparison, lineage + reproduction bundles, promotion (ADR 0137/0138/0143).
 *   `src/sdk/`: Headless/plugin SDK (`exprs/`) — plugin discovery/loader/registry with manifests/permissions/quotas, safe external-process spawn, IPC framing, CLI exit-code contract, workflow schema/builder.
-*   `src/plugins/`: Plugin platform (ADR 0130 plugin lifecycle) — lifecycle/adapter `framework/`, out-of-process `host/`, bundled `layer_tree/` + `processing/` plugins.
+*   `src/plugins/`: Plugin platform (ADR 0182 plugin lifecycle) — lifecycle/adapter `framework/`, out-of-process `host/`, bundled `layer_tree/` + `processing/` plugins.
 *   `pi/`: Pi agent-runtime adapter (ADR 0122) — `exp-rs-spatial.ts` spawns the binary with `--mcp` and bridges MCP tools as Pi tools; `pi/knowledge/` holds the agent algorithm-selection guide.
 *   `models/`: Model runtime catalog manifests (`models/*/model.json`); `rs:infer` resolves catalog names to weight paths.
 *   `src/native/`: Platform-native integration (Linux/macOS/Windows).
@@ -33,7 +33,7 @@ See [docs/repo-layout.md](docs/repo-layout.md) for the full directory map.
 *   `external/`: Vendored C++ dependencies (nlohmann_json, spatialindex, poly2tri, lazperf).
 *   `data/samples/`: Lab / tutorial sample datasets.
 *   `docs/`: Design, architecture, ADR ledger (`docs/adr/0001`–`0145`, lazily created by domain-modeling skills), labs, agent notes, specs/plans (`docs/superpowers/` holds historical design docs).
-    *   **Superseding note (ADR 0166):** the ADR range above is stale — the ledger has grown past `0145` and the highest numbered ADR is `0165` (numbers are duplicated in a few places, so treat `ls docs/adr` as the authority, not any index). New ADRs start at `0166`.
+    *   **Superseding note (goal-01 foundation-hardening, 2026-12):** the ADR range above is stale. The ledger has been deduplicated — every number is unique again, the current top number is `0211`, and `docs/adr/README.md` records the old→new mapping for the 33 renumbered duplicates. Treat `ls docs/adr` (or that README) as the authority, not any index. New ADRs start at `0212`.
 *   `refs/qgis/`, `refs/boost/`: Optional local reference trees (gitignored).
 *   `itk_ref/`, `otb_ref/`: ITK / OTB source at repo root (CMake-coupled).
 *   `src/app/`: Application shell — see [P0–P5 refactor spec](docs/superpowers/specs/2026-07-03-refactor-sprint-design.md) for module map:
@@ -47,7 +47,7 @@ See [docs/repo-layout.md](docs/repo-layout.md) for the full directory map.
     *   `main_window_layers.cpp` — layers, identify results
     *   `main_window_misc.cpp` — preferences, help, panel layout
     *   `main_window_processing.cpp` — RS processing dialog slots
-    *   `main_window_workbench.cpp` — Workbench shell wiring (WorkbenchHost / SelectionContext / CommandRegistry, ADR 0130 unified shell + ADR 0134 workbench command model)
+    *   `main_window_workbench.cpp` — Workbench shell wiring (WorkbenchHost / SelectionContext / CommandRegistry, ADR 0179 unified shell + ADR 0134 workbench command model)
     *   `dialogs/raster_processing_dialog_base.{h,cpp}` — shared async dialog lifecycle
 
 ## Language

@@ -1717,8 +1717,15 @@ Json::Value resolveMapSpecConditions( Json::Value &spec, const Json::Value &cont
         // page-0 item (no `page` member or page == 0) and log each drop in the
         // ledger so the decision stays auditable. The page geometry itself
         // stays — validateMapSpec requires it — it simply carries no items.
+        // F-S-agent-mapspec-01-01 (#2163): layers/symbols/constraints and the
+        // other DOCUMENT-level collections carry no `page` field by design —
+        // the page-0 cleanup must not delete them when the body page hides.
+        static const std::set<std::string> kDocumentLevelCollections = {
+          "map_frames", "layers", "symbols", "constraints", "source_notes" };
         for ( const auto &collection : itemCollections )
         {
+          if ( kDocumentLevelCollections.count( collection ) )
+            continue;
           if ( !spec.isMember( collection ) || !spec[collection].isArray() )
             continue;
           Json::Value kept( Json::arrayValue );

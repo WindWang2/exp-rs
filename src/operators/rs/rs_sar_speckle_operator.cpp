@@ -143,6 +143,12 @@ Json::Value RsSarSpeckleOperator::run(const Json::Value& params,
                               "kernelSize must be an odd integer in [3, 15]");
     }
     const double noiseVariance = getDouble(params, "noiseVariance", 0.25);
+    // F-S-processing-05-02 (#2160): a negative variance produced weights > 1 /
+    // sqrt-of-negative extrapolation, diverging from the full-frame kernels.
+    if (!(noiseVariance > 0.0))
+        throw RSOperatorError(ErrorCode::InvalidParameter,
+                              "noiseVariance must be positive (got "
+                                  + std::to_string(noiseVariance) + ")");
     const double dampingFactor = getDouble(params, "dampingFactor", 1.0);
     const int looks = getInt(params, "looks", 1);
     const double deviationK = getDouble(params, "deviationK", 1.0);

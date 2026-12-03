@@ -588,6 +588,52 @@ ModelInfo parseManifest( const QJsonObject &obj, const std::string &source )
     else
       info.readinessReason += "; " + reason;
   };
+  // F-S-operators-framework-02-01/02-03/02-04 (#2159): the preprocess and eo
+  // blocks were parsed BEFORE this collector existed, so malformed values
+  // were silently coerced or dropped. Validate the raw declarations here so
+  // they ride the same InvalidManifest path as every other contract finding.
+  {
+    const QJsonObject preObj = obj.value( QStringLiteral( "preprocess" ) ).toObject();
+    const QJsonValue scaleVal = preObj.value( QStringLiteral( "scale" ) );
+    // Explicit null keeps the documented "absent" semantics (typedProviderKnob
+    // in this file): only a PRESENT, non-null, non-positive-or-mistyped value
+    // is a finding.
+    if ( !scaleVal.isUndefined() && !scaleVal.isNull()
+         && ( !scaleVal.isDouble() || scaleVal.toDouble() <= 0.0 ) )
+      markInvalid( "preprocess.scale must be a positive number (declared as "
+                   + scaleVal.toVariant().toString().toStdString() + ")" );
+
+    const QJsonObject eoObj = obj.value( QStringLiteral( "eo" ) ).toObject();
+    const QJsonObject waves = eoObj.value( QStringLiteral( "wavelengths_nm" ) ).toObject();
+    for ( auto it = waves.begin(); it != waves.end(); ++it )
+    {
+      const QJsonArray window = it.value().toArray();
+      const bool pair = window.size() == 2 && window.at( 0 ).isDouble()
+                        && window.at( 1 ).isDouble();
+      if ( !pair )
+        markInvalid( "eo.wavelengths_nm." + it.key().toStdString()
+                     + " must be a [min,max] number pair" );
+    }
+    const QJsonValue calibVal = eoObj.value( QStringLiteral( "calibration" ) );
+    if ( !calibVal.isUndefined() && !calibVal.isNull() )
+    {
+      if ( !calibVal.isObject() )
+        markInvalid( "eo.calibration must be an object" );
+      else
+      {
+        const QJsonObject calib = calibVal.toObject();
+        if ( calib.contains( QStringLiteral( "enforced" ) )
+             && !calib.value( QStringLiteral( "enforced" ) ).isBool() )
+          markInvalid( "eo.calibration.enforced must be a boolean" );
+        if ( calib.contains( QStringLiteral( "state" ) )
+             && !calib.value( QStringLiteral( "state" ) ).isString() )
+          markInvalid( "eo.calibration.state must be a string" );
+      }
+    }
+    const QJsonValue gridVal = eoObj.value( QStringLiteral( "grid" ) );
+    if ( !gridVal.isUndefined() && !gridVal.isNull() && !gridVal.isObject() )
+      markInvalid( "eo.grid must be an object" );
+  }
 
   // Platform 4.0 manifest_version: declared values must be 1..6 and must
   // agree with the manifest's actual shape — a declared version is a

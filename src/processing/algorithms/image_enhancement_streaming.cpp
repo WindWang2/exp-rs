@@ -15,6 +15,7 @@
 #include "processing/gdal/gdal_multiband_block_stream.h"
 
 #include <algorithm>
+#include <stdexcept>
 #include <cmath>
 #include <limits>
 #include <vector>
@@ -245,9 +246,22 @@ bool streamBandWindowed( const GdalDatasetWrapper &src, int bandNum,
     return ok;
 }
 
+namespace {
+// F-S-processing-algorithms-05-02 (#2160): a negative variance makes the
+// Lee/Kuan weights exceed 1 (extrapolation) and gamma-MAP takes sqrt() of a
+// negative — diverging from the full-frame kernels. Reject it here so both
+// streaming and full-frame surfaces share one contract.
+void requirePositiveNoiseVariance( float noiseVariance )
+{
+  if ( !( noiseVariance > 0.0f ) )
+    throw std::invalid_argument( "noiseVariance must be positive" );
+}
+} // namespace
+
 void speckleTileLee( const GdalBlockStream::Tile &tile, const float *haloBuf,
                      float *coreOut, int kernelSize, float noiseVariance )
 {
+  requirePositiveNoiseVariance( noiseVariance );
     const int bufW = tile.bufferWidth;
     const int halo = tile.halo;
     for ( int y = 0; y < tile.height; ++y )
@@ -353,6 +367,7 @@ void speckleTileFrost( const GdalBlockStream::Tile &tile, const float *haloBuf,
 void speckleTileKuan( const GdalBlockStream::Tile &tile, const float *haloBuf,
                       float *coreOut, int kernelSize, float noiseVariance )
 {
+  requirePositiveNoiseVariance( noiseVariance );
     const int bufW = tile.bufferWidth;
     const int halo = tile.halo;
     for ( int y = 0; y < tile.height; ++y )
@@ -391,6 +406,7 @@ void speckleTileKuan( const GdalBlockStream::Tile &tile, const float *haloBuf,
 void speckleTileGammaMap( const GdalBlockStream::Tile &tile, const float *haloBuf,
                           float *coreOut, int kernelSize, float noiseVariance )
 {
+  requirePositiveNoiseVariance( noiseVariance );
     const int bufW = tile.bufferWidth;
     const int halo = tile.halo;
     for ( int y = 0; y < tile.height; ++y )

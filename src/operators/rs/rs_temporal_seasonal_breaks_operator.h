@@ -37,7 +37,10 @@ public:
   // mt19937 — deterministic on this platform.
   std::string determinismGrade() const override
   {
-    return "bit-exact (CI bands: seeded-deterministic)";
+    // Canonical stamp vocabulary is bit-exact|tolerance — the annotation
+    // lived in the grade string and made stampDeterminismGrade throw (the
+    // operator's MCP schema could not be built at all).
+    return "bit-exact";
   }
   RSOperatorMemoryPolicy memoryPolicy() const override
   {

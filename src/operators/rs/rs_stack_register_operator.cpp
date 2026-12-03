@@ -55,9 +55,18 @@ void appendObservation(std::vector<sicnu::registration::StackPairObservation>& o
         obj.value(QStringLiteral("from_id")).toString());
     o.toId = obj.value(QStringLiteral("toId")).toString(
         obj.value(QStringLiteral("to_id")).toString());
-    o.tx = obj.value(QStringLiteral("tx")).toDouble();
-    o.ty = obj.value(QStringLiteral("ty")).toDouble();
-    o.confidence = obj.value(QStringLiteral("confidence")).toDouble(1.0);
+    // F-S-processing-03-03 (#2160): missing/non-numeric tx/ty/confidence used
+    // to default to 0/0/1.0 — a fabricated full-confidence zero-shift pair.
+    // Require explicit numeric values; malformed entries are dropped.
+    const QJsonValue txVal = obj.value(QStringLiteral("tx"));
+    const QJsonValue tyVal = obj.value(QStringLiteral("ty"));
+    const QJsonValue confVal = obj.value(QStringLiteral("confidence"));
+    if (!txVal.isDouble() || !tyVal.isDouble()
+        || (!confVal.isUndefined() && !confVal.isDouble()))
+        return; // malformed observation: never invent a zero-shift pair
+    o.tx = txVal.toDouble();
+    o.ty = tyVal.toDouble();
+    o.confidence = confVal.isUndefined() ? 1.0 : confVal.toDouble();
     o.inlierCount = obj.value(QStringLiteral("inlierCount")).toInt(
         obj.value(QStringLiteral("inlier_count")).toInt(1));
     if (!o.fromId.isEmpty() && !o.toId.isEmpty())

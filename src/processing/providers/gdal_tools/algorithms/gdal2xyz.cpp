@@ -74,9 +74,21 @@ QStringList Gdal2XyzAlgorithm::buildArgs(const QVariantMap &parameters,
     const QString srcWin = parameters.value("SRCWIN").toString();
     if (!srcWin.isEmpty()) {
         const QStringList parts = srcWin.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
-        if (parts.size() == 4) {
-            args << "-srcwin" << parts;
+        // F-S-processing-08-03 (#2160): a malformed SRCWIN used to be
+        // silently ignored and the FULL raster was converted instead —
+        // refuse instead of returning a whole-image result as success.
+        bool numeric = parts.size() == 4;
+        if (numeric) {
+            for (const QString &part : parts) {
+                bool ok = false;
+                part.toInt(&ok);
+                if (!ok) { numeric = false; break; }
+            }
         }
+        if (!numeric)
+            throw QgsProcessingException(
+                QStringLiteral("SRCWIN must be four integers 'xoff yoff xsize ysize' (got '%1')").arg(srcWin));
+        args << "-srcwin" << parts;
     }
 
     if (parameters.contains("SRC_NODATA") && !parameters.value("SRC_NODATA").isNull()) {

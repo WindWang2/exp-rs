@@ -8,6 +8,19 @@ void OtbRadiometricIndicesAlgorithm::initAlgorithm(const QVariantMap &configurat
 {
     addParameter(new QgsProcessingParameterRasterLayer("INPUT", "Input raster"));
     addParameter(new QgsProcessingParameterString("LIST", "Indices list (e.g. NDVI)", "NDVI", false, false));
+    // F-S-processing-11-02 (#2160): buildArgs consumed BLUE_CHANNEL..
+    // MIR_CHANNEL (fixed 1..5 mapping broke non-BGRN band orders) without
+    // declaring any of them — GUI users could not remap the bands.
+    addParameter(new QgsProcessingParameterNumber("BLUE_CHANNEL", "Blue band index (1-based)",
+                                                  Qgis::ProcessingNumberParameterType::Integer, 1, false, 1));
+    addParameter(new QgsProcessingParameterNumber("GREEN_CHANNEL", "Green band index (1-based)",
+                                                  Qgis::ProcessingNumberParameterType::Integer, 2, false, 1));
+    addParameter(new QgsProcessingParameterNumber("RED_CHANNEL", "Red band index (1-based)",
+                                                  Qgis::ProcessingNumberParameterType::Integer, 3, false, 1));
+    addParameter(new QgsProcessingParameterNumber("NIR_CHANNEL", "NIR band index (1-based)",
+                                                  Qgis::ProcessingNumberParameterType::Integer, 4, false, 1));
+    addParameter(new QgsProcessingParameterNumber("MIR_CHANNEL", "MIR band index (1-based)",
+                                                  Qgis::ProcessingNumberParameterType::Integer, 5, false, 1));
     addParameter(new QgsProcessingParameterRasterDestination("OUTPUT", "Output raster (indices)"));
 }
 

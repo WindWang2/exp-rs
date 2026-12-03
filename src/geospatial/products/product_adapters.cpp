@@ -885,11 +885,25 @@ std::string productLandsatBandRole( const std::string &sensorId, const std::stri
 
 bool productBandWavelengthNm( ProductKind kind, const std::string &bandName, double &wavelengthNm )
 {
+  return productBandWavelengthNm( kind, bandName, std::string(), wavelengthNm );
+}
+
+bool productBandWavelengthNm( ProductKind kind, const std::string &bandName,
+                              const std::string &sensorId, double &wavelengthNm )
+{
   const BandRoleMapping *mapping = nullptr;
   if ( kind == ProductKind::Sentinel2Safe )
     mapping = findBand( kSentinel2Bands, bandName );
   else if ( kind == ProductKind::LandsatMtl )
-    mapping = findBand( kLandsatBands, bandName );
+  {
+    // F-S-geospatial-08-05 (#2162): TM/ETM+ products must not inherit OLI
+    // wavelengths — a thermal B6 would report 1610 nm.
+    const std::string upper = upperAscii( sensorId );
+    const bool legacy = upper.find( "ETM" ) != std::string::npos
+                        || upper.find( "TM" ) != std::string::npos;
+    mapping = legacy ? findBand( kLandsatLegacyBands, bandName )
+                     : findBand( kLandsatBands, bandName );
+  }
   if ( !mapping || mapping->wavelengthNm <= 0.0 )
     return false; // roles without a declared centre wavelength carry none
   wavelengthNm = mapping->wavelengthNm;

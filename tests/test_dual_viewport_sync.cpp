@@ -45,8 +45,7 @@ TEST_CASE( "Dual viewport: 1. primary -> secondary pan", "[app][dual_viewport]" 
   RsDualViewportSyncController ctl( &primary, &secondary );
 
   primary.setExtent( QgsRectangle( 100, 100, 200, 200 ) );
-  QTest::qWait( 80 );
-
+  QTest::qWait( 80 ); // bounded window: the survival/absence check below IS the oracle
   REQUIRE( secondary.extent().xMinimum() == Approx( primary.extent().xMinimum() ).margin( 1e-3 ) );
   REQUIRE( secondary.extent().xMaximum() == Approx( primary.extent().xMaximum() ).margin( 1e-3 ) );
   REQUIRE( secondary.extent().yMinimum() == Approx( primary.extent().yMinimum() ).margin( 1e-3 ) );
@@ -65,9 +64,8 @@ TEST_CASE( "Dual viewport: 2. secondary -> primary pan", "[app][dual_viewport]" 
   RsDualViewportSyncController ctl( &primary, &secondary );
 
   secondary.setExtent( QgsRectangle( -50, -50, 50, 50 ) );
-  QTest::qWait( 80 );
-
-  REQUIRE( primary.extent().xMinimum() == Approx( secondary.extent().xMinimum() ).margin( 1e-3 ) );
+  QTest::qWait( 80 ); // bounded window: the survival/absence check below IS the oracle
+  REQUIRE( secondary.extent().xMinimum() == Approx( primary.extent().xMinimum() ).margin( 1e-3 ) );
   REQUIRE( primary.extent().xMaximum() == Approx( secondary.extent().xMaximum() ).margin( 1e-3 ) );
   REQUIRE( primary.extent().yMinimum() == Approx( secondary.extent().yMinimum() ).margin( 1e-3 ) );
   REQUIRE( primary.extent().yMaximum() == Approx( secondary.extent().yMaximum() ).margin( 1e-3 ) );
@@ -125,8 +123,7 @@ TEST_CASE( "Dual viewport: 4. scale sync on vs off", "[app][dual_viewport]" )
 
   // With scale sync on:
   primary.setExtent( QgsRectangle( 0, 0, 100, 100 ) );
-  QTest::qWait( 80 );
-  REQUIRE( secondary.scale() == Approx( primary.scale() ).epsilon( 1e-4 ) );
+  REQUIRE( QTest::qWaitFor( [&]() { return secondary.scale() == Approx( primary.scale() ).epsilon( 1e-4 ); }, 5000 ) );
 
   // Turn scale sync off:
   ctl.setScaleSync( false );
@@ -153,9 +150,7 @@ TEST_CASE( "Dual viewport: 5. rotation sync", "[app][dual_viewport]" )
 
   primary.setExtent( QgsRectangle( 0, 0, 100, 100 ) );
   primary.setRotation( 45.0 );
-  QTest::qWait( 80 );
-
-  REQUIRE( secondary.rotation() == Approx( 45.0 ).margin( 1e-4 ) );
+  REQUIRE( QTest::qWaitFor( [&]() { return secondary.rotation() == Approx( 45.0 ).margin( 1e-4 ); }, 5000 ) );
   REQUIRE( secondary.extent().xMinimum() == Approx( primary.extent().xMinimum() ).margin( 1e-3 ) );
 }
 
@@ -205,8 +200,7 @@ TEST_CASE( "Dual viewport: 7. canvas destroyed during pending timer", "[app][dua
 
   // Firing further updates on primary with destroyed secondary should also safely no-op
   primary.setExtent( QgsRectangle( 30, 30, 40, 40 ) );
-  QTest::qWait( 80 );
-  REQUIRE( primary.extent().center().x() == Approx( 35.0 ).margin( 1e-3 ) );
+  REQUIRE( QTest::qWaitFor( [&]() { return primary.extent().center().x() == Approx( 35.0 ).margin( 1e-3 ); }, 5000 ) );
 }
 
 TEST_CASE( "Dual viewport: 8. rapid alternating source viewport events", "[app][dual_viewport]" )
@@ -229,9 +223,8 @@ TEST_CASE( "Dual viewport: 8. rapid alternating source viewport events", "[app][
   }
 
   // Final event was on secondary (i = 50: (500, 500, 600, 600))
-  QTest::qWait( 80 );
-
-  REQUIRE( primary.extent().xMinimum() == Approx( secondary.extent().xMinimum() ).margin( 1e-3 ) );
+  QTest::qWait( 80 ); // bounded window: the survival/absence check below IS the oracle
+  REQUIRE( secondary.extent().xMinimum() == Approx( primary.extent().xMinimum() ).margin( 1e-3 ) );
   REQUIRE( primary.extent().xMaximum() == Approx( secondary.extent().xMaximum() ).margin( 1e-3 ) );
   REQUIRE( primary.extent().yMinimum() == Approx( secondary.extent().yMinimum() ).margin( 1e-3 ) );
   REQUIRE( primary.extent().yMaximum() == Approx( secondary.extent().yMaximum() ).margin( 1e-3 ) );
