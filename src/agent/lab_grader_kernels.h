@@ -46,6 +46,7 @@
 namespace sicnu::geo
 {
 class RasterReader;
+struct RasterMetadata;
 }
 
 namespace sicnu::agent {
@@ -70,6 +71,10 @@ struct LabKernelOutcome
     Json::Value observed;
     Json::Value expected;
 };
+
+/// Empty when corresponding pixel indices can be compared directly.
+QString labRasterGridMismatch( const sicnu::geo::RasterMetadata &artifact,
+                               const sicnu::geo::RasterMetadata &reference );
 
 /// Raster-mode kernels owned by this module (artifact must open as a raster).
 bool isLabRasterKernelKind( const QString &kind );
