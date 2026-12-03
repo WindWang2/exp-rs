@@ -165,3 +165,21 @@
 | `rg -n 'highest\|最高' CLAUDE.md` | 0 命中（注记改写为去重后事实：唯一、最高 0211、新 ADR 从 0212 起） | 1 |
 | goal-template `subagents<=N` 注记 | 参数表行更新（`subagents<=N` 语义 + 示例） | 0 |
 | `git mv build.cmd scripts/legacy/build.cmd` | 根目录三脚本均不存在（gate 5 ✓） | 0 |
+
+## Phase 5–8 · 收口证据（2026-12-03）
+
+**存在性断言（docs/agents/goal-template.md "存在性断言"节，两条命令）**：均无 MISSING 输出（技能路径 + 文档/planning 路径全部存在）✓。
+
+**CHANGELOG**：`## [Unreleased] - Foundation Hardening` 条目（确定性/测试层/抖动诊断/P2 处置/文档台账）。
+
+**gate 复验（收口时执行）**：
+- gate 1a: `python3 scripts/test_hygiene/scan_sleep_assert.py --root tests` → `sleep_assert_sites=110` ✓（≤127）
+- gate 1b: `rg -n 'windows-test-tier|macos-test-tier' .github/workflows | wc -l` → 5 ✓（≥2）
+- gate 1c: `ctest -L tier=platform -j1 --timeout 600` → 5/5 Passed，exit 0 ✓（本机 linux；win/macOS not-executed：CI dispatch-only）
+- gate 2: `grep -cE '^\| P2 \|' PR_BODY.md` → 62（61 处置 + 表头）——**<80，未达，PR_BODY 顶部如实声明剩余 247 条**
+- gate 3: BASELINE.md §3 六行判定带 git log -S / rg 证据 ✓
+- gate 4: ADR 去重后 `uniq -d` 空 + `rg 'highest|最高' CLAUDE.md` 0 命中 ✓
+- gate 5: 根目录三脚本不存在 ✓
+- gate 8: GOAL 措辞命中 0 ✓
+- gate 6: 模块级 ctest（`-R 'agent|processing|operator|geospatial' -j1`）运行日志见 logs/ctest-modules.log
+- gate 7: REVIEW_LOG.md 由 Phase 6 三份审查汇总
