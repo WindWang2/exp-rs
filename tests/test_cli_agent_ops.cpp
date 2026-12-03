@@ -281,6 +281,14 @@ TEST_CASE("cli session command: repair approval rides the token channel",
     auto badNow = runSession({"run", "--goal", "g", "--approval-now-ms", "abc"}, &seamless);
     REQUIRE(badNow.exitCode == 6);
 
+    // The retired flag remains accepted for compatibility, but the wire
+    // response records that it had no clock authority (#2215).
+    auto ignoredNow = runSession({"run", "--goal", "g", "--approval-now-ms", "123"},
+                                 &wiredDriver);
+    REQUIRE(ignoredNow.exitCode == 0);
+    REQUIRE(ignoredNow.envelope["data"]["approval_clock_diagnostic"].asString() ==
+            "APPROVAL_NOW_MS_IGNORED_USING_HOST_CLOCK");
+
     // R1-P1-2: the mint half of the channel. The surface reads now_ms/ttl_ms;
     // without CLI flags the mint always answered APPROVAL_MINTING_FAILED and
     // the guidance this family prints was a dead end. The flags parse and

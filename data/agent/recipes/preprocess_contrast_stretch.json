@@ -27,8 +27,8 @@
       "params": {
         "input": "$primary.path",
         "output": "$outputs.stretched",
-        "method": "percentile",
-        "percentile": 2.0
+        "method": "percent_clip",
+        "clipPercent": 2.0
       },
       "verification": "raster"
     }

@@ -36,8 +36,7 @@
       "id": "summary",
       "operator_id": "rs:temporal_summary",
       "params": {
-        "collection": "$collection.path",
-        "band_role": "mndwi",
+        "input": "$outputs.mndwi_series",
         "include_median": true,
         "output": "$outputs.summary",
         "verification": "report"

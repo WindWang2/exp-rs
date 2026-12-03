@@ -36,8 +36,7 @@
       "id": "breakpoints",
       "operator_id": "rs:temporal_breakpoints",
       "params": {
-        "collection": "$collection.path",
-        "band_role": "nbr",
+        "input": "$outputs.nbr_series",
         "output": "$outputs.breakpoints"
       },
       "verification": "raster"
@@ -46,8 +45,7 @@
       "id": "trend",
       "operator_id": "rs:temporal_sen_trend",
       "params": {
-        "collection": "$collection.path",
-        "band_role": "nbr",
+        "input": "$outputs.nbr_series",
         "output": "$outputs.trend"
       },
       "verification": "raster"

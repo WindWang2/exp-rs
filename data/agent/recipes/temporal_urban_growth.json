@@ -36,8 +36,7 @@
       "id": "trend",
       "operator_id": "rs:temporal_trend",
       "params": {
-        "collection": "$collection.path",
-        "band_role": "ndbi",
+        "input": "$outputs.ndbi_series",
         "output": "$outputs.trend"
       },
       "verification": "raster"

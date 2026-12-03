@@ -165,10 +165,25 @@ OperationsCoordinator::OperationsCoordinator(Dependencies deps,
 {
 }
 
+long long OperationsCoordinator::approvalNowMs() const
+{
+    try
+    {
+        return mDeps.approvalClock ? mDeps.approvalClock() : realClockNowMs();
+    }
+    catch (...)
+    {
+        // A broken host-clock seam is not evidence that an approval is valid.
+        // Zero follows the verifier's existing fail-closed path.
+        return 0;
+    }
+}
+
 Json::Value OperationsCoordinator::mintRepairApprovalForOperator(long long nowMs,
                                                                  long long ttlMs,
                                                                  std::string *error) const
 {
+    (void)nowMs; // deprecated compatibility input; the host clock is authoritative
     // The human mint channel (#1733): in-process only, never reachable from
     // the session surface / OpsDriver / MCP. The secret never leaves this
     // coordinator, so a minted token cannot be forged or extended by any
@@ -193,8 +208,8 @@ Json::Value OperationsCoordinator::mintRepairApprovalForOperator(long long nowMs
             *error = "APPROVAL_TTL_EXCESSIVE";
         return Json::Value();
     }
-    Json::Value token = mintRepairApprovalToken(findingsDigest, mInstanceId, nowMs, ttlMs,
-                                                mApprovalSecret);
+    Json::Value token = mintRepairApprovalToken(findingsDigest, mInstanceId, approvalNowMs(),
+                                                ttlMs, mApprovalSecret);
     if (token.isNull() && error)
         *error = "APPROVAL_MINTING_FAILED";
     return token;
@@ -244,13 +259,13 @@ std::string OperationsCoordinator::lastProjectedFindingsDigest() const
 }
 
 std::string OperationsCoordinator::verifyApprovalAgainstLastProjection(
-    const Json::Value &tokenDoc, long long nowMs) const
+    const Json::Value &tokenDoc) const
 {
     const std::string targetDigest = lastProjectedFindingsDigest();
     if (targetDigest.empty())
         return "NO_PENDING_REPAIR_PLAN";
-    const char *check =
-        verifyRepairApprovalToken(tokenDoc, targetDigest, mInstanceId, nowMs, mApprovalSecret);
+    const char *check = verifyRepairApprovalToken(tokenDoc, targetDigest, mInstanceId,
+                                                  approvalNowMs(), mApprovalSecret);
     if (std::string(check) == approval_check::kOk)
         return {};
     return approvalCheckToError(check);
@@ -259,6 +274,7 @@ std::string OperationsCoordinator::verifyApprovalAgainstLastProjection(
 std::string OperationsCoordinator::armRepairApproval(const Json::Value &tokenDoc,
                                                      long long nowMs)
 {
+    (void)nowMs; // deprecated compatibility input; never trust a caller clock
     // Fail closed on a malformed token BEFORE touching the digest: jsoncpp's
     // asString() throws on a missing/non-string field, and a typed refusal is
     // the contract, not an exception escaping the approval path. (#1451)
@@ -277,7 +293,7 @@ std::string OperationsCoordinator::armRepairApproval(const Json::Value &tokenDoc
         const long long expiresAt = tokenDoc["expires_at_ms"].isInt64()
                                         ? tokenDoc["expires_at_ms"].asInt64()
                                         : 0;
-        dropExpiredConsumedApprovals(nowMs);
+        dropExpiredConsumedApprovals();
         for (const ConsumedApproval &consumed : mConsumedApprovals)
         {
             if (consumed.digest == tokenDigest)
@@ -286,7 +302,7 @@ std::string OperationsCoordinator::armRepairApproval(const Json::Value &tokenDoc
         if (mConsumedApprovals.size() >= kMaxConsumedDigests)
             return "APPROVAL_REPLAY_RING_FULL";
 
-        const std::string error = verifyApprovalAgainstLastProjection(tokenDoc, nowMs);
+        const std::string error = verifyApprovalAgainstLastProjection(tokenDoc);
         if (!error.empty())
             return error;
 
@@ -305,29 +321,22 @@ bool OperationsCoordinator::hasPendingRepairApproval() const
     return mPendingRepairApproval.has_value();
 }
 
-void OperationsCoordinator::dropExpiredConsumedApprovals(long long nowMs)
+void OperationsCoordinator::dropExpiredConsumedApprovals()
 {
+    // Expiry and replay-ring aging are security decisions, so they read only
+    // the coordinator's trusted host clock (#2215). The retired
+    // approval_now_ms wire field must never make this ring smaller: doing so
+    // let a model-held token be evicted while still live and then replayed.
+    const long long nowMs = approvalNowMs();
     // nowMs <= 0 means "no usable clock": nothing can be proven expired, so
     // the ring keeps everything (fail closed — verification at that clock
     // refuses the token as expired anyway).
     if (nowMs <= 0)
         return;
-    // #2215: the caller's clock alone must never age an entry out of the
-    // ring. `nowMs` arrives from the driver (approval_now_ms on the
-    // MCP/CLI/session-surface paths), so a forged FUTURE clock used to
-    // evict a still-live consumption BEFORE the replay check — exactly the
-    // #1733 replay window: the same token then verified again at a clock
-    // inside its window and authorized a second repair. An entry now leaves
-    // the ring only once its window is over at the coordinator's REAL clock
-    // as well; a caller clock can make the ring more conservative, never
-    // emptier. In production the caller clock IS this clock, so the policy
-    // is unchanged there.
-    const long long realNowMs = realClockNowMs();
     mConsumedApprovals.erase(
         std::remove_if(mConsumedApprovals.begin(), mConsumedApprovals.end(),
-                       [nowMs, realNowMs](const ConsumedApproval &entry) {
-                           return entry.expiresAtMs > 0 && entry.expiresAtMs < nowMs &&
-                                  entry.expiresAtMs < realNowMs;
+                       [nowMs](const ConsumedApproval &entry) {
+                           return entry.expiresAtMs > 0 && entry.expiresAtMs < nowMs;
                        }),
         mConsumedApprovals.end());
 }
@@ -345,6 +354,8 @@ OpsRunResult OperationsCoordinator::finish(sicnu::agent_loop::SessionResult &&se
     out.lastRecovery = recovery;
     out.ok = out.session.ok;
     out.approvalError = approvalError;
+    if (request.approvalNowMsProvided || request.approvalNowMs != 0)
+        out.approvalClockDiagnostic = "APPROVAL_NOW_MS_IGNORED_USING_HOST_CLOCK";
     out.checkpointError = checkpointError;
 
     if (!request.journalDirectory.empty())
@@ -529,7 +540,7 @@ OpsRunResult OperationsCoordinator::run(const OpsRunRequest &request)
             // with the request is a replay, never a second authorization.
             // Only entries whose window expired are forgotten (#1733).
             const std::string tokenDigest = request.repairApproval["digest"].asString();
-            dropExpiredConsumedApprovals(request.approvalNowMs);
+            dropExpiredConsumedApprovals();
             bool replayed = false;
             for (const ConsumedApproval &consumed : mConsumedApprovals)
             {
@@ -547,7 +558,7 @@ OpsRunResult OperationsCoordinator::run(const OpsRunRequest &request)
             else
             {
                 const std::string directError = verifyApprovalAgainstLastProjection(
-                    request.repairApproval, request.approvalNowMs);
+                    request.repairApproval);
                 if (directError.empty())
                     mPendingRepairApproval =
                         ArmedApproval{request.repairApproval,
@@ -563,7 +574,7 @@ OpsRunResult OperationsCoordinator::run(const OpsRunRequest &request)
     {
         const char *check = verifyRepairApprovalToken(
             mPendingRepairApproval->token, mPendingRepairApproval->findingsDigest,
-            mInstanceId, request.approvalNowMs, mApprovalSecret);
+            mInstanceId, approvalNowMs(), mApprovalSecret);
         // #2078: a direct token that failed verification (malformed, replayed
         // or foreign) must not be bailed out by an older armed approval — the
         // launch proceeds WITHOUT the approval and the refusal is surfaced.
@@ -590,7 +601,7 @@ OpsRunResult OperationsCoordinator::run(const OpsRunRequest &request)
         if (mPendingRepairApproval->token.isObject() &&
             mPendingRepairApproval->token["digest"].isString())
         {
-            dropExpiredConsumedApprovals(request.approvalNowMs);
+            dropExpiredConsumedApprovals();
             if (mConsumedApprovals.size() >= kMaxConsumedDigests)
             {
                 if (approvalError.empty())
@@ -709,7 +720,7 @@ OpsRunResult OperationsCoordinator::run(const OpsRunRequest &request)
         ctx.leadingRiskClass = request.leadingRepairRiskClass;
         ctx.humanApprovedRepair = pendingApproval;
         ctx.approvedFindingsDigest = approvedPlanId;
-        ctx.approvalNowMs = request.approvalNowMs;
+        ctx.approvalNowMs = approvalNowMs();
         ctx.autonomyPolicy = mDeps.autonomyPolicy;
         ctx.replanCount = 0;
         for (const auto &s : result.summary.stages)
@@ -823,6 +834,10 @@ OpsRunResult OperationsCoordinator::resume(const std::string &journalDirectory,
 RecoveryDecision OperationsCoordinator::evaluateRecovery(const OpDiagnostic &diagnostic,
                                                          RecoveryContext &ctx)
 {
+    // The caller's legacy clock field is never authoritative. Overwrite it
+    // with the trusted host snapshot so downstream consumers cannot mistake a
+    // forged value for the time at which this decision was made.
+    ctx.approvalNowMs = approvalNowMs();
     // The human gate is the armed token, never the caller's bool: verify
     // and consume it here, then derive what the bridge may trust. With
     // nothing armed the caller's assertion is cleared — a forged ctx
@@ -841,7 +856,7 @@ RecoveryDecision OperationsCoordinator::evaluateRecovery(const OpDiagnostic &dia
     {
         const std::string targetDigest = lastProjectedFindingsDigest();
         const char *check = verifyRepairApprovalToken(
-            mPendingRepairApproval->token, targetDigest, mInstanceId, ctx.approvalNowMs,
+            mPendingRepairApproval->token, targetDigest, mInstanceId, approvalNowMs(),
             mApprovalSecret);
         std::string tokenError;
         if (std::string(check) == approval_check::kOk)
@@ -866,7 +881,7 @@ RecoveryDecision OperationsCoordinator::evaluateRecovery(const OpDiagnostic &dia
         if (mPendingRepairApproval->token.isObject() &&
             mPendingRepairApproval->token["digest"].isString())
         {
-            dropExpiredConsumedApprovals(ctx.approvalNowMs);
+            dropExpiredConsumedApprovals();
             if (mConsumedApprovals.size() >= kMaxConsumedDigests)
             {
                 ctx.humanApprovedRepair = false;

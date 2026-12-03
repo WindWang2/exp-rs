@@ -91,6 +91,11 @@
           "type" : "numeric"
         },
         {
+          "name" : "input",
+          "required" : false,
+          "type" : "string"
+        },
+        {
           "default" : "0.300000",
           "name" : "lambda",
           "required" : false,

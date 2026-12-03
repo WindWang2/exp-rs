@@ -19,6 +19,8 @@ Json::Value sessionSurfaceStatus(const OpsRunResult &result)
     doc["delivery"] = result.delivery.toJson();
     if (!result.approvalError.empty())
         doc["approval_error"] = result.approvalError;
+    if (!result.approvalClockDiagnostic.empty())
+        doc["approval_clock_diagnostic"] = result.approvalClockDiagnostic;
     if (result.lastDiagnostic)
         doc["diagnostic"] = result.lastDiagnostic->toJson();
     if (result.lastRecovery)
@@ -108,8 +110,15 @@ std::string readApprovalArgs(const std::string &action, const Json::Value &args,
         return "APPROVAL_TOKEN_REQUIRED";
     if (args["repair_approval"].isObject())
         request.repairApproval = args["repair_approval"];
-    if (args["approval_now_ms"].isInt64())
-        request.approvalNowMs = args["approval_now_ms"].asInt64();
+    // Compatibility only: accept the old field so existing clients do not
+    // break, but never forward its value as approval authority. The
+    // coordinator uses its trusted host clock and emits a diagnostic.
+    if (args.isMember("approval_now_ms"))
+    {
+        request.approvalNowMsProvided = true;
+        if (args["approval_now_ms"].isInt64())
+            request.approvalNowMs = args["approval_now_ms"].asInt64();
+    }
     return {};
 }
 

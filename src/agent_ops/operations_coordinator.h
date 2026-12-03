@@ -47,12 +47,17 @@ struct OpsRunRequest {
     /// STRICTEST class downstream — never shape_preserving.
     std::string leadingRepairRiskClass;
     /// Minted repair-approval token (optional). Verified against this
-    /// coordinator, the last projected recovery plan and the launch clock;
-    /// anything unverifiable fails closed (the gate stays shut and asks).
+    /// coordinator, the last projected recovery plan and the coordinator's
+    /// trusted host clock; anything unverifiable fails closed (the gate stays
+    /// shut and asks).
     Json::Value repairApproval{Json::Value()};
-    /// Driver clock used to verify the approval at launch; <= 0 means no
-    /// usable clock, which never proves an approval unexpired.
+    /// Deprecated compatibility field. Model-reachable drivers historically
+    /// supplied this value; approval expiry now always uses the coordinator's
+    /// trusted host clock. The value is ignored and reported diagnostically.
     long long approvalNowMs = 0;
+    /// True when a wire caller explicitly supplied approval_now_ms, including
+    /// a zero value. Used only to emit the ignored-argument diagnostic.
+    bool approvalNowMsProvided = false;
 };
 
 struct OpsRunResult {
@@ -70,6 +75,10 @@ struct OpsRunResult {
     /// unaffected: the repair simply runs WITHOUT the approval, and the
     /// human gate asks again.
     std::string approvalError;
+    /// Compatibility diagnostic for the retired approval_now_ms wire input.
+    /// Non-empty means the caller-supplied clock was ignored in favour of the
+    /// coordinator's trusted host clock; it is not an approval refusal.
+    std::string approvalClockDiagnostic;
     /// Non-empty when a mid-run journal checkpoint failed to persist (the
     /// terminal persist is a separate write reported through `error`); the
     /// session outcome itself stays authoritative.
@@ -90,6 +99,11 @@ class OperationsCoordinator {
         /// bridge's repair planning. Null = the bridge plans nothing (typed
         /// no_safe_repair) instead of fabricating candidates.
         const sicnu::repair::RepairCapabilityProvider *repairCapabilityProvider = nullptr;
+        /// Trusted host wall clock for repair-approval expiry and consumed-ring
+        /// cleanup, in epoch milliseconds. Empty uses std::chrono::system_clock
+        /// in production; tests may inject a deterministic clock. Never populate
+        /// this from model-reachable arguments.
+        std::function<long long()> approvalClock;
     };
 
     OperationsCoordinator(Dependencies deps, LiveSessionRecorder::Options recorderOptions = {});
@@ -116,9 +130,10 @@ class OperationsCoordinator {
     bool isCancelRequested() const { return mCancelRequested.load(); }
 
     /// Arms a minted repair-approval token for the NEXT launch. The token is
-    /// verified here (binding to this coordinator and to the last projected
-    /// recovery plan, HMAC digest, expiry at `nowMs`) and verified AGAIN at
-    /// launch. Returns an empty string on success, else a typed refusal
+    /// verified here (binding to this coordinator and the last projected
+    /// recovery plan, HMAC digest, expiry at the trusted host clock) and
+    /// verified AGAIN at launch. `nowMs` is retained for source compatibility
+    /// but ignored. Returns an empty string on success, else a typed refusal
     /// code (NO_PENDING_REPAIR_PLAN, APPROVAL_MALFORMED, APPROVAL_TAMPERED,
     /// APPROVAL_WRONG_PLAN, APPROVAL_WRONG_COORDINATOR, APPROVAL_EXPIRED,
     /// APPROVAL_TTL_EXCESSIVE, APPROVAL_REPLAYED, APPROVAL_REPLAY_RING_FULL).
@@ -130,8 +145,10 @@ class OperationsCoordinator {
     /// repair plan, HMAC-keyed by this coordinator's process-local secret.
     /// Never exposed on the session surface / OpsDriver / MCP — those paths
     /// refuse approve_repair (APPROVAL_HUMAN_CHANNEL_ONLY); only trusted
-    /// local UI code reaches this method. Returns a null token on refusal
-    /// with `error` set (NO_PENDING_REPAIR_PLAN, APPROVAL_TTL_EXCESSIVE,
+    /// local UI code reaches this method. `nowMs` is retained for source
+    /// compatibility but ignored; minting uses the same trusted host clock as
+    /// verification. Returns a null token on refusal with `error` set
+    /// (NO_PENDING_REPAIR_PLAN, APPROVAL_TTL_EXCESSIVE,
     /// APPROVAL_MINTING_FAILED). Coordinator-thread only (reads the
     /// last-projection bookkeeping like armRepairApproval).
     Json::Value mintRepairApprovalForOperator(long long nowMs, long long ttlMs,
@@ -159,9 +176,10 @@ class OperationsCoordinator {
     /// The driver's recovery flow: diagnose → recovery decide over THIS
     /// coordinator's provider and armed approval state. When an approval is
     /// armed, it is verified (this coordinator, the projected plan, the
-    /// clock in ctx.approvalNowMs) and CONSUMED here: on success
+    /// trusted host clock) and CONSUMED here: on success
     /// ctx.humanApprovedRepair / ctx.approvedFindingsDigest are derived from
-    /// the token — a bare ctx bool is never trusted. A refused token leaves
+    /// the token — a bare ctx bool is never trusted. ctx.approvalNowMs is a
+    /// deprecated compatibility field and is ignored. A refused token leaves
     /// the gate shut and sets decision.approvalError. The projected repair
     /// plan (when the decision carries one) is remembered as this
     /// coordinator's last projected plan — the binding target for
@@ -184,14 +202,19 @@ class OperationsCoordinator {
                         const std::string &checkpointError = {},
                         const std::string &approvalError = {});
 
+    /// The coordinator's trusted epoch-millisecond clock. Production defaults
+    /// to std::chrono::system_clock; tests inject through Dependencies.
+    long long approvalNowMs() const;
+
     /// Verifies `tokenDoc` against this coordinator and the last projected
-    /// repair science at clock `nowMs`. Empty string = ok, else typed code.
-    std::string verifyApprovalAgainstLastProjection(const Json::Value &tokenDoc,
-                                                    long long nowMs) const;
+    /// repair science at the trusted host clock. Empty string = ok, else typed
+    /// code.
+    std::string verifyApprovalAgainstLastProjection(const Json::Value &tokenDoc) const;
 
     /// Forgets consumed-approval entries whose token window has expired at
-    /// `nowMs`. Coordinator-thread only (called from arm/launch paths).
-    void dropExpiredConsumedApprovals(long long nowMs);
+    /// the trusted host clock. Coordinator-thread only (called from
+    /// arm/launch paths).
+    void dropExpiredConsumedApprovals();
 
     Dependencies mDeps;
     LiveSessionRecorder mRecorder;

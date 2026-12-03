@@ -2,7 +2,10 @@
 // Shared parameter parsing for every temporal operator: ONE canonical entry
 // point that turns operator parameters into a validated TemporalCollection.
 //
-// Accepted inputs ("collection" is authoritative when both are present):
+//   "input": derived temporal raster path, one band per acquisition instant
+//            (SICNU_ACQUISITION_DATE on every band); mutually exclusive with
+//            collection/scenes/band/band_role/bands. Derived values bypass
+//            physical-band QA masking and scale/offset normalization.
 //   "collection": workspace UUID or descriptor JSON path
 //   "scenes": [ {"path": "...", "time": "2025-04-03", "bands": {"nir": 4},
 //                "quality_band": 9, "mask_band": 8, "modality": "sar",
@@ -36,6 +39,11 @@ temporal::TemporalCollection parseCollection( const Json::Value &params );
 
 /// Parses the duplicate policy token.
 temporal::DuplicatePolicy parseDuplicatePolicy( const Json::Value &params );
+
+/// Adds the shared derived-raster input parameter to an operator schema.
+/// Runtime exclusivity with collection/scenes/band/band_role/bands is enforced
+/// by parseCollection().
+void addDerivedTemporalInputParam( Json::Value &props );
 
 /// Everything an operator needs after the scientific gate passed. Band
 /// numbers are resolved per scene through TemporalTileReader::bandForRole
