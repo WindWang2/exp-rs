@@ -216,3 +216,18 @@
 | `python3 scripts/test_hygiene/scan_sleep_assert.py --root tests` | sleep_assert_sites=126 ≤127 | 0 |
 
 日志：logs/{final-verify,ctest-*-final,scan-final}.log。
+
+### Rebase 后最终验证（origin/master = 259ec4bfb5，2026-12-03）
+
+`.gitignore` 单冲突（上游 pi track 白名单 vs 本 track 白名单）按仓库惯例 union 解决，21 个 commit 完整重放。
+
+| 命令 | 结果 | 退出码 |
+| --- | --- | --- |
+| `cmake --preset dev-default …`（rebase 后） | CONFIGURE | 0 |
+| `ninja -C build-dev -j2` | 无 FAILED | 0 |
+| `ctest -L tier=platform -j1` | 100% passed out of 5 | 0 |
+| `ctest -R '_swarm_p2_' -j1` | 100% passed out of 47 | 0 |
+| `ctest -R 'agent\|processing\|operator\|geospatial' -j1` | 100% passed out of 567（上游 +2） | 0 |
+| `scan_sleep_assert.py` | sleep_assert_sites=126 | 0 |
+
+日志：logs/post-rebase-*.log。
