@@ -7,6 +7,10 @@
 #include "dialog_help_catalog.h"
 #include "dialog_utils.h"
 #include "stac_client.h"
+#include "widgets/rs_scan_pool.h"           // track 02 WP D: bounded UI-scan pool
+#include "app/workbench/marshal_ui.h"
+#include "geospatial/cog/cog_remote.h"
+#include "design_tokens.h"
 
 #include <QPushButton>
 #include <QVBoxLayout>
@@ -64,6 +68,12 @@ void StacBrowserDialog::hideEvent( QHideEvent *event )
   // hides too. Replies landing afterwards are dropped by the client's
   // generation check (searchDropped trace) instead of mutating hidden state.
   m_stacClient->cancelInFlight();
+  // Track 02 WP D: hiding marks the page's COG validation generation stale.
+  // Workers stop at their next kernel phase boundary via options.cancelled
+  // and the landing is dropped — a hidden panel never starts NEW network
+  // work or keeps one past the boundary; reads already in flight stay
+  // bounded by the transport's per-request timeouts.
+  sicnu::app::RsScanPool::instance().cancel( m_cogGeneration, this );
   QDialog::hideEvent( event );
 }
 
@@ -118,9 +128,9 @@ void StacBrowserDialog::setupUi()
 
   QFrame *resSec = SicnuUi::makeSection( this, tr( "Search Results" ) );
   m_resultsTable = new QTableWidget( resSec );
-  m_resultsTable->setColumnCount( 4 );
+  m_resultsTable->setColumnCount( 5 );
   m_resultsTable->setHorizontalHeaderLabels(
-    { tr( "ID" ), tr( "Collections" ), tr( "Time" ), tr( "Assets" ) } );
+    { tr( "ID" ), tr( "Collections" ), tr( "Time" ), tr( "Assets" ), tr( "COG" ) } );
   m_resultsTable->horizontalHeader()->setStretchLastSection( true );
   m_resultsTable->setSelectionBehavior( QAbstractItemView::SelectRows );
   m_resultsTable->setSelectionMode( QAbstractItemView::SingleSelection );
@@ -227,9 +237,132 @@ void StacBrowserDialog::populateResults(const QVariantList &features, bool appen
         m_resultsTable->setItem(row, 1, new QTableWidgetItem(m_collectionEdit->text()));
         m_resultsTable->setItem(row, 2, new QTableWidgetItem(datetime));
         m_resultsTable->setItem(row, 3, new QTableWidgetItem(QString::number(assets.size())));
+        m_resultsTable->setItem(row, 4, new QTableWidgetItem(tr("checking")));
+        m_resultsTable->item(row, 4)->setForeground(
+            SicnuUi::Tokens::themeIsDark(this) ? SicnuUi::Tokens::Dark::inkSecondary
+                                               : SicnuUi::Tokens::Light::inkSecondary);
     }
 
     m_loadButton->setEnabled(!m_featureData.isEmpty());
+
+    // Track 02 WP D: async COG validation per row — concurrency is bounded
+    // by the sanctioned scan pool's workers (2, inside the GOAL cap of 4
+    // concurrent validations); per-asset probe budget 20 s inside the kernel
+    // entry. ONE generation per page: rows share it, so a landing after the
+    // next page (or after hide) reads stale instead of superseding its
+    // siblings' in-flight work.
+    sicnu::app::RsScanPool &pool = sicnu::app::RsScanPool::instance();
+    m_cogGeneration = pool.nextGeneration(this);
+    for (int i = 0; i < features.size(); ++i)
+        scheduleCogValidationForRow(startRow + i, m_cogGeneration);
+}
+
+void StacBrowserDialog::scheduleCogValidationForRow(int row, quint64 generation)
+{
+    if (row < 0 || row >= m_featureData.size())
+        return;
+    const QString vsicurl =
+        StacClient::selectCogHref(QJsonObject::fromVariantMap(m_featureData[row]));
+    if (vsicurl.isEmpty())
+    {
+        // No COG-like asset in the item: honest badge, no network work.
+        setCogBadge(row, tr("not-applicable"),
+                    SicnuUi::Tokens::themeIsDark(this) ? SicnuUi::Tokens::Dark::inkSecondary
+                                                       : SicnuUi::Tokens::Light::inkSecondary);
+        return;
+    }
+
+    ++m_cogValidationsInFlight;
+    QPointer<StacBrowserDialog> self(this);
+    // selectCogHref returns the LOAD path (/vsicurl/<href>); the validator
+    // entry takes the plain origin URL and applies /vsicurl/ itself.
+    const QString originUrl = vsicurl.startsWith(QStringLiteral("/vsicurl/"))
+                                  ? vsicurl.mid(QStringLiteral("/vsicurl/").size())
+                                  : vsicurl;
+    const std::string urlStd = originUrl.toStdString();
+    // Owner key captured on the GUI thread (review-S3 discipline — the pool's
+    // isStale map is keyed by raw address; reading QPointer internals on a
+    // worker thread would race with GUI-thread destruction).
+    const void *cogOwnerKey = static_cast<const void *>( this );
+    sicnu::app::RsScanPool::instance().pool().start(
+      [self, generation, cogOwnerKey, urlStd, row]() {
+        sicnu::geo::CogRemoteOptions options;
+        options.timeoutSeconds = 20; // probe budget: 20 s (ADR 0139 typed probe)
+        // A canceled/superseded generation frees its worker at the next
+        // kernel boundary instead of running every remaining phase; reads
+        // already in flight stay bounded by per-request transport timeouts.
+        options.cancelled = [generation, cogOwnerKey]() {
+            return sicnu::app::RsScanPool::instance().isStale(generation, cogOwnerKey);
+        };
+        const sicnu::geo::CogRemoteReport report =
+            sicnu::geo::validateCogRemote(urlStd, options);
+        sicnu::app::ui_callback::marshalTo(self.data(), [self, generation, row, report]() {
+            if (!self)
+                return;
+            // The in-flight count is bookkept on the GUI thread only: every
+            // delivered-or-stale landing decrements exactly once.
+            --self->m_cogValidationsInFlight;
+            if (sicnu::app::RsScanPool::instance().isStale(generation, self.data()))
+            {
+                // Superseded page or hidden dialog: the row must never sit
+                // at "checking" forever — a stale landing is still a
+                // terminal answer ("no verdict was produced for this row").
+                self->setCogBadge(row, QStringLiteral("—"),
+                                  SicnuUi::Tokens::themeIsDark(self.data())
+                                      ? SicnuUi::Tokens::Dark::inkSecondary
+                                      : SicnuUi::Tokens::Light::inkSecondary);
+                return;
+            }
+            const bool dark = SicnuUi::Tokens::themeIsDark(self.data());
+            if (report.state == "pass")
+            {
+                self->setCogBadge(row, StacBrowserDialog::tr("pass"), SicnuUi::Tokens::statusOk(dark));
+            }
+            else if (report.state == "fail")
+            {
+                self->setCogBadge(row, StacBrowserDialog::tr("fail: %1")
+                                          .arg(QString::fromStdString(report.reason)),
+                                  SicnuUi::Tokens::statusError(dark));
+            }
+            else if (report.state == "not-applicable")
+            {
+                self->setCogBadge(row, StacBrowserDialog::tr("not-applicable"),
+                                  dark ? SicnuUi::Tokens::Dark::inkSecondary
+                                       : SicnuUi::Tokens::Light::inkSecondary);
+            }
+            else
+            {
+                self->setCogBadge(row, StacBrowserDialog::tr("unreachable: %1")
+                                          .arg(QString::fromStdString(report.reason)),
+                                  SicnuUi::Tokens::statusError(dark));
+            }
+        });
+    });
+}
+
+void StacBrowserDialog::setCogBadge(int row, const QString &text, const QColor &color)
+{
+    if (row < 0 || row >= m_resultsTable->rowCount())
+        return;
+    QTableWidgetItem *item = m_resultsTable->item(row, 4);
+    if (!item)
+    {
+        item = new QTableWidgetItem(text);
+        m_resultsTable->setItem(row, 4, item);
+    }
+    else
+    {
+        item->setText(text);
+    }
+    item->setForeground(color);
+}
+
+QString StacBrowserDialog::cogBadgeForRow(int row) const
+{
+    if (row < 0 || row >= m_resultsTable->rowCount())
+        return QString();
+    const QTableWidgetItem *item = m_resultsTable->item(row, 4);
+    return item ? item->text() : QString();
 }
 
 void StacBrowserDialog::loadSelectedAsset()

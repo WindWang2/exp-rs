@@ -1,0 +1,14 @@
+{
+  "id": "gdal_tools:gdalinfo",
+  "task": "inspection",
+  "input": "raster",
+  "output": "report",
+  "gpu": false,
+  "notes": "Emit raster metadata report (GDAL info): size, CRS, bands, overviews, metadata domains. Read-only.",
+  "tags": [
+    "info",
+    "metadata",
+    "inspection"
+  ],
+  "authoring": "handcrafted"
+}

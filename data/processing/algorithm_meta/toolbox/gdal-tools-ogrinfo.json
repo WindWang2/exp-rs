@@ -1,0 +1,12 @@
+{
+  "id": "gdal_tools:ogrinfo",
+  "task": "inspection",
+  "input": "vector",
+  "output": "report",
+  "gpu": false,
+  "notes": "Emit vector layer metadata report (OGR info): fields, features, extent, CRS. Read-only.",
+  "tags": [
+    "ogrinfo",
+    "metadata"
+  ]
+}

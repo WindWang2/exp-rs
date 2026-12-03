@@ -1,0 +1,14 @@
+{
+  "id": "qgis_algorithms:rs_spectral_index",
+  "task": "index-computation",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "Compute a named spectral index (NDVI, NDWI, SAVI, …) from band-role-aware inputs.",
+  "tags": [
+    "index",
+    "ndvi",
+    "spectral"
+  ],
+  "authoring": "handcrafted"
+}

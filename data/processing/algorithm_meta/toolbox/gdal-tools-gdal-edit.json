@@ -1,0 +1,13 @@
+{
+  "id": "gdal_tools:gdal_edit",
+  "task": "metadata-editing",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "In-place raster metadata edit (GDAL edit: CRS, geotransform, metadata). The ONLY toolbox tool here that writes metadata in place — run on copies.",
+  "tags": [
+    "edit",
+    "metadata"
+  ],
+  "authoring": "handcrafted"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "gdal_tools:gdaltransform",
+  "task": "coordinate-conversion",
+  "input": "table",
+  "output": "table",
+  "gpu": false,
+  "notes": "Convert coordinate lists between CRSs using GDAL transform (echoes EPSG/WKT transformations).",
+  "tags": [
+    "transform",
+    "coordinates"
+  ],
+  "authoring": "handcrafted"
+}

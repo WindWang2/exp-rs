@@ -1,0 +1,13 @@
+{
+  "id": "qgis_algorithms:rs_atmospheric_correction",
+  "task": "atmospheric-correction",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "Atmospheric correction to surface reflectance (RS native implementation).",
+  "tags": [
+    "atcor",
+    "reflectance"
+  ],
+  "authoring": "handcrafted"
+}

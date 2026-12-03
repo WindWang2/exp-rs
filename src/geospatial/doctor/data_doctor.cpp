@@ -8,6 +8,7 @@
 
 #include "geospatial/doctor/data_doctor.h"
 
+#include "geospatial/doctor/data_doctor_internal.h"
 #include "geospatial/crs/grid_descriptor.h"
 #include "geospatial/formats/format_profiles.h"
 #include "geospatial/gdal_guard.h"
@@ -105,7 +106,48 @@ void doctorSidecars( const std::string &path, Json::Value &findings )
   addFinding( findings, "sidecars", "info", "Sidecar files present", list );
 }
 
+/// Shared tail of every (partial) report: remediation advice + counts.
+void finalizeDoctorReport( DoctorReport &report )
+{
+  for ( Json::ArrayIndex i = 0; i < report.findings.size(); ++i )
+  {
+    const Json::Value &finding = report.findings[i];
+    const std::string severity = finding["severity"].asString();
+    if ( severity != "error" && severity != "warning" )
+      continue;
+    DoctorRemediation item;
+    item.check = finding["check"].asString();
+    item.severity = severity;
+    const char *advice = remediationFor( item.check );
+    item.advice = advice ? advice : "Review this finding manually";
+    item.autoFixable = false; // advice only — no destructive auto-conversion
+    report.remediation.push_back( item );
+  }
+
+  for ( Json::ArrayIndex i = 0; i < report.findings.size(); ++i )
+  {
+    const std::string severity = report.findings[i]["severity"].asString();
+    if ( severity == "error" )
+      ++report.errorCount;
+    else if ( severity == "warning" )
+      ++report.warningCount;
+  }
+}
+
 } // namespace
+
+// Phase-boundary stop for the batch runner (data_doctor_batch.cpp): a
+// cancellation/deadline request is honoured at the doctor's existing section
+// boundaries; the partial report leaves finalized, never half-dressed.
+#define DOCTOR_CHECKPOINT()                          \
+  do                                                 \
+  {                                                  \
+    if ( control && control->shouldStop() )          \
+    {                                                \
+      finalizeDoctorReport( report );                \
+      return report;                                 \
+    }                                                \
+  } while ( false )
 
 Json::Value DoctorReport::toJson() const
 {
@@ -146,10 +188,11 @@ Json::Value runInspect( const std::string &path, const InspectOptions &options )
   return inspectAny( path, options );
 }
 
-DoctorReport runDoctor( const std::string &path, const InspectOptions &options )
+DoctorReport runDoctorImpl( const std::string &path, const InspectOptions &options, DoctorRunControl *control )
 {
   DoctorReport report;
   report.path = path;
+  report.findings = Json::Value( Json::arrayValue ); // a partial report is a well-formed report
 
   if ( path.empty() )
   {
@@ -157,6 +200,8 @@ DoctorReport runDoctor( const std::string &path, const InspectOptions &options )
     report.errorCount = 1;
     return report;
   }
+
+  DOCTOR_CHECKPOINT();
 
   // ── identity (7.0): classification works with or without a dataset ──────
   {
@@ -202,6 +247,8 @@ DoctorReport runDoctor( const std::string &path, const InspectOptions &options )
     }
     return report;
   }
+
+  DOCTOR_CHECKPOINT();
 
   const std::string kind = canonicalJson.get( "kind", "" ).asString();
   report.kind = kind;
@@ -261,6 +308,8 @@ DoctorReport runDoctor( const std::string &path, const InspectOptions &options )
     addFinding( report.findings, "format_profile", "info",
                 "No certified profile matches this file type; driver access only" );
   }
+
+  DOCTOR_CHECKPOINT();
 
   if ( kind == "raster" )
   {
@@ -437,6 +486,8 @@ DoctorReport runDoctor( const std::string &path, const InspectOptions &options )
     }
   }
 
+  DOCTOR_CHECKPOINT();
+
   // ── remote posture (7.0): bounded validator identity for remote sources ─
   if ( isRemotePath( path ) )
   {
@@ -476,30 +527,13 @@ DoctorReport runDoctor( const std::string &path, const InspectOptions &options )
   }
 
   // ── remediation (7.0): advice for every error/warning finding ───────────
-  for ( Json::ArrayIndex i = 0; i < report.findings.size(); ++i )
-  {
-    const Json::Value &finding = report.findings[i];
-    const std::string severity = finding["severity"].asString();
-    if ( severity != "error" && severity != "warning" )
-      continue;
-    DoctorRemediation item;
-    item.check = finding["check"].asString();
-    item.severity = severity;
-    const char *advice = remediationFor( item.check );
-    item.advice = advice ? advice : "Review this finding manually";
-    item.autoFixable = false; // advice only — no destructive auto-conversion
-    report.remediation.push_back( item );
-  }
-
-  for ( Json::ArrayIndex i = 0; i < report.findings.size(); ++i )
-  {
-    const std::string severity = report.findings[i]["severity"].asString();
-    if ( severity == "error" )
-      ++report.errorCount;
-    else if ( severity == "warning" )
-      ++report.warningCount;
-  }
+  finalizeDoctorReport( report );
   return report;
+}
+
+DoctorReport runDoctor( const std::string &path, const InspectOptions &options )
+{
+  return runDoctorImpl( path, options, nullptr );
 }
 
 

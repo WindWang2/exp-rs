@@ -1,0 +1,12 @@
+{
+  "id": "gdal_tools:gdal_sieve",
+  "task": "raster-cleanup",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "Remove small classified/polygonized regions below a threshold, replacing with the largest neighbour (GDAL sieve).",
+  "tags": [
+    "sieve",
+    "cleanup"
+  ]
+}

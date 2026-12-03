@@ -1,0 +1,14 @@
+{
+  "id": "otb_tools:otb_local_statistic_extraction",
+  "task": "feature-extraction",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "Local statistics (mean/variance/…) in a moving window (OTB).",
+  "tags": [
+    "localstats",
+    "window",
+    "otb"
+  ],
+  "authoring": "handcrafted"
+}

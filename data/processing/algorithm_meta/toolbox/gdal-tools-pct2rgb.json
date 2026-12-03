@@ -1,0 +1,14 @@
+{
+  "id": "gdal_tools:pct2rgb",
+  "task": "conversion",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "Expand a palette (PCT) band to RGB bands (GDAL pct2rgb).",
+  "tags": [
+    "pct",
+    "rgb",
+    "palette"
+  ],
+  "authoring": "handcrafted"
+}

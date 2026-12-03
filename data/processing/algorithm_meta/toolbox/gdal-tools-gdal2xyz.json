@@ -1,0 +1,14 @@
+{
+  "id": "gdal_tools:gdal2xyz",
+  "task": "conversion",
+  "input": "raster",
+  "output": "table",
+  "gpu": false,
+  "notes": "Export a raster band as XYZ text samples (GDAL 2xyz) for tabular analysis.",
+  "tags": [
+    "xyz",
+    "ascii",
+    "samples"
+  ],
+  "authoring": "handcrafted"
+}

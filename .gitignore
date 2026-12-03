@@ -889,5 +889,9 @@ r6_dev.cmd
 !.planning/foundation-hardening-202612/
 .planning/foundation-hardening-202612/*
 !.planning/foundation-hardening-202612/*.md
+# 02 feature-platform-capabilities-202612 track planning artifacts (markdown only).
+!.planning/feature-platform-capabilities-202612/
+.planning/feature-platform-capabilities-202612/*
+!.planning/feature-platform-capabilities-202612/*.md
 # Stray file named '=' left by a malformed redirect at repo root (never a real artifact).
 =

@@ -15,6 +15,8 @@
 
 #include <gdal.h>
 
+#include <cctype>
+#include <cstdlib>
 #include <cmath>
 #include <cstring>
 
@@ -22,6 +24,23 @@ namespace sicnu::geo
 {
 namespace
 {
+/// SICNU_* boolean env flag with the repo's shared semantics
+/// ("1"/"true"/"yes"/"on", case-insensitive, trimmed) — mirrors
+/// stac_client.cpp's twin of src/agent/env_flag.h.
+bool sicnuEnvFlagEnabled( const char *name )
+{
+  const char *raw = std::getenv( name );
+  if ( raw == nullptr )
+    return false;
+  std::string value;
+  for ( const char *c = raw; *c; ++c )
+  {
+    if ( *c == ' ' || *c == '\t' )
+      continue;
+    value += static_cast<char>( std::tolower( static_cast<unsigned char>( *c ) ) );
+  }
+  return value == "1" || value == "true" || value == "yes" || value == "on";
+}
 
 bool isPowerOfTwo( int value )
 {
@@ -69,10 +88,17 @@ CogValidationReport validateCog( const std::string &path )
     }
     if ( offline::isPrivateHost( path ) || offline::isPrivateHost( gdalPath ) )
     {
-      addCheck( report.checks, "private_network", false,
-                "private / loopback / link-local hosts are blocked: " + path );
-      report.isCog = false;
-      return report;
+      // SICNU_COG_ALLOW_PRIVATE mirrors the STAC client's explicit env
+      // opt-in (SICNU_STAC_ALLOW_PRIVATE): the remote range validator
+      // (cog_remote) probes the origin under its own policy first and the
+      // loopback fixtures need the same opt-in for local HTTP tests.
+      if ( !sicnuEnvFlagEnabled( "SICNU_COG_ALLOW_PRIVATE" ) )
+      {
+        addCheck( report.checks, "private_network", false,
+                  "private / loopback / link-local hosts are blocked: " + path );
+        report.isCog = false;
+        return report;
+      }
     }
   }
 

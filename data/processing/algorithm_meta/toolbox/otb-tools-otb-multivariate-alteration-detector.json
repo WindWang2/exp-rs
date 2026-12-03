@@ -1,0 +1,14 @@
+{
+  "id": "otb_tools:otb_multivariate_alteration_detector",
+  "task": "change-detection",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "Multivariate Alteration Detector (MAD) over bi-temporal image pairs (OTB).",
+  "tags": [
+    "mad",
+    "change",
+    "otb"
+  ],
+  "authoring": "handcrafted"
+}

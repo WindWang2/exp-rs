@@ -1,0 +1,13 @@
+{
+  "id": "otb_tools:otb_rescale",
+  "task": "radiometric-normalization",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "Linear rescale of band value ranges (OTB rescale).",
+  "tags": [
+    "rescale",
+    "radiometry",
+    "otb"
+  ]
+}
