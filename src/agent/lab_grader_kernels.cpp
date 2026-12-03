@@ -5,6 +5,7 @@
 // windowed read obeys the caller's byte budget through planTiles().
 #include "lab_grader_kernels.h"
 
+#include "data/raster_grid_compat.h"
 #include "geospatial/raster/raster_reader.h"
 #include "mapspec/mapspec.h"
 #include "cartography/quality.h"
@@ -29,6 +30,53 @@
 
 namespace sicnu::agent {
 
+QString labRasterGridMismatch( const sicnu::geo::RasterMetadata &artifact,
+                               const sicnu::geo::RasterMetadata &reference )
+{
+    if ( artifact.width != reference.width || artifact.height != reference.height )
+        return QStringLiteral( "raster dimensions differ" );
+    if ( !sicnu::data::isSameCrs( QString::fromStdString( artifact.crs.wkt ),
+                                  QString::fromStdString( reference.crs.wkt ) )
+         || artifact.crs.hasCoordinateEpoch != reference.crs.hasCoordinateEpoch
+         || ( reference.crs.hasCoordinateEpoch
+              && artifact.crs.coordinateEpoch != reference.crs.coordinateEpoch ) )
+        return QStringLiteral( "coordinate reference systems differ" );
+
+    if ( !artifact.hasGeotransform || !reference.hasGeotransform )
+    {
+        // Two plain images share pixel coordinates. A spatially placed raster
+        // cannot be paired with one whose placement is missing or non-affine.
+        if ( !artifact.hasGeotransform && !reference.hasGeotransform
+             && reference.crs.wkt.empty() && !artifact.hasGcps && !reference.hasGcps
+             && !artifact.hasRpc && !reference.hasRpc )
+            return {};
+        return QStringLiteral( "affine placement is unavailable" );
+    }
+
+    const auto &a = artifact.geotransform;
+    const auto &r = reference.geotransform;
+    const double determinant = r[1] * r[5] - r[2] * r[4];
+    if ( determinant == 0.0 || !std::isfinite( determinant ) )
+        return QStringLiteral( "reference grid is singular" );
+
+    // Affine displacement reaches its extrema at the corners. Compare in
+    // reference pixels so the tolerance works for degrees, metres and rotation.
+    constexpr double pixelTolerance = 1e-6;
+    for ( int column : { 0, reference.width } )
+    {
+        for ( int row : { 0, reference.height } )
+        {
+            const double dx = ( a[0] - r[0] ) + column * ( a[1] - r[1] ) + row * ( a[2] - r[2] );
+            const double dy = ( a[3] - r[3] ) + column * ( a[4] - r[4] ) + row * ( a[5] - r[5] );
+            const double dc = ( r[5] * dx - r[2] * dy ) / determinant;
+            const double dr = ( r[1] * dy - r[4] * dx ) / determinant;
+            if ( !( std::abs( dc ) <= pixelTolerance && std::abs( dr ) <= pixelTolerance ) )
+                return QStringLiteral( "affine transforms place corresponding pixels at different locations" );
+        }
+    }
+    return {};
+}
+
 namespace {
 
 using sicnu::geo::BandInfo;
@@ -37,6 +85,23 @@ using sicnu::geo::RasterReader;
 using sicnu::geo::RasterWindow;
 using sicnu::geo::TilePlan;
 using sicnu::geo::TileSlice;
+
+bool sideGridMatches( const RasterMetadata &artifact, const RasterMetadata &side,
+                      const std::string &role, LabKernelOutcome &outcome )
+{
+    const QString mismatch = labRasterGridMismatch( artifact, side );
+    if ( mismatch.isEmpty() )
+        return true;
+    outcome.passed = false;
+    outcome.message = QStringLiteral( "%1 grid does not match the artifact grid: %2" )
+                        .arg( QString::fromStdString( role ), mismatch );
+    outcome.observed["artifact_width"] = artifact.width;
+    outcome.observed["artifact_height"] = artifact.height;
+    outcome.observed[role + "_width"] = side.width;
+    outcome.observed[role + "_height"] = side.height;
+    outcome.observed["grid_mismatch"] = mismatch.toStdString();
+    return false;
+}
 
 constexpr const char *kRasterKinds[] = {
     "zone_stats", "band_layout", "spatial_agreement", "series_separation",
@@ -592,17 +657,8 @@ static bool runZoneStats( const RasterReader &reader, const LabKernelSpec &spec,
       QStringLiteral( "zones" ), spec.id, &usageError );
     if ( !zoneReader )
         return false;
-    if ( zoneReader->metadata().width != meta.width
-         || zoneReader->metadata().height != meta.height )
-    {
-        outcome.passed = false;
-        outcome.observed["artifact_width"] = meta.width;
-        outcome.observed["artifact_height"] = meta.height;
-        outcome.observed["zones_width"] = zoneReader->metadata().width;
-        outcome.observed["zones_height"] = zoneReader->metadata().height;
-        outcome.message = QStringLiteral( "Zones grid does not match the artifact grid" );
+    if ( !sideGridMatches( meta, zoneReader->metadata(), "zones", outcome ) )
         return true;
-    }
 
     const bool hasZonesNoData = params.isMember( "zones_nodata" );
     const double zonesNoData = hasZonesNoData ? params["zones_nodata"].asDouble() : 0.0;
@@ -637,13 +693,8 @@ static bool runZoneStats( const RasterReader &reader, const LabKernelSpec &spec,
           QStringLiteral( "reference" ), spec.id, &usageError );
         if ( !referenceReader )
             return false;
-        if ( referenceReader->metadata().width != meta.width
-             || referenceReader->metadata().height != meta.height )
-        {
-            outcome.passed = false;
-            outcome.message = QStringLiteral( "Reference grid does not match the artifact grid" );
+        if ( !sideGridMatches( meta, referenceReader->metadata(), "reference", outcome ) )
             return true;
-        }
         if ( referenceReader->metadata().bandCount < defaultBand )
         {
             outcome.passed = false;
@@ -994,17 +1045,8 @@ static bool runSeriesSeparation( const RasterReader &reader, const LabKernelSpec
       QStringLiteral( "zones" ), spec.id, &usageError );
     if ( !zoneReader )
         return false;
-    if ( zoneReader->metadata().width != meta.width
-         || zoneReader->metadata().height != meta.height )
-    {
-        outcome.passed = false;
-        outcome.message = QStringLiteral( "Zones grid does not match the artifact grid" );
-        outcome.observed["artifact_width"] = meta.width;
-        outcome.observed["artifact_height"] = meta.height;
-        outcome.observed["zones_width"] = zoneReader->metadata().width;
-        outcome.observed["zones_height"] = zoneReader->metadata().height;
+    if ( !sideGridMatches( meta, zoneReader->metadata(), "zones", outcome ) )
         return true;
-    }
 
     const bool hasZonesNoData = params.isMember( "zones_nodata" );
     const double zonesNoData = hasZonesNoData ? params["zones_nodata"].asDouble() : 0.0;
@@ -1362,17 +1404,8 @@ static bool runSpatialAgreement( const RasterReader &reader, const LabKernelSpec
       QStringLiteral( "truth" ), spec.id, &usageError );
     if ( !truthReader )
         return false;
-    if ( truthReader->metadata().width != meta.width
-         || truthReader->metadata().height != meta.height )
-    {
-        outcome.passed = false;
-        outcome.message = QStringLiteral( "Truth grid does not match the artifact grid" );
-        outcome.observed["artifact_width"] = meta.width;
-        outcome.observed["artifact_height"] = meta.height;
-        outcome.observed["truth_width"] = truthReader->metadata().width;
-        outcome.observed["truth_height"] = truthReader->metadata().height;
+    if ( !sideGridMatches( meta, truthReader->metadata(), "truth", outcome ) )
         return true;
-    }
 
     const BandInfo &artifactInfo = meta.bands.at( static_cast<std::size_t>( band - 1 ) );
     const BandInfo &truthInfo = truthReader->metadata().bands.at( 0 );
@@ -1670,13 +1703,8 @@ static bool runSpectralSignature( const RasterReader &reader, const LabKernelSpe
           QStringLiteral( "zones" ), spec.id, &usageError );
         if ( !zoneReader )
             return false;
-        if ( zoneReader->metadata().width != meta.width
-             || zoneReader->metadata().height != meta.height )
-        {
-            outcome.passed = false;
-            outcome.message = QStringLiteral( "Zones grid does not match the artifact grid" );
+        if ( !sideGridMatches( meta, zoneReader->metadata(), "zones", outcome ) )
             return true;
-        }
     }
     // zone -> reference index -> angle accumulator
     struct AngleAcc
