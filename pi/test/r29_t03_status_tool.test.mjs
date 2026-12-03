@@ -24,7 +24,7 @@ const shellUrl = pathToFileURL(join(here, "..", "exp-rs-spatial.ts")).href;
 /** Minimal Pi ExtensionAPI double: the shell only calls pi.registerTool. */
 function fakePi() {
   const tools = [];
-  return { tools, registerTool(def) { tools.push(def); } };
+  return { tools, on() {}, registerTool(def) { tools.push(def); } };
 }
 const toolByName = (pi, name) => pi.tools.find((t) => t.name === name);
 
