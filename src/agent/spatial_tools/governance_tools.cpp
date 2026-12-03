@@ -1055,7 +1055,7 @@ class AssetExportTool final : public SpatialTool
             if ( overlap == Overlap::Yes || zipOverlap == Overlap::Yes )
                 return SpatialToolResult::failure(
                     QStringLiteral( "destination %1 overlaps the governed asset tree of %2" )
-                        .arg( destPath, record.path )
+                        .arg( destPath, QString::fromStdString( record.path ) )
                         .toStdString(),
                     "EXPORT_DEST_INVALID", "validation", false );
         }

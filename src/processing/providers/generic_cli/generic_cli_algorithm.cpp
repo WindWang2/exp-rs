@@ -26,7 +26,7 @@ namespace
 {
 QString paramTypeForName( const QJsonArray &params, const QString &name )
 {
-    for ( const QJsonValue &paramVal : params )
+    for ( const auto &paramVal : params )
     {
         const QJsonObject param = paramVal.toObject();
         if ( param.value( QStringLiteral( "name" ) ).toString() == name )
@@ -66,7 +66,7 @@ QStringList GenericCliAlgorithm::tags() const
 {
     QStringList tags;
     QJsonArray tagArray = m_config.value("tags").toArray();
-    for (const QJsonValue &tag : tagArray)
+    for (const auto &tag : tagArray)
         tags.append(tag.toString());
     return tags;
 }
@@ -96,7 +96,7 @@ QString GenericCliAlgorithm::shortHelpString() const
     // Append parameter descriptions from JSON
     QStringList paramLines;
     const QJsonArray params = m_config.value( QStringLiteral( "parameters" ) ).toArray();
-    for ( const QJsonValue &v : params )
+    for ( const auto &v : params )
     {
         const QJsonObject p = v.toObject();
         const QString n = p.value( QStringLiteral( "name" ) ).toString();
@@ -121,7 +121,7 @@ QgsProcessingAlgorithm *GenericCliAlgorithm::createInstance() const
 void GenericCliAlgorithm::initAlgorithm(const QVariantMap &)
 {
     QJsonArray params = m_config.value("parameters").toArray();
-    for (const QJsonValue &paramVal : params) {
+    for (const auto &paramVal : params) {
         QJsonObject param = paramVal.toObject();
         QString name = param.value("name").toString();
         QString type = param.value("type").toString();
@@ -214,7 +214,7 @@ QStringList GenericCliAlgorithm::buildArgs( const QVariantMap &parameters,
     QStringList args;
     QJsonArray argTemplate = m_config.value("args").toArray();
 
-    for (const QJsonValue &argVal : argTemplate) {
+    for (const auto &argVal : argTemplate) {
         QString arg = argVal.toString();
 
         for (auto it = parameters.constBegin(); it != parameters.constEnd(); ++it) {
@@ -259,7 +259,7 @@ QString GenericCliAlgorithm::commandLinePreview( const QVariantMap &parameters,
 
     QVariantMap resolvedParameters = parameters;
     const QJsonArray paramDefs = m_config.value( QStringLiteral( "parameters" ) ).toArray();
-    for ( const QJsonValue &paramVal : paramDefs )
+    for ( const auto &paramVal : paramDefs )
     {
         const QJsonObject param = paramVal.toObject();
         const QString name = param.value( QStringLiteral( "name" ) ).toString();
@@ -329,7 +329,7 @@ QVariantMap GenericCliAlgorithm::processAlgorithm(const QVariantMap &parameters,
     // new unique path on every call — re-resolving for results must not create a second path.
     QVariantMap resolvedParameters = parameters;
     QJsonArray paramDefs = m_config.value( QStringLiteral( "parameters" ) ).toArray();
-    for ( const QJsonValue &paramVal : paramDefs )
+    for ( const auto &paramVal : paramDefs )
     {
         const QJsonObject param = paramVal.toObject();
         const QString name = param.value( QStringLiteral( "name" ) ).toString();
@@ -458,7 +458,7 @@ QVariantMap GenericCliAlgorithm::processAlgorithm(const QVariantMap &parameters,
     }
 
     QVariantMap results;
-    for ( const QJsonValue &paramVal : paramDefs )
+    for ( const auto &paramVal : paramDefs )
     {
         const QJsonObject param = paramVal.toObject();
         const QString name = param.value( QStringLiteral( "name" ) ).toString();

@@ -131,9 +131,14 @@ TEST_CASE( "Dual viewport: 4. scale sync on vs off", "[app][dual_viewport]" )
 
   // Pan primary
   primary.setExtent( QgsRectangle( 200, 200, 300, 300 ) );
-  QTest::qWait( 80 );
 
-  // Pan extent center should sync
+  // Pan extent center should sync (scale sync off does not disable panning;
+  // wait for the delivered update instead of a fixed window — a slow
+  // sanitizer host can exceed any sleep we choose).
+  REQUIRE( QTest::qWaitFor( [&]() {
+      return secondary.extent().center().x() == Approx( primary.extent().center().x() ).margin( 1e-3 )
+             && secondary.extent().center().y() == Approx( primary.extent().center().y() ).margin( 1e-3 );
+  }, 5000 ) );
   REQUIRE( secondary.extent().center().x() == Approx( primary.extent().center().x() ).margin( 1e-3 ) );
   REQUIRE( secondary.extent().center().y() == Approx( primary.extent().center().y() ).margin( 1e-3 ) );
 }

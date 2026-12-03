@@ -1,6 +1,6 @@
 # 帮助索引（自动生成）
 
-> 共 2214 个主题。
+> 共 2218 个主题。
 
 ## 未分类
 
@@ -717,6 +717,7 @@
 - `parameter.io.cache_prefetch.chunkWindow` — chunkWindow
 - `parameter.io.cache_prefetch.maxBytes` — maxBytes
 - `parameter.io.cache_prefetch.mirrorDirectory` — mirrorDirectory
+- `parameter.io.cache_prefetch.query` — query
 - `parameter.io.catalog_search.assetRole` — assetRole
 - `parameter.io.catalog_search.bounds` — bounds
 - `parameter.io.catalog_search.catalog` — catalog
@@ -724,6 +725,7 @@
 - `parameter.io.catalog_search.limit` — limit
 - `parameter.io.catalog_search.maxItems` — maxItems
 - `parameter.io.catalog_search.platform` — platform
+- `parameter.io.catalog_search.query` — query
 - `parameter.io.catalog_search.temporalEndUtc` — temporalEndUtc
 - `parameter.io.catalog_search.temporalStartUtc` — temporalStartUtc
 - `parameter.io.clip.bounds` — bounds
@@ -737,12 +739,14 @@
 - `parameter.io.convert_format.output` — output
 - `parameter.io.cube_plan.catalog` — catalog
 - `parameter.io.cube_plan.executionBudgetBytes` — executionBudgetBytes
+- `parameter.io.cube_plan.query` — query
 - `parameter.io.cube_plan.sceneBudget` — sceneBudget
 - `parameter.io.cube_window.bandIndex` — bandIndex
 - `parameter.io.cube_window.bandRole` — bandRole
 - `parameter.io.cube_window.catalog` — catalog
 - `parameter.io.cube_window.mirrorDirectory` — mirrorDirectory
 - `parameter.io.cube_window.output` — output
+- `parameter.io.cube_window.query` — query
 - `parameter.io.cube_window.window` — window
 - `parameter.io.doctor.includeStatistics` — includeStatistics
 - `parameter.io.doctor.input` — input

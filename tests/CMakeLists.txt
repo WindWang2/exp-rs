@@ -2972,7 +2972,7 @@ target_include_directories(test_mcp_prompts PRIVATE
   ${CMAKE_SOURCE_DIR}/src/app
   ${CMAKE_BINARY_DIR}
 )
-set_target_properties(test_mcp_prompts PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+set_target_properties(test_mcp_prompts PROPERTIES AUTOMOC ON RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 sicnu_discover_tests(test_mcp_prompts TEST_PREFIX "test_mcp_prompts::")
 
 # R14-C: run_workflow / resume_workflow server-side cancellation over the
@@ -19507,6 +19507,8 @@ add_executable(test_r27_t04_stac_pagination
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/stac_browser_dialog.cpp
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/dialog_utils.cpp
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/dialog_help_catalog.cpp
+  # #2253 WP-D: the dialog now schedules COG validation on the scan pool.
+  ${CMAKE_SOURCE_DIR}/src/app/widgets/rs_scan_pool.cpp
 )
 target_link_libraries(test_r27_t04_stac_pagination PRIVATE
   Catch2::Catch2WithMain

@@ -116,6 +116,9 @@
 ### parameter.io.cache_prefetch.mirrorDirectory
 
 
+### parameter.io.cache_prefetch.query
+
+
 ### parameter.io.catalog_search.assetRole
 
 
@@ -135,6 +138,9 @@
 
 
 ### parameter.io.catalog_search.platform
+
+
+### parameter.io.catalog_search.query
 
 
 ### parameter.io.catalog_search.temporalEndUtc
@@ -176,6 +182,9 @@
 ### parameter.io.cube_plan.executionBudgetBytes
 
 
+### parameter.io.cube_plan.query
+
+
 ### parameter.io.cube_plan.sceneBudget
 
 
@@ -192,6 +201,9 @@
 
 
 ### parameter.io.cube_window.output
+
+
+### parameter.io.cube_window.query
 
 
 ### parameter.io.cube_window.window

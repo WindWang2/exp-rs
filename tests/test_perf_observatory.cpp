@@ -317,6 +317,7 @@ TEST_CASE( "obs dataset lookup redoes per-record identity work (hotspot evidence
     const double perProbeVirtualUs = virtualCase.wallMs * 1000.0 / probeCount;
     const double perProbeLocalUs = localCase.wallMs * 1000.0 / probeCount;
     const double perRecordUs = localCase.wallMs * 1000.0 / ( probeCount * assets );
+    const auto localPagesRequested = localCase.counts.pagesRequested;
 
     Json::Value structural( Json::objectValue );
     structural["virtual_path_us_per_probe"] = perProbeVirtualUs;
@@ -333,7 +334,7 @@ TEST_CASE( "obs dataset lookup redoes per-record identity work (hotspot evidence
 
     // Both cases must find their target: the comparison is only valid then.
     CHECK( virtualCase.counts.pagesRequested == probeCount );
-    CHECK( localCase.counts.pagesRequested == probeCount );
+    CHECK( localPagesRequested == probeCount );
     // The identity-per-record work must be a measurable share of a probe,
     // otherwise the hotspot claim has no evidence behind it.
     CHECK( perRecordUs > 0.0 );
