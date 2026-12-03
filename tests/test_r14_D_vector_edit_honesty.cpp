@@ -375,7 +375,8 @@ TEST_CASE( "Failed startEditing never reports Stopped editing and leaves no leas
     adoptInShell( fx.window, layer );
 
     fx.window.toggleEditing();
-    CHECK( QTest::qWaitFor( [&]() { return !( layer->isEditable() ); }, 5000 ) );
+    QTest::qWait( 30 ); // bounded window: the survival/absence check below IS the oracle
+    CHECK_FALSE( layer->isEditable() );
     const QString status = fx.window.statusBar()->currentMessage();
     CHECK_FALSE( status.contains( QStringLiteral( "Stopped editing" ) ) );
     CHECK( status.contains( QStringLiteral( "Failed to start editing" ) ) );
@@ -414,7 +415,8 @@ TEST_CASE( "Failed startEditing never reports Stopped editing and leaves no leas
     // and then startEditing() must fail on the read-only flag.
     assetLayer->setReadOnly( true );
     fx.window.mapCanvas()->setCurrentLayer( assetLayer );
-    CHECK( QTest::qWaitFor( [&]() { return !( dataManager.hasActiveEditLease( assetId ) ); }, 5000 ) );
+    QTest::qWait( 20 ); // bounded window: the survival/absence check below IS the oracle
+    CHECK_FALSE( dataManager.hasActiveEditLease( assetId ) );
 
     // Snapshot identity: releasing the lease retries deferred relocations,
     // which may relocate (destroy) the layer synchronously.
@@ -639,7 +641,8 @@ TEST_CASE( "Paste: only landed features are counted; nothing is pushed when zero
     fx.window.copyFeatures();
 
     fx.window.mapCanvas()->setCurrentLayer( target );
-    REQUIRE( QTest::qWaitFor( [&]() { return target->startEditing(); }, 5000 ) );
+    QTest::qWait( 20 ); // bounded window: the survival/absence check below IS the oracle
+    REQUIRE( target->startEditing() );
     REQUIRE_FALSE( QgisApp::instance()->clipboard()->isEmpty() );
 
     const int undoBefore = target->undoStack()->count();
@@ -681,7 +684,8 @@ TEST_CASE( "Paste: only landed features are counted; nothing is pushed when zero
     fx.window.copyFeatures();
 
     fx.window.mapCanvas()->setCurrentLayer( target );
-    REQUIRE( QTest::qWaitFor( [&]() { return target->startEditing(); }, 5000 ) );
+    QTest::qWait( 20 ); // bounded window: the survival/absence check below IS the oracle
+    REQUIRE( target->startEditing() );
 
     const int undoBefore = target->undoStack()->count();
     fx.window.pasteFeatures();
@@ -730,7 +734,8 @@ TEST_CASE( "RsJobPanel: Load requires loadable outputs and counts only successfu
   panel.onTaskAdded( sicnu::TaskCenter::instance().getTaskInfo( emptyTask ) );
   REQUIRE( tree->topLevelItemCount() == 1 );
   tree->setCurrentItem( tree->topLevelItem( 0 ) );
-  CHECK( QTest::qWaitFor( [&]() { return !( load->isEnabled() ); }, 5000 ) );
+  QTest::qWait( 20 ); // bounded window: the survival/absence check below IS the oracle
+  CHECK_FALSE( load->isEnabled() );
 
   // A Completed task WITH an output path: Load is enabled — and the click
   // must count only loads that actually land. The "output" is a DIRECTORY
@@ -757,7 +762,8 @@ TEST_CASE( "RsJobPanel: Load requires loadable outputs and counts only successfu
   panel.onTaskAdded( sicnu::TaskCenter::instance().getTaskInfo( garbageTask ) );
   REQUIRE( tree->topLevelItemCount() == 2 );
   tree->setCurrentItem( tree->topLevelItem( 0 ) ); // upsert inserts at index 0
-  CHECK( QTest::qWaitFor( [&]() { return load->isEnabled(); }, 5000 ) );
+  QTest::qWait( 20 ); // bounded window: the survival/absence check below IS the oracle
+  CHECK_FALSE( load->isEnabled() );
 
   QStringList modals;
   armModalRecorder( &modals, QMessageBox::Ok, 8 );

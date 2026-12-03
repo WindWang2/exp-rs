@@ -1,7 +1,7 @@
 # ADR 0201: CN Sensor Registry Schema 2.0 & Extended Product Families (GF-3/4/5, ZY-1 02B/02D/02E, CBERS)
 ## Context
 
-ADR 0147 gave the platform a data-driven sensor registry
+ADR 0197 gave the platform a data-driven sensor registry
 (`data/products/sensor_profiles/*.json`) and ADR 0157 the CRESDA import
 adapters. The 10.0 track closed with two explicit debts: the registry had
 **no per-field type/unit guards** (correctness leaned on hand-written tests
@@ -63,7 +63,7 @@ contribution.
      own parser function; CRESDA and INPE schemas never mix. Unknown
      variants stay refused with a concrete reason.
    Unknown generations inside every family keep the
-   `UnsupportedVersion` + bounded-diagnostics contract of ADR 0147.
+   `UnsupportedVersion` + bounded-diagnostics contract of ADR 0197.
 
 5. **Physical quantities carry source, unit and provenance or stay absent.**
    Registry values must name their published source in the file-level

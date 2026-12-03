@@ -64,6 +64,15 @@ TEST_CASE( "F-S-operators-framework-02-01: malformed preprocess.scale is a findi
         "  \"runtime\": { \"backend\": \"onnx\" },"
         "  \"preprocess\": { \"scale\": 0.5 } }",
         "probe-good.json" );
+    // Explicit null keeps the documented "absent" semantics (review P3).
+    const auto nullScale = catalog.validateManifestJson(
+        "{ \"manifest_version\": 2, \"name\": \"p\", \"id\": \"p\", \"version\": \"1\","
+        "  \"task\": \"classification\","
+        "  \"output\": { \"type\": \"mask\", \"format\": \"tif\" },"
+        "  \"runtime\": { \"backend\": \"onnx\" },"
+        "  \"preprocess\": { \"scale\": null } }",
+        "probe-null.json" );
+    CHECK_FALSE( anyIssueContains( nullScale, "preprocess.scale must be a positive number" ) );
     INFO( "good issues: " << [ &good ] {
         std::string joined;
         for ( const auto &i : good ) joined += i + " | ";

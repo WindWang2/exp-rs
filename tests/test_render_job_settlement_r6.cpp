@@ -239,7 +239,8 @@ TEST_CASE( "Session workspace removeLayer settles the swipe compare job before t
 
   // Now the deletion is safe: no background thread can still touch the layer.
   layer.reset();
-  REQUIRE( QTest::qWaitFor( [&]() { return tool.compareLayer() == nullptr; }, 5000 ) );
+  QTest::qWait( 50 ); // bounded window: the survival/absence check below IS the oracle
+  REQUIRE( tool.compareLayer() == nullptr );
   tool.deactivate();
 }
 
@@ -389,7 +390,8 @@ TEST_CASE( "Preview-overwrite churn: repeated create → render → replace → 
     // The overwrite: the replaced layer dies while the tool may still hold
     // it; the tripwire + settled removal keep this safe.
     layer.reset();
-    REQUIRE( QTest::qWaitFor( [&]() { return tool.compareLayer() == nullptr; }, 5000 ) );
+    QTest::qWait( 50 ); // bounded window: the survival/absence check below IS the oracle
+    REQUIRE( tool.compareLayer() == nullptr );
   }
   tool.deactivate();
 }

@@ -595,7 +595,10 @@ ModelInfo parseManifest( const QJsonObject &obj, const std::string &source )
   {
     const QJsonObject preObj = obj.value( QStringLiteral( "preprocess" ) ).toObject();
     const QJsonValue scaleVal = preObj.value( QStringLiteral( "scale" ) );
-    if ( !scaleVal.isUndefined()
+    // Explicit null keeps the documented "absent" semantics (typedProviderKnob
+    // in this file): only a PRESENT, non-null, non-positive-or-mistyped value
+    // is a finding.
+    if ( !scaleVal.isUndefined() && !scaleVal.isNull()
          && ( !scaleVal.isDouble() || scaleVal.toDouble() <= 0.0 ) )
       markInvalid( "preprocess.scale must be a positive number (declared as "
                    + scaleVal.toVariant().toString().toStdString() + ")" );
@@ -612,7 +615,7 @@ ModelInfo parseManifest( const QJsonObject &obj, const std::string &source )
                      + " must be a [min,max] number pair" );
     }
     const QJsonValue calibVal = eoObj.value( QStringLiteral( "calibration" ) );
-    if ( !calibVal.isUndefined() )
+    if ( !calibVal.isUndefined() && !calibVal.isNull() )
     {
       if ( !calibVal.isObject() )
         markInvalid( "eo.calibration must be an object" );
@@ -628,7 +631,7 @@ ModelInfo parseManifest( const QJsonObject &obj, const std::string &source )
       }
     }
     const QJsonValue gridVal = eoObj.value( QStringLiteral( "grid" ) );
-    if ( !gridVal.isUndefined() && !gridVal.isObject() )
+    if ( !gridVal.isUndefined() && !gridVal.isNull() && !gridVal.isObject() )
       markInvalid( "eo.grid must be an object" );
   }
 

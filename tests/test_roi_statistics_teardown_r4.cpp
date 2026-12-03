@@ -98,7 +98,8 @@ TEST_CASE( "ROI statistics teardown: compute-then-destroy keeps pool clean", "[t
     // Graceful story: the bounded pool drains before the widget dies.
     waitForPoolDrain();
   }
-  REQUIRE( QTest::qWaitFor( [&]() { return guard.isNull(); }, 5000 ) );
+  QTest::qWait( 50 ); // bounded window: the survival/absence check below IS the oracle
+  REQUIRE( guard.isNull() );
 }
 
 TEST_CASE( "ROI statistics teardown: destroy mid-compute cancels generation", "[teardown][r4]" )
@@ -119,7 +120,8 @@ TEST_CASE( "ROI statistics teardown: destroy mid-compute cancels generation", "[
   }
   // Destructor story: cancel() ran with `this` as owner; the pool must not
   // deliver results into freed memory and must not retain the owner key.
-  REQUIRE( QTest::qWaitFor( [&]() { return guard.isNull(); }, 5000 ) );
+  QTest::qWait( 50 ); // bounded window: the survival/absence check below IS the oracle
+  REQUIRE( guard.isNull() );
 
   // A fresh widget on the same scene must compute cleanly — no stale
   // generation/owner state leaked by the destroyed one.
@@ -149,6 +151,7 @@ TEST_CASE( "ROI statistics teardown: repeated widgets over one pool stay clean",
       if ( round % 2 == 0 )
         QTest::qWait( 30 ); // alternate graceful / immediate teardown stories
     }
-    REQUIRE( QTest::qWaitFor( [&]() { return guard.isNull(); }, 5000 ) );
+    QTest::qWait( 50 ); // bounded window: the survival/absence check below IS the oracle
+    REQUIRE( guard.isNull() );
   }
 }

@@ -173,7 +173,7 @@ jobs:
         # the 20min+ (LONG_RUN) session. -j4 uses the 4 cores; ctest still
         # honors the RUN_SERIAL registrations. One case per process (#1414)
         # keeps parallel cases isolated.
-        run: ctest --test-dir build -LE "SLOW|LONG_RUN" -j4 --output-on-failure
+        run: ctest --test-dir build -LE "SLOW|LONG_RUN|tier=platform" -j4 --output-on-failure
 
       # Run the real dependency cases together: the prepare case initializes
       # the dedicated environment used by subsequent cases in this process.
@@ -322,7 +322,7 @@ jobs:
         # LONG_RUN remains the dedicated session documented in TEST_INFRA.md.
         run: |
           status=0
-          ctest --test-dir build-sanitizer -LE "SLOW|LONG_RUN" -j3 --output-on-failure || status=1
+          ctest --test-dir build-sanitizer -LE "SLOW|LONG_RUN|tier=platform" -j3 --output-on-failure || status=1
           ctest --test-dir build-sanitizer -L SLOW -LE LONG_RUN -j1 --output-on-failure || status=1
           exit "$status"
 

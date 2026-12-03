@@ -10,7 +10,7 @@
 1. **MapSpec `spec_version` 2, additive and strict**: v2 is a strict
    superset of v1 (every new field optional; v1 docs validate as v2).
    New surface — only what the compiler and validator genuinely enforce:
-   - `style` block (token_set/medium/overrides, ADR 0130);
+   - `style` block (token_set/medium/overrides, ADR 0180);
    - item `anchor {edge, margin_mm}`, `min_size_mm`/`max_size_mm`,
      `z_index`, `page` index, `binding` metadata;
    - `slots[]` (role→item bindings, uniqueness validated);

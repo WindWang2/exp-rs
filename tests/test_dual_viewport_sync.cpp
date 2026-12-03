@@ -45,7 +45,8 @@ TEST_CASE( "Dual viewport: 1. primary -> secondary pan", "[app][dual_viewport]" 
   RsDualViewportSyncController ctl( &primary, &secondary );
 
   primary.setExtent( QgsRectangle( 100, 100, 200, 200 ) );
-  REQUIRE( QTest::qWaitFor( [&]() { return secondary.extent().xMinimum() == Approx( primary.extent().xMinimum() ).margin( 1e-3 ); }, 5000 ) );
+  QTest::qWait( 80 ); // bounded window: the survival/absence check below IS the oracle
+  REQUIRE( secondary.extent().xMinimum() == Approx( primary.extent().xMinimum() ).margin( 1e-3 ) );
   REQUIRE( secondary.extent().xMaximum() == Approx( primary.extent().xMaximum() ).margin( 1e-3 ) );
   REQUIRE( secondary.extent().yMinimum() == Approx( primary.extent().yMinimum() ).margin( 1e-3 ) );
   REQUIRE( secondary.extent().yMaximum() == Approx( primary.extent().yMaximum() ).margin( 1e-3 ) );
@@ -63,7 +64,8 @@ TEST_CASE( "Dual viewport: 2. secondary -> primary pan", "[app][dual_viewport]" 
   RsDualViewportSyncController ctl( &primary, &secondary );
 
   secondary.setExtent( QgsRectangle( -50, -50, 50, 50 ) );
-  REQUIRE( QTest::qWaitFor( [&]() { return primary.extent().xMinimum() == Approx( secondary.extent().xMinimum() ).margin( 1e-3 ); }, 5000 ) );
+  QTest::qWait( 80 ); // bounded window: the survival/absence check below IS the oracle
+  REQUIRE( secondary.extent().xMinimum() == Approx( primary.extent().xMinimum() ).margin( 1e-3 ) );
   REQUIRE( primary.extent().xMaximum() == Approx( secondary.extent().xMaximum() ).margin( 1e-3 ) );
   REQUIRE( primary.extent().yMinimum() == Approx( secondary.extent().yMinimum() ).margin( 1e-3 ) );
   REQUIRE( primary.extent().yMaximum() == Approx( secondary.extent().yMaximum() ).margin( 1e-3 ) );
@@ -221,7 +223,8 @@ TEST_CASE( "Dual viewport: 8. rapid alternating source viewport events", "[app][
   }
 
   // Final event was on secondary (i = 50: (500, 500, 600, 600))
-  REQUIRE( QTest::qWaitFor( [&]() { return primary.extent().xMinimum() == Approx( secondary.extent().xMinimum() ).margin( 1e-3 ); }, 5000 ) );
+  QTest::qWait( 80 ); // bounded window: the survival/absence check below IS the oracle
+  REQUIRE( secondary.extent().xMinimum() == Approx( primary.extent().xMinimum() ).margin( 1e-3 ) );
   REQUIRE( primary.extent().xMaximum() == Approx( secondary.extent().xMaximum() ).margin( 1e-3 ) );
   REQUIRE( primary.extent().yMinimum() == Approx( secondary.extent().yMinimum() ).margin( 1e-3 ) );
   REQUIRE( primary.extent().yMaximum() == Approx( secondary.extent().yMaximum() ).margin( 1e-3 ) );

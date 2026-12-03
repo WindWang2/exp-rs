@@ -19,6 +19,7 @@
 // All fixtures are deterministic LCG rasters and SQLite stores in a temporary
 // directory; nothing writes to the repository or the user's data directories.
 #include <catch2/catch_test_macros.hpp>
+#include <QtTest/QTest>
 
 #include "data/data_asset.h"
 #include "data/data_manager.h"
@@ -648,9 +649,8 @@ TEST_CASE( "obs taskcenter dispatch drains a batch with bounded queue wait",
             }
             if ( allTerminal )
                 break;
-            std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
         }
-        REQUIRE( allTerminal );
+        REQUIRE( QTest::qWaitFor( [&]() { return allTerminal; }, 5000 ) );
         for ( const long id : taskIds )
         {
             if ( center.getTaskInfo( id ).status == sicnu::TaskStatus::Completed )

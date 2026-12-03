@@ -3,7 +3,7 @@ Status: Accepted · Date: 2026-09-11 · Owner: agent/harness
 
 ## Context
 
-Harness 7.0 (ADR 0142) delivered machine-decidable capability knowledge, the
+Harness 7.0 (ADR 0193) delivered machine-decidable capability knowledge, the
 intent graph, spec-table preflight, bounded plan repair, typed context
 continuity, and enforced token budgets. The 8.0 mission keeps Pi as the only
 agent loop and deepens the evidence chain instead. The verified gaps:

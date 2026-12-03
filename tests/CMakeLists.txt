@@ -4651,6 +4651,7 @@ target_compile_definitions(test_execution_plane_7 PRIVATE
 # identity. RUN_SERIAL: stress cases share the TaskCenter/JobEngine
 # singletons and measure wall-clock scaling.
 sicnu_add_test(test_execution_plane_8 TIMEOUT 1200 RUN_SERIAL TRUE)
+target_link_libraries(test_execution_plane_8 PRIVATE Qt6::Test)
 target_compile_definitions(test_execution_plane_8 PRIVATE
     SICNU_WORKER_EXE="$<TARGET_FILE:sicnu_worker>"
 )
@@ -4821,6 +4822,7 @@ endif()
 # Resource-aware scheduler tests (Phase C): pure TaskResourceBudget unit tests +
 # TaskCenter integration of the RAM-budget launch gate.
 sicnu_add_test(test_task_resource_budget)
+target_link_libraries(test_task_resource_budget PRIVATE Qt6::Test)
 
 # Revision-aware execution cache (Phase F): fingerprint determinism/sensitivity +
 # cache opt-in/lookup/store/invalidate/invalidation.
@@ -21212,6 +21214,12 @@ function(sicnu_add_platform_tier_alias NAME)
     LABELS "FAST;tier=platform"
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     TIMEOUT 600)
+  # Parity with sicnu_discover_tests: sanitizer lanes suppress leak checks on
+  # discovered cases; the aliases must not diverge (review P2-2).
+  if(ENABLE_SANITIZERS)
+    set_tests_properties(platform_tier_${NAME} PROPERTIES
+      ENVIRONMENT_MODIFICATION "LSAN_OPTIONS=set:detect_leaks=0")
+  endif()
 endfunction()
 sicnu_add_platform_tier_alias(test_platform_portability)
 sicnu_add_platform_tier_alias(test_portability_source_contract)

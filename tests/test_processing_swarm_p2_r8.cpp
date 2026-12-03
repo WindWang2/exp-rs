@@ -177,4 +177,13 @@ TEST_CASE( "F-S-operators-rs-04-01: modis import refuses a non-string bands arra
     // bands. Fixed: typed refusal before any IO.
     REQUIRE_THROWS_WITH( op->run( params, ctx ),
                          ContainsSubstring( "bands must be an array of band-name strings" ) );
+
+    // Mixed declarations are equally malformed: partially ignoring a declared
+    // selection changes what gets stacked (review P3).
+    Json::Value mixed( Json::arrayValue );
+    mixed.append( "B1" );
+    mixed.append( 5 );
+    params["bands"] = mixed;
+    REQUIRE_THROWS_WITH( op->run( params, ctx ),
+                         ContainsSubstring( "bands must be an array of band-name strings" ) );
 }

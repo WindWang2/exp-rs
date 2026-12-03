@@ -25,7 +25,7 @@ See [docs/repo-layout.md](docs/repo-layout.md) for the full directory map.
 *   `src/dataset/`: Dataset foundation — SQLite store for datasets/versions/samples/splits, label schemas, fingerprints, leakage/fold audits (ADR 0134/0136).
 *   `src/experiment/`: Experiment foundation — run identity/recording, metrics + evaluation, comparison, lineage + reproduction bundles, promotion (ADR 0137/0138/0143).
 *   `src/sdk/`: Headless/plugin SDK (`exprs/`) — plugin discovery/loader/registry with manifests/permissions/quotas, safe external-process spawn, IPC framing, CLI exit-code contract, workflow schema/builder.
-*   `src/plugins/`: Plugin platform (ADR 0130 plugin lifecycle) — lifecycle/adapter `framework/`, out-of-process `host/`, bundled `layer_tree/` + `processing/` plugins.
+*   `src/plugins/`: Plugin platform (ADR 0182 plugin lifecycle) — lifecycle/adapter `framework/`, out-of-process `host/`, bundled `layer_tree/` + `processing/` plugins.
 *   `pi/`: Pi agent-runtime adapter (ADR 0122) — `exp-rs-spatial.ts` spawns the binary with `--mcp` and bridges MCP tools as Pi tools; `pi/knowledge/` holds the agent algorithm-selection guide.
 *   `models/`: Model runtime catalog manifests (`models/*/model.json`); `rs:infer` resolves catalog names to weight paths.
 *   `src/native/`: Platform-native integration (Linux/macOS/Windows).
@@ -47,7 +47,7 @@ See [docs/repo-layout.md](docs/repo-layout.md) for the full directory map.
     *   `main_window_layers.cpp` — layers, identify results
     *   `main_window_misc.cpp` — preferences, help, panel layout
     *   `main_window_processing.cpp` — RS processing dialog slots
-    *   `main_window_workbench.cpp` — Workbench shell wiring (WorkbenchHost / SelectionContext / CommandRegistry, ADR 0130 unified shell + ADR 0134 workbench command model)
+    *   `main_window_workbench.cpp` — Workbench shell wiring (WorkbenchHost / SelectionContext / CommandRegistry, ADR 0179 unified shell + ADR 0134 workbench command model)
     *   `dialogs/raster_processing_dialog_base.{h,cpp}` — shared async dialog lifecycle
 
 ## Language

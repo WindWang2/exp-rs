@@ -5,6 +5,7 @@
 // resolution through JobEngine, result payload delivery, failure surfacing,
 // autoLoad=false and cooperative cancellation semantics.
 #include <catch2/catch_test_macros.hpp>
+#include <QtTest/QTest>
 
 #ifdef SICNU_HAS_OPENCV
 
@@ -177,9 +178,8 @@ TEST_CASE( "OBIA Task Center keeps cancellation running until the worker exits",
   // Wait until worker has started
   for ( int i = 0; i < 6000 && !workerStarted->load(); ++i )
   {
-    std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
   }
-  REQUIRE( workerStarted->load() );
+  REQUIRE( QTest::qWaitFor( [&]() { return workerStarted->load(); }, 5000 ) );
   REQUIRE( sicnu::TaskCenter::instance().getTaskInfo( taskId ).status
            == sicnu::TaskStatus::Running );
 

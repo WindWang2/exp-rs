@@ -66,7 +66,8 @@ TEST_CASE( "Dual viewport teardown: canvases die before controller", "[teardown]
   QPointer<QgsMapCanvas> primaryGuard( pair.primary.get() );
   pair.primary.reset();
   pair.secondary.reset();
-  REQUIRE( QTest::qWaitFor( [&]() { return primaryGuard.isNull(); }, 5000 ) );
+  QTest::qWait( 60 ); // bounded window: the survival/absence check below IS the oracle
+  REQUIRE( primaryGuard.isNull() );
 }
 
 TEST_CASE( "Dual viewport teardown: controller dies before canvases", "[teardown][r4]" )
@@ -86,7 +87,8 @@ TEST_CASE( "Dual viewport teardown: controller dies before canvases", "[teardown
   // Qt disconnect-on-destroy: a further primary pan must NOT reach the dead
   // controller — the secondary stays exactly where the last live sync left it.
   pair.primary->setExtent( QgsRectangle( 20, 20, 30, 30 ) );
-  REQUIRE( QTest::qWaitFor( [&]() { return guard.isNull(); }, 5000 ) );
+  QTest::qWait( 60 ); // bounded window: the survival/absence check below IS the oracle
+  REQUIRE( guard.isNull() );
   const QgsRectangle afterDeath = pair.secondary->extent();
   REQUIRE( afterDeath.xMinimum() == Approx( lastSynced.xMinimum() ).margin( 1e-3 ) );
   REQUIRE( afterDeath.yMinimum() == Approx( lastSynced.yMinimum() ).margin( 1e-3 ) );
@@ -106,7 +108,8 @@ TEST_CASE( "Dual viewport teardown: rapid extent churn then delete-all", "[teard
       QTest::qWait( 4 );
     }
   }
-  REQUIRE( QTest::qWaitFor( [&]() { return primaryGuard.isNull(); }, 5000 ) );
+  QTest::qWait( 60 ); // bounded window: the survival/absence check below IS the oracle
+  REQUIRE( primaryGuard.isNull() );
 }
 
 TEST_CASE( "Dual viewport teardown: sequential controllers over one canvas pair", "[teardown][r4]" )
@@ -122,6 +125,7 @@ TEST_CASE( "Dual viewport teardown: sequential controllers over one canvas pair"
       pair.primary->setExtent( QgsRectangle( round, round, round + 10, round + 10 ) );
       REQUIRE( QTest::qWaitFor( [&]() { return ctl.stats().appliedSyncCount >= 1; }, 5000 ) );
     }
-    REQUIRE( QTest::qWaitFor( [&]() { return guard.isNull(); }, 5000 ) );
+    QTest::qWait( 60 ); // bounded window: the survival/absence check below IS the oracle
+    REQUIRE( guard.isNull() );
   }
 }

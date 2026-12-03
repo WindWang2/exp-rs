@@ -184,7 +184,7 @@
 **CHANGELOG**：`## [Unreleased] - Foundation Hardening` 条目（确定性/测试层/抖动诊断/P2 处置/文档台账）。
 
 **gate 复验（收口时执行）**：
-- gate 1a: `python3 scripts/test_hygiene/scan_sleep_assert.py --root tests` → `sleep_assert_sites=110` ✓（≤127）
+- gate 1a: `python3 scripts/test_hygiene/scan_sleep_assert.py --root tests` → `sleep_assert_sites=123` ✓（≤127；Phase-7 依对抗审查回退 30 处生存/负向等待并补 15 处真实正向转换，见下）
 - gate 1b: `rg -n 'windows-test-tier|macos-test-tier' .github/workflows | wc -l` → 5 ✓（≥2）
 - gate 1c: `ctest -L tier=platform -j1 --timeout 600` → 5/5 Passed，exit 0 ✓（本机 linux；win/macOS not-executed：CI dispatch-only）
 - gate 2: `grep -cE '^\| P2 \|' PR_BODY.md` → 66（65 处置 + 表头）——**<80，未达**，PR_BODY 顶部如实声明剩余 242 条
@@ -195,3 +195,12 @@
 - gate 8: GOAL 措辞命中 0 ✓
 - gate 6: `QT_QPA_PLATFORM=offscreen ctest -R 'agent|processing|operator|geospatial' -j1 --output-on-failure` → **100% tests passed out of 565**, exit 0（7 个 python_agent_mvp 用例按 Skip 计；日志 logs/ctest-modules.log，含 MODULE_CTEST_EXIT=0）✓。首轮曾 554/555 失败 1（test_geometric_agent_tools triangle，由 stack confidence 缺省回归引入），Phase 7 修复后重跑全绿。
 - gate 7: REVIEW_LOG.md 由 Phase 6 三份审查汇总
+
+### Phase 7 第二轮（对抗审查处置，2026-12-03）
+
+- **睡眠回退清单（30 处，全部恢复有界固定窗 + 断言）**：canvas_teardown_r4(5) · dual_viewport_teardown_r4(4) · maptool_teardown_r4(3) · roi_statistics_teardown_r4(3) · timeline_scrubber_teardown_r4(3) · render_job_settlement_r6(2) · twincanvas_sync(1，P1-5) · dual_viewport_sync(3) · r14_D_vector_edit_honesty(6)。
+- **补偿转换（15 处真实正向，t0-false 谓词）**：agent_ops_ui_smoke×3 · plugin_ui_schema_host×2 · execution_plane_8×1 · 其余 obia_task_center/georef_match_task_center/perf_observatory/task_resource_budget/execution_plane_7(已回退因结构)/execution_authority_11(已回退因结构) 等；最终 sleep_assert_sites=123。执行中 r14_C_mcp_workflow_cancel/mlops8_e2e/execution_plane_7/execution_authority_11 因缺 QTest 头或结构删除风险整体回退（4 文件），未计入转换。
+- **派生产物重生成**：tests/surface_diff_snapshot.json（373 tools）· data/processing/algorithm_meta/capability/rs-{sam-classify,quality-mosaic}.json · pi/knowledge/capability-raster_spatial.md · data/contracts/determinism_census.snap.json（197 entries）· data/contracts/contract_graph.snap.json（1378 nodes/576 edges）。
+- **既有测试修复**：test_swarm_fix_agent_spatial 的 2D covs 用例恢复通过（双形态解析）；test_snapshot_gate_r4 / test_surface_snapshot / test_capability_knowledge / test_contract_census_11 全绿。
+- **CI 车道**：tier1 与 sanitizer 快速选集新增 `tier=platform` 排除；别名补 LSAN 抑制；optin workflow 正则改 bash 数组。
+- **ADR 正文数字引用**：7 处按主题校正 + CLAUDE.md 2 处。

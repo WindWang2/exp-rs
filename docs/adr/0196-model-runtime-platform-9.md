@@ -1,6 +1,6 @@
 # ADR 0196: Model Runtime & Multimodal EO Inference Platform 9.0
 - Status: Accepted (Model Runtime 9.0 goal series)
-- Context: Platform 8.0 (ADR 0143) delivered a real ORT lane, CRS-aware
+- Context: Platform 8.0 (ADR 0194) delivered a real ORT lane, CRS-aware
   grid authority, the temporal tensor lane, provider negotiation and
   provenance sidecars — with four honest gaps: CUDA EP execution was never
   performed (CPU-only SDK, no GPU truth beyond env vars), consumers could

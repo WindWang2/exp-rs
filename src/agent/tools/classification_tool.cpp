@@ -269,10 +269,24 @@ QJsonObject ClassificationDiagnosisTool::execute( const QJsonObject &inputParame
       for ( const auto &perClass : covsJson )
       {
         std::vector<double> flat;
-        const QJsonArray rows = perClass.toArray();
-        for ( const auto &row : rows )
-          for ( const auto &v : row.toArray() )
-            flat.push_back( v.toDouble() );
+        const QJsonArray entries = perClass.toArray();
+        // Two committed shapes are in use: the documented number[][][] form
+        // (per class, rows of dim values) and a legacy flat number[] per class
+        // (dim*dim row-major). Both must keep working — an existing fast-lane
+        // oracle feeds the flat form.
+        const bool nested = !entries.isEmpty() && entries.at( 0 ).isArray();
+        for ( const auto &entry : entries )
+        {
+          if ( nested )
+          {
+            for ( const auto &v : entry.toArray() )
+              flat.push_back( v.toDouble() );
+          }
+          else
+          {
+            flat.push_back( entry.toDouble() );
+          }
+        }
         covs.push_back( std::move( flat ) );
       }
     }

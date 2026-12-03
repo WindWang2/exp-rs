@@ -2191,6 +2191,11 @@
           {
             "description" : "Skip chunks already mirrored",
             "type" : "string"
+          },
+          "query" : 
+          {
+            "description" : "Nested intent filters: bbox [minX,minY,maxX,maxY], collections[], ids[], sensors[], cloudCoverMax, platform, assetRole, limit, maxItems",
+            "type" : "object"
           }
         },
         "required" : 
@@ -2252,6 +2257,11 @@
           {
             "description" : "Platform equality filter",
             "type" : "string"
+          },
+          "query" : 
+          {
+            "description" : "Nested intent filters: bbox [minX,minY,maxX,maxY], collections[], ids[], sensors[], cloudCoverMax, platform, assetRole, limit, maxItems",
+            "type" : "object"
           },
           "temporalEndUtc" : 
           {
@@ -2394,6 +2404,11 @@
             "description" : "Total byte budget across one execution",
             "type" : "integer"
           },
+          "query" : 
+          {
+            "description" : "Nested intent filters: bbox [minX,minY,maxX,maxY], collections[], ids[], sensors[], cloudCoverMax, platform, assetRole, limit, maxItems",
+            "type" : "object"
+          },
           "sceneBudget" : 
           {
             "default" : 0,
@@ -2444,6 +2459,11 @@
           {
             "description" : "Output GeoTIFF path",
             "type" : "string"
+          },
+          "query" : 
+          {
+            "description" : "Nested intent filters: bbox [minX,minY,maxX,maxY], collections[], ids[], sensors[], cloudCoverMax, platform, assetRole, limit, maxItems",
+            "type" : "object"
           },
           "window" : 
           {
@@ -8668,7 +8688,7 @@
           "balancing" : 
           {
             "description" : "Object {enabled, referenceIndex, rejectPolicy(fail|drop), minGain, maxGain}; default enabled with fail-closed anomaly policy",
-            "type" : "string"
+            "type" : "object"
           },
           "bandCount" : 
           {
@@ -8679,7 +8699,7 @@
           "blending" : 
           {
             "description" : "Object {mode(none|feather), featherWidth}; default feather (multiband pyramid blending is available as the kernel-level mosaic_blend module)",
-            "type" : "string"
+            "type" : "object"
           },
           "inputs" : 
           {
@@ -8709,17 +8729,21 @@
           "overviews" : 
           {
             "description" : "Array of overview factors (e.g. [2,4,8]); default [2,4,8]",
-            "type" : "string"
+            "items" : 
+            {
+              "type" : "integer"
+            },
+            "type" : "array"
           },
           "provenance" : 
           {
             "description" : "Append a dominant-source band (0 = unfilled, i+1 = input i); default true",
-            "type" : "string"
+            "type" : "boolean"
           },
           "qualityWeights" : 
           {
             "description" : "Object {cloud, quality, time, view}; default {0.5,0.25,0.15,0.10}",
-            "type" : "string"
+            "type" : "object"
           },
           "reportOutput" : 
           {
@@ -8729,7 +8753,7 @@
           "seamline" : 
           {
             "description" : "Object {enabled, weights{radiometric,gradient,cloud,edgeDistance}, maxCells}; default enabled",
-            "type" : "string"
+            "type" : "object"
           }
         },
         "required" : 
@@ -9226,9 +9250,12 @@
           },
           "bands" : 
           {
-            "default" : 0,
-            "description" : "1-based band subset (reserved; default all)",
-            "type" : "integer"
+            "description" : "1-based band subset (default: all bands)",
+            "items" : 
+            {
+              "type" : "integer"
+            },
+            "type" : "array"
           },
           "input" : 
           {
@@ -17708,6 +17735,7 @@
           "folds" : 
           {
             "description" : "select_model k-fold count (>= 2).",
+            "maximum" : 20.0,
             "minimum" : 2.0,
             "type" : "integer"
           },

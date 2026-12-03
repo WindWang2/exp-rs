@@ -50,7 +50,8 @@ TEST_CASE( "Canvas teardown: used canvas with CRS extent deletes cleanly", "[tea
     REQUIRE( QTest::qWaitFor( [&]() { return guard.data() == &canvas; }, 5000 ) );
   }
   // Destruction contract: object gone, no deferred callbacks into it.
-  REQUIRE( QTest::qWaitFor( [&]() { return guard.isNull(); }, 5000 ) );
+  QTest::qWait( 50 ); // bounded window: the survival/absence check below IS the oracle
+  REQUIRE( guard.isNull() );
 }
 
 TEST_CASE( "Canvas teardown: delete while refresh scheduled does not crash", "[teardown][r4]" )
@@ -67,7 +68,8 @@ TEST_CASE( "Canvas teardown: delete while refresh scheduled does not crash", "[t
     // loop). The canvas destructor owns stopping that work.
     QTest::qWait( 1 );
   }
-  REQUIRE( QTest::qWaitFor( [&]() { return guard.isNull(); }, 5000 ) );
+  QTest::qWait( 50 ); // bounded window: the survival/absence check below IS the oracle
+  REQUIRE( guard.isNull() );
 }
 
 TEST_CASE( "Canvas teardown: peer deleted first leaves survivor valid", "[teardown][r4]" )
@@ -85,7 +87,8 @@ TEST_CASE( "Canvas teardown: peer deleted first leaves survivor valid", "[teardo
     first.setExtent( QgsRectangle( 0, 0, 10, 10 ) );
     QTest::qWait( 30 );
   }
-  REQUIRE( QTest::qWaitFor( [&]() { return firstGuard.isNull(); }, 5000 ) );
+  QTest::qWait( 30 ); // bounded window: the survival/absence check below IS the oracle
+  REQUIRE( firstGuard.isNull() );
 
   // Survivor still answers coordinate queries after its peer died.
   const QgsRectangle extent = survivor.extent();
@@ -106,7 +109,8 @@ TEST_CASE( "Canvas teardown: extent churn then immediate delete is safe", "[tear
       QTest::qWait( 2 );
     }
   }
-  REQUIRE( QTest::qWaitFor( [&]() { return guard.isNull(); }, 5000 ) );
+  QTest::qWait( 50 ); // bounded window: the survival/absence check below IS the oracle
+  REQUIRE( guard.isNull() );
 }
 
 TEST_CASE( "Canvas teardown: CRS switch churn then delete is safe", "[teardown][r4]" )
@@ -128,5 +132,6 @@ TEST_CASE( "Canvas teardown: CRS switch churn then delete is safe", "[teardown][
       QTest::qWait( 10 );
     }
   }
-  REQUIRE( QTest::qWaitFor( [&]() { return guard.isNull(); }, 5000 ) );
+  QTest::qWait( 50 ); // bounded window: the survival/absence check below IS the oracle
+  REQUIRE( guard.isNull() );
 }
