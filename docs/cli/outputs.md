@@ -4,7 +4,7 @@ Outputs management track (GOAL 05 / WP-D). The `outputs` command family
 manages the artifacts agent runs committed into a governed project — the
 same seam the agent tools (`asset:list_outputs` / `asset:export` /
 `asset:discard`) and the Dock outputs panel use. All errors follow the
-ADR 0177 stable contract (exit codes 0–7 + the `E-n:SYMBOL` four-tuple;
+ADR 0211 stable contract (exit codes 0–7 + the `E-n:SYMBOL` four-tuple;
 `--json` adds `error_details`).
 
 ```

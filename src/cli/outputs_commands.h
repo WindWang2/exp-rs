@@ -1,6 +1,6 @@
 // outputs_commands.h — `outputs` CLI command family (Outputs management
 // track, GOAL 05 / WP-D). Same governed-project seam as `project` ops
-// (cli_project_ops); exit codes follow ADR 0177's stable contract.
+// (cli_project_ops); exit codes follow ADR 0211's stable contract.
 //
 //   outputs list   <project.qgz> [--execution=task-N] [--state=S]
 //                  [--from-ms=N] [--to-ms=N] [--limit=N] [--cursor=N]

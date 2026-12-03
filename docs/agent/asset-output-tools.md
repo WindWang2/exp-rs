@@ -89,4 +89,4 @@ downstream provenance — it is refused like any referenced record.
 | Copilot host | `agent_tool_host.cpp` — `readDiscovery` admits `asset:list_outputs`; `spatialOutputsWrite` admits export/discard into catalog + routing, approval-default keeps them behind `approvalRequested` with `category: asset-write` |
 | MCP allow prefix | `asset:` (existing `surface_registry.cpp` row covers the whole family) |
 | Pi bridge | default `EXP_RS_TOOL_CATEGORIES` now includes `asset` → `exprs_asset_list_outputs`, `exprs_asset_export`, `exprs_asset_discard` |
-| CLI | `outputs list|export|verify|purge` (see `docs/cli/outputs.md`) — same seam, ADR 0177 exit codes |
+| CLI | `outputs list|export|verify|purge` (see `docs/cli/outputs.md`) — same seam, ADR 0211 exit codes |

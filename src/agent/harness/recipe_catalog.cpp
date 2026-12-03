@@ -980,7 +980,7 @@ Json::Value RecipeCatalog::instantiateRecipe( const std::string &recipeId,
       state.ownGateOpen = slotPaths.isMember( whenSlot );
     // Platform 6.0: conjunction gate — ALL named slots must be bound (the
     // fusion branch of a multi-modal workflow).
-    const Json::Value whenSlots = step["when_slots"];
+    const Json::Value &whenSlots = step["when_slots"];
     if ( whenSlots.isArray() )
     {
       for ( const auto &slotName : whenSlots )

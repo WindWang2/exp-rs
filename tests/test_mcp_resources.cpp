@@ -194,6 +194,7 @@ TEST_CASE( "resources/read refuses out-of-scope URIs and missing files with type
     REQUIRE( recentEmpty.errorCode == -32001 );
 }
 
+#ifndef _WIN32 // mkfifo and the FIFO refusal path are POSIX-only.
 TEST_CASE( "resources/read refuses a non-regular file at a governed path",
            "[agent][mcp_resources][fifo]" )
 {
@@ -214,3 +215,4 @@ TEST_CASE( "resources/read refuses a non-regular file at a governed path",
 
     std::filesystem::remove_all( dir );
 }
+#endif // !_WIN32

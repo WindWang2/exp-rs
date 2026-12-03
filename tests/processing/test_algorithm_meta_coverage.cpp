@@ -81,9 +81,9 @@ TEST_CASE( "every toolbox_manifest algorithm id has a sidecar", "[processing][co
 
   std::set<std::string> ids;
   for ( auto it = categories.begin(); it != categories.end(); ++it )
-    for ( const QJsonValue &value : it.value().toObject().value( QStringLiteral( "required" ) ).toArray() )
+    for ( const auto &value : it.value().toObject().value( QStringLiteral( "required" ) ).toArray() )
       ids.insert( value.toString().toStdString() );
-  for ( const QJsonValue &value : handcrafted )
+  for ( const auto &value : handcrafted )
     ids.insert( value.toString().toStdString() );
   REQUIRE( ids.size() == 50 );
 
@@ -125,7 +125,7 @@ TEST_CASE( "toolbox sidecars follow the store rules and the marker discipline", 
   }();
   CHECK( files.size() == 50 );
 
-  for ( const QJsonValue &value : files )
+  for ( const auto &value : files )
   {
     const QString name = value.toString();
     QFile file( dir.filePath( name ) );
@@ -181,7 +181,7 @@ TEST_CASE( "handcrafted_required ids carry authoring handcrafted", "[processing]
       authoring[id] = document.value( QStringLiteral( "authoring" ) ).toString().toStdString();
   }
 
-  for ( const QJsonValue &value : manifest.value( QStringLiteral( "handcrafted_required" ) ).toArray() )
+  for ( const auto &value : manifest.value( QStringLiteral( "handcrafted_required" ) ).toArray() )
   {
     const std::string id = value.toString().toStdString();
     INFO( id );

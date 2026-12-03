@@ -3,7 +3,7 @@
 
 Drives the REAL sicnu_geo_rs_cli binary over the four `outputs` subcommands
 against a governed project fixture built by cli_outputs_fixture (CTest
-fixture). Exit codes follow the ADR 0177 stable contract:
+fixture). Exit codes follow the ADR 0211 stable contract:
 
     usage: cli_outputs.py <cli-binary> <fixture-dir>
 
