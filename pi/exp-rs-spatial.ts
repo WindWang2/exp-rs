@@ -1040,11 +1040,12 @@ export default async function (pi: ExtensionAPI) {
 
   // ONE registration source, EVERY path (R29-T03): the status tool exists
   // before anything can fail, so a half-registered session is still
-  // observable — "child alive" is never the only signal. The resource and
-  // prompt tools ride the live protocol, so they register only with a
-  // healthy bridge (a dead session must expose only exprs_status, which
-  // reports the unmet dependency).
+  // observable — "child alive" is never the only signal. The resource tools
+  // are shell-owned protocol wrappers (same rule as exprs_status) and
+  // register unconditionally; their calls fail typed when the bridge is
+  // down, which exprs_status explains.
   registerStatusTool();
+  registerResourcesTools();
   if (!bin) {
     bridgeNote.text =
       "exp-rs bridge: no binary found. Build the project (build/sicnu_geo_rs) or set EXP_RS_MCP_BIN to the desktop binary; it is launched with --mcp.";
@@ -1111,7 +1112,6 @@ export default async function (pi: ExtensionAPI) {
     await bridge.start();
     const count = await registerBridgedTools();
     registerWaitTool();
-    registerResourcesTools();
     registerPromptTools();
     bridgeNote.text = `startup: bridged ${count} tools from ${bin}`;
     console.log(`[exp-rs-spatial] bridged ${count} tools from ${bin}`);
