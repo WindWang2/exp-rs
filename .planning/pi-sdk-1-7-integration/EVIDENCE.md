@@ -61,3 +61,149 @@ Ran concurrently with the main-agent audit; report highlights (full report prese
 ### Budget line (GOAL envelope requirement)
 
 Phase 0 within allocation (22M). Clock: started 2026-12-03 session start; commands run and files touched are enumerated above and in BASELINE.md.
+
+## Phase 1 — Work package A: recipe / locks / patch / rebuild (2026-12-03, commit 0b4ca6a355)
+
+### Patch regeneration (TDD-adjacent: anchors verified before replacement)
+
+| Step | Command / evidence | Exit | Result |
+| --- | --- | --- | --- |
+| anchors | grep over downloaded 1.7.0 `dist/core/model-runtime.{js,d.ts}` + `model-runtime.ts` | 0 | all 1.5.2 manifest anchors present byte-identically (BASELINE §4) |
+| regenerate | `python3 -I gen_patch_1_7_0.py` (workspace /tmp/pi17-patchgen) | 0 | js before `0f05531e…` → after `480da36c…`; d.ts before/after identical to 1.5.2 (byte-identical dist d.ts); source.patch sha `9e90b4dd…` **unchanged**; dist.patch sha `7a312cfb…` (only hunk offsets moved 771→775) |
+| syntax | `node --check work/patched/model-runtime.js` | 0 | patched dist parses |
+| locale | first `diff -u` emitted localized markers → regenerated under `LC_ALL=C` | 0 | canonical English patch text |
+
+### Locks and scripts
+
+- `vendor/pi/pi-1.7.0-runtime.lock.json` (renamed per default #3; D-004), `package.json`/`package-lock.json` at 1.7.0 (regenerated `npm install --package-lock-only --ignore-scripts --omit=dev --include=optional`; lockfileVersion 3; 123 packages; **undici 8.12.4** verified in closure; no dev/link entries; all registry.npmjs.org + integrity).
+- `vendor/node/runtime.lock.json` gains `x86_64-unknown-linux-gnu` (sha256 `061ec3e3…` from nodejs.org SHASUMS256.txt; win-x64 entry byte-identical).
+- `scripts/prepare_pi_runtime.py`: tar.gz extraction (symlink shims skipped, `filter="data"`), `archive_file()` declared-layout resolution (root / `bin/` / `lib/`), `PI_TELEMETRY` removed from `process_environment`, target-aware smoke executable.
+
+### Rebuild evidence (gate 2 first half)
+
+| Command | Exit | Result |
+| --- | --- | --- |
+| warm prepare (background) | 0 | `Prepared Pi 1.7.0 / Node 24.22.3`; 43 s; **16,167 files** hashed into the receipt (the "15K file check"); 296 MB stage |
+| `--smoke build-logs/pi-runtime-stage` | 0 | `{"node":"v24.22.3","sdkExports":true,"aiExports":true,"modelSessionCreated":false}` on the staged Node |
+| `--offline --node-archive <linux tar.gz>` (gate 2 literal form) | 0 | 9 s rebuild from warm npm cache; 16,167 files |
+
+Iteration notes (kept for the record): three prepare failures were fixed in sequence — tar symlink rejection on the official `bin/` shims (now skipped; we invoke npm via `node_modules/npm/bin/npm-cli.js` only), `TarFile` double-iteration exhaustion (members cached), and `bin/node` + `lib/node_modules/npm/...` archive layouts resolved via declared candidates (`archive_file`). Windows extraction path unchanged.
+
+### Tests
+
+- `python3 -I -B -m unittest discover -s tests -p 'test_pi_*packaging.py' -v` → **25/25 OK** (gate 4 shape already green at Phase 1; re-run after every later change).
+
+### Phase 1 commit
+
+`0b4ca6a355 feat(pi): pin SDK 1.7.0 recipe, regenerate AuthContext patch, support Linux verification` — `git status --porcelain` at commit: vendor/node/runtime.lock.json M, vendor/pi/{README.md, package-lock.json, package.json, patches/0001…dist.patch, patches/README.md} M, patches/manifest.json M, runtime.lock.json D, pi-1.7.0-runtime.lock.json A, scripts/prepare_pi_runtime.py M, tests/test_pi_runtime_packaging.py M.
+
+## Phase 2 — Work package A continued: constants / handshake / behavior / diagnostics (commit 50ad04f7b4)
+
+### AuthContext red/green (gate 2 second half)
+
+| Run | Command | Exit | Result |
+| --- | --- | --- | --- |
+| GREEN | `SICNU_TEST_PI_NODE_MODULES=<stage node_modules> <staged node> --test pi/product-runtime/test/auth-context.test.mjs` | 0 | pass 1 / fail 0; ambient OpenAI and ADC fixtures unauthorized; injected env/file resolvers consulted; host memory credential usable |
+| RED | same test against an **unpatched** 1.7.0 closure (fresh `npm ci --offline` from the same lock into /tmp/pi17-redfixture; `grep -c authContext dist/core/model-runtime.js` → 0) | 1 | `AssertionError: Ambient OpenAI environment must not authorize a built-in provider` (`build-logs/pi-1.7.0-auth-red.log`) |
+
+### Full Node/SDK suite (gate 3 Node half)
+
+`<staged node> --test --test-concurrency=1 pi/product-runtime/test/*.test.mjs` with `SICNU_TEST_PI_NODE_MODULES` and `SICNU_TEST_PI_PRODUCT_PREFIX` set → final run: **53 tests, 53 pass, 0 fail, 0 skipped** (`build-logs/pi-1.7.0-sdk-suite-3.log`). Suite exit 0.
+
+Failure iterations (root causes per `.agents/skills/diagnosing-bugs` — all upstream-behavior or fixture fallout, each fixed, none skipped):
+1. `controlled-session.test.mjs` called the removed `getEnableInstallTelemetry` getter → now pins absence + `getEnableAnalytics() == false`.
+2. Wrapper receipt test / relocated-entry skip → product stage regenerated with `prepare_pi_product.py` (exit 0) and relocated prefix assembled; test spawn made platform-aware.
+3. `checkpoint-protocol.test.mjs` cwd-leak assert → **upstream 1.7.0 embeds the session cwd in system-prompt sections** (`buildSystemPromptSections.promptSections.cwd`, unconditional) → capture-time scrub `scrubOwnedCwd` in protocol.mjs (D-12); located via a temporary file-writing probe (removed after diagnosis).
+4. `main.mjs` TARGET hardened against the Linux verification stage → platform-aware export (D-13).
+
+### Gate greps after Phase 2
+
+| Gate | Command | Expected | Actual |
+| --- | --- | --- | --- |
+| 1a | `rg -n '1\.5\.2' pi/product-runtime/*.mjs src/agent/runtime/pi_process.cpp \| wc -l` | 0 | **0** |
+| 1b | `rg -n '1\.7\.0' pi/product-runtime/controlled-session.mjs pi/product-runtime/checkpoint.mjs src/agent/runtime/pi_process.cpp \| wc -l` | ≥4 | **6** |
+| 5a | `rg -n 'enableInstallTelemetry\|PI_TELEMETRY\|showCacheMissNotices' pi scripts src/agent/runtime tests \| wc -l` | 0 | **0** (final negative-assertion broadened to `any("TELEMETRY" in key)`) |
+| 5b | `rg -n 'diagnostics' pi/product-runtime/test/*.test.mjs \| wc -l` | ≥1 | **3** |
+
+### Phase 2 commit
+
+`50ad04f7b4` (amended to include `src/agent/runtime/pi_process.cpp`); rebase on origin/master: up to date. `git status --porcelain` at commit: pi/product-runtime/** (13 files M/A) + src/agent/runtime/pi_process.cpp M.
+
+## Phase 3 — Work package B: admission table / migration projection / Dock copy
+
+### Node migration module + tests
+
+- `pi/product-runtime/checkpoint_migrate.mjs` (new): `migrateCheckpoint(input, {pinnedVersion, legacyPiVersion, …bindings})` → `{restoreMode, migratedFrom, checkpoint, droppedEntries}`. Deep legacy validation reuses the single implementation via `checkpoint.mjs::parseLegacyCheckpoint` (D-010); projection keeps user turns / assistant prose / inert tool records only (no arguments, details, usage, pending state, branch metadata) and rebuilds a linear parent chain.
+- `node --test pi/product-runtime/test/checkpoint-migrate.test.mjs` → **8/8 pass, 0 skipped** (projection + droppedEntries, compaction retention, pinned→full, newer→`checkpoint-newer-than-runtime`, other→`checkpoint-unsupported-version`, tamper family (`CHECKPOINT_INVALID_TREE` / `CHECKPOINT_TOOL_PAIRS` / `CHECKPOINT_BINDING_MISMATCH`), malformed input→`checkpoint-invalid` (default #2), oversize→`checkpoint-too-large`, ≤5 s bound).
+- Test-driven fixes captured: empty-display dereference order bug (module), unconstructable marker-only fixture removed with an explanatory note (the legacy validator guarantees a completed displayable final turn).
+
+### C++ store admission table
+
+- `conversation_checkpoint_store.{h,cpp}`: `restoreModeFor()` implements the table; typed codes `checkpoint-newer-than-runtime` / `checkpoint-unsupported-version` (existing snake_case codes untouched per D-006); `restoreMode`/`migratedFrom` persisted in the store envelope (optional keys accepted on read; old files derive both from the payload version; recorded-mode-vs-payload mismatch is corruption); `ConversationCheckpointLoadResult` carries both out.
+- `pi_conversation_runtime.cpp` + `agent_conversation_runtime.h`: `restoreHistoryOnly()` presents legacy data via the `historyRestored` signal without touching the process; `startSession` refuses legacy checkpoints with `checkpoint_history_only` before any spawn.
+- `agent_copilot_dock_widget.cpp` (restore branch only): typed refusal notices for both new codes, history-only display path calling `restoreHistoryOnly` → `renderRestoredHistory` with the read-only notice, and a defensive `checkpoint_history_only` status branch. Four new tr() strings + zh_CN translations (23,923 → 23,927 messages).
+
+## Phase 4 — Work package C: bridge on 1.7.0 CLI (evidence as of this entry)
+
+| Item | Command | Exit | Result |
+| --- | --- | --- | --- |
+| CLI devDependency | `npm install --ignore-scripts` in `pi/` (devDependency `@earendil-works/pi-coding-agent@1.7.0`) | 0 | `dist/bundle/cli.js --version` → `1.7.0`; 123 packages |
+| isolation (env form) | `node --test pi/test/r40_c_agent_dir_isolation.test.mjs` | 0 | **2/2 pass**: `PI_CODING_AGENT_DIR` and `--agent-dir` both adopt the owned dir, no `~/.pi` outside it, user-level snapshot unchanged |
+| drift guard | `node --test pi/test/no_drift.test.mjs` | 0 | **4/4 pass** (single transport ownership, F-PI-1/F-PI-2 anchors) |
+| knowledge alignment | spot check `rs:spectral_index`, `rs:qa_mask`, `rs:apply_mask`, `rs:change_detection`, `rs:obia_segment`, `rs:infer`, `rs:terrain_analysis`, `lab.preprocess.optical` against `data/processing/` + `src/operators/` + `src/workflow/builtin_definitions.cpp` | 0 | all referenced ids/DAG exist — no SDK-era drift in `pi/knowledge/spatial-algorithm-guide.md`; `capability-temporal.md` excluded per D-001; `pi/roles/README.md` carries no version-specific content (checked, unchanged) |
+| docs | `pi/README.md` (1.7.0 loading, `--agent-dir`, optional built-in MCP fragment), `docs/agent/pi-external-bridge.md` (new contract doc) | — | gate 7d grep `rg -n '1\.7\.0' pi/README.md` → 3 |
+| e2e | `node --test pi/test/r40_c_e2e_pi_1_7.test.mjs` | 0 | **1/1 pass (1,088 ms)**: 1.7.0 CLI `--mode json -p` → extension → real `surface_mcp_host` (126 tools bridged) → 2 loopback model rounds (`exprs_status` executed against the live host, final text emitted) → `agent_settled` → **natural exit 0**; user-level `~/.pi` path snapshot unchanged |
+| e2e unit companion | `node --test pi/test/r40_c_session_shutdown.test.mjs` | 0 | **1/1 pass**: `session_shutdown` stops every live bridge; regression pin for the hang described below |
+| full bridge suite | `cd pi && npm test` (`node --test test/*.test.mjs`) | 0 | **94 tests: 93 pass, 0 fail, 1 skipped**; the single skip is the pre-existing honest canary `E3-B: production host — UNKNOWN_SESSION + journal reconcile verdicts (# no production binary — NOT_EXECUTED)`, unrelated to this track |
+
+### e2e failure chain and the lifecycle defect it exposed
+
+Three iterations before green, all recorded honestly:
+
+1. **Plain JSON completions** → pi-ai consumes SSE and rejected the body: `Stream ended without finish_reason` ×3 retries, then `agent_settled` with `stopReason:"error"`, CLI never exited (SIGTERM at 170 s). Fixture rewritten to the exact chunk framing used by the product fixture (`object:"chat.completion.chunk"` deltas + usage chunk with `choices: []` + `data: [DONE]`).
+2. **SSE fixture** → the run **succeeded** (`turn_end:stop`, `agent_end`, `agent_settled` on stdout, 2 model requests) but the CLI still hung until SIGTERM. Root cause: print mode disposes the runtime and returns **without** `process.exit()`; the extension's MCP child (open stdio pipes) pinned the event loop, so the module's `process.on("exit")` teardown was unreachable — a genuine standalone-CLI lifecycle defect, not a fixture problem.
+3. **Fix** (both files in write scope): `pi/mcp_bridge.ts` exports `stopAllBridges()`; `pi/exp-rs-spatial.ts` registers `pi.on("session_shutdown", () => stopAllBridges())` — the same teardown contract the SDK's built-in MCP extension uses (`dist/extensions/mcp/index.js`). Test fakes in 8 existing suites gained `on() {}` to model the real `ExtensionAPI` surface. e2e then exits 0 in ~1.1 s.
+
+Translations: `resources/translations/sicnu_zh_CN.ts` gained the four dock strings (freshness count 23,927; verified by the i18n freshness check in Phase 5 if the target is reachable).
+
+## Phase 5 — verification matrix (full rerun)
+
+### C++ — pi runtime trio (gate 3 C++ half)
+
+`ctest --test-dir build-dev -R 'pi_process::|pi_conversation::|conversation_store::' -j1 --output-on-failure` → **exit 0, 34/34 tests passed (100%)**, 9.08 s (`build-logs/phase5-ctest-pi-trio.log`).
+
+### C++ — fixture-pinned families (gate 6 / dock regression)
+
+Build: `cmake --build build-dev --target test_agent_catalog_locale test_r31_t02_core test_agent_copilot_ui test_r31_t02_gui -j2` → **exit 0** (`build-logs/phase56-fixture-family-build.log`). Run with `QT_QPA_PLATFORM=offscreen`, repo root as cwd:
+
+| Family | Exit | Result |
+| --- | --- | --- |
+| `test_agent_catalog_locale` | 0 | 1 case, 35 assertions |
+| `test_r31_t02_core` | 0 | 5 cases, 255 assertions |
+| `test_agent_copilot_ui` (dock regression) | 0 | 18 cases, 218 assertions |
+| `test_r31_t02_gui` (staged host-Node approval/delivery/restore) | 0 | 2 cases, 278 assertions |
+
+Fixture fallout found by this matrix and fixed (honest history, all in `tests/test_r31_t02_gui.cpp`):
+
+1. The staged receipt was Windows-only (`x86_64-pc-windows-msvc` + `node.exe`) and pinned the pre-rename `vendor/pi/runtime.lock.json`. Phase 1 renamed the lock and Phase 2 (D-015) made host verification target-aware, so the GUI fixture was red at the recipe step and then at the dock stage ("The Pi conversation could not continue"). Fixed: compile-time `kNativeTarget` / `kNodeExecutableName` (mirroring D-015) used for the SDK receipt, the staged node path and the product receipt's `requires_sdk.target`; recipe key now `vendor/pi/pi-1.7.0-runtime.lock.json` (matches `prepare_pi_runtime.recipe_hashes` repo-relative keys).
+2. `QStringLiteral( kNodeExecutableName )` rejects variables — replaced with `QString::fromLatin1` after the compile error (caught before any test claim).
+
+Out-of-scope observation for review: `src/agent/CMakeLists.txt` `CMAKE_CONFIGURE_DEPENDS` still lists the pre-rename `vendor/pi/runtime.lock.json`. Harmless (the digest is computed live via `prepare_pi_product.py` → `prepare_pi_runtime.load_locks()`, and the other six recipe inputs still trigger reconfigure); left untouched because that file is outside this track's write scope.
+
+### Packaging (gate 4 rerun after Phase 4 changes)
+
+`python3 -I -B -m unittest discover -s tests -p 'test_pi_*packaging.py' -v` → **exit 0, 25/25 OK** (`build-logs/phase5-packaging.log`).
+
+### i18n freshness (dock copy)
+
+`python3 -I -B scripts/check_translation_freshness.py` → **exit 0**, `FRESHNESS GATE: PASS (unfinished=0<=0, new messages=0)`; tracked 24,003 messages / regenerated 23,990 (the 13-entry stale-source WARN is pre-existing and unrelated to the four new dock strings) (`build-logs/phase5-i18n-freshness.log`).
+
+### Gate greps (post-Phase 4)
+
+| Gate | Command | Expected | Actual |
+| --- | --- | --- | --- |
+| 1a | `rg -n '1\.5\.2' pi/product-runtime/*.mjs src/agent/runtime/pi_process.cpp \| wc -l` | 0 | **0** |
+| 1b | `rg -n '1\.7\.0' pi/product-runtime/controlled-session.mjs pi/product-runtime/checkpoint.mjs src/agent/runtime/pi_process.cpp \| wc -l` | ≥4 | **6** |
+| 5a | `rg -n 'enableInstallTelemetry\|PI_TELEMETRY\|showCacheMissNotices' pi scripts src/agent/runtime tests \| wc -l` | 0 | **0** |
+| 5b | `rg -n 'diagnostics' pi/product-runtime/test/*.test.mjs \| wc -l` | ≥1 | **3** |
+| 7d | `rg -n '1\.7\.0' pi/README.md \| wc -l` | ≥1 | **4** |
