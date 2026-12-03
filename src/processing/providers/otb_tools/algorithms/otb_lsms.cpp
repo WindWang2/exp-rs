@@ -11,6 +11,10 @@ void OtbLsmsAlgorithm::initAlgorithm(const QVariantMap &configuration)
                                                    Qgis::ProcessingNumberParameterType::Integer, 5, false, 1));
     addParameter(new QgsProcessingParameterNumber("RANGE_RADIUS", "Range radius",
                                                    Qgis::ProcessingNumberParameterType::Double, 15.0, false, 0.01));
+    // F-S-processing-11-03 (#2160): buildArgs reads -minsize from
+    // MIN_REGION_SIZE but the wrapper never declared it.
+    addParameter(new QgsProcessingParameterNumber("MIN_REGION_SIZE", "Minimum region size",
+                                                  Qgis::ProcessingNumberParameterType::Integer, 100, false, 1));
     addParameter(new QgsProcessingParameterRasterDestination("OUTPUT", "Output raster"));
 }
 

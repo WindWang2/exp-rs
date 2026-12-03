@@ -278,8 +278,8 @@ Track: prompt-command-hygiene-review · Phase 2 · 2026-09-13
 ### D-027 · ADR 0144 编号被三个文件复用
 
 - **Lens**: 3
-- **Location**: `docs/adr/0144-execution-plane-8.md` / `docs/adr/0144-harness-8.md` / `docs/adr/0144-model-runtime-platform-9.md`
-- **Quoted**: 三个文件共用编号 0144（`.planning/spatial-scientist-harness-8/GOAL.md:5` 引用的是其中之一："decision record `docs/adr/0144-harness-8.md`"）
+- **Location**: `docs/adr/0144-execution-plane-8.md` / `docs/adr/0195-harness-8.md` / `docs/adr/0196-model-runtime-platform-9.md`
+- **Quoted**: 三个文件共用编号 0144（`.planning/spatial-scientist-harness-8/GOAL.md:5` 引用的是其中之一："decision record `docs/adr/0195-harness-8.md`"）
 - **Defect**: 重复定义（编号冲突）
 - **Impact**: 按 "ADR 0144" 引用无法定位唯一文件；domain-modeling 技能的 ADR 编号约定被并发 track 打破。（考古子代理发现。）
 - **Verified**: verified-by-execution（子代理实测 docs/adr/）

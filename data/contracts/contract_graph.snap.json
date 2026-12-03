@@ -8513,7 +8513,8 @@
         "catalog",
         "chunkWindow",
         "maxBytes",
-        "mirrorDirectory"
+        "mirrorDirectory",
+        "query"
       ],
       "id" : "io:cache_prefetch",
       "kind" : "operator",
@@ -8529,6 +8530,7 @@
         "limit",
         "maxItems",
         "platform",
+        "query",
         "temporalEndUtc",
         "temporalStartUtc"
       ],
@@ -8566,6 +8568,7 @@
       [
         "catalog",
         "executionBudgetBytes",
+        "query",
         "sceneBudget"
       ],
       "id" : "io:cube_plan",
@@ -8580,6 +8583,7 @@
         "catalog",
         "mirrorDirectory",
         "output",
+        "query",
         "window"
       ],
       "id" : "io:cube_window",

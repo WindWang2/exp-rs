@@ -126,7 +126,9 @@ RsGeoreferencingSession::WorkflowSnapshot RsGeoreferencingSession::restoreWorkfl
   o.lastPointsPath = s.value( QStringLiteral( "%1lastPointsPath" ).arg( QLatin1String( kPrefix ) ) ).toString();
   o.lastDestCrsAuthId = s.value( QStringLiteral( "%1lastDestCrs" ).arg( QLatin1String( kPrefix ) ) ).toString();
   o.demZOffset = s.value( QStringLiteral( "%1demZOffset" ).arg( QLatin1String( kPrefix ) ), 0.0 ).toDouble();
-  o.syncZoom = s.value( QStringLiteral( "%1syncZoom" ).arg( QLatin1String( kPrefix ) ), true ).toBool();
+  // F-S-app-georeferencer-04-01 (#2164): the documented default is OFF —
+  // a first run (no QSettings) must not couple zooms across CRSs.
+  o.syncZoom = s.value( QStringLiteral( "%1syncZoom" ).arg( QLatin1String( kPrefix ) ), false ).toBool();
   mLastPointsPath = o.lastPointsPath;
   return o;
 }

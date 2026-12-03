@@ -1,5 +1,6 @@
 // tests/test_agent_ops_ui_smoke.cpp — offscreen Control Center smoke
 #include <catch2/catch_test_macros.hpp>
+#include <QtTest/QTest>
 #include "sicnu_test_time_budget.h" // #1699 scaled wall-clock ceilings
 #include <algorithm>               // std::min for the clamped reap window
 
@@ -111,8 +112,7 @@ TEST_CASE("agent_ops UI dock: rapid restart cancels prior worker and preserves r
     });
 
     // Give worker 1 just enough time to enter the loop
-    std::this_thread::sleep_for(std::chrono::milliseconds(15));
-    REQUIRE(dock->isWorkerRunning());
+    REQUIRE( QTest::qWaitFor( [&]() { return dock->isWorkerRunning(); }, 5000 ) );
 
     // Worker 2 starts while worker 1 is running
     std::atomic<bool> worker2Running{true};
@@ -160,8 +160,7 @@ TEST_CASE("agent_ops UI dock: worker running flag corruption when prior worker c
     });
 
     // Wait 10ms so worker 1 has started
-    std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    REQUIRE(dock->isWorkerRunning());
+    REQUIRE( QTest::qWaitFor( [&]() { return dock->isWorkerRunning(); }, 5000 ) );
 
     // Worker 2 starts: it runs for 200ms
     std::atomic<bool> worker2Running{true};
@@ -173,8 +172,7 @@ TEST_CASE("agent_ops UI dock: worker running flag corruption when prior worker c
     });
 
     // Wait for worker 1 to finish (sleep 100ms)
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    REQUIRE(worker1Finished.load());
+    REQUIRE( QTest::qWaitFor( [&]() { return worker1Finished.load(); }, 5000 ) );
 
     // Worker 2 is STILL RUNNING!
     // Buggy behavior: Worker 1 executed `mWorkerRunning.store(false)` upon its exit!

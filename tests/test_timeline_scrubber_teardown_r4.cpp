@@ -58,13 +58,15 @@ TEST_CASE( "Timeline scrubber teardown: destroyed while playing stops ticks", "[
     // ~4 ticks at 16 ms advance frames; dateChanged commits require a full
     // slice (~0.5 s), so only assert the widget stayed live and ticking
     // state was entered via play() (index still valid).
+    // Bounded fixed wait: survival across the window is the oracle, so a
+    // condition wait would pass trivially at t=0 (#1751 review decision).
     QTest::qWait( 60 );
     REQUIRE( guard.data() == &w );
     REQUIRE( w.currentIndex() >= 0 );
   }
   // The 16 ms pulse must die with the widget: two more pulse periods must
   // not crash and the guard must be null (no post-mortem notifications).
-  QTest::qWait( 60 );
+  QTest::qWait( 60 ); // bounded window: the survival/absence check below IS the oracle
   REQUIRE( guard.isNull() );
 }
 
@@ -84,7 +86,7 @@ TEST_CASE( "Timeline scrubber teardown: pause-then-delete ends state machine", "
     QTest::qWait( 20 );
     w.pause();
   }
-  QTest::qWait( 40 );
+  QTest::qWait( 60 ); // bounded window: the survival/absence check below IS the oracle
   REQUIRE( guard.isNull() );
   REQUIRE_FALSE( finishedFired );
 }
@@ -113,6 +115,6 @@ TEST_CASE( "Timeline scrubber teardown: playback reaches final slice and finishe
   REQUIRE( finishedCount >= 1 );
   QPointer<sicnu::gui::TimelineScrubberWidget> guard( w.get() );
   w.reset();
-  QTest::qWait( 40 );
+  QTest::qWait( 60 ); // bounded window: the survival/absence check below IS the oracle
   REQUIRE( guard.isNull() );
 }

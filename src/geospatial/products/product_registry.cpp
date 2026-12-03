@@ -422,7 +422,7 @@ class LandsatAdapter final : public ProductAdapter
         if ( asset.role == "measurement" || asset.role == "mask" )
         {
           double wavelength = 0.0;
-          if ( productBandWavelengthNm( ProductKind::LandsatMtl, asset.nativeBandName, wavelength ) )
+          if ( productBandWavelengthNm( ProductKind::LandsatMtl, asset.nativeBandName, sensorId, wavelength ) )
           {
             asset.hasWavelength = true;
             asset.wavelengthNm = wavelength;

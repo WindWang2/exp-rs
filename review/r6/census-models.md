@@ -94,7 +94,7 @@ swin + yolo-ship.)
   - `id: rs/yolo-ship-detection`, `model_version`, `license`, `source` — parsed at
     `model_catalog.cpp:211-213` into `ModelInfo` identity (surfaced by `spatial:list_models`).
 - Documented as the reference example: `docs/models/model-manifest.md:126-131` shows exactly these
-  keys; `docs/adr/0130-model-runtime-platform-4.md:83` cites "the shipped `yolo-ship-detection`
+  keys; `docs/adr/0184-model-runtime-platform-4.md:83` cites "the shipped `yolo-ship-detection`
   declared vector contract".
 - **Regenerate** would strip the resize/detection contract → detection decoding falls back to
   defaults and the documented shipped contract disappears. **Fix direction: port the extras into

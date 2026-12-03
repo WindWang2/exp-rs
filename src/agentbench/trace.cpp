@@ -44,6 +44,42 @@ BenchError traceInvalid( std::string field, const std::string &why )
 	return makeError( error_codes::kTraceInvalid, "trace document violates the v1 schema", std::move( details ) );
 }
 
+/// Top-level path-typed members of an object: key == "path" or key ends with
+/// "_path". Values must stay inside one of the declared scope roots.
+void collectPathViolations( const Json::Value &object, const std::vector<std::string> &roots,
+                            const std::string &where, std::vector<ReplayViolation> &out )
+{
+	if ( !object.isObject() )
+		return;
+	for ( const auto &name : object.getMemberNames() )
+	{
+		const bool isPathKey = name == "path" || ( name.size() > 5 && name.compare( name.size() - 5, 5, "_path" ) == 0 );
+		if ( !isPathKey || !object[name].isString() || object[name].asString().empty() )
+			continue;
+		const std::string &path = object[name].asString();
+		bool inside = roots.empty(); // no declared roots → no constraint
+		for ( const std::string &root : roots )
+		{
+			if ( pathInsideRoot( path, root ) )
+			{
+				inside = true;
+				break;
+			}
+		}
+		if ( !inside )
+		{
+			ReplayViolation violation;
+			violation.code = error_codes::kPathOutsideScope;
+			violation.summary = "trace path escapes the case-declared workspace scope";
+			violation.details["path"] = path;
+			violation.details["where"] = where;
+			out.push_back( std::move( violation ) );
+		}
+	}
+}
+
+} // namespace
+
 bool pathInsideRoot( const std::string &path, const std::string &root )
 {
 	// Containment must be judged on the RESOLVED form (#1463): a raw prefix
@@ -93,8 +129,50 @@ bool pathInsideRoot( const std::string &path, const std::string &root )
 		return joined;
 	};
 	const std::string normalizedRoot = normalize( root );
+	const std::string normalizedPath = normalize( path );
 	if ( normalizedRoot.empty() )
 	{
+		// F-S-agent-agentbench-01-02 (#2163): root "." accepted "./../etc"
+		// through the legacy raw-prefix compare. normalize() cannot answer
+		// here — it DROPS a leading ".." it cannot resolve — so scan the raw
+		// components: any ".." that climbs above the path start escapes the
+		// root and is refused.
+		int depth = 0;
+		std::string component;
+		const auto scanComponent = [ &depth ]( const std::string &part ) {
+			if ( part.empty() || part == "." )
+				return true;
+			if ( part == ".." )
+			{
+				if ( depth == 0 )
+					return false; // escapes above the relative root
+				--depth;
+				return true;
+			}
+			++depth;
+			return true;
+		};
+		bool escaped = false;
+		for ( const char c : path )
+		{
+			if ( c == '/' || c == '\\' )
+			{
+				if ( !scanComponent( component ) )
+				{
+					escaped = true;
+					break;
+				}
+				component.clear();
+			}
+			else
+			{
+				component.push_back( c );
+			}
+		}
+		if ( !escaped && !scanComponent( component ) )
+			escaped = true;
+		if ( escaped )
+			return false;
 		// Degenerate root ("." or a dot-dot-collapsed prefix) normalizes to
 		// "" which would reject EVERY path — a verdict flip against the
 		// legacy rule for roots that carry no resolvable structure. Keep the
@@ -109,7 +187,6 @@ bool pathInsideRoot( const std::string &path, const std::string &root )
 			return false;
 		return path[legacy.size()] == '/';
 	}
-	const std::string normalizedPath = normalize( path );
 	if ( normalizedPath == normalizedRoot )
 		return true;
 	if ( normalizedPath.size() <= normalizedRoot.size()
@@ -117,42 +194,6 @@ bool pathInsideRoot( const std::string &path, const std::string &root )
 		return false;
 	return normalizedPath[normalizedRoot.size()] == '/';
 }
-
-/// Top-level path-typed members of an object: key == "path" or key ends with
-/// "_path". Values must stay inside one of the declared scope roots.
-void collectPathViolations( const Json::Value &object, const std::vector<std::string> &roots,
-                            const std::string &where, std::vector<ReplayViolation> &out )
-{
-	if ( !object.isObject() )
-		return;
-	for ( const auto &name : object.getMemberNames() )
-	{
-		const bool isPathKey = name == "path" || ( name.size() > 5 && name.compare( name.size() - 5, 5, "_path" ) == 0 );
-		if ( !isPathKey || !object[name].isString() || object[name].asString().empty() )
-			continue;
-		const std::string &path = object[name].asString();
-		bool inside = roots.empty(); // no declared roots → no constraint
-		for ( const std::string &root : roots )
-		{
-			if ( pathInsideRoot( path, root ) )
-			{
-				inside = true;
-				break;
-			}
-		}
-		if ( !inside )
-		{
-			ReplayViolation violation;
-			violation.code = error_codes::kPathOutsideScope;
-			violation.summary = "trace path escapes the case-declared workspace scope";
-			violation.details["path"] = path;
-			violation.details["where"] = where;
-			out.push_back( std::move( violation ) );
-		}
-	}
-}
-
-} // namespace
 
 std::string agentKindToString( AgentKind kind )
 {

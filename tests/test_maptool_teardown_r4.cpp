@@ -59,10 +59,9 @@ TEST_CASE( "Map tool teardown: canvas destroyed with active parented tool", "[te
     canvasGuard = &canvas;
     canvas.setExtent( QgsRectangle( 0, 0, 10, 10 ) );
     canvas.setMapTool( tool.get() );
-    QTest::qWait( 30 );
-    REQUIRE( canvas.mapTool() == tool.get() );
+    REQUIRE( QTest::qWaitFor( [&]() { return canvas.mapTool() == tool.get(); }, 5000 ) );
   }
-  QTest::qWait( 40 );
+  QTest::qWait( 40 ); // bounded window: the survival/absence check below IS the oracle
   REQUIRE( canvasGuard.isNull() );
   REQUIRE( toolGuard.isNull() );
 }
@@ -86,7 +85,7 @@ TEST_CASE( "Map tool teardown: unsetMapTool then canvas destruction retires both
   tool.release();
   QPointer<QgsMapCanvas> canvasGuard( canvas.get() );
   canvas.reset();
-  QTest::qWait( 30 );
+  QTest::qWait( 40 ); // bounded window: the survival/absence check below IS the oracle
   REQUIRE( canvasGuard.isNull() );
   REQUIRE( toolGuard.isNull() );
 }
@@ -107,7 +106,7 @@ TEST_CASE( "Map tool teardown: tool switch churn then delete-all", "[teardown][r
       canvas.setMapTool( i % 2 == 0 ? static_cast<QgsMapTool *>( probe.get() ) : pan.get() );
     QTest::qWait( 20 );
   }
-  QTest::qWait( 40 );
+  QTest::qWait( 40 ); // bounded window: the survival/absence check below IS the oracle
   REQUIRE( canvasGuard.isNull() );
   REQUIRE( firstToolGuard.isNull() );
 }

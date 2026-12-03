@@ -1,4 +1,4 @@
-# Opt-in macOS test lane (#1682).
+# Opt-in platform test lanes (#1682, goal-01 R1).
 #
 # The macOS tier in ci.yml stays a compile-only BUILD SEAM on purpose:
 # building all ~100 Catch2 executables next to the product pushes the job
@@ -6,15 +6,18 @@
 # the manual escape hatch for exactly that gap: dispatch it when a change
 # touches platform-sensitive code (path separators, native/mac, QProcess,
 # file locks, loader/@loader_path behavior) and you need real macOS test
-# coverage. It enables ENABLE_TESTS but builds ONLY the requested subset
-# before running it, keeping inside the job cap.
+# coverage. It enables ENABLE_TESTS but builds ONLY the tier=platform
+# subset before running it, keeping inside the job cap.
 #
-# Windows has no lane here on purpose: its dependency stack
-# (tier3-windows-deps + pinned vcpkg + qca/qtkeychain source builds) only
-# exists inside ci.yml and duplicating it here would drift immediately.
-# The Windows PR-lane smokes (bundle guard + install tree) live in ci.yml;
-# a compiled-test Windows lane needs that stack factored into a reusable
-# workflow first (tracked in .planning/r22-infra/CROSS_TRACK_FINDINGS.md).
+# Windows: the bounded compiled-test lane lives in ci.yml as the
+# windows-test-tier job (workflow_dispatch-gated there), because the pinned
+# vcpkg + qca/qtkeychain dependency artifact only exists inside a ci.yml
+# run — cross-workflow artifact reuse would drift immediately. The Windows
+# PR-lane smokes (bundle guard + install tree) also live in ci.yml.
+#
+# Test selection is label-driven: `ctest -L tier=platform` picks the
+# cross-platform-sensitive subset tagged in tests/CMakeLists.txt (goal-01
+# R1), so the built targets and the executed tests cannot drift apart.
 #
 # Deliberately NOT wired into push/PR/schedule: no automatic runner spend; a
 # human decides when platform coverage is worth the minutes.
@@ -24,21 +27,21 @@ on:
   workflow_dispatch:
     inputs:
       test_regex:
-        description: 'ctest -R regex selecting the test subset to run'
+        description: 'Optional ctest -R regex further filtering the tier=platform subset'
         required: false
-        default: 'test_cli_exit_codes_r4|test_workflow_run_lock_r4|test_plugin_host_process|test_agent_ops_ui_smoke'
+        default: ''
       targets:
-        description: 'Test targets to build (must match the regex above)'
+        description: 'Test targets to build (the tier=platform membership)'
         required: false
-        default: 'test_cli_exit_codes_r4 test_workflow_run_lock_r4 test_plugin_host_process test_agent_ops_ui_smoke'
+        default: 'test_platform_portability test_portability_source_contract test_plugin_host_process test_workflow_run_lock_r4 test_agent_ops_ui_smoke'
 
 # #1683: least privilege — nothing here publishes.
 permissions:
   contents: read
 
 jobs:
-  macos-tests:
-    name: macOS - platform-sensitive test subset
+  macos-test-tier:
+    name: macOS - tier=platform bounded test subset
     runs-on: macos-latest
     timeout-minutes: 360
     steps:
@@ -82,10 +85,17 @@ jobs:
         # -j2: see the tier3 note in ci.yml — 7GB runners OOM with more.
         run: cmake --build build-mac --target ${{ inputs.targets }} --parallel 2
 
-      - name: Run test subset
+      - name: Run tier=platform subset
         env:
           QT_QPA_PLATFORM: offscreen
           # tier1 env parity (R2-10): tests that fall back to the models
           # directory need the same pointer the fast lane gets.
           SICNU_MODELS_DIR: ${{ github.workspace }}/models
-        run: ctest --test-dir build-mac -R "${{ inputs.test_regex }}" --output-on-failure
+        # Label-driven (goal-01 R1): executes exactly the tier=platform
+        # membership, with the optional input regex as a further filter.
+        run: |
+          args=(--test-dir build-mac -L tier=platform -j 1 --timeout 600 --output-on-failure)
+          if [ -n "${{ inputs.test_regex }}" ]; then
+            args+=(-R "${{ inputs.test_regex }}")
+          fi
+          ctest "${args[@]}"

@@ -5,7 +5,7 @@ Baseline `origin/master@7d78059d1a` · Owner: agent/harness
 
 ## Context
 
-The harness (ADRs 0130-harness, 0142, 0144-harness-8, 0145, 0146) owns a closed
+The harness (ADRs 0130-harness, 0142, 0195-harness-8, 0145, 0146) owns a closed
 intent vocabulary, machine-decidable capability knowledge over all 111 `rs:`
 operators, a relation graph with deterministic chain composition, AgentPlan v2 as
 the single plan→engine bridge, evidence sidecars, and a bounded diagnose tool.

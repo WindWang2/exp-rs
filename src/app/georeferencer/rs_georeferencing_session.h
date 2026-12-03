@@ -87,7 +87,10 @@ class RsGeoreferencingSession : public QObject
       QString lastPointsPath;
       QString lastDestCrsAuthId;
       double demZOffset = 0.0;
-      bool syncZoom = true;
+      // Explicit safety default OFF: a first run has no QSettings and must
+      // not silently enable cross-CRS zoom coupling, which scrambles pick
+      // coordinates (F-S-app-georeferencer-04-01, #2164).
+      bool syncZoom = false;
     };
 
     bool isDirty() const { return mDirty; }

@@ -6,6 +6,7 @@
 //      launch of heavy tasks when the budget is tight, with the never-starve
 //      rule and missing-estimate fallback.
 #include <catch2/catch_test_macros.hpp>
+#include <QtTest/QTest>
 
 #include "processing/framework/task_resource_budget.h"
 #include "processing/framework/task_center.h"
@@ -248,9 +249,8 @@ TEST_CASE( "TaskCenter resource budget never-starve: a single task launches even
             reachedRunning = true;
             break;
         }
-        std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
     }
-    REQUIRE( reachedRunning );
+    REQUIRE( QTest::qWaitFor( [&]() { return reachedRunning; }, 5000 ) );
 
     release.store( true );
     engine.waitUntilIdleForTests();

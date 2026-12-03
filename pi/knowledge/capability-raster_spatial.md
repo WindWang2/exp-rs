@@ -183,7 +183,7 @@ proximity 距离栅格：计算每个像元到目标要素的欧氏距离，生�
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
 - 输出：bandCount（integer）、height（integer）、inputCount（integer）、output（raster）、rejectedInputs（integer）、seamCount（integer）、width（integer）
-- 参数：balancing（string）、bandCount（integer）、blending（string）、inputs（string）、method（enum）、output（string）、overviews（string）、provenance（string）、qualityWeights（string）、reportOutput（string）、seamline（string）
+- 参数：balancing（json）、bandCount（integer）、blending（json）、inputs（string）、method（enum）、output（string）、overviews（integer）、provenance（boolean）、qualityWeights（json）、reportOutput（string）、seamline（json）
 - 前置条件：输入影像需带地理参考且 CRS/网格可对齐：辐射均衡与接缝线生成在合成阶段完成，几何配准需在上游完成。
 - 局限：输出为分块原子化 GeoTIFF 并附金字塔与质量报告：分块布局与接缝线走向由实现决定，重跑在相同输入下保持一致，但接缝位置不应被下游硬编码依赖。
 - 适用地物：大区域底图生产、省级/国家级镶嵌制图

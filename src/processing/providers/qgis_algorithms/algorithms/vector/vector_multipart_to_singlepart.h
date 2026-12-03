@@ -40,7 +40,7 @@ protected:
 
         QString dest;
         std::unique_ptr<QgsFeatureSink> sink(parameterAsSink(parameters, QStringLiteral("OUTPUT"), context, dest,
-            source->fields(), source->wkbType(), source->sourceCrs()));
+            source->fields(), QgsWkbTypes::singleType(source->wkbType()), source->sourceCrs()));
         if (!sink)
             throw QgsProcessingException(invalidSinkError(parameters, QStringLiteral("OUTPUT")));
 

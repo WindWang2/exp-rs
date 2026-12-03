@@ -17,7 +17,7 @@ struct MutatingTool {
 /// Inline tools that mutate state, despite living in read-mostly namespaces.
 /// Execution ids (rs:/gdal:/otb:/qgis:) are creates_artifact by prefix rule;
 /// this table only needs the exceptions and the destructive/network cases.
-constexpr std::array<MutatingTool, 44> kMutating = { {
+constexpr std::array<MutatingTool, 46> kMutating = { {
   // Python preparation and scripts spawn governed external processes.
   { "python:environment", risk_classes::kExternalProcess },
   { "python:run_script", risk_classes::kExternalProcess },
@@ -35,6 +35,10 @@ constexpr std::array<MutatingTool, 44> kMutating = { {
   { "cartography:chart_create", risk_classes::kModifiesProject },
   { "cartography:chart_delete", risk_classes::kDestructive },
   { "cartography:instantiate_template", risk_classes::kModifiesProject },
+  // cartography deliverable writers materialize files on disk — they used to
+  // fall through to read_only (F-S-agent-harness-06-03, #2163).
+  { "cartography:produce", risk_classes::kCreatesArtifact },
+  { "cartography:export", risk_classes::kCreatesArtifact },
   // symbology: renderer mutations (undoable)
   { "symbology:apply_categorical", risk_classes::kModifiesProject },
   { "symbology:apply_graduated", risk_classes::kModifiesProject },

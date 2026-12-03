@@ -106,7 +106,21 @@ QStringList Ogr2OgrAlgorithm::buildArgs(const QVariantMap &parameters,
     // Spatial filtering (bbox)
     if (parameters.contains("SPAT") && !parameters.value("SPAT").toString().isEmpty()) {
         QStringList extent = parameters.value("SPAT").toString().split(",");
-        if (extent.size() == 4) {
+        // F-S-processing-08-03 (#2160): malformed SPAT used to fall through
+        // and copy/convert the WHOLE dataset as success.
+        bool numeric = extent.size() == 4;
+        if (numeric) {
+            for (const QString &part : extent) {
+                bool ok = false;
+                part.trimmed().toDouble(&ok);
+                if (!ok) { numeric = false; break; }
+            }
+        }
+        if (!numeric)
+            throw QgsProcessingException(
+                QStringLiteral("SPAT must be 'xmin,ymin,xmax,ymax' (got '%1')")
+                    .arg(parameters.value("SPAT").toString()));
+        {
             args << "-spat" << extent[0] << extent[1] << extent[2] << extent[3];
         }
     }

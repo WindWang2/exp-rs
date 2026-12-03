@@ -51,6 +51,13 @@ enum class StopReason
 std::string stopReasonToString( StopReason reason );
 bool parseStopReason( const std::string &wire, StopReason &out );
 
+/// Scope-containment predicate for trace path members (#1463): containment
+/// is judged on the lexically RESOLVED form of both sides, never on the raw
+/// prefix — including degenerate roots like "." (F-S-agent-agentbench-01-02,
+/// goal-01 R2: the legacy fallback let "./../etc" pass against root ".").
+/// Exposed for the swarm-P2 regression cases; replay validation is its caller.
+bool pathInsideRoot( const std::string &path, const std::string &root );
+
 struct TraceStep
 {
 	int index = 0;

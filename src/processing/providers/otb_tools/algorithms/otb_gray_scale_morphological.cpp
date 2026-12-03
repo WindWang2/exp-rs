@@ -11,6 +11,10 @@ void OtbGrayScaleMorphologicalAlgorithm::initAlgorithm(const QVariantMap &config
     addParameter(new QgsProcessingParameterRasterLayer("INPUT", "Input raster"));
     addParameter(new QgsProcessingParameterNumber("RADIUS", "Structuring element radius",
                                                   Qgis::ProcessingNumberParameterType::Integer, 3, false, 1));
+    // F-S-processing-11-03 (#2160): buildArgs reads -channel from CHANNEL but
+    // the wrapper never declared it — GUI users could not configure the band.
+    addParameter(new QgsProcessingParameterNumber("CHANNEL", "Selected channel",
+                                                  Qgis::ProcessingNumberParameterType::Integer, 1, false, 1));
 
     QStringList operators;
     operators << "dilate" << "erode" << "opening" << "closing";

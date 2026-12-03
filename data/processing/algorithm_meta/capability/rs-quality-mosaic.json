@@ -102,7 +102,7 @@
         {
           "name" : "balancing",
           "required" : false,
-          "type" : "string"
+          "type" : "json"
         },
         {
           "default" : "0",
@@ -113,7 +113,7 @@
         {
           "name" : "blending",
           "required" : false,
-          "type" : "string"
+          "type" : "json"
         },
         {
           "array" : true,
@@ -139,19 +139,21 @@
           "type" : "string"
         },
         {
+          "array" : true,
+          "item_type" : "integer",
           "name" : "overviews",
           "required" : false,
-          "type" : "string"
+          "type" : "integer"
         },
         {
           "name" : "provenance",
           "required" : false,
-          "type" : "string"
+          "type" : "boolean"
         },
         {
           "name" : "qualityWeights",
           "required" : false,
-          "type" : "string"
+          "type" : "json"
         },
         {
           "name" : "reportOutput",
@@ -161,7 +163,7 @@
         {
           "name" : "seamline",
           "required" : false,
-          "type" : "string"
+          "type" : "json"
         }
       ]
     },
