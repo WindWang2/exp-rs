@@ -87,7 +87,8 @@ export function migrateCheckpoint(input, options) {
     return { restoreMode: "full", migratedFrom: null, checkpoint: null, droppedEntries: 0 };
   }
   const order = compareVersion(input.piVersion, options.pinnedVersion);
-  if (order === null || order > 0) fail("checkpoint-newer-than-runtime");
+  if (order === null) fail("checkpoint-unsupported-version");
+  if (order > 0) fail("checkpoint-newer-than-runtime");
   if (input.piVersion !== options.legacyPiVersion) fail("checkpoint-unsupported-version");
 
   const bindings = {
@@ -114,9 +115,9 @@ export function migrateCheckpoint(input, options) {
     if (entry.type !== "message") { droppedEntries++; continue; }
     const message = projectedMessage(entry.message);
     if (!message) { droppedEntries++; continue; }
-    if (message.role !== "user" && message.role !== "assistant"
-        && !(message.role === "toolResult" && (typeof message.content === "string" || (Array.isArray(message.content) && message.content.length)))) {
-      // Empty display value: keep the record out of the projection.
+    // Turns without displayable text carry nothing for the history view:
+    // assistant turns that were pure tool calls, image-only user turns.
+    if ((typeof message.content === "string" ? message.content.length : message.content.length) === 0) {
       droppedEntries++;
       continue;
     }

@@ -11,7 +11,10 @@ class PiProcess;
 
 /// Product conversation adapter. PiProcess owns the verified child; the Qt
 /// caller remains the authority for approval, native tasks and asset commits.
-class SICNU_AGENT_EXPORT PiConversationRuntime final : public AgentConversationRuntime
+// Non-final: the interface-call-count contract (startSession == 0 on a
+// history-only restore) is asserted through a counting test subclass; no
+// production code derives from this class.
+class SICNU_AGENT_EXPORT PiConversationRuntime : public AgentConversationRuntime
 {
     Q_OBJECT
   public:
@@ -19,6 +22,7 @@ class SICNU_AGENT_EXPORT PiConversationRuntime final : public AgentConversationR
     ~PiConversationRuntime() override;
 
     void startSession( const ConversationConfig &config ) override;
+    bool restoreHistoryOnly( const ConversationConfig &config ) override;
     bool submitPrompt( const QString &runId, const QString &text ) override;
     bool completeTool( const QString &runId, const QString &callId, const QJsonObject &result ) override;
     bool requestCheckpoint( const QString &runId, const QString &checkpointId ) override;

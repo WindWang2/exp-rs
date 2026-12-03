@@ -161,6 +161,87 @@ class LoopModel
 };
 } // namespace
 
+namespace
+{
+// Counts startSession invocations without reimplementing any admission logic:
+// the base implementation still runs for the deliberate-refusal branches.
+class SpyRuntime final : public PiConversationRuntime
+{
+  public:
+    using PiConversationRuntime::PiConversationRuntime;
+    int startSessionCalls = 0;
+    void startSession( const ConversationConfig &config ) override
+    {
+      ++startSessionCalls;
+      PiConversationRuntime::startSession( config );
+    }
+};
+
+QJsonObject legacyCheckpoint()
+{
+  return QJsonObject{
+    { QStringLiteral( "schema" ), QStringLiteral( "sicnu.pi-checkpoint/1" ) },
+    { QStringLiteral( "piVersion" ), QStringLiteral( "1.5.2" ) },
+    { QStringLiteral( "status" ), QStringLiteral( "completed" ) } };
+}
+} // namespace
+
+TEST_CASE( "History-only restore presents legacy data without any SDK session", "[agent][pi][conversation]" )
+{
+  application();
+  QTemporaryDir prefix;
+  REQUIRE( prefix.isValid() );
+  SpyRuntime runtime( prefix.path() );
+  auto value = config();
+  value.projectId = QStringLiteral( "project-1" );
+  value.checkpoint = legacyCheckpoint();
+  int restored = 0;
+  QJsonObject restoredPayload;
+  QObject::connect( &runtime, &AgentConversationRuntime::historyRestored,
+    [&]( const QJsonObject &checkpoint ) { ++restored; restoredPayload = checkpoint; } );
+  REQUIRE( runtime.restoreHistoryOnly( value ) );
+  REQUIRE( restored == 1 );
+  REQUIRE( restoredPayload == value.checkpoint );
+  // The display-only restore never initializes an SDK session: zero
+  // startSession calls and no readiness, no process, no prompt admission.
+  REQUIRE( runtime.startSessionCalls == 0 );
+  REQUIRE_FALSE( runtime.isReady() );
+  REQUIRE_FALSE( runtime.submitPrompt( QStringLiteral( "run-1" ), QStringLiteral( "History must not continue without a session" ) ) );
+  SECTION( "Malformed history-only requests are refused by the caller contract" )
+  {
+    auto foreign = value;
+    foreign.checkpoint.insert( QStringLiteral( "piVersion" ), QStringLiteral( "1.7.0" ) );
+    REQUIRE_FALSE( runtime.restoreHistoryOnly( foreign ) );
+    auto incomplete = value;
+    incomplete.projectId.clear();
+    REQUIRE_FALSE( runtime.restoreHistoryOnly( incomplete ) );
+  }
+  REQUIRE( runtime.startSessionCalls == 0 );
+  REQUIRE( restored == 1 );
+}
+
+TEST_CASE( "Starting a session with a legacy checkpoint is refused without spawning", "[agent][pi][conversation]" )
+{
+  application();
+  QTemporaryDir prefix;
+  REQUIRE( prefix.isValid() );
+  SpyRuntime runtime( prefix.path() );
+  auto value = config();
+  value.projectId = QStringLiteral( "project-1" );
+  value.checkpoint = legacyCheckpoint();
+  QString refusal;
+  int terminal = 0;
+  QObject::connect( &runtime, &AgentConversationRuntime::statusChanged, [&]( const QString &, const QString &code ) { refusal = code; } );
+  QObject::connect( &runtime, &AgentConversationRuntime::settled, [&]( const QString &run, bool aborted, const QString & ) {
+    CHECK( run.isEmpty() ); CHECK( aborted ); ++terminal;
+  } );
+  runtime.startSession( value );
+  REQUIRE( terminal == 1 );
+  REQUIRE( refusal == QStringLiteral( "checkpoint_history_only" ) );
+  REQUIRE_FALSE( runtime.isReady() );
+  REQUIRE_FALSE( runtime.submitPrompt( QStringLiteral( "run-1" ), QStringLiteral( "Refused sessions never prompt" ) ) );
+}
+
 TEST_CASE( "Pi conversation rejects ambiguous or unsafe host tool snapshots", "[agent][pi][conversation]" )
 {
   application();
