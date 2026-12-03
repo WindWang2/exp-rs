@@ -319,3 +319,12 @@ Verification after the fixes (all commands run on the final tree):
 | GUI restore family | `QT_QPA_PLATFORM=offscreen ./build-dev/tests/test_r31_t02_gui` | 0 | 2 cases, 278 assertions |
 | Packaging | `python -I -B -m unittest discover -s tests -p 'test_pi_*packaging.py' -v` | 0 | 25/25 OK |
 | Stage/prefix | `prepare_pi_product.py --verify-stage` + `--verify-install` | 0 / 0 | integrity and SDK receipt binding passed |
+
+## Phase 9 — final gate re-run, existence assertions, push/PR
+
+- Rebase on `origin/master`: up to date (exit 0). Phase 8 commit `f3edf6439c`; this section's commit follows.
+- **Existence assertions** (runbook step 6, commands from `docs/agents/goal-template.md` §存在性断言):
+  - Command 1 (`\.agents/skills/*/SKILL.md` referenced by GOAL/templates/AGENTS/CLAUDE): output **empty** → pass.
+  - Command 2 (`docs/agents/*.md` / `review/*` / `.planning/*` backticks): output **empty** → pass.
+- Final completion-gate greps on the final tree: gate 1a **0**, gate 1b **6**, gate 5a **0**, gate 5b **3**, gate 7d **4**, gate 8 **0** (`grep -cE '\| P0 \||\| P1 \|.*open' REVIEW_LOG.md`), gate 9 **0**.
+- Push: `git push -u origin zcode/pi-sdk-1-7-integration` (runbook step 7); PR via `gh pr create` (step 8), not merged.
