@@ -6058,6 +6058,7 @@ target_include_directories(test_georef_match_task_center PRIVATE
 )
 set_target_properties(test_georef_match_task_center PROPERTIES AUTOMOC ON)
 sicnu_discover_tests(test_georef_match_task_center)
+target_link_libraries(test_georef_match_task_center PRIVATE Qt6::Test)
 
 add_executable(test_georef_session_state
   test_georef_session_state.cpp
@@ -7181,6 +7182,7 @@ if(SICNU_HAS_OPENCV AND TARGET qgis_app_obia)
   )
   set_target_properties(test_obia_task_center PROPERTIES AUTOMOC ON)
   sicnu_discover_tests(test_obia_task_center)
+  target_link_libraries(test_obia_task_center PRIVATE Qt6::Test)
 
   # #663 — rs:obia_* operator contract tests (engine matrix, CSV interchange,
   # interactive classify, hierarchy rehydrate).
@@ -11174,6 +11176,7 @@ target_link_libraries(test_plugin_execution_barrier PRIVATE sicnu_plugins_framew
 # Plugin-platform 8.0: declarative UI schema renderer (host-owned widgets,
 # fake delegate; offscreen Qt).
 sicnu_add_test(test_plugin_ui_schema_host)
+target_link_libraries(test_plugin_ui_schema_host PRIVATE Qt6::Test)
 target_link_libraries(test_plugin_ui_schema_host PRIVATE sicnu_plugins_framework sicnu_sdk)
 
 
@@ -11478,6 +11481,7 @@ if(TARGET sicnu_agent_ops_ui)
     Catch2::Catch2WithMain
     sicnu_agent_ops_ui
     Qt6::Widgets
+    Qt6::Test
   )
   sicnu_discover_tests(test_agent_ops_ui_smoke)
 endif()
@@ -14560,6 +14564,7 @@ sicnu_add_io_test(test_perf_io_observatory)
 target_include_directories(test_perf_io_observatory PRIVATE ${CMAKE_SOURCE_DIR}/tests)
 
 sicnu_add_test(test_perf_observatory TIMEOUT 900 RUN_SERIAL TRUE)
+target_link_libraries(test_perf_observatory PRIVATE Qt6::Test)
 target_sources(test_perf_observatory PRIVATE
   ${CMAKE_SOURCE_DIR}/src/app/panels/workspace_browser_panel.cpp
 )
