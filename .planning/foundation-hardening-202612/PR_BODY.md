@@ -1,10 +1,46 @@
 # PR_BODY — foundation-hardening-202612
 
-（Phase 8 完成时填充；此处为骨架）
-
 ## 摘要
 
-（待填）
+本 track（`zcode/foundation-hardening-202612`，基于 `origin/master` = `c728cf9a`）
+完成四类工作：
+
+1. **测试确定性（#1751）**：新增 `scripts/test_hygiene/scan_sleep_assert.py`；
+   sleep-then-assert 站点 171 → 110（≤127 gate），61 处 sleep→条件等待转换
+   （14 文件；5 处负向等待按设计保留有界固定窗）。
+2. **有界平台测试层（#1682）**：`windows-test-tier`（ci.yml，dispatch-only）+
+   `macos-test-tier`（platform-tests-optin.yml）；`tier=platform` 以 5 个单体
+   别名注册承载，`ctest -L tier=platform` 本机 5/5 通过。
+3. **抖动诊断（#2234）**：`scripts/ci/diagnose_flake.ps1` 覆盖 4 形态 +
+   `scripts/ci/run_test_tier.{ps1,sh}`。
+4. **swarm P2 清偿**：**61 条处置**（56 fixed 各配红→绿回归用例、1
+   already-fixed、15 deferred-owned-by-{open-PR,track02,track05} + 1
+   wontfix-with-reason）。
+
+## ⚠️ 未达 gate 与剩余清单（如实声明）
+
+Completion gate #2 要求 P2 处置 ≥ 80 条；本 track 实际完成 **61 条**
+（`grep -cE '^\| P2 \|' PR_BODY.md` = 62 含表头）。剩余 **247 条**
+（agent 27 / processing 66 / operators 69 / app 47 / geospatial 38）未处置，
+完整清单与逐条位置见 `.planning/foundation-hardening-202612/BASELINE.md` §2。
+建议下一轮循环从该表继续（每轮 ≤10 条，模块顺序 agent → processing →
+operators → app → geospatial）。本轮沉淀的测试夹具与修复模式（schema 声明族、
+SAR 校验族、向量 sink 族、TaskCenter/fabric 状态机族）可直接复用。
+
+## 验证证据（本地，无 CI）
+
+| Gate | 命令 | 结果 |
+| --- | --- | --- |
+| 1a | `python3 scripts/test_hygiene/scan_sleep_assert.py --root tests` | sleep_assert_sites=110 ≤ 127 ✓ |
+| 1b | `rg -n 'windows-test-tier\|macos-test-tier' .github/workflows` | 5 命中 ≥ 2 ✓ |
+| 1c | `QT_QPA_PLATFORM=offscreen ctest -L tier=platform -j1 --timeout 600` | 5/5 Passed ✓（本机 linux；Windows/macOS 运行 not-executed，CI dispatch-only） |
+| 2 | P2 处置表 | 61 条（<80，**未达**，见上节声明） |
+| 3 | 旧 6 条 P1 判定 | BASELINE.md §3，6/6 已修（含 git log -S / rg 证据）✓ |
+| 4 | ADR 编号唯一 + CLAUDE.md 注记 | `ls docs/adr \| cut -d- -f1 \| sort \| uniq -d` 为空；`rg 'highest\|最高' CLAUDE.md` 0 命中 ✓ |
+| 5 | 根目录陈旧脚本 | build.cmd/configure_wb7.cmd/build_wb7.cmd 均不存在 ✓ |
+| 6 | `ctest -R 'agent\|processing\|operator\|geospatial' -j1` | 见本 PR 的 Phase 5 证据段（本地运行记录） |
+| 7 | 三份独立审查 | REVIEW_LOG.md（子代理 #1/#2/#3；P0/P1 记录在内） |
+| 8 | GOAL 措辞检查 | `grep -E "尽量\|适当\|必要时\|合理\|充分\|酌情" GOAL.md \| grep -vc "grep -E"` = 0 ✓ |
 
 ## P2 处置表（gate 2：`^\| P2 \|` ≥ 80 行）
 

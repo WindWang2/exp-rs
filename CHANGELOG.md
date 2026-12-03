@@ -1,5 +1,36 @@
 # Changelog
 
+## [Unreleased] - Foundation Hardening (zcode/foundation-hardening-202612)
+
+Swarm P2 burn-down across the agent / processing / operators / app /
+geospatial modules, test determinism, a bounded Win/mac test tier, and the
+document ledger.
+
+- **Test determinism (#1751)**: new `scripts/test_hygiene/scan_sleep_assert.py`
+  scanner (sleep-then-assert sites: 171 → 110 on the tests tree) and 61
+  sleep→condition-wait conversions across 14 test files; the five
+  negative-wait cases deliberately keep a bounded fixed wait because
+  "nothing happens within the window" is the oracle.
+- **Bounded platform test tier (#1682)**: `windows-test-tier` (dispatch-only,
+  ci.yml) and `macos-test-tier` (platform-tests-optin.yml) build only the
+  `tier=platform` targets and run `ctest -L tier=platform`; the label is
+  carried by five monolithic alias registrations, so per-case discovery,
+  existing lanes and case-name regexes are untouched.
+- **Flake diagnostics (#2234)**: `scripts/ci/diagnose_flake.ps1` classifies
+  the four catalogued flake families (detached-thread exit crashes,
+  plugin-host crash-code flapping, pi-bridge timeout/abort races,
+  sleep-then-assert) and `scripts/ci/run_test_tier.{ps1,sh}` drive the
+  bounded lanes with the -j2 / ctest -j1 discipline.
+- **Swarm P2 dispositions**: 61 items dispositioned (56 fixed with
+  red→green regression cases in `tests/test_*_swarm_p2_*.cpp`, 1
+  already-fixed, 15 deferred to open PRs / other tracks with reasons) —
+  see `.planning/foundation-hardening-202612/PR_BODY.md` for the full table
+  and the residual list.
+- **Document ledger**: ADR numbering deduplicated (19 groups, 33 renames,
+  `docs/adr/README.md` mapping, new top 0211), stale CLAUDE.md note updated,
+  `subagents<=N` template note, and the stale root `build.cmd` moved to
+  `scripts/legacy/`.
+
 ## [Unreleased] - Agent Execution Reliability 9.0 (hardening/r9-agent-execution-reliability)
 
 Direction-B hardening of the agent/execution runtime, plugin SDK and isolated
