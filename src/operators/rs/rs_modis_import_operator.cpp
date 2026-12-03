@@ -98,6 +98,14 @@ Json::Value RsModisImportOperator::run(const Json::Value& p, RSOperatorContext& 
     const std::string inputPath = requireString(p, "input");
     const std::string outputPath = requireString(p, "output");
     QStringList bandNames = parseBandList(p);
+    // F-S-operators-rs-04-01 (#2159): a declared bands array whose entries are
+    // not strings collapsed to an empty list and the operator stacked ALL
+    // non-QA bands as success. Refuse the malformed request instead.
+    if (p.isMember("bands") && p["bands"].isArray() && !p["bands"].empty()
+        && bandNames.isEmpty()) {
+        throw RSOperatorError(ErrorCode::InvalidInputData,
+                              "bands must be an array of band-name strings");
+    }
 
     context.reportProgress(0.05, "Discovering MODIS product");
     SatelliteProducts::ProductInfo product;

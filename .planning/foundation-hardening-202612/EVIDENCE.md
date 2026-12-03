@@ -142,3 +142,9 @@
 **红→绿**：vector 2/2 红（含首版修复后被测试暴露的"输入几何写入 sink"更深错误——改为按 hull 产出类型选择 sink 后绿，11 断言）；schema 遍历全注册算子红（1 失败=produce，383 断言）→ 绿 395 断言（连带 seasonal 修复后遍历通过）。
 **相邻回归**：test_rs_operators(9118) · test_vector_overlay_crs_transform(82) · test_processing_swarm_p2_otb(12) · test_agent_swarm_p2_harness(19)。
 **方法学留痕**：首版 hull 修复（恒 Polygon sink）在绿阶段被同一用例证伪并回退为上游语义——测试确实守住了错误修复。
+
+## Phase R8 · 纯函数/校验批（2026-12-03）
+
+**处置（6 fixed + 1 fixed-with-oracle-correction + 1 already-fixed-or-moved）**：fusion RASE 改用 per-band RMSE 的 RMS（150→212.13 的解析值）；MODIS 角色 b06→SWIR1、b07→SWIR2、b05→Unknown（并修正 test_satellite_products 里固化旧映射的两处 oracle）；geomorphon searchRadius 上界；sar_texture displacement 钳制（directionDeg=45 才复现原全 NaN，默认方向 0 时 dx=dy=0 使 pairs 非零——红阶段方法学留痕）；modis_import 非字符串 bands 拒绝；probe URL 凭据脱敏（display_path/path 均脱敏）；tpiMultiscale 半径越界**不可复现**（master 对 1e6 已返回 false）→ 判 already-fixed-or-moved 并撤销该处改动，测试保留为契约守卫。
+**红→绿**：r8 5/6 红（15 断言）→ 绿 18；probe 红（2 失败）→ 绿 3。
+**相邻回归**：test_rs_operators(9118) · test_spectral_spatial_fusion(226) · test_satellite_products(519，oracle 修正后) · test_terrain_landform(202) · test_io_probe(31)。

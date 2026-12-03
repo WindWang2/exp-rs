@@ -252,7 +252,10 @@ bool textureRaster( const GdalDatasetWrapper &src, int band,
   const int window = ( clampedWindow % 2 == 0 ) ? clampedWindow - 1 : clampedWindow;
   const int levels = std::clamp( params.quantLevels, 2, 64 );
   const int halo = window / 2;
-  const int displacement = std::max( 1, params.displacement );
+  // F-S-processing-05-03 (#2160): a displacement >= window leaves zero
+  // co-occurrence pairs per window — every pixel became NaN while the
+  // operator reported success. Bound it below the window.
+  const int displacement = std::clamp( params.displacement, 1, window - 1 );
 
   int dx = 0;
   int dy = 0;

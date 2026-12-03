@@ -692,9 +692,14 @@ sicnu::data::BandRole modisBandRole(const QString& bandName)
     const auto m = bRe.match(bandName.trimmed());
     if (!m.hasMatch())
         return sicnu::data::BandRole::Unknown;
+    // F-S-processing-algorithms-09-01 (#2160): MODIS b6 is 1640 nm (SWIR1);
+    // it used to be labelled SWIR2, so role-based selection substituted
+    // 1.64 µm for the 2.1 µm band and NBR-style indices were computed from
+    // the wrong channel. b7 (2130 nm) is the SWIR2 role; b5 (1240 nm) is not
+    // one of the standard SWIR roles → Unknown.
     static const BandRole roles[] = {
         BandRole::Unknown, BandRole::Red, BandRole::NIR, BandRole::Blue,
-        BandRole::Green, BandRole::SWIR1, BandRole::SWIR2, BandRole::SWIR2,
+        BandRole::Green, BandRole::Unknown, BandRole::SWIR1, BandRole::SWIR2,
     };
     const int idx = m.captured(1).toInt();
     return (idx >= 1 && idx <= 7) ? roles[idx] : BandRole::Unknown;

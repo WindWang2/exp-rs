@@ -69,3 +69,29 @@ TEST_CASE( "F-S-agent-cartography-01-01: every registered operator stamps a cano
             root, op->determinismGrade() ) );
     }
 }
+
+TEST_CASE( "F-S-operators-io-01-02: fabric operators declare the nested query intent they read",
+           "[operators][swarm_p2][schema]" )
+{
+    // fabricIntentFromJson reads a nested "query" object (bbox, collections,
+    // ids, sensors, …); none of the four fabric schemas declared it, so a
+    // schema-validating caller's filters vanished silently.
+    auto &registry = sicnu::operators::RSOperatorRegistry::instance();
+    int checked = 0;
+    for ( const std::string &name : registry.operatorNames() )
+    {
+        if ( name.rfind( "io:", 0 ) != 0 )
+            continue;
+        auto op = registry.create( name );
+        REQUIRE( op != nullptr );
+        const Json::Value schema = op->schema();
+        const Json::Value &props = schema["properties"];
+        if ( !props.isMember( "catalog" ) )
+            continue; // not a fabric intent operator
+        ++checked;
+        INFO( "operator " << name );
+        REQUIRE( props.isMember( "query" ) );
+        CHECK( props["query"]["type"].asString() == "object" );
+    }
+    CHECK( checked >= 4 );
+}

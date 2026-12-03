@@ -21452,3 +21452,79 @@ sicnu_discover_tests(test_agent_swarm_p2_tools TEST_PREFIX "test_agent_swarm_p2_
 
 sicnu_add_test(test_processing_swarm_p2_vector)
 target_link_libraries(test_processing_swarm_p2_vector PRIVATE sicnu_processing)
+
+add_executable(test_agent_swarm_p2_mapspec test_agent_swarm_p2_mapspec.cpp)
+target_link_libraries(test_agent_swarm_p2_mapspec PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  sicnu_agent
+)
+sicnu_link_jsoncpp(test_agent_swarm_p2_mapspec)
+target_include_directories(test_agent_swarm_p2_mapspec PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_agent_swarm_p2_mapspec PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_agent_swarm_p2_mapspec TEST_PREFIX "test_agent_swarm_p2_mapspec::")
+
+add_executable(test_app_swarm_p2_georef test_app_swarm_p2_georef.cpp)
+target_link_libraries(test_app_swarm_p2_georef PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  qgis_gui
+  qgis_analysis
+  sicnu_geo_rs_shell
+)
+target_include_directories(test_app_swarm_p2_georef PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_SOURCE_DIR}/src/app/georeferencer
+  ${CMAKE_SOURCE_DIR}/src/analysis/georeferencing
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_app_swarm_p2_georef PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_app_swarm_p2_georef TEST_PREFIX "test_app_swarm_p2_georef::")
+
+add_executable(test_processing_swarm_p2_r8 test_processing_swarm_p2_r8.cpp)
+target_link_libraries(test_processing_swarm_p2_r8 PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  qgis_core
+  sicnu_processing
+  sicnu_operators
+  sicnu_runtime
+  GDAL::GDAL
+)
+sicnu_link_jsoncpp(test_processing_swarm_p2_r8)
+target_include_directories(test_processing_swarm_p2_r8 PRIVATE
+  ${CMAKE_SOURCE_DIR}
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_processing_swarm_p2_r8 PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_processing_swarm_p2_r8 TEST_PREFIX "test_processing_swarm_p2_r8::")
+
+add_executable(test_geospatial_swarm_p2_probe test_geospatial_swarm_p2_probe.cpp)
+target_link_libraries(test_geospatial_swarm_p2_probe PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Sicnu::Geospatial
+)
+sicnu_link_jsoncpp(test_geospatial_swarm_p2_probe)
+target_include_directories(test_geospatial_swarm_p2_probe PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_geospatial_swarm_p2_probe PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_geospatial_swarm_p2_probe TEST_PREFIX "test_geospatial_swarm_p2_probe::")
