@@ -49,11 +49,11 @@ SAR 校验族、向量 sink 族、TaskCenter/fabric 状态机族）可直接复�
 | 1b | `rg -n 'windows-test-tier\|macos-test-tier' .github/workflows` | 5 命中 ≥ 2 ✓ |
 | 1c | `QT_QPA_PLATFORM=offscreen ctest -L tier=platform -j1 --timeout 600` | 5/5 Passed ✓（本机 linux；Windows/macOS 运行 not-executed，CI dispatch-only） |
 | 2 | P2 处置表 | 65 条（<80，**未达**，见上节声明） |
-| 2b | `ctest -R '_swarm_p2_' -j1` | 43/43 passed，exit 0 ✓（logs/ctest-swarm-p2.log） |
+| 2b | `ctest -R '_swarm_p2_' -j1` | 47/47 passed，exit 0 ✓（logs/ctest-swarm-p2.log） |
 | 3 | 旧 6 条 P1 判定 | BASELINE.md §3，6/6 已修（含 git log -S / rg 证据）✓ |
 | 4 | ADR 编号唯一 + CLAUDE.md 注记 | `ls docs/adr \| cut -d- -f1 \| sort \| uniq -d` 为空；`rg 'highest\|最高' CLAUDE.md` 0 命中 ✓ |
 | 5 | 根目录陈旧脚本 | build.cmd/configure_wb7.cmd/build_wb7.cmd 均不存在 ✓ |
-| 6 | `ctest -R 'agent\|processing\|operator\|geospatial' -j1 --output-on-failure` | **100% passed out of 563**，exit 0 ✓（logs/ctest-modules.log） |
+| 6 | `ctest -R 'agent\|processing\|operator\|geospatial' -j1 --output-on-failure` | **100% passed out of 565**，exit 0 ✓（logs/ctest-modules.log） |
 | 7 | 三份独立审查 | REVIEW_LOG.md（子代理 #1/#2/#3；P0/P1 记录在内） |
 | 8 | GOAL 措辞检查 | `grep -E "尽量\|适当\|必要时\|合理\|充分\|酌情" GOAL.md \| grep -vc "grep -E"` = 0 ✓ |
 
