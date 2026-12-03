@@ -53,6 +53,9 @@
 | P2 | F-S-operators-rs-06-01 | operators | fixed | tests/test_operators_swarm_p2_schema.cpp（object/boolean/array 类型对齐） |
 | P2 | F-S-processing-05-02 | processing | fixed | tests/test_processing_swarm_p2_sar.cpp（负 noiseVariance 拒绝） |
 | P2 | F-S-agent-tools-01-01 | agent | fixed | tests/test_agent_swarm_p2_tools.cpp（covs 按类展平；JM 距离恢复有限值） |
+| P2 | F-S-agent-cartography-01-01 | agent | fixed | tests/test_operators_swarm_p2_schema.cpp（produce grade→tolerance；测试遍历全部注册算子 stamp，连带发现 temporal_seasonal_breaks 的带注解 grade 串并修复） |
+| P2 | F-S-processing-12-04 | processing | fixed | tests/test_processing_swarm_p2_vector.cpp（MultiPoint 输入 hull 多边形写入 Polygon sink；按上游语义） |
+| P2 | F-S-processing-14-03 | processing | fixed | tests/test_processing_swarm_p2_vector.cpp（sink singleType，单部件不再回包） |
 | P2 | F-S-agent-spatial-tools-01-01 | agent | deferred-owned-by-track05 | src/agent/spatial_tools/governance_tools.cpp 属排除文件（track 05） |
 | P2 | F-S-agent-01-05 | agent | deferred-owned-by-track05 | src/agent/agent_copilot_dock_widget.cpp 属排除文件（track 05） |
 | P2 | F-S-geospatial-02-02 | geospatial | deferred-owned-by-track02 | src/geospatial/cog/** 属排除文件（track 02 新增 API） |

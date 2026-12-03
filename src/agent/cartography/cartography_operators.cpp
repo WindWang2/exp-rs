@@ -472,7 +472,11 @@ class ProduceOperator final : public sicnu::operators::RSOperator
                "manifest path (or the artifact when the manifest is disabled) — "
                "workflow-chainable.";
     }
-    std::string determinismGrade() const override { return "bit_exact"; }
+    // F-S-agent-cartography-01-01 (#2163): the schema stamp accepts only
+    // bit-exact|tolerance; the old "bit_exact" token made stampDeterminismGrade
+    // throw and the operator had no MCP schema at all. The delivered manifest
+    // and PDF exports embed timestamps, so the honest grade is tolerance.
+    std::string determinismGrade() const override { return "tolerance"; }
     RSOperatorMemoryPolicy memoryPolicy() const override
     {
         return RSOperatorMemoryPolicy::UnsupportedForLargeRaster;

@@ -6,6 +6,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "operators/framework/rs_operator_registry.h"
+#include "operators/framework/rs_schema.h"
 
 #include <json/json.h>
 
@@ -46,4 +47,25 @@ TEST_CASE( "F-S-operators-rs-06-01: quality_mosaic declares the shapes run() rea
     CHECK( props["provenance"]["type"].asString() == "boolean" );
     CHECK( props["overviews"]["type"].asString() == "array" );
     CHECK( props["overviews"]["items"]["type"].asString() == "integer" );
+}
+
+TEST_CASE( "F-S-agent-cartography-01-01: every registered operator stamps a canonical determinism grade",
+           "[operators][swarm_p2][schema]" )
+{
+    // Master behavior (red): cartography:produce returns "bit_exact" while
+    // the stamp vocabulary is bit-exact|tolerance — stampDeterminismGrade
+    // throws and the operator has no MCP schema at all. Fixed: every
+    // registered operator carries a grade the stamp accepts.
+    auto &registry = sicnu::operators::RSOperatorRegistry::instance();
+    const auto names = registry.operatorNames();
+    REQUIRE( !names.empty() );
+    for ( const std::string &name : names )
+    {
+        auto op = registry.create( name );
+        REQUIRE( op != nullptr );
+        Json::Value root( Json::objectValue );
+        INFO( "operator " << name << " grade=" << op->determinismGrade() );
+        CHECK_NOTHROW( sicnu::operators::schema::stampDeterminismGrade(
+            root, op->determinismGrade() ) );
+    }
 }

@@ -135,3 +135,10 @@
 **处置（4 fixed + 6 deferred）**：fixed：processing-11-02（otb_radiometric_indices 声明 BLUE..MIR_CHANNEL 五个波段参数）、operators-rs-06-01（quality_mosaic 的 balancing/seamline/blending/qualityWeights→object、provenance→boolean、overviews→integer 数组，与 run() 读取一致）、processing-05-02（noiseVariance 非正拒绝）、agent-tools-01-01（classification_diagnosis covs 按类展平为 row-major dim×dim，JM 距离恢复有限值）。deferred：spatial-tools-01-01/agent-01-05→track05；geospatial-02-02/02-03/03-01→track02（cog/** 与 doctor/** 排除文件）；operators-rs-04-02→wontfix-with-reason（src/analysis 写范围外）。
 **红→绿**：OTB 11-02 红（5/5 断言失败）→ 绿 12 断言；schema 06-01 红（7 失败）→ 绿 12；SAR 05-02 红（1 失败）→ 绿 5；tools 01-01 红（JM 为 null）→ 绿 4（断言按实现公式放宽为有限且 >1.4——实现给出 2.0 即完全可分）。
 **相邻回归**：test_otb_new_algorithms_params(65) · test_otb_segmentation_params(115) · test_rs_operators(9118) · test_agent_tools_3(153) · test_sar_radiometric_state(404)。
+
+## Phase R6 · agent 收尾 + processing 向量族（2026-12-03）
+
+**处置（3 fixed + 1 附带修复）**：agent-cartography-01-01（produce determinismGrade "bit_exact"→"tolerance"——stamp 词表仅 bit-exact|tolerance，旧拼写使 MCP schema 直接抛异常；产物含时间戳故 tolerance 为诚实等级）、processing-12-04（convexhull sink 类型按上游语义：MultiPoint→Polygon，其余保持输入型——首版改为恒 Polygon 的假设被测试证伪：单点 hull 仍是点）、processing-14-03（multipart→singlepart sink 用 QgsWkbTypes::singleType 保留 Z/M、去掉 Multi）。**附带修复**：全算子 grade 遍历测试发现 `rs:temporal_seasonal_breaks` 返回 "bit-exact (CI bands: seeded-deterministic)"（带注解的非法 token，同样使 schema 抛异常）→ 规范为 "bit-exact"，注解移入注释。
+**红→绿**：vector 2/2 红（含首版修复后被测试暴露的"输入几何写入 sink"更深错误——改为按 hull 产出类型选择 sink 后绿，11 断言）；schema 遍历全注册算子红（1 失败=produce，383 断言）→ 绿 395 断言（连带 seasonal 修复后遍历通过）。
+**相邻回归**：test_rs_operators(9118) · test_vector_overlay_crs_transform(82) · test_processing_swarm_p2_otb(12) · test_agent_swarm_p2_harness(19)。
+**方法学留痕**：首版 hull 修复（恒 Polygon sink）在绿阶段被同一用例证伪并回退为上游语义——测试确实守住了错误修复。

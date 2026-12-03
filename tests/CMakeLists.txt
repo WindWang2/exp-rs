@@ -21449,3 +21449,6 @@ set_target_properties(test_agent_swarm_p2_tools PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
 )
 sicnu_discover_tests(test_agent_swarm_p2_tools TEST_PREFIX "test_agent_swarm_p2_tools::")
+
+sicnu_add_test(test_processing_swarm_p2_vector)
+target_link_libraries(test_processing_swarm_p2_vector PRIVATE sicnu_processing)
