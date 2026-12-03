@@ -1,0 +1,13 @@
+{
+  "id": "gdal_tools:gdal_calc",
+  "task": "raster-algebra",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "Band math by expression over raster bands A..Z (GDAL calc). Typical workflow tail: spectral prep -> calc -> threshold.",
+  "tags": [
+    "calc",
+    "algebra",
+    "expression"
+  ]
+}

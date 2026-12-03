@@ -736,6 +736,8 @@ private:
     // human-only repair-approval mint (the ONLY mint UI; #1733/#1760).
     // The dock class itself is a QDockWidget subclass.
     ::sicnu::app::agent_ops::AgentOpsControlCenterDock *m_agentOpsDock = nullptr;
+    QDockWidget *m_dataDoctorDock = nullptr;
+    QDockWidget *m_runtimeObservabilityDock = nullptr;
     QgsDockWidget *m_taskPanelDock = nullptr;
     QDockWidget *m_agentCopilotDock = nullptr;
 

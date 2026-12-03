@@ -1,0 +1,13 @@
+{
+  "id": "gdal_tools:gdal_retile",
+  "task": "tiling",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "Tile a raster into a grid of smaller output tiles (GDAL retile). Typical tail for pyramid/tile stores.",
+  "tags": [
+    "retile",
+    "tiling"
+  ],
+  "authoring": "handcrafted"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "gdal_tools:gdal_grid",
+  "task": "interpolation",
+  "input": "vector",
+  "output": "raster",
+  "gpu": false,
+  "notes": "Interpolate point vectors into a raster grid (GDAL grid: inverse distance, average, nearest, metrics).",
+  "tags": [
+    "grid",
+    "interpolation",
+    "points"
+  ]
+}

@@ -250,7 +250,7 @@ endfunction()
 
 # Helper function to add a Catch2 offscreen UI dialog test executable
 function(sicnu_add_dialog_test NAME)
-  cmake_parse_arguments(PARSE_ARGV 1 ARG "NO_DEFAULT_MAIN" "MAIN_SOURCE" "SOURCES;EXTRA_LIBS;EXTRA_INCLUDES")
+  cmake_parse_arguments(PARSE_ARGV 1 ARG "NO_DEFAULT_MAIN" "MAIN_SOURCE;TEST_PREFIX" "SOURCES;EXTRA_LIBS;EXTRA_INCLUDES")
 
   set(_srcs ${NAME}.cpp)
   if(ARG_MAIN_SOURCE)
@@ -306,7 +306,13 @@ function(sicnu_add_dialog_test NAME)
     CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
   )
   sicnu_link_jsoncpp(${NAME})
-  sicnu_discover_tests(${NAME})
+  # Optional TEST_PREFIX (same D15 gate-selection mechanism as the other
+  # adders): forwarded so track gates can select cases by binary name.
+  if(ARG_TEST_PREFIX)
+    sicnu_discover_tests(${NAME} TEST_PREFIX "${ARG_TEST_PREFIX}")
+  else()
+    sicnu_discover_tests(${NAME})
+  endif()
 endfunction()
 
 # Single jsoncpp resolution for hand-rolled test targets (#653): the canonical
@@ -375,6 +381,45 @@ catch_discover_tests(test_sample_fixtures
 
 # Geospatial I/O Foundation 4.0 (light targets — see sicnu_add_io_test above).
 sicnu_add_io_test(test_io_canonical_metadata)
+
+# Track 02 WP A — Qt-free batch diagnosis seam (light geospatial target).
+sicnu_add_io_test(test_data_doctor_batch)
+
+# Track 02 WP A — Data Doctor panel (offscreen dialog over RsScanPool seam).
+sicnu_add_dialog_test(test_data_doctor_dialog
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/data_doctor_dialog.cpp
+  EXTRA_LIBS sicnu_geospatial
+  TEST_PREFIX "test_data_doctor_dialog::"
+)
+
+# Track 02 WP C — runtime observability panel (offscreen, read-only sections).
+sicnu_add_dialog_test(test_runtime_observability_dialog
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/runtime_observability_dialog.cpp
+  EXTRA_LIBS sicnu_geospatial sicnu_runtime
+  TEST_PREFIX "test_runtime_observability_dialog::"
+)
+target_compile_definitions(test_runtime_observability_dialog PRIVATE CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+
+# Track 02 WP E — toolbox sidecar coverage gate (light C++ mirror of the
+# scripts/algorithm_meta Python gates).
+add_executable(test_algorithm_meta_coverage processing/test_algorithm_meta_coverage.cpp)
+target_link_libraries(test_algorithm_meta_coverage PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+)
+target_compile_definitions(test_algorithm_meta_coverage PRIVATE CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_include_directories(test_algorithm_meta_coverage PRIVATE ${CMAKE_BINARY_DIR})
+set_target_properties(test_algorithm_meta_coverage PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+sicnu_discover_tests(test_algorithm_meta_coverage TEST_PREFIX "test_algorithm_meta_coverage::")
+
+# Track 02 WP D — STAC COG badge + remote range validation (local HTTP fixture).
+sicnu_add_dialog_test(test_stac_cog_validation
+  ${CMAKE_SOURCE_DIR}/tests/support/http_range_server.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/stac_browser_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/stac_client.cpp
+  EXTRA_LIBS sicnu_geospatial
+  TEST_PREFIX "test_stac_cog_validation::"
+)
 
 # RS14-07 Parameter Sensitivity & Uncertainty Studio (light study targets).
 sicnu_add_study_test(test_study_spec)
@@ -2791,6 +2836,34 @@ target_include_directories(test_mcp_server PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 sicnu_discover_tests(test_mcp_server)
+
+# Track 02 WP B — MCP prompts surface (recipe-catalog projection).
+add_executable(test_mcp_prompts agent/test_mcp_prompts.cpp ../src/agent/mcp_server.cpp ../src/app/shell/processing_job_adapter.cpp)
+target_link_libraries(test_mcp_prompts PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  qgis_gui
+  sicnu_processing
+  sicnu_task_center
+  sicnu_data
+  sicnu_agent
+  Sicnu::experiment
+  Sicnu::experiment_bridge
+  GDAL::GDAL
+  Sicnu::agent_ops
+  jsoncpp
+)
+target_compile_definitions(test_mcp_prompts PRIVATE CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_include_directories(test_mcp_prompts PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_mcp_prompts PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+sicnu_discover_tests(test_mcp_prompts TEST_PREFIX "test_mcp_prompts::")
 
 # R14-C: run_workflow / resume_workflow server-side cancellation over the
 # real protocol entry (same compile-in-process pattern as test_mcp_server).

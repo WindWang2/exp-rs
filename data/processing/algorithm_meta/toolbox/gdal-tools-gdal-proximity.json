@@ -1,0 +1,12 @@
+{
+  "id": "gdal_tools:gdal_proximity",
+  "task": "distance-analysis",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "Per-pixel distance-to-target grid (GDAL proximity).",
+  "tags": [
+    "proximity",
+    "distance"
+  ]
+}

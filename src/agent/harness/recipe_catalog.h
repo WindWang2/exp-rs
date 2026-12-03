@@ -89,6 +89,30 @@ class RecipeCatalog {
     /// Problems recorded while loading (invalid metadata skipped a document).
     std::vector<std::string> loadProblems() const;
 
+    // ── MCP prompts projection (track 02 WP B) — read-only views ──────────
+    //
+    // The prompt surface never instantiates plans and never resolves dataset
+    // references: it projects the loaded catalog into MCP prompt descriptors
+    // and bounded, path-safe render text. Resolution stays at execution time
+    // (instantiateRecipe), so the projection has no initialization order of
+    // its own and cannot duplicate the harness's resolver semantics.
+
+    /// MCP prompt descriptors, sorted by name: [{name: "recipe/<recipe_id>",
+    /// title, description, arguments: [{name, description, required}]}]
+    /// (arguments = the recipe's declared slots). Empty array when the
+    /// catalog is not loaded.
+    Json::Value promptSummaries() const;
+
+    /// Renders the prompts/get message text for "recipe/<recipe_id>" with
+    /// caller-supplied argument values echoed verbatim. @p arguments keys
+    /// must match declared slot names (required slots must be present —
+    /// typed error otherwise). The text contains no resolved absolute paths
+    /// (resolution is an execution-time concern) and no credentials beyond
+    /// what the caller echoed.
+    /// Returns "" with a typed @p error on unknown prompt or bad arguments.
+    std::string promptDocument( const std::string &promptName, const Json::Value &arguments,
+                                HarnessError &error ) const;
+
     bool loaded() const { return mLoaded; }
 
   private:

@@ -8,6 +8,8 @@
 
 #include "agent_ops/ops_driver.h"
 #include "agent/harness/harness_error.h"
+#include "agent/harness/recipe_catalog.h"  // track 02 WP B: prompts projection
+#include "agent/tool_catalog/surface_redaction.h"
 #include "workflow/workflow_run_coordinator.h"
 #include "experiment/bridge/workflow_experiment_adapter.h"
 #include "core/sicnu_logging.h"
@@ -77,6 +79,12 @@
 #include <qgsfields.h>
 
 namespace {
+
+// Prompts surface budgets (track 02 WP B): one page ≤ 100 descriptors, one
+// rendered prompt ≤ 64 KiB — both enforced where the wire payload is built.
+constexpr int kMaxPromptsPerPage = 100;
+constexpr int kDefaultPromptsPerPage = 50;
+constexpr int kMaxPromptRenderBytes = 64 * 1024;
 
 /// Structured MCP tool error that preserves machine-readable codes in the
 /// JSON-RPC error.data field without losing the human-facing message.
@@ -726,6 +734,10 @@ void McpServer::handleRequest(const QVariantMap &request)
         QVariantMap toolsCap;
         toolsCap[QStringLiteral("listChanged")] = false;
         capabilities[QStringLiteral("tools")] = toolsCap;
+        // Track 02 WP B: prompts are live (recipe-catalog projection below).
+        QVariantMap promptsCap;
+        promptsCap[QStringLiteral("listChanged")] = false;
+        capabilities[QStringLiteral("prompts")] = promptsCap;
         result[QStringLiteral("capabilities")] = capabilities;
 
         QVariantMap serverInfo;
@@ -804,9 +816,70 @@ void McpServer::handleRequest(const QVariantMap &request)
     }
     else if (method == QStringLiteral("prompts/list"))
     {
-        QVariantMap result;
-        result[QStringLiteral("prompts")] = QVariantList();
-        sendResponse(id, result);
+        // Track 02 WP B: recipe-catalog projection. Same pagination protocol
+        // as tools/list (#643): numeric cursor refusals are typed (-32602),
+        // opt-in pagination via limit, one page ≤ kMaxPromptsPerPage.
+        int promptsCursor = 0;
+        const QString rawPromptCursor = params.value(QStringLiteral("cursor")).toString();
+        if (!rawPromptCursor.isEmpty())
+        {
+            bool cursorOk = false;
+            const int parsedCursor = rawPromptCursor.toInt(&cursorOk);
+            if (!cursorOk || parsedCursor < 0)
+            {
+                sendError(id, -32602,
+                          QStringLiteral("prompts/list: cursor must be a non-negative integer, got: %1")
+                              .arg(rawPromptCursor.left(64)));
+                return;
+            }
+            promptsCursor = parsedCursor;
+        }
+        int promptsLimit = params.value(QStringLiteral("limit")).toInt();
+        promptsLimit = promptsLimit > 0 ? qBound(1, promptsLimit, kMaxPromptsPerPage)
+                                        : kDefaultPromptsPerPage;
+        // Same typed mapping as prompts/get: a catalog read must never let a
+        // jsoncpp LogicError (hostile recipe document) escape a Qt slot.
+        try
+        {
+            sendResponse(id, handlePromptsList(promptsLimit, promptsCursor));
+        }
+        catch (const McpToolError &e)
+        {
+            sendError(id, e.rpcCode, QString::fromUtf8(e.what()));
+        }
+        catch (const std::exception &e)
+        {
+            sendError(id, -32602, QString::fromUtf8(e.what()));
+        }
+    }
+    else if (method == QStringLiteral("prompts/get"))
+    {
+        const QString promptName = params.value(QStringLiteral("name")).toString();
+        if (promptName.isEmpty())
+        {
+            sendError(id, -32602, QStringLiteral("prompts/get: name is required"));
+            return;
+        }
+        const QVariant rawPromptArguments = params.value(QStringLiteral("arguments"));
+        if (rawPromptArguments.isValid() && !rawPromptArguments.isNull() &&
+            rawPromptArguments.type() != QVariant::Map)
+        {
+            sendError(id, -32602, QStringLiteral("prompts/get 'arguments' must be an object"));
+            return;
+        }
+        const QVariantMap promptArguments = rawPromptArguments.toMap();
+        try
+        {
+            sendResponse(id, handlePromptsGet(promptName, promptArguments));
+        }
+        catch (const McpToolError &e)
+        {
+            sendError(id, e.rpcCode, QString::fromUtf8(e.what()));
+        }
+        catch (const std::exception &e)
+        {
+            sendError(id, -32602, QString::fromUtf8(e.what()));
+        }
     }
     else if (method == QStringLiteral("tools/list"))
     {
@@ -2658,6 +2731,88 @@ QVariantMap McpServer::handleGetInteractionSchema(const QString &toolName)
     result[QStringLiteral("category")] = QString::fromStdString(toolOpt->category);
     result[QStringLiteral("description")] = QString::fromStdString(toolOpt->description);
     result[QStringLiteral("inputSchema")] = sicnu::processing::jsonObjectToVariantMap(toolOpt->inputSchema);
+    return result;
+}
+
+// ── prompts surface (track 02 WP B): recipe-catalog projection ──────────────
+
+QVariantMap McpServer::handlePromptsList(int limit, int cursor)
+{
+    QVariantMap result;
+    auto &catalog = sicnu::agent::harness::RecipeCatalog::instance();
+    if (!catalog.loaded())
+        catalog.reload(); // catalog's own default-directory load path — the projection adds no order
+    const Json::Value prompts = catalog.promptSummaries();
+    const int total = static_cast<int>(prompts.size());
+    QVariantList page;
+    int nextCursor = -1;
+    for (int i = cursor; i < total; ++i)
+    {
+        if (page.size() >= limit)
+        {
+            nextCursor = i;
+            break;
+        }
+        page.append(sicnu::processing::jsonValueToVariant(prompts[static_cast<Json::ArrayIndex>(i)]));
+    }
+    result[QStringLiteral("prompts")] = page;
+    result[QStringLiteral("count")] = page.size();
+    result[QStringLiteral("total")] = total;
+    result[QStringLiteral("cursor")] = cursor;
+    if (nextCursor >= 0)
+        result[QStringLiteral("nextCursor")] = nextCursor;
+    return result;
+}
+
+QVariantMap McpServer::handlePromptsGet(const QString &name, const QVariantMap &arguments)
+{
+    auto &catalog = sicnu::agent::harness::RecipeCatalog::instance();
+    if (!catalog.loaded())
+        catalog.reload();
+
+    if (name.size() > 256)
+        throw McpToolError(QStringLiteral("prompts/get: name too long"),
+                           QStringLiteral("INVALID_PARAMETER"), QStringLiteral("validation"), -32602);
+
+    Json::Value argsJson(Json::objectValue);
+    for (auto it = arguments.constBegin(); it != arguments.constEnd(); ++it)
+        argsJson[it.key().toStdString()] = sicnu::processing::variantToJsonValue(it.value());
+
+    sicnu::agent::harness::HarnessError harnessError;
+    const std::string rendered =
+        catalog.promptDocument(name.toStdString(), argsJson, harnessError);
+    if (rendered.empty() || !harnessError.summary.empty())
+    {
+        // Unknown prompt, unknown argument and missing required slot are all
+        // invalid-params protocol faults (-32602); the harness code rides along.
+        throw McpToolError(harnessError.summary.empty()
+                               ? QStringLiteral("prompts/get: unknown failure")
+                               : QString::fromStdString(harnessError.summary),
+                           QString::fromStdString(harnessError.code),
+                           QStringLiteral("validation"), -32602);
+    }
+
+    // Wire budgets: the shared redaction pass first (credentials never leave
+    // the process), then the 64 KiB render cap.
+    const QString redacted =
+        sicnu::agent::tool_catalog::redaction::redact(QString::fromStdString(rendered));
+    const QByteArray utf8 = redacted.toUtf8();
+    if (utf8.size() > kMaxPromptRenderBytes)
+        throw McpToolError(
+            QStringLiteral("rendered prompt exceeds the %1 KiB budget (%2 bytes)")
+                .arg(kMaxPromptRenderBytes / 1024)
+                .arg(utf8.size()),
+            QStringLiteral("PROMPT_TOO_LARGE"), QStringLiteral("validation"), -32000);
+
+    QVariantMap content;
+    content[QStringLiteral("type")] = QStringLiteral("text");
+    content[QStringLiteral("text")] = QString::fromUtf8(utf8);
+    QVariantMap message;
+    message[QStringLiteral("role")] = QStringLiteral("user");
+    message[QStringLiteral("content")] = content;
+    QVariantMap result;
+    result[QStringLiteral("description")] = QStringLiteral("Recipe prompt: ") + name;
+    result[QStringLiteral("messages")] = QVariantList{ message };
     return result;
 }
 

@@ -98,6 +98,11 @@ void RecipeCatalog::setDirectory( const std::string &directory )
   mLoaded = false;
 }
 
+std::string RecipeCatalog::directory() const
+{
+  return mDirectory;
+}
+
 std::string RecipeCatalog::defaultDirectory() const
 {
   const QString envDir = QProcessEnvironment::systemEnvironment().value(
@@ -413,6 +418,171 @@ Json::Value RecipeCatalog::listRecipes() const
     summaries.append( summary );
   }
   return summaries;
+}
+
+// ── MCP prompts projection (track 02 WP B) — read-only views ────────────────
+
+namespace {
+
+/// Canonical prompt id is "recipe/<recipe_id>"; parse it back, typed failure
+/// for anything else (including bare ids — clients must not guess prefixes).
+bool parsePromptName( const std::string &promptName, std::string &recipeId )
+{
+  static const std::string kPrefix = "recipe/";
+  if ( promptName.size() <= kPrefix.size() ||
+       promptName.compare( 0, kPrefix.size(), kPrefix ) != 0 )
+    return false;
+  recipeId = promptName.substr( kPrefix.size() );
+  return !recipeId.empty();
+}
+
+} // namespace
+
+Json::Value RecipeCatalog::promptSummaries() const
+{
+  Json::Value prompts( Json::arrayValue );
+  if ( !mLoaded )
+    return prompts;
+  std::vector<std::string> ids = mRecipes.getMemberNames();
+  std::sort( ids.begin(), ids.end() );
+  for ( const std::string &id : ids )
+  {
+    const Json::Value &recipe = mRecipes[id];
+    Json::Value prompt( Json::objectValue );
+    prompt["name"] = "recipe/" + id;
+    prompt["title"] = recipe.get( "title", "" ).asString();
+    const std::string description = recipe.get( "description", "" ).asString();
+    prompt["description"] = description.empty() ? recipe.get( "intent", "" ).asString() : description;
+    Json::Value arguments( Json::arrayValue );
+    for ( const auto &slot : recipe.get( "slots", Json::Value( Json::arrayValue ) ) )
+    {
+      Json::Value argument( Json::objectValue );
+      argument["name"] = slot.get( "name", "" ).asString();
+      argument["description"] = slot.get( "description", "" ).asString();
+      argument["required"] = slot.get( "required", true ).asBool();
+      arguments.append( argument );
+    }
+    prompt["arguments"] = arguments;
+    prompts.append( prompt );
+  }
+  return prompts;
+}
+
+/// Projected recipe prose on one line: a newline inside a catalog-authored
+/// field must never forge a render section header ("Steps:", "Arguments:")
+/// in the message an LLM consumes as user content. Caller argument echoes
+/// stay verbatim (they are the client's own content, D-007).
+static std::string singleLine( const std::string &value )
+{
+  std::string out;
+  out.reserve( value.size() );
+  for ( const char c : value )
+    out += ( c == '\n' || c == '\r' ) ? ' ' : c;
+  return out;
+}
+
+std::string RecipeCatalog::promptDocument( const std::string &promptName,
+                                           const Json::Value &arguments,
+                                           HarnessError &error ) const
+{
+  std::string recipeId;
+  if ( !parsePromptName( promptName, recipeId ) )
+  {
+    error = HarnessError::make( error_codes::kInvalidParameter,
+                                "prompt name must be \"recipe/<recipe_id>\", got: " + promptName );
+    return {};
+  }
+  const Json::Value recipe = this->recipe( recipeId );
+  if ( recipe.isNull() )
+  {
+    error = HarnessError::make( error_codes::kToolNotFound,
+                                "Unknown prompt: " + promptName );
+    return {};
+  }
+  if ( !arguments.isObject() )
+  {
+    error = HarnessError::make( error_codes::kInvalidParameter,
+                                "arguments must be an object of slot values" );
+    return {};
+  }
+
+  // Validate every supplied argument against the declared slots — the same
+  // closed set instantiateRecipe will enforce at execution time.
+  // Not named `slots`: that token is a Qt keyword macro in TUs with moc.
+  Json::Value declaredSlots( Json::arrayValue );
+  for ( const auto &slot : recipe.get( "slots", Json::Value( Json::arrayValue ) ) )
+    declaredSlots.append( slot );
+  std::map<std::string, const Json::Value *> declared;
+  for ( const auto &slot : declaredSlots )
+    declared[slot.get( "name", "" ).asString()] = &slot;
+
+  for ( const std::string &key : arguments.getMemberNames() )
+  {
+    if ( declared.find( key ) == declared.end() )
+    {
+      Json::Value details( Json::objectValue );
+      details["argument"] = key;
+      error = HarnessError::make( error_codes::kInvalidParameter,
+                                  "Unknown argument for recipe " + recipeId + ": " + key,
+                                  details );
+      return {};
+    }
+  }
+  for ( const auto &entry : declared )
+  {
+    const Json::Value &slot = *entry.second;
+    const std::string slotName = entry.first;
+    const bool required = slot.get( "required", true ).asBool();
+    const bool supplied = arguments.isMember( slotName ) && arguments[slotName].isString() &&
+                          !arguments[slotName].asString().empty();
+    if ( required && !supplied )
+    {
+      Json::Value details( Json::objectValue );
+      details["slot"] = slotName;
+      error = HarnessError::make( error_codes::kInvalidParameter,
+                                  "Required recipe slot not bound: " + slotName, details );
+      return {};
+    }
+  }
+
+  // Bounded, path-safe render: the structure the client needs to act on, with
+  // its own argument echoes verbatim. No dataset resolution here.
+  std::string text;
+  text += "Recipe: " + recipe.get( "recipe_id", recipeId ).asString() + "\n";
+  text += "Title: " + singleLine( recipe.get( "title", "" ).asString() ) + "\n";
+  const std::string description = recipe.get( "description", "" ).asString();
+  if ( !description.empty() )
+    text += "Description: " + singleLine( description ) + "\n";
+  const std::string intent = recipe.get( "intent", "" ).asString();
+  if ( !intent.empty() )
+    text += "Intent: " + singleLine( intent ) + "\n";
+  if ( recipe.isMember( "modality" ) && recipe["modality"].isString() )
+    text += "Modality: " + recipe["modality"].asString() + "\n";
+  text += "\nArguments:\n";
+  for ( const auto &slot : declaredSlots )
+  {
+    const std::string slotName = slot.get( "name", "" ).asString();
+    text += "- " + slotName + ( slot.get( "required", true ).asBool() ? " (required)" : " (optional)" );
+    if ( arguments.isMember( slotName ) && arguments[slotName].isString() &&
+         !arguments[slotName].asString().empty() )
+      text += ": " + arguments[slotName].asString();
+    text += "\n";
+  }
+  text += "\nSteps:\n";
+  for ( const auto &step : recipe.get( "steps", Json::Value( Json::arrayValue ) ) )
+  {
+    text += "- " + step.get( "id", "" ).asString() + " -> " +
+            step.get( "operator_id", "" ).asString() + "\n";
+  }
+  text += "\nOutputs:\n";
+  for ( const auto &output : recipe.get( "outputs", Json::Value( Json::arrayValue ) ) )
+    text += "- " + output.get( "name", "" ).asString() + " (" +
+            output.get( "kind", "" ).asString() + ")\n";
+  const Json::Value &verification = recipe["verification"];
+  if ( verification.isObject() && verification.isMember( "description" ) &&
+       verification["description"].isString() )
+    text += "\nVerification: " + verification["description"].asString() + "\n";
+  return text;
 }
 
 Json::Value RecipeCatalog::recipe( const std::string &recipeId ) const

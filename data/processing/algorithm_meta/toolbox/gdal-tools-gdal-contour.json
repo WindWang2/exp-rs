@@ -1,0 +1,13 @@
+{
+  "id": "gdal_tools:gdal_contour",
+  "task": "vectorization",
+  "input": "raster",
+  "output": "vector",
+  "gpu": false,
+  "notes": "Extract contour lines from a DEM at an interval (GDAL contour).",
+  "tags": [
+    "contour",
+    "dem",
+    "isolines"
+  ]
+}

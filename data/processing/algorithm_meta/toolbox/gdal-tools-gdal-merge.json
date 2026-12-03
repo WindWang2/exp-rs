@@ -1,0 +1,12 @@
+{
+  "id": "gdal_tools:gdal_merge",
+  "task": "mosaic",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "Merge multiple rasters into one mosaic (GDAL merge). For virtual mosaics prefer gdalbuildvrt.",
+  "tags": [
+    "merge",
+    "mosaic"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "id": "gdal_tools:ogrtindex",
+  "task": "index-building",
+  "input": "vector",
+  "output": "vector",
+  "gpu": false,
+  "notes": "Build a tile index layer over vector datasets (OGR tindex).",
+  "tags": [
+    "tindex",
+    "index"
+  ]
+}

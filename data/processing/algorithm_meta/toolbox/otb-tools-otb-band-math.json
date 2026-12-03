@@ -1,0 +1,13 @@
+{
+  "id": "otb_tools:otb_band_math",
+  "task": "band-math",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "OTB band math by expression over the input image bands.",
+  "tags": [
+    "bandmath",
+    "expression",
+    "otb"
+  ]
+}

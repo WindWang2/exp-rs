@@ -739,3 +739,53 @@ plus the wb5–9 regression suites this track extends
 (`test_selection_context`, `test_provenance_section`,
 `test_command_registry`, `test_mapspec`, `test_pipeline_scene`,
 `test_qgis_display_manager`).
+
+# Part VII — Platform capability panels (track 02)
+
+## 35. Data Doctor panel (goal WP A)
+
+`DataDoctorDialog` (src/app/dialogs/data_doctor_dialog.{h,cpp}) is the
+desktop face of the Qt-free doctor kernel (`src/geospatial/doctor/`); the
+kernel gained `runBatch()` (`data_doctor_batch.*`) — sequential, ordered,
+read-only batch diagnosis with a path-aware cancel predicate and a per-file
+phase-boundary budget (30 s in the UI) that yields partial-but-well-formed
+reports. The dock (`DataDoctorDock`, hidden by default, Window-menu toggle)
+keeps the thin-client law: the batch runs on the sanctioned `RsScanPool`
+(generation-stamped, `marshalTo` delivery — the va_source form), the input
+surface is a plain path list, and the findings table is a projection
+(check/severity/message rows with `SicnuUi::Tokens` severity colors). The
+only repair path is an explicit 修复-via-Task-Center button, enabled solely
+when the selected finding's remediation advice names an operator id this
+build actually registered (`RSOperatorRegistry::hasOperator`) — the kernel's
+`auto_fixable=false` advice-only contract stays intact; anything else renders
+as advice text with the repair button disabled and its reason in the tooltip.
+The dialog is on the thin-client scan list (`test_ui_task_center_contract`).
+
+## 36. Runtime observability panel (goal WP C)
+
+`RuntimeObservabilityDialog` (`RuntimeObservabilityDock`) is a strictly
+read-only projection over four kernels: GPU inventory
+(`NvidiaInventory::probe()`), model session pool
+(`ModelRuntimeRegistry::poolStats()`), `agent.run.metrics`
+(`RingTraceSink` snapshot filtered on the `sicnu.agent-metrics/1` events, or
+the file sink's active path + dropped count) and the fault registry
+(`armedFaultCount()` + the new `armedFaults()` read-only snapshot in
+`fault_registry.h` — the panel never arms). Polling is 1000 ms and stops on
+hide/teardown; an absent kernel surface renders 不可用 with the kernel's own
+reason (e.g. tracing disabled, NVML unavailable) instead of inventing data.
+A source-scan gate in `test_runtime_observability_dialog` keeps the dialog
+source free of destructive widget/kernel calls.
+
+## 37. STAC browser COG badges (goal WP D)
+
+The STAC browser results table gains a COG badge column driven by the new
+bounded range-validation entry `validateCogRemote`
+(`src/geospatial/cog/cog_remote.*`, ADR 0139 network contract: probe via
+`probe_remote`, structural validation through `/vsicurl/` so every read is a
+range request, no second network stack). Badge states are the kernel's
+honest taxonomy: `pass / fail(reason) / checking / not-applicable /
+unreachable`. Validation runs per row on the bounded `RsScanPool`
+(≤ pool workers, per-asset probe budget 20 s), generation-stamped so a newer
+page or a hidden dialog drops stale landings; items without a COG-like asset
+badge `not-applicable` synchronously with no network work. The existing
+Load flow is unchanged (it already pre-opens off the GUI thread).

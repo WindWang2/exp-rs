@@ -1,0 +1,13 @@
+{
+  "id": "gdal_tools:gdalbuildvrt",
+  "task": "mosaic",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "Build a virtual (VRT) mosaic over multiple rasters without copying pixels (GDAL buildvrt).",
+  "tags": [
+    "vrt",
+    "mosaic",
+    "virtual"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "id": "qgis_algorithms:rs_band_math",
+  "task": "band-math",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "Native band math over multi-band rasters (RS flavor): expression per band with NaN-aware NoData.",
+  "tags": [
+    "bandmath",
+    "expression"
+  ],
+  "authoring": "handcrafted"
+}

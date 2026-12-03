@@ -1,0 +1,14 @@
+{
+  "id": "gdal_tools:gdaldem",
+  "task": "terrain-analysis",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "DEM products (hillshade, slope, aspect, TRI, TPI, roughness) via GDAL dem. Input must be a projected DEM in linear units.",
+  "tags": [
+    "dem",
+    "hillshade",
+    "slope",
+    "aspect"
+  ]
+}

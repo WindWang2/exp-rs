@@ -1,0 +1,13 @@
+{
+  "id": "otb_tools:otb_mean_shift_smoothing",
+  "task": "filtering",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "Mean-shift smoothing (edge-preserving, OTB) — also the framework step of LSMS segmentation.",
+  "tags": [
+    "meanshift",
+    "smoothing",
+    "otb"
+  ]
+}

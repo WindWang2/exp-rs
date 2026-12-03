@@ -204,6 +204,20 @@ protected:
                                   int limit = 0, int cursor = 0,
                                   const SearchToolsFacets &facets = SearchToolsFacets());
     QVariantMap handleGetToolSchema(const QString &toolId);
+
+    // ── prompts surface (track 02 WP B) — read-only recipe projection ────
+    /// MCP prompts/list over the harness recipe catalog: one page of prompt
+    /// descriptors (name "recipe/<id>", title, description, arguments from
+    /// the recipe's slots). @p limit clamps to [1,100] (default 50);
+    /// @p cursor is a validated non-negative offset. An unloaded catalog
+    /// lazily loads via the catalog's own default-directory path — the
+    /// projection adds no initialization order of its own.
+    QVariantMap handlePromptsList(int limit = 0, int cursor = 0);
+    /// MCP prompts/get for "recipe/<id>" with slot arguments: validated
+    /// against the declared slots (unknown prompt / unknown argument /
+    /// missing required slot are typed failures), rendered to a bounded,
+    /// path-safe text (≤ kMaxPromptRenderBytes, credential-redacted).
+    QVariantMap handlePromptsGet(const QString &name, const QVariantMap &arguments);
     /// Unified Help 6.0: bounded help for a tool (summary, prerequisites,
     /// key parameters, related diagnostics). Token-budgeted: fields are
     /// char-capped so agents never ingest full documentation pages.

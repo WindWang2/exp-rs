@@ -1,0 +1,14 @@
+{
+  "id": "otb_tools:otb_gray_level_cooccurrence_matrix",
+  "task": "texture-analysis",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "Gray-level co-occurrence matrix texture descriptors (OTB GLCM).",
+  "tags": [
+    "glcm",
+    "texture",
+    "otb"
+  ],
+  "authoring": "handcrafted"
+}

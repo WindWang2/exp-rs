@@ -1,0 +1,12 @@
+{
+  "id": "otb_tools:otb_feature_extraction",
+  "task": "feature-extraction",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "OTB feature extraction (gradient, edge, texture family descriptors).",
+  "tags": [
+    "features",
+    "otb"
+  ]
+}

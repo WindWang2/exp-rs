@@ -1,0 +1,13 @@
+{
+  "id": "gdal_tools:gdalwarp",
+  "task": "reprojection",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "Reproject to a target CRS and/or clip to an extent (GDAL warp; further options such as cutline via the EXTRA passthrough). Prefer for CRS harmonization before change detection.",
+  "tags": [
+    "warp",
+    "reproject",
+    "clip"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "id": "otb_tools:otb_convert",
+  "task": "conversion",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "OTB convert: type/bit-depth conversion with optional scaling.",
+  "tags": [
+    "convert",
+    "datatype",
+    "otb"
+  ]
+}
