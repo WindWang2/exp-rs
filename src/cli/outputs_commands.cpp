@@ -1,0 +1,559 @@
+// outputs_commands.cpp — see outputs_commands.h for the contract.
+#include "cli_commands.h"
+#include "exprs/exit_codes.h"
+#include "cli_project_ops.h"
+#include "outputs_commands.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QStringList>
+
+#include <json/json.h>
+
+#include "agent/spatial_tools/governance_tools.h"
+#include "app/data_project_serializer.h"
+#include "app/project_context.h"
+#include "data/asset_types.h"
+#include "data/data_asset.h"
+#include "data/governance/governance_types.h"
+#include "data/governance/retention_records.h"
+#include "data/governance/workspace_service.h"
+#include "processing/framework/output_catalog.h"
+#include "processing/framework/output_export.h"
+#include "processing/framework/output_retention.h"
+
+#include <qgsproject.h>
+
+#include <QDateTime>
+#include <QSettings>
+
+#include <cstdio>
+#include <QDomDocument>
+
+#include <memory>
+
+using namespace sicnu::cli;
+namespace exprs_ns = exprs;
+
+namespace
+{
+
+struct LoadedProject
+{
+    std::unique_ptr<sicnu::app::ProjectContext> context;
+    QgsProject project;
+};
+
+/// Loads a project + governance store (same seam as cli_project_ops).
+bool loadProject( const QString &path, LoadedProject &out, QString *error )
+{
+    if ( !QFileInfo::exists( path ) )
+    {
+        if ( error )
+            *error = QStringLiteral( "project file not found: %1" ).arg( path );
+        return false;
+    }
+    auto created = sicnu::app::ProjectContext::createHeadless();
+    if ( !created )
+    {
+        if ( error )
+            *error = QStringLiteral( "cannot create headless project context" );
+        return false;
+    }
+    out.context = created.take();
+    out.context->openWorkspaceStore( path );
+
+    // Restore diagnostics are warnings on a SUCCESSFUL read (same contract
+    // as cli_project_ops::loadGovernedProject).
+    sicnu::app::DataProjectSerializer serializer;
+    QObject::connect( &out.project, &QgsProject::readProject, &out.project,
+                      [&]( const QDomDocument &document ) {
+                          const sicnu::data::Result<void> restored =
+                              serializer.read( document, out.project, *out.context );
+                          for ( const sicnu::data::Diagnostic &d : restored.diagnostics() )
+                              std::fprintf( stderr, "[workspace] %s: %s\n",
+                                            qPrintable( d.code ), qPrintable( d.message ) );
+                      } );
+    if ( !out.project.read( path ) )
+    {
+        if ( error )
+            *error = QStringLiteral( "cannot read project: %1" ).arg( out.project.error() );
+        return false;
+    }
+    out.context->workspaceService().mirrorAllAssets();
+    return true;
+}
+
+/// Collects the generated-outputs snapshot through the shared collector
+/// (governance mirror + provenance — the same seam as the agent tools).
+QVector<sicnu::outputs::OutputRecord> collectFromProject( const LoadedProject &loaded )
+{
+    return sicnu::agent::spatial_tools::collectOutputRecords( &loaded.context->dataManager(),
+                                                              &loaded.context->workspaceService() );
+}
+
+Json::Value recordToJson( const sicnu::outputs::OutputRecord &record )
+{
+    Json::Value out( Json::objectValue );
+    out["executionId"] = record.executionId;
+    out["assetId"] = record.assetId;
+    out["path"] = record.path;
+    out["displayName"] = record.displayName;
+    out["kind"] = record.kind;
+    out["format"] = record.format;
+    out["state"] = sicnu::outputs::outputStateToString( record.state );
+    out["sizeBytes"] = static_cast<Json::Int64>( record.sizeBytes );
+    out["completedAtMs"] = static_cast<Json::Int64>( record.completedAtMs );
+    out["lineageReferenced"] = record.lineageReferenced;
+    return out;
+}
+
+int invalidUsage( const CliIO &io, const QString &sub, const QString &usage,
+                  const QString &reason = QString() )
+{
+    sicnu::cli::CliErrorDetails details;
+    details.exitCode = exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput );
+    details.expected = "usage: " + usage.toStdString();
+    details.actual = reason.toStdString();
+    details.hint = "usage: " + usage.toStdString();
+    return io.finish( false, "outputs", Json::Value( Json::nullValue ),
+                      exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ), {},
+                      reason.isEmpty() ? QStringLiteral( "invalid arguments for outputs %1" ).arg( sub ).toStdString()
+                                       : reason.toStdString(),
+                      &details );
+}
+
+int projectLoadFailure( const CliIO &io, const QString &error )
+{
+    sicnu::cli::CliErrorDetails details;
+    details.exitCode = exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput );
+    details.expected = "a readable project document";
+    details.actual = error.toStdString();
+    details.hint = "usage: outputs <list|export|verify|purge> ... <file.qgz|.qgs>";
+    return io.finish( false, "outputs", Json::Value( Json::nullValue ),
+                      exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ), {},
+                      error.toStdString(), &details );
+}
+
+QString argValue( const QStringList &args, const QString &key, bool *found = nullptr )
+{
+    for ( const QString &arg : args )
+    {
+        if ( arg.startsWith( key + QLatin1Char( '=' ) ) )
+        {
+            if ( found )
+                *found = true;
+            return arg.mid( key.size() + 1 );
+        }
+    }
+    if ( found )
+        *found = false;
+    return QString();
+}
+
+bool hasFlag( const QStringList &args, const QString &flag )
+{
+    return args.contains( flag );
+}
+
+} // namespace
+
+int sicnu::cli::commandOutputs( const QString &sub, QStringList args, const CliIO &io )
+{
+    const QString usage = QStringLiteral(
+        "outputs <list|export|verify|purge> ... (outputs list <project> [--execution=task-N] "
+        "[--state=temp|committed|archived|orphaned] [--limit=N] [--cursor=N] | "
+        "outputs export <project> --dest=<dir> (--execution=task-N | --asset=<id>[,...]) [--zip] | "
+        "outputs verify <dir> | outputs purge --temp <project> [--dry-run])" );
+
+    static const QStringList kKnownSubs = { QStringLiteral( "list" ), QStringLiteral( "export" ),
+                                            QStringLiteral( "verify" ), QStringLiteral( "purge" ) };
+    if ( !kKnownSubs.contains( sub ) )
+        return invalidUsage( io, sub, usage,
+                             QStringLiteral( "unknown subcommand '%1'" ).arg( sub ) );
+
+    // ---------------- verify (no project needed) ----------------
+    if ( sub == QLatin1String( "verify" ) )
+    {
+        if ( args.isEmpty() )
+            return invalidUsage( io, sub, usage, QStringLiteral( "verify needs a directory" ) );
+        const QString dir = args.takeFirst();
+        const QString manifestPath = QDir( dir ).filePath( QStringLiteral( "manifest.json" ) );
+        if ( !QFileInfo::exists( manifestPath ) )
+        {
+            sicnu::cli::CliErrorDetails details;
+            details.exitCode = exprs_ns::exitCodeValue( exprs_ns::ExitCode::ValidationFailure );
+            details.expected = "a directory containing manifest.json (sicnu.output-manifest/1)";
+            details.actual = dir.toStdString();
+            details.hint = "usage: outputs verify <dir>";
+            return io.finish( false, "outputs", Json::Value( Json::nullValue ),
+                              exprs_ns::exitCodeValue( exprs_ns::ExitCode::ValidationFailure ), {},
+                              "manifest not found: " + manifestPath.toStdString(), &details );
+        }
+        // A manifest is untrusted input; the parsers are type-guarded, and
+        // this guard keeps any residual exception on the documented exit-2
+        // path instead of terminating the CLI.
+        std::string mismatch;
+        try
+        {
+            mismatch = sicnu::outputs::verifyExportedTree( manifestPath.toStdString() );
+        }
+        catch ( const std::exception &e )
+        {
+            mismatch = std::string( "manifest verification failed: " ) + e.what();
+        }
+        catch ( ... )
+        {
+            mismatch = "manifest verification failed";
+        }
+        Json::Value data( Json::objectValue );
+        data["manifest"] = manifestPath.toStdString();
+        data["verified"] = mismatch.empty();
+        QFile manifestFile( manifestPath );
+        if ( manifestFile.open( QIODevice::ReadOnly ) )
+        {
+            if ( const auto parsed = sicnu::outputs::parseManifestJson(
+                     manifestFile.readAll().toStdString() ) )
+            {
+                data["entries"] = static_cast<Json::Int64>( parsed->entries.size() );
+                data["copied"] = parsed->summary.copied;
+                data["missing"] = parsed->summary.missing;
+            }
+        }
+        if ( !mismatch.empty() )
+        {
+            sicnu::cli::CliErrorDetails details;
+            details.exitCode = exprs_ns::exitCodeValue( exprs_ns::ExitCode::ValidationFailure );
+            details.actual = mismatch;
+            details.hint = "re-export the outputs; a mismatch means bytes or sizes changed after export";
+            return io.finish( false, "outputs", data,
+                              exprs_ns::exitCodeValue( exprs_ns::ExitCode::ValidationFailure ), {},
+                              mismatch, &details );
+        }
+        return io.finish( true, "outputs", data,
+                          exprs_ns::exitCodeValue( exprs_ns::ExitCode::Ok ), {} );
+    }
+
+    // ---------------- project-backed subcommands ----------------
+    // Flags and the positional project file may appear in any order
+    // (`outputs purge --temp <project> --dry-run` is as legal as the reverse).
+    QString projectPath;
+    for ( int i = 0; i < args.size(); ++i )
+    {
+        if ( !args.at( i ).startsWith( QLatin1String( "--" ) ) )
+        {
+            projectPath = args.takeAt( i );
+            break;
+        }
+    }
+    if ( projectPath.isEmpty() )
+        return invalidUsage( io, sub, usage, QStringLiteral( "a project file (.qgz/.qgs) is required" ) );
+
+    LoadedProject loaded;
+    QString loadError;
+    if ( !loadProject( projectPath, loaded, &loadError ) )
+        return projectLoadFailure( io, loadError );
+
+    // ---------------- list ----------------
+    if ( sub == QLatin1String( "list" ) )
+    {
+        sicnu::outputs::OutputQuery query;
+        bool found = false;
+        const QString execution = argValue( args, QStringLiteral( "--execution" ), &found );
+        if ( found )
+            query.executionId = execution.toStdString();
+        const QString state = argValue( args, QStringLiteral( "--state" ), &found );
+        if ( found )
+        {
+            if ( !sicnu::outputs::outputStateFromString( state.toStdString() ) )
+                return invalidUsage( io, sub, usage,
+                                     QStringLiteral( "unknown --state '%1' (temp|committed|archived|orphaned)" )
+                                         .arg( state ) );
+            query.state = state.toStdString();
+        }
+        const QString fromMs = argValue( args, QStringLiteral( "--from-ms" ), &found );
+        if ( found )
+            query.fromMs = fromMs.toLongLong();
+        const QString toMs = argValue( args, QStringLiteral( "--to-ms" ), &found );
+        if ( found )
+            query.toMs = toMs.toLongLong();
+
+        const QVector<sicnu::outputs::OutputRecord> records = collectFromProject( loaded );
+        sicnu::outputs::OutputCatalog catalog;
+        catalog.replaceRecords( std::vector<sicnu::outputs::OutputRecord>( records.cbegin(), records.cend() ) );
+        bool limitFound = false;
+        const QString limitText = argValue( args, QStringLiteral( "--limit" ), &limitFound );
+        bool cursorFound = false;
+        const QString cursorText = argValue( args, QStringLiteral( "--cursor" ), &cursorFound );
+        if ( cursorText.isEmpty() && hasFlag( args, QStringLiteral( "--cursor" ) ) )
+            return invalidUsage( io, sub, usage, QStringLiteral( "--cursor needs a numeric value" ) );
+        const int limit = limitFound ? limitText.toInt() : 100;
+        if ( limitFound && limit <= 0 )
+            return invalidUsage( io, sub, usage, QStringLiteral( "--limit must be positive" ) );
+        const int cursor = cursorFound ? cursorText.toInt() : 0;
+        const sicnu::outputs::OutputPage page = catalog.query( query, limit, cursor );
+
+        Json::Value data( Json::objectValue );
+        Json::Value outputs( Json::arrayValue );
+        for ( const sicnu::outputs::OutputRecord &record : page.records )
+            outputs.append( recordToJson( record ) );
+        data["outputs"] = outputs;
+        data["count"] = static_cast<Json::Int64>( page.records.size() );
+        data["total"] = static_cast<Json::Int64>( page.total );
+        if ( page.nextCursor != 0 )
+            data["nextCursor"] = page.nextCursor;
+        return io.finish( true, "outputs", data,
+                          exprs_ns::exitCodeValue( exprs_ns::ExitCode::Ok ), {} );
+    }
+
+    // ---------------- export ----------------
+    if ( sub == QLatin1String( "export" ) )
+    {
+        bool destFound = false;
+        const QString dest = argValue( args, QStringLiteral( "--dest" ), &destFound );
+        if ( !destFound || dest.isEmpty() )
+            return invalidUsage( io, sub, usage, QStringLiteral( "--dest=<dir> is required" ) );
+
+        QVector<sicnu::outputs::OutputRecord> records = collectFromProject( loaded );
+        bool executionFound = false;
+        const QString execution = argValue( args, QStringLiteral( "--execution" ), &executionFound );
+        bool assetFound = false;
+        const QString assets = argValue( args, QStringLiteral( "--asset" ), &assetFound );
+
+        if ( assetFound && !assets.isEmpty() )
+        {
+            const QStringList ids = assets.split( QLatin1Char( ',' ), Qt::SkipEmptyParts );
+            QVector<sicnu::outputs::OutputRecord> selected;
+            for ( const sicnu::outputs::OutputRecord &record : records )
+                if ( ids.contains( QString::fromStdString( record.assetId ) ) )
+                    selected.push_back( record );
+            if ( selected.size() != ids.size() )
+            {
+                sicnu::cli::CliErrorDetails details;
+                details.exitCode = exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput );
+                details.expected = "asset ids of generated outputs in this project";
+                details.actual = assets.toStdString();
+                details.hint = "run `outputs list` to discover execution ids and asset ids";
+                return io.finish( false, "outputs", Json::Value( Json::nullValue ),
+                                  exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ), {},
+                                  "unknown asset id(s)", &details );
+            }
+            records = selected;
+        }
+        else if ( executionFound && !execution.isEmpty() )
+        {
+            QVector<sicnu::outputs::OutputRecord> selected;
+            for ( const sicnu::outputs::OutputRecord &record : records )
+                if ( record.executionId == execution.toStdString() )
+                    selected.push_back( record );
+            if ( selected.isEmpty() )
+            {
+                sicnu::cli::CliErrorDetails details;
+                details.exitCode = exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput );
+                details.expected = "an execution id with committed outputs in this project";
+                details.actual = execution.toStdString();
+                details.hint = "run `outputs list` to discover execution ids";
+                return io.finish( false, "outputs", Json::Value( Json::nullValue ),
+                                  exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ), {},
+                                  "no outputs for execution " + execution.toStdString(), &details );
+            }
+            records = selected;
+        }
+        else
+        {
+            return invalidUsage( io, sub, usage,
+                                 QStringLiteral( "one of --execution or --asset is required (unbounded export is refused)" ) );
+        }
+
+        sicnu::outputs::ExportOptions options;
+        const sicnu::outputs::ExportResult result = sicnu::outputs::exportOutputsToDirectory(
+            std::vector<sicnu::outputs::OutputRecord>( records.cbegin(), records.cend() ), dest.toStdString(), options );
+        if ( result.status == sicnu::outputs::ExportStatus::TooLarge ||
+             result.status == sicnu::outputs::ExportStatus::InvalidDestination ||
+             result.status == sicnu::outputs::ExportStatus::IoError )
+        {
+            sicnu::cli::CliErrorDetails details;
+            const bool budget = result.status == sicnu::outputs::ExportStatus::TooLarge;
+            details.exitCode = exprs_ns::exitCodeValue(
+                budget ? exprs_ns::ExitCode::ValidationFailure : exprs_ns::ExitCode::ExecutionFailure );
+            details.expected = budget ? "an export within 2 GiB and 500 files" : "a usable destination directory";
+            details.actual = result.error;
+            details.hint = budget ? "narrow the selection (--execution / --asset)" : "choose another --dest";
+            return io.finish( false, "outputs", Json::Value( Json::nullValue ), details.exitCode, {},
+                              sicnu::outputs::exportStatusToString( result.status ) + ": " + result.error,
+                              &details );
+        }
+
+        // Optional zip deliverable (Qt-side adapter over the exported tree).
+        bool zipFound = false;
+        const QString zipPath = argValue( args, QStringLiteral( "--zip" ), &zipFound );
+        Json::Value data( Json::objectValue );
+        data["destination"] = dest.toStdString();
+        data["manifest"] = result.manifestPath;
+        data["copied"] = result.copied;
+        data["missing"] = result.missing;
+        data["totalBytes"] = static_cast<Json::Int64>( result.totalBytes );
+        data["status"] = sicnu::outputs::exportStatusToString( result.status );
+        if ( hasFlag( args, QStringLiteral( "--zip" ) ) || zipFound )
+        {
+            const QString zip = zipFound && !zipPath.isEmpty()
+                                    ? zipPath
+                                    : dest + QStringLiteral( ".zip" );
+            QString zipError;
+            if ( !sicnu::agent::spatial_tools::zipExportedDirectory( dest, zip, &zipError ) )
+            {
+                sicnu::cli::CliErrorDetails details;
+                details.exitCode = exprs_ns::exitCodeValue( exprs_ns::ExitCode::ExecutionFailure );
+                details.actual = zipError.toStdString();
+                details.hint = "the directory export itself is still intact";
+                return io.finish( false, "outputs", data,
+                                  exprs_ns::exitCodeValue( exprs_ns::ExitCode::ExecutionFailure ), {},
+                                  zipError.toStdString(), &details );
+            }
+            data["zip"] = zip.toStdString();
+        }
+
+        if ( result.status == sicnu::outputs::ExportStatus::Partial )
+        {
+            // Partial delivery is a degraded outcome: non-zero exit, the
+            // manifest names the missing entries.
+            sicnu::cli::CliErrorDetails details;
+            details.exitCode = exprs_ns::exitCodeValue( exprs_ns::ExitCode::ExecutionFailure );
+            details.expected = "every selected artifact exported";
+            details.actual = QStringLiteral( "%1 copied, %2 missing" ).arg( result.copied ).arg( result.missing ).toStdString();
+            details.hint = "see manifest.json entries with status=missing";
+            return io.finish( false, "outputs", data, details.exitCode, {},
+                              "EXPORT_PARTIAL: some artifacts could not be exported", &details );
+        }
+        return io.finish( true, "outputs", data,
+                          exprs_ns::exitCodeValue( exprs_ns::ExitCode::Ok ), {} );
+    }
+
+    // ---------------- purge ----------------
+    // purge --temp is the EXPLICIT "evaluate now" surface for the retention
+    // rules (GOAL autonomy default 5 — the policy never runs at startup).
+    // The evaluator (output_retention) decides: committed records protected,
+    // lineage-referenced records protected, age window (default 7 days,
+    // 0 = keep forever), quota sweep oldest-first. --temp scopes the applied
+    // sweep to temp-state candidates (archived purge candidates are reported,
+    // never touched here). --dry-run prints the pure plan: nothing deleted,
+    // nothing audited.
+    if ( sub == QLatin1String( "purge" ) )
+    {
+        if ( !hasFlag( args, QStringLiteral( "--temp" ) ) )
+            return invalidUsage( io, sub, usage, QStringLiteral( "purge requires --temp (only the temporary scope is implemented)" ) );
+        const bool dryRun = hasFlag( args, QStringLiteral( "--dry-run" ) );
+
+        // Rules come from the SAME preferences the desktop app writes —
+        // constructed with the app's org/app explicitly, because the CLI's
+        // own QSettings identity differs.
+        const QSettings appPreferences( QStringLiteral( "SICNU" ), QStringLiteral( "SICNU GEO RS" ) );
+        sicnu::outputs::RetentionRule rule;
+        rule.retentionDays =
+            appPreferences.value( QStringLiteral( "preferences/outputs/retentionDays" ), 7 ).toInt();
+        rule.quotaMB =
+            appPreferences.value( QStringLiteral( "preferences/outputs/quotaMB" ), 0 ).toInt();
+
+        QVector<sicnu::outputs::OutputRecord> records = collectFromProject( loaded );
+        // The lineage fact is a hard protection (referenced records are never
+        // purged): stamp it before evaluation — one bounded query per record.
+        sicnu::agent::spatial_tools::applyLineageReferences(
+            records, &loaded.context->workspaceService() );
+
+        const long long nowMs = QDateTime::currentMSecsSinceEpoch();
+        const sicnu::outputs::RetentionPlan plan = sicnu::outputs::evaluateRetention(
+            std::vector<sicnu::outputs::OutputRecord>( records.cbegin(), records.cend() ),
+            rule, nowMs, dryRun );
+
+        // --temp scope: reap only temp-state purge candidates.
+        std::vector<sicnu::outputs::RetentionCandidate> scoped;
+        int archivedCandidates = 0;
+        for ( const sicnu::outputs::RetentionCandidate &candidate : plan.candidates )
+        {
+            if ( candidate.action != sicnu::outputs::RetentionAction::Purge )
+                continue;
+            if ( candidate.record.state == sicnu::outputs::OutputState::Temp )
+                scoped.push_back( candidate );
+            else
+                archivedCandidates++;
+        }
+
+        Json::Value data( Json::objectValue );
+        data["dryRun"] = dryRun;
+        Json::Value ruleJson( Json::objectValue );
+        ruleJson["retentionDays"] = static_cast<Json::Int64>( rule.retentionDays );
+        ruleJson["quotaMB"] = static_cast<Json::Int64>( rule.quotaMB );
+        data["rule"] = ruleJson;
+        Json::Value candidates( Json::arrayValue );
+        for ( const sicnu::outputs::RetentionCandidate &candidate : scoped )
+        {
+            Json::Value entry = recordToJson( candidate.record );
+            entry["reason"] = candidate.reason;
+            candidates.append( entry );
+        }
+        data["candidates"] = candidates;
+        data["candidateCount"] = static_cast<Json::Int64>( scoped.size() );
+        data["archivedPurgeCandidates"] = archivedCandidates;
+        data["kept"] = plan.kept;
+        data["markedOrphaned"] = plan.markedOrphaned;
+        data["liveBytes"] = static_cast<Json::Int64>( plan.totalBytes );
+
+        if ( dryRun )
+        {
+            // Dry-run is a pure plan: nothing is deleted, nothing audited.
+            return io.finish( true, "outputs", data,
+                              exprs_ns::exitCodeValue( exprs_ns::ExitCode::Ok ), {} );
+        }
+
+        // Applied purge: per-record transactional reap — a failing file
+        // deletion never aborts the sweep (the catalog entry still goes,
+        // the warning is audited into failed[]), and there is never a
+        // half-deleted record.
+        int purged = 0;
+        QStringList failed;
+        Json::Value discarded( Json::arrayValue );
+        for ( const sicnu::outputs::RetentionCandidate &candidate : scoped )
+        {
+            const sicnu::outputs::OutputRecord &record = candidate.record;
+            const auto assetId =
+                sicnu::data::AssetId::fromString( QString::fromStdString( record.assetId ) );
+            if ( !assetId )
+            {
+                failed << QString::fromStdString( record.assetId );
+                continue;
+            }
+            const sicnu::data::ReapResult result =
+                loaded.context->dataManager().reap( sicnu::data::ReapRequest{ *assetId } );
+            if ( result.unloaded )
+            {
+                purged++;
+                discarded.append( record.assetId );
+                for ( const sicnu::data::Diagnostic &diagnostic : result.diagnostics )
+                    failed << QStringLiteral( "%1: %2" )
+                                  .arg( QString::fromStdString( record.assetId ), diagnostic.message );
+            }
+        }
+        data["discarded"] = discarded;
+        data["discardedCount"] = purged;
+        data["kept"] = static_cast<Json::Int64>( scoped.size() ) - purged;
+
+        // Audit record (schema sicnu.retention-record/1) appended to the
+        // workspace audit trail — every applied retention run is audited.
+        sicnu::workspace::RetentionRecord auditRecord;
+        auditRecord.evaluatedAtMs = nowMs;
+        auditRecord.dryRun = false;
+        auditRecord.actor = QStringLiteral( "cli" );
+        auditRecord.kept = scoped.size() - purged;
+        auditRecord.purged = purged;
+        auditRecord.markedOrphaned = plan.markedOrphaned;
+        auditRecord.totalBytes = plan.totalBytes;
+        auditRecord.failed = failed;
+        sicnu::workspace::RetentionRecord::append( loaded.context->workspaceService(),
+                                                   auditRecord );
+        return io.finish( true, "outputs", data,
+                          exprs_ns::exitCodeValue( exprs_ns::ExitCode::Ok ), {} );
+    }
+
+    return invalidUsage( io, sub, usage );
+}

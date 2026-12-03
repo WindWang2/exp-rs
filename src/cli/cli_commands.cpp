@@ -36,6 +36,7 @@
 
 #include "rs_pipeline_runner.h"
 #include "cli_project_ops.h"
+#include "outputs_commands.h"
 #include "cli_dataset_commands.h"
 #include "cli_lab_commands.h"
 #include "cli_agent_ops_commands.h"
@@ -3178,7 +3179,10 @@ bool isCliCommand( const QString &firstArg )
                                            "passport",
                                            // Agent ops driver (run/resume/cancel/status/
                                            // export over OperationsCoordinator).
-                                           "session" };
+                                           "session",
+                                           // Outputs management (GOAL 05): generated
+                                           // outputs list/export/verify/purge.
+                                           "outputs" };
     return kCommands.contains( firstArg );
 }
 
@@ -3278,6 +3282,13 @@ int dispatchCliCommandImpl( const QStringList &arguments, const CliIO &io )
     if ( command == "session" )
         return sicnu::cli::commandAgentSession( std::move( args ), io,
                                                 sicnu::cli::defaultCliAgentOpsDriver() );
+    if ( command == "outputs" )
+    {
+        // Outputs management (GOAL 05): list/export/verify/purge over the
+        // governed project seam.
+        const QString sub = args.isEmpty() ? QString() : args.takeFirst();
+        return sicnu::cli::commandOutputs( sub, std::move( args ), io );
+    }
     if ( command == "catalog" )
     {
         // catalog export <dir> — the legacy --export-catalog surface.

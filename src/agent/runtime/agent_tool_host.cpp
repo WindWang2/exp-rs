@@ -97,8 +97,22 @@ bool readDiscovery( const QString &id )
     QStringLiteral( "spatial:raster_inspect" ), QStringLiteral( "spatial:vector_inspect" ),
     QStringLiteral( "spatial:list_models" ), QStringLiteral( "spatial:understand" ),
     QStringLiteral( "spatial:search_capabilities" ), QStringLiteral( "spatial:describe_capability" ),
+    // Outputs management track (GOAL 05): listing generated outputs is read-only.
+    QStringLiteral( "asset:list_outputs" ),
     QStringLiteral( "list_tools" ), QStringLiteral( "search_tools" ),
     QStringLiteral( "get_tool_schema" ), QStringLiteral( "get_algorithm_schema" )
+  };
+  return ids.contains( id );
+}
+
+// Outputs management track (GOAL 05): the generated-outputs WRITE family is
+// admitted to the copilot catalog and execution routing but stays
+// approval-gated (never in readDiscovery — needsApproval's default-true
+// covers it, and approvalPlan stamps category "asset-write").
+bool spatialOutputsWrite( const QString &id )
+{
+  static const QSet<QString> ids = {
+    QStringLiteral( "asset:export" ), QStringLiteral( "asset:discard" )
   };
   return ids.contains( id );
 }
@@ -118,6 +132,7 @@ int catalogPriority( const QString &id )
 {
   if ( id.startsWith( QLatin1String( "python:" ) ) ) return 0;
   if ( readDiscovery( id ) || safeView( id ) || id == QLatin1String( "run_workflow" ) ) return 1;
+  if ( spatialOutputsWrite( id ) ) return 1;
   static const QSet<QString> processingIds = {
     QStringLiteral( "rs:spectral_index" ), QStringLiteral( "rs:ndvi" ),
     QStringLiteral( "rs:band_math" ), QStringLiteral( "rs:threshold_raster" ),
@@ -168,7 +183,8 @@ Catalog currentCatalog()
       continue;
     const auto interaction = InteractionToolRegistry::instance().findTool( tool.name );
     const auto spatial = spatial_tools::SpatialToolRegistry::instance().find( tool.name );
-    if ( !algorithm && !interaction && !( spatial && readDiscovery( id ) ) && !supportedMeta( id ) )
+    if ( !algorithm && !interaction && !( spatial && ( readDiscovery( id ) || spatialOutputsWrite( id ) ) ) &&
+         !supportedMeta( id ) )
       continue;
     if ( result.tools.size() >= AgentToolHost::kMaxCatalogTools && !result.tools.contains( id ) )
       continue;
@@ -674,10 +690,16 @@ struct AgentToolHost::Impl : std::enable_shared_from_this<Impl>
   {
     if ( !call->plan.isEmpty() ) return call->plan;
     const auto function = call->envelope.value( QStringLiteral( "function" ) ).toObject();
-    QJsonObject plan{ { QStringLiteral( "steps" ), QJsonArray{ QJsonObject{
+    QJsonObject step{
       { QStringLiteral( "id" ), QStringLiteral( "approved_single_call" ) },
       { QStringLiteral( "name" ), function.value( QStringLiteral( "name" ) ) },
-      { QStringLiteral( "params" ), function.value( QStringLiteral( "arguments" ) ) } } } } };
+      { QStringLiteral( "params" ), function.value( QStringLiteral( "arguments" ) ) } };
+    // Outputs management track (GOAL 05): export/discard deliver to or delete
+    // from user-visible storage — they carry the asset-write approval category.
+    const QString id = function.value( QStringLiteral( "name" ) ).toString();
+    if ( id == QLatin1String( "asset:export" ) || id == QLatin1String( "asset:discard" ) )
+      step.insert( QStringLiteral( "category" ), QStringLiteral( "asset-write" ) );
+    QJsonObject plan{ { QStringLiteral( "steps" ), QJsonArray{ step } } };
     if ( !call->pythonApproval.identity.isEmpty() ) plan.insert( QStringLiteral( "python_identity" ), call->pythonApproval.identity );
     return plan;
   }
@@ -830,7 +852,8 @@ struct AgentToolHost::Impl : std::enable_shared_from_this<Impl>
         return;
       }
       if ( metaDiscovery( id ) ) { complete( run, call, discovery( id, toQt( args ), run ) ); return; }
-      if ( const auto spatial = spatial_tools::SpatialToolRegistry::instance().find( id.toStdString() ); spatial && readDiscovery( id ) )
+      if ( const auto spatial = spatial_tools::SpatialToolRegistry::instance().find( id.toStdString() );
+           spatial && ( readDiscovery( id ) || spatialOutputsWrite( id ) ) )
       {
         const auto outcome = ( *spatial )->execute( args );
         QJsonObject result = toQt( outcome.toJson() );

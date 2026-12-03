@@ -28,6 +28,7 @@ class OpsDriver;
 #include "processing/framework/task_center.h"
 #include "processing/framework/tool_call_dispatcher.h"
 #include "tool_catalog/surface_progress.h"
+#include "mcp_resources.h"
 
 namespace sicnu::data
 {
@@ -244,6 +245,12 @@ protected:
     /// slice of a file artifact — offset/length clamped to kMaxArtifactChunk,
     /// sha256 digest, nextOffset cursor, workspace-sandbox enforced.
     QVariantMap handleArtifactRead(const QVariantMap &arguments);
+
+    // Outputs management track (GOAL 05 / WP-B): MCP resources/* for
+    // generated outputs (exp-rs://outputs URIs; ≤8 MiB blob, larger files
+    // answer with the export manifest + chunked-read guidance).
+    void sendResourceList(const QVariant &id, const QVariantMap &params);
+    void sendResourceRead(const QVariant &id, const QVariantMap &params);
 
 private:
     /// Set by the initialize handshake; gates other requests with -32002.

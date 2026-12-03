@@ -28,6 +28,10 @@ qt_add_library(sicnu_data STATIC
   execution_fingerprint.h
   governance/governance_store.cpp
   governance/governance_store.h
+  # Outputs management track (GOAL 05 / WP-E): retention audit records
+  # (schema sicnu.retention-record/1) over the workspace audit trail.
+  governance/retention_records.cpp
+  governance/retention_records.h
   governance/governance_types.cpp
   governance/governance_types.h
   governance/workspace_service.cpp

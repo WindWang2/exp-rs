@@ -12,6 +12,7 @@ class QComboBox;
 class QLineEdit;
 class QLabel;
 class QCheckBox;
+class QSpinBox;
 class QWidget;
 
 class PreferencesDialog : public QDialog
@@ -52,6 +53,16 @@ public:
     QString logFilePath() const;
     void setLogFilePath(const QString &path);
 
+    // Outputs tab (Outputs management track, GOAL 05 / WP-E). The retention
+    // policy is configuration ONLY — nothing here schedules automatic
+    // cleanup; surfaces expose explicit "evaluate now" / dry-run actions.
+    QString defaultDownloadDir() const;
+    void setDefaultDownloadDir(const QString &path);
+    int retentionDays() const;
+    void setRetentionDays(int days);
+    int quotaMB() const;
+    void setQuotaMB(int mb);
+
     void loadSettings();
     void saveSettings();
 
@@ -60,11 +71,13 @@ private slots:
     void onBrowseGdalPath();
     void onBrowseOtbPath();
     void onBrowseLogPath();
+    void onBrowseDownloadDir();
     void onLogToFileToggled(bool checked);
 
 private:
     void setupGeneralTab();
     void setupToolsTab();
+    void setupOutputsTab();
     void setupAboutTab();
 
     QTabWidget *m_tabWidget;
@@ -82,6 +95,11 @@ private:
     // Logging
     QCheckBox *m_logToFileCheck;
     QLineEdit *m_logFilePathEdit;
+
+    // Outputs tab (generated outputs / retention)
+    QLineEdit *m_defaultDownloadDirEdit;
+    QSpinBox *m_retentionDaysSpin;
+    QSpinBox *m_quotaMbSpin;
 };
 
 #endif // PREFERENCES_DIALOG_H
