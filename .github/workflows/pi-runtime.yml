@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   package:
-    name: Pi 1.5.2 / Node 24.22.3 package (Windows x64)
+    name: Pi 1.7.0 / Node 24.22.3 package (Windows x64)
     runs-on: windows-latest
     timeout-minutes: 120
     steps:
