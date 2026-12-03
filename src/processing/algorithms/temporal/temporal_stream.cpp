@@ -157,6 +157,15 @@ int TemporalTileReader::bandForRole( int sceneIndex, const QString &roleId, int 
   if ( sceneIndex < 0 || sceneIndex >= sceneCount() )
     return 0;
   const TemporalSceneRef &s = m_scenes.at( sceneIndex );
+  // A derived input is a one-band sample of a stacked index/statistic raster.
+  // Its band identity is explicit; physical roles and positional fallback do
+  // not participate in this path.
+  if ( s.derivedBand > 0 )
+  {
+    if ( usedFallback )
+      *usedFallback = false;
+    return s.derivedBand;
+  }
   int override = overrideBand;
   if ( override <= 0 )
   {
@@ -194,6 +203,10 @@ bool TemporalTileReader::normalizeAndMask( int sceneIndex, int band, int x, int 
   // declares scale/offset per band, not per scene.
   const bool sceneDeclaresScale =
       sceneIndex < m_radiometry.size() && m_radiometry.at( sceneIndex ).scaleDefined;
+  // Derived samples have already received upstream QA masking and are not
+  // reflectance/DN. Only declared NoData/non-finite validity applies above.
+  if ( sceneIndex < m_scenes.size() && m_scenes.at( sceneIndex ).derivedBand > 0 )
+    return true;
   if ( m_options.applyScaleOffset && !skipScaleOffset && m_report.scaleOffsetDeclared &&
        m_report.uniformScaleOffset && sceneDeclaresScale )
   {

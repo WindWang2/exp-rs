@@ -55,6 +55,7 @@ Json::Value RsTemporalTrendOperator::schema() const
   props["scenes"] = scenes;
   props["collection"] = makeStringParam( "collection",
                                          "...or path to a temporal collection descriptor JSON", "" );
+  temporal_input::addDerivedTemporalInputParam( props );
   props["band"] = makeIntegerParam( "band", "Explicit analysis band (1-based)", 0 );
   props["band_role"] = makeEnumParam( "band_role", "Analysis band role",
                                       { "blue", "green", "red", "red_edge", "nir", "swir1", "swir2" },

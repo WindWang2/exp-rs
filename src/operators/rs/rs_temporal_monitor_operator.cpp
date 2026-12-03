@@ -62,6 +62,7 @@ Json::Value RsTemporalMonitorOperator::schema() const {
     scenes["items"]["type"] = "string";
     props["scenes"] = scenes;
     props["collection"] = makeStringParam( "collection", "Temporal collection id or workspace path", "" );
+    temporal_input::addDerivedTemporalInputParam( props );
     props["output"] = makeOutputParam( "output", "3-band monitoring raster", "tif" );
     props["method"] = makeEnumParam( "method", "Monitoring method",
                                      { "cusum", "ewma", "seasonal_mk" }, "cusum" );

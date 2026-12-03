@@ -25,11 +25,14 @@
 #include <filesystem>
 
 #include "app/experiment_studio/experiment_studio_dock.h"
+#include "app/experiment_studio/study_thread_registry.h"
 #include "experiment/experiment_store.h"
 #include "operators/framework/rs_operator_registry.h"
 #include "experiment_studio/study_designer.h"
 
 #include <gdal.h>
+
+#include <chrono>
 
 using sicnu::app::ExperimentStudioDock;
 
@@ -421,4 +424,7 @@ TEST_CASE( "D1: runLiveStudy refuses what validation refuses (never enqueues an 
         if ( log->toPlainText().contains( QStringLiteral( "experiment_studio" ) ) )
             sawTypedRefusal = true;
     CHECK( sawTypedRefusal );
+    auto &registry = sicnu::app::StudyThreadRegistry::instance();
+    REQUIRE( registry.drain( std::chrono::seconds( 30 ) ) );
+    CHECK( registry.pendingCount() == 0 );
 }

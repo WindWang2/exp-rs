@@ -60,8 +60,11 @@ using namespace Qt::StringLiterals;
 #include "qgsruntimeprofiler.h"
 #include "qgsfileutils.h"
 
-#ifdef HAVE_STATIC_PROVIDERS
+#if defined(HAVE_WMS) || defined(HAVE_STATIC_PROVIDERS)
 #include "qgswmsprovider.h"
+#endif
+
+#ifdef HAVE_STATIC_PROVIDERS
 #include "qgswcsprovider.h"
 #include "qgsdelimitedtextprovider.h"
 #include "qgsafsprovider.h"
@@ -255,8 +258,11 @@ void QgsProviderRegistry::init()
     mProviders[metadata->key()] = metadata;
   }
 
-#ifdef HAVE_STATIC_PROVIDERS
+#if defined(HAVE_WMS) || defined(HAVE_STATIC_PROVIDERS)
   mProviders[QgsWmsProvider::providerKey()] = new QgsWmsProviderMetadata();
+#endif
+
+#ifdef HAVE_STATIC_PROVIDERS
   mProviders[QgsWcsProvider::providerKey()] = new QgsWcsProviderMetadata();
   mProviders[QgsDelimitedTextProvider::providerKey()] = new QgsDelimitedTextProviderMetadata();
   mProviders[QgsAfsProvider::providerKey()] = new QgsAfsProviderMetadata();

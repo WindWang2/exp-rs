@@ -34,9 +34,10 @@ std::string getStringArg(const Json::Value &args, const char *key)
 }
 
 /// Reads the run/resume approval arguments into the request. The human
-/// repair gate is a bound, single-use token (`repair_approval`) plus the
-/// driver clock that proves it unexpired at launch (`approval_now_ms`) —
-/// the SAME token+clock path the session surface reads (#1539). The legacy
+/// repair gate is a bound, single-use token (`repair_approval`). The legacy
+/// `approval_now_ms` field is accepted for wire compatibility but ignored:
+/// expiry is a coordinator security decision and uses its trusted host clock.
+/// The SAME token path is shared with the session surface (#1539). The legacy
 /// bare-bool `approve_pending_repair` spelling is refused explicitly: an
 /// approval that binds nothing is exactly what this driver must never
 /// accept (the coordinator reads no such field). A driver-held token is
@@ -60,8 +61,14 @@ std::string readApprovalArgs(const std::string &action, const Json::Value &args,
         return "APPROVAL_TOKEN_REQUIRED";
     if (args["repair_approval"].isObject())
         request.repairApproval = args["repair_approval"];
-    if (args["approval_now_ms"].isInt64())
-        request.approvalNowMs = args["approval_now_ms"].asInt64();
+    // Compatibility only: retain the old field for diagnostics, never as
+    // approval authority. The coordinator reads its own trusted host clock.
+    if (args.isMember("approval_now_ms"))
+    {
+        request.approvalNowMsProvided = true;
+        if (args["approval_now_ms"].isInt64())
+            request.approvalNowMs = args["approval_now_ms"].asInt64();
+    }
     return {};
 }
 
@@ -314,8 +321,9 @@ Json::Value OpsDriver::applyChecked(const std::string &action, const Json::Value
                              ? std::string("research")
                              : getStringArg(args, "domain");
         request.role = getStringArg(args, "role");
-        // Human repair approval rides the wire as a bound token + clock,
-        // never the bare boolean spelling (#1539).
+        // Human repair approval rides the wire as a bound token. The old
+        // clock field is accepted only for compatibility and diagnosed as
+        // ignored; the coordinator owns expiry.
         const std::string approvalError = readApprovalArgs(action, args, request);
         if (!approvalError.empty())
             return errorDoc(action, approvalError);
@@ -363,8 +371,9 @@ Json::Value OpsDriver::applyChecked(const std::string &action, const Json::Value
                              ? std::string("research")
                              : getStringArg(args, "domain");
         request.role = getStringArg(args, "role");
-        // Human repair approval rides the wire as a bound token + clock,
-        // never the bare boolean spelling (#1539).
+        // Human repair approval rides the wire as a bound token. The old
+        // clock field is accepted only for compatibility and diagnosed as
+        // ignored; the coordinator owns expiry.
         const std::string approvalError = readApprovalArgs(action, args, request);
         if (!approvalError.empty())
             return errorDoc(action, approvalError);

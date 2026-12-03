@@ -36,8 +36,7 @@
       "id": "anomaly",
       "operator_id": "rs:temporal_anomaly",
       "params": {
-        "collection": "$collection.path",
-        "band_role": "ndvi",
+        "input": "$outputs.ndvi_series",
         "method": "zscore",
         "baseline_start": "$params.baseline_start",
         "baseline_end": "$params.baseline_end",
@@ -46,8 +45,7 @@
       "verification": "raster",
       "when_param": "baseline_start",
       "params_when_skipped": {
-        "collection": "$collection.path",
-        "band_role": "ndvi",
+        "input": "$outputs.ndvi_series",
         "method": "zscore",
         "output": "$outputs.anomaly"
       }

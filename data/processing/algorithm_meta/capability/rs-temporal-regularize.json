@@ -144,6 +144,11 @@
           "type" : "enum"
         },
         {
+          "name" : "input",
+          "required" : false,
+          "type" : "string"
+        },
+        {
           "default" : "10",
           "name" : "lambda",
           "required" : false,

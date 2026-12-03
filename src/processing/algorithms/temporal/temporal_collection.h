@@ -44,6 +44,10 @@ struct TemporalSceneRef
   std::map<QString, int> bandOverrides;
   int qualityBand = 0;         ///< optional quality-score band (higher = better; 0 = none)
   int maskBand = 0;            ///< optional QA/cloud mask band (1-based; 0 = auto-detect)
+  /// Precomputed single-band index/statistic sample in a stacked raster.
+  /// Non-zero pins this scene to that band (1-based) and marks the values as
+  /// already derived: physical-band QA and scale/offset must not be re-applied.
+  int derivedBand = 0;
   int originalIndex = 0;       ///< input order — deterministic tie-break
 
   // --- Multimodal observation contract (goal §11, ADR 0125 forward seam) --
