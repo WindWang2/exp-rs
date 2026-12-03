@@ -129,3 +129,9 @@
 **相邻回归**：test_swarm_fix_ops_rs(277 断言) · test_capability_drift(748) · test_rs_operators(9118，84 用例)。
 
 **OUT_OF_SCOPE / 本地环境**：`test_rs_operators` 的 ONNX 用例用相对 `__FILE__` 解析 `tests/data`，ninja 构建树中解析到 build-dev/tests/data → 本机首次运行失败；建构建树符号链接 `build-dev/tests/data -> ../../tests/data` 后全绿（仅构建产物，无源码改动）。CI 的绝对路径编译不触发该问题。`tests/test_rs_operators.cpp` 在 PR #2250 改动集内，本 track 不改该文件。
+
+## Phase R5 · 混合模块（2026-12-03）
+
+**处置（4 fixed + 6 deferred）**：fixed：processing-11-02（otb_radiometric_indices 声明 BLUE..MIR_CHANNEL 五个波段参数）、operators-rs-06-01（quality_mosaic 的 balancing/seamline/blending/qualityWeights→object、provenance→boolean、overviews→integer 数组，与 run() 读取一致）、processing-05-02（noiseVariance 非正拒绝）、agent-tools-01-01（classification_diagnosis covs 按类展平为 row-major dim×dim，JM 距离恢复有限值）。deferred：spatial-tools-01-01/agent-01-05→track05；geospatial-02-02/02-03/03-01→track02（cog/** 与 doctor/** 排除文件）；operators-rs-04-02→wontfix-with-reason（src/analysis 写范围外）。
+**红→绿**：OTB 11-02 红（5/5 断言失败）→ 绿 12 断言；schema 06-01 红（7 失败）→ 绿 12；SAR 05-02 红（1 失败）→ 绿 5；tools 01-01 红（JM 为 null）→ 绿 4（断言按实现公式放宽为有限且 >1.4——实现给出 2.0 即完全可分）。
+**相邻回归**：test_otb_new_algorithms_params(65) · test_otb_segmentation_params(115) · test_rs_operators(9118) · test_agent_tools_3(153) · test_sar_radiometric_state(404)。

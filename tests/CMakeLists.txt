@@ -21413,3 +21413,39 @@ set_target_properties(test_operators_swarm_p2_misc PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
 )
 sicnu_discover_tests(test_operators_swarm_p2_misc TEST_PREFIX "test_operators_swarm_p2_misc::")
+
+add_executable(test_processing_swarm_p2_sar test_processing_swarm_p2_sar.cpp)
+target_link_libraries(test_processing_swarm_p2_sar PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  qgis_core
+  sicnu_processing
+  sicnu_operators
+  sicnu_runtime
+  GDAL::GDAL
+)
+sicnu_link_jsoncpp(test_processing_swarm_p2_sar)
+target_include_directories(test_processing_swarm_p2_sar PRIVATE
+  ${CMAKE_SOURCE_DIR}
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_processing_swarm_p2_sar PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_processing_swarm_p2_sar TEST_PREFIX "test_processing_swarm_p2_sar::")
+
+add_executable(test_agent_swarm_p2_tools test_agent_swarm_p2_tools.cpp)
+target_link_libraries(test_agent_swarm_p2_tools PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  sicnu_agent
+)
+target_include_directories(test_agent_swarm_p2_tools PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_agent_swarm_p2_tools PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_agent_swarm_p2_tools TEST_PREFIX "test_agent_swarm_p2_tools::")

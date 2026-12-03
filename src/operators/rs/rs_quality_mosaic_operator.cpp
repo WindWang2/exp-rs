@@ -256,6 +256,41 @@ struct SeamEntry {
 
 } // namespace
 
+namespace {
+// F-S-operators-rs-06-01 (#2159): the run() path reads these settings as
+// objects / booleans / integer arrays (isObject()/isBool()/array), while the
+// schema declared them as strings — a schema-validating caller could never
+// turn any of them on. Declare the shapes the reader consumes.
+Json::Value makeObjectLikeParam(const std::string& name, const std::string& description,
+                                const std::string& defaultJson) {
+    Json::Value p(Json::objectValue);
+    p["name"] = name;
+    p["type"] = "object";
+    p["description"] = description;
+    if (!defaultJson.empty()) p["default"] = defaultJson;
+    return p;
+}
+Json::Value makeBooleanLikeParam(const std::string& name, const std::string& description,
+                                 const std::string& defaultJson) {
+    Json::Value p(Json::objectValue);
+    p["name"] = name;
+    p["type"] = "boolean";
+    p["description"] = description;
+    if (!defaultJson.empty()) p["default"] = defaultJson;
+    return p;
+}
+Json::Value makeIntArrayParam(const std::string& name, const std::string& description,
+                              const std::string& defaultJson) {
+    Json::Value p(Json::objectValue);
+    p["name"] = name;
+    p["type"] = "array";
+    p["items"]["type"] = "integer";
+    p["description"] = description;
+    if (!defaultJson.empty()) p["default"] = defaultJson;
+    return p;
+}
+} // namespace
+
 Json::Value RsQualityMosaicOperator::schema() const {
     using namespace schema;
     Json::Value props(Json::objectValue);
@@ -271,30 +306,30 @@ Json::Value RsQualityMosaicOperator::schema() const {
     props["method"] = makeEnumParam("method", "Composite strategy",
                                     { "seamline", "quality" }, "seamline");
     props["bandCount"] = makeIntegerParam("bandCount", "Bands to mosaic (<= min input bands)", 0);
-    props["balancing"] = makeStringParam(
+    props["balancing"] = makeObjectLikeParam(
         "balancing",
         "Object {enabled, referenceIndex, rejectPolicy(fail|drop), minGain, maxGain}; "
         "default enabled with fail-closed anomaly policy",
         "");
-    props["seamline"] = makeStringParam(
+    props["seamline"] = makeObjectLikeParam(
         "seamline",
         "Object {enabled, weights{radiometric,gradient,cloud,edgeDistance}, maxCells}; "
         "default enabled",
         "");
-    props["blending"] = makeStringParam(
+    props["blending"] = makeObjectLikeParam(
         "blending", "Object {mode(none|feather), featherWidth}; default feather "
                     "(multiband pyramid blending is available as the kernel-level "
                     "mosaic_blend module)",
         "");
-    props["qualityWeights"] = makeStringParam(
+    props["qualityWeights"] = makeObjectLikeParam(
         "qualityWeights", "Object {cloud, quality, time, view}; default {0.5,0.25,0.15,0.10}",
         "");
-    props["provenance"] = makeStringParam(
+    props["provenance"] = makeBooleanLikeParam(
         "provenance", "Append a dominant-source band (0 = unfilled, i+1 = input i); "
                       "default true",
         "");
     props["reportOutput"] = makeStringParam("reportOutput", "JSON quality report path", "");
-    props["overviews"] = makeStringParam("overviews",
+    props["overviews"] = makeIntArrayParam("overviews",
                                          "Array of overview factors (e.g. [2,4,8]); "
                                          "default [2,4,8]", "");
 

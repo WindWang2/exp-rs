@@ -18,6 +18,7 @@
 #include "processing/providers/otb_tools/algorithms/otb_haralick_texture.h"
 #include "processing/providers/otb_tools/algorithms/otb_lsms.h"
 #include "processing/providers/otb_tools/algorithms/otb_multi_resolution_pyramid.h"
+#include "processing/providers/otb_tools/algorithms/otb_radiometric_indices.h"
 
 #include <QStringList>
 
@@ -81,4 +82,16 @@ TEST_CASE( "F-S-processing-11-06: concatenate declares a multi-layer INPUT",
     // Master behavior (red): INPUT is a QgsProcessingParameterRasterLayer, so
     // the GUI can select exactly one raster while buildArgs expects a list.
     CHECK( dynamic_cast<const QgsProcessingParameterMultipleLayers *>( input ) != nullptr );
+}
+
+TEST_CASE( "F-S-processing-11-02: radiometric indices declare the band mapping parameters",
+           "[processing][swarm_p2][otb]" )
+{
+    OtbRadiometricIndicesAlgorithm indices;
+    indices.initAlgorithm();
+    // Master behavior (red): BLUE_CHANNEL..MIR_CHANNEL are consumed by
+    // buildArgs but never declared — the 1..5 band order is forced.
+    for ( const char *name : { "BLUE_CHANNEL", "GREEN_CHANNEL", "RED_CHANNEL", "NIR_CHANNEL",
+                              "MIR_CHANNEL" } )
+        CHECK( hasParameter( indices, QString::fromLatin1( name ) ) );
 }

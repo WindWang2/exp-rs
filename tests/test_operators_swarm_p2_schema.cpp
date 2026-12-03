@@ -27,3 +27,23 @@ TEST_CASE( "F-S-operators-rs-07-01: sam bands parameter declares the array shape
     CHECK( bands["type"].asString() == "array" );
     CHECK( bands["items"]["type"].asString() == "integer" );
 }
+
+TEST_CASE( "F-S-operators-rs-06-01: quality_mosaic declares the shapes run() reads",
+           "[operators][swarm_p2][schema]" )
+{
+    auto op = sicnu::operators::RSOperatorRegistry::instance().create( "rs:quality_mosaic" );
+    REQUIRE( op != nullptr );
+    const Json::Value schema = op->schema();
+    const Json::Value &props = schema["properties"];
+    // Master behavior (red): balancing/seamline/blending/qualityWeights are
+    // declared "string" while run() reads objects; provenance is "string"
+    // while run() reads a bool; overviews is "string" while run() reads an
+    // integer array. A schema-validating caller could never enable them.
+    CHECK( props["balancing"]["type"].asString() == "object" );
+    CHECK( props["seamline"]["type"].asString() == "object" );
+    CHECK( props["blending"]["type"].asString() == "object" );
+    CHECK( props["qualityWeights"]["type"].asString() == "object" );
+    CHECK( props["provenance"]["type"].asString() == "boolean" );
+    CHECK( props["overviews"]["type"].asString() == "array" );
+    CHECK( props["overviews"]["items"]["type"].asString() == "integer" );
+}

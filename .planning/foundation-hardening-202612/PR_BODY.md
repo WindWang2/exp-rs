@@ -49,6 +49,16 @@
 | P2 | F-S-operators-rs-07-01 | operators | fixed | tests/test_operators_swarm_p2_schema.cpp |
 | P2 | F-S-operators-rs-07-02 | operators | fixed | tests/test_operators_swarm_p2_misc.cpp |
 | P2 | F-S-operators-gdal-01-02 | operators | fixed | tests/test_operators_swarm_p2_misc.cpp（red 需逗号 locale，本机无——green 为回归守卫） |
+| P2 | F-S-processing-11-02 | processing | fixed | tests/test_processing_swarm_p2_otb.cpp（5 个波段参数声明） |
+| P2 | F-S-operators-rs-06-01 | operators | fixed | tests/test_operators_swarm_p2_schema.cpp（object/boolean/array 类型对齐） |
+| P2 | F-S-processing-05-02 | processing | fixed | tests/test_processing_swarm_p2_sar.cpp（负 noiseVariance 拒绝） |
+| P2 | F-S-agent-tools-01-01 | agent | fixed | tests/test_agent_swarm_p2_tools.cpp（covs 按类展平；JM 距离恢复有限值） |
+| P2 | F-S-agent-spatial-tools-01-01 | agent | deferred-owned-by-track05 | src/agent/spatial_tools/governance_tools.cpp 属排除文件（track 05） |
+| P2 | F-S-agent-01-05 | agent | deferred-owned-by-track05 | src/agent/agent_copilot_dock_widget.cpp 属排除文件（track 05） |
+| P2 | F-S-geospatial-02-02 | geospatial | deferred-owned-by-track02 | src/geospatial/cog/** 属排除文件（track 02 新增 API） |
+| P2 | F-S-geospatial-02-03 | geospatial | deferred-owned-by-track02 | src/geospatial/cog/** 属排除文件（track 02 新增 API） |
+| P2 | F-S-geospatial-03-01 | geospatial | deferred-owned-by-track02 | src/geospatial/doctor/** 属排除文件（track 02） |
+| P2 | F-S-operators-rs-04-02 | operators | wontfix-with-reason | 修复点在 src/analysis/classification/rs_post_process.cpp —— src/analysis 不在本 track 写范围且无对应排除 track 归属；建议后续 analysis track 认领 |
 
 ## sleep→条件等待对照（gate 1）
 

@@ -256,7 +256,26 @@ QJsonObject ClassificationDiagnosisTool::execute( const QJsonObject &inputParame
   if ( hasStats )
   {
     const auto means = jsonToMatrix( stats.value( QStringLiteral( "means" ) ).toArray() );
-    const auto covs = jsonToMatrix( stats.value( QStringLiteral( "covs" ) ).toArray() );
+    // F-S-agent-tools-01-01 (#2163): covs is number[][][] — per class, a
+    // row-major dim×dim matrix — while jsonToMatrix() read it as number[][].
+    // Each per-class row-array of arrays collapsed via toDouble() to zeros,
+    // so every Jeffries-Matusita distance was computed from a ZERO
+    // covariance. Flatten each class matrix row-major, the layout the kernel
+    // consumes.
+    std::vector<std::vector<double>> covs;
+    {
+      const QJsonArray covsJson = stats.value( QStringLiteral( "covs" ) ).toArray();
+      covs.reserve( static_cast<size_t>( covsJson.size() ) );
+      for ( const auto &perClass : covsJson )
+      {
+        std::vector<double> flat;
+        const QJsonArray rows = perClass.toArray();
+        for ( const auto &row : rows )
+          for ( const auto &v : row.toArray() )
+            flat.push_back( v.toDouble() );
+        covs.push_back( std::move( flat ) );
+      }
+    }
     if ( means.size() == matrix.size() && covs.size() == matrix.size() && !means.empty() )
     {
       const int dim = static_cast<int>( means[0].size() );
