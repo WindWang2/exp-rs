@@ -43,6 +43,12 @@
 | P2 | F-S-processing-11-06 | processing | fixed | tests/test_processing_swarm_p2_otb.cpp |
 | P2 | F-S-processing-08-03 | processing | fixed | tests/test_processing_swarm_p2_cli.cpp（gdal2xyz/ogr2ogr/retile 三处） |
 | P2 | F-S-processing-10-02 | processing | fixed | tests/test_processing_swarm_p2_cli.cpp |
+| P2 | F-S-operators-framework-02-01 | operators | fixed | tests/test_operators_swarm_p2_model_catalog.cpp |
+| P2 | F-S-operators-framework-02-03 | operators | fixed | tests/test_operators_swarm_p2_model_catalog.cpp |
+| P2 | F-S-operators-framework-02-04 | operators | fixed | tests/test_operators_swarm_p2_model_catalog.cpp |
+| P2 | F-S-operators-rs-07-01 | operators | fixed | tests/test_operators_swarm_p2_schema.cpp |
+| P2 | F-S-operators-rs-07-02 | operators | fixed | tests/test_operators_swarm_p2_misc.cpp |
+| P2 | F-S-operators-gdal-01-02 | operators | fixed | tests/test_operators_swarm_p2_misc.cpp（red 需逗号 locale，本机无——green 为回归守卫） |
 
 ## sleep→条件等待对照（gate 1）
 

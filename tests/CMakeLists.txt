@@ -21360,3 +21360,56 @@ set_target_properties(test_processing_swarm_p2_cli PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
 )
 sicnu_discover_tests(test_processing_swarm_p2_cli TEST_PREFIX "test_processing_swarm_p2_cli::")
+
+add_executable(test_operators_swarm_p2_model_catalog test_operators_swarm_p2_model_catalog.cpp)
+target_link_libraries(test_operators_swarm_p2_model_catalog PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  sicnu_operators
+)
+sicnu_link_jsoncpp(test_operators_swarm_p2_model_catalog)
+target_include_directories(test_operators_swarm_p2_model_catalog PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_operators_swarm_p2_model_catalog PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_operators_swarm_p2_model_catalog TEST_PREFIX "test_operators_swarm_p2_model_catalog::")
+
+add_executable(test_operators_swarm_p2_schema test_operators_swarm_p2_schema.cpp)
+target_link_libraries(test_operators_swarm_p2_schema PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  sicnu_operators
+)
+sicnu_link_jsoncpp(test_operators_swarm_p2_schema)
+target_include_directories(test_operators_swarm_p2_schema PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_operators_swarm_p2_schema PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_operators_swarm_p2_schema TEST_PREFIX "test_operators_swarm_p2_schema::")
+
+add_executable(test_operators_swarm_p2_misc test_operators_swarm_p2_misc.cpp)
+target_link_libraries(test_operators_swarm_p2_misc PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  qgis_core
+  sicnu_processing
+  sicnu_operators
+  sicnu_runtime
+  GDAL::GDAL
+)
+sicnu_link_jsoncpp(test_operators_swarm_p2_misc)
+target_include_directories(test_operators_swarm_p2_misc PRIVATE
+  ${CMAKE_SOURCE_DIR}
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_operators_swarm_p2_misc PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_operators_swarm_p2_misc TEST_PREFIX "test_operators_swarm_p2_misc::")

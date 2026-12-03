@@ -120,3 +120,12 @@
 
 **红→绿证据**：registration 2用例红（schema 无 maximum；折用例先修正共线夹具）→ 绿 8 断言；OTB 3用例红（临时回退补丁 /tmp/otb-fixes.patch 后编译运行 3/3 失败）→ 绿 7 断言；CLI 2用例红（/tmp/r3cli.patch 回退后 2/2 失败、5 断言失败）→ 绿 10 断言；stack_register 用例红（1 failed）→ 绿。
 **相邻回归（8 二进制全绿）**：test_model_selector(28) · test_otb_segmentation_params(115) · test_otb_new_algorithms_params(65) · test_gdal_edit_params(21) · test_generic_cli_manifest(31) · test_gdal_tool_wrapper(33) · test_registration_operators(50) · test_registration_e2e(16)。
+
+## Phase R4 · operators 模块（2026-12-03）
+
+**处置（6 fixed）**：framework-02-01/02-03/02-04（preprocess.scale 非正数/错类型、eo.wavelengths_nm 非 [min,max] 对、eo.calibration.enforced/state 与 grid 错类型 → 全部经 markInvalid 进入 InvalidManifest；校验块插在 markInvalid lambda 之后，因原解析早于收集器）、rs-07-01（sam_classify bands schema integer→array 与 parseBands 一致）、rs-07-02（recode 目标类 [0,65535] 之外拒绝，防 INT_MAX 调色板 resize）、gdal-01-02（fmtDouble 改 classic-locale ostringstream；**red 不可演示**——本机 locale 集无逗号小数点（locale -a 仅 C/en_US/zh_CN），green 断言为 strtod 精确回环守卫）。
+**红→绿**：model_catalog 3用例红（3/3 失败）→ 绿 8 断言；schema 1用例红 → 绿 4 断言；misc 红（recode 1/2 失败；fmtDouble 预修即过）→ 绿 25 断言。
+**红阶段夹具修正留痕**：manifest 骨架 v2/v1 形状问题导致 unknown-key 发现含目标子串 → 断言收紧为精确短语（"must be a positive number" 等）。
+**相邻回归**：test_swarm_fix_ops_rs(277 断言) · test_capability_drift(748) · test_rs_operators(9118，84 用例)。
+
+**OUT_OF_SCOPE / 本地环境**：`test_rs_operators` 的 ONNX 用例用相对 `__FILE__` 解析 `tests/data`，ninja 构建树中解析到 build-dev/tests/data → 本机首次运行失败；建构建树符号链接 `build-dev/tests/data -> ../../tests/data` 后全绿（仅构建产物，无源码改动）。CI 的绝对路径编译不触发该问题。`tests/test_rs_operators.cpp` 在 PR #2250 改动集内，本 track 不改该文件。

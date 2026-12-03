@@ -4,6 +4,9 @@
 #pragma once
 
 #include "operators/framework/rs_json_params.h"
+#include <iomanip>
+#include <locale>
+#include <sstream>
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 
@@ -37,9 +40,14 @@ const std::vector<std::string>& resamplingNames();
  */
 inline std::string fmtDouble(double value)
 {
-    char buffer[64];
-    std::snprintf(buffer, sizeof(buffer), "%.17g", value);
-    return buffer;
+    // F-S-operators-gdal-01-02 (#2159): snprintf("%.17g") follows the process
+    // locale — under a comma-decimal locale every GDAL option value (-tr,
+    // -te, -srcnodata, …) was corrupted. Classic-locale streams are
+    // locale-independent by construction.
+    std::ostringstream oss;
+    oss.imbue(std::locale::classic());
+    oss << std::setprecision(17) << value;
+    return oss.str();
 }
 
 /**

@@ -129,7 +129,16 @@ QMap<int, int> parseRecodeMap( const Json::Value &params )
           "recode mapping '" + key + "' has a non-integer target value; class "
             "remappings must be integer -> integer (whole mapping refused, "
             "entries are never silently dropped)" );
-      map[srcId] = dst.asInt();
+      // F-S-operators-rs-07-02 (#2159): a huge target id resized the palette
+      // to id+1 (GB allocations / integer overflow). Palette indices are
+      // 16-bit by construction.
+      const int dstId = dst.asInt();
+      if ( dstId < 0 || dstId > 65535 )
+        throw RSOperatorError(
+          ErrorCode::InvalidParameter,
+          "recode mapping '" + key + "' target " + std::to_string( dstId )
+            + " is outside the palette range [0, 65535]" );
+      map[srcId] = dstId;
     }
   }
 
