@@ -22,6 +22,7 @@
 #include <cmath>
 #include <limits>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -136,6 +137,7 @@ Json::Value RsZonalStatsOperator::run( const Json::Value &params, RSOperatorCont
                                    "bands must be a JSON array of 1-based band numbers" );
         if ( !params["bands"].empty() )
         {
+            std::set<int> seen;
             for ( const auto &b : params["bands"] )
             {
                 if ( !b.isNumeric() )
@@ -155,7 +157,8 @@ Json::Value RsZonalStatsOperator::run( const Json::Value &params, RSOperatorCont
                         throw RSOperatorError( ErrorCode::InvalidParameter, "bands entries must be integers" );
                     band = static_cast<int>( number );
                 }
-                bands.push_back( band );
+                if ( seen.insert( band ).second )
+                    bands.push_back( band );
             }
         }
         else
