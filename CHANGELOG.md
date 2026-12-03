@@ -1,6 +1,5 @@
 # Changelog
 
-<<<<<<< HEAD
 ## [Unreleased] - Foundation Hardening (zcode/foundation-hardening-202612)
 
 Swarm P2 burn-down across the agent / processing / operators / app /

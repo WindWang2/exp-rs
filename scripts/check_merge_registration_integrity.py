@@ -52,9 +52,13 @@ import sys
 # same way and must not silently fall out of the set comparison. Captured
 # names that contain "/" are skipped (multi-line helper calls hand their
 # first FILE argument to the regex — e.g. sicnu_add_header_probes; real test
-# targets in this repo are single path components).
+# targets in this repo are single path components). The platform-tier alias
+# helper only adds an add_test wrapper around an EXISTING target, so its call
+# sites are not target registrations (counting them made every aliased target
+# look pasted twice).
 REGISTER_RE = re.compile(
-    r"\b(?:sicnu_add_[a-z_]+|qt_add_executable|add_executable)\s*\(\s*([^\s)$,]+)"
+    r"\b(?:(?!sicnu_add_platform_tier_alias\b)sicnu_add_[a-z_]+|qt_add_executable|add_executable)"
+    r"\s*\(\s*([^\s)$,]+)"
 )
 # Pure-script tests register via add_test(NAME ...) with no target — the
 # #1715-class merge loss eats those blocks exactly as often (review R1 F2).

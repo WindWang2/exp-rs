@@ -329,11 +329,12 @@ TEST_CASE( "obs dataset lookup redoes per-record identity work (hotspot evidence
                             "for every record on every probe";
     structural["measured"] = true;
     structural["inferred"] = false;
+    const int localPagesRequested = localCase.counts.pagesRequested;
     record( "obs_dataset_find_by_path_hotspot", std::move( localCase ), structural );
 
     // Both cases must find their target: the comparison is only valid then.
     CHECK( virtualCase.counts.pagesRequested == probeCount );
-    CHECK( localCase.counts.pagesRequested == probeCount );
+    CHECK( localPagesRequested == probeCount );
     // The identity-per-record work must be a measurable share of a probe,
     // otherwise the hotspot claim has no evidence behind it.
     CHECK( perRecordUs > 0.0 );

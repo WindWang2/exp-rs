@@ -406,7 +406,7 @@ Json::Value RsRecodeOperator::run(const Json::Value& params, RSOperatorContext& 
             for (auto it = classDefs.constBegin(); it != classDefs.constEnd(); ++it) {
                 int oldId = it.key();
                 int newId = mapLabel(oldId);
-                RsClassDef oldDef = it.value();
+                const RsClassDef &oldDef = it.value();
                 RsClassDef newDef( newId, oldDef.name(), oldDef.color() );
                 if (!remappedDefs.contains(newId)) {
                     remappedDefs[newId] = newDef;

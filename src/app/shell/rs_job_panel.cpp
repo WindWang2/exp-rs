@@ -972,11 +972,26 @@ void RsJobPanel::updateActionEnabled()
   const auto status = static_cast<sicnu::TaskStatus>( state );
   m_cancelBtn->setEnabled( isActiveStatus( status ) );
 
-  const bool canLoad = ( status == sicnu::TaskStatus::Completed )
-                       && !collectOutputPaths( id ).isEmpty();
+  bool hasLoadableOutput = false;
+  if ( status == sicnu::TaskStatus::Completed )
+  {
+    const QStringList outputs = collectOutputPaths( id );
+    for ( const QString &p : outputs )
+    {
+      const QFileInfo info( p );
+      if ( info.exists() && !info.isDir() )
+      {
+        hasLoadableOutput = true;
+        break;
+      }
+    }
+  }
+  const bool canLoad = hasLoadableOutput;
   // Load requires loadable outputs. The trailing "|| Completed" used to make
   // canLoad dead code: every completed task got an enabled Load button even
-  // with no output to load (the click then only produced an info box).
+  // with no output to load (the click then only produced an info box). A
+  // directory named like a file is not loadable either — the click would only
+  // fail downstream — so the button stays disabled for non-regular outputs.
   m_loadBtn->setEnabled( canLoad );
 }
 

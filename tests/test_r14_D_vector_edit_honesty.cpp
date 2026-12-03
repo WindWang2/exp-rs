@@ -1671,6 +1671,7 @@ TEST_CASE( "Map-tool startEditing is refused while the shell holds the lease (W1
 
   W1bAssetLayer fxAsset;
   REQUIRE( fxAsset.setup( fx.window ) );
+  REQUIRE( fxAsset.layer != nullptr );
 
   fx.window.toggleEditing();
   REQUIRE( fxAsset.layer->isEditable() );
