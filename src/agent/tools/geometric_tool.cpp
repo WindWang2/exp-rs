@@ -659,7 +659,11 @@ QJsonObject GeometricTool::stackRegister(const QJsonArray& sceneIds,
         }
         o.tx = txVal.toDouble();
         o.ty = tyVal.toDouble();
-        o.confidence = confNumeric ? confVal.toDouble() : 1.0;
+        // confidence stays OPTIONAL (contract default 1.0) — only tx/ty are
+        // mandatory; QJsonValue::toDouble() on Undefined would silently turn
+        // the default into a ZERO weight (regression caught by the existing
+        // triangle case).
+        o.confidence = confVal.isUndefined() ? 1.0 : confVal.toDouble();
         o.inlierCount = obj.value("inlier_count").toInt(1);
         obs.push_back(o);
     }

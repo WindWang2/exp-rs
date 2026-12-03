@@ -143,6 +143,11 @@
 **相邻回归**：test_rs_operators(9118) · test_vector_overlay_crs_transform(82) · test_processing_swarm_p2_otb(12) · test_agent_swarm_p2_harness(19)。
 **方法学留痕**：首版 hull 修复（恒 Polygon sink）在绿阶段被同一用例证伪并回退为上游语义——测试确实守住了错误修复。
 
+## Phase R7 · agent/app/operators 混合批（2026-12-03）
+
+**处置（3 fixed）**：agent-mapspec-01-01（body page_if 隐藏不再删除文档级集合；测试 tests/test_agent_swarm_p2_mapspec.cpp，红 3 失败→绿）、app-georeferencer-04-01（首运行 syncZoom 默认 OFF；tests/test_app_swarm_p2_georef.cpp 红 2 失败→绿）、operators-io-01-02（4 个 fabric 算子声明嵌套 query；tests/test_operators_swarm_p2_schema.cpp 红→绿 421 断言）。
+**相邻回归**：test_rs_operators(9118) · test_vector_overlay_crs_transform(82)。
+
 ## Phase R8 · 纯函数/校验批（2026-12-03）
 
 **处置（6 fixed + 1 fixed-with-oracle-correction + 1 already-fixed-or-moved）**：fusion RASE 改用 per-band RMSE 的 RMS（150→212.13 的解析值）；MODIS 角色 b06→SWIR1、b07→SWIR2、b05→Unknown（并修正 test_satellite_products 里固化旧映射的两处 oracle）；geomorphon searchRadius 上界；sar_texture displacement 钳制（directionDeg=45 才复现原全 NaN，默认方向 0 时 dx=dy=0 使 pairs 非零——红阶段方法学留痕）；modis_import 非字符串 bands 拒绝；probe URL 凭据脱敏（display_path/path 均脱敏）；tpiMultiscale 半径越界**不可复现**（master 对 1e6 已返回 false）→ 判 already-fixed-or-moved 并撤销该处改动，测试保留为契约守卫。
@@ -153,6 +158,12 @@
 
 **处置（2 fixed）**：geospatial-08-05（productBandWavelengthNm 增传感器感知重载：TM/ETM+ 走 legacy 表，B6=11450nm；调用点传入 MTL SENSOR_ID）、geospatial-05-05（nativeGridOf/virtualCubeSourceWindow 拒绝旋转 geotransform gt[2]/gt[4]≠0）。
 **红→绿**：08-05 红=测试编译失败（修复引入的新重载在 master 不存在——API 级红）；05-05 单独回退取得断言红（2 失败）→ 恢复后绿；最终 test_geospatial_swarm_p2_products 12 断言全绿。
+**Phase 6 审查修订（子代理 #3）**：
+- 修正处置行误标：`F-S-processing-05-02` → `F-S-processing-algorithms-05-02`，并在真实位置 `src/processing/algorithms/image_enhancement_streaming.cpp` 为三个流式核加 `requirePositiveNoiseVariance` 守卫；tests/test_processing_swarm_p2_sar.cpp 增 3 个 CHECK_THROWS 用例（8 断言全绿）。sar_terrain 项回到未处置。
+- 修正 confidence 语义：工具侧缺省 confidence 必须回 1.0（QJsonValue::toDouble() on Undefined 曾产生 0 权重，打破既有 triangle 用例，已修复并通过）。
+- 补 R7 处置行（3 条）与 F-S-operators-rs-12-02 交叉结算行；BASELINE 状态列同步 PR_BODY（49 行更新），残留 pending=243。
+- 复核计数：处置 65（43 fixed / 20 deferred / 1 already / 1 wontfix），剩余 242（agent 26 / processing 66 / operators 67 / app 46 / geospatial 37）。
+
 **R9 收束说明**：按 GOAL rounds<=10 与完成度权衡，P2 处置表定格于 61 条（<80 gate 2 目标），剩余 ~190 条 P2 列入 PR_BODY 剩余清单供下一轮循环；转入 R10 文档台账与 Phase 5–8 收口。
 
 ## Phase R10 · 文档台账（2026-12-03）

@@ -10,6 +10,8 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_registry.h"
 
+#include "processing/algorithms/image_enhancement_streaming.h"
+
 #include <gdal_priv.h>
 
 #include <QTemporaryDir>
@@ -67,4 +69,22 @@ TEST_CASE( "F-S-processing-05-02: negative noiseVariance is refused before filte
     params["noiseVariance"] = 0.25;
     const Json::Value result = op->run( params, ctx );
     CHECK( !result.isNull() );
+}
+
+TEST_CASE( "F-S-processing-algorithms-05-02: streaming speckle kernels refuse a negative variance",
+           "[processing][swarm_p2][sar]" )
+{
+    // The issue targets the STREAMING kernels specifically (full-frame kernels
+    // already share the operator-side guard). A tile with a negative variance
+    // must refuse before any weight math.
+    GdalBlockStream::Tile tile; // default-constructed handle is enough:
+    // the guard fires before the tile is read.
+    std::vector<float> halo( 64, 1.0f );
+    std::vector<float> core( 64, 0.0f );
+    CHECK_THROWS_AS( ImageEnhancementStreaming::speckleTileLee( tile, halo.data(), core.data(), 3, -0.2f ),
+                     std::invalid_argument );
+    CHECK_THROWS_AS( ImageEnhancementStreaming::speckleTileKuan( tile, halo.data(), core.data(), 3, -0.2f ),
+                     std::invalid_argument );
+    CHECK_THROWS_AS( ImageEnhancementStreaming::speckleTileGammaMap( tile, halo.data(), core.data(), 3, -0.2f ),
+                     std::invalid_argument );
 }

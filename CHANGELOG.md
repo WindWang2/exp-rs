@@ -21,9 +21,9 @@ document ledger.
   plugin-host crash-code flapping, pi-bridge timeout/abort races,
   sleep-then-assert) and `scripts/ci/run_test_tier.{ps1,sh}` drive the
   bounded lanes with the -j2 / ctest -j1 discipline.
-- **Swarm P2 dispositions**: 61 items dispositioned (56 fixed with
+- **Swarm P2 dispositions**: 65 items dispositioned (43 fixed with
   red→green regression cases in `tests/test_*_swarm_p2_*.cpp`, 1
-  already-fixed, 15 deferred to open PRs / other tracks with reasons) —
+  already-fixed, 20 deferred to open PRs / other tracks with reasons) —
   see `.planning/foundation-hardening-202612/PR_BODY.md` for the full table
   and the residual list.
 - **Document ledger**: ADR numbering deduplicated (19 groups, 33 renames,

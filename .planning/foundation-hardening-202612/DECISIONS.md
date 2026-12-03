@@ -56,3 +56,10 @@ GOAL 要求 `ctest -L tier=platform` 选中平台敏感子集。首方案（给 
 ## D-12 · sleep→条件等待转换的复核修正
 
 机械转换器对 `REQUIRE_FALSE(X)` 生成 `REQUIRE_FALSE(qWaitFor(return !X))` —— 断言"X 不会在窗口内变 false"，与原文"等待后 X 为 false"相反。7 处全部改为 `REQUIRE(qWaitFor(return !X))`。另一类：单个 sleep 后跟多条断言时，只转换第一条会让后续断言在更早时刻执行（r14_d 的 workbenchState 事实仍未清零）——为后续断言补独立条件等待。14 个目标测试二进制现全部通过。
+
+## D-13 · 审查修订（Phase 6 子代理 #3 发现）
+
+- **D-2 附注**：`tests/CMakeLists.txt` 除 append-only 追加块外，`sicnu_add_sdk_test` 函数内补了 2 行注释（LABELS 转发已随别名方案回退后清理，注释保留解释）。属最小就地编辑，非语义修改。
+- **D-11 附注**：`src/agentbench/trace.cpp` 中 `pathInsideRoot` 移出匿名命名空间时，引用了其后的 `collectPathViolations` 位置随之移动（diff 显示为 delete+re-add，无语义变化）——仅为导出测试接缝的必要连带移动。
+- **D-14 · 写范围外链接修复**：ADR 重编号后同步 5 个写范围外文件的旧文件名引用（docs/headless/README.md、docs/integration.md、review/PROMPT_DEFECTS.md、review/r6/census-models.md 等）。只改 ADR 文件名引用，无语义改动；`.planning/<其它 track>` 内约 15 处旧引用按只读规则未动，已在 PR_BODY 披露。
+- **D-15 · noiseVariance 处置更正**：R5 曾把实为 `F-S-processing-algorithms-05-02`（流式核）的修复行误标为 `F-S-processing-05-02`（sar_terrain 阴影掩膜）。已补流式核（image_enhancement_streaming.cpp）真实守卫+回归用例，并更正处置行；sar_terrain 项回到 pending/剩余清单。confidence 语义更正：`rs_stack_register` 的工具/算子两侧均保持"confidence 缺省=1.0（合法）"，仅 tx/ty 强制——回归用例覆盖缺省 confidence 的合法观测。

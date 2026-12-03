@@ -32,38 +32,38 @@
 
 | 编号 | 模块 | issue | 文件:行（审查时） | 一句话 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| F-S-agent-02-01 | agent | #2163 | `src/agent/data_platform_tools.cpp:1110-1120, 1175-1177, 1304-1306` | loadCatalogRows 把取页失败当成扫描结束，dataset:qa/sample_query 把部分目录当完整证据且 scan_capped=false | pending |
-| F-S-agent-02-02 | agent | #2163 | `src/agent/data_platform_tools.cpp:1250-1257` | dataset:sample_query 的逗号分隔过滤值被 Qt 转成单元素列表，class/sensor/region 等过滤恒返回 0 行 | pending |
-| F-S-agent-02-03 | agent | #2163 | `src/agent/data_platform_tools.cpp:1112-1144, 1258-1263, 1290` | dataset:sample_query 的 split_role 过滤与输出永远为空：loadCatalogRows 从不填 SampleCatalogRow::splitRole | pending |
+| F-S-agent-02-01 | agent | #2163 | `src/agent/data_platform_tools.cpp:1110-1120, 1175-1177, 1304-1306` | loadCatalogRows 把取页失败当成扫描结束，dataset:qa/sample_query 把部分目录当完整证据且 scan_capped=false | fixed |
+| F-S-agent-02-02 | agent | #2163 | `src/agent/data_platform_tools.cpp:1250-1257` | dataset:sample_query 的逗号分隔过滤值被 Qt 转成单元素列表，class/sensor/region 等过滤恒返回 0 行 | fixed |
+| F-S-agent-02-03 | agent | #2163 | `src/agent/data_platform_tools.cpp:1112-1144, 1258-1263, 1290` | dataset:sample_query 的 split_role 过滤与输出永远为空：loadCatalogRows 从不填 SampleCatalogRow::splitRole | fixed |
 | F-S-agent-03-03 | agent | #2163 | `src/agent/lab_grader_kernels.cpp:57-66` | 自写 bandIsNoData 绕过 bandSentinelMatches，Float32 哨兵不窄化，NoData 被当作有效值计入全部 kernel | deferred-owned-by-open-PR#2251 |
 | F-S-agent-03-09 | agent | #2163 | `src/agent/lab_grader_kernels.cpp:1922-1924` | file_check 的 needPayload 漏掉 preflight，仅声明 preflight 的合法规则读到空 payload，永远报“不是可解析 JSON” | deferred-owned-by-open-PR#2251 |
 | F-S-agent-05-01 | agent | #2163 | `src/agent/output_verifier.cpp:2060-2064` | 未校验类型的 params 在 parseRules 保护外触发 jsoncpp 异常，gradeForTeaching 未捕获抛出 | deferred-owned-by-open-PR#2251 |
 | F-S-agent-05-02 | agent | #2163 | `src/agent/output_verifier.cpp:891-899` | file 模式 rules 可携带 D4 值类断言，parseRules 漏检 artifact.kind 而 runFileCheck 空检查即通过，伪造 100 分 PASS | deferred-owned-by-open-PR#2251 |
 | F-S-agent-autonomy-01-01 | agent | #2163 | `src/agent/autonomy/autonomy_holder.h:6-11,29-40` | 课程层自治策略只在 Lab Cockpit 里解析用于展示，从未装入 AutonomyPolicyHolder：学生看到的等级与 lab_ask/execute_plan 实际执行的策略是两套（后者恒为内置 L5/age | pending |
-| F-S-agent-cartography-01-01 | agent | #2163 | `src/agent/cartography/cartography_operators.cpp:475` | ProduceOperator determinismGrade 返回 bit_exact，MCP schema stamp 抛异常，算子 schema 无法提供 | pending |
+| F-S-agent-cartography-01-01 | agent | #2163 | `src/agent/cartography/cartography_operators.cpp:475` | ProduceOperator determinismGrade 返回 bit_exact，MCP schema stamp 抛异常，算子 schema 无法提供 | fixed |
 | F-S-agent-cartography-02-01 | agent | #2163 | `src/agent/cartography/composition.cpp:1923-1931` | `page.width_mm` 非数值时 resolveComposition 抛 Json::LogicError，compose/preflight 报不出 MAPSPEC_INVALID | pending |
 | F-S-agent-cartography-02-03 | agent | #2163 | `src/agent/cartography/chart_registry.cpp:107-116` | binding.data 的 value 缺失或非数值被静默当作 0 渲染，NaN/Inf 也不校验（pie 转 int 为 UB） | pending |
 | F-S-agent-cartography-03-01 | agent | #2163 | `src/agent/cartography/produce.cpp:396-413,502-513,527-531,555-560` | 交付失败的回滚直接删除已发布路径，而这些路径可能装着上一次成功交付的同名文件——"回滚恢复目录原状"的承诺不成立，且会留下指向已删文件的旧清单 | pending |
 | F-S-agent-cartography-05-02 | agent | #2163 | `src/agent/cartography/registry.cpp:445-452` | TemplateRegistry 丢弃模板文件的解析/结构错误且不记 loadProblems，cartography:lint_catalog 对损坏的模板目录仍报 clean | pending |
 | F-S-agent-cartography-06-01 | agent | #2163 | `src/agent/cartography/typography.cpp:184-204, 391-404` | splitHardLines 超 64 段静默丢弃且不置 lineBudgetHit，fitTextIntoBox 误报 fits 抑制文本溢出警告 | pending |
 | F-S-agent-cartography-06-02 | agent | #2163 | `src/agent/cartography/style_spec.cpp:1000` | validateStyleSpec 对非字符串 kind/resampling 直接 asString()，畸形样式文件使加载抛异常而非返回 problem | pending |
-| F-S-agent-harness-01-01 | agent | #2163 | `src/agent/harness/capability_graph.cpp:326-340` | 可行性判据把 `band_count` 当作 `scene_count` 的回退值：单景多波段影像（如 13 波段的 Sentinel-2）会被判定满足 min_scenes=12 的时序能力，规划器据此推荐不可行的时序 | pending |
+| F-S-agent-harness-01-01 | agent | #2163 | `src/agent/harness/capability_graph.cpp:326-340` | 可行性判据把 `band_count` 当作 `scene_count` 的回退值：单景多波段影像（如 13 波段的 Sentinel-2）会被判定满足 min_scenes=12 的时序能力，规划器据此推荐不可行的时序 | fixed |
 | F-S-agent-harness-03-01 | agent | #2163 | `src/agent/harness/entity_resolver.cpp:189-256` | 实体解析的"精确显示名"分支命中第一个同名资产就 break：两个资产共享同一 displayName 时不会触发 ENTITY_AMBIGUOUS，而是静默选中 catalog 顺序里的第一个——直接违反"severa | pending |
-| F-S-agent-harness-04-01 | agent | #2163 | `src/agent/harness/harness_tools.cpp:141-176` | harness:tool_manifest 先把工具列表按 offset 切一次，再把它交给 paginate() 按同一 offset 切第二次：任何 offset>0 的分页都返回空页，total 变成页长而不是清单 | pending |
+| F-S-agent-harness-04-01 | agent | #2163 | `src/agent/harness/harness_tools.cpp:141-176` | harness:tool_manifest 先把工具列表按 offset 切一次，再把它交给 paginate() 按同一 offset 切第二次：任何 offset>0 的分页都返回空页，total 变成页长而不是清单 | fixed |
 | F-S-agent-harness-05-01 | agent | #2163 | `src/agent/harness/plan_tools.cpp:1770-1805` | runResultDocument 的 Failed 分支无视 persistEvidence，harness:explain 观察失败运行时会改写 ContextLedger | pending |
 | F-S-agent-harness-06-01 | agent | #2163 | `src/agent/harness/scientific_preflight.cpp:205-237` | bandRatioRules 对所有已解析输入做波段检查，绑定可选 qa 掩膜的 NDVI 计划被误判 blocked | pending |
 | F-S-agent-harness-06-02 | agent | #2163 | `src/agent/harness/run_loop.cpp:493-494,511-512` | diagnose_run 把 Canceled/Interrupted 终态一律记为 status=completed，且不收集其步骤错误与恢复建议 | pending |
-| F-S-agent-harness-06-03 | agent | #2163 | `src/agent/harness/tool_manifest.cpp:20-77,104-118` | 风险表漏掉 cartography:export/produce，写文件工具在 manifest 中显示 read_only、side_effects=false、idempotent=true | pending |
+| F-S-agent-harness-06-03 | agent | #2163 | `src/agent/harness/tool_manifest.cpp:20-77,104-118` | 风险表漏掉 cartography:export/produce，写文件工具在 manifest 中显示 read_only、side_effects=false、idempotent=true | fixed |
 | F-S-agent-harness-07-01 | agent | #2163 | `src/agent/harness/workflow_analysis.cpp:930-1048` | band_roles 契约按"主输入"定义，分析器却对每条输入边都套整套并集角色：ms+pan 融合等双输入算子的次级输入会被判 BAND_ROLE_UNRESOLVED 且不可修复，合法计划因此 blocked | pending |
 | F-S-agent-harness-08-01 | agent | #2163 | `src/agent/harness/workflow_planner.cpp:787-832` | harness:compile_workflow 的 recipe 入口从不做实时 grounding：slotsDoc 只复制 slot 名而不带 ref，共享 grounding 循环对每条都 continue | pending |
-| F-S-agent-mapspec-01-01 | agent | #2163 | `src/agent/mapspec/mapspec.cpp:1700-1755` | 隐藏 body 页时 page_if 清理把 layers/symbols/constraints 这些文档级集合也当成"page-0 项"删除：后续页面的声明图层与约束静默丢失，编译常以 unresolvable re | pending |
+| F-S-agent-mapspec-01-01 | agent | #2163 | `src/agent/mapspec/mapspec.cpp:1700-1755` | 隐藏 body 页时 page_if 清理把 layers/symbols/constraints 这些文档级集合也当成"page-0 项"删除：后续页面的声明图层与约束静默丢失，编译常以 unresolvable re | fixed |
 | F-S-agent-ops-01-01 | agent | #2163 | `src/agent_ops/ops_driver.cpp:26-34,394-404,407-424,426-444` | OpsDriver 对非字符串 session_id 静默回退到最近会话，status/timeline/export 返回另一会话的数据 | deferred-owned-by-open-PR#2241 |
-| F-S-agent-spatial-tools-01-01 | agent | #2163 | `src/agent/spatial_tools/governance_tools.cpp:119-129,312-316,251-261` | project:search 的 facetField 在服务端算完分面后被 pageToJson 整体丢弃：文档承诺的"Facet a field via facetField"永远返回不了任何分面 | pending |
-| F-S-agent-spatial-tools-02-01 | agent | #2163 | `src/agent/spatial_tools/sample_tools.cpp:203-214` | spatial:sample_pixels 的 lon/lat 模式把 OGRErr 当 bool 取反：transformTo 成功返回 0 被当成失败，每个跨 CRS 点都报 "coordinate transfor | pending |
-| F-S-agent-spatial-tools-02-02 | agent | #2163 | `src/agent/spatial_tools/sample_tools.cpp:513-539,541-620` | spatial:compare_rasters 只按尺寸判 incomparable：CRS 与像素大小不同仍照常比较像素并给出 identical/different 结论 | pending |
+| F-S-agent-spatial-tools-01-01 | agent | #2163 | `src/agent/spatial_tools/governance_tools.cpp:119-129,312-316,251-261` | project:search 的 facetField 在服务端算完分面后被 pageToJson 整体丢弃：文档承诺的"Facet a field via facetField"永远返回不了任何分面 | deferred-owned-by-track05 |
+| F-S-agent-spatial-tools-02-01 | agent | #2163 | `src/agent/spatial_tools/sample_tools.cpp:203-214` | spatial:sample_pixels 的 lon/lat 模式把 OGRErr 当 bool 取反：transformTo 成功返回 0 被当成失败，每个跨 CRS 点都报 "coordinate transfor | fixed |
+| F-S-agent-spatial-tools-02-02 | agent | #2163 | `src/agent/spatial_tools/sample_tools.cpp:513-539,541-620` | spatial:compare_rasters 只按尺寸判 incomparable：CRS 与像素大小不同仍照常比较像素并给出 identical/different 结论 | fixed |
 | F-S-agent-spatial-tools-03-01 | agent | #2163 | `src/agent/spatial_tools/workflow_preflight_tool.cpp:77-110,241-264` | workflow:preflight 不理解工作流的执行模型：把 output 路径当输入做存在性检查、把 {{step.output}} 占位符当字面路径、又要求 input 必须出现在 params——标准 DAG  | pending |
-| F-S-agent-tool-catalog-01-01 | agent | #2163 | `src/agent/tool_catalog/surface_redaction.cpp:31-41` | 边界遮蔽的值字符类在第一个 `@ ! # 空格` 处截断：`password=P@ssw0rd!` 只遮住 `P`，几乎整段口令原样进入 MCP/CLI 输出 | pending |
-| F-S-agent-tools-01-01 | agent | #2163 | `src/agent/tools/classification_tool.cpp:81-104,254-287` | `spatial:classification_diagnosis` 声明的 `covs: number[][][]`（每类 dim×dim 行主序）无法被 `jsonToMatrix` 解析：每类协方差被解码成全 0  | pending |
+| F-S-agent-tool-catalog-01-01 | agent | #2163 | `src/agent/tool_catalog/surface_redaction.cpp:31-41` | 边界遮蔽的值字符类在第一个 `@ ! # 空格` 处截断：`password=P@ssw0rd!` 只遮住 `P`，几乎整段口令原样进入 MCP/CLI 输出 | fixed |
+| F-S-agent-tools-01-01 | agent | #2163 | `src/agent/tools/classification_tool.cpp:81-104,254-287` | `spatial:classification_diagnosis` 声明的 `covs: number[][][]`（每类 dim×dim 行主序）无法被 `jsonToMatrix` 解析：每类协方差被解码成全 0  | fixed |
 | F-S-agent-tools-01-02 | agent | #2163 | `src/agent/tools/agent_session_adapter.cpp:988-1068` | 证据环的 `HarnessVerifier` 只从输出文档取 kind/crs 并把 `requireProvenance` 硬置 false：绕过了 `harness:execute_plan` 的 `deriveEx | pending |
 | F-S-agent-03-04 | agent | #2163 | `src/agent/lab_grader_kernels.cpp:1672-1681` | spectral_signature 不按 zones 栅格声明的 NoData 过滤，NoData 区域被当作真实 zone 参与 SAM 均值/最大值判据 | deferred-owned-by-open-PR#2251 |
 | F-S-agent-03-05 | agent | #2163 | `src/agent/lab_grader_kernels.cpp:1922-1936` | file_check 用 readAll 无上限读取提交文件，规则未声明 max_bytes 时可被超大文件耗尽评分进程内存 | deferred-owned-by-open-PR#2251 |
@@ -79,19 +79,19 @@
 | F-S-agent-symbology-01-02 | agent | #2163 | `src/agent/symbology/symbology_tools.cpp:446-449,454-465,473-479` | symbology:apply_graduated 的分级范围只取前 20,000 个要素的极值，超出样本最大值的要素不属于任何区间而被 QGIS 直接不绘制，输出未披露这是采样 | pending |
 | F-S-agentbench-01-01 | agent | #2163 | `src/agentbench/evaluator.cpp:159-194` | assessRecovery 对每个 FaultSpec 重算全部同类标记，同类多故障共用一次恢复，recovery_quality 虚高或虚低 | pending |
 | F-S-agentbench-01-02 | agent | #2163 | `src/agentbench/trace.cpp:95-111` | pathInsideRoot 对退化根回退原始前缀比较，工作区根为 "." 时 "./../etc" 被判定在范围内 | pending |
-| F-S-agent-01-05 | agent | #2163 | `src/agent/agent_copilot_dock_widget.cpp:1528-1535` | 工具失败但 errorMessage 为空时 m_lastError 仍为空，运行被判为 Completed 且写入 Pi checkpoint | pending |
-| F-S-processing-02-01 | processing | #2160 | `src/processing/algorithms/registration/model_selector.cpp:122,161-183` | ModelSelector::select 对 options.folds 无上限：MCP select_model 传入超大 folds 时 7×folds×n 循环使工具调用挂起数小时 | pending |
-| F-S-processing-02-02 | processing | #2160 | `src/processing/algorithms/registration/model_selector.cpp:172-175,184-191` | ModelSelector 跳过训练点数不足的 CV 折而非判不可行，违反头文件契约：n=7 时 Polynomial2 仅凭 1 个留出点参与选型 | pending |
-| F-S-processing-03-03 | processing | #2160 | `src/operators/rs/rs_stack_register_operator.cpp:58-64` | rs:stack_register 与 agent 工具把缺失或非数值的 tx/ty/confidence 以默认值 0/0/1.0 入图，伪造出权重为 1 的"零平移"观测进入整体平差 | pending |
+| F-S-agent-01-05 | agent | #2163 | `src/agent/agent_copilot_dock_widget.cpp:1528-1535` | 工具失败但 errorMessage 为空时 m_lastError 仍为空，运行被判为 Completed 且写入 Pi checkpoint | deferred-owned-by-track05 |
+| F-S-processing-02-01 | processing | #2160 | `src/processing/algorithms/registration/model_selector.cpp:122,161-183` | ModelSelector::select 对 options.folds 无上限：MCP select_model 传入超大 folds 时 7×folds×n 循环使工具调用挂起数小时 | fixed |
+| F-S-processing-02-02 | processing | #2160 | `src/processing/algorithms/registration/model_selector.cpp:172-175,184-191` | ModelSelector 跳过训练点数不足的 CV 折而非判不可行，违反头文件契约：n=7 时 Polynomial2 仅凭 1 个留出点参与选型 | fixed |
+| F-S-processing-03-03 | processing | #2160 | `src/operators/rs/rs_stack_register_operator.cpp:58-64` | rs:stack_register 与 agent 工具把缺失或非数值的 tx/ty/confidence 以默认值 0/0/1.0 入图，伪造出权重为 1 的"零平移"观测进入整体平差 | fixed |
 | F-S-processing-04-01 | processing | #2160 | `src/processing/algorithms/sar/sar_metadata.cpp:252-263,432-444` | bandIsBackscatterState 将未识别的已声明状态视作未声明并放行，rs:sar_speckle/texture 不拒绝且输出丢失状态声明 | pending |
 | F-S-processing-05-01 | processing | #2160 | `src/processing/algorithms/sar/sar_terrain.cpp:99-105,230-238` | sar_terrain.cpp 地形平化的掩膜只按 θi≥85° 判定，真实叠掩（坡面朝向雷达且 α>θ0）永不被标记，仍输出有效 gamma0 | pending |
-| F-S-processing-05-03 | processing | #2160 | `src/processing/algorithms/sar/sar_texture.cpp:166-186,254-255` | sar_texture：displacement ≥ windowSize 时每个像元 pairs==0，整幅输出 NaN 却返回成功 | pending |
-| F-S-processing-08-03 | processing | #2160 | `src/processing/providers/gdal_tools/algorithms/gdal2xyz.cpp:74-80` | gdal2xyz SRCWIN、ogr2ogr SPAT、gdal_retile TILE_SIZE 格式不符时静默忽略并回落默认，整幅/全量结果被当成功返回 | pending |
+| F-S-processing-05-03 | processing | #2160 | `src/processing/algorithms/sar/sar_texture.cpp:166-186,254-255` | sar_texture：displacement ≥ windowSize 时每个像元 pairs==0，整幅输出 NaN 却返回成功 | fixed |
+| F-S-processing-08-03 | processing | #2160 | `src/processing/providers/gdal_tools/algorithms/gdal2xyz.cpp:74-80` | gdal2xyz SRCWIN、ogr2ogr SPAT、gdal_retile TILE_SIZE 格式不符时静默忽略并回落默认，整幅/全量结果被当成功返回 | fixed |
 | F-S-processing-10-01 | processing | #2160 | `src/processing/providers/generic_cli/generic_cli_algorithm.cpp:426-431,445-448` | GenericCliAlgorithm 与 OtbToolWrapper 失败时用已被循环排空的 readAllStandardOutput() 组错误信息，异常里没有工具输出；#1569 只修了 gdal 包装 | pending |
-| F-S-processing-10-02 | processing | #2160 | `src/processing/providers/generic_cli/generic_cli_algorithm.cpp:217-231` | 参数值或模板字面量里只要同时出现 "{" 和 "}"，整个参数就被当作未解析占位符丢弃，仅告警，工具照常运行 | pending |
-| F-S-processing-11-03 | processing | #2160 | `src/processing/providers/otb_tools/algorithms/otb_binary_morphological.cpp:33` | 四个 OTB 包装器（形态学×2、Haralick、LSMS）读取从未声明的 CHANNEL/MIN_REGION_SIZE，GUI 用户无法配置 | pending |
-| F-S-processing-11-04 | processing | #2160 | `src/processing/providers/otb_tools/algorithms/otb_multi_resolution_pyramid.cpp:15-17,32` | otb_multi_resolution_pyramid 声明的 METHOD（重采样方法）从未使用、选择被静默丢弃，-sfactor 却取自未声明的 SFACTOR | pending |
-| F-S-processing-11-06 | processing | #2160 | `src/processing/providers/otb_tools/algorithms/otb_concatenate_images.cpp:9` | otb_concatenate_images 把多影像输入声明成单图层 RasterLayer，GUI 只能选一张，输出等于原样复制却报成功 | pending |
+| F-S-processing-10-02 | processing | #2160 | `src/processing/providers/generic_cli/generic_cli_algorithm.cpp:217-231` | 参数值或模板字面量里只要同时出现 "{" 和 "}"，整个参数就被当作未解析占位符丢弃，仅告警，工具照常运行 | fixed |
+| F-S-processing-11-03 | processing | #2160 | `src/processing/providers/otb_tools/algorithms/otb_binary_morphological.cpp:33` | 四个 OTB 包装器（形态学×2、Haralick、LSMS）读取从未声明的 CHANNEL/MIN_REGION_SIZE，GUI 用户无法配置 | fixed |
+| F-S-processing-11-04 | processing | #2160 | `src/processing/providers/otb_tools/algorithms/otb_multi_resolution_pyramid.cpp:15-17,32` | otb_multi_resolution_pyramid 声明的 METHOD（重采样方法）从未使用、选择被静默丢弃，-sfactor 却取自未声明的 SFACTOR | fixed |
+| F-S-processing-11-06 | processing | #2160 | `src/processing/providers/otb_tools/algorithms/otb_concatenate_images.cpp:9` | otb_concatenate_images 把多影像输入声明成单图层 RasterLayer，GUI 只能选一张，输出等于原样复制却报成功 | fixed |
 | F-S-processing-12-01 | processing | #2160 | `src/processing/providers/qgis_algorithms/algorithms/native/native_hillshade.h:168-176,194-202` | native_hillshade 输出栅格从不设置 NoData：NoData 像元被写成源 NoData 值（如 -9999/0），产品元数据错误 | pending |
 | F-S-processing-12-02 | processing | #2160 | `src/processing/providers/qgis_algorithms/algorithms/native/native_hillshade.h:127-138` | native_hillshade 分块读取只判空指针：GDAL 读失败返回的无效块被当作高程（NoData 填充或 0），静默成功 | pending |
 | F-S-processing-12-03 | processing | #2160 | `src/processing/providers/qgis_algorithms/algorithms/native/native_reproject_layer.h:54-59,78-88` | reprojectlayer 在源图层无 CRS 时变换短路：坐标未变而输出被标为目标 CRS，无任何诊断 | pending |
@@ -106,11 +106,11 @@
 | F-S-processing-algorithms-03-01 | processing | #2160 | `src/processing/algorithms/endmember_extraction.cpp:14-135` | pixelPurityIndex 未实现头文件承诺的零方差拒绝，常量影像返回 true 并输出重复的伪造端元 | pending |
 | F-S-processing-algorithms-04-01 | processing | #2160 | `src/processing/algorithms/fusion_quality_report.cpp:96,175-179,238-242,263` | FusionQualityAccumulator 把无有效像素块的 tile 记为 Q=0 且各 tile 等权，含 NoData 影像的 qIndex 被拉低致门禁误判 | pending |
 | F-S-processing-algorithms-05-01 | processing | #2160 | `src/processing/algorithms/image_enhancement_streaming.cpp:658-697` | PercentClipSelector 的 kRefineCap 只在收集完成后检查，稠密端点 bin 按像元数分配内存，违背 O(tile) 契约 | pending |
-| F-S-processing-algorithms-05-02 | processing | #2160 | `src/processing/algorithms/image_enhancement_streaming.cpp:267-283` | 流式 Lee/Kuan/Gamma-MAP 未拒绝负 noiseVariance，权重>1 外推或输出 sqrt(pixel)，与全帧实现/参数面不一致 | pending |
+| F-S-processing-algorithms-05-02 | processing | #2160 | `src/processing/algorithms/image_enhancement_streaming.cpp:267-283` | 流式 Lee/Kuan/Gamma-MAP 未拒绝负 noiseVariance，权重>1 外推或输出 sqrt(pixel)，与全帧实现/参数面不一致 | fixed |
 | F-S-processing-algorithms-06-01 | processing | #2160 | `src/processing/algorithms/image_fusion.cpp:901-920` | processNativeFusion异分辨率映射用floor(xOff*scaleX)忽略MS原点偏移，融合像素错位且无诊断 | pending |
 | F-S-processing-algorithms-06-02 | processing | #2160 | `src/processing/algorithms/image_fusion.cpp:918-943` | readMsWindow仅按精确值清洗哨兵，双线性重采样把-9999混成有限数据写入融合产品 | pending |
 | F-S-processing-algorithms-07-01 | processing | #2160 | `src/processing/algorithms/mosaic_seamline.cpp:169-181` | BinnedSeamCost 的 maxCells 无上限，cellsX*cellsY 累加器按约 40 B/格分配，用户 JSON 可触发数 GB 分配与 OOM | pending |
-| F-S-processing-algorithms-12-01 | processing | #2160 | `src/processing/algorithms/terrain_landform.cpp:118-121` | tpiMultiscale 用户半径 r 无上界,x+r 有符号溢出使窗口下标越界读/崩溃 | pending |
+| F-S-processing-algorithms-12-01 | processing | #2160 | `src/processing/algorithms/terrain_landform.cpp:118-121` | tpiMultiscale 用户半径 r 无上界,x+r 有符号溢出使窗口下标越界读/崩溃 | already-fixed-or-moved |
 | F-S-processing-features-01-01 | processing | #2160 | `src/processing/features/feature_cube.cpp:283-293` | readFeatureCubeMetadata 对栅格元数据里给出的 sidecar 路径做无上限 readAll()，被 crafted 栅格指向大文件或设备文件即无界分配 | pending |
 | F-S-processing-framework-01-01 | processing | #2160 | `src/processing/framework/agent_workflow_executor.cpp:238-246, 347-362` | AgentWorkflowExecutor::executeAgentPlan 阻塞路径 60 分钟超时后把仍在运行的未完成流水线报告为 status="success" | pending |
 | F-S-processing-framework-01-02 | processing | #2160 | `src/processing/framework/algorithm_preflight.cpp:102-115, 336-372, 511-528` | preflightAdapter 本地输入"存在但 GDAL 打不开"时不产生任何 blocker,valid=true 对不可读证据失败开放 | pending |
@@ -132,30 +132,30 @@
 | F-S-processing-08-06 | processing | #2160 | `src/processing/providers/gdal_tools/gdal_tool_wrapper.cpp:214-237` | 基类仅在目标不存在时才把 stdout 落盘，gdal_info/ogrinfo 输出到已存在文件时返回旧内容并报成功 | pending |
 | F-S-processing-08-07 | processing | #2160 | `src/processing/providers/gdal_tools/algorithms/gdal_dem.cpp:9-15, 27-34` | gdaldem 包装未暴露 -s 比例因子，地理坐标系 DEM 的 slope/aspect/hillshade 按同尺度计算得到错误值 | pending |
 | F-S-processing-11-01 | processing | #2160 | `src/processing/providers/otb_tools/algorithms/otb_segmentation.cpp:123-137` | otb_segmentation 同时给出矢量与栅格输出时，vector 模式下 -mode.raster.out 永不写出，整段分割跑完后才报“输出缺失” | pending |
-| F-S-processing-11-02 | processing | #2160 | `src/processing/providers/otb_tools/algorithms/otb_radiometric_indices.cpp:38-47` | otb_radiometric_indices 读取未声明的 BLUE..MIR_CHANNEL，波段映射固定为 1..5，非 BGRN 顺序影像的指数会用错波段 | pending |
+| F-S-processing-11-02 | processing | #2160 | `src/processing/providers/otb_tools/algorithms/otb_radiometric_indices.cpp:38-47` | otb_radiometric_indices 读取未声明的 BLUE..MIR_CHANNEL，波段映射固定为 1..5，非 BGRN 顺序影像的指数会用错波段 | fixed |
 | F-S-processing-11-05 | processing | #2160 | `src/processing/providers/otb_tools/algorithms/otb_extract_roi.cpp:24-49` | otb_extract_roi 不把范围从项目 CRS 变换到影像 CRS 就传给 OTB（unit=phy），范围带 CRS 的形式被丢弃，解析失败则输出整幅 | pending |
-| F-S-processing-12-04 | processing | #2160 | `src/processing/providers/qgis_algorithms/algorithms/native/native_convex_hull.h:51-52,69-72` | convexhull 输出 sink 沿用输入图层几何类型：点/线图层的凸包多边形写入 Point/LineString 类型的图层 | pending |
+| F-S-processing-12-04 | processing | #2160 | `src/processing/providers/qgis_algorithms/algorithms/native/native_convex_hull.h:51-52,69-72` | convexhull 输出 sink 沿用输入图层几何类型：点/线图层的凸包多边形写入 Point/LineString 类型的图层 | fixed |
 | F-S-processing-14-02 | processing | #2160 | `src/processing/providers/qgis_algorithms/algorithms/vector/vector_difference.cpp:50-56` | 8 个双图层算法的 needsTransform 要求两侧 CRS 均有效：一侧 CRS 缺失时静默不重投影，按混合坐标系做空间比较 | pending |
-| F-S-processing-14-03 | processing | #2160 | `src/processing/providers/qgis_algorithms/algorithms/vector/vector_multipart_to_singlepart.h:42-43` | vector_multipart_to_singlepart 的 sink 沿用源图层 Multi* 类型：文件输出时单部件被 writer 重新包成多部件，图层类型未转换 | pending |
+| F-S-processing-14-03 | processing | #2160 | `src/processing/providers/qgis_algorithms/algorithms/vector/vector_multipart_to_singlepart.h:42-43` | vector_multipart_to_singlepart 的 sink 沿用源图层 Multi* 类型：文件输出时单部件被 writer 重新包成多部件，图层类型未转换 | fixed |
 | F-S-processing-14-05 | processing | #2160 | `src/processing/providers/qgis_algorithms/algorithms/vector/vector_field_calculator.cpp:99-100` | vector_field_calculator 不检查表达式求值错误：引用不存在的列等运行期失败时整列写入 NULL 且运行成功 | pending |
 | F-S-processing-14-08 | processing | #2160 | `src/processing/providers/qgis_algorithms/algorithms/vector/vector_smooth_geometry.h:32-33` | vector_smooth_geometry 的 ITERATIONS(int) 传入 unsigned 形参：负数到达时循环约 42 亿次，内存指数增长直至耗尽 | pending |
 | F-S-processing-14-09 | processing | #2160 | `src/processing/providers/qgis_algorithms/algorithms/vector/vector_merge.cpp:52-54` | vector_merge 输出字段只取第一个图层：其余图层独有的列被静默丢弃，同名异类型列不转换直接写入 | pending |
-| F-S-processing-algorithms-01-01 | processing | #2160 | `src/processing/algorithms/band_math_ast.h:974-1001` | Parser::parseLogicOr/parseLogicAnd 的平坦 ||/&& 链缺少 #1910 深度护栏，超长合法表达式使 collectRefs/emitBytecode 递归栈溢出崩溃 | pending |
+| F-S-processing-algorithms-01-01 | processing | #2160 | `src/processing/algorithms/band_math_ast.h:974-1001` | Parser::parseLogicOr/parseLogicAnd 的平坦 \|\|/&& 链缺少 #1910 深度护栏，超长合法表达式使 collectRefs/emitBytecode 递归栈溢出崩溃 | pending |
 | F-S-processing-algorithms-01-02 | processing | #2160 | `src/processing/algorithms/band_math.cpp:154-161` | BandMath::processFile 直接在目标路径创建输出、未经 staged 原子发布（#617），失败/取消会摧毁该路径上已有的旧结果 | pending |
 | F-S-processing-algorithms-02-04 | processing | #2160 | `src/operators/rs/rs_change_streaming.cpp:301-315` | writeMaskFromMagnitude 在幅度不变时取 threshold=min 且用 >= 判定，两幅相同影像经 otsu 得到 100% 变化 | pending |
 | F-S-processing-algorithms-04-02 | processing | #2160 | `src/processing/algorithms/fusion_quality_report.cpp:26-35` | universalQIndex 以每个 tile 自身最大值作动态范围 L，Q 与门禁结论随 tile 尺寸变化，与 evaluateFusionQuality 不等价 | pending |
-| F-S-processing-algorithms-04-03 | processing | #2160 | `src/processing/algorithms/fusion_quality_report.cpp:231,237,261,288-290` | finalize 的 RASE 用各波段 RMSE 的算术平均而非均方根，系统性低于已发表定义的 RASE | pending |
+| F-S-processing-algorithms-04-03 | processing | #2160 | `src/processing/algorithms/fusion_quality_report.cpp:231,237,261,288-290` | finalize 的 RASE 用各波段 RMSE 的算术平均而非均方根，系统性低于已发表定义的 RASE | fixed |
 | F-S-processing-algorithms-07-02 | processing | #2160 | `src/processing/algorithms/mosaic_quality.cpp:18-24,77-84` | QualityScorer 对 NaN 输入不做防护，score 变为 NaN；compositeOrder 比较器因此不满足严格弱序，paintOrder 未定义 | pending |
 | F-S-processing-algorithms-08-02 | processing | #2160 | `src/processing/algorithms/radiometric_calibration.cpp:709-722` | processFile 无波段描述时合成 B<i> 名称，单波段/子集 Landsat 被套上错误波段系数，辐射值静默错误 | pending |
-| F-S-processing-algorithms-09-01 | processing | #2160 | `src/processing/algorithms/satellite_products.cpp:694-699` | modisBandRole 把 MODIS b6(1640nm) 标为 SWIR2，按角色选带用 1.64µm 代替 2.1µm 计算 NBR | pending |
+| F-S-processing-algorithms-09-01 | processing | #2160 | `src/processing/algorithms/satellite_products.cpp:694-699` | modisBandRole 把 MODIS b6(1640nm) 标为 SWIR2，按角色选带用 1.64µm 代替 2.1µm 计算 NBR | fixed |
 | F-S-processing-algorithms-09-02 | processing | #2160 | `src/processing/algorithms/satellite_products.cpp:1903-1912` | stackToGeoTiff 只按产品级别盖 surface_reflectance，含 ST_B10 的混合堆栈被标成反射率，变化检测状态门放行 | pending |
 | F-S-processing-algorithms-09-03 | processing | #2160 | `src/processing/algorithms/satellite_products.cpp:848-864` | assignModisSinusoidalGeoref 直写目标无 staging：失败留半成品并毁旧结果，输出==输入时截断输入 | pending |
-| F-S-processing-algorithms-10-01 | processing | #2160 | `src/processing/algorithms/spectral_library.cpp:286-303` | Library::save 用 WriteOnly|Truncate 先清空再写，写盘中途失败即毁掉既有库文件 | pending |
+| F-S-processing-algorithms-10-01 | processing | #2160 | `src/processing/algorithms/spectral_library.cpp:286-303` | Library::save 用 WriteOnly\|Truncate 先清空再写，写盘中途失败即毁掉既有库文件 | pending |
 | F-S-processing-algorithms-11-02 | processing | #2160 | `src/processing/algorithms/spectral_unmixing.cpp:79-87` | unmix() 岭参数绝对下限 1e-9 在小幅值数据上远大于 Gram 对角，丰度被 Gram 混合后重归一化产生系统性偏差 | pending |
 | F-S-processing-algorithms-11-03 | processing | #2160 | `src/processing/algorithms/spectral_roi.cpp:145-147,260-265` | meanSpectrum() 按 ROI bbox 一次性分配约 5 字节/像素且无上限，大 ROI 在 QtConcurrent 工作线程内 bad_alloc 终止进程 | pending |
 | F-S-processing-algorithms-12-02 | processing | #2160 | `src/processing/algorithms/terrain_landform.cpp:277-320` | geomorphon 对 8 方向均无有效采样的像元输出 form=0 平坦,与"无信息"不可区分 | pending |
 | F-S-processing-algorithms-12-03 | processing | #2160 | `src/processing/algorithms/terrain_analysis.cpp:588-604` | 3×3 tpi 在 8 邻域全缺失时令 mean=z 伪造 TPI 0,与 tpiMultiscale #2091 契约相反 | deferred-owned-by-open-PR#2250 |
-| F-S-processing-algorithms-12-04 | processing | #2160 | `src/processing/algorithms/terrain_landform.cpp:237-241,269-294` | geomorphon searchRadiusCells 无上限,合法大半径使每方向扫到栅格边界,算子长时间不可取消 | pending |
+| F-S-processing-algorithms-12-04 | processing | #2160 | `src/processing/algorithms/terrain_landform.cpp:237-241,269-294` | geomorphon searchRadiusCells 无上限,合法大半径使每方向扫到栅格边界,算子长时间不可取消 | fixed |
 | F-S-processing-framework-02-01 | processing | #2160 | `src/processing/framework/fused_chain.cpp:64-96,347-381` | 融合链 NDVI 头部按原始 DN 计算，未减去波段声明的 numeric offset，与未融合算子结果不一致 | pending |
 | F-S-processing-framework-02-02 | processing | #2160 | `src/processing/framework/local_worker_host.cpp:147-176` | runInLocalWorker 缺少 frameMatchesOpShape 类型门，畸形 worker 帧以 Json::LogicError 逃逸，破坏 std::runtime_error 契约 | pending |
 | F-S-processing-framework-04b-04 | processing | #2160 | `src/processing/framework/task_center.cpp:3887-3906` | 自动重试清空 jobId 并回到 Queued，使同一 Failed 记录重复投递可二次重试或二次派发同一任务 | pending |
@@ -165,21 +165,21 @@
 | F-S-processing-gdal-01-02 | processing | #2160 | `src/processing/gdal/gdal_cell_geometry.cpp:29-37` | cellSizesMetres 对投影 CRS 直接回传原始线性单位并当作米，英尺制 DEM 的坡度静默偏差 3.28 倍 | pending |
 | F-S-processing-11-07 | processing | #2160 | `src/processing/providers/otb_tools/algorithms/otb_haralick_texture.cpp:23-28` | 多个 OTB 包装器的 CLI 键名未对照捆绑的 OTB 9.1.0 核验（Haralick 缺 -texture、mprofiles 键、-sfactor），疑似必然失败 | pending |
 | F-S-operators-framework-01-02 | operators | #2159 | `src/operators/framework/chunked_run.cpp:276-283,435-455` | 流水线模式提交成功后不刷新 finalize manifest，而可恢复模式会刷新；同一提交路径在两种模式下对「清单声明的是别的字节」这一状态保护不一致 | pending |
-| F-S-operators-framework-02-01 | operators | #2159 | `src/operators/framework/model_catalog.cpp:96-97` | parsePreprocessContract 把声明为非正数或错误类型的 preprocess.scale 静默改写为 1.0，未归一化输入直达模型且无任何诊断 | pending |
-| F-S-operators-framework-02-03 | operators | #2159 | `src/operators/framework/model_catalog.cpp:374-376` | eo.wavelengths_nm 窗口长度/类型错误时被 continue 静默丢弃，该波段的波长预检闸门无声失效——注释声称 "flagged by validateEo below" 但该检查不可能触发 | pending |
-| F-S-operators-framework-02-04 | operators | #2159 | `src/operators/framework/model_catalog.cpp:382-388` | eo.calibration.enforced/state 与 grid 写错类型时被 toBool(false)/toObject() 静默吞掉，强制定标校验闸门无声降级为仅告警的建议 | pending |
+| F-S-operators-framework-02-01 | operators | #2159 | `src/operators/framework/model_catalog.cpp:96-97` | parsePreprocessContract 把声明为非正数或错误类型的 preprocess.scale 静默改写为 1.0，未归一化输入直达模型且无任何诊断 | fixed |
+| F-S-operators-framework-02-03 | operators | #2159 | `src/operators/framework/model_catalog.cpp:374-376` | eo.wavelengths_nm 窗口长度/类型错误时被 continue 静默丢弃，该波段的波长预检闸门无声失效——注释声称 "flagged by validateEo below" 但该检查不可能触发 | fixed |
+| F-S-operators-framework-02-04 | operators | #2159 | `src/operators/framework/model_catalog.cpp:382-388` | eo.calibration.enforced/state 与 grid 写错类型时被 toBool(false)/toObject() 静默吞掉，强制定标校验闸门无声降级为仅告警的建议 | fixed |
 | F-S-operators-gdal-01-01 | operators | #2159 | `src/operators/gdal/gdal_polygonize_operator.cpp:113-117,210-229` | gdal:polygonize 覆盖已有输出时先写进上下文工作目录再 rename 发布；POSIX 的 rename 不能跨文件系统，/tmp 为 tmpfs 或输出在别的挂载上时覆盖必然失败 | pending |
-| F-S-operators-gdal-01-02 | operators | #2159 | `src/operators/gdal/gdal_operator_utils.h:38-43` | fmtDouble 用依赖 locale 的 snprintf("%.17g") 拼接 GDAL 选项值：逗号小数点 locale 下 -tr/-te/-srcnodata/-dstnodata 的小数部分被 GDAL  | pending |
+| F-S-operators-gdal-01-02 | operators | #2159 | `src/operators/gdal/gdal_operator_utils.h:38-43` | fmtDouble 用依赖 locale 的 snprintf("%.17g") 拼接 GDAL 选项值：逗号小数点 locale 下 -tr/-te/-srcnodata/-dstnodata 的小数部分被 GDAL  | fixed |
 | F-S-operators-opencv-01-01 | operators | #2159 | `src/operators/opencv/opencv_utils.cpp:237-250` | writeMatsToRaster 忽略 GDALClose 的返回值，刷盘失败（磁盘满）时仍返回 true，截断的 GeoTIFF 被当成功交付 | pending |
 | F-S-operators-rs-01-02 | operators | #2159 | `src/operators/rs/rs_apply_mask_operator.cpp:269-283, 455-462, 477-480` | rs:apply_mask 的 no_data 不按输出波段 dtype 校验：Byte/UInt16 波段的掩膜像素被 GDAL 钳位成有效值 0 且声明的 NoData（如 -9999）永不匹配，掩膜静默失效 | pending |
-| F-S-operators-rs-04-01 | operators | #2159 | `src/operators/rs/rs_modis_import_operator.cpp:21-34` | rs:modis_import 的 parseBandList 静默丢弃非字符串波段项，整数波段数组被解释为空列表，实际叠全部非 QA 波段并返回成功 | pending |
-| F-S-operators-rs-04-02 | operators | #2159 | `src/analysis/classification/rs_post_process.cpp:279-337` | GUI 后处理众数面（RsPostProcess::majorityFilter）只排除 label 0，不排除声明的 NoData 哨兵，与 rs:majority_filter 的 #700 规则分叉，哨兵像素在 G | pending |
+| F-S-operators-rs-04-01 | operators | #2159 | `src/operators/rs/rs_modis_import_operator.cpp:21-34` | rs:modis_import 的 parseBandList 静默丢弃非字符串波段项，整数波段数组被解释为空列表，实际叠全部非 QA 波段并返回成功 | fixed |
+| F-S-operators-rs-04-02 | operators | #2159 | `src/analysis/classification/rs_post_process.cpp:279-337` | GUI 后处理众数面（RsPostProcess::majorityFilter）只排除 label 0，不排除声明的 NoData 哨兵，与 rs:majority_filter 的 #700 规则分叉，哨兵像素在 G | wontfix-with-reason |
 | F-S-operators-rs-05-01 | operators | #2159 | `src/operators/rs/rs_obia_classify_operator.cpp:381,430-447` | rs:obia_classify 按最大标签号稠密分配累加数组，UInt32 标签 4294967295 造成堆越界写 | pending |
 | F-S-operators-rs-05-03 | operators | #2159 | `src/operators/rs/rs_obia_hierarchy_operator.cpp:57-65` | rs:obia_hierarchy 的 writeParentCsv 截断写最终 CSV 且不查写错误，失败仍报告 outputParents | pending |
-| F-S-operators-rs-06-01 | operators | #2159 | `src/operators/rs/rs_quality_mosaic_operator.cpp:274-299` | rs:quality_mosaic 把 overviews/balancing/provenance 等声明为 string，run() 只认 array/object/bool，参数被静默丢弃 | pending |
+| F-S-operators-rs-06-01 | operators | #2159 | `src/operators/rs/rs_quality_mosaic_operator.cpp:274-299` | rs:quality_mosaic 把 overviews/balancing/provenance 等声明为 string，run() 只认 array/object/bool，参数被静默丢弃 | fixed |
 | F-S-operators-rs-06-03 | operators | #2159 | `src/operators/rs/rs_post_classification_change_operator.cpp:328-336` | rs:post_classification_change 对无 CRS 输入假定每像元 30 m（900 m²）却仍标 projected_grid，面积输出凭空捏造 | pending |
-| F-S-operators-rs-07-01 | operators | #2159 | `src/operators/rs/rs_sam_classify_operator.cpp:36` | rs:sam_classify schema 把 bands 声明为 integer，parseBands 只认数组，整数选择被静默忽略并全波段分类 | pending |
-| F-S-operators-rs-07-02 | operators | #2159 | `src/operators/rs/rs_recode_operator.cpp:60-80` | rs:recode 调色板重映射按最大目标类号无上限 resize，巨大/INT_MAX 目标导致 GB 级分配或整数溢出 | pending |
+| F-S-operators-rs-07-01 | operators | #2159 | `src/operators/rs/rs_sam_classify_operator.cpp:36` | rs:sam_classify schema 把 bands 声明为 integer，parseBands 只认数组，整数选择被静默忽略并全波段分类 | fixed |
+| F-S-operators-rs-07-02 | operators | #2159 | `src/operators/rs/rs_recode_operator.cpp:60-80` | rs:recode 调色板重映射按最大目标类号无上限 resize，巨大/INT_MAX 目标导致 GB 级分配或整数溢出 | fixed |
 | F-S-operators-rs-07-03 | operators | #2159 | `src/operators/rs/rs_raster_spatial_operators.cpp:315-337` | rs:proximity 未把输入 255 NoData 单元置为 NoData，NoData 区域被写入有限距离值 | pending |
 | F-S-operators-rs-07-04 | operators | #2159 | `src/operators/rs/rs_register_images_operator.cpp:72,198-220,324-326` | rs:register_images 不校验参考栅格 geotransform/CRS，缺失时输出伪单位 geotransform 且无投影 | pending |
 | F-S-operators-rs-07-06 | operators | #2159 | `src/operators/rs/rs_recode_operator.cpp:262-273` | rs:recode toLabel 只查有限/范围不查整数性，Float32 小数类标被截断后静默重编码 | pending |
@@ -189,7 +189,7 @@
 | F-S-operators-rs-09-02 | operators | #2159 | `src/operators/rs/rs_sar_polsar_decompose_operator.cpp:84-100` | sar_polsar_decompose 显式四通道映射忽略 assumeReciprocity，静默合并 HV/VH | pending |
 | F-S-operators-rs-10-01 | operators | #2159 | `src/operators/rs/rs_sar_terrain_masks_operator.cpp:78-79,383-384,539-543` | rs:sar_terrain_masks 把缺省 35°/0° 几何盖成已声明元数据，下游 flatten 当作实测角度使用 | pending |
 | F-S-operators-rs-12-01 | operators | #2159 | `src/operators/rs/rs_spectral_unmixing_operator.cpp:238-243,271,298-301` | rs:spectral_unmixing 在零有效像元时把 meanError 与 abundanceSumDeviation 报成 0.0，QA 伪装成完美重建 | pending |
-| F-S-operators-rs-12-02 | operators | #2159 | `src/operators/rs/rs_stack_register_operator.cpp:51-65` | rs:stack_register 的 observations 缺 tx/ty 时静默默认 0，成功解出全零偏移且残差为 0 | pending |
+| F-S-operators-rs-12-02 | operators | #2159 | `src/operators/rs/rs_stack_register_operator.cpp:51-65` | rs:stack_register 的 observations 缺 tx/ty 时静默默认 0，成功解出全零偏移且残差为 0 | fixed |
 | F-S-operators-rs-13-02 | operators | #2159 | `src/operators/rs/rs_temporal_extract_regions_operator.cpp:259-283` | extract_regions 仅按单区域 4M 像素限流，区域内总几何内存随区域数累加，可被合法输入耗尽 | pending |
 | F-S-operators-rs-14-01 | operators | #2159 | `src/operators/rs/rs_temporal_region_features_operator.cpp:572-578` | region_features 在拟合样本不足时仍把 break_count 写成 0，短序列区域被伪装成"无断点" | pending |
 | F-S-operators-rs-15-03 | operators | #2159 | `src/operators/rs/rs_temporal_collection_input.cpp:161-165` | 显式 band 覆盖无法绕过 band_role 预检，角色元数据缺失时文档承诺的 band 优先被拒绝 | pending |
@@ -211,7 +211,7 @@
 | F-S-operators-framework-02-05 | operators | #2159 | `src/operators/framework/model_catalog.cpp:2601-2613` | rankModels/modelsByTask 用原始字符串比对 task，而执行层用 canonicalEoTask 归一化，别名或大小写不同的 manifest 被误判 incompatible 而不可见 | pending |
 | F-S-operators-gdal-01-03 | operators | #2159 | `src/operators/gdal/gdal_clip_operator.cpp:152-155` | #1757 的"空洞必须声明、绝不静默零填充"契约只落在 gdal:reproject；gdal:clip 与 gdal:orthorectification 对未声明 NoData 的源仍产出未声明的 0 填充 | pending |
 | F-S-operators-io-01-01 | operators | #2159 | `src/operators/io/io_operators.cpp:439-455` | io:reproject 对已带 CRS 的输入仍接受 srcCrsOverride 并静默重新标注像元；同一矛盾在 io:clip 里被类型化拒绝（#1001），这里漏改 | pending |
-| F-S-operators-io-01-02 | operators | #2159 | `src/operators/io/io_fabric_operators.cpp:80-109,156-168,203-223,305-317` | 四个数据编织算子的 schema 只声明了实际消费参数的一小部分：collections/ids/sensors/query 等被读取却未声明，按 schema 校验的 agent 与界面无法传入 | pending |
+| F-S-operators-io-01-02 | operators | #2159 | `src/operators/io/io_fabric_operators.cpp:80-109,156-168,203-223,305-317` | 四个数据编织算子的 schema 只声明了实际消费参数的一小部分：collections/ids/sensors/query 等被读取却未声明，按 schema 校验的 agent 与界面无法传入 | fixed |
 | F-S-operators-opencv-01-02 | operators | #2159 | `src/operators/opencv/opencv_filter_operators.cpp:347-361,396-410` | Sobel/Laplacian 把 NoData 像元替换成 0 后做卷积，核半径内的有效像元得到被 0 污染的梯度值，且不标记为 NoData | pending |
 | F-S-operators-python-01-01 | operators | #2159 | `src/operators/python/pybind_sicnu_operators.cpp:110-127` | run_operator 直接调用 op->run()，绕过 RSOperator::execute()：既不进操作日志，也不做 schema 声明范围校验 | pending |
 | F-S-operators-rs-05-02 | operators | #2159 | `src/operators/rs/rs_obia_label_operator.cpp:92-106` | rs:obia_label 未校验 labels 栅格与 input 栅格同网格，错配标签栅格静默产生错误多数票 | pending |
@@ -261,7 +261,7 @@
 | F-S-app-georeferencer-01-01 | app | #2164 | `src/app/georeferencer/qgsgcplistmodel.cpp:121-134,339-350` | GCP 表的目标坐标编辑把"显示时变换到目标 CRS 的值"直接写回仍带旧 CRS 的点：per-point CRS 与当前目标 CRS 不同时（加载带 crs 列的 .points、会话中切换目标 CRS）目标坐标被存 | pending |
 | F-S-app-georeferencer-02-01 | app | #2164 | `src/app/georeferencer/qgsgeoref_shell_window.cpp:1188-1194` | GCP 视图模型丢弃每点的 destinationPointCrs，统一用 REF canvas/panel CRS 重建：输出 CRS 与参考影像 CRS 不同时，REF 十字标与"定位目标点"被画在错误位置 | pending |
 | F-S-app-georeferencer-03-01 | app | #2164 | `src/app/georeferencer/qgsgeoreferencermainwindow.cpp:227-230` | SIFT/模板匹配任务按提交时的栅格计算，结果入表却用完成时的当前 SRC 路径/当前 REF CRS：任务期间换图会把像素坐标映射到错误的栅格并贴上错误 CRS | pending |
-| F-S-app-georeferencer-04-01 | app | #2164 | `src/app/georeferencer/rs_georeferencing_session.cpp:129` | 首次运行（无 QSettings）时 Sync Zoom 被默认恢复为 ON，与"默认 OFF、跨 CRS 联动会打乱拾取坐标"的显式安全默认相反 | pending |
+| F-S-app-georeferencer-04-01 | app | #2164 | `src/app/georeferencer/rs_georeferencing_session.cpp:129` | 首次运行（无 QSettings）时 Sync Zoom 被默认恢复为 ON，与"默认 OFF、跨 CRS 联动会打乱拾取坐标"的显式安全默认相反 | fixed |
 | F-S-app-georeferencer-05-01 | app | #2164 | `src/app/georeferencer/rs_template_matcher.cpp:344-368` | 常量模板/常量搜索窗让 TM_CCOEFF_NORMED 返回 NaN，而 `maxV < minScore` 对 NaN 恒为 false：均匀区域的种子被"接受"为搜索窗左上角的假 GCP | pending |
 | F-S-app-maptools-01-01 | app | #2164 | `src/app/maptools/qgsavoidintersectionsoperation.cpp:91-100` | "Restore others 按钮调用的 QgisApp::pasteFeatures 为空实现，被裁剪地块无法恢复且残留未闭合 undo macro" | pending |
 | F-S-app-obia-01-02 | app | #2164 | `src/app/obia/rs_obia_main_window.cpp:1987-2001` | Consolidate 只保留 classify level 的标签、丢弃其它层的合并结果：可见标签从不改变，却弹出"updated across hierarchy levels"的成功提示 | pending |
@@ -296,8 +296,8 @@
 | F-S-app-workbench-03-02 | app | #2164 | `src/app/workbench/mission_runtime_store.cpp:171-207` | sidecar 缺失时 last-good 无条件先于更权威的 XML 通道恢复，一次失败保存后重开会静默回滚一整代 mission | pending |
 | F-S-app-workbench-03-03 | app | #2164 | `src/app/workbench/mission_stage.cpp:615-637` | MissionTimeline::fromJson 不校验 Running 任务必须有 run 引用，legacy 导入或篡改档可让 MCP/Pi 面报告假 Running | pending |
 | F-S-geospatial-01-01 | geospatial | #2162 | `src/geospatial/gdal_guard.h:66-71` | GdalDatasetGuard::reset() 丢弃 GDALClose 的返回值；raster_convert 的三条转换路径用它关闭可写的 staged 数据集后直接 fsync 并发布，刷盘失败的截断文件被当作 | pending |
-| F-S-geospatial-02-02 | geospatial | #2162 | `src/geospatial/cog/cog_presets.cpp:99-115` | Categorical COG 预设未固定 OVERVIEW_RESAMPLING=NEAREST，分类图金字塔层被 GDAL 默认 CUBIC 插值出伪类码 | pending |
-| F-S-geospatial-02-03 | geospatial | #2162 | `src/geospatial/cog/cog_validator.cpp:157-170` | validateCog 把金字塔阈值写死 512 且用 ||：BLOCKSIZE≥1024 的合法 COG 被判不合格（io:make_cog 失败），细长影像又过宽 | pending |
+| F-S-geospatial-02-02 | geospatial | #2162 | `src/geospatial/cog/cog_presets.cpp:99-115` | Categorical COG 预设未固定 OVERVIEW_RESAMPLING=NEAREST，分类图金字塔层被 GDAL 默认 CUBIC 插值出伪类码 | deferred-owned-by-track02 |
+| F-S-geospatial-02-03 | geospatial | #2162 | `src/geospatial/cog/cog_validator.cpp:157-170` | validateCog 把金字塔阈值写死 512 且用 \|\|：BLOCKSIZE≥1024 的合法 COG 被判不合格（io:make_cog 失败），细长影像又过宽 | deferred-owned-by-track02 |
 | F-S-geospatial-02-09 | geospatial | #2162 | `src/geospatial/crs/grid_descriptor.cpp:224-243` | checkResamplingPolicy 被声明为「转换的策略闸门」却无任何调用方：translate/warp/overviews 内核对分类栅格放行插值重采样 | pending |
 | F-S-geospatial-03-02 | geospatial | #2162 | `src/geospatial/fabric/catalog_service.cpp:688-692,770-771,1074-1076` | catalog 链接式 BFS 在 visited 上限处 break 却不置 walkTruncated，itemFiles 未满时 truncatedByCap=false、且链接分支完全不应用 localMaxDe | pending |
 | F-S-geospatial-03-03 | geospatial | #2162 | `src/geospatial/fabric/chunk_plan.cpp:210-226` | EO 分块计划在空间切片完全落在 grid 右侧/下方时触发 std::clamp 前置条件违例，x/y dim size 变负并静默产出 0-chunk 计划（multidim 孪生则抛错） | pending |
@@ -312,20 +312,20 @@
 | F-S-geospatial-06-02 | geospatial | #2162 | `src/geospatial/io/metadata_patch.cpp:352-381` | applyMetadataPatch 读回把 NaN/Inf 与颜色解释别名当文本比较，操作已生效却抛 WriteFailed 且清单不刷新 | pending |
 | F-S-geospatial-06-03 | geospatial | #2162 | `src/geospatial/metadata/canonical_metadata.cpp:139-149` | inspectRaster/inspectAny 把含凭据的 path 与 SUBDATASETS 原始行写入结果 JSON 和错误详情，绕过 display() 脱敏契约 | pending |
 | F-S-geospatial-06-04 | geospatial | #2162 | `src/geospatial/metadata/canonical_metadata.cpp:1055-1252` | inspectMultidim 从不填充 MultidimMetadata::crs 与 VariableInfo::attributes，多维数据的 CRS 与波段角色永远缺失 | pending |
-| F-S-geospatial-07-03 | geospatial | #2162 | `src/geospatial/probe/probe.cpp:150-155` | ProbeResult::toJson 同时输出原始 path 与 display_path，带凭据的 URL 未脱敏即进入工具/CLI 输出 | pending |
+| F-S-geospatial-07-03 | geospatial | #2162 | `src/geospatial/probe/probe.cpp:150-155` | ProbeResult::toJson 同时输出原始 path 与 display_path，带凭据的 URL 未脱敏即进入工具/CLI 输出 | fixed |
 | F-S-geospatial-08-02 | geospatial | #2162 | `src/geospatial/products/product_registry.cpp:502-510,584-602` | Sentinel2Adapter 吞掉 MTD 解析异常仍可判 Complete，损坏的核心元数据不降低完整性判定 | pending |
 | F-S-geospatial-08-03 | geospatial | #2162 | `src/geospatial/products/product_registry.cpp:687-697` | Sentinel1Adapter 对 manifest.safe 固定上跳两级，完整产品被误判 Invalid 并预检拒绝 | pending |
 | F-S-geospatial-08-04 | geospatial | #2162 | `src/geospatial/products/product_registry.cpp:480-496,584-598` | Sentinel2Adapter 根目录最多上跳 4 层，L2A 的 IMG_DATA/R10m 波段文件输入被误判 Invalid | pending |
-| F-S-geospatial-08-05 | geospatial | #2162 | `src/geospatial/products/product_registry.cpp:417-426` | Landsat 4-7 波段角色按 TM/ETM 表但波长仍取 OLI 表，B6 热红外被报告为 1610nm | pending |
+| F-S-geospatial-08-05 | geospatial | #2162 | `src/geospatial/products/product_registry.cpp:417-426` | Landsat 4-7 波段角色按 TM/ETM 表但波长仍取 OLI 表，B6 热红外被报告为 1610nm | fixed |
 | F-S-geospatial-09-02 | geospatial | #2162 | `src/geospatial/remote/http_fetch.cpp:84-87,262-266` | CPL 传输把重定向中间响应的头先于最终响应入表且首次获胜，Content-Type/Content-Length 会取到 3xx 的值 | pending |
 | F-S-geospatial-09-04 | geospatial | #2162 | `src/geospatial/remote/http_fetch.cpp:626-639` | 守卫拒绝错误把含 userinfo 的原始 hop URL 放进 details.hop_chain，凭据进入日志/报告 | pending |
 | F-S-geospatial-11-02 | geospatial | #2162 | `src/geospatial/remote/safe_remote_open.cpp:116-124` | safeRemoteRasterPath 四条拒绝消息拼接原始 URL，泄露签名/userinfo 凭证，违反头文件 no secrets 契约 | pending |
 | F-S-geospatial-12-01 | geospatial | #2162 | `src/geospatial/util/atomic_fs.cpp:770-789` | atomic_fs cleanup 在回滚失败时已先删除 journal，混合代组不再被读端拒绝且无重试机会 | pending |
-| F-S-geospatial-03-01 | geospatial | #2162 | `src/geospatial/doctor/env_doctor.cpp:260-265,366,373-379,439,461` | env_doctor 在 Windows 上把 UTF-8 的 applicationDir 当 ACP 解码、又用 path::string() 输出路径，非 ASCII 安装目录会误报 proj.db/data 缺失 | pending |
+| F-S-geospatial-03-01 | geospatial | #2162 | `src/geospatial/doctor/env_doctor.cpp:260-265,366,373-379,439,461` | env_doctor 在 Windows 上把 UTF-8 的 applicationDir 当 ACP 解码、又用 path::string() 输出路径，非 ASCII 安装目录会误报 proj.db/data 缺失 | deferred-owned-by-track02 |
 | F-S-geospatial-03-04 | geospatial | #2162 | `src/geospatial/fabric/chunk_plan.cpp:404-421` | multidim 空间切片直接除以 geotransform 的 gt[1]/gt[5] 再转 int64，零/极小像元宽（旋转或退化 GT）导致浮点转整数 UB，EO 孪生有 fitsInt64 保护 | pending |
 | F-S-geospatial-03-06 | geospatial | #2162 | `src/geospatial/fabric/catalog_service.cpp:615-617,802-807,1063-1066` | 本地 catalog 的 unreadableFiles/skippedFiles 从不进入任何输出，不存在或损坏的根目录返回空页成功，截断之外的数据丢失无任何信号 | pending |
 | F-S-geospatial-05-02 | geospatial | #2162 | `src/geospatial/fabric/virtual_cube.cpp:372-385,453-477` | 网格协商跨 CRS：分辨率数值直接比较且 extent 并集混用度/米，产出错误网格或 INT_MAX 拒绝 | pending |
-| F-S-geospatial-05-05 | geospatial | #2162 | `src/geospatial/fabric/virtual_cube.cpp:44-63,259-299,583-595` | 旋转栅格 gt[2]/gt[4]≠0 被当北向上：网格 extent 与像元映射错误且无 typed 拒绝 | pending |
+| F-S-geospatial-05-05 | geospatial | #2162 | `src/geospatial/fabric/virtual_cube.cpp:44-63,259-299,583-595` | 旋转栅格 gt[2]/gt[4]≠0 被当北向上：网格 extent 与像元映射错误且无 typed 拒绝 | fixed |
 | F-S-geospatial-07-01 | geospatial | #2162 | `src/geospatial/probe/probe.cpp:275-290` | probe 远程回退分支用 nullptr 清除线程局部 HTTP 超时，stage-5 元数据重开不再受 httpTimeoutSeconds 约束 | pending |
 | F-S-geospatial-07-02 | geospatial | #2162 | `src/geospatial/probe/probe.cpp:217-218` | probe 的 remoteResource 只认 VsiRemote/RemoteHttp，/vsizip//vsicurl 等嵌套远程 VSI 不受 #809 超时约束 | pending |
 | F-S-geospatial-07-06 | geospatial | #2162 | `src/geospatial/multidim/multidim_view.cpp:381-399` | resolveCoordinateIndex 忽略 valuesBounded：截断轴上 Exact 误报 NotFound、Nearest 可能返回错误索引 | pending |
