@@ -20,6 +20,7 @@
 
 #include <gdal.h>
 
+#include <set>
 #include <sstream>
 #include <vector>
 
