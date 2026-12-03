@@ -16,6 +16,9 @@
 #include "runtime/pi_conversation_runtime.h"
 #include "widgets/agent_prompt_edit.h"
 #include "widgets/agent_tool_call_card.h"
+#include "widgets/results_panel_widget.h"
+
+#include <QTabWidget>
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -135,8 +138,18 @@ AgentCopilotDockWidget::AgentCopilotDockWidget( QWidget *parent, sicnu::TaskCent
   if ( m_runInspector.container )
     mainLayout->addWidget( m_runInspector.container.data() );
 
+  // 3. Tabs: 对话 (chat, the original content) + 产物 (OutputsTab, GOAL 05).
+  // The input bar stays below the tabs — it belongs to the chat surface.
+  auto *tabs = new QTabWidget( mainWidget );
+  tabs->setObjectName( QStringLiteral( "agentCopilotTabs" ) );
+
+  auto *chatPage = new QWidget( tabs );
+  auto *chatPageLayout = new QVBoxLayout( chatPage );
+  chatPageLayout->setContentsMargins( 0, 4, 0, 0 );
+  chatPageLayout->setSpacing( 4 );
+
   m_includeWorkspaceContext = new QCheckBox(
-    tr( "Share workspace context (asset names, paths, CRS, extent)" ), mainWidget );
+    tr( "Share workspace context (asset names, paths, CRS, extent)" ), chatPage );
   m_includeWorkspaceContext->setObjectName( QStringLiteral( "agentIncludeWorkspaceContext" ) );
   m_includeWorkspaceContext->setToolTip(
     tr( "Off by default. When enabled, the model request includes asset names and paths, "
@@ -147,10 +160,10 @@ AgentCopilotDockWidget::AgentCopilotDockWidget( QWidget *parent, sicnu::TaskCent
   connect( m_includeWorkspaceContext, &QCheckBox::toggled, this, []( bool checked ) {
     QSettings().setValue( QStringLiteral( "agent/includeWorkspaceContext" ), checked );
   } );
-  mainLayout->addWidget( m_includeWorkspaceContext );
+  chatPageLayout->addWidget( m_includeWorkspaceContext );
 
-  // 3. Chat Scroll Area
-  m_scrollArea = new QScrollArea( mainWidget );
+  // Chat Scroll Area
+  m_scrollArea = new QScrollArea( chatPage );
   m_scrollArea->setWidgetResizable( true );
   m_chatContainer = new QWidget( m_scrollArea );
   m_chatLayout = new QVBoxLayout( m_chatContainer );
@@ -168,7 +181,17 @@ AgentCopilotDockWidget::AgentCopilotDockWidget( QWidget *parent, sicnu::TaskCent
     if ( m_followLatest ) scrollBar->setValue( maximum );
   } );
 
-  mainLayout->addWidget( m_scrollArea, 1 );
+  chatPageLayout->addWidget( m_scrollArea, 1 );
+
+  tabs->addTab( chatPage, tr( "Chat" ) );
+
+  // Outputs panel (GOAL 05 / WP-C): generated outputs grouped by run with
+  // the five actions. Refresh is event-driven — wired to the tool host's
+  // run lifecycle and the DataManager commit signals below.
+  m_resultsPanel = new ResultsPanelWidget( tabs );
+  tabs->addTab( m_resultsPanel, tr( "Outputs" ) );
+
+  mainLayout->addWidget( tabs, 1 );
 
   // 3. Bottom Input Bar
   auto *inputLayout = new QHBoxLayout();
@@ -194,6 +217,24 @@ AgentCopilotDockWidget::AgentCopilotDockWidget( QWidget *parent, sicnu::TaskCent
 
   mainLayout->addLayout( inputLayout );
   setWidget( mainWidget );
+
+  // Outputs panel wiring: map display rides the dock's existing signal;
+  // refresh fires on run terminal states and asset commit events only
+  // (never polled — GOAL 05 default 4). Bare-pointer capture is safe here:
+  // the panel is a child widget destroyed together with the dock.
+  connect( m_resultsPanel, &ResultsPanelWidget::showOnMapRequested,
+           this, &AgentCopilotDockWidget::showResultOnMapRequested );
+  connect( m_resultsPanel, &ResultsPanelWidget::exportFinished, this,
+           [this]( const QString &dest, bool partial, const QString &error )
+           {
+             Q_UNUSED( partial );
+             // A notice card in the conversation: the delivery fact must
+             // outlive the transient panel state.
+             appendRefusalNotice( tr( "Outputs exported to %1%2" )
+                                      .arg( dest, error.isEmpty()
+                                                    ? QString()
+                                                    : QStringLiteral( " — " ) + error ) );
+           } );
 
   m_toolHost = new runtime::AgentToolHost( m_taskCenter, this );
   connectToolHost();
@@ -347,6 +388,18 @@ void AgentCopilotDockWidget::setContext( data::DataManager *dataManager, QgsMapC
   m_rasterDisplayService.setDataManager( dataManager );
   m_rasterDisplayService.setMapCanvas( canvas );
   InteractionToolRegistry::instance().registerBuiltinTools( &m_viewControlService, &m_rasterDisplayService, dataManager );
+  // Asset commit events refresh the outputs panel (GOAL 05: event-driven).
+  // scheduleRefresh coalesces bursts (assetAdded + assetChanged per commit)
+  // into one bounded collection pass; UniqueConnection: setContext runs on
+  // every project change; the previous manager's connections died with it.
+  if ( dataManager && m_resultsPanel )
+  {
+    connect( dataManager, &sicnu::data::DataManager::assetAdded,
+             m_resultsPanel, &ResultsPanelWidget::scheduleRefresh, Qt::UniqueConnection );
+    connect( dataManager, &sicnu::data::DataManager::assetChanged,
+             m_resultsPanel, &ResultsPanelWidget::scheduleRefresh, Qt::UniqueConnection );
+  }
+  if ( m_resultsPanel ) m_resultsPanel->refresh();
   refreshConversationIdentity();
   setRunControlsEnabled( !m_isStreaming );
 }
@@ -1535,6 +1588,9 @@ void AgentCopilotDockWidget::connectToolHost()
             card->layout()->addWidget( show );
             connect( show, &QPushButton::clicked, this, [this, asset]() { emit showResultOnMapRequested( asset ); } );
           }
+          // Asset commit event → refresh the outputs panel (GOAL 05);
+          // debounced so a run committing many outputs coalesces.
+          if ( m_resultsPanel ) m_resultsPanel->scheduleRefresh();
         }
       }
       if ( m_runtime ) m_runtime->completeTool( run, callId, result );
@@ -1546,6 +1602,9 @@ void AgentCopilotDockWidget::connectToolHost()
     [this]( const QString &run ) {
       if ( run != m_currentRunId ) return;
       m_hostIdle = true;
+      // Run terminal state → the outputs panel refreshes (GOAL 05: event-
+      // driven, never polled). New artifacts committed by this run appear.
+      if ( m_resultsPanel ) m_resultsPanel->refresh();
       finishRunIfIdle();
     } );
 }

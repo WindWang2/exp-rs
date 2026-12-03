@@ -895,3 +895,7 @@ r6_dev.cmd
 !.planning/feature-platform-capabilities-202612/*.md
 # Stray file named '=' left by a malformed redirect at repo root (never a real artifact).
 =
+# Outputs management & download track (GOAL 05) planning artifacts (markdown only).
+!.planning/outputs-management-download/
+.planning/outputs-management-download/*
+!.planning/outputs-management-download/*.md

@@ -28,7 +28,7 @@ struct Override {
 
 /// Explicit classifications for tools whose name alone does not determine the
 /// taxonomy. Prefix rules handle the rest (see classifyByPrefix).
-constexpr std::array<Override, 87> kOverrides = { {
+constexpr std::array<Override, 90> kOverrides = { {
   // data:
   { "preflight:check", "context", "preflight" },
   { "data:list_layers", "data", "inspect" },
@@ -104,6 +104,10 @@ constexpr std::array<Override, 87> kOverrides = { {
   { "asset:inspect", "data", "inspect" },
   { "asset:validate", "data", "preflight" },
   { "asset:relink", "data", "mutate" },
+  // Outputs management track (GOAL 05): generated-outputs lifecycle tools.
+  { "asset:list_outputs", "data", "inspect" },
+  { "asset:export", "data", "mutate" },
+  { "asset:discard", "data", "mutate" },
   { "collection:query", "data", "search" },
   { "lineage:upstream", "provenance", "inspect" },
   { "lineage:downstream", "provenance", "inspect" },

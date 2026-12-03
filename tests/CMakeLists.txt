@@ -1120,6 +1120,114 @@ sicnu_discover_tests(test_async_algorithm_runner)
 add_executable(test_theme_selector_parity
   test_theme_selector_parity.cpp
 )
+
+# Outputs management track (GOAL 05 / WP-A): Qt-free OutputCatalog +
+# output_export contract suite. Compiles the framework TUs directly so the
+# binary links only Catch2 + jsoncpp — no Qt, no QGIS.
+add_executable(test_output_catalog
+  test_output_catalog.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
+)
+target_link_libraries(test_output_catalog PRIVATE
+  Catch2::Catch2WithMain
+  jsoncpp
+)
+target_include_directories(test_output_catalog PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/processing
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_output_catalog TEST_PREFIX "test_output_catalog::")
+
+# Outputs management track (GOAL 05 / WP-B): MCP resources/* core (URI,
+# pagination, bounded blob reads, manifests). Qt Core only — no QGIS, no GUI.
+add_executable(test_mcp_resources
+  test_mcp_resources.cpp
+  ${CMAKE_SOURCE_DIR}/src/agent/mcp_resources.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
+)
+target_link_libraries(test_mcp_resources PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  jsoncpp
+)
+target_include_directories(test_mcp_resources PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_mcp_resources TEST_PREFIX "test_mcp_resources::")
+
+# Outputs management track (GOAL 05 / WP-E): retention evaluation semantics
+# + audit-record round trip. Qt Core only (retention core is Qt-free; the
+# record type rides QJsonObject).
+add_executable(test_output_retention
+  test_output_retention.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
+  ${CMAKE_SOURCE_DIR}/src/data/governance/retention_records.cpp
+)
+target_link_libraries(test_output_retention PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  sicnu_data
+  jsoncpp
+)
+target_include_directories(test_output_retention PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_output_retention TEST_PREFIX "test_output_retention::")
+
+# Outputs management track (GOAL 05 / WP-E): the Generated Outputs
+# preferences page persists its three keys and stays configuration-only.
+add_executable(test_preferences_outputs
+  test_preferences_outputs.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/preferences_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/dialog_help_catalog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/dialog_utils.cpp
+)
+target_link_libraries(test_preferences_outputs PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  Qt6::Test
+  qgis_core
+  qgis_gui
+  sicnu_processing
+  sicnu_data
+  GDAL::GDAL
+)
+target_include_directories(test_preferences_outputs PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_preferences_outputs PROPERTIES AUTOMOC ON)
+sicnu_discover_tests(test_preferences_outputs TEST_PREFIX "test_preferences_outputs::" TIMEOUT 300)
+
+# Outputs management track (GOAL 05 / WP-C): the Dock outputs panel model +
+# widget action-state contract (grouping, filters, referenced-discard gate).
+qt_add_executable(test_results_panel
+  test_results_panel.cpp
+)
+target_link_libraries(test_results_panel PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  sicnu_agent
+  sicnu_data
+  sicnu_processing
+)
+target_include_directories(test_results_panel PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_results_panel TEST_PREFIX "test_results_panel::" TIMEOUT 300)
 target_link_libraries(test_theme_selector_parity PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
@@ -1131,7 +1239,7 @@ target_include_directories(test_theme_selector_parity PRIVATE
 target_compile_definitions(test_theme_selector_parity PRIVATE
   CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
-sicnu_discover_tests(test_theme_selector_parity)
+sicnu_discover_tests(test_theme_selector_parity TEST_PREFIX "test_theme_selector_parity::")
 
 # Exercise toolbar font/row geometry without the full application shell.
 add_executable(test_toolbar_flow_host
@@ -8960,7 +9068,7 @@ target_link_libraries(test_python_approval_snapshot PRIVATE sicnu_agent sicnu_op
 sicnu_add_test(test_python_output_discard)
 target_link_libraries(test_python_output_discard PRIVATE sicnu_processing sicnu_task_center)
 
-sicnu_add_test(test_agent_copilot_ui)
+sicnu_add_test(test_agent_copilot_ui TEST_PREFIX "test_agent_copilot_ui::")
 target_link_libraries(test_agent_copilot_ui PRIVATE
   sicnu_agent
   sicnu_data
@@ -9202,6 +9310,78 @@ target_include_directories(test_output_committer PRIVATE
   ${CMAKE_SOURCE_DIR}/src
 )
 sicnu_discover_tests(test_output_committer)
+
+# Outputs management track (GOAL 05 / WP-B): asset:list_outputs / asset:export
+# / asset:discard over a seeded DataManager + WorkspaceService mirror, plus the
+# host admission contract (export/discard stay behind approval).
+qt_add_executable(test_asset_output_tools
+  test_asset_output_tools.cpp
+)
+target_link_libraries(test_asset_output_tools PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Test
+  qgis_core
+  qgis_gui
+  sicnu_agent
+  sicnu_processing
+  sicnu_task_center
+  sicnu_data
+)
+target_include_directories(test_asset_output_tools PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+)
+sicnu_discover_tests(test_asset_output_tools TEST_PREFIX "test_asset_output_tools::" TIMEOUT 300)
+
+# Outputs management track (GOAL 05 / WP-D): `outputs` CLI e2e. The fixture
+# target builds a REAL governed project; cli_outputs drives the actual
+# sicnu_geo_rs_cli binary over list/export/verify/purge (subprocess).
+add_executable(cli_outputs_fixture
+  cli_outputs_fixture.cpp
+)
+target_link_libraries(cli_outputs_fixture PRIVATE
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  Qt6::Xml
+  qgis_core
+  qgis_gui
+  Sicnu::qgis_display
+  sicnu_data
+  sicnu_processing
+)
+target_include_directories(cli_outputs_fixture PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(cli_outputs_fixture PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+add_test(
+  NAME cli_outputs_fixture_setup
+  COMMAND cli_outputs_fixture "${CMAKE_BINARY_DIR}/cli-outputs-fixture"
+)
+set_tests_properties(cli_outputs_fixture_setup PROPERTIES
+  FIXTURES_SETUP cli_outputs_fixture
+  TIMEOUT 300
+)
+sicnu_set_test_env(cli_outputs_fixture_setup)
+set(_sicnu_py_cli_outputs ${Python_EXECUTABLE})
+if(NOT _sicnu_py_cli_outputs)
+  set(_sicnu_py_cli_outputs python3)
+endif()
+add_test(
+  NAME cli_outputs
+  COMMAND ${_sicnu_py_cli_outputs}
+          ${CMAKE_CURRENT_SOURCE_DIR}/cli_outputs.py
+          $<TARGET_FILE:sicnu_geo_rs_cli>
+          "${CMAKE_BINARY_DIR}/cli-outputs-fixture"
+)
+set_tests_properties(cli_outputs PROPERTIES
+  FIXTURES_REQUIRED cli_outputs_fixture
+  TIMEOUT 600
+)
+sicnu_set_test_env(cli_outputs)
 
 # Spectral-index asset pipeline tests — first real caller of resolver + committer
 qt_add_executable(test_spectral_index_asset_pipeline
