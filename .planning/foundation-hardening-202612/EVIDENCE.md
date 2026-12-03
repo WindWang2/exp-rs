@@ -164,7 +164,7 @@
 - 补 R7 处置行（3 条）与 F-S-operators-rs-12-02 交叉结算行；BASELINE 状态列同步 PR_BODY（49 行更新），残留 pending=243。
 - 复核计数：处置 65（43 fixed / 20 deferred / 1 already / 1 wontfix），剩余 242（agent 26 / processing 66 / operators 67 / app 46 / geospatial 37）。
 
-**R9 收束说明**：按 GOAL rounds<=10 与完成度权衡，P2 处置表定格于 61 条（<80 gate 2 目标），剩余 ~190 条 P2 列入 PR_BODY 剩余清单供下一轮循环；转入 R10 文档台账与 Phase 5–8 收口。
+**R9 收束说明**：按 GOAL rounds<=10 与完成度权衡，P2 处置表定格于 65 条（<80 gate 2 目标），剩余 ~190 条 P2 列入 PR_BODY 剩余清单供下一轮循环；转入 R10 文档台账与 Phase 5–8 收口。
 
 ## Phase R10 · 文档台账（2026-12-03）
 

@@ -21450,8 +21450,25 @@ set_target_properties(test_agent_swarm_p2_tools PROPERTIES
 )
 sicnu_discover_tests(test_agent_swarm_p2_tools TEST_PREFIX "test_agent_swarm_p2_tools::")
 
-sicnu_add_test(test_processing_swarm_p2_vector)
-target_link_libraries(test_processing_swarm_p2_vector PRIVATE sicnu_processing)
+add_executable(test_processing_swarm_p2_vector test_processing_swarm_p2_vector.cpp)
+target_link_libraries(test_processing_swarm_p2_vector PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  qgis_gui
+  qgis_analysis
+  sicnu_processing
+)
+target_include_directories(test_processing_swarm_p2_vector PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_processing_swarm_p2_vector PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_processing_swarm_p2_vector TEST_PREFIX "test_processing_swarm_p2_vector::")
 
 add_executable(test_agent_swarm_p2_mapspec test_agent_swarm_p2_mapspec.cpp)
 target_link_libraries(test_agent_swarm_p2_mapspec PRIVATE

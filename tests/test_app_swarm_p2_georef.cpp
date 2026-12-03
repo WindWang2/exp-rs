@@ -9,22 +9,30 @@
 #include "app/georeferencer/rs_georeferencing_session.h"
 
 #include <QSettings>
+#include <QTemporaryDir>
 #include <QString>
 
 TEST_CASE( "F-S-app-georeferencer-04-01: first-run sync zoom defaults OFF",
            "[app][swarm_p2][georef]" )
 {
+    // Hermetic settings: redirect every default-constructed QSettings into a
+    // temp INI tree so the case never touches the host user store.
+    QTemporaryDir settingsDir;
+    REQUIRE( settingsDir.isValid() );
+    QSettings::setDefaultFormat( QSettings::IniFormat );
+    QSettings::setPath( QSettings::IniFormat, QSettings::UserScope, settingsDir.path() );
+
     // The snapshot's own default.
     RsGeoreferencingSession::WorkflowSnapshot snapshot;
     CHECK( snapshot.syncZoom == false );
 
     // And the settings restore path with no stored value (first run).
-    QSettings().remove( QStringLiteral( "Georeferencer/syncZoom" ) );
     RsGeoreferencingSession session;
     CHECK( session.restoreWorkflow().syncZoom == false );
 
     // An explicitly stored ON value still wins.
     QSettings().setValue( QStringLiteral( "Georeferencer/syncZoom" ), true );
     CHECK( session.restoreWorkflow().syncZoom == true );
-    QSettings().remove( QStringLiteral( "Georeferencer/syncZoom" ) );
+
+    QSettings::setDefaultFormat( QSettings::NativeFormat );
 }

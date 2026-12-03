@@ -81,10 +81,10 @@ TEST_CASE( "F-S-processing-algorithms-05-02: streaming speckle kernels refuse a 
     // the guard fires before the tile is read.
     std::vector<float> halo( 64, 1.0f );
     std::vector<float> core( 64, 0.0f );
-    CHECK_THROWS_AS( ImageEnhancementStreaming::speckleTileLee( tile, halo.data(), core.data(), 3, -0.2f ),
-                     std::invalid_argument );
-    CHECK_THROWS_AS( ImageEnhancementStreaming::speckleTileKuan( tile, halo.data(), core.data(), 3, -0.2f ),
-                     std::invalid_argument );
-    CHECK_THROWS_AS( ImageEnhancementStreaming::speckleTileGammaMap( tile, halo.data(), core.data(), 3, -0.2f ),
-                     std::invalid_argument );
+    CHECK_THROWS_WITH( ImageEnhancementStreaming::speckleTileLee( tile, halo.data(), core.data(), 3, -0.2f ),
+                       ContainsSubstring( "noiseVariance must be positive" ) );
+    CHECK_THROWS_WITH( ImageEnhancementStreaming::speckleTileKuan( tile, halo.data(), core.data(), 3, -0.2f ),
+                       ContainsSubstring( "noiseVariance must be positive" ) );
+    CHECK_THROWS_WITH( ImageEnhancementStreaming::speckleTileGammaMap( tile, halo.data(), core.data(), 3, -0.2f ),
+                       ContainsSubstring( "noiseVariance must be positive" ) );
 }

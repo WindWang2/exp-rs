@@ -19,21 +19,6 @@ using Catch::Matchers::ContainsSubstring;
 namespace
 {
 
-/// Minimal manifest skeleton that passes every OTHER contract check, so the
-/// assertion can pin the specific finding under test.
-std::string baseManifest( const std::string &extra )
-{
-    return std::string( R"({
-  "manifest_version": 2,
-  "name": "swarm-p2-probe",
-  "id": "swarm-p2-probe",
-  "version": "1.0.0",
-  "task": "classification",
-  "output": { "type": "mask", "format": "tif" },
-  "runtime": { "backend": "onnx" }
-})" ) + extra;
-}
-
 bool anyIssueContains( const std::vector<std::string> &issues, const std::string &needle )
 {
     for ( const std::string &issue : issues )

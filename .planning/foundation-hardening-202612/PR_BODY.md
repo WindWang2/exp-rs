@@ -69,7 +69,7 @@ SAR 校验族、向量 sink 族、TaskCenter/fabric 状态机族）可直接复�
 | P2 | F-S-agent-harness-06-03 | agent | fixed | tests/test_agent_swarm_p2_harness.cpp（0c5f66f598） |
 | P2 | F-S-agent-spatial-tools-02-01 | agent | fixed | tests/test_agent_swarm_p2_spatial_tools.cpp（0c5f66f598） |
 | P2 | F-S-agent-spatial-tools-02-02 | agent | fixed | tests/test_agent_swarm_p2_spatial_tools.cpp（0c5f66f598） |
-| P2 | F-S-agent-agentbench-01-02 | agent | fixed | tests/test_agent_swarm_p2_agentbench.cpp（0c5f66f598） |
+| P2 | F-S-agent-agentbench-01-02 | agent | fixed | tests/test_agent_swarm_p2_agentbench.cpp（compile-red：pathInsideRoot 在 base 为内部链接，红为 API 级；修复后断言绿） |
 | P2 | F-S-agent-tool-catalog-01-01 | agent | fixed | tests/test_agent_swarm_p2_tool_catalog.cpp（0c5f66f598） |
 | P2 | F-S-agent-03-03 | agent | deferred-owned-by-open-PR#2251 | 文件 src/agent/lab_grader_kernels.cpp / output_verifier.cpp 在 PR #2251 改动集中 |
 | P2 | F-S-agent-03-09 | agent | deferred-owned-by-open-PR#2251 | 文件 src/agent/lab_grader_kernels.cpp / output_verifier.cpp 在 PR #2251 改动集中 |
@@ -104,13 +104,13 @@ SAR 校验族、向量 sink 族、TaskCenter/fabric 状态机族）可直接复�
 | P2 | F-S-operators-rs-06-01 | operators | fixed | tests/test_operators_swarm_p2_schema.cpp（object/boolean/array 类型对齐） |
 | P2 | F-S-processing-algorithms-05-02 | processing | fixed | tests/test_processing_swarm_p2_sar.cpp（流式 Lee/Kuan/Gamma-MAP 核拒绝非正 noiseVariance；算子参数面同契约）。原误记为 F-S-processing-05-02（该 ID 是 sar_terrain 阴影掩膜，未在本 track 处置） |
 | P2 | F-S-agent-tools-01-01 | agent | fixed | tests/test_agent_swarm_p2_tools.cpp（covs 按类展平；JM 距离恢复有限值） |
-| P2 | F-S-agent-cartography-01-01 | agent | fixed | tests/test_operators_swarm_p2_schema.cpp（produce grade→tolerance；测试遍历全部注册算子 stamp，连带发现 temporal_seasonal_breaks 的带注解 grade 串并修复） |
+| P2 | F-S-agent-cartography-01-01 | agent | fixed | tests/test_agent_swarm_p2_tools.cpp（agent-linked：initCartographyOperators 后 produce 经 stamp，grade=tolerance）；operators 侧遍历测试连带修复 temporal_seasonal_breaks 的带注解 grade |
 | P2 | F-S-processing-12-04 | processing | fixed | tests/test_processing_swarm_p2_vector.cpp（MultiPoint 输入 hull 多边形写入 Polygon sink；按上游语义） |
 | P2 | F-S-processing-14-03 | processing | fixed | tests/test_processing_swarm_p2_vector.cpp（sink singleType，单部件不再回包） |
 | P2 | F-S-agent-mapspec-01-01 | agent | fixed | tests/test_agent_swarm_p2_mapspec.cpp（body page_if 隐藏时文档级集合 layers/symbols/constraints/source_notes 不再被 page-0 清理删除） |
 | P2 | F-S-app-georeferencer-04-01 | app | fixed | tests/test_app_swarm_p2_georef.cpp（首运行 syncZoom 默认 OFF；显式存储值仍生效） |
 | P2 | F-S-operators-io-01-02 | operators | fixed | tests/test_operators_swarm_p2_schema.cpp（4 个 fabric 算子声明嵌套 query 意图对象） |
-| P2 | F-S-operators-rs-12-02 | operators | fixed | 与 F-S-processing-03-03 同源（rs_stack_register_operator.cpp 观测校验），R3 提交 3f16945c69；工具侧契约由 tests/test_processing_swarm_p2_registration.cpp 覆盖 |
+| P2 | F-S-operators-rs-12-02 | operators | fixed | 与 F-S-processing-03-03 同源（rs_stack_register_operator.cpp 观测校验），R3 提交 3f16945c69；**工具侧契约**由 tests/test_processing_swarm_p2_registration.cpp 覆盖（含缺省 confidence 用例），算子路径守卫无独立用例（披露） |
 | P2 | F-S-processing-algorithms-09-01 | processing | fixed | test_processing_swarm_p2_r8.cpp（b06→SWIR1/b07→SWIR2；连带修正 test_satellite_products 中固化旧映射的 oracle） |
 | P2 | F-S-processing-algorithms-04-03 | processing | fixed | test_processing_swarm_p2_r8.cpp（RASE=RMS(per-band RMSE)，150→212.13） |
 | P2 | F-S-processing-algorithms-12-01 | processing | already-fixed-or-moved | test_processing_swarm_p2_r8.cpp：origin/master 对半径 1e6 已返回 false（越界前提不可复现），保留守卫用例 |
@@ -118,8 +118,8 @@ SAR 校验族、向量 sink 族、TaskCenter/fabric 状态机族）可直接复�
 | P2 | F-S-processing-05-03 | processing | fixed | test_processing_swarm_p2_r8.cpp（displacement 钳到 window-1，方向 45° 复现原 NaN） |
 | P2 | F-S-operators-rs-04-01 | operators | fixed | test_processing_swarm_p2_r8.cpp（非字符串 bands 数组在 IO 前拒绝） |
 | P2 | F-S-geospatial-07-03 | geospatial | fixed | test_geospatial_swarm_p2_probe.cpp（URL userinfo 脱敏后进入 toJson） |
-| P2 | F-S-geospatial-08-05 | geospatial | fixed | test_geospatial_swarm_p2_products.cpp（TM/ETM+ 用 legacy 波长表：B6=11450nm；OLI 保持 1610nm） |
-| P2 | F-S-geospatial-05-05 | geospatial | fixed | test_geospatial_swarm_p2_products.cpp（gt[2]/gt[4]≠0 拒绝为无效网格/窗口） |
+| P2 | F-S-geospatial-08-05 | geospatial | fixed | test_geospatial_swarm_p2_products.cpp（compile-red：4 参重载在 base 不存在；TM/ETM+ legacy 表 B6=11450nm，OLI 1610nm） |
+| P2 | F-S-geospatial-05-05 | geospatial | fixed | test_geospatial_swarm_p2_products.cpp（virtualCubeSourceWindow 断言红→绿；nativeGridOf 同规则改动未被用例直接覆盖，披露） |
 | P2 | F-S-agent-spatial-tools-01-01 | agent | deferred-owned-by-track05 | src/agent/spatial_tools/governance_tools.cpp 属排除文件（track 05） |
 | P2 | F-S-agent-01-05 | agent | deferred-owned-by-track05 | src/agent/agent_copilot_dock_widget.cpp 属排除文件（track 05） |
 | P2 | F-S-geospatial-02-02 | geospatial | deferred-owned-by-track02 | src/geospatial/cog/** 属排除文件（track 02 新增 API） |

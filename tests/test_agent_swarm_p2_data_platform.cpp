@@ -14,6 +14,7 @@
 // Each TEST_CASE pins the oracle that the fix must satisfy; the red phase
 // documents the master behavior it contradicts.
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "agent/data_platform_tools.h"
 #include "dataset/dataset_manifest.h"
@@ -132,22 +133,19 @@ TEST_CASE( "F-S-agent-02-01: dataset:qa refuses a catalog whose scan hit a page 
 {
     CatalogFixture fx;
 
-    // Corrupt the catalog behind the tool's back: the samples table is gone
-    // while the version/dataset tables still answer, so the tool's own
-    // connection opens cleanly and the failure only surfaces mid-scan.
+    // Corrupt the catalog behind the tool's back so that open() still
+    // succeeds but the PAGE query fails: rename the payload column the paging
+    // statement selects. The open-time CREATE INDEX statements reference
+    // only (dataset_version_id, roword), which stay intact — an earlier
+    // variant recreated a wrong-shaped table and open() itself failed (the
+    // test then passed on base for the wrong reason).
     {
         sqlite3 *raw = nullptr;
         REQUIRE( sqlite3_open( fx.dir.filePath( QStringLiteral( "dataset.sqlite" ) )
                                    .toUtf8().constData(),
                                &raw ) == SQLITE_OK );
         char *error = nullptr;
-        // Leave a samples TABLE with the wrong shape: the store's open-time
-        // migration only creates MISSING tables, so the paging query fails
-        // (no such column) while open() itself succeeds — the failure lands
-        // exactly mid-scan, which is the branch under test.
-        REQUIRE( sqlite3_exec( raw,
-                               "DROP TABLE samples;"
-                               "CREATE TABLE samples( x INTEGER );",
+        REQUIRE( sqlite3_exec( raw, "ALTER TABLE samples RENAME COLUMN json TO json_gone;",
                                nullptr, nullptr, &error ) == SQLITE_OK );
         sqlite3_free( error );
         sqlite3_close( raw );
@@ -159,22 +157,15 @@ TEST_CASE( "F-S-agent-02-01: dataset:qa refuses a catalog whose scan hit a page 
     // Fixed behavior (green): the failure is a typed error, never a silent
     // empty-evidence success.
     QVariantMap args = fx.queryArgs();
-    bool threw = false;
-    QVariantMap result;
-    try
-    {
-        result = sicnu::agent::handleDataPlatformTool(
-            QStringLiteral( "dataset:qa" ), args );
-    }
-    catch ( const std::runtime_error & )
-    {
-        threw = true;
-    }
-    WARN( "result scanned=" << result.value( QStringLiteral( "scanned" ) ).toLongLong()
-          << " sample_count=" << result.value( QStringLiteral( "sample_count" ) ).toLongLong()
-          << " scan_capped=" << result.value( QStringLiteral( "scan_capped" ) ).toBool()
-          << " threw=" << threw );
-    REQUIRE( threw );
+    // Master behavior (red): the failed page reads as end-of-scan — the tool
+    // returns success with scanned=0/sample_count=0/scan_capped=false.
+    // Fixed behavior (green): the failure is a typed error naming the scan,
+    // never a silent empty-evidence success. The message assertion keeps the
+    // oracle pinned to the scan branch (an open-time failure would throw a
+    // DIFFERENT message and must not satisfy this case).
+    REQUIRE_THROWS_WITH( sicnu::agent::handleDataPlatformTool(
+                             QStringLiteral( "dataset:qa" ), args ),
+                         Catch::Matchers::ContainsSubstring( "catalog scan failed" ) );
 }
 
 TEST_CASE( "F-S-agent-02-02: comma-separated sensor filter matches every listed sensor",

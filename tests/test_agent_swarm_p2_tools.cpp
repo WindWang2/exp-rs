@@ -11,9 +11,15 @@
 
 #include "agent/tools/classification_tool.h"
 
+#include "agent/cartography/cartography_operators.h"
+#include "operators/framework/rs_operator_registry.h"
+#include "operators/framework/rs_schema.h"
+
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+
+#include <json/json.h>
 
 #include <cmath>
 
@@ -75,4 +81,20 @@ TEST_CASE( "F-S-agent-tools-01-01: JM distances use the supplied per-class covar
     // fully separated classes.
     CHECK( std::isfinite( offDiagonal.toDouble() ) );
     CHECK( offDiagonal.toDouble() > 1.4 );
+}
+
+TEST_CASE( "F-S-agent-cartography-01-01: produce serves a schema with a canonical determinism grade",
+           "[agent][swarm_p2][tools]" )
+{
+    // The cartography operators live in the AGENT library and register through
+    // initCartographyOperators(); the operators-only schema suite cannot see
+    // them. Master behavior (red): produce returned "bit_exact", so the stamp
+    // threw and the operator had no MCP schema at all.
+    sicnu::agent::cartography::initCartographyOperators();
+    auto op = sicnu::operators::RSOperatorRegistry::instance().create( "cartography:produce" );
+    REQUIRE( op != nullptr );
+    Json::Value root( Json::objectValue );
+    CHECK_NOTHROW(
+        sicnu::operators::schema::stampDeterminismGrade( root, op->determinismGrade() ) );
+    CHECK( root["determinismGrade"].asString() == "tolerance" );
 }

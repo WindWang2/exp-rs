@@ -170,3 +170,32 @@ TEST_CASE( "F-S-processing-03-03: malformed stack observations are rejected, nev
     CHECK( rejected.at( 0 ).toObject().value( QStringLiteral( "reason" ) ).toString()
            == QStringLiteral( "tx_not_numeric" ) );
 }
+
+TEST_CASE( "F-S-processing-03-03b: an omitted confidence keeps the documented 1.0 default",
+           "[processing][swarm_p2][registration]" )
+{
+    // confidence is OPTIONAL (contract default 1.0); only tx/ty are
+    // mandatory. Guard the exact regression the first fix shipped: an
+    // Undefined QJsonValue converted to 0.0 and zero-weighted every edge.
+    rs::agent::GeometricTool tool;
+    QJsonArray sceneIds;
+    sceneIds.append( QStringLiteral( "A" ) );
+    sceneIds.append( QStringLiteral( "B" ) );
+    QJsonArray observations;
+    QJsonObject edge;
+    edge.insert( QStringLiteral( "from_id" ), QStringLiteral( "A" ) );
+    edge.insert( QStringLiteral( "to_id" ), QStringLiteral( "B" ) );
+    edge.insert( QStringLiteral( "tx" ), 7.0 );
+    edge.insert( QStringLiteral( "ty" ), -3.0 );
+    observations.append( edge );
+
+    const QJsonObject result =
+        tool.stackRegister( sceneIds, observations, QStringLiteral( "A" ) );
+    INFO( "result = " << QJsonDocument( result ).toJson( QJsonDocument::Compact ).toStdString() );
+    CHECK( result.value( QStringLiteral( "success" ) ).toBool() );
+    const QJsonArray rejected = result.value( QStringLiteral( "data" ) )
+                                    .toObject()
+                                    .value( QStringLiteral( "rejected_observations" ) )
+                                    .toArray();
+    CHECK( rejected.isEmpty() );
+}
