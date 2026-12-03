@@ -172,7 +172,7 @@ QByteArray sampleCheckpointPayload( const ConversationCheckpointBinding &binding
   };
   const QJsonObject doc{
     { QStringLiteral( "schema" ), QStringLiteral( "sicnu.pi-checkpoint/1" ) },
-    { QStringLiteral( "piVersion" ), QStringLiteral( "1.5.2" ) },
+    { QStringLiteral( "piVersion" ), QStringLiteral( "1.7.0" ) },
     { QStringLiteral( "checkpointId" ), QStringLiteral( "ckpt-1" ) },
     { QStringLiteral( "completedRunId" ), QStringLiteral( "run-1" ) },
     { QStringLiteral( "projectId" ), binding.projectId },

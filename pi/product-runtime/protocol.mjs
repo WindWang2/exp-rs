@@ -65,6 +65,25 @@ const zeroUsage = () => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, tot
 // Preserve structural identities rather than renaming IDs or recomputing hashes
 // when a credential happens to overlap one. Such a save safely fails instead.
 const CHECKPOINT_IDENTITIES = new Set(["schema", "piVersion", "checkpointId", "conversationId", "projectId", "completedRunId", "toolRevision", "id", "parentId", "leafId", "targetId", "firstKeptEntryId", "toolCallId"]);
+// 1.7.0 embeds the session cwd in the system prompt sections unconditionally
+// (system-prompt.js promptSections.cwd). The persisted-history contract keeps
+// the owned path out of checkpoints: header.cwd is replaced by the capture
+// path below, and the same fixed token now replaces it inside the system
+// message sections.
+const OWNED_CWD_TOKEN = "sicnu-product-owned";
+function scrubOwnedCwd(checkpoint, ownedCwd) {
+  if (!ownedCwd) return checkpoint;
+  for (const entry of checkpoint.entries) {
+    if (entry?.type !== "message" || entry.message?.role !== "system") continue;
+    const sections = entry.message.sections;
+    if (!sections) continue;
+    for (const name of Object.keys(sections)) {
+      const section = sections[name];
+      if (typeof section === "string" && section.includes(ownedCwd)) sections[name] = section.replaceAll(ownedCwd, OWNED_CWD_TOKEN);
+    }
+  }
+  return checkpoint;
+}
 export function redactCheckpoint(checkpoint, secret, bindings) {
   if (typeof secret !== "string" || !secret) return parseCheckpoint(checkpoint, bindings);
   // A short configured key can still protect a real endpoint. Scrub every
@@ -98,7 +117,7 @@ export function redactCheckpoint(checkpoint, secret, bindings) {
 export class PrivateSession {
   #metadata; #createSession; #emitFrame; #identity; #inSeq = 0; #outSeq = 0;
   #state = "new"; #controlled; #tools; #revision; #active; #unsubscribers = []; #runIds = new Set(); #maxTokens; #clock;
-  #checkpointBindings; #secret; #lastRun; #checkpointIds = new Set();
+  #checkpointBindings; #secret; #lastRun; #checkpointIds = new Set(); #ownedCwd = "";
   constructor({ metadata, createSession, emit, clock = { now: () => performance.now(), setTimeout, clearTimeout } }) {
     this.#metadata = metadata; this.#createSession = createSession; this.#emitFrame = emit; this.#clock = clock;
   }
@@ -116,6 +135,7 @@ export class PrivateSession {
       this.#inSeq = frame.seq; this.#state = "initializing";
       this.#revision = frame.toolRevision; this.#tools = structuredClone(frame.tools); this.#maxTokens = frame.profile.maxTokens;
       this.#secret = frame.profile.apiKey;
+      this.#ownedCwd = frame.cwd;
       if (frame.checkpointBinding) this.#checkpointBindings = {
         ...frame.checkpointBinding, toolRevision: frame.toolRevision, sdkReceiptSha256: frame.sdkReceiptSha256,
         allowedToolNames: this.#tools.map((tool) => tool.name),
@@ -161,7 +181,8 @@ export class PrivateSession {
           ...this.#checkpointBindings, checkpointId: frame.checkpointId, completedRunId: frame.runId,
           status: "completed", hostSettled: frame.hostSettled, hostIdle: frame.hostIdle,
         });
-        checkpoint.header.cwd = "sicnu-product-owned";
+        checkpoint.header.cwd = OWNED_CWD_TOKEN;
+        scrubOwnedCwd(checkpoint, this.#ownedCwd);
         checkpoint = redactCheckpoint(checkpoint, this.#secret, this.#checkpointBindings);
       } catch (error) {
         code = error instanceof CheckpointError ? error.code : "CHECKPOINT_CAPTURE_FAILED";

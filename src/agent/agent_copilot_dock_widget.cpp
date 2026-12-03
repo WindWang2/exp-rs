@@ -826,7 +826,16 @@ void AgentCopilotDockWidget::onRestoreClicked()
   { appendRefusalNotice( tr( "The saved conversation is unavailable for this installation or tool catalog." ) ); return; }
   auto saved = checkpointStore().load( m_checkpointBinding );
   if ( !saved.error.isEmpty() )
-  { appendRefusalNotice( tr( "The saved conversation could not be restored. Its previous saved data was kept." ) ); return; }
+  {
+    // Typed version admission refusals; every other failure keeps the
+    // previous wording. In all cases the saved data is kept, never reset.
+    if ( saved.error == QLatin1String( "checkpoint-newer-than-runtime" ) )
+    { appendRefusalNotice( tr( "The saved conversation was created by a newer Pi runtime and cannot be restored here. Clear the conversation to start a new one. No tasks were restarted." ) ); return; }
+    if ( saved.error == QLatin1String( "checkpoint-unsupported-version" ) )
+    { appendRefusalNotice( tr( "The saved conversation uses a Pi runtime version this application does not support and cannot be restored. Clear the conversation to start a new one. No tasks were restarted." ) ); return; }
+    appendRefusalNotice( tr( "The saved conversation could not be restored. Its previous saved data was kept." ) );
+    return;
+  }
   if ( !saved.interruptedRunId.isEmpty() )
   {
     if ( !inspectInterruptedExecutions( saved ) )
@@ -867,6 +876,30 @@ void AgentCopilotDockWidget::onRestoreClicked()
     return;
   }
   const QJsonObject candidate = QJsonDocument::fromJson( saved.checkpointJson ).object();
+  if ( saved.restoreMode == QLatin1String( "history-only" ) )
+  {
+    // Legacy pre-upgrade snapshot: display evidence only. restoreHistoryOnly
+    // must never initialize an SDK session, submit a prompt or replay work;
+    // continuing this conversation requires clearing it and starting anew.
+    createConversationRuntime();
+    runtime::ConversationConfig config;
+    config.projectId = m_projectId;
+    config.toolRevision = catalog.revision;
+    config.checkpoint = candidate;
+    m_restoreCandidate = {};
+    m_restoringConversation = false;
+    m_piResetRequired = false;
+    m_pendingPrompt.clear();
+    m_currentRunId.clear();
+    m_checkpointSaveFailed = false;
+    if ( !m_runtime->restoreHistoryOnly( config ) )
+    { appendRefusalNotice( tr( "The saved conversation could not be restored. Its previous saved data was kept." ) ); return; }
+    renderRestoredHistory( candidate );
+    setRunControlsEnabled( true );
+    setRunStage( tr( "Conversation restored" ) );
+    appendRefusalNotice( tr( "Restored earlier history from an older Pi runtime in read-only mode. This history cannot continue as a conversation; clear it to start a new one. No tasks were restarted." ) );
+    return;
+  }
   createConversationRuntime();
   m_restoreCandidate = candidate;
   m_restoringConversation = true;
@@ -1466,6 +1499,13 @@ void AgentCopilotDockWidget::createConversationRuntime()
       if ( !run.isEmpty() && run != m_currentRunId ) return;
       if ( code == QStringLiteral( "compaction_started" ) ) setRunStage( tr( "Compacting conversation" ) );
       else if ( code == QStringLiteral( "compaction_failed" ) ) appendRefusalNotice( tr( "Conversation compaction failed." ) );
+      else if ( code == QStringLiteral( "checkpoint_history_only" ) && !m_hideRunDelivery )
+      {
+        // Defensive: the restore path presents legacy snapshots as read-only
+        // history and never starts a session with them. A session start that
+        // still carries one is a caller bug; refuse it without ambiguity.
+        appendRefusalNotice( tr( "A saved conversation from an older Pi runtime is read-only history and cannot continue as a session. Clear the conversation to start a new one. No tasks were restarted." ) );
+      }
       else if ( code == QStringLiteral( "insecure_endpoint" ) && !m_hideRunDelivery )
       {
         const LlmProviderProfile active = LlmConfigManager::activeProfile();

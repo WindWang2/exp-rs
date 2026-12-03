@@ -27,7 +27,7 @@
          runtime.configureRadiusProviders();
          runtime.rebuildProviders();
          const refreshFromNetwork = runtime.modelNetworkEnabled && options.allowModelNetwork === true;
-@@ -771,4 +771,4 @@
+@@ -775,4 +775,4 @@
          return model && !isVirtualModel(model) ? model : undefined;
      }
  }

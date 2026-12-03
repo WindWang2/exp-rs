@@ -1,10 +1,12 @@
 // Draft P3 module. Pure data only: no filesystem, transport, credential or model calls.
 // This contract deliberately supports the entry/message types emitted by the
-// current controlled 1.5.2 session, rather than arbitrary extension state.
+// current controlled 1.7.0 session, rather than arbitrary extension state.
+// Legacy pre-upgrade snapshots are admitted only as a history-only projection
+// via checkpoint_migrate.mjs; they are never loaded as a live SDK session tree.
 import { isAbsolute } from "node:path";
 
 export const CHECKPOINT_SCHEMA = "sicnu.pi-checkpoint/1";
-export const CHECKPOINT_PI_VERSION = "1.5.2";
+export const CHECKPOINT_PI_VERSION = "1.7.0";
 export const MAX_CHECKPOINT_BYTES = 1024 * 1024;
 const MAX_ENTRIES = 16384;
 const MAX_JSON_DEPTH = 64;
@@ -98,7 +100,16 @@ function toolAllowlist(names) {
   }
   return allowed;
 }
-function allowedTool(name, allowed) { if (!allowed.has(name)) fail("CHECKPOINT_TOOL_NOT_ALLOWED"); }
+/** History-only parses have no current-catalog membership to enforce (the
+ * tool set legitimately changed across the upgrade); the tool NAME shape is
+ * still validated because the inert record carries it. */
+function allowedTool(name, allowed) {
+  if (allowed === null) {
+    if (typeof name !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(name)) fail();
+    return;
+  }
+  if (!allowed.has(name)) fail("CHECKPOINT_TOOL_NOT_ALLOWED");
+}
 
 function content(value, kinds, allowed) {
   if (typeof value === "string") { if (!kinds.includes("string")) fail(); return; }
@@ -347,21 +358,42 @@ function validateEntries(checkpoint, allowed) {
 
 /** Validate and deep-copy an opaque product snapshot. Never resumes execution. */
 export function parseCheckpoint(input, bindings) {
+  return parseCheckpointAs(input, bindings, [CHECKPOINT_PI_VERSION]);
+}
+
+/** A genuine legacy snapshot stores the runtime facts of ITS runtime (SDK
+ * receipt hash, tool revision, system prompt hash); requiring equality with
+ * the current runtime would refuse every real record. History-only admission
+ * binds the stable identities only. */
+const HISTORY_ONLY_BINDING_KEYS = ["conversationId", "projectId"];
+
+/**
+ * Full structural validation of a legacy pre-upgrade snapshot for the
+ * history-only projection. The admitted version is a host-supplied admission
+ * policy, not a pin of this module; the result must never reach
+ * restoreCheckpoint, which accepts only the pinned version above.
+ */
+export function parseLegacyCheckpoint(input, bindings, legacyPiVersion) {
+  if (typeof legacyPiVersion !== "string" || !legacyPiVersion || legacyPiVersion === CHECKPOINT_PI_VERSION) fail();
+  return parseCheckpointAs(input, bindings, [legacyPiVersion], { historyOnly: true });
+}
+
+function parseCheckpointAs(input, bindings, piVersions, { historyOnly = false } = {}) {
   if (typeof input === "string") {
     if (Buffer.byteLength(input, "utf8") > MAX_CHECKPOINT_BYTES) fail("CHECKPOINT_TOO_LARGE");
     try { input = JSON.parse(input); } catch { fail("CHECKPOINT_INVALID_JSON"); }
   }
   const checkpoint = cloneBoundedJson(input);
   shape(checkpoint, ENVELOPE); // Rejects credentials/profile/baseUrl and all other unknown envelope fields.
-  if (checkpoint.schema !== CHECKPOINT_SCHEMA || checkpoint.piVersion !== CHECKPOINT_PI_VERSION) fail("CHECKPOINT_VERSION_UNSUPPORTED");
+  if (checkpoint.schema !== CHECKPOINT_SCHEMA || !piVersions.includes(checkpoint.piVersion)) fail("CHECKPOINT_VERSION_UNSUPPORTED");
   if (checkpoint.status !== "completed") fail("CHECKPOINT_NOT_COMPLETED");
   for (const key of ["checkpointId", "conversationId", "projectId", "completedRunId", "toolRevision"]) identity(checkpoint[key]);
   for (const key of ["sdkReceiptSha256", "systemPromptSha256"]) hash(checkpoint[key]);
   if (!record(bindings)) fail();
-  for (const key of BINDING_KEYS) {
+  for (const key of historyOnly ? HISTORY_ONLY_BINDING_KEYS : BINDING_KEYS) {
     if (checkpoint[key] !== bindings[key]) fail("CHECKPOINT_BINDING_MISMATCH");
   }
-  const allowed = toolAllowlist(bindings.allowedToolNames);
+  const allowed = historyOnly ? null : toolAllowlist(bindings.allowedToolNames);
   shape(checkpoint.header, ["type", "version", "id", "timestamp", "cwd"], ["parentSession"]);
   if (checkpoint.header.type !== "session") fail();
   if (checkpoint.header.version !== 3) fail("CHECKPOINT_VERSION_UNSUPPORTED");

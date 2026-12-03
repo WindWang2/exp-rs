@@ -6,5 +6,8 @@
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.7.0"
   }
 }
