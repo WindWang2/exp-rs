@@ -623,13 +623,13 @@ int commandPipeline( QStringList args, const CliIO &io )
     // Track 14 (WP-A): a missing/unreadable file is InvalidInput(6) per the
     // published contract ("malformed arguments/unreadable files"); reserve
     // ExecutionFailure(3) for documents that exist but fail at run time.
-    if ( sub != "validate" && !QFileInfo::exists( path ) )
+    if ( sub == "run" && !QFileInfo::exists( path ) )
     {
         const sicnu::cli::CliErrorDetails details {
             .exitCode = exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ),
             .expected = "a readable pipeline document",
             .actual = path.toStdString(),
-            .hint = "usage: pipeline run <file.json> | pipeline resume <run_id>" };
+            .hint = "usage: pipeline run <file.json>" };
         return io.finish( false, "pipeline", {}, exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ),
                           {}, "pipeline document not found: " + path.toStdString(), &details );
     }
@@ -644,7 +644,9 @@ int commandPipeline( QStringList args, const CliIO &io )
 
     if ( !result.success )
     {
-        return io.finish( false, "pipeline", {}, exprs_ns::exitCodeValue( exprs_ns::ExitCode::ExecutionFailure ),
+        const auto code = result.invalidInput ? exprs_ns::ExitCode::InvalidInput
+                                              : exprs_ns::ExitCode::ExecutionFailure;
+        return io.finish( false, "pipeline", {}, exprs_ns::exitCodeValue( code ),
                           {}, result.errorMessage );
     }
     Json::Value steps( Json::arrayValue );
@@ -817,6 +819,9 @@ int commandWorkflow( QStringList args, const CliIO &io )
             {
                 if ( !input.isObject() )
                     continue;
+                // A connection without a target port still orders its two steps.
+                if ( input["fromStepId"].isString() )
+                    pipelineStep["parents"].append( input["fromStepId"] );
                 // swarm-review WFC-8: validate reads the ENGINE input shape
                 // ({fromStepId, fromPort, toPort} — workflow_definition.cpp's
                 // StepConnection) while run used to read only the UI/port
@@ -829,8 +834,8 @@ int commandWorkflow( QStringList args, const CliIO &io )
                     params[input["port"].asString()] = input["source"];
                     continue;
                 }
-                if ( input.isMember( "fromStepId" ) && input["fromStepId"].isString()
-                     && input.isMember( "toPort" ) && input["toPort"].isString() )
+                if ( input["fromStepId"].isString() && input["toPort"].isString()
+                     && !input["toPort"].asString().empty() )
                 {
                     const std::string fromPort =
                         input.isMember( "fromPort" ) && input["fromPort"].isString()
@@ -860,7 +865,7 @@ int commandWorkflow( QStringList args, const CliIO &io )
             io.reportLog( level, message );
         };
         RsPipelineRunner runner( progressCb, logCb );
-        const auto result = runner.runFromJson( pipeline );
+        const auto result = runner.runFromJson( pipeline, RsPipelineRunner::StepOrdering::ExplicitDependencies );
         if ( !result.success )
         {
             return io.finish( false, "workflow", {}, exprs_ns::exitCodeValue( exprs_ns::ExitCode::ExecutionFailure ),

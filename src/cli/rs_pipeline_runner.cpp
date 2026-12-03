@@ -255,9 +255,10 @@ bool jsonValueOutsideWorkspace( const Json::Value &value,
 }
 
 /// Convert CLI pipeline JSON ({ steps: [ { operator, params } ] }) into a WorkflowDefinition
-/// accepted by TaskCenter::submitPipeline. Sequential steps gain parent edges so the DAG
-/// runner gates them; optional "id" / "$prev.output" style params still work.
+/// accepted by TaskCenter::submitPipeline. Legacy pipelines gain sequential edges;
+/// workflow documents retain explicit parent IDs and edges inferred from their port bindings.
 bool cliJsonToWorkflowDefinition( const Json::Value &pipelineJson,
+                                  RsPipelineRunner::StepOrdering ordering,
                                   sicnu::workflow::WorkflowDefinition &def,
                                   std::string *errorMessage )
 {
@@ -306,7 +307,7 @@ bool cliJsonToWorkflowDefinition( const Json::Value &pipelineJson,
       stepDef.params = Json::Value( Json::objectValue );
 
     // Sequential dependency: step i waits for step i-1 (TaskCenter parent gating).
-    if ( !prevStepId.empty() )
+    if ( ordering == RsPipelineRunner::StepOrdering::Sequential && !prevStepId.empty() )
     {
       sicnu::workflow::StepConnection conn;
       conn.fromStepId = prevStepId;
@@ -335,7 +336,9 @@ bool cliJsonToWorkflowDefinition( const Json::Value &pipelineJson,
           bool hasEdge = false;
           for ( const auto &c : stepDef.inputs )
           {
-            if ( c.fromStepId == conn.fromStepId )
+            if ( c.fromStepId == conn.fromStepId &&
+                 ( ordering == RsPipelineRunner::StepOrdering::Sequential ||
+                   ( c.fromPort == conn.fromPort && c.toPort == conn.toPort ) ) )
             {
               hasEdge = true;
               break;
@@ -346,6 +349,18 @@ bool cliJsonToWorkflowDefinition( const Json::Value &pipelineJson,
             stepDef.inputs.push_back( conn );
           }
         }
+      }
+    }
+
+    if ( ordering == RsPipelineRunner::StepOrdering::ExplicitDependencies )
+    {
+      for ( const auto &parent : step["parents"] )
+      {
+        const std::string parentId = parent.asString();
+        if ( allStepIds.count( parentId ) &&
+             std::none_of( stepDef.inputs.begin(), stepDef.inputs.end(),
+                           [&]( const auto &edge ) { return edge.fromStepId == parentId; } ) )
+          stepDef.inputs.push_back( { parentId, {}, {} } );
       }
     }
 
@@ -544,7 +559,8 @@ void RsPipelineRunner::flushRecording( long pipelineId )
   m_monitor->flush();
 }
 
-RsPipelineRunner::PipelineResult RsPipelineRunner::runFromJson( const Json::Value &pipelineJson )
+RsPipelineRunner::PipelineResult RsPipelineRunner::runFromJson( const Json::Value &pipelineJson,
+                                                                StepOrdering ordering )
 {
   PipelineResult result;
   result.success = false;
@@ -557,7 +573,7 @@ RsPipelineRunner::PipelineResult RsPipelineRunner::runFromJson( const Json::Valu
   // residual logic error into the same typed refusal.
   try
   {
-    return runFromJsonChecked( pipelineJson );
+    return runFromJsonChecked( pipelineJson, ordering );
   }
   catch ( const Json::LogicError &logicError )
   {
@@ -569,7 +585,8 @@ RsPipelineRunner::PipelineResult RsPipelineRunner::runFromJson( const Json::Valu
   }
 }
 
-RsPipelineRunner::PipelineResult RsPipelineRunner::runFromJsonChecked( const Json::Value &pipelineJson )
+RsPipelineRunner::PipelineResult RsPipelineRunner::runFromJsonChecked( const Json::Value &pipelineJson,
+                                                                       StepOrdering ordering )
 {
   PipelineResult result;
   result.success = false;
@@ -595,7 +612,7 @@ RsPipelineRunner::PipelineResult RsPipelineRunner::runFromJsonChecked( const Jso
 
   sicnu::workflow::WorkflowDefinition def;
   std::string convertError;
-  if ( !cliJsonToWorkflowDefinition( pipelineJson, def, &convertError ) )
+  if ( !cliJsonToWorkflowDefinition( pipelineJson, ordering, def, &convertError ) )
   {
     result.errorMessage = convertError.empty() ? "Failed to convert pipeline to WorkflowDefinition"
                                                : convertError;
