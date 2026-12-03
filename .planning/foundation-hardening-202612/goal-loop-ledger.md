@@ -12,3 +12,7 @@
 | 阻塞 | 全量构建 -j2 进行中（827/10844） | 资源日志：load≈5/16核，RSS≈1.4G | ⏳ | 通知后继续 |
 
 卡壳升级计数：0。预算：Phase 0+R1 内时间远低于包线（无超支行）。
+
+| R2–R9 | 8 轮 P2 清偿：65 条处置（43 fixed 红→绿、1 already-fixed、20 deferred、1 wontfix） | 每轮定向 ctest + 相邻回归全绿；swarm_p2 套件 47/47 | ✅（数量未达 80，已声明） | R10 |
+| R10 | ADR 19 组 33 重命名 + README 映射 + CLAUDE.md/goal-template 注记 + build.cmd 移出 | uniq -d 空；rg 0 命中；三脚本缺失 | ✅ | Phase 5–8 |
+| P5–P8 | 三份独立审查（P0/P1 全处置：3+1+5 P1）→ 派生快照重生成 → rebase(259ec4bfb5) → push → PR #2257 | tier 5/5 · swarm 47/47 · modules 567/567 · scan 126；build 0 | ✅ | 结束（PR 不合并） |

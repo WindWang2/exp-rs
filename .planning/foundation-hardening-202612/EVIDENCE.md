@@ -231,3 +231,10 @@
 | `scan_sleep_assert.py` | sleep_assert_sites=126 | 0 |
 
 日志：logs/post-rebase-*.log。
+
+## PR
+
+- **PR #2257**: https://github.com/WindWang2/exp-rs/pull/2257 （base master ← zcode/foundation-hardening-202612；created，未合并、未等待 CI）
+- 标题按实际完成数量书写（65 条，非 GOAL 模板的 "≥80"），gate 2 未达已在 PR_BODY 顶部如实声明并列出剩余 242 条清单。
+- 分支已推送（含 rebase 到 origin/master `259ec4bfb5` 后的全部 22 个本 track commit）。
+- 工作树保留（`../exp-rs-foundation-hardening-202612`），待合并后移除。
