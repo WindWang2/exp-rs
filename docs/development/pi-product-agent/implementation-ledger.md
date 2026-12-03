@@ -4,6 +4,15 @@
 
 用户已授权按方案实施。按 P0 → P5 顺序推进，阶段通过后继续，不把仅能回答文本或独立 MCP 产物当作产品闭环完成。
 
+## 2026-12-03 对照（`master@c728cf9a`）
+
+P4/P5 验收驱动与发布探针已在 track `zcode/pi-p4-p5-acceptance-default` 落地，验收矩阵四行中三行取得本地通过证据、一行如实 `not-executed`，默认后端因此保持 Native：
+
+- **P4 夹具路径（通过）**：`scripts/pi_p4_acceptance.py --language en|zh_CN --runs 1` 驱动产品内 Pi 后端（分阶段宿主 Node 前缀 + 真实 `pi/product-runtime` 协议/checkpoint 模块，SDK 1.5.2）完成 `rs:spectral_index` NDVI 交付。两语言均断言：4×3 全部 12 像元 NDVI=0.5、EPSG:32648、grid 保留、GeoTIFF、assetId、输入血缘、审批门、结果卡上图动作、checkpoint 恢复无重放；`agent.run.metrics`（backend=pi、cost_status=unpriced、cost=null、first_model_delta_us>0、elapsed_us>0、usage_coverage=reported、tokens 36）。两语言退出码均 0，截图（`QWidget::grab()`）8 张见 `build-logs/pi-p5-screenshots/`。该夹具 NDVI 是 `rs:spectral_index` 单输入场景；python 变化掩膜 oracle（9 有效/4 变化、NoData 255、2 输入血缘）需要受管 CPython 3.12.16 环境，Linux 宿主无 wheelhouse 不可离线准备，该部分在 Windows 宿主映射到既有 `test_python_agent_gui_delivery` 四组合路径，本次 not-executed。
+- **P4 真实模型（not-executed）**：凭据环境变量在本机全部未设置（`llm_config_manager` 无产品级密钥环境变量；track 自定义变量名只探测存在性、不落值）。`--real` 驱动以退出码 3 写出 `not-executed` 报告；测试分支以 SKIP 列明缺失前置。0 次真实调用，不伪造采样。
+- **P5 发布探针（脚本交付，运行 not-executed）**：`scripts/pi_p5_release_probe.ps1` 交付完整 Windows 链路（Release 构建复用/单次全量 → `stage_windows_application.ps1` → 空格+中文仓库外搬迁 → 最小 PATH 下系统 Node/npm/Python 不可解析探测 → 离屏冷启动 → 双语 NDVI 交付 → `probe-report.json` 与截图；非 Windows 宿主 guard 写 `executed:false` 并以退出码 3 结束）。当前主机无 PowerShell 解释器与 MSVC 工具链，未执行；不把历史候选包的自动化结果当作当前 master 发布证据。
+- **默认切换（not-executed）**：按方案第 10 节，默认后端仅在 P5 可见交付通过后翻转。矩阵「离线·搬迁」行未执行 → 默认仍为 Native（`agent_copilot_dock_widget.cpp` 组合框回退值未改动），Native 回退路径经新测试 `test_agent_backend_default` 断言双向可达（2 用例通过）。`default-flip: not-executed`。
+
 ## 2026-11-23 对照（`master@d9920efafe80`）
 
 P0–P3 的实现与测试已合入。当前默认后端为 Native，Pi 可在副驾驶中显式选择。按方案，P5 可见交付通过后才将 Pi 设为默认，并保留一个迁移周期的 Native 回退。参见[现行架构入口](README.md)。
@@ -20,8 +29,8 @@ P0–P3 的实现与测试已合入。当前默认后端为 Native，Pi 可在�
 | P1 随包 Node/Pi、私有协议和 CMake | 已验证并合并 | 严格 receipt、离线准备、安装/搬迁、损坏负例、进程生命周期 |
 | P2 当前 Qt 宿主工具与对话接口 | 已验证并合并 | 同一 GUI Task Center/DataManager、审批与取消、无重复执行 |
 | P3 双语 Python NDVI 产品闭环 | 已合并，确定性验证通过；可见发布验收待 P4/P5 | 两语言真实 Python 像元、任务、资产、地图与退出保留 |
-| P4 真实模型、分阶段默认 | 历史候选版的只读模型调用通过，完整云端 NDVI 待验 | 验证真实模型提出并执行工具调用，记录像元、资产血缘和资源与成本指标 |
-| P5 合并后 master Windows 发布 | 历史包自动化通过，当前版本可见双语交付待验 | 在无系统 Node/npm/Python 环境下，使用当前包完成可见任务与资产交付 |
+| P4 真实模型、分阶段默认 | 夹具路径验收驱动已落地并通过（2026-12-03，双语，`rs:spectral_index` oracle + unpriced 指标）；完整云端 NDVI 仍待验（凭据环境未设置，not-executed） | 验证真实模型提出并执行工具调用，记录像元、资产血缘和资源与成本指标 |
+| P5 合并后 master Windows 发布 | 发布探针脚本已落地（2026-12-03）；当前版本可见双语交付待验（无 Windows 工具链宿主，not-executed）；默认后端保持 Native | 在无系统 Node/npm/Python 环境下，使用当前包完成可见任务与资产交付 |
 
 ## 已固定的准备条件
 

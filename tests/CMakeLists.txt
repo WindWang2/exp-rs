@@ -20727,6 +20727,18 @@ sicnu_add_test(test_python_agent_gui_delivery TIMEOUT 2200 LABELS LONG_RUN RUN_S
 target_link_libraries(test_python_agent_gui_delivery PRIVATE GDAL::GDAL Qt6::Network sicnu_ui_language)
 target_compile_definitions(test_python_agent_gui_delivery PRIVATE
   SICNU_TEST_TRANSLATIONS_DIR="${CMAKE_BINARY_DIR}/resources/translations")
+# pi-p4-p5-acceptance-default: the staged host-Node Pi acceptance fixture needs
+# the same staged-prefix inputs as test_r31_t02_gui (source dir, recipe digest,
+# host node path).
+target_compile_definitions(test_python_agent_gui_delivery PRIVATE
+  SICNU_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+  SICNU_PI_RECIPE_DIGEST="${SICNU_PI_RECIPE_DIGEST}")
+find_program(_p4_acceptance_host_node NAMES node)
+if(_p4_acceptance_host_node)
+  file(TO_CMAKE_PATH "${_p4_acceptance_host_node}" _p4_acceptance_host_node_path)
+  target_compile_definitions(test_python_agent_gui_delivery PRIVATE
+    SICNU_TEST_HOST_NODE_EXECUTABLE="${_p4_acceptance_host_node_path}")
+endif()
 add_dependencies(test_python_agent_gui_delivery sicnu_i18n)
 
 add_executable(test_python_runtime_selection test_python_runtime_selection.cpp)
@@ -20737,6 +20749,13 @@ sicnu_discover_tests(test_python_runtime_selection TIMEOUT 30 TEST_PREFIX "pytho
 add_test(NAME test_python_runtime_packaging
   COMMAND "${Python_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_python_runtime_packaging.py")
 set_tests_properties(test_python_runtime_packaging PROPERTIES TIMEOUT 30 LABELS FAST)
+
+# pi-p4-p5-acceptance-default: real-model P4 gate. Default-skip (exit 0 with a
+# skip message) unless SICNU_PI_P4_REAL=1; a gated run drives one real-model
+# acceptance pass through scripts/pi_p4_acceptance.py.
+add_test(NAME test_pi_p4_real_model
+  COMMAND "${Python_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_pi_p4_real_model.py")
+set_tests_properties(test_pi_p4_real_model PROPERTIES TIMEOUT 3600 LABELS LONG_RUN RUN_SERIAL TRUE)
 
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
@@ -20926,6 +20945,15 @@ add_dependencies(test_r31_t02_gui sicnu_i18n)
 # ── R32-T05: Agent/Pi/managed-Python/SDK-plugin runtime regressions ──
 sicnu_add_test(test_r32_t05_agent_dock TEST_PREFIX "r32_t05_dock::")
 target_link_libraries(test_r32_t05_agent_dock PRIVATE
+  sicnu_agent
+  sicnu_data
+  sicnu_processing
+  GDAL::GDAL
+)
+
+# pi-p4-p5-acceptance-default: backend default/switchability oracle (D10/D12).
+sicnu_add_test(test_agent_backend_default TIMEOUT 300 TEST_PREFIX "agent_backend::")
+target_link_libraries(test_agent_backend_default PRIVATE
   sicnu_agent
   sicnu_data
   sicnu_processing

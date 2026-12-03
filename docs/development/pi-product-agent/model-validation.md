@@ -44,3 +44,21 @@ externally, without command-line or environment dumps. Keep package source SHA,
 full artifact inventory, sample interval and measurement gaps with those results.
 The scientific oracle remains the native task, validated GeoTIFF pixels/CRS,
 asset ID and input lineage; assistant prose and runtime metrics cannot replace it.
+
+## Acceptance driver (pi-p4-p5-acceptance-default)
+
+`scripts/pi_p4_acceptance.py` runs the env-gated acceptance test case in
+`tests/test_python_agent_gui_delivery.cpp` and writes per-run evidence plus a
+summary report. Its fixture mode drives the in-product Pi backend through a
+staged host-Node prefix speaking the real `pi/product-runtime` protocol; its
+`--real` mode drives the configured provider endpoint and requires the
+credential environment variables plus an installed Pi product prefix and a
+prepared managed Python environment. Credential values are read from the
+environment only, injected through the product config source, and scrubbed
+—together with the credential variable names— from every artifact the driver
+writes. A missing environment is reported as `not-executed` (driver exit 3),
+never as a pass. Reports live in `build-logs/pi-p4-real/`; screenshots are
+written only to the `SICNU_PI_P4_SCREENSHOT_DIR` directory. Metrics in the
+evidence files are the `agent.run.metrics` snapshot fields exactly as defined
+above: fixed statuses and numbers, `cost_status` unpriced, no profile,
+endpoint, prompt, model text or tool payloads.

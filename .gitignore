@@ -881,3 +881,7 @@ r6_dev.cmd
 !.planning/r35-t01-science/
 .planning/r35-t01-science/*
 !.planning/r35-t01-science/*.md
+# pi-p4-p5-acceptance-default track planning artifacts (markdown only).
+!.planning/pi-p4-p5-acceptance-default/
+.planning/pi-p4-p5-acceptance-default/*
+!.planning/pi-p4-p5-acceptance-default/*.md

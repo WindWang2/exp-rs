@@ -54,3 +54,36 @@ private protocol with a local model fixture and no system Node/npm/Python in
 PATH. These packaging checks are separate from the Qt approval, Python NDVI,
 real model and visible bilingual delivery acceptance in the implementation
 ledger. StepFun inference still requires access to the configured model API.
+
+## Release probe
+
+`scripts/pi_p5_release_probe.ps1` automates the P5 acceptance evidence chain
+in one tracked entry point: reuse or run the single full Release build of the
+track (`release-package` preset, `ENABLE_TESTS=OFF`), stage the application
+with `stage_windows_application.ps1`, expand the ZIP into an out-of-repo path
+containing spaces and Chinese characters, verify — by asking `cmd.exe` with
+the crafted environment itself — a minimal child PATH in which system
+Node/npm/Python cannot be resolved, cold start the packaged
+`bin\sicnu_geo_rs.exe` offscreen, then run the four-way acceptance harness
+(en/zh × Native/Pi, in-test loopback model fixture) with the relocated
+install as the Pi product prefix and the packaged bundled Python as the
+managed bootstrap, so the Pi sections drive the packaged Node/Pi runtime and
+the Python sections drive the packaged CPython. The harness binary comes
+from `-TestBuildDir` (a tests-enabled build; the Release tree is
+`ENABLE_TESTS=OFF` by the ledger constraint and carries no test binaries).
+Screenshots are captured by the test driver's `QWidget::grab()` hook; raw
+console output stays in a temp directory and only a scrubbed tail enters the
+evidence tree. Every step lands in `probe-report.json` with its exit code,
+the isolation probe results (`path_isolated`, `system_node_found`,
+`system_npm_found`, `system_python_found`) and the acceptance-row verdicts.
+
+```powershell
+pwsh scripts/pi_p5_release_probe.ps1 -Language en -OutDir build-logs/pi-p5-<sha> -TestBuildDir build-dev [-SkipBuild]
+```
+
+Requires pwsh >= 7.4 (`Start-Process -Environment`). Exit codes: `0` all four
+acceptance rows passed, `2` an acceptance item failed (the report is still
+complete), `1` probe infrastructure error, `3` the host cannot run the probe
+(non-Windows or unsupported interpreter; the report records
+`executed: false` and nothing is executed). The probe never fabricates
+evidence: a not-executed step stays not-executed in the report.
