@@ -24543,6 +24543,14 @@ Remove anyway?</source>
 <context>
     <name>QgisDesktopWindow</name>
     <message>
+        <source>The project was saved to %1. Its governance database could not be opened or populated. The saved workspace document will be used until the database is available.</source>
+        <translation>工程已保存至 %1。其治理数据库无法打开或填充。在数据库可用之前，将使用已保存的工作区文档。</translation>
+    </message>
+    <message>
+        <source>No experiment is open for the current project.</source>
+        <translation>当前工程没有打开的实验。</translation>
+    </message>
+    <message>
         <source>Untitled Project — SICNU GEO RS Remote Sensing Platform</source>
         <translation>未命名工程 — SICNU GEO RS 遥感分析平台</translation>
     </message>

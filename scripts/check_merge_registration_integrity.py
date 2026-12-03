@@ -54,7 +54,11 @@ import sys
 # first FILE argument to the regex — e.g. sicnu_add_header_probes; real test
 # targets in this repo are single path components).
 REGISTER_RE = re.compile(
-    r"\b(?:sicnu_add_[a-z_]+|qt_add_executable|add_executable)\s*\(\s*([^\s)$,]+)"
+    # sicnu_add_platform_tier_alias(NAME) creates alias add_test() entries for
+    # an already-registered target; it must not count as a second target
+    # registration (the platform test tier owns those calls).
+    r"\b(?!sicnu_add_platform_tier_alias\b)"
+    r"(?:sicnu_add_[a-z_]+|qt_add_executable|add_executable)\s*\(\s*([^\s)$,]+)"
 )
 # Pure-script tests register via add_test(NAME ...) with no target — the
 # #1715-class merge loss eats those blocks exactly as often (review R1 F2).
