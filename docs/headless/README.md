@@ -31,6 +31,7 @@ row without a dispatch branch) fails the suite.
 | `env-doctor` | (no sub-command; `--json` only — see `docs/deployment/env-doctor.md`) |
 | `tools` | `list`, `search <query>`, `schema <tool-id>` |
 | `batch` | `run <manifest.json\|jsonl> [--fail-fast] [--dry-run]`, `validate <manifest.json\|jsonl>` |
+| `outputs` | `list <project.qgz> [filters] [--limit n] [--cursor n]`, `export <project.qgz> <dest> [--asset ID ...]`, `verify <manifest.json>`, `purge <project.qgz> [--temp] [--dry-run]` — see `docs/cli/outputs.md` |
 | `session` | `<action>` — `run`, `resume`, `reconcile`, `status`, `timeline`, `export`, `pause`, `cancel`, `clear-pause`, `clear-cancel`, `approve-repair`, `clear_pause`, `clear_cancel`, `actions` (agent ops driver over OperationsCoordinator) |
 | `passport` | `--path <file> [--json] [--teaching] [--diff <passport.json>]` |
 

@@ -53,10 +53,11 @@ TEST_CASE( "PreferencesDialog - Creation and UI Structure", "[gui][preferences]"
 
     auto *tabWidget = dialog.findChild<QTabWidget *>( QStringLiteral( "preferencesTabWidget" ) );
     REQUIRE( tabWidget != nullptr );
-    CHECK( tabWidget->count() == 3 );
+    CHECK( tabWidget->count() == 4 );
     CHECK( ( tabWidget->tabText( 0 ).contains( "General" ) || tabWidget->tabText( 0 ).contains( "常规" ) ) );
     CHECK( ( tabWidget->tabText( 1 ).contains( "Tools" ) || tabWidget->tabText( 1 ).contains( "外部工具" ) ) );
-    CHECK( ( tabWidget->tabText( 2 ).contains( "About" ) || tabWidget->tabText( 2 ).contains( "关于" ) ) );
+    CHECK( ( tabWidget->tabText( 2 ).contains( "Outputs" ) || tabWidget->tabText( 2 ).contains( "产物" ) ) );
+    CHECK( ( tabWidget->tabText( 3 ).contains( "About" ) || tabWidget->tabText( 3 ).contains( "关于" ) ) );
 
     auto *buttonBox = dialog.findChild<QDialogButtonBox *>( QStringLiteral( "preferencesButtonBox" ) );
     REQUIRE( buttonBox != nullptr );

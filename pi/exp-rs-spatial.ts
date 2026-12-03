@@ -802,6 +802,9 @@ export default async function (pi: ExtensionAPI) {
       // registerPromptTools below) claim these names first.
       "exprs_list_prompts",
       "exprs_get_prompt",
+      // GOAL 05 WP-B: the resources projection tools claim these names too.
+      "exprs_list_output_resources",
+      "exprs_read_output_resource",
     ]);
     let count = 0;
     for (const tool of tools ?? []) {
@@ -1037,9 +1040,11 @@ export default async function (pi: ExtensionAPI) {
 
   // ONE registration source, EVERY path (R29-T03): the status tool exists
   // before anything can fail, so a half-registered session is still
-  // observable — "child alive" is never the only signal.
+  // observable — "child alive" is never the only signal. The resource and
+  // prompt tools ride the live protocol, so they register only with a
+  // healthy bridge (a dead session must expose only exprs_status, which
+  // reports the unmet dependency).
   registerStatusTool();
-  registerResourcesTools();
   if (!bin) {
     bridgeNote.text =
       "exp-rs bridge: no binary found. Build the project (build/sicnu_geo_rs) or set EXP_RS_MCP_BIN to the desktop binary; it is launched with --mcp.";
@@ -1106,6 +1111,7 @@ export default async function (pi: ExtensionAPI) {
     await bridge.start();
     const count = await registerBridgedTools();
     registerWaitTool();
+    registerResourcesTools();
     registerPromptTools();
     bridgeNote.text = `startup: bridged ${count} tools from ${bin}`;
     console.log(`[exp-rs-spatial] bridged ${count} tools from ${bin}`);
