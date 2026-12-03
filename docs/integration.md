@@ -81,7 +81,7 @@ stable value objects; wiring is mechanical.
   links `Qt6::Core + Sicnu::dataset + Sicnu::experiment + sicnu_workflow` (same combination as
   `sicnu_experiment_bridge`). Layer guard: no GUI, no network.
 - `tests/test_experiment_debugger.cpp` — per-slice contract suites.
-- `docs/adr/0174-experiment-debugger-14.md`, `docs/experiments/debugging.md`.
+- `docs/adr/0210-experiment-debugger-14.md`, `docs/experiments/debugging.md`.
 
 ## Wiring points (future tracks; no code exists here for these)
 

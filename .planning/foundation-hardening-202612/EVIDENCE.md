@@ -154,3 +154,14 @@
 **处置（2 fixed）**：geospatial-08-05（productBandWavelengthNm 增传感器感知重载：TM/ETM+ 走 legacy 表，B6=11450nm；调用点传入 MTL SENSOR_ID）、geospatial-05-05（nativeGridOf/virtualCubeSourceWindow 拒绝旋转 geotransform gt[2]/gt[4]≠0）。
 **红→绿**：08-05 红=测试编译失败（修复引入的新重载在 master 不存在——API 级红）；05-05 单独回退取得断言红（2 失败）→ 恢复后绿；最终 test_geospatial_swarm_p2_products 12 断言全绿。
 **R9 收束说明**：按 GOAL rounds<=10 与完成度权衡，P2 处置表定格于 61 条（<80 gate 2 目标），剩余 ~190 条 P2 列入 PR_BODY 剩余清单供下一轮循环；转入 R10 文档台账与 Phase 5–8 收口。
+
+## Phase R10 · 文档台账（2026-12-03）
+
+| 命令 | 输出摘要 | 退出码 |
+| --- | --- | --- |
+| ADR 去重脚本（保留最早落盘，顺延重编号） | 19 组、33 个文件重命名（0179–0211），文件名+首行编号+全仓引用（5 文件）同步；docs/adr/README.md 映射落盘 | 0 |
+| `ls docs/adr \| sed 's/-.*//' \| sort \| uniq -d` | 空输出（编号唯一 ✓） | 0 |
+| `ls docs/adr \| sed 's/-.*//' \| sort -n \| tail` | 0209/0210/0211（新最高 0211） | 0 |
+| `rg -n 'highest\|最高' CLAUDE.md` | 0 命中（注记改写为去重后事实：唯一、最高 0211、新 ADR 从 0212 起） | 1 |
+| goal-template `subagents<=N` 注记 | 参数表行更新（`subagents<=N` 语义 + 示例） | 0 |
+| `git mv build.cmd scripts/legacy/build.cmd` | 根目录三脚本均不存在（gate 5 ✓） | 0 |
