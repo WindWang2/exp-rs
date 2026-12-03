@@ -187,7 +187,8 @@
 - gate 1a: `python3 scripts/test_hygiene/scan_sleep_assert.py --root tests` → `sleep_assert_sites=110` ✓（≤127）
 - gate 1b: `rg -n 'windows-test-tier|macos-test-tier' .github/workflows | wc -l` → 5 ✓（≥2）
 - gate 1c: `ctest -L tier=platform -j1 --timeout 600` → 5/5 Passed，exit 0 ✓（本机 linux；win/macOS not-executed：CI dispatch-only）
-- gate 2: `grep -cE '^\| P2 \|' PR_BODY.md` → 62（61 处置 + 表头）——**<80，未达，PR_BODY 顶部如实声明剩余 247 条**
+- gate 2: `grep -cE '^\| P2 \|' PR_BODY.md` → 66（65 处置 + 表头）——**<80，未达**，PR_BODY 顶部如实声明剩余 242 条
+- gate 2（测试侧）: `QT_QPA_PLATFORM=offscreen ctest -R '_swarm_p2_' -j1` → **43/43 passed, exit 0**（logs/ctest-swarm-p2.log）✓
 - gate 3: BASELINE.md §3 六行判定带 git log -S / rg 证据 ✓
 - gate 4: ADR 去重后 `uniq -d` 空 + `rg 'highest|最高' CLAUDE.md` 0 命中 ✓
 - gate 5: 根目录三脚本不存在 ✓
