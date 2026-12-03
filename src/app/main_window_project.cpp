@@ -522,7 +522,7 @@ bool QgisDesktopWindow::saveProjectAsTo(const QString &filePath)
 
     if ( QgsProject::instance()->write(filePath) )
     {
-        if ( m_projectContext )
+        const bool workspaceReady = !m_projectContext ||
             m_projectContext->reopenWorkspaceStore( filePath );
         // The mission sidecar now lives next to the NEW project file (the
         // save itself wrote it): re-arm the out-of-process watcher on the
@@ -535,7 +535,13 @@ bool QgisDesktopWindow::saveProjectAsTo(const QString &filePath)
         // identity — task auto-loads submitted under the previous identity
         // must not land into the re-homed context.
         ++m_sessionEpoch;
-        statusBar()->showMessage(tr("Project saved to: %1").arg(filePath), 3000);
+        if ( workspaceReady )
+            statusBar()->showMessage(tr("Project saved to: %1").arg(filePath), 3000);
+        else
+            QMessageBox::warning( this, tr( "Save Project" ),
+                tr( "The project was saved to %1. Its governance database could not be opened "
+                    "or populated. The saved workspace document will be used until the database is available." )
+                    .arg( filePath ) );
         return true;
     }
 
@@ -643,8 +649,17 @@ void QgisDesktopWindow::exportLabReport()
 {
     auto &logger = sicnu::operators::RSOperationLogger::instance();
     sicnu::experiment::LabRunRecorder *recorder = s_labRecorder;
-    sicnu::experiment::ExperimentStore *store =
-        recorder && recorder->store() ? recorder->store() : nullptr;
+    // A disabled recorder may still finish runs for the previous session.
+    // Only the experiment bound to this window can supply its report.
+    if ( !recorder || m_labExperimentId.isEmpty() ||
+         recorder->experimentId() != m_labExperimentId ||
+         recorder->experimentDbPath() != m_labExperimentDbPath )
+    {
+        QMessageBox::information( this, tr( "Export Lab Report" ),
+                                  tr( "No experiment is open for the current project." ) );
+        return;
+    }
+    sicnu::experiment::ExperimentStore *store = recorder->store();
 
     // listRuns fails as an empty Result. value() on that Result throws
     // bad_optional_access out of this GUI slot (#1934).

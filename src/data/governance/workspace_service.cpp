@@ -113,6 +113,7 @@ WorkspaceService::~WorkspaceService()
 
 bool WorkspaceService::openStore( const QString &dbPath, QString *errorOut )
 {
+    m_lastIntegrityOkMs = -1;
     if ( m_store.isOpen() && m_store.meta( QStringLiteral( "db_path" ) ) != dbPath )
         m_store.close();  // path change: never bleed governed state across projects
     const bool pathChanged = dbPath != m_storePath;
@@ -124,6 +125,53 @@ bool WorkspaceService::openStore( const QString &dbPath, QString *errorOut )
         return false;
     }
     m_storePath = dbPath;
+    m_store.setMeta( QStringLiteral( "db_path" ), dbPath );
+    m_store.setMeta( QStringLiteral( "opened_at" ),
+                     QString::number( QDateTime::currentMSecsSinceEpoch() ) );
+    return true;
+}
+
+bool WorkspaceService::saveStoreAs( const QString &dbPath )
+{
+    const bool live = storeIntegrityOk();
+    if ( live && QFileInfo( dbPath ) == QFileInfo( m_storePath ) )
+        return true;
+
+    // The project write has already cached its v3 document. A live snapshot
+    // additionally preserves index-only state such as audit and verification.
+    WorkspaceService staged;
+    bool copied = false;
+    if ( live )
+    {
+        if ( !hasCachedProjectJson() )
+            toProjectJson();
+        copied = m_store.openSnapshot( dbPath, m_store );
+    }
+    else if ( ( hasCachedProjectJson() || !m_v3Seen ) &&
+              staged.openStore( QStringLiteral( ":memory:" ) ) )
+    {
+        // Rehydrate in isolation so a failed row never partially replaces
+        // an existing destination. A first save of a v1 project starts empty.
+        bool restored = true;
+        if ( hasCachedProjectJson() )
+        {
+            const auto diagnostics = staged.fromProjectJson( m_cachedProjectJson );
+            for ( const Diagnostic &d : diagnostics )
+                if ( d.code == QLatin1String( "workspace.restore_failed" ) )
+                    restored = false;
+        }
+        copied = restored && m_store.openSnapshot( dbPath, staged.store() );
+    }
+
+    m_storePath = dbPath;
+    m_lastIntegrityOkMs = -1;
+    if ( !copied )
+    {
+        // B is already saved. Keep its document and the catalog binding,
+        // but never route B's future writes to A or to a partial index.
+        m_store.close();
+        return false;
+    }
     m_store.setMeta( QStringLiteral( "db_path" ), dbPath );
     m_store.setMeta( QStringLiteral( "opened_at" ),
                      QString::number( QDateTime::currentMSecsSinceEpoch() ) );
