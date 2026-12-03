@@ -205,6 +205,8 @@ function(sicnu_add_sdk_test NAME)
   # Optional TEST_PREFIX (D15): forwarded so track gates can select cases by
   # binary name (`ctest -R "test_xxx::"`) — bare English case names are not
   # selectable by any domain gate (R2 finding, track-16).
+  # Optional LABELS: forwarded to sicnu_discover_tests so a binary can join an
+  # additive selection lane (e.g. tier=platform, #1682) on top of FAST.
   cmake_parse_arguments(SDKT "" "TEST_PREFIX" "" ${ARGN})
   add_executable(${NAME} ${NAME}.cpp)
   target_link_libraries(${NAME} PRIVATE
@@ -21190,3 +21192,116 @@ target_link_libraries(test_agent_tool_call_card PRIVATE Qt6::Widgets Qt6::Test)
 add_test(NAME test_agent_tool_call_card COMMAND test_agent_tool_call_card)
 set_tests_properties(test_agent_tool_call_card PROPERTIES
   ENVIRONMENT "QT_QPA_PLATFORM=offscreen" LABELS "FAST" TIMEOUT 30)
+
+# =========================================================================
+# tier=platform lane (#1682, goal-01 foundation-hardening R1).
+#
+# Selected by `ctest -L tier=platform` from the windows-test-tier job in
+# ci.yml and the macos-test-tier job in platform-tests-optin.yml. Registered
+# as MONOLITHIC aliases on purpose: catch_discover_tests' TEST_PROPERTIES
+# channel splits an escaped multi-label value when it generates the per-case
+# file (the additive label lands as a separate token — verified in R1), while
+# add_test + set_tests_properties sets LABELS exactly. The per-case
+# discovery above is untouched, so existing lanes and case-name regexes keep
+# working; the aliases are additive and bounded to five cross-platform-
+# sensitive binaries.
+# =========================================================================
+function(sicnu_add_platform_tier_alias NAME)
+  add_test(NAME platform_tier_${NAME} COMMAND ${NAME})
+  set_tests_properties(platform_tier_${NAME} PROPERTIES
+    LABELS "FAST;tier=platform"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    TIMEOUT 600)
+endfunction()
+sicnu_add_platform_tier_alias(test_platform_portability)
+sicnu_add_platform_tier_alias(test_portability_source_contract)
+sicnu_add_platform_tier_alias(test_plugin_host_process)
+sicnu_add_platform_tier_alias(test_workflow_run_lock_r4)
+sicnu_add_platform_tier_alias(test_agent_ops_ui_smoke)
+
+# =========================================================================
+# goal-01 foundation-hardening (R2+): swarm P2 regression cases, issue #2163
+# family. One binary per topic family; each case pins the master defect it
+# contradicts (red) and the fixed contract (green). See
+# .planning/foundation-hardening-202612/EVIDENCE.md for the round ledger.
+# =========================================================================
+add_executable(test_agent_swarm_p2_data_platform test_agent_swarm_p2_data_platform.cpp)
+target_link_libraries(test_agent_swarm_p2_data_platform PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  sicnu_agent
+  Sicnu::dataset
+  Sicnu::experiment
+  SQLite::SQLite3
+)
+target_include_directories(test_agent_swarm_p2_data_platform PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_agent_swarm_p2_data_platform PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_agent_swarm_p2_data_platform TEST_PREFIX "test_agent_swarm_p2_data_platform::")
+
+add_executable(test_agent_swarm_p2_harness test_agent_swarm_p2_harness.cpp)
+target_link_libraries(test_agent_swarm_p2_harness PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  sicnu_agent
+)
+sicnu_link_jsoncpp(test_agent_swarm_p2_harness)
+target_include_directories(test_agent_swarm_p2_harness PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_agent_swarm_p2_harness PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_agent_swarm_p2_harness TEST_PREFIX "test_agent_swarm_p2_harness::")
+
+add_executable(test_agent_swarm_p2_spatial_tools test_agent_swarm_p2_spatial_tools.cpp)
+target_link_libraries(test_agent_swarm_p2_spatial_tools PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  sicnu_agent
+  GDAL::GDAL
+)
+sicnu_link_jsoncpp(test_agent_swarm_p2_spatial_tools)
+target_include_directories(test_agent_swarm_p2_spatial_tools PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_agent_swarm_p2_spatial_tools PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_agent_swarm_p2_spatial_tools TEST_PREFIX "test_agent_swarm_p2_spatial_tools::")
+
+add_executable(test_agent_swarm_p2_agentbench test_agent_swarm_p2_agentbench.cpp)
+target_link_libraries(test_agent_swarm_p2_agentbench PRIVATE
+  Catch2::Catch2WithMain
+  sicnu_agentbench
+)
+sicnu_link_jsoncpp(test_agent_swarm_p2_agentbench)
+target_include_directories(test_agent_swarm_p2_agentbench PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_agent_swarm_p2_agentbench PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_agent_swarm_p2_agentbench TEST_PREFIX "test_agent_swarm_p2_agentbench::")
+
+add_executable(test_agent_swarm_p2_tool_catalog test_agent_swarm_p2_tool_catalog.cpp)
+target_link_libraries(test_agent_swarm_p2_tool_catalog PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  sicnu_agent
+)
+target_include_directories(test_agent_swarm_p2_tool_catalog PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_agent_swarm_p2_tool_catalog PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_agent_swarm_p2_tool_catalog TEST_PREFIX "test_agent_swarm_p2_tool_catalog::")

@@ -1124,7 +1124,17 @@ QVector<SampleCatalogRow> loadCatalogRows( DatasetStore &store, const DatasetVer
         const qint64 pageLimit = qMin<qint64>(
             DatasetStore::kMaxPageSize, maxRows - static_cast<qint64>( rows.size() ) );
         const auto page = store.samplesPageCursor( versionId, cursor, pageLimit );
-        if ( !page || page.value().samples.isEmpty() )
+        if ( !page )
+        {
+            // F-S-agent-02-01 (#2163): a failed page is NOT end-of-scan.
+            // Breaking here presented a partial catalog as complete evidence
+            // (scan_capped=false) in dataset:qa / dataset:sample_query.
+            const QString detail = page.diagnostics().isEmpty()
+                                       ? QStringLiteral( "unknown store error" )
+                                       : page.diagnostics().first().message;
+            fail( QStringLiteral( "catalog scan failed: %1" ).arg( detail ) );
+        }
+        if ( page.value().samples.isEmpty() )
             break;
         for ( const SampleRecord &sample : page.value().samples )
         {
@@ -1281,12 +1291,33 @@ QVariantMap datasetSampleQuery( const QVariantMap &args )
     auto store = openDatasetStore( args );
     const auto versionId = parseVersionId( args );
     DatasetFoundryService foundry( store.get() );
-    const QVector<SampleCatalogRow> rows = loadCatalogRows( *store, versionId );
+    QVector<SampleCatalogRow> rows = loadCatalogRows( *store, versionId );
+
+    // F-S-agent-02-03 (#2163): split_role filtering/output requires the role
+    // from the split manifest — loadCatalogRows never carried it, so the
+    // advertised filter matched nothing and every item's role was empty.
+    const QString splitManifestId =
+        args.value( QStringLiteral( "split_manifest_id" ) ).toString();
+    if ( !splitManifestId.isEmpty() )
+    {
+        const auto manifest = store->splitManifestById( splitManifestId );
+        if ( !manifest )
+            fail( QStringLiteral( "split manifest not found: %1" ).arg( splitManifestId ) );
+        QHash<QString, QString> roleBySample;
+        roleBySample.reserve( manifest->assignments().size() );
+        for ( const SplitAssignment &assignment : manifest->assignments() )
+            roleBySample.insert( assignment.sampleId, splitRoleToString( assignment.role ) );
+        for ( SampleCatalogRow &row : rows )
+            row.splitRole = roleBySample.value( row.sampleId );
+    }
 
     SampleCatalogFilter filter;
     auto fillList = [&]( const char *key, QStringList &target ) {
         const QVariant value = args.value( QLatin1String( key ) );
-        if ( value.canConvert<QStringList>() )
+        // F-S-agent-02-02 (#2163): QVariant::canConvert<QStringList>() is true
+        // for a plain QString (it becomes a ONE-element list), so the
+        // comma-split branch used to be dead code. Branch on the actual type.
+        if ( value.metaType().id() == QMetaType::QStringList )
             target = value.toStringList();
         else if ( !value.toString().isEmpty() )
             target = value.toString().split( QLatin1Char( ',' ), Qt::SkipEmptyParts );
