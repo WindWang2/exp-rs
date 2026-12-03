@@ -70,6 +70,12 @@ R3 波次合并（#1325/#1326/#1331/#1332 及 STAC/光谱剖面/任务中心 wat
 - `agent/mcp_server.{cpp,h}` 和 `app/agent_ops/agent_ops_control_center_dock.{cpp,h}`：各自串行处理会话操作，使 MCP 请求循环和 GUI 能继续接收状态、取消等事件。
 - `operators/runtime/forward_cancel_bridge.{cpp,h}`：仅在提供方支持取消时启动监听线程，将当前执行上下文的取消信号传给提供方，析构时回收线程。
 
+### 4.3 2026-12 集成批次新增条目（+4 文件）
+
+- `agent/widgets/results_panel_widget.cpp`：产物面板导出/下载工作线程（QtConcurrent::run + QFutureWatcher，协作取消）——IO/辅助线程，不做 job 调度决策（第 3 类）。
+- `app/experiment_studio/study_thread_registry.{cpp,h}`：studio worker 有界收尾的进程 reaper 线程（#2233；生命周期=dock teardown，join 纪律）——第 3 类。
+- `processing/framework/output_export.cpp`：仅 `std::thread::id` 线程身份用于导出诊断，不创建线程（注释级/类型级命中）——第 3 类。
+
 ## 5. 已知重复/残留（记录，不扩权）
 
 - ExecutionPlane 的 ExecutionState 是 TaskStatus 镜像 + TimedOut（文档化镜像，第三枚举——保留：plane 需在无 TaskCenter 语境下运行）。

@@ -43,7 +43,7 @@
 
 ## rs:temporal_composite
 
-时序合成：多期影像按最优像元（质量分）/均值/中值合成一景，压制云与噪声；quality_band 默认 0=各期等分、就近目标日期，经典 MVC 需显式指定指数波段。
+时序合成：多期影像按最优像元（质量分）/均值/中值合成一景，压制云与噪声；quality_band 默认 0=各期等分、就近目标日期。
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
@@ -207,7 +207,7 @@
   - `NOT_SUPPORTED` — 样本不足或无候选可拟合。处置：输出 NaN 拒绝带（degraded），勿用其参与下游统计
 - 教学概念：AICc/BIC、分块交叉验证、确定性平局规则、模型退化与拒绝
 - 适用课程：时间序列分析、统计方法
-- 典型练习：对农田与自然植被分区运行，比较 AICc 与 BIC 选择的谐波阶数分布并解释差异。
+- 典型练习：对农田与自然植被分区运行，比较 AICc 与 BIC 的谐波阶数选择。
 
 ## rs:temporal_monitor
 
@@ -249,7 +249,7 @@
 
 ## rs:temporal_phenology_multi
 
-物候 2.0：自动多周期候选（峰值检测）、跨年窗口按收获年归属、逐窗口质量旗标，低覆盖窗口拒绝输出。
+物候 2.0：自动多周期候选，跨年窗口按收获年归属，低覆盖窗口拒绝输出。
 
 - 确定性：逐位一致（bit_exact）
 - 模态：optical
@@ -341,7 +341,7 @@ Fuse co-registered optical and SAR temporal feature rasters into one stacked fea
   - `NOT_SUPPORTED` — 有效样本不足或单侧分段过短无法完成嵌套检验。处置：延长时序或降低 maxBreaks；untestable 用类别 4 如实标记
 - 教学概念：季节分量突变、嵌套 F 检验、归因（趋势 vs 季节）、bootstrap 置信区间
 - 适用课程：植物遥感、时间序列分析
-- 典型练习：对 2019-2024 NDVI 时序运行本算子，区分灌溉启用（季节突变）与采伐（趋势突变）空间分布。
+- 典型练习：对 2019-2024 NDVI 时序运行本算子，区分灌溉（季节突变）与采伐（趋势突变）。
 
 ## rs:temporal_sen_trend
 
@@ -414,6 +414,6 @@ Theil-Sen 稳健趋势 + Mann-Kendall 检验：稳健斜率与显著性检验，
   - `NOT_SUPPORTED` — 有效观测期数过少。处置：每个像元至少需要 2 期有效观测，建议 ≥3 期以获得稳定 R²/RMSE
 - 教学概念：最小二乘趋势、变化速率、拟合优度
 - 适用课程：遥感应用分析
-- 典型练习：计算 20 年生长季 NDVI 趋势斜率，用 R² 过滤拟合可信区域；需要显著性检验时改用 rs:temporal_sen_trend。
+- 典型练习：计算 20 年生长季 NDVI 趋势斜率并用 R² 过滤可信区域。
 - 可接上游：rs:temporal_index_series
 
