@@ -204,3 +204,15 @@
 - **既有测试修复**：test_swarm_fix_agent_spatial 的 2D covs 用例恢复通过（双形态解析）；test_snapshot_gate_r4 / test_surface_snapshot / test_capability_knowledge / test_contract_census_11 全绿。
 - **CI 车道**：tier1 与 sanitizer 快速选集新增 `tier=platform` 排除；别名补 LSAN 抑制；optin workflow 正则改 bash 数组。
 - **ADR 正文数字引用**：7 处按主题校正 + CLAUDE.md 2 处。
+
+### 最终验证（收口 HEAD，2026-12-03）
+
+| 命令 | 结果 | 退出码 |
+| --- | --- | --- |
+| `ninja -C build-dev -j2`（全量增量） | 无 FAILED | 0 |
+| `ctest -L tier=platform -j1 --timeout 600` | 100% passed out of 5 | 0 |
+| `ctest -R '_swarm_p2_' -j1` | 100% passed out of 47 | 0 |
+| `ctest -R 'agent\|processing\|operator\|geospatial' -j1` | 100% passed out of 565 | 0 |
+| `python3 scripts/test_hygiene/scan_sleep_assert.py --root tests` | sleep_assert_sites=126 ≤127 | 0 |
+
+日志：logs/{final-verify,ctest-*-final,scan-final}.log。

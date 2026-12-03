@@ -6,7 +6,7 @@
 完成四类工作：
 
 1. **测试确定性（#1751）**：新增 `scripts/test_hygiene/scan_sleep_assert.py`；
-   sleep-then-assert 站点 171 → 123（≤127 gate；含对抗审查后的 30 处生存/负向等待回退与 15 处补偿转换），净 46 处条件等待转换
+   sleep-then-assert 站点 171 → 126（≤127 gate；含对抗审查后的 30 处生存/负向等待回退与 15 处补偿转换），净 46 处条件等待转换
    （14 文件；5 处负向等待按设计保留有界固定窗）。
 2. **有界平台测试层（#1682）**：`windows-test-tier`（ci.yml，dispatch-only）+
    `macos-test-tier`（platform-tests-optin.yml）；`tier=platform` 以 5 个单体
@@ -45,7 +45,7 @@ SAR 校验族、向量 sink 族、TaskCenter/fabric 状态机族）可直接复�
 
 | Gate | 命令 | 结果 |
 | --- | --- | --- |
-| 1a | `python3 scripts/test_hygiene/scan_sleep_assert.py --root tests` | sleep_assert_sites=123 ≤ 127 ✓ |
+| 1a | `python3 scripts/test_hygiene/scan_sleep_assert.py --root tests` | sleep_assert_sites=126 ≤ 127 ✓ |
 | 1b | `rg -n 'windows-test-tier\|macos-test-tier' .github/workflows` | 5 命中 ≥ 2 ✓ |
 | 1c | `QT_QPA_PLATFORM=offscreen ctest -L tier=platform -j1 --timeout 600` | 5/5 Passed ✓（本机 linux；Windows/macOS 运行 not-executed，CI dispatch-only） |
 | 2 | P2 处置表 | 65 条（<80，**未达**，见上节声明） |
