@@ -63,6 +63,8 @@
 | P2 | F-S-processing-05-03 | processing | fixed | test_processing_swarm_p2_r8.cpp（displacement 钳到 window-1，方向 45° 复现原 NaN） |
 | P2 | F-S-operators-rs-04-01 | operators | fixed | test_processing_swarm_p2_r8.cpp（非字符串 bands 数组在 IO 前拒绝） |
 | P2 | F-S-geospatial-07-03 | geospatial | fixed | test_geospatial_swarm_p2_probe.cpp（URL userinfo 脱敏后进入 toJson） |
+| P2 | F-S-geospatial-08-05 | geospatial | fixed | test_geospatial_swarm_p2_products.cpp（TM/ETM+ 用 legacy 波长表：B6=11450nm；OLI 保持 1610nm） |
+| P2 | F-S-geospatial-05-05 | geospatial | fixed | test_geospatial_swarm_p2_products.cpp（gt[2]/gt[4]≠0 拒绝为无效网格/窗口） |
 | P2 | F-S-agent-spatial-tools-01-01 | agent | deferred-owned-by-track05 | src/agent/spatial_tools/governance_tools.cpp 属排除文件（track 05） |
 | P2 | F-S-agent-01-05 | agent | deferred-owned-by-track05 | src/agent/agent_copilot_dock_widget.cpp 属排除文件（track 05） |
 | P2 | F-S-geospatial-02-02 | geospatial | deferred-owned-by-track02 | src/geospatial/cog/** 属排除文件（track 02 新增 API） |

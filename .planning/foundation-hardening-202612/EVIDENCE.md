@@ -148,3 +148,9 @@
 **处置（6 fixed + 1 fixed-with-oracle-correction + 1 already-fixed-or-moved）**：fusion RASE 改用 per-band RMSE 的 RMS（150→212.13 的解析值）；MODIS 角色 b06→SWIR1、b07→SWIR2、b05→Unknown（并修正 test_satellite_products 里固化旧映射的两处 oracle）；geomorphon searchRadius 上界；sar_texture displacement 钳制（directionDeg=45 才复现原全 NaN，默认方向 0 时 dx=dy=0 使 pairs 非零——红阶段方法学留痕）；modis_import 非字符串 bands 拒绝；probe URL 凭据脱敏（display_path/path 均脱敏）；tpiMultiscale 半径越界**不可复现**（master 对 1e6 已返回 false）→ 判 already-fixed-or-moved 并撤销该处改动，测试保留为契约守卫。
 **红→绿**：r8 5/6 红（15 断言）→ 绿 18；probe 红（2 失败）→ 绿 3。
 **相邻回归**：test_rs_operators(9118) · test_spectral_spatial_fusion(226) · test_satellite_products(519，oracle 修正后) · test_terrain_landform(202) · test_io_probe(31)。
+
+## Phase R9 · geospatial 产品/网格（2026-12-03）
+
+**处置（2 fixed）**：geospatial-08-05（productBandWavelengthNm 增传感器感知重载：TM/ETM+ 走 legacy 表，B6=11450nm；调用点传入 MTL SENSOR_ID）、geospatial-05-05（nativeGridOf/virtualCubeSourceWindow 拒绝旋转 geotransform gt[2]/gt[4]≠0）。
+**红→绿**：08-05 红=测试编译失败（修复引入的新重载在 master 不存在——API 级红）；05-05 单独回退取得断言红（2 失败）→ 恢复后绿；最终 test_geospatial_swarm_p2_products 12 断言全绿。
+**R9 收束说明**：按 GOAL rounds<=10 与完成度权衡，P2 处置表定格于 61 条（<80 gate 2 目标），剩余 ~190 条 P2 列入 PR_BODY 剩余清单供下一轮循环；转入 R10 文档台账与 Phase 5–8 收口。

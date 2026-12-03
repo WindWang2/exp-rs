@@ -21528,3 +21528,19 @@ set_target_properties(test_geospatial_swarm_p2_probe PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
 )
 sicnu_discover_tests(test_geospatial_swarm_p2_probe TEST_PREFIX "test_geospatial_swarm_p2_probe::")
+
+add_executable(test_geospatial_swarm_p2_products test_geospatial_swarm_p2_products.cpp)
+target_link_libraries(test_geospatial_swarm_p2_products PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Sicnu::Geospatial
+)
+sicnu_link_jsoncpp(test_geospatial_swarm_p2_products)
+target_include_directories(test_geospatial_swarm_p2_products PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_geospatial_swarm_p2_products PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_geospatial_swarm_p2_products TEST_PREFIX "test_geospatial_swarm_p2_products::")
