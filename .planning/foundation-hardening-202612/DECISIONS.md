@@ -44,3 +44,15 @@ gate 1 以脚本输出为准（Autonomy default #1）。口径：`tests/` 下（
 ## D-9 · diagnose_flake.ps1 的 4 形态 → #2234 评论中的 A/B/C 族 + #1751 的 sleep-then-assert
 
 #2234 issue 正文仅 1 形态，其评论把目录扩为：A 族（分离线程比 static 析构长寿，4 种表现）、B 族（plugin-host 崩溃码 4002/4100 漂移）、C 族（pi bridge 超时/abort 消息竞态）。采信 4 形态 = A / B / C / D(sleep-then-assert, #1751)。脚本按 4 形态给可执行检查项。
+
+## D-10 · tier=platform 的标签承载方式 → 单体别名注册
+
+GOAL 要求 `ctest -L tier=platform` 选中平台敏感子集。首方案（给 `sicnu_discover_tests` 调用加多标签值）实测不可行：catch_discover_tests 生成 per-case 文件时把转义的 `FAST\;tier=platform` 拆成 `LABELS FAST` + 独立 token `tier=platform`，标签只剩 FAST（生成文件证据见 EVIDENCE R1 节）。采信：在 tests/CMakeLists.txt 末尾以 `add_test(NAME platform_tier_<binary> COMMAND <binary>)` + `set_tests_properties(LABELS "FAST;tier=platform" ...)` 注册 5 个**单体别名**（二进制级，非 per-case）。per-case discovery 保持原样；CI 两个 tier job 均按二进制构建目标 + `ctest -L tier=platform` 运行。代价：平台车道按二进制粒度运行（而非 per-case 过滤）——有界且与构建子集一致，符合"有界测试层"目标。
+
+## D-11 · src/agentbench/** 视为 agent 模块写范围
+
+`src/agentbench/**` 不在 GOAL 写范围字面清单（`src/agent/**`）内，但 issue #2163 的 agent 模块范围（其 gist 清单）明确包含 `src/agentbench/evaluator.cpp`、`src/agentbench/trace.cpp` 条目。采信：agentbench = agent 模块，写范围按模块语义解释（scope 注释以 `src/agent/**` 概括）。若 reviewer 判定越界，该条改动可整体回退（独立文件）。
+
+## D-12 · sleep→条件等待转换的复核修正
+
+机械转换器对 `REQUIRE_FALSE(X)` 生成 `REQUIRE_FALSE(qWaitFor(return !X))` —— 断言"X 不会在窗口内变 false"，与原文"等待后 X 为 false"相反。7 处全部改为 `REQUIRE(qWaitFor(return !X))`。另一类：单个 sleep 后跟多条断言时，只转换第一条会让后续断言在更早时刻执行（r14_d 的 workbenchState 事实仍未清零）——为后续断言补独立条件等待。14 个目标测试二进制现全部通过。

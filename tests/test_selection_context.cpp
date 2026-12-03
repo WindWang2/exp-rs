@@ -130,8 +130,7 @@ TEST_CASE( "SelectionContext: notify coalesces into one debounced broadcast",
   REQUIRE( spy.isEmpty() );
   REQUIRE( ctx.snapshot().selectedAssetIds == QStringList{ "a", "b" } );
 
-  QTest::qWait( 400 );
-  REQUIRE( spy.count() == 1 );
+  REQUIRE( QTest::qWaitFor( [&]() { return spy.count() == 1; }, 5000 ) );
   const SelectionContextSnapshot snap =
       spy.first().first().value<SelectionContextSnapshot>();
   REQUIRE( snap.selectedAssetIds.size() == 2 );
@@ -147,10 +146,11 @@ TEST_CASE( "SelectionContext: identical notifications do not reschedule",
 
   ctx.notifyAssetSelection( QStringList{ "a" } );
   ctx.notifyAssetSelection( QStringList{ "a" } ); // duplicate — no-op
-  QTest::qWait( 400 );
-  REQUIRE( spy.count() == 1 );
+  REQUIRE( QTest::qWaitFor( [&]() { return spy.count() == 1; }, 5000 ) );
   ctx.notifyAssetSelection( QStringList{ "a" } );
   // No further emission scheduled for identical value: wait past the window.
+  // Bounded fixed wait — absence of a second emission is the oracle (#1751
+  // review decision), a condition wait would pass trivially at t=0.
   QTest::qWait( 400 );
   REQUIRE( spy.count() == 1 );
 }
@@ -423,16 +423,14 @@ TEST_CASE( "SelectionContext: pipeline node selection flows into the snapshot an
   REQUIRE( spy.isEmpty() );                       // debounced
   REQUIRE( ctx.snapshot().selectedPipelineNodeId == QStringLiteral( "n1" ) );
 
-  QTest::qWait( 400 );
-  REQUIRE( spy.count() == 1 );
+  REQUIRE( QTest::qWaitFor( [&]() { return spy.count() == 1; }, 5000 ) );
   const SelectionContextSnapshot snap = spy.first().first().value<SelectionContextSnapshot>();
   REQUIRE( snap.selectedPipelineNodeId == QStringLiteral( "n1" ) );
   REQUIRE( snap.hasPipelineNodeSelection() );
 
   // Empty id clears the selection.
   ctx.notifyPipelineNodeSelection( QString() );
-  QTest::qWait( 400 );
-  REQUIRE( spy.count() == 2 );
+  REQUIRE( QTest::qWaitFor( [&]() { return spy.count() == 2; }, 5000 ) );
   const SelectionContextSnapshot cleared = spy.last().first().value<SelectionContextSnapshot>();
   REQUIRE( cleared.selectedPipelineNodeId.isEmpty() );
   REQUIRE_FALSE( cleared.hasPipelineNodeSelection() );
@@ -449,17 +447,17 @@ TEST_CASE( "SelectionContext: identical pipeline node announcements do not resch
   ctx.notifyPipelineNodeSelection( QStringLiteral( "n1" ) );
   ctx.notifyPipelineNodeSelection( QStringLiteral( " n1 " ) ); // trims to a duplicate → no-op
   ctx.notifyPipelineNodeSelection( QString() );                // final state: cleared
-  QTest::qWait( 400 );
-  REQUIRE( spy.count() == 1 );
+  REQUIRE( QTest::qWaitFor( [&]() { return spy.count() == 1; }, 5000 ) );
   REQUIRE( spy.last().first().value<SelectionContextSnapshot>().selectedPipelineNodeId.isEmpty() );
 
   // The debounced duplicate never re-emitted "n1", so announcing it now is
   // a real change.
   ctx.notifyPipelineNodeSelection( QStringLiteral( "n1" ) );
-  QTest::qWait( 400 );
-  REQUIRE( spy.count() == 2 );
+  REQUIRE( QTest::qWaitFor( [&]() { return spy.count() == 2; }, 5000 ) );
 
-  // Identical re-announce: no reschedule, no second emission.
+  // Identical re-announce: no reschedule, no second emission. Bounded fixed
+  // wait — absence of a third emission is the oracle (#1751 review decision),
+  // a condition wait would pass trivially at t=0.
   ctx.notifyPipelineNodeSelection( QStringLiteral( "n1" ) );
   QTest::qWait( 400 );
   REQUIRE( spy.count() == 2 );

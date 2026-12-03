@@ -47,12 +47,10 @@ TEST_CASE( "Canvas teardown: used canvas with CRS extent deletes cleanly", "[tea
     canvas.resize( 300, 300 );
     canvas.mapSettings().setDestinationCrs( QgsCoordinateReferenceSystem( QStringLiteral( "EPSG:4326" ) ) );
     canvas.setExtent( QgsRectangle( 0, 0, 100, 100 ) );
-    QTest::qWait( 50 );
-    REQUIRE( guard.data() == &canvas );
+    REQUIRE( QTest::qWaitFor( [&]() { return guard.data() == &canvas; }, 5000 ) );
   }
   // Destruction contract: object gone, no deferred callbacks into it.
-  QTest::qWait( 50 );
-  REQUIRE( guard.isNull() );
+  REQUIRE( QTest::qWaitFor( [&]() { return guard.isNull(); }, 5000 ) );
 }
 
 TEST_CASE( "Canvas teardown: delete while refresh scheduled does not crash", "[teardown][r4]" )
@@ -69,8 +67,7 @@ TEST_CASE( "Canvas teardown: delete while refresh scheduled does not crash", "[t
     // loop). The canvas destructor owns stopping that work.
     QTest::qWait( 1 );
   }
-  QTest::qWait( 120 );
-  REQUIRE( guard.isNull() );
+  REQUIRE( QTest::qWaitFor( [&]() { return guard.isNull(); }, 5000 ) );
 }
 
 TEST_CASE( "Canvas teardown: peer deleted first leaves survivor valid", "[teardown][r4]" )
@@ -88,8 +85,7 @@ TEST_CASE( "Canvas teardown: peer deleted first leaves survivor valid", "[teardo
     first.setExtent( QgsRectangle( 0, 0, 10, 10 ) );
     QTest::qWait( 30 );
   }
-  QTest::qWait( 30 );
-  REQUIRE( firstGuard.isNull() );
+  REQUIRE( QTest::qWaitFor( [&]() { return firstGuard.isNull(); }, 5000 ) );
 
   // Survivor still answers coordinate queries after its peer died.
   const QgsRectangle extent = survivor.extent();
@@ -110,8 +106,7 @@ TEST_CASE( "Canvas teardown: extent churn then immediate delete is safe", "[tear
       QTest::qWait( 2 );
     }
   }
-  QTest::qWait( 120 );
-  REQUIRE( guard.isNull() );
+  REQUIRE( QTest::qWaitFor( [&]() { return guard.isNull(); }, 5000 ) );
 }
 
 TEST_CASE( "Canvas teardown: CRS switch churn then delete is safe", "[teardown][r4]" )
@@ -133,6 +128,5 @@ TEST_CASE( "Canvas teardown: CRS switch churn then delete is safe", "[teardown][
       QTest::qWait( 10 );
     }
   }
-  QTest::qWait( 80 );
-  REQUIRE( guard.isNull() );
+  REQUIRE( QTest::qWaitFor( [&]() { return guard.isNull(); }, 5000 ) );
 }

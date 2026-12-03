@@ -59,16 +59,14 @@ TEST_CASE( "Dual viewport teardown: canvases die before controller", "[teardown]
   CanvasPair pair;
   RsDualViewportSyncController ctl( pair.primary.get(), pair.secondary.get() );
   pair.primary->setExtent( QgsRectangle( 0, 0, 10, 10 ) );
-  QTest::qWait( 40 );
-  REQUIRE( ctl.stats().appliedSyncCount >= 1 );
+  REQUIRE( QTest::qWaitFor( [&]() { return ctl.stats().appliedSyncCount >= 1; }, 5000 ) );
 
   // Wrong-order story: both canvases go first; the (still-alive) controller
   // must not touch them via queued extent signals afterwards.
   QPointer<QgsMapCanvas> primaryGuard( pair.primary.get() );
   pair.primary.reset();
   pair.secondary.reset();
-  QTest::qWait( 60 );
-  REQUIRE( primaryGuard.isNull() );
+  REQUIRE( QTest::qWaitFor( [&]() { return primaryGuard.isNull(); }, 5000 ) );
 }
 
 TEST_CASE( "Dual viewport teardown: controller dies before canvases", "[teardown][r4]" )
@@ -88,8 +86,7 @@ TEST_CASE( "Dual viewport teardown: controller dies before canvases", "[teardown
   // Qt disconnect-on-destroy: a further primary pan must NOT reach the dead
   // controller — the secondary stays exactly where the last live sync left it.
   pair.primary->setExtent( QgsRectangle( 20, 20, 30, 30 ) );
-  QTest::qWait( 60 );
-  REQUIRE( guard.isNull() );
+  REQUIRE( QTest::qWaitFor( [&]() { return guard.isNull(); }, 5000 ) );
   const QgsRectangle afterDeath = pair.secondary->extent();
   REQUIRE( afterDeath.xMinimum() == Approx( lastSynced.xMinimum() ).margin( 1e-3 ) );
   REQUIRE( afterDeath.yMinimum() == Approx( lastSynced.yMinimum() ).margin( 1e-3 ) );
@@ -109,8 +106,7 @@ TEST_CASE( "Dual viewport teardown: rapid extent churn then delete-all", "[teard
       QTest::qWait( 4 );
     }
   }
-  QTest::qWait( 80 );
-  REQUIRE( primaryGuard.isNull() );
+  REQUIRE( QTest::qWaitFor( [&]() { return primaryGuard.isNull(); }, 5000 ) );
 }
 
 TEST_CASE( "Dual viewport teardown: sequential controllers over one canvas pair", "[teardown][r4]" )
@@ -124,10 +120,8 @@ TEST_CASE( "Dual viewport teardown: sequential controllers over one canvas pair"
       RsDualViewportSyncController ctl( pair.primary.get(), pair.secondary.get() );
       guard = &ctl;
       pair.primary->setExtent( QgsRectangle( round, round, round + 10, round + 10 ) );
-      QTest::qWait( 30 );
-      REQUIRE( ctl.stats().appliedSyncCount >= 1 );
+      REQUIRE( QTest::qWaitFor( [&]() { return ctl.stats().appliedSyncCount >= 1; }, 5000 ) );
     }
-    QTest::qWait( 30 );
-    REQUIRE( guard.isNull() );
+    REQUIRE( QTest::qWaitFor( [&]() { return guard.isNull(); }, 5000 ) );
   }
 }

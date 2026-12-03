@@ -97,9 +97,7 @@ TEST_CASE( "Shortcuts: window-hosted menubar action fires on real key events",
   window.show();
   QTest::qWaitForWindowExposed( &window );
   QTest::keyClick( &window, Qt::Key_N, Qt::ControlModifier );
-  QTest::qWait( 1 );
-
-  CHECK( hits == 1 );
+  CHECK( QTest::qWaitFor( [&]() { return hits == 1; }, 5000 ) );
 }
 
 TEST_CASE( "Shortcuts: registry action hosted on the window runs its handler",
@@ -125,9 +123,7 @@ TEST_CASE( "Shortcuts: registry action hosted on the window runs its handler",
   QTest::qWaitForWindowExposed( &window );
   QTest::keyClick( &window, Qt::Key_P,
                    Qt::ControlModifier | Qt::ShiftModifier );
-  QTest::qWait( 1 );
-
-  CHECK( runs == 1 );
+  CHECK( QTest::qWaitFor( [&]() { return runs == 1; }, 5000 ) );
 }
 
 // The mechanism above is only as good as the rule that decides what may be
@@ -222,10 +218,11 @@ TEST_CASE( "Shortcuts: forwarding hosts Ctrl+Z but never a bare letter key",
   window.show();
   QTest::qWaitForWindowExposed( &window );
   QTest::keyClick( &window, Qt::Key_Z, Qt::ControlModifier );
-  QTest::qWait( 1 );
-  CHECK( undoHits == 1 );
+  CHECK( QTest::qWaitFor( [&]() { return undoHits == 1; }, 5000 ) );
 
-  // Typing "H" must not trigger pan from the window host.
+  // Typing "H" must not trigger pan from the window host. Bounded fixed
+  // wait — absence of a pan within the window is the oracle, so a condition
+  // wait would pass trivially at t=0 (#1751 review decision).
   QTest::keyClick( &window, Qt::Key_H );
   QTest::qWait( 1 );
   CHECK( panHits == 0 );

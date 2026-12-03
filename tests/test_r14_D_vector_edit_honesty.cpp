@@ -375,9 +375,7 @@ TEST_CASE( "Failed startEditing never reports Stopped editing and leaves no leas
     adoptInShell( fx.window, layer );
 
     fx.window.toggleEditing();
-    QTest::qWait( 30 );
-
-    CHECK_FALSE( layer->isEditable() );
+    CHECK( QTest::qWaitFor( [&]() { return !( layer->isEditable() ); }, 5000 ) );
     const QString status = fx.window.statusBar()->currentMessage();
     CHECK_FALSE( status.contains( QStringLiteral( "Stopped editing" ) ) );
     CHECK( status.contains( QStringLiteral( "Failed to start editing" ) ) );
@@ -416,8 +414,7 @@ TEST_CASE( "Failed startEditing never reports Stopped editing and leaves no leas
     // and then startEditing() must fail on the read-only flag.
     assetLayer->setReadOnly( true );
     fx.window.mapCanvas()->setCurrentLayer( assetLayer );
-    QTest::qWait( 20 );
-    CHECK_FALSE( dataManager.hasActiveEditLease( assetId ) );
+    CHECK( QTest::qWaitFor( [&]() { return !( dataManager.hasActiveEditLease( assetId ) ); }, 5000 ) );
 
     // Snapshot identity: releasing the lease retries deferred relocations,
     // which may relocate (destroy) the layer synchronously.
@@ -470,9 +467,7 @@ TEST_CASE( "Editing actions follow current-layer changes after layer removal",
   // (SelectionContext::handleLayerWillBeRemoved) — currentLayerChanged must
   // re-run the editing-UI refresh or the actions stay enabled as dead clicks.
   QgsProject::instance()->removeMapLayer( layer->id() );
-  QTest::qWait( 50 );
-
-  CHECK( fx.window.mapCanvas()->currentLayer() == nullptr );
+  CHECK( QTest::qWaitFor( [&]() { return fx.window.mapCanvas()->currentLayer() == nullptr; }, 5000 ) );
   CHECK_FALSE( capture->isEnabled() );
   CHECK_FALSE( vertex->isEnabled() );
 }
@@ -644,8 +639,7 @@ TEST_CASE( "Paste: only landed features are counted; nothing is pushed when zero
     fx.window.copyFeatures();
 
     fx.window.mapCanvas()->setCurrentLayer( target );
-    QTest::qWait( 20 );
-    REQUIRE( target->startEditing() );
+    REQUIRE( QTest::qWaitFor( [&]() { return target->startEditing(); }, 5000 ) );
     REQUIRE_FALSE( QgisApp::instance()->clipboard()->isEmpty() );
 
     const int undoBefore = target->undoStack()->count();
@@ -687,8 +681,7 @@ TEST_CASE( "Paste: only landed features are counted; nothing is pushed when zero
     fx.window.copyFeatures();
 
     fx.window.mapCanvas()->setCurrentLayer( target );
-    QTest::qWait( 20 );
-    REQUIRE( target->startEditing() );
+    REQUIRE( QTest::qWaitFor( [&]() { return target->startEditing(); }, 5000 ) );
 
     const int undoBefore = target->undoStack()->count();
     fx.window.pasteFeatures();
@@ -737,8 +730,7 @@ TEST_CASE( "RsJobPanel: Load requires loadable outputs and counts only successfu
   panel.onTaskAdded( sicnu::TaskCenter::instance().getTaskInfo( emptyTask ) );
   REQUIRE( tree->topLevelItemCount() == 1 );
   tree->setCurrentItem( tree->topLevelItem( 0 ) );
-  QTest::qWait( 20 );
-  CHECK_FALSE( load->isEnabled() );
+  CHECK( QTest::qWaitFor( [&]() { return !( load->isEnabled() ); }, 5000 ) );
 
   // A Completed task WITH an output path: Load is enabled — and the click
   // must count only loads that actually land. The "output" is a DIRECTORY
@@ -765,15 +757,12 @@ TEST_CASE( "RsJobPanel: Load requires loadable outputs and counts only successfu
   panel.onTaskAdded( sicnu::TaskCenter::instance().getTaskInfo( garbageTask ) );
   REQUIRE( tree->topLevelItemCount() == 2 );
   tree->setCurrentItem( tree->topLevelItem( 0 ) ); // upsert inserts at index 0
-  QTest::qWait( 20 );
-  CHECK( load->isEnabled() );
+  CHECK( QTest::qWaitFor( [&]() { return load->isEnabled(); }, 5000 ) );
 
   QStringList modals;
   armModalRecorder( &modals, QMessageBox::Ok, 8 );
   load->click();
-  QTest::qWait( 50 );
-
-  CHECK( anyModalContains( modals, QStringLiteral( "No loadable output path" ) ) );
+  CHECK( QTest::qWaitFor( [&]() { return anyModalContains( modals, QStringLiteral( "No loadable output path" ) ); }, 5000 ) );
 
   sicnu::TaskCenter::instance().clearCompletedTasks();
 }
@@ -1144,9 +1133,10 @@ TEST_CASE( "Task lifecycle events refresh the in-flight facts (R18-D)",
   CHECK( fx.window.workbenchState()->facts().taskInFlight );
 
   sicnu::TaskCenter::instance().markTaskCompleted( task );
-  QTest::qWait( 250 );
-  CHECK_FALSE( fx.window.selectionContext()->snapshot().hasInFlightTask );
-  CHECK_FALSE( fx.window.workbenchState()->facts().taskInFlight );
+  CHECK( QTest::qWaitFor( [&]() { return !( fx.window.selectionContext()->snapshot().hasInFlightTask ); }, 5000 ) );
+  // The removed fixed wait covered BOTH projections; workbenchState's fact
+  // clears on its own schedule, so it gets its own bounded condition wait.
+  CHECK( QTest::qWaitFor( [&]() { return !( fx.window.workbenchState()->facts().taskInFlight ); }, 5000 ) );
 }
 
 // ── R18-D: editing started outside the shell still refreshes the UI ────────
@@ -1185,8 +1175,7 @@ TEST_CASE( "Editing started outside the shell still refreshes the editing UI (R1
 
   // And the stop side re-locks the tools when the session ends the same way.
   layer->rollBack(); // emits editingStopped
-  QTest::qWait( 200 );
-  CHECK_FALSE( node->isEnabled() );
+  CHECK( QTest::qWaitFor( [&]() { return !( node->isEnabled() ); }, 5000 ) );
 
   purgeProjectLayers();
 }
@@ -1591,8 +1580,7 @@ TEST_CASE( "Map-tool vector layer tools bracket the Edit Lease (W1b)",
   QStringList modals;
   armModalRecorder( &modals, QMessageBox::Save, 4 );
   CHECK( tools->stopEditing( fxAsset.layer, /*allowCancel=*/false ) );
-  QTest::qWait( 50 );
-  REQUIRE( anyModalContains( modals, QStringLiteral( "save" ) ) );
+  REQUIRE( QTest::qWaitFor( [&]() { return anyModalContains( modals, QStringLiteral( "save" ) ); }, 5000 ) );
 
   QgsVectorLayer *resolved = fxAsset.resolve();
   REQUIRE( resolved != nullptr );

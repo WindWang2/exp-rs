@@ -95,14 +95,12 @@ TEST_CASE( "Palette: query filters by title prefix, keyword and id",
   REQUIRE( input );
 
   QTest::keyClicks( input, QStringLiteral( "band" ) );
-  QTest::qWait( 1 );
-  REQUIRE( list->count() == 1 );
+  REQUIRE( QTest::qWaitFor( [&]() { return list->count() == 1; }, 5000 ) );
   REQUIRE( list->item( 0 )->data( Qt::UserRole ).toString() == QLatin1String( "rs.bandMath" ) );
 
   input->clear();
   QTest::keyClicks( input, QStringLiteral( "project." ) );
-  QTest::qWait( 1 );
-  REQUIRE( list->count() == 1 );
+  REQUIRE( QTest::qWaitFor( [&]() { return list->count() == 1; }, 5000 ) );
   REQUIRE( list->item( 0 )->data( Qt::UserRole ).toString() == QLatin1String( "project.open" ) );
 }
 
@@ -149,8 +147,7 @@ TEST_CASE( "Palette: Escape closes without running", "[command_palette][behavior
   palette.openPalette();
   REQUIRE( palette.isVisible() );
   QTest::keyClick( &palette, Qt::Key_Escape );
-  QTest::qWait( 1 );
-  REQUIRE_FALSE( palette.isVisible() );
+  REQUIRE( QTest::qWaitFor( [&]() { return !( palette.isVisible() ); }, 5000 ) );
 }
 
 TEST_CASE( "Palette: moving focus to results keeps the palette open", "[command_palette][behavior]" )

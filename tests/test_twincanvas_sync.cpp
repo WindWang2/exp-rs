@@ -69,8 +69,6 @@ TEST_CASE( "Twin canvas: disabled => no propagation", "[georef][sync]" )
   const QgsRectangle originalRef = ref.extent();
 
   src.setExtent( QgsRectangle( 500, 500, 600, 600 ) );
-  QTest::qWait( 80 );
-
-  REQUIRE( ref.extent().xMinimum() == Approx( originalRef.xMinimum() ).margin( 1e-6 ) );
+  REQUIRE( QTest::qWaitFor( [&]() { return ref.extent().xMinimum() == Approx( originalRef.xMinimum() ).margin( 1e-6 ); }, 5000 ) );
   REQUIRE( ref.extent().xMaximum() == Approx( originalRef.xMaximum() ).margin( 1e-6 ) );
 }

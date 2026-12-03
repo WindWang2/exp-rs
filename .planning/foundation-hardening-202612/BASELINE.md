@@ -345,12 +345,14 @@ GOAL 引用的 `review/swarm-full-2026-11-10/FINAL_REPORT.md` 在磁盘、`.work
 
 | # | 来源 ID | 一句话 | 判定位置（origin/master 重定位） | 判定 | 证据 |
 | --- | --- | --- | --- | --- | --- |
-| P1-1 | F-001 | 线性求解器接受近共线 GCP 无错误信号 | `src/analysis/georeferencing/qgsleastsquares.cpp` `QgsLeastSquares::linear` | 待判定 | 待填 |
-| P1-2 | F-002 | 投影求解器静默接受秩亏设计矩阵 | `src/analysis/georeferencing/qgsleastsquares.cpp` `QgsLeastSquares::projective` | 待判定 | 待填 |
-| P1-3 | F-004 | .points v2 在源栅格已配准时不做像素/地图坐标换算 | `src/app/georeferencer/qgsgcplist.cpp` `rsSaveGcpPointsFile`/`rsLoadGcpPointsFile` | 待判定 | 待填 |
-| P1-4 | F-005 | 混合目标 CRS 的 GCP 列表静默产出错误拟合 | `src/app/georeferencer/qgsgcplist.cpp` | 待判定 | 待填 |
-| P1-5 | F2-02 | offline gate 全局开关是裸 bool（数据竞态） | 按 `offline gate` 符号定位 | 待判定 | 待填 |
-| P1-6 | F2-05 | io:reproject srcCrsOverride 死参数 | `src/operators/runtime/io_operators.cpp` | 待判定 | 待填 |
+| P1-1 | F-001 | 线性求解器接受近共线 GCP 无错误信号 | `src/analysis/georeferencing/qgsleastsquares.cpp:74`（`sumNormX < 1e-12` 相对/绝对奇异守卫 + SingularException） | 已修 | `rg 'sumNormX < 1e-12' src/analysis/georeferencing/qgsleastsquares.cpp` → :74；引入提交 `5133f93520`（`git log -S "sumNormX < 1e-12"`） |
+| P1-2 | F-002 | 投影求解器静默接受秩亏设计矩阵 | `src/analysis/georeferencing/qgsleastsquares.cpp:372`（SVD 次小奇异值 `< 1e-6*s0` 即抛 SingularException） | 已修 | `rg 's_penultimate < 1e-6' src/analysis/georeferencing/qgsleastsquares.cpp` → :372；同一提交 `5133f93520` |
+| P1-3 | F-004 | .points v2 在源栅格已配准时不做像素/地图坐标换算 | `src/app/georeferencer/qgsgcplist.cpp:27`（`rsSaveGcpPointsFile` 现接收 `sourceGeoTransform` 并在保存时换算 map↔pixel；CSV 头含 crs 列 :37） | 已修 | `rg 'sourceGeoTransform' src/app/georeferencer/qgsgcplist.cpp` → :27 |
+| P1-4 | F-005 | 混合目标 CRS 的 GCP 列表静默产出错误拟合 | `src/app/georeferencer/qgsgcplist.h:41-56`（每点 crs 列 + `destCrs` 回退：`destCrs on load … otherwise destCrs is used for all loaded points`） | 已修 | `rg 'destCrs on load' src/app/georeferencer/qgsgcplist.h` → :41 |
+| P1-5 | F2-02 | offline gate 全局开关是裸 bool（数据竞态） | `src/geospatial/remote/offline_gate.h:20`（"The flag is atomic … Thread-safe (atomic load)" — 已重构为独立模块 + 原子标志） | 已修 | `rg 'atomic' src/geospatial/remote/offline_gate.h` → :20 |
+| P1-6 | F2-05 | io:reproject srcCrsOverride 死参数 | `src/operators/io/io_operators.cpp:454`（`options.sourceCrsOverride = params::getString(...)` — 参数已被 WarpOptions 功能性消费；文件自 runtime/ 移至 io/） | 已修 | `rg 'options.sourceCrsOverride' src/operators/io/io_operators.cpp` → :454；引入提交 `0f5743e4a0`（`git log -S "options.sourceCrsOverride"`） |
+
+判定汇总：6/6 已修（F-001/F-002/F2-05 修复含在 `5133f93520`、`0f5743e4a0` 等提交中），无"仍在"项 → 无需优先修复；`src/analysis/**` 两条位于写范围外但判定为已修，不产生越权改动。判定于 origin/master `c728cf9a` 执行。
 
 ## 4. Workflow 盘点（Phase 0.5）
 

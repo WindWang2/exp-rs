@@ -5,6 +5,10 @@ on:
     branches: [ master, main, 'agent/**' ]
   pull_request:
     branches: [ master, main ]
+  # Manual dispatch exists solely to run the windows-test-tier lane (#1682,
+  # goal-01 R1): on push that job is skipped, so the trigger adds no runner
+  # spend and no required-check surface to ordinary pushes/PRs.
+  workflow_dispatch:
 
 # #1683: least privilege for GITHUB_TOKEN — no job in this workflow publishes
 # anything, so the repo-default token permissions are pure attack surface.
@@ -589,6 +593,119 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Installed CLI help smoke failed (exit $LASTEXITCODE)" }
           python -X utf8 tests/windows_cli_proj_smoke.py $prefix
           if ($LASTEXITCODE -ne 0) { throw "Installed CLI projection smoke failed (exit $LASTEXITCODE)" }
+
+  # =========================================================================
+  # Windows bounded test lane (#1682, goal-01 R1).
+  # Dispatch-only: on push/PR this job is skipped, so it adds zero runner
+  # spend and no required-check surface. On workflow_dispatch it reuses the
+  # tier3-windows-deps artifact, builds ONLY the tier=platform targets via
+  # scripts/ci/run_test_tier.ps1 and runs `ctest -L tier=platform` serially
+  # (-j1, 600 s per-case cap), so real Windows test coverage exists for the
+  # platform-sensitive subset without compiling the full suite.
+  # =========================================================================
+  windows-test-tier:
+    name: Windows - tier=platform bounded test subset
+    needs: tier3-windows-deps
+    # Skipped on push/PR (needs would run regardless otherwise); only a
+    # manual dispatch executes the lane.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          submodules: recursive
+
+      - name: Setup MSVC & Developer Command Prompt
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+
+      - name: Install Qt 6 on Windows
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        id: qt
+        with:
+          # Same pins as tier3-platform-windows so the ccache/toolchain
+          # assumptions and the dependency artifact stay interchangeable.
+          version: '6.8.0'
+          host: 'windows'
+          target: 'desktop'
+          arch: 'win64_msvc2022_64'
+          modules: 'qt5compat qtmultimedia'
+          setup-python: false
+
+      - name: Download the installed dependencies from the Windows dependency job
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: windows-vcpkg-installed
+          path: ${{ runner.temp }}
+
+      - name: Restore the manifest tree and matching CMake toolchain
+        shell: pwsh
+        run: |
+          $baseline = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
+          git -C C:\vcpkg fetch --depth 1 origin $baseline
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git -C C:\vcpkg checkout --detach $baseline
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $installed = Join-Path $env:GITHUB_WORKSPACE 'build-win/vcpkg_installed'
+          New-Item -ItemType Directory -Force $installed | Out-Null
+          $archive = Join-Path $env:RUNNER_TEMP 'vcpkg-installed.tar.zst'
+          cmake -E chdir $installed cmake -E tar xf $archive
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path "$installed/vcpkg/status" -PathType Leaf)) { throw 'Missing vcpkg manifest status' }
+
+      - name: Build qca + qtkeychain against installed Qt
+        # Same source pins as tier3-platform-windows — auth is a hard compile
+        # dependency of qgis_core (see the tier3 note).
+        shell: pwsh
+        run: |
+          choco install -y --no-progress pkgconfiglite winflexbison
+          git clone --depth 1 --branch v2.3.10 https://github.com/KDE/qca.git C:\deps\qca-src
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if ((git -C C:\deps\qca-src rev-parse HEAD) -ne "df5171e3c4baf346581f15af5a040e61b166a332") { throw "qca v2.3.10 pin mismatch" }
+          cmake -S C:\deps\qca-src -B C:\deps\qca-build -DCMAKE_PREFIX_PATH="${{ steps.qt.outputs.qt-root-dir }}" -DBUILD_WITH_QT6=ON -DBUILD_TESTS=OFF -DBUILD_TOOLS=OFF
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          cmake --build C:\deps\qca-build --config Release --parallel
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          cmake --install C:\deps\qca-build --config Release --prefix C:\deps\qca-install
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          git clone --depth 1 --branch v0.14.0 https://github.com/frankosterfeld/qtkeychain.git C:\deps\kc-src
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if ((git -C C:\deps\kc-src rev-parse HEAD) -ne "e63da2868465db18eb35a312b2635c26fdc46923") { throw "qtkeychain v0.14.0 pin mismatch" }
+          cmake -S C:\deps\kc-src -B C:\deps\kc-build -DCMAKE_PREFIX_PATH="${{ steps.qt.outputs.qt-root-dir }};C:\deps\qca-install" -DBUILD_WITH_QT6=ON -DBUILD_TEST_APPLICATION=OFF
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          cmake --build C:\deps\kc-build --config Release --parallel
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          cmake --install C:\deps\kc-build --config Release --prefix C:\deps\kc-install
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Configure CMake for Windows MSVC (tests on)
+        run: |
+          $bisonDir = "C:\ProgramData\chocolatey\lib\winflexbison\tools"
+          $env:PATH = "$bisonDir;$env:PATH"
+          cmake -B build-win -S . `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DENABLE_LTO=OFF `
+            -DCMAKE_PREFIX_PATH="${{ steps.qt.outputs.qt-root-dir }};C:\deps\qca-install;C:\deps\kc-install" `
+            -DCMAKE_TOOLCHAIN_FILE=C:\vcpkg\scripts\buildsystems\vcpkg.cmake `
+            -DVCPKG_TARGET_TRIPLET=x64-windows `
+            -DVCPKG_INSTALLED_DIR="$env:GITHUB_WORKSPACE/build-win/vcpkg_installed" `
+            -DVCPKG_MANIFEST_INSTALL=OFF `
+            -DBISON_EXECUTABLE="$bisonDir\win_bison.exe" `
+            -DFLEX_EXECUTABLE="$bisonDir\win_flex.exe" `
+            -DENABLE_TESTS=ON `
+            -DSICNU_VENDOR_GDAL=OFF `
+            -DX_VCPKG_APPLOCAL_DEPS_INSTALL=ON
+
+      - name: Build & run tier=platform subset
+        # Bounded lane driver: validates targets, builds only the labeled
+        # subset (-j2 cap), runs ctest -L tier=platform serially.
+        shell: pwsh
+        run: |
+          $bisonDir = "C:\ProgramData\chocolatey\lib\winflexbison\tools"
+          $env:PATH = "$bisonDir;$env:PATH"
+          pwsh scripts/ci/run_test_tier.ps1 -BuildDir build-win -Config Release
+          if ($LASTEXITCODE -ne 0) { throw "windows-test-tier lane failed (exit $LASTEXITCODE)" }
 
   tier3-platform-macos:
     name: Tier 3 - macOS Clang Configure & Build Seam

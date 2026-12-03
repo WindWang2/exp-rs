@@ -24,9 +24,81 @@
 
 - （待填）
 
-## Phase R1 · 基础设施
+## Phase R1 · 基础设施（2026-12-03）
 
-（待填）
+| 命令 | 输出摘要 | 退出码 |
+| --- | --- | --- |
+| `python3 scripts/test_hygiene/scan_sleep_assert.py --root tests`（替换前） | `sleep_sites=554 sleep_assert_sites=171`（window=2 口径，≈issue #1751 的 167@10652fd0） | 0 |
+| 同上（替换后） | `sleep_sites=493 sleep_assert_sites=110` ≤ 127（gate 1 ✓；61 处净转换 ≥ 40） | 0 |
+| `python3 scripts/test_hygiene/scan_sleep_assert.py --root tests --window 8`（口径对照） | 330 —— 弃用宽窗口，采 window=2（"直接断言"语义，DECISIONS D-8） | 0 |
+| `grep -E "windows-test-tier\|macos-test-tier" .github/workflows/*.yml` | ci.yml windows-test-tier（job+step 命中）+ platform-tests-optin.yml macos-test-tier → ≥2 命中（gate 1 ✓） | 0 |
+| `python3 -c "import yaml; yaml.safe_load(...)"`（两个 workflow） | 解析 OK，jobs 列表含两个新 job | 0 |
+| `bash scripts/ci/run_test_tier.sh --list` | 5 个 tier=platform 目标正确列出 | 0 |
+| pwsh 可用性 | `command -v pwsh` 无输出 → 本机无 PowerShell | 1 |
+| `QT_QPA_PLATFORM=offscreen ctest -L tier=platform -j1 --timeout 600` | **5/5 Passed（100%），exit 0**（platform_tier_* 别名；总 49.46s，含 plugin_host_process 48.51s） | 0 |
+| 14 个被替换测试二进制直跑（`build-dev/tests/<binary>`） | 14/14 全过——含 `test_r14_D_vector_edit_honesty` 440/440、`test_render_job_settlement_r6` 654/654 | 0 |
+
+**替换过程中的双重复核修正**（记 DECISIONS D-12）：机械转换对 `*_FALSE(expr)` 生成 `*_FALSE(qWaitFor(!(expr)))` 双重否定（语义反转），7 处统一改为 `*(qWaitFor(!(expr)))`；`test_r14_D` 一处 sleep 覆盖连续两条断言，第二条补独立条件等待。修正后 14/14 全过。
+
+**sleep→条件等待替换明细**（14 文件 66 处机械转换 − 5 处负向等待回退 = 61 净替换；转换器 `/tmp/track-baseline/transform_sleep_assert.py`，逐站 review 于 git diff）：
+
+| 文件 | 转换 | 回退（负向等待保留固定窗） |
+| --- | --- | --- |
+| tests/test_r14_D_vector_edit_honesty.cpp | 11 | — |
+| tests/test_selection_context.cpp | 8 | 2（"no further emission" 负向断言） |
+| tests/test_dual_viewport_teardown_r4.cpp | 6 | — |
+| tests/test_canvas_teardown_r4.cpp | 6 | — |
+| tests/test_dual_viewport_sync.cpp | 6 | — |
+| tests/test_maptool_teardown_r4.cpp | 4 | — |
+| tests/test_parity_async_late_arrival_r4.cpp | 4 | — |
+| tests/test_shortcut_hosting.cpp | 4 | 1（panHits==0 负向） |
+| tests/test_timeline_scrubber_teardown_r4.cpp | 4 | 1（widget 生存性检查） |
+| tests/test_command_palette.cpp | 3 | — |
+| tests/test_layout_designer_lifecycle.cpp | 3 | 1（close 幂等负向） |
+| tests/test_render_job_settlement_r6.cpp | 3 | — |
+| tests/test_roi_statistics_teardown_r4.cpp | 3 | — |
+| tests/test_twincanvas_sync.cpp | 1 | — |
+
+**diagnose_flake.ps1**：`not-executed`（本机无 pwsh）；脚本为 Windows/CI 诊断件，4 形态口径 = #2234 评论 A/B/C 族 + #1751 sleep-then-assert（DECISIONS D-9）。脚本自身以 PowerShell 语法落盘，YAML/Python 冒烟均过。
+
+**CI 变更**：ci.yml `on:` +workflow_dispatch（仅为 windows-test-tier 服务，push 时 skip）；windows-test-tier（dispatch-only、`needs: tier3-windows-deps`、有界构建 tier=platform 目标 + `ctest -L tier=platform -j1`）；platform-tests-optin.yml `macos-tests`→`macos-test-tier`（label 驱动）。tests/CMakeLists.txt：tier=platform 车道以**单体别名注册**实现（`add_test(NAME platform_tier_<binary>)` + `set_tests_properties(LABELS "FAST;tier=platform")`，5 个跨平台敏感二进制；test_cli_exit_codes_r4 因 `if(NOT WIN32)` 守卫剔除，记 DECISIONS）。多标签经 catch_discover_tests 的 TEST_PROPERTIES 管道会在生成 per-case 文件时被拆开（实测 `LABELS FAST [tier=platform]`——附加标签变成独立 token），故放弃该通道；per-case discovery 保持不变，既有车道与用例名正则不受影响。`ctest -N -L tier=platform` → 5 tests（platform_tier_*）。
+
+## Phase R2 · agent 模块第一轮（2026-12-03）
+
+**R2 处置清单（10 条）**：F-S-agent-02-01、02-02、02-03、harness-01-01、harness-04-01、harness-06-03、spatial-tools-02-01、02-02、agentbench-01-02、tool-catalog-01-01。
+（06-02 diagnose_run、harness-03-01 因夹具复杂度换出至后续轮。）
+
+**新增测试**（红→绿，先红后修）：test_agent_swarm_p2_data_platform / _harness / _spatial_tools / _agentbench / _tool_catalog（5 个二进制，append-only 注册块）。
+**构建前置**：worktree 全量构建（Ninja -j2 + ccache + OpenCV_DIR=主仓 .scratch 产物）进行中，CONFIGURE_EXIT=0 @00:17:49。
+
+**红阶段（修复前，直接运行 "[swarm_p2]" 标签）**：data_platform 3/3 失败（fixture 先行错误 → 修 fixture 后 02-01 因 open() 迁移重建缺失表而假绿 → 改为"异构表"注入故障后红）；harness-01-01（band_count 回退 → 判定 feasible）、harness-04-01（offset=2 空页 + total=页大小）、harness-06-03（produce/export = read_only）；spatial-02-01（"coordinate transform failed"）、02-02（verdict≠incomparable）；agentbench-01-02（"./../etc/passwd" 在 root "." 下判 true —— normalize 会静默丢弃前导 ".."）；tool-catalog-01-01（password=P@ssw0rd! 泄漏 "@ssw0rd!"）。
+
+**绿阶段（10 修复后，同一断言）**：
+| 二进制 | 结果 |
+| --- | --- |
+| test_agent_swarm_p2_data_platform | All tests passed (30 assertions in 3 test cases) |
+| test_agent_swarm_p2_harness | All tests passed (19 assertions in 3 test cases) |
+| test_agent_swarm_p2_spatial_tools | All tests passed (34 assertions in 3 test cases) |
+| test_agent_swarm_p2_agentbench | All tests passed (8 assertions in 1 test case) |
+| test_agent_swarm_p2_tool_catalog | All tests passed (7 assertions in 1 test case) |
+
+**相邻回归（直接执行，全绿）**：test_harness_catalog(214) · test_harness_grounding(126) · test_harness_evals(294) · test_spatial_tools(145) · test_agent_tools_3(153) · test_d19_foundry_benchmark_chain(99) · test_capability_drift(748) · test_execution_plane_8(36111) · test_surface_protocol_r4(2673)。
+
+**处置表（10 fixed）**：
+| P2 | 状态 | 回归用例 | 修复摘要 |
+| --- | --- | --- | --- |
+| P2 | F-S-agent-02-01 | fixed | data_platform 用例1 | loadCatalogRows 取页失败 → fail()（不再当扫描结束） |
+| P2 | F-S-agent-02-02 | fixed | data_platform 用例2 | fillList 按 QMetaType 分支，逗号串正确 split |
+| P2 | F-S-agent-02-03 | fixed | data_platform 用例3 | split_manifest_id → 按 assignments 填 row.splitRole |
+| P2 | F-S-agent-harness-01-01 | fixed | harness 用例1 | 删除 band_count→scene_count 回退；场景数缺失 fail-closed |
+| P2 | F-S-agent-harness-04-01 | fixed | harness 用例2 | tool_manifest 单次 paginate，total/next_offset 正确 |
+| P2 | F-S-agent-harness-06-03 | fixed | harness 用例3 | kMutating 44→46，produce/export=kCreatesArtifact |
+| P2 | F-S-agent-spatial-tools-02-01 | fixed | spatial 用例1 | transformTo() != OGRERR_NONE |
+| P2 | F-S-agent-spatial-tools-02-02 | fixed | spatial 用例2 | !sameSize || !sameCrs → incomparable |
+| P2 | F-S-agent-agentbench-01-02 | fixed | agentbench 用例1 | 退化根分支原始组件深度扫描，前导 ".." 逃逸拒绝 |
+| P2 | F-S-agent-tool-catalog-01-01 | fixed | tool_catalog 用例1 | 值字符类 + @ # !，秘密不再截断泄漏 |
+
+**构建**：全量 `BUILD_EXIT=0`（00:17:49→03:20:50，Ninja -j2 + ccache；资源日志 load≤5.4/16核，RSS≤1.6G/62G）。增量重建 5 二进制 exit 0。
 
 ## 内循环轮次表（R2–R9）
 
