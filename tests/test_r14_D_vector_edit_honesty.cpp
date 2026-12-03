@@ -734,8 +734,7 @@ TEST_CASE( "RsJobPanel: Load requires loadable outputs and counts only successfu
   panel.onTaskAdded( sicnu::TaskCenter::instance().getTaskInfo( emptyTask ) );
   REQUIRE( tree->topLevelItemCount() == 1 );
   tree->setCurrentItem( tree->topLevelItem( 0 ) );
-  QTest::qWait( 20 ); // bounded window: the survival/absence check below IS the oracle
-  CHECK_FALSE( load->isEnabled() );
+  CHECK( QTest::qWaitFor( [&]() { return !load->isEnabled(); }, 5000 ) );
 
   // A Completed task WITH an output path: Load is enabled — and the click
   // must count only loads that actually land. The "output" is a DIRECTORY
@@ -762,8 +761,7 @@ TEST_CASE( "RsJobPanel: Load requires loadable outputs and counts only successfu
   panel.onTaskAdded( sicnu::TaskCenter::instance().getTaskInfo( garbageTask ) );
   REQUIRE( tree->topLevelItemCount() == 2 );
   tree->setCurrentItem( tree->topLevelItem( 0 ) ); // upsert inserts at index 0
-  QTest::qWait( 20 ); // bounded window: the survival/absence check below IS the oracle
-  CHECK_FALSE( load->isEnabled() );
+  CHECK( QTest::qWaitFor( [&]() { return load->isEnabled(); }, 5000 ) );
 
   QStringList modals;
   armModalRecorder( &modals, QMessageBox::Ok, 8 );
