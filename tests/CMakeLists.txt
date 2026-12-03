@@ -11097,6 +11097,14 @@ sicnu_add_sdk_test(test_cli_command_surface)
 sicnu_add_test(test_exprs_workflow_schema)
 target_link_libraries(test_exprs_workflow_schema PRIVATE sicnu_sdk)
 
+if(Python_EXECUTABLE AND TARGET sicnu_geo_rs_cli)
+  add_test(NAME cli_workflow_execution
+    COMMAND "${Python_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/cli_workflow_execution.py"
+            "$<TARGET_FILE:sicnu_geo_rs_cli>")
+  set_tests_properties(cli_workflow_execution PROPERTIES TIMEOUT 300)
+  sicnu_set_test_env(cli_workflow_execution)
+endif()
+
 # popen()/WEXITSTATUS CLI-spawn fixture is POSIX-only.
 if(NOT WIN32)
 # Surface-11: batch manifest runner (unit level, no CLI binary needed).
