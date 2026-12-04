@@ -634,24 +634,18 @@ TEST_CASE( "obs taskcenter dispatch drains a batch with bounded queue wait",
                 jobIds.push_back( info.jobId );
         }
         // Wait for the engine to drain, then poll TaskCenter to the terminal
-        // state (the engine idles before the listener transition lands).
+        // state (the engine idles before the listener transition lands). The
+        // predicate re-reads the live statuses; a value cached by a busy
+        // loop would make qWaitFor wait on a flag nothing can set.
         engine.waitUntilIdleForTests();
-        bool allTerminal = false;
-        for ( int attempt = 0; attempt < 4000; ++attempt )
-        {
-            allTerminal = true;
-            for ( const long id : taskIds )
-            {
-                if ( !sicnu::isTerminalStatus( center.getTaskInfo( id ).status ) )
-                {
-                    allTerminal = false;
-                    break;
-                }
-            }
-            if ( allTerminal )
-                break;
-        }
-        REQUIRE( QTest::qWaitFor( [&]() { return allTerminal; }, 5000 ) );
+        REQUIRE( QTest::qWaitFor(
+            [&]() {
+                for ( const long id : taskIds )
+                    if ( !sicnu::isTerminalStatus( center.getTaskInfo( id ).status ) )
+                        return false;
+                return true;
+            },
+            5000 ) );
         for ( const long id : taskIds )
         {
             if ( center.getTaskInfo( id ).status == sicnu::TaskStatus::Completed )

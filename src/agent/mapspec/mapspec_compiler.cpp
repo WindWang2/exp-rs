@@ -11,6 +11,7 @@
 #include "mapspec.h"
 
 #include <qgsapplication.h>
+#include <QCoreApplication>
 #include <qgsexpression.h>
 #include <qgslayout.h>
 #include <qgslayoutitemchart.h>
@@ -1385,10 +1386,16 @@ QgsPrintLayout *MapSpecCompiler::compile( const Json::Value &specIn, QString *er
   // path: they pass through sanitizeFileStem first, where every path
   // separator (and any other traversal-capable byte) collapses, so the
   // mkpath/write below cannot leave the temp root (#1381).
+  // The process id is part of the directory: ctest runs cases in parallel
+  // and two processes compiling the same template must not read each
+  // other's chart PNG while it is being rewritten (the determinism oracle
+  // compares two renders byte-for-byte).
   const QString layoutStem = sicnu::agent::cartography::sanitizeFileStem(
     QString::fromStdString( spec["layout_name"].asString() ), QStringLiteral( "layout" ) );
   const QString tempDirPath =
-    QDir::temp().filePath( QStringLiteral( "sicnu-cartography-%1" ).arg( layoutStem ) );
+    QDir::temp().filePath( QStringLiteral( "sicnu-cartography-%1-%2" )
+                             .arg( layoutStem )
+                             .arg( QCoreApplication::applicationPid() ) );
   QDir().mkpath( tempDirPath );
   QString chartError;
   QString chartPath;

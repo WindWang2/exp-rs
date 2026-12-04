@@ -20,6 +20,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <memory>
 #include <thread>
 
 namespace
@@ -225,12 +226,15 @@ TEST_CASE( "TaskCenter resource budget never-starve: a single task launches even
     center.setEstimateResolver(
         []( const std::string & ) { return makeEstimate( 100000, sicnu::TaskMemoryClass::FullRaster ); } );
 
-    std::atomic<bool> release{ false };
+    // The gate must outlive any early REQUIRE failure (the engine may still
+    // run the body after the test frame unwinds): heap-share it, never
+    // capture a stack atomic by reference.
+    auto release = std::make_shared<std::atomic<bool>>( false );
     engine.registerExecutor(
         "rb_starve:task",
-        [&release]( const sicnu::jobs::JobRequest &,
-                    sicnu::operators::RSOperatorContext & ) {
-            sicnu_test::waitUntil( [&] { return release.load(); }, 30000,
+        [release]( const sicnu::jobs::JobRequest &,
+                   sicnu::operators::RSOperatorContext & ) {
+            sicnu_test::waitUntil( [release] { return release->load(); }, 30000,
                                    [] { return "rb_starve gate never released"; } );
             Json::Value result( Json::objectValue );
             result["output"] = "/tmp/rbs.tif";
@@ -241,18 +245,10 @@ TEST_CASE( "TaskCenter resource budget never-starve: a single task launches even
                                   sicnu::TaskPriority::Normal, {}, true );
 
     // The task must reach Running despite the estimate far exceeding the cap.
-    bool reachedRunning = false;
-    for ( int attempt = 0; attempt < 200; ++attempt )
-    {
-        if ( center.getTaskInfo( id ).status == sicnu::TaskStatus::Running )
-        {
-            reachedRunning = true;
-            break;
-        }
-    }
-    REQUIRE( QTest::qWaitFor( [&]() { return reachedRunning; }, 5000 ) );
+    REQUIRE( QTest::qWaitFor(
+        [&]() { return center.getTaskInfo( id ).status == sicnu::TaskStatus::Running; }, 5000 ) );
 
-    release.store( true );
+    release->store( true );
     engine.waitUntilIdleForTests();
     waitForTerminalStatus( center, id );
     REQUIRE( center.getTaskInfo( id ).status == sicnu::TaskStatus::Completed );
