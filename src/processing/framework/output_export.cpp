@@ -82,12 +82,19 @@ std::string uniqueSuffix()
 /// File name inside the export: base name of the source, disambiguated with
 /// the assetId when two records collide on one name. Traversal-safe: the
 /// result is a single path component — "." / ".." / separators never pass.
+/// Never the literal `manifest.json`: that name is the published manifest,
+/// and writing it would truncate a staged artifact that used the same name.
 std::string exportFileNameFor( const OutputRecord &record, std::set<std::string> &usedNames )
 {
   std::string name = fs::path( record.path ).filename().string();
   if ( name.empty() || name == "." || name == ".." ||
        name.find( '/' ) != std::string::npos || name.find( '\\' ) != std::string::npos )
     name = record.assetId + ".bin";
+  // Reserve the manifest document name so the collision path below renames
+  // the artifact. The manifest itself is written later as manifest.json and
+  // records this disambiguated file name.
+  if ( name == "manifest.json" )
+    usedNames.insert( name );
   if ( !usedNames.insert( name ).second )
   {
     const size_t dot = name.rfind( '.' );
@@ -97,7 +104,7 @@ std::string exportFileNameFor( const OutputRecord &record, std::set<std::string>
     // UUID-asset collisions are practically impossible; still, keep the
     // loop bounded instead of silently writing one file over another.
     int attempt = 1;
-    while ( !usedNames.insert( name ).second && attempt < 100 )
+    while ( ( name == "manifest.json" || !usedNames.insert( name ).second ) && attempt < 100 )
       name = record.assetId + "-" + stem + "-" + std::to_string( attempt++ ) + ext;
   }
   return name;
@@ -470,10 +477,36 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
   }
 
   // Pre-flight budget check: nothing may be created on a TooLarge outcome.
+  // sizeBytes <= 0 means unknown (OutputRecord's default). Measure the
+  // regular file itself — do not follow a symlink and do not charge 0,
+  // which would skip this gate and copy the file anyway. A size that
+  // cannot be measured fails closed before any copy.
   long long totalBytes = 0;
   for ( const OutputRecord &record : records )
   {
-    totalBytes += record.sizeBytes > 0 ? record.sizeBytes : 0;
+    long long accounted = record.sizeBytes;
+    if ( accounted <= 0 )
+    {
+      std::error_code measureEc;
+      const fs::file_status sourceStatus = fs::symlink_status( record.path, measureEc );
+      if ( measureEc || !fs::is_regular_file( sourceStatus ) )
+      {
+        result.status = ExportStatus::IoError;
+        result.error = "cannot measure source size: " + record.path;
+        if ( measureEc )
+          result.error += ": " + measureEc.message();
+        return result;
+      }
+      const auto measured = fs::file_size( record.path, measureEc );
+      if ( measureEc )
+      {
+        result.status = ExportStatus::IoError;
+        result.error = "cannot measure source size: " + record.path + ": " + measureEc.message();
+        return result;
+      }
+      accounted = static_cast<long long>( measured );
+    }
+    totalBytes += accounted;
     if ( totalBytes > byteBudget )
     {
       result.status = ExportStatus::TooLarge;
@@ -546,8 +579,10 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
     entry.fileName = exportFileNameFor( record, usedNames );
 
     std::error_code fileEc;
-    const bool regular = fs::is_regular_file( record.path, fileEc ) && !fileEc;
-    if ( !regular )
+    // symlink_status does not follow. is_regular_file(path) would, and
+    // copy_file would then copy a target outside the asset tree.
+    const fs::file_status sourceStatus = fs::symlink_status( record.path, fileEc );
+    if ( fileEc || !fs::is_regular_file( sourceStatus ) )
     {
       entry.ok = false;
       entry.status = "missing";
@@ -594,11 +629,20 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
     }
 
     entry.bytes = copiedSize;
+    // Charge the bytes actually staged. A declared size (or a preflight
+    // measurement) can understate the copy; over budget, drop the staging
+    // directory and do not publish the destination.
+    result.totalBytes += copiedSize;
+    if ( result.totalBytes > byteBudget )
+    {
+      return failOut( ExportStatus::TooLarge,
+                      "combined size " + std::to_string( result.totalBytes ) + " exceeds budget " +
+                          std::to_string( byteBudget ) );
+    }
     entry.sha256 = sha256HexFile( ( staging / entry.fileName ).string() );
     entry.ok = true;
     entry.status = "ok";
     result.copied++;
-    result.totalBytes += copiedSize;
     result.entries.push_back( std::move( entry ) );
   }
 

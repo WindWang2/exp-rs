@@ -173,6 +173,18 @@ TEST_CASE( "relinkAsset checks the stored fingerprint only when asked", "[worksp
     REQUIRE( fx.service.noteAssetVerified( assetId, stored, QFileInfo( moved ).size(),
                                            QFileInfo( moved ).lastModified().toMSecsSinceEpoch() ) );
 
+    // A missing target yields an empty digest. Verification must refuse
+    // instead of relocating past a fingerprint that cannot be checked.
+    const QString missing = QDir( dir.path() ).filePath( QStringLiteral( "fp-missing.tif" ) );
+    REQUIRE_FALSE( QFileInfo::exists( missing ) );
+    QVector<sicnu::data::Diagnostic> unreadable;
+    REQUIRE_FALSE( fx.relink.relinkAsset( assetId, missing, &unreadable, true ) );
+    bool sawUnreadable = false;
+    for ( const sicnu::data::Diagnostic &d : unreadable )
+        sawUnreadable |= d.code == QLatin1String( "relink.fingerprint_unreadable" );
+    REQUIRE( sawUnreadable );
+    REQUIRE( fx.manager.asset( registered.assetId )->source().canonicalSource == moved );
+
     const QString other = makeRaster( QStringLiteral( "fp-other.tif" ), true, 9.0f );
     REQUIRE( WorkspaceService::contentFingerprint( other ) != stored );
 

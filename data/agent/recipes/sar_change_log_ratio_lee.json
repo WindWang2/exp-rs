@@ -95,7 +95,7 @@
     "output": "$outputs.change_classified",
     "thresholdMethod": "statistical",
     "statisticalK": 2.5,
-    "cleanup": "majority"
+    "cleanup": "open"
    },
    "verification": "raster"
   }

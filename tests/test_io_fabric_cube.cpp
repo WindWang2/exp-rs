@@ -165,6 +165,82 @@ TEST_CASE( "a virtual cube answers windows from scene assets with exact values a
   CHECK( corner.values[0] == double( 10 * 100 + 8 ) );   // world x 40 → local x 8
 }
 
+TEST_CASE( "a rotated asset fails provenance while a north-up neighbour is still read",
+           "[io][fabric][cube][rotated]" )
+{
+  const std::string dir = scratchDir( "rotated_mix" );
+  const std::string north = writeScene( dir, { "north", 0.0, 0.0, 1.0,
+                                               [] ( int, int ) { return 4.0; } } );
+  // North-up pixels sit entirely to the right of the window. The declared
+  // bbox still intersects, so the reader opens the asset and must record a
+  // non-failure miss — not the rotated-grid failure.
+  const std::string aside = writeScene( dir, { "aside", 64.0, 0.0, 1.0,
+                                               [] ( int, int ) { return 8.0; } } );
+
+  const std::string rotated = dir + "/rotated.tif";
+  {
+    RasterWriter writer = RasterWriter::create(
+      rotated, 32, 32, { RasterBandSpec {} },
+      { "GTiff", { "TILED=YES", "BLOCKXSIZE=32", "BLOCKYSIZE=32" }, true } );
+    writer.setCrs( Crs::fromAuthid( "EPSG:4326" ) );
+    writer.setGeotransform( { 0.0, 1.0, 0.5, 32.0, 0.25, -1.0 } );
+    std::vector<double> raster( 32ull * 32, 9.0 );
+    writer.writeWindow( 1, { 0, 0, 32, 32 }, raster.data() );
+    writer.finalize();
+  }
+
+  VirtualCubeGrid grid;
+  grid.explicitGrid = true;
+  grid.crs.valid = true;
+  grid.crs.authid = "EPSG:4326";
+  grid.scaleX = 1.0;
+  grid.scaleY = 1.0;
+  grid.minX = 0.0;
+  grid.minY = 0.0;
+  grid.maxX = 32.0;
+  grid.maxY = 32.0;
+
+  std::vector<AssetRecord> assets;
+  assets.push_back( recordFor( "north", north, 0.0, 0.0, 32.0, 32.0 ) );
+  assets.push_back( recordFor( "rotated", rotated, 0.0, 0.0, 32.0, 32.0 ) );
+  assets.push_back( recordFor( "aside", aside, 0.0, 0.0, 96.0, 32.0 ) );
+  const VirtualCube cube = VirtualCube::build( assets, grid, OverlapPolicy::FirstWins, {} );
+  const VirtualCubeWindowResult window = cube.readWindow( 0, 0, 32, 32 );
+
+  REQUIRE( window.values.size() == 32ull * 32 );
+  std::size_t fromNorth = 0;
+  for ( const double value : window.values )
+    if ( value == 4.0 )
+      ++fromNorth;
+  CHECK( fromNorth == 32ull * 32 );
+
+  const VirtualCubeProvenance *northProv = nullptr;
+  const VirtualCubeProvenance *rotatedProv = nullptr;
+  const VirtualCubeProvenance *asideProv = nullptr;
+  for ( const VirtualCubeProvenance &entry : window.provenance )
+  {
+    if ( entry.assetId == "north" )
+      northProv = &entry;
+    else if ( entry.assetId == "rotated" )
+      rotatedProv = &entry;
+    else if ( entry.assetId == "aside" )
+      asideProv = &entry;
+  }
+  REQUIRE( northProv != nullptr );
+  CHECK_FALSE( northProv->failed );
+  CHECK( northProv->contributed );
+  REQUIRE( rotatedProv != nullptr );
+  CHECK( rotatedProv->failed );
+  CHECK_FALSE( rotatedProv->contributed );
+  CHECK( rotatedProv->errorText.find( "rotated" ) != std::string::npos );
+  CHECK( rotatedProv->errorText.find( "axis-aligned" ) != std::string::npos );
+  CHECK( rotatedProv->errorText.find( "intersect" ) == std::string::npos );
+  REQUIRE( asideProv != nullptr );
+  CHECK_FALSE( asideProv->failed );
+  CHECK( asideProv->errorText.empty() );
+  CHECK_FALSE( asideProv->contributed );
+}
+
 TEST_CASE( "overlap resolves deterministically by the selection order (FirstWins)",
            "[io][fabric][cube][overlap]" )
 {

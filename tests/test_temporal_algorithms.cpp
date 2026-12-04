@@ -20,6 +20,7 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_operator_registry.h"
+#include "operators/rs/rs_temporal_collection_input.h"
 #include "processing/algorithms/temporal/temporal_collection.h"
 #include "processing/algorithms/temporal/temporal_preflight.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
@@ -826,7 +827,10 @@ TEST_CASE( "derived temporal input is mutually exclusive with collection band se
             if ( std::string( key ) == "band" )
                 params[key] = 1;
             else if ( std::string( key ) == "scenes" )
+            {
                 params[key] = Json::Value( Json::arrayValue );
+                params[key].append( "scene.tif" );
+            }
             else if ( std::string( key ) == "bands" )
             {
                 params[key] = Json::Value( Json::objectValue );
@@ -836,6 +840,36 @@ TEST_CASE( "derived temporal input is mutually exclusive with collection band se
                 params[key] = "nir";
             CHECK_THROWS_AS( runOp( operatorId, params ), RSOperatorError );
         }
+    }
+}
+
+TEST_CASE( "derived temporal input treats empty sibling selectors as absent",
+           "[temporal][operators][derived][2236]" )
+{
+    ensureApp();
+    Fixture fx;
+    const QString input = fx.filePath( "derived.tif" );
+    REQUIRE( writeDerivedStack( input, { { 1.0f }, { 2.0f }, { 3.0f } },
+                                { "2025-01-01", "2025-01-11", "2025-01-21" } ) );
+    Json::Value params( Json::objectValue );
+    params["input"] = input.toStdString();
+    params["output"] = fx.filePath( "summary.tif" ).toStdString();
+    params["collection"] = "";
+    params["scenes"] = Json::Value( Json::arrayValue );
+    params["band"] = 0;
+    params["band_role"] = "";
+    params["bands"] = Json::Value( Json::arrayValue );
+    REQUIRE_NOTHROW( runOp( "rs:temporal_summary", params ) );
+
+    params["collection"] = "x.json";
+    try
+    {
+        runOp( "rs:temporal_summary", params );
+        FAIL( "non-empty collection must conflict with input" );
+    }
+    catch ( const RSOperatorError &err )
+    {
+        CHECK( err.message().find( "mutually exclusive" ) != std::string::npos );
     }
 }
 

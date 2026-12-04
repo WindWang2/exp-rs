@@ -133,10 +133,10 @@
     "lee-sigma": {
       "step_params": {
         "speckle_before": {
-          "method": "lee_sigma"
+          "method": "refined_lee"
         },
         "speckle_after": {
-          "method": "lee_sigma"
+          "method": "refined_lee"
         }
       }
     },

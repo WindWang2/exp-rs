@@ -23,6 +23,8 @@
 #include "operators/rs/rs_pca_operator.h"
 #include "operators/rs/rs_band_tools_operators.h"
 #include "operators/rs/rs_spectral_index_operator.h"
+#include "operators/rs/rs_temporal_trend_operator.h"
+#include "operators/rs/rs_quality_mosaic_operator.h"
 #include "shell/schema_form_builder.h"
 #include "widgets/crs_selector.h"
 #include "support/widget_test_application.h"
@@ -104,6 +106,47 @@ TEST_CASE( "rs:band_ratio schema generates mode-aware editors", "[ux4][schema-fo
     const Json::Value collected = form.values();
     REQUIRE( collected.isMember( "mode" ) );
     REQUIRE( collected["mode"].asString() == "ratio" );
+}
+
+TEST_CASE( "temporal trend form does not invent band_role when the schema has no default",
+           "[ux4][schema-form][temporal]" )
+{
+    sicnu::operators::rs::RsTemporalTrendOperator op;
+    SchemaFormBuilder form;
+    form.rebuild( op.schema() );
+
+    Json::Value values( Json::objectValue );
+    values["input"] = "/tmp/derived.tif";
+    values["output"] = "/tmp/trend.tif";
+    form.setValues( values );
+
+    const Json::Value collected = form.values();
+    REQUIRE( collected["input"].asString() == "/tmp/derived.tif" );
+    REQUIRE( collected["output"].asString() == "/tmp/trend.tif" );
+    REQUIRE_FALSE( collected.isMember( "band" ) );
+    REQUIRE_FALSE( collected.isMember( "band_role" ) );
+
+    Json::Value chosen = collected;
+    chosen["band_role"] = "nir";
+    form.setValues( chosen );
+    REQUIRE( form.values()["band_role"].asString() == "nir" );
+}
+
+TEST_CASE( "quality mosaic form submits the kernel defaults for provenance and overviews",
+           "[ux4][schema-form][mosaic]" )
+{
+    sicnu::operators::rs::RsQualityMosaicOperator op;
+    SchemaFormBuilder form;
+    form.rebuild( op.schema() );
+    const Json::Value collected = form.values();
+    REQUIRE( collected.isMember( "provenance" ) );
+    REQUIRE( collected["provenance"].isBool() );
+    REQUIRE( collected["provenance"].asBool() == true );
+    REQUIRE( collected["overviews"].isArray() );
+    REQUIRE( collected["overviews"].size() == 3 );
+    REQUIRE( collected["overviews"][0].asInt() == 2 );
+    REQUIRE( collected["overviews"][1].asInt() == 4 );
+    REQUIRE( collected["overviews"][2].asInt() == 8 );
 }
 
 TEST_CASE( "x-ui-type hints select the declared editors", "[ux4][schema-form]" )

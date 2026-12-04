@@ -96,9 +96,10 @@ struct OutputResourceRead
 };
 
 /// Reads one output resource from the snapshot. The record's file must exist
-/// and be a regular file (missing → RESOURCE_MISSING). Record lookup is by
-/// (executionId, assetId) or the virtual recent collection (most recent
-/// record). Qt-free: streams the file in chunks.
+/// and be a non-symlink regular file (missing or a symlink → RESOURCE_MISSING;
+/// links are not followed). Record lookup is by (executionId, assetId) or the
+/// virtual recent collection (most recent record). Qt-free: streams the file
+/// in chunks.
 OutputResourceRead readOutputResource( const std::vector<sicnu::outputs::OutputRecord> &records,
                                        const std::string &uri );
 

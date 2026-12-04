@@ -47,7 +47,7 @@
     "output": "$outputs.water_extent",
     "thresholdMethod": "statistical",
     "statisticalK": 1.5,
-    "cleanup": "majority"
+    "cleanup": "open"
    },
    "verification": "raster"
   }

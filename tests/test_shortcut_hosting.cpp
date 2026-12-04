@@ -224,5 +224,6 @@ TEST_CASE( "Shortcuts: forwarding hosts Ctrl+Z but never a bare letter key",
   // wait — absence of a pan within the window is the oracle, so a condition
   // wait would pass trivially at t=0 (#1751 review decision).
   QTest::keyClick( &window, Qt::Key_H );
-CHECK( QTest::qWaitFor( [&]() { return panHits == 0; }, 5000 ) );
+  QTest::qWait( 400 );
+  CHECK( panHits == 0 );
 }

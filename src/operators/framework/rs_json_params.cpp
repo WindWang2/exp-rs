@@ -183,6 +183,12 @@ std::string getEnum(const Json::Value& params, const std::string& key,
 
 std::vector<int> parseBands(const Json::Value& params, int bandCount) {
     std::vector<int> bands;
+    // A present non-null non-array used to fall through to "all bands".
+    // Missing key and JSON null still mean all bands; an empty array does too.
+    if (params.isMember("bands") && !params["bands"].isNull() && !params["bands"].isArray()) {
+        throw RSOperatorError(ErrorCode::TypeMismatch,
+                              "Parameter 'bands' must be an array of integers");
+    }
     if (params.isMember("bands") && params["bands"].isArray() && !params["bands"].empty()) {
         for (Json::ArrayIndex i = 0; i < params["bands"].size(); ++i) {
             if (!params["bands"][i].isNumeric()) {

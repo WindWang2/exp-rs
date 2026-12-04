@@ -163,8 +163,24 @@ TemporalCollection parseCollection( const Json::Value &params )
     if ( !params["input"].isString() || params["input"].asString().empty() )
       throw RSOperatorError( ErrorCode::InvalidParameter,
                              "'input' must be a non-empty derived temporal raster path" );
+    // The task form always emits untouched siblings: collection "", scenes [],
+    // band 0, band_role "". Those carry no selector. Only a real alternative
+    // input conflicts with the derived raster.
+    const auto conflictsWithDerived = [&]( const char *key ) {
+      const Json::Value &value = params[key];
+      if ( value.isNull() )
+        return false;
+      const std::string name( key );
+      if ( name == "collection" || name == "band_role" )
+        return !value.isString() || !value.asString().empty();
+      if ( name == "scenes" || name == "bands" )
+        return !value.isArray() || !value.empty();
+      if ( name == "band" )
+        return !value.isNumeric() || value.asInt() >= 1;
+      return true;
+    };
     for ( const char *key : { "collection", "scenes", "band", "band_role", "bands" } )
-      if ( params.isMember( key ) && !params[key].isNull() )
+      if ( params.isMember( key ) && conflictsWithDerived( key ) )
         throw RSOperatorError(
             ErrorCode::InvalidParameter,
             std::string( "'input' is mutually exclusive with '" ) + key + "'" );

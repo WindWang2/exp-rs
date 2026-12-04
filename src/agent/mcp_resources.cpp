@@ -264,11 +264,14 @@ OutputResourceRead readOutputResource( const std::vector<OutputRecord> &records,
 
   result.mimeType = outputResourceMimeType( *found );
 
-  // A non-regular file at a governed path (FIFO, device — reachable via
-  // asset:relink with a workspace-writable path) must answer "missing"
-  // instead of hanging the open or yielding a bogus size.
+  // A symlink or other non-regular file at a governed path (FIFO, device, or
+  // a catalog entry replaced by a link — reachable via asset:relink) must
+  // answer "missing". symlink_status does not follow links. is_regular_file
+  // (path), status(), file_size, ifstream and sha256HexFile do, and would
+  // publish or hash the link target (up to 8 MiB).
   std::error_code typeEc;
-  if ( !std::filesystem::is_regular_file( found->path, typeEc ) )
+  const std::filesystem::file_status typeStatus = std::filesystem::symlink_status( found->path, typeEc );
+  if ( typeEc || typeStatus.type() != std::filesystem::file_type::regular )
   {
     result.errorCode = -32001;
     result.errorMessage = "resource missing: not a regular file: " + found->path;
@@ -317,7 +320,17 @@ OutputResourceRead readOutputResource( const std::vector<OutputRecord> &records,
   }
 
   // Large artifact: manifest + chunked-read guidance instead of bytes. The
-  // digest streams; no blob-sized allocation ever happens.
+  // digest streams; no blob-sized allocation ever happens. sha256HexFile
+  // follows symlinks, so refuse again if the path was replaced by a link
+  // after the size stat — the hash must not run on one.
+  std::error_code hashTypeEc;
+  const std::filesystem::file_status hashStatus = std::filesystem::symlink_status( found->path, hashTypeEc );
+  if ( hashTypeEc || hashStatus.type() != std::filesystem::file_type::regular )
+  {
+    result.errorCode = -32001;
+    result.errorMessage = "resource missing: not a regular file: " + found->path;
+    return result;
+  }
   result.sha256 = sicnu::outputs::sha256HexFile( found->path );
   if ( result.sha256.empty() )
   {
