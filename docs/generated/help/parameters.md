@@ -116,6 +116,9 @@
 ### parameter.io.cache_prefetch.mirrorDirectory
 
 
+### parameter.io.cache_prefetch.query
+
+
 ### parameter.io.catalog_search.assetRole
 
 
@@ -135,6 +138,9 @@
 
 
 ### parameter.io.catalog_search.platform
+
+
+### parameter.io.catalog_search.query
 
 
 ### parameter.io.catalog_search.temporalEndUtc
@@ -176,6 +182,9 @@
 ### parameter.io.cube_plan.executionBudgetBytes
 
 
+### parameter.io.cube_plan.query
+
+
 ### parameter.io.cube_plan.sceneBudget
 
 
@@ -192,6 +201,9 @@
 
 
 ### parameter.io.cube_window.output
+
+
+### parameter.io.cube_window.query
 
 
 ### parameter.io.cube_window.window
@@ -3371,6 +3383,9 @@
 ### parameter.rs.temporal_anomaly.duplicate_policy
 
 
+### parameter.rs.temporal_anomaly.input
+
+
 ### parameter.rs.temporal_anomaly.method
 
 
@@ -3405,6 +3420,9 @@
 
 
 ### parameter.rs.temporal_breakpoints.duplicate_policy
+
+
+### parameter.rs.temporal_breakpoints.input
 
 
 ### parameter.rs.temporal_breakpoints.maxBreaks
@@ -3445,6 +3463,9 @@
 ### parameter.rs.temporal_composite.duplicate_policy
 
 - 含义：同一时刻重复景的处理策略。
+
+### parameter.rs.temporal_composite.input
+
 
 ### parameter.rs.temporal_composite.method
 
@@ -3499,6 +3520,9 @@
 ### parameter.rs.temporal_decompose.duplicate_policy
 
 
+### parameter.rs.temporal_decompose.input
+
+
 ### parameter.rs.temporal_decompose.output
 
 
@@ -3527,6 +3551,9 @@
 
 
 ### parameter.rs.temporal_extract_regions.duplicate_policy
+
+
+### parameter.rs.temporal_extract_regions.input
 
 
 ### parameter.rs.temporal_extract_regions.max_regions
@@ -3562,6 +3589,9 @@
 ### parameter.rs.temporal_extract_series.duplicate_policy
 
 
+### parameter.rs.temporal_extract_series.input
+
+
 ### parameter.rs.temporal_extract_series.output
 
 
@@ -3587,6 +3617,9 @@
 
 
 ### parameter.rs.temporal_gap_fill.duplicate_policy
+
+
+### parameter.rs.temporal_gap_fill.input
 
 
 ### parameter.rs.temporal_gap_fill.max_gap_days
@@ -3626,6 +3659,9 @@
 
 
 ### parameter.rs.temporal_harmonic_breaks.harmonics
+
+
+### parameter.rs.temporal_harmonic_breaks.input
 
 
 ### parameter.rs.temporal_harmonic_breaks.maxBreaks
@@ -3677,6 +3713,9 @@
 
 
 ### parameter.rs.temporal_harmonic_fit.harmonics
+
+
+### parameter.rs.temporal_harmonic_fit.input
 
 
 ### parameter.rs.temporal_harmonic_fit.minObservations
@@ -3739,6 +3778,9 @@
 ### parameter.rs.temporal_model_select.duplicate_policy
 
 
+### parameter.rs.temporal_model_select.input
+
+
 ### parameter.rs.temporal_model_select.maxBreaks
 
 
@@ -3781,6 +3823,9 @@
 ### parameter.rs.temporal_monitor.drift
 
 
+### parameter.rs.temporal_monitor.input
+
+
 ### parameter.rs.temporal_monitor.lambda
 
 
@@ -3821,6 +3866,9 @@
 
 
 ### parameter.rs.temporal_phenology.duplicate_policy
+
+
+### parameter.rs.temporal_phenology.input
 
 
 ### parameter.rs.temporal_phenology.minValidPerSeason
@@ -3866,6 +3914,9 @@
 
 
 ### parameter.rs.temporal_phenology_multi.duplicate_policy
+
+
+### parameter.rs.temporal_phenology_multi.input
 
 
 ### parameter.rs.temporal_phenology_multi.maxCyclesPerYear
@@ -3916,6 +3967,9 @@
 ### parameter.rs.temporal_region_features.duplicate_policy
 
 
+### parameter.rs.temporal_region_features.input
+
+
 ### parameter.rs.temporal_region_features.max_regions
 
 
@@ -3959,6 +4013,9 @@
 
 
 ### parameter.rs.temporal_regularize.duplicate_policy
+
+
+### parameter.rs.temporal_regularize.input
 
 
 ### parameter.rs.temporal_regularize.lambda
@@ -4030,6 +4087,9 @@
 ### parameter.rs.temporal_seasonal_breaks.harmonics
 
 
+### parameter.rs.temporal_seasonal_breaks.input
+
+
 ### parameter.rs.temporal_seasonal_breaks.maxBreaks
 
 
@@ -4072,6 +4132,9 @@
 ### parameter.rs.temporal_sen_trend.duplicate_policy
 
 
+### parameter.rs.temporal_sen_trend.input
+
+
 ### parameter.rs.temporal_sen_trend.output
 
 
@@ -4100,6 +4163,9 @@
 
 
 ### parameter.rs.temporal_smooth.duplicate_policy
+
+
+### parameter.rs.temporal_smooth.input
 
 
 ### parameter.rs.temporal_smooth.lambda
@@ -4150,6 +4216,9 @@
 ### parameter.rs.temporal_summary.include_median
 
 
+### parameter.rs.temporal_summary.input
+
+
 ### parameter.rs.temporal_summary.output
 
 
@@ -4172,6 +4241,9 @@
 
 
 ### parameter.rs.temporal_trend.duplicate_policy
+
+
+### parameter.rs.temporal_trend.input
 
 
 ### parameter.rs.temporal_trend.output

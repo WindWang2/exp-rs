@@ -1,6 +1,7 @@
 // stac_browser_dialog.h — STAC Catalog Browser Dialog
 #pragma once
 
+#include <QColor>
 #include <QDialog>
 #include <QHideEvent>
 #include <QUrl>
@@ -19,6 +20,13 @@ class StacBrowserDialog : public QDialog
 
 public:
     explicit StacBrowserDialog(QgsMapCanvas *canvas, QWidget *parent = nullptr);
+
+    // Track 02 WP D — COG badge column projections (tests + status consumers).
+    /// Badge text for one row: "checking" / "pass" / "fail: reason" /
+    /// "not-applicable" / "unreachable: reason" ("" beyond the table).
+    QString cogBadgeForRow(int row) const;
+    /// Number of COG validations still in flight (0 when quiescent).
+    int cogValidationsInFlight() const { return m_cogValidationsInFlight; }
 
 protected:
     void hideEvent(QHideEvent *event) override;
@@ -50,4 +58,11 @@ private:
     /// True between a More click and its completion: the landing page
     /// APPENDS instead of replacing (#1788).
     bool m_awaitingAppend = false;
+
+    // Track 02 WP D — bounded COG badge validation over the sanctioned
+    // UI-scan pool (generation-stamped; hidden dialog cancels in-flight work).
+    void scheduleCogValidationForRow(int row, quint64 generation);
+    void setCogBadge(int row, const QString &text, const QColor &color);
+    quint64 m_cogGeneration = 0;
+    int m_cogValidationsInFlight = 0;
 };

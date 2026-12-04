@@ -2191,6 +2191,11 @@
           {
             "description" : "Skip chunks already mirrored",
             "type" : "string"
+          },
+          "query" : 
+          {
+            "description" : "Nested intent filters: bbox [minX,minY,maxX,maxY], collections[], ids[], sensors[], cloudCoverMax, platform, assetRole, limit, maxItems",
+            "type" : "object"
           }
         },
         "required" : 
@@ -2252,6 +2257,11 @@
           {
             "description" : "Platform equality filter",
             "type" : "string"
+          },
+          "query" : 
+          {
+            "description" : "Nested intent filters: bbox [minX,minY,maxX,maxY], collections[], ids[], sensors[], cloudCoverMax, platform, assetRole, limit, maxItems",
+            "type" : "object"
           },
           "temporalEndUtc" : 
           {
@@ -2394,6 +2404,11 @@
             "description" : "Total byte budget across one execution",
             "type" : "integer"
           },
+          "query" : 
+          {
+            "description" : "Nested intent filters: bbox [minX,minY,maxX,maxY], collections[], ids[], sensors[], cloudCoverMax, platform, assetRole, limit, maxItems",
+            "type" : "object"
+          },
           "sceneBudget" : 
           {
             "default" : 0,
@@ -2444,6 +2459,11 @@
           {
             "description" : "Output GeoTIFF path",
             "type" : "string"
+          },
+          "query" : 
+          {
+            "description" : "Nested intent filters: bbox [minX,minY,maxX,maxY], collections[], ids[], sensors[], cloudCoverMax, platform, assetRole, limit, maxItems",
+            "type" : "object"
           },
           "window" : 
           {
@@ -8668,7 +8688,7 @@
           "balancing" : 
           {
             "description" : "Object {enabled, referenceIndex, rejectPolicy(fail|drop), minGain, maxGain}; default enabled with fail-closed anomaly policy",
-            "type" : "string"
+            "type" : "object"
           },
           "bandCount" : 
           {
@@ -8679,7 +8699,7 @@
           "blending" : 
           {
             "description" : "Object {mode(none|feather), featherWidth}; default feather (multiband pyramid blending is available as the kernel-level mosaic_blend module)",
-            "type" : "string"
+            "type" : "object"
           },
           "inputs" : 
           {
@@ -8709,17 +8729,21 @@
           "overviews" : 
           {
             "description" : "Array of overview factors (e.g. [2,4,8]); default [2,4,8]",
-            "type" : "string"
+            "items" : 
+            {
+              "type" : "integer"
+            },
+            "type" : "array"
           },
           "provenance" : 
           {
             "description" : "Append a dominant-source band (0 = unfilled, i+1 = input i); default true",
-            "type" : "string"
+            "type" : "boolean"
           },
           "qualityWeights" : 
           {
             "description" : "Object {cloud, quality, time, view}; default {0.5,0.25,0.15,0.10}",
-            "type" : "string"
+            "type" : "object"
           },
           "reportOutput" : 
           {
@@ -8729,7 +8753,7 @@
           "seamline" : 
           {
             "description" : "Object {enabled, weights{radiometric,gradient,cloud,edgeDistance}, maxCells}; default enabled",
-            "type" : "string"
+            "type" : "object"
           }
         },
         "required" : 
@@ -9226,9 +9250,12 @@
           },
           "bands" : 
           {
-            "default" : 0,
-            "description" : "1-based band subset (reserved; default all)",
-            "type" : "integer"
+            "description" : "1-based band subset (default: all bands)",
+            "items" : 
+            {
+              "type" : "integer"
+            },
+            "type" : "array"
           },
           "input" : 
           {
@@ -12496,6 +12523,11 @@
             ],
             "type" : "string"
           },
+          "input" : 
+          {
+            "description" : "Derived temporal raster (one band per acquisition instant, with SICNU_ACQUISITION_DATE per band), e.g. rs:temporal_index_series or rs:temporal_smooth output. Mutually exclusive with collection, scenes, band, band_role and bands. Values are already dimensionless derived samples: QA masking and scale/offset are not re-applied",
+            "type" : "string"
+          },
           "method" : 
           {
             "default" : "zscore",
@@ -12606,6 +12638,11 @@
             ],
             "type" : "string"
           },
+          "input" : 
+          {
+            "description" : "Derived temporal raster (one band per acquisition instant, with SICNU_ACQUISITION_DATE per band), e.g. rs:temporal_index_series or rs:temporal_smooth output. Mutually exclusive with collection, scenes, band, band_role and bands. Values are already dimensionless derived samples: QA masking and scale/offset are not re-applied",
+            "type" : "string"
+          },
           "maxBreaks" : 
           {
             "default" : 2,
@@ -12714,6 +12751,11 @@
               "keep_all",
               "reject"
             ],
+            "type" : "string"
+          },
+          "input" : 
+          {
+            "description" : "Derived temporal raster (one band per acquisition instant, with SICNU_ACQUISITION_DATE per band), e.g. rs:temporal_index_series or rs:temporal_smooth output. Mutually exclusive with collection, scenes, band, band_role and bands. Values are already dimensionless derived samples: QA masking and scale/offset are not re-applied",
             "type" : "string"
           },
           "method" : 
@@ -12853,6 +12895,11 @@
             ],
             "type" : "string"
           },
+          "input" : 
+          {
+            "description" : "Derived temporal raster (one band per acquisition instant, with SICNU_ACQUISITION_DATE per band), e.g. rs:temporal_index_series or rs:temporal_smooth output. Mutually exclusive with collection, scenes, band, band_role and bands. Values are already dimensionless derived samples: QA masking and scale/offset are not re-applied",
+            "type" : "string"
+          },
           "output" : 
           {
             "description" : "Decomposition GeoTIFF (band groups per component: <component>_<date>)",
@@ -12951,6 +12998,11 @@
               "keep_all",
               "reject"
             ],
+            "type" : "string"
+          },
+          "input" : 
+          {
+            "description" : "Derived temporal raster (one band per acquisition instant, with SICNU_ACQUISITION_DATE per band), e.g. rs:temporal_index_series or rs:temporal_smooth output. Mutually exclusive with collection, scenes, band, band_role and bands. Values are already dimensionless derived samples: QA masking and scale/offset are not re-applied",
             "type" : "string"
           },
           "max_regions" : 
@@ -13057,6 +13109,11 @@
             ],
             "type" : "string"
           },
+          "input" : 
+          {
+            "description" : "Derived temporal raster (one band per acquisition instant, with SICNU_ACQUISITION_DATE per band), e.g. rs:temporal_index_series or rs:temporal_smooth output. Mutually exclusive with collection, scenes, band, band_role and bands. Values are already dimensionless derived samples: QA masking and scale/offset are not re-applied",
+            "type" : "string"
+          },
           "output" : 
           {
             "description" : "Series CSV (time + value or ROI statistics)",
@@ -13151,6 +13208,11 @@
               "keep_all",
               "reject"
             ],
+            "type" : "string"
+          },
+          "input" : 
+          {
+            "description" : "Derived temporal raster (one band per acquisition instant, with SICNU_ACQUISITION_DATE per band), e.g. rs:temporal_index_series or rs:temporal_smooth output. Mutually exclusive with collection, scenes, band, band_role and bands. Values are already dimensionless derived samples: QA masking and scale/offset are not re-applied",
             "type" : "string"
           },
           "max_gap_days" : 
@@ -13280,6 +13342,11 @@
             "maximum" : 3.0,
             "minimum" : 1.0,
             "type" : "integer"
+          },
+          "input" : 
+          {
+            "description" : "Derived temporal raster (one band per acquisition instant, with SICNU_ACQUISITION_DATE per band), e.g. rs:temporal_index_series or rs:temporal_smooth output. Mutually exclusive with collection, scenes, band, band_role and bands. Values are already dimensionless derived samples: QA masking and scale/offset are not re-applied",
+            "type" : "string"
           },
           "maxBreaks" : 
           {
@@ -13424,6 +13491,11 @@
             "maximum" : 6.0,
             "minimum" : 1.0,
             "type" : "integer"
+          },
+          "input" : 
+          {
+            "description" : "Derived temporal raster (one band per acquisition instant, with SICNU_ACQUISITION_DATE per band), e.g. rs:temporal_index_series or rs:temporal_smooth output. Mutually exclusive with collection, scenes, band, band_role and bands. Values are already dimensionless derived samples: QA masking and scale/offset are not re-applied",
+            "type" : "string"
           },
           "minObservations" : 
           {
@@ -13621,6 +13693,11 @@
             ],
             "type" : "string"
           },
+          "input" : 
+          {
+            "description" : "Derived temporal raster (one band per acquisition instant, with SICNU_ACQUISITION_DATE per band), e.g. rs:temporal_index_series or rs:temporal_smooth output. Mutually exclusive with collection, scenes, band, band_role and bands. Values are already dimensionless derived samples: QA masking and scale/offset are not re-applied",
+            "type" : "string"
+          },
           "maxBreaks" : 
           {
             "default" : 2,
@@ -13735,6 +13812,11 @@
             "default" : 0.0,
             "description" : "CUSUM drift allowance in sigma units",
             "type" : "number"
+          },
+          "input" : 
+          {
+            "description" : "Derived temporal raster (one band per acquisition instant, with SICNU_ACQUISITION_DATE per band), e.g. rs:temporal_index_series or rs:temporal_smooth output. Mutually exclusive with collection, scenes, band, band_role and bands. Values are already dimensionless derived samples: QA masking and scale/offset are not re-applied",
+            "type" : "string"
           },
           "lambda" : 
           {
@@ -13863,6 +13945,11 @@
               "keep_all",
               "reject"
             ],
+            "type" : "string"
+          },
+          "input" : 
+          {
+            "description" : "Derived temporal raster (one band per acquisition instant, with SICNU_ACQUISITION_DATE per band), e.g. rs:temporal_index_series or rs:temporal_smooth output. Mutually exclusive with collection, scenes, band, band_role and bands. Values are already dimensionless derived samples: QA masking and scale/offset are not re-applied",
             "type" : "string"
           },
           "minValidPerSeason" : 
@@ -14002,6 +14089,11 @@
               "keep_all",
               "reject"
             ],
+            "type" : "string"
+          },
+          "input" : 
+          {
+            "description" : "Derived temporal raster (one band per acquisition instant, with SICNU_ACQUISITION_DATE per band), e.g. rs:temporal_index_series or rs:temporal_smooth output. Mutually exclusive with collection, scenes, band, band_role and bands. Values are already dimensionless derived samples: QA masking and scale/offset are not re-applied",
             "type" : "string"
           },
           "maxCyclesPerYear" : 
@@ -14154,6 +14246,11 @@
             ],
             "type" : "string"
           },
+          "input" : 
+          {
+            "description" : "Derived temporal raster (one band per acquisition instant, with SICNU_ACQUISITION_DATE per band), e.g. rs:temporal_index_series or rs:temporal_smooth output. Mutually exclusive with collection, scenes, band, band_role and bands. Values are already dimensionless derived samples: QA masking and scale/offset are not re-applied",
+            "type" : "string"
+          },
           "max_regions" : 
           {
             "default" : 100000,
@@ -14290,6 +14387,11 @@
               "keep_all",
               "reject"
             ],
+            "type" : "string"
+          },
+          "input" : 
+          {
+            "description" : "Derived temporal raster (one band per acquisition instant, with SICNU_ACQUISITION_DATE per band), e.g. rs:temporal_index_series or rs:temporal_smooth output. Mutually exclusive with collection, scenes, band, band_role and bands. Values are already dimensionless derived samples: QA masking and scale/offset are not re-applied",
             "type" : "string"
           },
           "lambda" : 
@@ -14522,6 +14624,11 @@
             "minimum" : 1.0,
             "type" : "integer"
           },
+          "input" : 
+          {
+            "description" : "Derived temporal raster (one band per acquisition instant, with SICNU_ACQUISITION_DATE per band), e.g. rs:temporal_index_series or rs:temporal_smooth output. Mutually exclusive with collection, scenes, band, band_role and bands. Values are already dimensionless derived samples: QA masking and scale/offset are not re-applied",
+            "type" : "string"
+          },
           "maxBreaks" : 
           {
             "default" : 3,
@@ -14646,6 +14753,11 @@
             ],
             "type" : "string"
           },
+          "input" : 
+          {
+            "description" : "Derived temporal raster (one band per acquisition instant, with SICNU_ACQUISITION_DATE per band), e.g. rs:temporal_index_series or rs:temporal_smooth output. Mutually exclusive with collection, scenes, band, band_role and bands. Values are already dimensionless derived samples: QA masking and scale/offset are not re-applied",
+            "type" : "string"
+          },
           "output" : 
           {
             "description" : "Sen trend GeoTIFF (bands: slope, intercept, z, p_value, n [, slope_ci_lo, slope_ci_hi])",
@@ -14745,6 +14857,11 @@
               "keep_all",
               "reject"
             ],
+            "type" : "string"
+          },
+          "input" : 
+          {
+            "description" : "Derived temporal raster (one band per acquisition instant, with SICNU_ACQUISITION_DATE per band), e.g. rs:temporal_index_series or rs:temporal_smooth output. Mutually exclusive with collection, scenes, band, band_role and bands. Values are already dimensionless derived samples: QA masking and scale/offset are not re-applied",
             "type" : "string"
           },
           "lambda" : 
@@ -14901,6 +15018,11 @@
             "description" : "Add an exact per-pixel median band (memory-bounded tile shrink; never an approximation)",
             "type" : "boolean"
           },
+          "input" : 
+          {
+            "description" : "Derived temporal raster (one band per acquisition instant, with SICNU_ACQUISITION_DATE per band), e.g. rs:temporal_index_series or rs:temporal_smooth output. Mutually exclusive with collection, scenes, band, band_role and bands. Values are already dimensionless derived samples: QA masking and scale/offset are not re-applied",
+            "type" : "string"
+          },
           "output" : 
           {
             "description" : "Summary GeoTIFF (one band per statistic)",
@@ -14981,6 +15103,11 @@
               "keep_all",
               "reject"
             ],
+            "type" : "string"
+          },
+          "input" : 
+          {
+            "description" : "Derived temporal raster (one band per acquisition instant, with SICNU_ACQUISITION_DATE per band), e.g. rs:temporal_index_series or rs:temporal_smooth output. Mutually exclusive with collection, scenes, band, band_role and bands. Values are already dimensionless derived samples: QA masking and scale/offset are not re-applied",
             "type" : "string"
           },
           "output" : 
@@ -15764,6 +15891,74 @@
       "name" : "data:list_layers"
     },
     {
+      "description" : "Discard generated outputs from a mistaken run: removes the asset from the catalog and deletes its source file. Requires confirm=true. WHOLE refusal when ANY selected artifact is referenced by downstream lineage (no partial discard). Select with assetIds or executionId.",
+      "family" : "asset",
+      "inputSchema" : 
+      {
+        "properties" : 
+        {
+          "assetIds" : 
+          {
+            "type" : "array"
+          },
+          "confirm" : 
+          {
+            "type" : "boolean"
+          },
+          "executionId" : 
+          {
+            "type" : "string"
+          }
+        },
+        "required" : 
+        [
+          "confirm"
+        ],
+        "type" : "object"
+      },
+      "name" : "asset:discard"
+    },
+    {
+      "description" : "Deliver generated outputs into a user-named destination directory (optionally zipped): copies each artifact, writes manifest.json (schema sicnu.output-manifest/1) with sha256 digests. Budget: <= 2 GiB and <= 500 files per run. Select with assetIds or executionId.",
+      "family" : "asset",
+      "inputSchema" : 
+      {
+        "properties" : 
+        {
+          "assetIds" : 
+          {
+            "type" : "array"
+          },
+          "destPath" : 
+          {
+            "type" : "string"
+          },
+          "executionId" : 
+          {
+            "type" : "string"
+          },
+          "verify" : 
+          {
+            "type" : "boolean"
+          },
+          "zip" : 
+          {
+            "type" : "boolean"
+          },
+          "zipPath" : 
+          {
+            "type" : "string"
+          }
+        },
+        "required" : 
+        [
+          "destPath"
+        ],
+        "type" : "object"
+      },
+      "name" : "asset:export"
+    },
+    {
       "description" : "Full governed record for one asset: locator, kind/state, enrichment (fingerprint, sensor, modality, CRS, bands), tags, lineage summary and dependent results.",
       "family" : "asset",
       "inputSchema" : 
@@ -15782,6 +15977,47 @@
         "type" : "object"
       },
       "name" : "asset:inspect"
+    },
+    {
+      "description" : "List generated outputs (artifacts committed by runs) with execution id, asset id, path, size, state (temp/committed/archived/orphaned) and completion time. Filters: executionId, time window (fromMs/toMs), state, kind. Paginated (limit <= 100).",
+      "family" : "asset",
+      "inputSchema" : 
+      {
+        "properties" : 
+        {
+          "cursor" : 
+          {
+            "type" : "integer"
+          },
+          "executionId" : 
+          {
+            "type" : "string"
+          },
+          "fromMs" : 
+          {
+            "type" : "integer"
+          },
+          "kind" : 
+          {
+            "type" : "string"
+          },
+          "limit" : 
+          {
+            "type" : "integer"
+          },
+          "state" : 
+          {
+            "type" : "string"
+          },
+          "toMs" : 
+          {
+            "type" : "integer"
+          }
+        },
+        "required" : [],
+        "type" : "object"
+      },
+      "name" : "asset:list_outputs"
     },
     {
       "description" : "Relink one asset to a new locator (identity is preserved; structure compatibility is enforced by the data manager). Optionally verify the target content fingerprint first.",
@@ -17708,6 +17944,7 @@
           "folds" : 
           {
             "description" : "select_model k-fold count (>= 2).",
+            "maximum" : 20.0,
             "minimum" : 2.0,
             "type" : "integer"
           },

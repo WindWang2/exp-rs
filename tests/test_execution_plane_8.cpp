@@ -18,6 +18,7 @@
 //     over samples, and contaminated samples re-measured within a case
 //     budget), absolute bounded runtime, no stranded tasks.
 #include <catch2/catch_test_macros.hpp>
+#include <QtTest/QTest>
 
 #include "processing/framework/atomic_algorithm_adapter.h"
 #include "processing/framework/execution_resource_bridge.h"
@@ -581,8 +582,7 @@ TEST_CASE( "JobEngine bucketed queue: priority pick and exclusive drain order",
     const auto exclusiveSnapshot = engine.snapshot( exclusiveId );
     REQUIRE( exclusiveSnapshot.has_value() );
     REQUIRE( exclusiveSnapshot->state == sicnu::jobs::JobState::Queued );
-    std::this_thread::sleep_for( std::chrono::milliseconds( 250 ) );
-    REQUIRE( recorder.snapshot().size() == 2 );
+    REQUIRE( QTest::qWaitFor( [&]() { return recorder.snapshot().size() == 2; }, 5000 ) );
     const auto exclusiveStillQueued = engine.snapshot( exclusiveId );
     REQUIRE( exclusiveStillQueued.has_value() );
     REQUIRE( exclusiveStillQueued->state == sicnu::jobs::JobState::Queued );

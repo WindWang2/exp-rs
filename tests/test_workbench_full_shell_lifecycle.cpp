@@ -56,6 +56,7 @@
 #include <QFont>
 #include <QFontDatabase>
 #include <QIcon>
+#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -329,6 +330,48 @@ TEST_CASE( "Full shell: new project resets story state, open re-binds it",
   CHECK( fx.window.missionContext().missionId != QStringLiteral( "mission-from-A" ) );
 }
 
+TEST_CASE( "Full shell: a new project cannot export the previous experiment's runs",
+           "[app][full_shell][story_boundary][report]" )
+{
+  ensureApp();
+  ShellFixture fx;
+  ProjectPair projects;
+  REQUIRE( fx.window.openProjectFrom( projects.pathA ) );
+  {
+    sicnu::experiment::ExperimentStore store;
+    REQUIRE( store.open( fx.window.labExperimentDbPath() ) );
+    sicnu::experiment::ExperimentRun run;
+    run.setRunId( QStringLiteral( "report-from-A" ) );
+    run.setExperimentId( fx.window.labExperimentId() );
+    run.setAlgorithmId( QStringLiteral( "rs:test" ) );
+    REQUIRE( store.upsertRun( run ).has_value() );
+  }
+
+  // Stop at the first dialog. A run available for export prompts for a
+  // student; the empty session must instead explain there is no experiment.
+  auto exportPromptsForStudent = [&] {
+    bool prompted = false;
+    QTimer dismiss;
+    dismiss.setSingleShot( true );
+    QObject::connect( &dismiss, &QTimer::timeout, [&] {
+      auto *dialog = qobject_cast<QDialog *>( QApplication::activeModalWidget() );
+      if ( dialog )
+      {
+        prompted = qobject_cast<QInputDialog *>( dialog ) != nullptr;
+        dialog->reject();
+      }
+    } );
+    dismiss.start( 0 );
+    fx.window.exportLabReport();
+    return prompted;
+  };
+  REQUIRE( exportPromptsForStudent() );
+  QgsProject::instance()->setDirty( false );
+  fx.window.newProject();
+  REQUIRE( fx.window.labExperimentId().isEmpty() );
+  CHECK_FALSE( exportPromptsForStudent() );
+}
+
 TEST_CASE( "Full shell: Save As rebinds store and mission watcher, failed Save As rolls identity back",
            "[app][full_shell][save_as]" )
 {
@@ -337,6 +380,10 @@ TEST_CASE( "Full shell: Save As rebinds store and mission watcher, failed Save A
   ProjectPair projects;
 
   REQUIRE( fx.window.openProjectFrom( projects.pathA ) );
+  auto &workspace = fx.window.projectContext()->workspaceService();
+  const QString datasetName = QStringLiteral( "save-as-regression-training" );
+  const auto dataset = workspace.createDataset( datasetName, sicnu::workspace::DatasetKind::Training );
+  REQUIRE_FALSE( dataset.isNull() );
   // First save publishes the mission sidecar next to A (first publication).
   armModalAnswer( QMessageBox::Ok );
   fx.window.saveProject();
@@ -355,6 +402,9 @@ TEST_CASE( "Full shell: Save As rebinds store and mission watcher, failed Save A
   CHECK( QFile::exists( projects.sidecarB() ) );
   CHECK( fx.window.watchedMissionSidecars()
          == QStringList{ projects.sidecarB() } );
+  REQUIRE( workspace.dataset( dataset.toString() ).has_value() );
+  fx.window.saveProject();
+  CHECK( readBytes( projects.pathB ).contains( datasetName.toUtf8() ) );
 
   // Failed Save As: the target is an existing DIRECTORY, so the write must
   // refuse before the transaction mutates anything. Identity, store binding,

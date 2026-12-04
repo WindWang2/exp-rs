@@ -1,0 +1,13 @@
+{
+  "id": "otb_tools:otb_kmeans_classification",
+  "task": "classification",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "Unsupervised KMeans classification (OTB): sample, train, classify in one pass.",
+  "tags": [
+    "kmeans",
+    "unsupervised",
+    "otb"
+  ]
+}

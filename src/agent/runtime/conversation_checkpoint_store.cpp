@@ -34,10 +34,53 @@ struct State
   QJsonObject checkpoint;
   QByteArray checkpointJson;
   QString checkpointSha256;
+  QString restoreMode;
+  QString migratedFrom;
   QString interruptedRunId;
   QList<ExecutionRef> executionRefs;
   QString error;
 };
+
+// Version admission table (GOAL default): the pinned runtime restores fully,
+// the previous product release downgrades to history-only display data, a
+// newer semantic version is refused as produced-by-newer-runtime and every
+// other value is refused as unsupported. Keep these two literals the only
+// version knowledge in this store; the pinned value must move together with
+// src/agent/runtime/pi_process.cpp and the vendor lock.
+constexpr auto kPinnedPiVersion = "1.7.0";
+constexpr auto kLegacyPiVersion = "1.5.2";
+
+bool parseSemanticVersion( const QString &value, int (&parts)[3] )
+{
+  const QStringList segments = value.split( QLatin1Char( '.' ) );
+  if ( segments.size() != 3 ) return false;
+  for ( int index = 0; index < 3; ++index )
+  {
+    const QString &segment = segments[index];
+    if ( segment.isEmpty() || segment.size() > 9 ) return false;
+    for ( const QChar character : segment )
+      if ( character < QLatin1Char( '0' ) || character > QLatin1Char( '9' ) ) return false;
+    parts[index] = segment.toInt();
+  }
+  return true;
+}
+
+bool isSemanticVersionNewerThan( const QString &version, const char *baseline )
+{
+  int parsed[3] = {};
+  int base[3] = {};
+  if ( !parseSemanticVersion( version, parsed ) || !parseSemanticVersion( QLatin1String( baseline ), base ) ) return false;
+  return parsed[0] != base[0] ? parsed[0] > base[0]
+       : parsed[1] != base[1] ? parsed[1] > base[1]
+       : parsed[2] > base[2];
+}
+
+QString restoreModeFor( const QString &version )
+{
+  if ( version == QLatin1String( kPinnedPiVersion ) ) return QStringLiteral( "full" );
+  if ( version == QLatin1String( kLegacyPiVersion ) ) return QStringLiteral( "history-only" );
+  return {};
+}
 
 QString sha256( const QByteArray &bytes )
 {
@@ -95,10 +138,11 @@ QJsonArray refsToJson( const QList<ExecutionRef> &refs )
   return array;
 }
 
-bool exactKeys( const QJsonObject &object, const QSet<QString> &keys )
+bool exactKeys( const QJsonObject &object, const QSet<QString> &keys, const QSet<QString> &optional = {} )
 {
-  if ( object.size() != keys.size() ) return false;
-  for ( auto it = object.begin(); it != object.end(); ++it ) if ( !keys.contains( it.key() ) ) return false;
+  if ( object.size() < keys.size() || object.size() > keys.size() + optional.size() ) return false;
+  for ( auto it = object.begin(); it != object.end(); ++it )
+    if ( !keys.contains( it.key() ) && !optional.contains( it.key() ) ) return false;
   return true;
 }
 
@@ -115,7 +159,7 @@ QString parseObject( const QByteArray &bytes, QJsonObject &object )
 }
 
 QString validateCheckpoint( const Binding &binding, const QByteArray &bytes,
-                            QJsonObject &checkpoint, QByteArray &compact )
+                            QJsonObject &checkpoint, QByteArray &compact, QString &restoreMode )
 {
   if ( bytes.size() > Store::kMaxCheckpointBytes ) return QStringLiteral( "checkpoint_too_large" );
   if ( const QString error = parseObject( bytes, checkpoint ); !error.isEmpty() ) return error;
@@ -124,20 +168,37 @@ QString validateCheckpoint( const Binding &binding, const QByteArray &bytes,
     QStringLiteral( "toolRevision" ), QStringLiteral( "sdkReceiptSha256" ), QStringLiteral( "systemPromptSha256" ),
     QStringLiteral( "status" ), QStringLiteral( "header" ), QStringLiteral( "entries" ), QStringLiteral( "leafId" ) };
   if ( !exactKeys( checkpoint, keys ) ) return QStringLiteral( "checkpoint_invalid" );
-  if ( checkpoint.value( QStringLiteral( "schema" ) ).toString() != QLatin1String( "sicnu.pi-checkpoint/1" )
-       || checkpoint.value( QStringLiteral( "piVersion" ) ).toString() != QLatin1String( "1.5.2" ) )
-    return QStringLiteral( "checkpoint_version_unsupported" );
+  if ( checkpoint.value( QStringLiteral( "schema" ) ).toString() != QLatin1String( "sicnu.pi-checkpoint/1" ) )
+    return QStringLiteral( "checkpoint_invalid" );
+  const QString piVersion = checkpoint.value( QStringLiteral( "piVersion" ) ).toString();
+  const QString mode = restoreModeFor( piVersion );
+  if ( mode.isEmpty() && isSemanticVersionNewerThan( piVersion, kPinnedPiVersion ) )
+    return QStringLiteral( "checkpoint-newer-than-runtime" );
+  if ( mode.isEmpty() ) return QStringLiteral( "checkpoint-unsupported-version" );
+  restoreMode = mode;
   if ( checkpoint.value( QStringLiteral( "status" ) ).toString() != QLatin1String( "completed" ) )
     return QStringLiteral( "checkpoint_not_completed" );
   for ( const QString &key : { QStringLiteral( "checkpointId" ), QStringLiteral( "conversationId" ), QStringLiteral( "projectId" ),
                               QStringLiteral( "completedRunId" ), QStringLiteral( "toolRevision" ) } )
     if ( !checkpoint.value( key ).isString() || !identity( checkpoint.value( key ).toString() ) )
       return QStringLiteral( "checkpoint_invalid" );
+  // Runtime-dependent facts (SDK receipt hash, tool catalog revision, system
+  // prompt hash) legitimately change across an SDK upgrade: a genuine 1.5.2
+  // record stores the 1.5.2 values and can never match the 1.7.0 binding. The
+  // admission table therefore binds history-only records to the stable
+  // identities (project + conversation) and keeps the strict five-way binding
+  // only for full restores. The digest fields stay structurally validated.
+  const bool historyOnly = mode == QLatin1String( "history-only" );
+  for ( const QString &key : { QStringLiteral( "sdkReceiptSha256" ), QStringLiteral( "systemPromptSha256" ) } )
+    if ( !checkpoint.value( key ).isString() || !digest( checkpoint.value( key ).toString() ) )
+      return QStringLiteral( "checkpoint_invalid" );
   if ( checkpoint.value( QStringLiteral( "projectId" ) ).toString() != binding.projectId
-       || checkpoint.value( QStringLiteral( "conversationId" ) ).toString() != binding.conversationId
-       || checkpoint.value( QStringLiteral( "sdkReceiptSha256" ) ).toString() != binding.sdkReceiptSha256
-       || checkpoint.value( QStringLiteral( "toolRevision" ) ).toString() != binding.toolRevision
-       || checkpoint.value( QStringLiteral( "systemPromptSha256" ) ).toString() != binding.systemPromptSha256 )
+       || checkpoint.value( QStringLiteral( "conversationId" ) ).toString() != binding.conversationId )
+    return QStringLiteral( "checkpoint_binding_mismatch" );
+  if ( !historyOnly
+       && ( checkpoint.value( QStringLiteral( "sdkReceiptSha256" ) ).toString() != binding.sdkReceiptSha256
+            || checkpoint.value( QStringLiteral( "toolRevision" ) ).toString() != binding.toolRevision
+            || checkpoint.value( QStringLiteral( "systemPromptSha256" ) ).toString() != binding.systemPromptSha256 ) )
     return QStringLiteral( "checkpoint_binding_mismatch" );
   // SDK entry/tree/tool-pair validation remains in the Node module. Do not
   // create a second implementation of that versioned format in this store.
@@ -197,7 +258,14 @@ State readState( const QString &path, const Binding &binding )
   if ( !parseObject( bytes, envelope ).isEmpty() ) { state.error = QStringLiteral( "checkpoint_store_corrupt" ); return state; }
   const QSet<QString> keys{ QStringLiteral( "schema" ), QStringLiteral( "projectId" ), QStringLiteral( "conversationId" ),
     QStringLiteral( "checkpoint" ), QStringLiteral( "checkpointSha256" ), QStringLiteral( "incompleteRunId" ), QStringLiteral( "executionRefs" ) };
-  if ( !exactKeys( envelope, keys ) ) { state.error = QStringLiteral( "checkpoint_store_corrupt" ); return state; }
+  // restoreMode/migratedFrom are written by this version of the store and are
+  // derived from the checkpoint when an older envelope omits them. A recorded
+  // mode that contradicts the payload version is corruption, not metadata.
+  const QSet<QString> optionalKeys{ QStringLiteral( "restoreMode" ), QStringLiteral( "migratedFrom" ) };
+  if ( !exactKeys( envelope, keys, optionalKeys ) ) { state.error = QStringLiteral( "checkpoint_store_corrupt" ); return state; }
+  for ( const QString &key : optionalKeys )
+    if ( envelope.contains( key ) && !envelope.value( key ).isString() )
+    { state.error = QStringLiteral( "checkpoint_store_corrupt" ); return state; }
   if ( envelope.value( QStringLiteral( "schema" ) ).toString() != QLatin1String( "sicnu.pi-conversation-store/1" ) )
   { state.error = QStringLiteral( "checkpoint_store_version_unsupported" ); return state; }
   if ( envelope.value( QStringLiteral( "projectId" ) ).toString() != binding.projectId
@@ -241,8 +309,20 @@ State readState( const QString &path, const Binding &binding )
     return state;
   }
   if ( !payload.isObject() ) { state.error = QStringLiteral( "checkpoint_store_corrupt" ); return state; }
+  QString mode;
   state.error = validateCheckpoint( binding, QJsonDocument( payload.toObject() ).toJson( QJsonDocument::Compact ),
-                                    state.checkpoint, state.checkpointJson );
+                                    state.checkpoint, state.checkpointJson, mode );
+  if ( state.error.isEmpty() )
+  {
+    const QString recordedMode = envelope.value( QStringLiteral( "restoreMode" ) ).toString();
+    if ( !recordedMode.isEmpty() && recordedMode != mode )
+    { state.error = QStringLiteral( "checkpoint_store_corrupt" ); return state; }
+    state.restoreMode = mode;
+    const QString recordedFrom = envelope.value( QStringLiteral( "migratedFrom" ) ).toString();
+    state.migratedFrom = mode == QLatin1String( "history-only" )
+      ? ( recordedFrom.isEmpty() ? state.checkpoint.value( QStringLiteral( "piVersion" ) ).toString() : recordedFrom )
+      : recordedFrom;
+  }
   if ( state.error.isEmpty() && ( !digest( state.checkpointSha256 ) || sha256( state.checkpointJson ) != state.checkpointSha256 ) )
     state.error = QStringLiteral( "checkpoint_store_corrupt" );
   return state;
@@ -254,7 +334,8 @@ WriteResult publish( const QString &path, const Binding &binding, const State &s
     { QStringLiteral( "projectId" ), binding.projectId }, { QStringLiteral( "conversationId" ), binding.conversationId },
     { QStringLiteral( "checkpoint" ), state.checkpoint.isEmpty() ? QJsonValue( QJsonValue::Null ) : QJsonValue( state.checkpoint ) },
     { QStringLiteral( "checkpointSha256" ), state.checkpointSha256 }, { QStringLiteral( "incompleteRunId" ), state.interruptedRunId },
-    { QStringLiteral( "executionRefs" ), refsToJson( state.executionRefs ) } };
+    { QStringLiteral( "executionRefs" ), refsToJson( state.executionRefs ) },
+    { QStringLiteral( "restoreMode" ), state.restoreMode }, { QStringLiteral( "migratedFrom" ), state.migratedFrom } };
   const QByteArray bytes = QJsonDocument( envelope ).toJson( QJsonDocument::Compact );
   if ( bytes.size() > Store::kMaxStoreBytes ) return { false, QStringLiteral( "checkpoint_too_large" ) };
   platform::sidecar::WriteRequest request;
@@ -297,14 +378,19 @@ ConversationCheckpointWriteResult ConversationCheckpointStore::saveCompleted(
   if ( !validBinding( binding ) ) return { false, QStringLiteral( "checkpoint_store_invalid_binding" ) };
   QJsonObject checkpoint;
   QByteArray compact;
-  if ( const QString error = validateCheckpoint( binding, checkpointJson, checkpoint, compact ); !error.isEmpty() ) return { false, error };
-  return mutate( m_directory, binding, [&checkpoint, &compact]( State &state ) -> QString {
+  QString restoreMode;
+  if ( const QString error = validateCheckpoint( binding, checkpointJson, checkpoint, compact, restoreMode ); !error.isEmpty() )
+    return { false, error };
+  return mutate( m_directory, binding, [&checkpoint, &compact, &restoreMode]( State &state ) -> QString {
     if ( !state.interruptedRunId.isEmpty()
          && state.interruptedRunId != checkpoint.value( QStringLiteral( "completedRunId" ) ).toString() )
       return QStringLiteral( "checkpoint_stale_run" );
     state.checkpoint = checkpoint;
     state.checkpointJson = compact;
     state.checkpointSha256 = sha256( compact );
+    state.restoreMode = restoreMode;
+    state.migratedFrom = restoreMode == QLatin1String( "history-only" )
+      ? checkpoint.value( QStringLiteral( "piVersion" ) ).toString() : QString();
     state.interruptedRunId.clear();
     state.executionRefs.clear();
     return {};
@@ -361,11 +447,14 @@ ConversationCheckpointWriteResult ConversationCheckpointStore::acknowledgeInterr
 
 ConversationCheckpointLoadResult ConversationCheckpointStore::load( const ConversationCheckpointBinding &binding ) const
 {
-  if ( !validBinding( binding ) ) return { false, {}, {}, {}, {}, QStringLiteral( "checkpoint_store_invalid_binding" ) };
-  if ( const QString error = checkDirectory( m_directory, false ); !error.isEmpty() ) return { false, {}, {}, {}, {}, error };
+  if ( !validBinding( binding ) )
+    return { false, {}, {}, {}, {}, {}, {}, QStringLiteral( "checkpoint_store_invalid_binding" ) };
+  if ( const QString error = checkDirectory( m_directory, false ); !error.isEmpty() )
+    return { false, {}, {}, {}, {}, {}, {}, error };
   const State state = readState( storagePath( m_directory, binding ), binding );
-  if ( !state.error.isEmpty() ) return { state.found, {}, {}, {}, {}, state.error };
-  return { state.found, state.checkpointJson, state.checkpointSha256, state.interruptedRunId, state.executionRefs, {} };
+  if ( !state.error.isEmpty() ) return { state.found, {}, {}, {}, {}, {}, {}, state.error };
+  return { state.found, state.checkpointJson, state.checkpointSha256, state.restoreMode, state.migratedFrom,
+    state.interruptedRunId, state.executionRefs, {} };
 }
 
 } // namespace sicnu::agent::runtime

@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <atomic>
 #include <mutex>
+#include <utility>
 
 namespace sicnu::workspace
 {
@@ -882,6 +883,57 @@ bool GovernanceStore::checkpointForBackup()
     if ( !s.stepRow() )
         return false;
     return s.i64( 0 ) == 0; // 0 = no reader/writer blocked the reset
+}
+
+bool GovernanceStore::openSnapshot( const QString &dbPath, const GovernanceStore &source )
+{
+    GovernanceStore target;
+    target.m_impl = new Impl;
+    target.m_storePath = dbPath;
+    sqlite3 *&db = target.m_impl->db;
+    if ( sqlite3_open_v2( dbPath.toUtf8().constData(), &db,
+                          SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr ) != SQLITE_OK )
+        return false;
+    sqlite3_busy_timeout( db, 5000 );
+    {
+        // open() runs schema migrations and audit retention. Inspect an
+        // existing destination without modifying it before the backup commits.
+        Stmt table( db, "SELECT 1 FROM sqlite_master WHERE type='table' AND name NOT GLOB 'sqlite_*' LIMIT 1" );
+        if ( !table )
+            return false;
+        if ( table.stepRow() )
+        {
+            Stmt version( db, "SELECT value FROM gov_meta WHERE key='schema_version'" );
+            if ( !version || !version.stepRow() || version.text( 0 ) != QLatin1String( SICNU_GOVERNANCE_SCHEMA_VERSION ) )
+                return false;
+        }
+        else if ( table.stepFailed() )
+            return false;
+    }
+
+    // Serialize the copy and handle swap against all writers to the live
+    // store. A distinct source is the service's private in-memory staging DB.
+    QWriteLocker guard( &m_lifecycle );
+    {
+        QReadLocker sourceGuard( &source == this ? nullptr : &source.m_lifecycle );
+        if ( !source.m_impl )
+            return false;
+        std::lock_guard<std::mutex> lock( source.m_impl->mutex );
+        sqlite3_backup *backup = sqlite3_backup_init( db, "main", source.m_impl->db, "main" );
+        if ( !backup )
+            return false;
+        const int step = sqlite3_backup_step( backup, -1 );
+        const int finish = sqlite3_backup_finish( backup );
+        if ( step != SQLITE_DONE || finish != SQLITE_OK )
+            return false;
+    }
+
+    target.m_impl->schemaVersion = QStringLiteral( SICNU_GOVERNANCE_SCHEMA_VERSION );
+    target.m_impl->exec( "PRAGMA journal_mode=WAL" );
+    target.m_impl->exec( "PRAGMA synchronous=NORMAL" );
+    std::swap( m_impl, target.m_impl );
+    m_storePath.swap( target.m_storePath );
+    return true;
 }
 
 Result<void> GovernanceStore::upsertAsset( const GovernedAsset &asset )

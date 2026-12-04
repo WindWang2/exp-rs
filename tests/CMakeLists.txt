@@ -205,6 +205,8 @@ function(sicnu_add_sdk_test NAME)
   # Optional TEST_PREFIX (D15): forwarded so track gates can select cases by
   # binary name (`ctest -R "test_xxx::"`) — bare English case names are not
   # selectable by any domain gate (R2 finding, track-16).
+  # Optional LABELS: forwarded to sicnu_discover_tests so a binary can join an
+  # additive selection lane (e.g. tier=platform, #1682) on top of FAST.
   cmake_parse_arguments(SDKT "" "TEST_PREFIX" "" ${ARGN})
   add_executable(${NAME} ${NAME}.cpp)
   target_link_libraries(${NAME} PRIVATE
@@ -250,7 +252,7 @@ endfunction()
 
 # Helper function to add a Catch2 offscreen UI dialog test executable
 function(sicnu_add_dialog_test NAME)
-  cmake_parse_arguments(PARSE_ARGV 1 ARG "NO_DEFAULT_MAIN" "MAIN_SOURCE" "SOURCES;EXTRA_LIBS;EXTRA_INCLUDES")
+  cmake_parse_arguments(PARSE_ARGV 1 ARG "NO_DEFAULT_MAIN" "MAIN_SOURCE;TEST_PREFIX" "SOURCES;EXTRA_LIBS;EXTRA_INCLUDES")
 
   set(_srcs ${NAME}.cpp)
   if(ARG_MAIN_SOURCE)
@@ -306,7 +308,13 @@ function(sicnu_add_dialog_test NAME)
     CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
   )
   sicnu_link_jsoncpp(${NAME})
-  sicnu_discover_tests(${NAME})
+  # Optional TEST_PREFIX (same D15 gate-selection mechanism as the other
+  # adders): forwarded so track gates can select cases by binary name.
+  if(ARG_TEST_PREFIX)
+    sicnu_discover_tests(${NAME} TEST_PREFIX "${ARG_TEST_PREFIX}")
+  else()
+    sicnu_discover_tests(${NAME})
+  endif()
 endfunction()
 
 # Single jsoncpp resolution for hand-rolled test targets (#653): the canonical
@@ -375,6 +383,45 @@ catch_discover_tests(test_sample_fixtures
 
 # Geospatial I/O Foundation 4.0 (light targets — see sicnu_add_io_test above).
 sicnu_add_io_test(test_io_canonical_metadata)
+
+# Track 02 WP A — Qt-free batch diagnosis seam (light geospatial target).
+sicnu_add_io_test(test_data_doctor_batch)
+
+# Track 02 WP A — Data Doctor panel (offscreen dialog over RsScanPool seam).
+sicnu_add_dialog_test(test_data_doctor_dialog
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/data_doctor_dialog.cpp
+  EXTRA_LIBS sicnu_geospatial
+  TEST_PREFIX "test_data_doctor_dialog::"
+)
+
+# Track 02 WP C — runtime observability panel (offscreen, read-only sections).
+sicnu_add_dialog_test(test_runtime_observability_dialog
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/runtime_observability_dialog.cpp
+  EXTRA_LIBS sicnu_geospatial sicnu_runtime
+  TEST_PREFIX "test_runtime_observability_dialog::"
+)
+target_compile_definitions(test_runtime_observability_dialog PRIVATE CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+
+# Track 02 WP E — toolbox sidecar coverage gate (light C++ mirror of the
+# scripts/algorithm_meta Python gates).
+add_executable(test_algorithm_meta_coverage processing/test_algorithm_meta_coverage.cpp)
+target_link_libraries(test_algorithm_meta_coverage PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+)
+target_compile_definitions(test_algorithm_meta_coverage PRIVATE CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_include_directories(test_algorithm_meta_coverage PRIVATE ${CMAKE_BINARY_DIR})
+set_target_properties(test_algorithm_meta_coverage PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+sicnu_discover_tests(test_algorithm_meta_coverage TEST_PREFIX "test_algorithm_meta_coverage::")
+
+# Track 02 WP D — STAC COG badge + remote range validation (local HTTP fixture).
+sicnu_add_dialog_test(test_stac_cog_validation
+  ${CMAKE_SOURCE_DIR}/tests/support/http_range_server.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/stac_browser_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/stac_client.cpp
+  EXTRA_LIBS sicnu_geospatial
+  TEST_PREFIX "test_stac_cog_validation::"
+)
 
 # RS14-07 Parameter Sensitivity & Uncertainty Studio (light study targets).
 sicnu_add_study_test(test_study_spec)
@@ -1073,6 +1120,114 @@ sicnu_discover_tests(test_async_algorithm_runner)
 add_executable(test_theme_selector_parity
   test_theme_selector_parity.cpp
 )
+
+# Outputs management track (GOAL 05 / WP-A): Qt-free OutputCatalog +
+# output_export contract suite. Compiles the framework TUs directly so the
+# binary links only Catch2 + jsoncpp — no Qt, no QGIS.
+add_executable(test_output_catalog
+  test_output_catalog.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
+)
+target_link_libraries(test_output_catalog PRIVATE
+  Catch2::Catch2WithMain
+  jsoncpp
+)
+target_include_directories(test_output_catalog PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/processing
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_output_catalog TEST_PREFIX "test_output_catalog::")
+
+# Outputs management track (GOAL 05 / WP-B): MCP resources/* core (URI,
+# pagination, bounded blob reads, manifests). Qt Core only — no QGIS, no GUI.
+add_executable(test_mcp_resources
+  test_mcp_resources.cpp
+  ${CMAKE_SOURCE_DIR}/src/agent/mcp_resources.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
+)
+target_link_libraries(test_mcp_resources PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  jsoncpp
+)
+target_include_directories(test_mcp_resources PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_mcp_resources TEST_PREFIX "test_mcp_resources::")
+
+# Outputs management track (GOAL 05 / WP-E): retention evaluation semantics
+# + audit-record round trip. Qt Core only (retention core is Qt-free; the
+# record type rides QJsonObject).
+add_executable(test_output_retention
+  test_output_retention.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_retention.cpp
+  ${CMAKE_SOURCE_DIR}/src/data/governance/retention_records.cpp
+)
+target_link_libraries(test_output_retention PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  sicnu_data
+  jsoncpp
+)
+target_include_directories(test_output_retention PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_output_retention TEST_PREFIX "test_output_retention::")
+
+# Outputs management track (GOAL 05 / WP-E): the Generated Outputs
+# preferences page persists its three keys and stays configuration-only.
+add_executable(test_preferences_outputs
+  test_preferences_outputs.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/preferences_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/dialog_help_catalog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/dialog_utils.cpp
+)
+target_link_libraries(test_preferences_outputs PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  Qt6::Test
+  qgis_core
+  qgis_gui
+  sicnu_processing
+  sicnu_data
+  GDAL::GDAL
+)
+target_include_directories(test_preferences_outputs PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_preferences_outputs PROPERTIES AUTOMOC ON)
+sicnu_discover_tests(test_preferences_outputs TEST_PREFIX "test_preferences_outputs::" TIMEOUT 300)
+
+# Outputs management track (GOAL 05 / WP-C): the Dock outputs panel model +
+# widget action-state contract (grouping, filters, referenced-discard gate).
+qt_add_executable(test_results_panel
+  test_results_panel.cpp
+)
+target_link_libraries(test_results_panel PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  sicnu_agent
+  sicnu_data
+  sicnu_processing
+)
+target_include_directories(test_results_panel PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_results_panel TEST_PREFIX "test_results_panel::" TIMEOUT 300)
 target_link_libraries(test_theme_selector_parity PRIVATE
   Catch2::Catch2WithMain
   Qt6::Core
@@ -1084,7 +1239,7 @@ target_include_directories(test_theme_selector_parity PRIVATE
 target_compile_definitions(test_theme_selector_parity PRIVATE
   CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
-sicnu_discover_tests(test_theme_selector_parity)
+sicnu_discover_tests(test_theme_selector_parity TEST_PREFIX "test_theme_selector_parity::")
 
 # Exercise toolbar font/row geometry without the full application shell.
 add_executable(test_toolbar_flow_host
@@ -2791,6 +2946,34 @@ target_include_directories(test_mcp_server PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 sicnu_discover_tests(test_mcp_server)
+
+# Track 02 WP B — MCP prompts surface (recipe-catalog projection).
+add_executable(test_mcp_prompts agent/test_mcp_prompts.cpp ../src/agent/mcp_server.cpp ../src/app/shell/processing_job_adapter.cpp)
+target_link_libraries(test_mcp_prompts PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  qgis_gui
+  sicnu_processing
+  sicnu_task_center
+  sicnu_data
+  sicnu_agent
+  Sicnu::experiment
+  Sicnu::experiment_bridge
+  GDAL::GDAL
+  Sicnu::agent_ops
+  jsoncpp
+)
+target_compile_definitions(test_mcp_prompts PRIVATE CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_include_directories(test_mcp_prompts PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_mcp_prompts PROPERTIES AUTOMOC ON RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+sicnu_discover_tests(test_mcp_prompts TEST_PREFIX "test_mcp_prompts::")
 
 # R14-C: run_workflow / resume_workflow server-side cancellation over the
 # real protocol entry (same compile-in-process pattern as test_mcp_server).
@@ -4649,6 +4832,7 @@ target_compile_definitions(test_execution_plane_7 PRIVATE
 # identity. RUN_SERIAL: stress cases share the TaskCenter/JobEngine
 # singletons and measure wall-clock scaling.
 sicnu_add_test(test_execution_plane_8 TIMEOUT 1200 RUN_SERIAL TRUE)
+target_link_libraries(test_execution_plane_8 PRIVATE Qt6::Test)
 target_compile_definitions(test_execution_plane_8 PRIVATE
     SICNU_WORKER_EXE="$<TARGET_FILE:sicnu_worker>"
 )
@@ -4819,6 +5003,7 @@ endif()
 # Resource-aware scheduler tests (Phase C): pure TaskResourceBudget unit tests +
 # TaskCenter integration of the RAM-budget launch gate.
 sicnu_add_test(test_task_resource_budget)
+target_link_libraries(test_task_resource_budget PRIVATE Qt6::Test)
 
 # Revision-aware execution cache (Phase F): fingerprint determinism/sensitivity +
 # cache opt-in/lookup/store/invalidate/invalidation.
@@ -6054,6 +6239,7 @@ target_include_directories(test_georef_match_task_center PRIVATE
 )
 set_target_properties(test_georef_match_task_center PROPERTIES AUTOMOC ON)
 sicnu_discover_tests(test_georef_match_task_center)
+target_link_libraries(test_georef_match_task_center PRIVATE Qt6::Test)
 
 add_executable(test_georef_session_state
   test_georef_session_state.cpp
@@ -7177,6 +7363,7 @@ if(SICNU_HAS_OPENCV AND TARGET qgis_app_obia)
   )
   set_target_properties(test_obia_task_center PROPERTIES AUTOMOC ON)
   sicnu_discover_tests(test_obia_task_center)
+  target_link_libraries(test_obia_task_center PRIVATE Qt6::Test)
 
   # #663 — rs:obia_* operator contract tests (engine matrix, CSV interchange,
   # interactive classify, hierarchy rehydrate).
@@ -8881,7 +9068,7 @@ target_link_libraries(test_python_approval_snapshot PRIVATE sicnu_agent sicnu_op
 sicnu_add_test(test_python_output_discard)
 target_link_libraries(test_python_output_discard PRIVATE sicnu_processing sicnu_task_center)
 
-sicnu_add_test(test_agent_copilot_ui)
+sicnu_add_test(test_agent_copilot_ui TEST_PREFIX "test_agent_copilot_ui::")
 target_link_libraries(test_agent_copilot_ui PRIVATE
   sicnu_agent
   sicnu_data
@@ -9123,6 +9310,78 @@ target_include_directories(test_output_committer PRIVATE
   ${CMAKE_SOURCE_DIR}/src
 )
 sicnu_discover_tests(test_output_committer)
+
+# Outputs management track (GOAL 05 / WP-B): asset:list_outputs / asset:export
+# / asset:discard over a seeded DataManager + WorkspaceService mirror, plus the
+# host admission contract (export/discard stay behind approval).
+qt_add_executable(test_asset_output_tools
+  test_asset_output_tools.cpp
+)
+target_link_libraries(test_asset_output_tools PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Test
+  qgis_core
+  qgis_gui
+  sicnu_agent
+  sicnu_processing
+  sicnu_task_center
+  sicnu_data
+)
+target_include_directories(test_asset_output_tools PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+)
+sicnu_discover_tests(test_asset_output_tools TEST_PREFIX "test_asset_output_tools::" TIMEOUT 300)
+
+# Outputs management track (GOAL 05 / WP-D): `outputs` CLI e2e. The fixture
+# target builds a REAL governed project; cli_outputs drives the actual
+# sicnu_geo_rs_cli binary over list/export/verify/purge (subprocess).
+add_executable(cli_outputs_fixture
+  cli_outputs_fixture.cpp
+)
+target_link_libraries(cli_outputs_fixture PRIVATE
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  Qt6::Xml
+  qgis_core
+  qgis_gui
+  Sicnu::qgis_display
+  sicnu_data
+  sicnu_processing
+)
+target_include_directories(cli_outputs_fixture PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(cli_outputs_fixture PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+add_test(
+  NAME cli_outputs_fixture_setup
+  COMMAND cli_outputs_fixture "${CMAKE_BINARY_DIR}/cli-outputs-fixture"
+)
+set_tests_properties(cli_outputs_fixture_setup PROPERTIES
+  FIXTURES_SETUP cli_outputs_fixture
+  TIMEOUT 300
+)
+sicnu_set_test_env(cli_outputs_fixture_setup)
+set(_sicnu_py_cli_outputs ${Python_EXECUTABLE})
+if(NOT _sicnu_py_cli_outputs)
+  set(_sicnu_py_cli_outputs python3)
+endif()
+add_test(
+  NAME cli_outputs
+  COMMAND ${_sicnu_py_cli_outputs}
+          ${CMAKE_CURRENT_SOURCE_DIR}/cli_outputs.py
+          $<TARGET_FILE:sicnu_geo_rs_cli>
+          "${CMAKE_BINARY_DIR}/cli-outputs-fixture"
+)
+set_tests_properties(cli_outputs PROPERTIES
+  FIXTURES_REQUIRED cli_outputs_fixture
+  TIMEOUT 600
+)
+sicnu_set_test_env(cli_outputs)
 
 # Spectral-index asset pipeline tests — first real caller of resolver + committer
 qt_add_executable(test_spectral_index_asset_pipeline
@@ -11091,6 +11350,14 @@ sicnu_add_sdk_test(test_cli_command_surface)
 sicnu_add_test(test_exprs_workflow_schema)
 target_link_libraries(test_exprs_workflow_schema PRIVATE sicnu_sdk)
 
+if(Python_EXECUTABLE AND TARGET sicnu_geo_rs_cli)
+  add_test(NAME cli_workflow_execution
+    COMMAND "${Python_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/cli_workflow_execution.py"
+            "$<TARGET_FILE:sicnu_geo_rs_cli>")
+  set_tests_properties(cli_workflow_execution PROPERTIES TIMEOUT 300)
+  sicnu_set_test_env(cli_workflow_execution)
+endif()
+
 # popen()/WEXITSTATUS CLI-spawn fixture is POSIX-only.
 if(NOT WIN32)
 # Surface-11: batch manifest runner (unit level, no CLI binary needed).
@@ -11170,6 +11437,7 @@ target_link_libraries(test_plugin_execution_barrier PRIVATE sicnu_plugins_framew
 # Plugin-platform 8.0: declarative UI schema renderer (host-owned widgets,
 # fake delegate; offscreen Qt).
 sicnu_add_test(test_plugin_ui_schema_host)
+target_link_libraries(test_plugin_ui_schema_host PRIVATE Qt6::Test)
 target_link_libraries(test_plugin_ui_schema_host PRIVATE sicnu_plugins_framework sicnu_sdk)
 
 
@@ -11474,6 +11742,7 @@ if(TARGET sicnu_agent_ops_ui)
     Catch2::Catch2WithMain
     sicnu_agent_ops_ui
     Qt6::Widgets
+    Qt6::Test
   )
   sicnu_discover_tests(test_agent_ops_ui_smoke)
 endif()
@@ -13442,6 +13711,8 @@ add_executable(test_experiment_studio_dock
   test_experiment_studio_dock.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/experiment_studio_dock.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/experiment_studio_dock.h
+  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/study_thread_registry.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/study_thread_registry.h
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.h
 )
@@ -13478,6 +13749,8 @@ add_executable(test_r29_t04_studio_spec_unification
   test_r29_t04_studio_spec_unification.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/experiment_studio_dock.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/experiment_studio_dock.h
+  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/study_thread_registry.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/study_thread_registry.h
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.h
 )
@@ -13510,6 +13783,8 @@ add_executable(test_r29_t04_studio_session_and_import
   test_r29_t04_studio_session_and_import.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/experiment_studio_dock.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/experiment_studio_dock.h
+  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/study_thread_registry.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/study_thread_registry.h
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.h
 )
@@ -14556,6 +14831,7 @@ sicnu_add_io_test(test_perf_io_observatory)
 target_include_directories(test_perf_io_observatory PRIVATE ${CMAKE_SOURCE_DIR}/tests)
 
 sicnu_add_test(test_perf_observatory TIMEOUT 900 RUN_SERIAL TRUE)
+target_link_libraries(test_perf_observatory PRIVATE Qt6::Test)
 target_sources(test_perf_observatory PRIVATE
   ${CMAKE_SOURCE_DIR}/src/app/panels/workspace_browser_panel.cpp
 )
@@ -19231,6 +19507,7 @@ add_executable(test_r27_t04_stac_pagination
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/stac_browser_dialog.cpp
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/dialog_utils.cpp
   ${CMAKE_SOURCE_DIR}/src/app/dialogs/dialog_help_catalog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/widgets/rs_scan_pool.cpp
 )
 target_link_libraries(test_r27_t04_stac_pagination PRIVATE
   Catch2::Catch2WithMain
@@ -19763,6 +20040,8 @@ add_executable(test_r28_t04_experiment_teardown
   test_r28_t04_experiment_teardown.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/experiment_studio_dock.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/experiment_studio_dock.h
+  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/study_thread_registry.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/study_thread_registry.h
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.h
 )
@@ -20550,6 +20829,8 @@ add_executable(test_r30_t07_gui
   test_r30_t07_gui.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/experiment_studio_dock.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/experiment_studio_dock.h
+  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/study_thread_registry.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/study_thread_registry.h
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.cpp
   ${CMAKE_SOURCE_DIR}/src/app/experiment_studio/sensitivity_chart_widget.h
   ${CMAKE_SOURCE_DIR}/src/app/workbench/dataset_experiment_panel.cpp
@@ -21190,3 +21471,378 @@ target_link_libraries(test_agent_tool_call_card PRIVATE Qt6::Widgets Qt6::Test)
 add_test(NAME test_agent_tool_call_card COMMAND test_agent_tool_call_card)
 set_tests_properties(test_agent_tool_call_card PROPERTIES
   ENVIRONMENT "QT_QPA_PLATFORM=offscreen" LABELS "FAST" TIMEOUT 30)
+
+# =========================================================================
+# tier=platform lane (#1682, goal-01 foundation-hardening R1).
+#
+# Selected by `ctest -L tier=platform` from the windows-test-tier job in
+# ci.yml and the macos-test-tier job in platform-tests-optin.yml. Registered
+# as MONOLITHIC aliases on purpose: catch_discover_tests' TEST_PROPERTIES
+# channel splits an escaped multi-label value when it generates the per-case
+# file (the additive label lands as a separate token — verified in R1), while
+# add_test + set_tests_properties sets LABELS exactly. The per-case
+# discovery above is untouched, so existing lanes and case-name regexes keep
+# working; the aliases are additive and bounded to five cross-platform-
+# sensitive binaries.
+# =========================================================================
+function(sicnu_add_platform_tier_alias NAME)
+  add_test(NAME platform_tier_${NAME} COMMAND ${NAME})
+  set_tests_properties(platform_tier_${NAME} PROPERTIES
+    LABELS "FAST;tier=platform"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    TIMEOUT 600)
+  # Parity with sicnu_discover_tests: sanitizer lanes suppress leak checks on
+  # discovered cases; the aliases must not diverge (review P2-2).
+  if(ENABLE_SANITIZERS)
+    set_tests_properties(platform_tier_${NAME} PROPERTIES
+      ENVIRONMENT_MODIFICATION "LSAN_OPTIONS=set:detect_leaks=0")
+  endif()
+endfunction()
+sicnu_add_platform_tier_alias(test_platform_portability)
+sicnu_add_platform_tier_alias(test_portability_source_contract)
+sicnu_add_platform_tier_alias(test_plugin_host_process)
+sicnu_add_platform_tier_alias(test_workflow_run_lock_r4)
+sicnu_add_platform_tier_alias(test_agent_ops_ui_smoke)
+
+# =========================================================================
+# goal-01 foundation-hardening (R2+): swarm P2 regression cases, issue #2163
+# family. One binary per topic family; each case pins the master defect it
+# contradicts (red) and the fixed contract (green). See
+# .planning/foundation-hardening-202612/EVIDENCE.md for the round ledger.
+# =========================================================================
+add_executable(test_agent_swarm_p2_data_platform test_agent_swarm_p2_data_platform.cpp)
+target_link_libraries(test_agent_swarm_p2_data_platform PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  sicnu_agent
+  Sicnu::dataset
+  Sicnu::experiment
+  SQLite::SQLite3
+)
+target_include_directories(test_agent_swarm_p2_data_platform PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_agent_swarm_p2_data_platform PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_agent_swarm_p2_data_platform TEST_PREFIX "test_agent_swarm_p2_data_platform::")
+
+add_executable(test_agent_swarm_p2_harness test_agent_swarm_p2_harness.cpp)
+target_link_libraries(test_agent_swarm_p2_harness PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  sicnu_agent
+)
+sicnu_link_jsoncpp(test_agent_swarm_p2_harness)
+target_include_directories(test_agent_swarm_p2_harness PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_agent_swarm_p2_harness PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_agent_swarm_p2_harness TEST_PREFIX "test_agent_swarm_p2_harness::")
+
+add_executable(test_agent_swarm_p2_spatial_tools test_agent_swarm_p2_spatial_tools.cpp)
+target_link_libraries(test_agent_swarm_p2_spatial_tools PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  sicnu_agent
+  GDAL::GDAL
+)
+sicnu_link_jsoncpp(test_agent_swarm_p2_spatial_tools)
+target_include_directories(test_agent_swarm_p2_spatial_tools PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_agent_swarm_p2_spatial_tools PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_agent_swarm_p2_spatial_tools TEST_PREFIX "test_agent_swarm_p2_spatial_tools::")
+
+add_executable(test_agent_swarm_p2_agentbench test_agent_swarm_p2_agentbench.cpp)
+target_link_libraries(test_agent_swarm_p2_agentbench PRIVATE
+  Catch2::Catch2WithMain
+  sicnu_agentbench
+)
+sicnu_link_jsoncpp(test_agent_swarm_p2_agentbench)
+target_include_directories(test_agent_swarm_p2_agentbench PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_agent_swarm_p2_agentbench PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_agent_swarm_p2_agentbench TEST_PREFIX "test_agent_swarm_p2_agentbench::")
+
+add_executable(test_agent_swarm_p2_tool_catalog test_agent_swarm_p2_tool_catalog.cpp)
+target_link_libraries(test_agent_swarm_p2_tool_catalog PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  sicnu_agent
+)
+target_include_directories(test_agent_swarm_p2_tool_catalog PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_agent_swarm_p2_tool_catalog PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_agent_swarm_p2_tool_catalog TEST_PREFIX "test_agent_swarm_p2_tool_catalog::")
+
+add_executable(test_processing_swarm_p2_registration test_processing_swarm_p2_registration.cpp)
+target_link_libraries(test_processing_swarm_p2_registration PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  sicnu_agent
+)
+target_include_directories(test_processing_swarm_p2_registration PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_processing_swarm_p2_registration PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_processing_swarm_p2_registration TEST_PREFIX "test_processing_swarm_p2_registration::")
+
+add_executable(test_processing_swarm_p2_otb test_processing_swarm_p2_otb.cpp)
+target_link_libraries(test_processing_swarm_p2_otb PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  qgis_gui
+  qgis_analysis
+  sicnu_processing
+)
+target_include_directories(test_processing_swarm_p2_otb PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_processing_swarm_p2_otb PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_processing_swarm_p2_otb TEST_PREFIX "test_processing_swarm_p2_otb::")
+
+add_executable(test_processing_swarm_p2_cli test_processing_swarm_p2_cli.cpp)
+target_link_libraries(test_processing_swarm_p2_cli PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  qgis_gui
+  qgis_analysis
+  sicnu_processing
+)
+target_include_directories(test_processing_swarm_p2_cli PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_processing_swarm_p2_cli PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_processing_swarm_p2_cli TEST_PREFIX "test_processing_swarm_p2_cli::")
+
+add_executable(test_operators_swarm_p2_model_catalog test_operators_swarm_p2_model_catalog.cpp)
+target_link_libraries(test_operators_swarm_p2_model_catalog PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  sicnu_operators
+)
+sicnu_link_jsoncpp(test_operators_swarm_p2_model_catalog)
+target_include_directories(test_operators_swarm_p2_model_catalog PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_operators_swarm_p2_model_catalog PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_operators_swarm_p2_model_catalog TEST_PREFIX "test_operators_swarm_p2_model_catalog::")
+
+add_executable(test_operators_swarm_p2_schema test_operators_swarm_p2_schema.cpp)
+target_link_libraries(test_operators_swarm_p2_schema PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  sicnu_operators
+)
+sicnu_link_jsoncpp(test_operators_swarm_p2_schema)
+target_include_directories(test_operators_swarm_p2_schema PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_operators_swarm_p2_schema PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_operators_swarm_p2_schema TEST_PREFIX "test_operators_swarm_p2_schema::")
+
+add_executable(test_operators_swarm_p2_misc test_operators_swarm_p2_misc.cpp)
+target_link_libraries(test_operators_swarm_p2_misc PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  qgis_core
+  sicnu_processing
+  sicnu_operators
+  sicnu_runtime
+  GDAL::GDAL
+)
+sicnu_link_jsoncpp(test_operators_swarm_p2_misc)
+target_include_directories(test_operators_swarm_p2_misc PRIVATE
+  ${CMAKE_SOURCE_DIR}
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_operators_swarm_p2_misc PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_operators_swarm_p2_misc TEST_PREFIX "test_operators_swarm_p2_misc::")
+
+add_executable(test_processing_swarm_p2_sar test_processing_swarm_p2_sar.cpp)
+target_link_libraries(test_processing_swarm_p2_sar PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  qgis_core
+  sicnu_processing
+  sicnu_operators
+  sicnu_runtime
+  GDAL::GDAL
+)
+sicnu_link_jsoncpp(test_processing_swarm_p2_sar)
+target_include_directories(test_processing_swarm_p2_sar PRIVATE
+  ${CMAKE_SOURCE_DIR}
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_processing_swarm_p2_sar PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_processing_swarm_p2_sar TEST_PREFIX "test_processing_swarm_p2_sar::")
+
+add_executable(test_agent_swarm_p2_tools test_agent_swarm_p2_tools.cpp)
+target_link_libraries(test_agent_swarm_p2_tools PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  sicnu_agent
+)
+target_include_directories(test_agent_swarm_p2_tools PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_agent_swarm_p2_tools PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_agent_swarm_p2_tools TEST_PREFIX "test_agent_swarm_p2_tools::")
+
+add_executable(test_processing_swarm_p2_vector test_processing_swarm_p2_vector.cpp)
+target_link_libraries(test_processing_swarm_p2_vector PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  qgis_gui
+  qgis_analysis
+  sicnu_processing
+)
+target_include_directories(test_processing_swarm_p2_vector PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_processing_swarm_p2_vector PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_processing_swarm_p2_vector TEST_PREFIX "test_processing_swarm_p2_vector::")
+
+add_executable(test_agent_swarm_p2_mapspec test_agent_swarm_p2_mapspec.cpp)
+target_link_libraries(test_agent_swarm_p2_mapspec PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  sicnu_agent
+)
+sicnu_link_jsoncpp(test_agent_swarm_p2_mapspec)
+target_include_directories(test_agent_swarm_p2_mapspec PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_agent_swarm_p2_mapspec PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_agent_swarm_p2_mapspec TEST_PREFIX "test_agent_swarm_p2_mapspec::")
+
+add_executable(test_app_swarm_p2_georef test_app_swarm_p2_georef.cpp)
+target_link_libraries(test_app_swarm_p2_georef PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  qgis_gui
+  qgis_analysis
+  sicnu_geo_rs_shell
+)
+target_include_directories(test_app_swarm_p2_georef PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_SOURCE_DIR}/src/app/georeferencer
+  ${CMAKE_SOURCE_DIR}/src/analysis/georeferencing
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_app_swarm_p2_georef PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_app_swarm_p2_georef TEST_PREFIX "test_app_swarm_p2_georef::")
+
+add_executable(test_processing_swarm_p2_r8 test_processing_swarm_p2_r8.cpp)
+target_link_libraries(test_processing_swarm_p2_r8 PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  qgis_core
+  sicnu_processing
+  sicnu_operators
+  sicnu_runtime
+  GDAL::GDAL
+)
+sicnu_link_jsoncpp(test_processing_swarm_p2_r8)
+target_include_directories(test_processing_swarm_p2_r8 PRIVATE
+  ${CMAKE_SOURCE_DIR}
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_processing_swarm_p2_r8 PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_processing_swarm_p2_r8 TEST_PREFIX "test_processing_swarm_p2_r8::")
+
+add_executable(test_geospatial_swarm_p2_probe test_geospatial_swarm_p2_probe.cpp)
+target_link_libraries(test_geospatial_swarm_p2_probe PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Sicnu::Geospatial
+)
+sicnu_link_jsoncpp(test_geospatial_swarm_p2_probe)
+target_include_directories(test_geospatial_swarm_p2_probe PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_geospatial_swarm_p2_probe PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_geospatial_swarm_p2_probe TEST_PREFIX "test_geospatial_swarm_p2_probe::")
+
+add_executable(test_geospatial_swarm_p2_products test_geospatial_swarm_p2_products.cpp)
+target_link_libraries(test_geospatial_swarm_p2_products PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Sicnu::Geospatial
+)
+sicnu_link_jsoncpp(test_geospatial_swarm_p2_products)
+target_include_directories(test_geospatial_swarm_p2_products PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_geospatial_swarm_p2_products PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+sicnu_discover_tests(test_geospatial_swarm_p2_products TEST_PREFIX "test_geospatial_swarm_p2_products::")

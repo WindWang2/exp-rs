@@ -9,6 +9,7 @@
 #include <QDomDocument>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonObject>
 #include <QTemporaryDir>
 
 #include <qgsapplication.h>
@@ -80,6 +81,77 @@ int main( int argc, char *argv[] )
   QgsProject::instance()->clear();
   QgsApplication::exitQgis();
   return result;
+}
+
+TEST_CASE( "Save As preserves the live governance index and future asset mirroring",
+           "[project][workspace_v3][save_as]" )
+{
+  QTemporaryDir dir;
+  REQUIRE( dir.isValid() );
+  const QString a = dir.filePath( QStringLiteral( "A.qgs" ) );
+  const QString b = dir.filePath( QStringLiteral( "B.qgs" ) );
+  auto context = sicnu::app::ProjectContext::createHeadless().take();
+  REQUIRE( context->openWorkspaceStore( a ) );
+  auto &workspace = context->workspaceService();
+  const auto first = context->dataManager().registerSource( RegisterRequest{ rasterSource() } );
+  REQUIRE_FALSE( first.assetId.isNull() );
+  const auto dataset = workspace.createDataset( QStringLiteral( "training" ), DatasetKind::Training,
+                                               { first.assetId.toString() } );
+  REQUIRE_FALSE( dataset.isNull() );
+  REQUIRE( workspace.audit( QStringLiteral( "test" ), QStringLiteral( "review" ),
+                            QStringLiteral( "dataset" ), dataset.toString() ) );
+  REQUIRE( context->reopenWorkspaceStore( a ) );
+  REQUIRE( context->reopenWorkspaceStore( b ) );
+  CHECK( workspace.dataManager() == &context->dataManager() );
+  REQUIRE( workspace.dataset( dataset.toString() ).has_value() );
+  REQUIRE_FALSE( workspace.auditTail( 1 ).isEmpty() );
+  CHECK( workspace.auditTail( 1 ).first().action == QStringLiteral( "review" ) );
+
+  SourceDescriptor next = rasterSource();
+  next.canonicalSource = syntheticSample( QStringLiteral( "samples/second.tif" ) );
+  const auto second = context->dataManager().registerSource( RegisterRequest{ next } );
+  REQUIRE_FALSE( second.assetId.isNull() );
+  CHECK( workspace.store().assetById( second.assetId.toString() ).has_value() );
+  GovernanceStore original;
+  REQUIRE( original.open( WorkspaceService::defaultStorePathFor( a ) ) );
+  CHECK( original.datasetById( dataset.toString() ).has_value() );
+  CHECK_FALSE( original.assetById( second.assetId.toString() ).has_value() );
+}
+
+TEST_CASE( "A refused Save As index keeps the document for the next save and retry",
+           "[project][workspace_v3][save_as]" )
+{
+  QTemporaryDir dir;
+  REQUIRE( dir.isValid() );
+  auto context = sicnu::app::ProjectContext::createHeadless().take();
+  REQUIRE( context->openWorkspaceStore( dir.filePath( QStringLiteral( "A.qgs" ) ) ) );
+  auto &workspace = context->workspaceService();
+  const auto id = workspace.createDataset( QStringLiteral( "keep-me" ), DatasetKind::Training );
+  REQUIRE_FALSE( id.isNull() );
+  const QJsonObject document = workspace.toProjectJson();
+
+  const QString target = dir.filePath( QStringLiteral( "B.qgs" ) );
+  GovernanceStore newer;
+  const QString targetStore = WorkspaceService::defaultStorePathFor( target );
+  REQUIRE( newer.open( targetStore ) );
+  auto resident = workspace.dataset( id.toString() ).value();
+  resident.header.name = QStringLiteral( "existing-B" );
+  REQUIRE( newer.upsertDataset( resident ).has_value() );
+  newer.setMeta( QStringLiteral( "schema_version" ), QStringLiteral( "99" ) );
+  newer.close();
+  REQUIRE_FALSE( context->reopenWorkspaceStore( target ) );
+  CHECK_FALSE( workspace.isStoreOpen() );
+  CHECK( workspace.cachedProjectJson() == document );
+  CHECK( workspace.storePath() == targetStore );
+  CHECK( workspace.dataManager() == &context->dataManager() );
+  REQUIRE( newer.open( targetStore ) );
+  CHECK( newer.isReadOnly() );
+  CHECK( newer.schemaVersion() == QStringLiteral( "99" ) );
+  REQUIRE( newer.datasetById( id.toString() ).has_value() );
+  CHECK( newer.datasetById( id.toString() )->header.name == QStringLiteral( "existing-B" ) );
+
+  REQUIRE( context->reopenWorkspaceStore( dir.filePath( QStringLiteral( "C.qgs" ) ) ) );
+  CHECK( workspace.dataset( id.toString() ).has_value() );
 }
 
 TEST_CASE( "Project format v3 round-trips governed state", "[project][workspace_v3]" )

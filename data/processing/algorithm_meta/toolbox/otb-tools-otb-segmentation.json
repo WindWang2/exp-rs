@@ -1,0 +1,12 @@
+{
+  "id": "otb_tools:otb_segmentation",
+  "task": "segmentation",
+  "input": "raster",
+  "output": "vector",
+  "gpu": false,
+  "notes": "OTB image segmentation (modes: meanshift, watershed, mprofiles, cc). Typical workflow tail: segmentation -> polygonize-style filtering -> classification.",
+  "tags": [
+    "segmentation",
+    "otb"
+  ]
+}

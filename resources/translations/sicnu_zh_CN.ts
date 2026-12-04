@@ -1545,6 +1545,113 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
     </message>
 </context>
 <context>
+    <name>DataDoctorDialog</name>
+    <message>
+        <source>Datasets to examine</source>
+        <translation>待检查数据集</translation>
+    </message>
+    <message>
+        <source>Add Files…</source>
+        <translation>添加文件…</translation>
+    </message>
+    <message>
+        <source>Select datasets</source>
+        <translation>选择数据集</translation>
+    </message>
+    <message>
+        <source>Add Path…</source>
+        <translation>添加路径…</translation>
+    </message>
+    <message>
+        <source>Dataset path or URL</source>
+        <translation>数据集路径或 URL</translation>
+    </message>
+    <message>
+        <source>Remove Selected</source>
+        <translation>移除所选</translation>
+    </message>
+    <message>
+        <source>Dataset</source>
+        <translation>数据集</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <translation>检查项</translation>
+    </message>
+    <message>
+        <source>Severity</source>
+        <translation>严重度</translation>
+    </message>
+    <message>
+        <source>Message</source>
+        <translation>消息</translation>
+    </message>
+    <message>
+        <source>Doctor findings</source>
+        <translation>体检发现</translation>
+    </message>
+    <message>
+        <source>Remediation advice</source>
+        <translation>修复建议</translation>
+    </message>
+    <message>
+        <source>Examine</source>
+        <translation>开始检查</translation>
+    </message>
+    <message>
+        <source>Cancel Examination</source>
+        <translation>取消检查</translation>
+    </message>
+    <message>
+        <source>Repair via Task Center</source>
+        <translation>经任务中心修复</translation>
+    </message>
+    <message>
+        <source>Examination summary</source>
+        <translation>检查摘要</translation>
+    </message>
+    <message>
+        <source>Examining %1 dataset(s)…</source>
+        <translation>正在检查 %1 个数据集…</translation>
+    </message>
+    <message>
+        <source>Repair task completed</source>
+        <translation>修复任务已完成</translation>
+    </message>
+    <message>
+        <source>Repair task failed: %1</source>
+        <translation>修复任务失败：%1</translation>
+    </message>
+    <message>
+        <source>%1 dataset(s): %2 completed, %3 cancelled, %4 timed out — %5 error(s), %6 warning(s)</source>
+        <translation>%1 个数据集：%2 个完成，%3 个已取消，%4 个超时 — %5 个错误，%6 个警告</translation>
+    </message>
+    <message>
+        <source>cancelled</source>
+        <translation>已取消</translation>
+    </message>
+    <message>
+        <source>timeout</source>
+        <translation>超时</translation>
+    </message>
+    <message>
+        <source>Select a finding to see its remediation advice.</source>
+        <translation>选择一条发现以查看其修复建议。</translation>
+    </message>
+    <message>
+        <source>No remediation selected</source>
+        <translation>未选择修复项</translation>
+    </message>
+    <message>
+        <source>Advice only — this build has no registered repair operator for it</source>
+        <translation>仅提供建议 — 当前构建未为其注册修复算子</translation>
+    </message>
+    <message>
+        <source>Submit %1 for this dataset through the Task Center</source>
+        <translation>通过任务中心为此数据集提交 %1</translation>
+    </message>
+</context>
+<context>
     <name>EffectPropertiesWidget</name>
     <message>
         <source>Effect type</source>
@@ -5912,6 +6019,62 @@ Shows placeholders for labels which could not be placed, e.g. due to overlaps wi
         <translation>外部工具</translation>
     </message>
     <message>
+        <source>Generated Outputs Delivery</source>
+        <translation>生成产物交付</translation>
+    </message>
+    <message>
+        <source>Default directory for exporting generated outputs...</source>
+        <translation>导出生成产物的默认目录…</translation>
+    </message>
+    <message>
+        <source>Prefill for the outputs panel and CLI export destination prompt.</source>
+        <translation>产物面板与 CLI 导出目标提示的预填目录。</translation>
+    </message>
+    <message>
+        <source>Default Download Directory</source>
+        <translation>默认下载目录</translation>
+    </message>
+    <message>
+        <source>Retention Policy</source>
+        <translation>保留策略</translation>
+    </message>
+    <message>
+        <source>Rules used by an explicit retention evaluation (outputs purge). Nothing is deleted automatically.</source>
+        <translation>供显式保留评估（outputs purge）使用的规则。系统不会自动删除任何内容。</translation>
+    </message>
+    <message>
+        <source> days</source>
+        <translation> 天</translation>
+    </message>
+    <message>
+        <source>Keep forever (no age purge)</source>
+        <translation>永久保留（不按期限清理）</translation>
+    </message>
+    <message>
+        <source>Temporary and archived outputs older than this are purge candidates. Committed outputs are never auto-deleted.</source>
+        <translation>超过该期限的临时与已归档产物会成为清理候选。已提交产物永远不会被自动删除。</translation>
+    </message>
+    <message>
+        <source>Keep outputs for</source>
+        <translation>产物保留期限</translation>
+    </message>
+    <message>
+        <source>Quota off</source>
+        <translation>不启用配额</translation>
+    </message>
+    <message>
+        <source>Size budget for temporary and archived outputs; oldest are purged first when exceeded. 0 disables the quota.</source>
+        <translation>临时与已归档产物的容量预算；超出时优先清理最旧的。0 表示不启用配额。</translation>
+    </message>
+    <message>
+        <source>Storage quota</source>
+        <translation>存储配额</translation>
+    </message>
+    <message>
+        <source>Generated Outputs</source>
+        <translation>生成产物</translation>
+    </message>
+    <message>
         <source>Version 1.0.0</source>
         <translation>版本 1.0.0</translation>
     </message>
@@ -5942,6 +6105,10 @@ Shows placeholders for labels which could not be placed, e.g. due to overlaps wi
     <message>
         <source>Log files (*.log);;All files (*)</source>
         <translation>日志文件 (*.log);;所有文件 (*)</translation>
+    </message>
+    <message>
+        <source>Select Default Download Directory</source>
+        <translation>选择默认下载目录</translation>
     </message>
     <message>
         <source>Interface Language</source>
@@ -7718,10 +7885,6 @@ Status: source missing — recoverable by re-linking
     <message>
         <source>Assets</source>
         <translation>资产</translation>
-    </message>
-    <message>
-        <source>Showing first %1 of %2 items — use the filter to narrow down</source>
-        <translation>仅显示前 %1 项 / 共 %2 项 — 使用过滤缩小范围</translation>
     </message>
     <message>
         <source>The data manager is unavailable.</source>
@@ -24577,6 +24740,14 @@ Click the button below to import data, or press Ctrl+O to open an existing proje
         <translation>引导工作流</translation>
     </message>
     <message>
+        <source>Data Doctor</source>
+        <translation>数据诊断</translation>
+    </message>
+    <message>
+        <source>Runtime Observability</source>
+        <translation>运行时可观测</translation>
+    </message>
+    <message>
         <source>Initializing Python...</source>
         <translation>正在初始化 Python...</translation>
     </message>
@@ -26928,6 +27099,14 @@ Cancel these tasks and continue?</source>
         <source>Agent tasks are still stopping. Keep this project open until they finish, then try again.</source>
         <translation>智能体任务仍在停止，请保持此工程打开，待任务结束后重试。</translation>
     </message>
+    <message>
+        <source>The project was saved to %1. Its governance database could not be opened or populated. The saved workspace document will be used until the database is available.</source>
+        <translation>项目已保存至 %1。其治理数据库无法打开或填充。在数据库可用之前，将使用已保存的工作区文档。</translation>
+    </message>
+    <message>
+        <source>No experiment is open for the current project.</source>
+        <translation>当前项目没有打开的实验。</translation>
+    </message>
 </context>
 <context>
     <name>Qgs25DRendererWidget</name>
@@ -27174,6 +27353,17 @@ Cancel these tasks and continue?</source>
     <message>
         <source>Join our User Mailing List</source>
         <translation>加入我们的用户邮件列表</translation>
+    </message>
+</context>
+<context>
+    <name>QgsAbstractContentCacheBase</name>
+    <message>
+        <source>%3 request failed [error: %1 - url: %2]</source>
+        <translation>%3 请求失败 [错误: %1 - url: %2]</translation>
+    </message>
+    <message>
+        <source>%4 request error [status: %1 - reason phrase: %2] for %3</source>
+        <translation>%4 请求错误 [状态: %1 - 原因短语: %2]（针对 %3）</translation>
     </message>
 </context>
 <context>
@@ -42602,11 +42792,6 @@ Saved scripts are auto loaded on QGIS startup.</source>
 </context>
 <context>
     <name>QgsFieldMappingModel</name>
-    <message>
-        <source>Field Mapping</source>
-        <extracomment>Emitted by QgsFieldMappingModel::ExpressionContextGenerator::createExpressionContext (src/gui/qgsfieldmappingmodel.cpp:653). The nested class has no tr() of its own, so unqualified lookup finds the enclosing QgsFieldMappingModel QObject's tr — this context is the runtime one. The older tracked copy under QgsFieldMappingModel::ExpressionContextGenerator is stale (lupdate no longer emits it) and was why zh_CN showed English here.</extracomment>
-        <translation>字段映射</translation>
-    </message>
     <message>
         <source>Source Expression</source>
         <translation>源表达式</translation>
@@ -73045,6 +73230,17 @@ enhancement</source>
     </message>
 </context>
 <context>
+    <name>QgsProjectStoredObjectManagerModelBase</name>
+    <message>
+        <source>Rename Layout</source>
+        <translation>重命名布局</translation>
+    </message>
+    <message>
+        <source>There is already a layout named “%1”.</source>
+        <translation>已存在名为“%1”的布局。</translation>
+    </message>
+</context>
+<context>
     <name>QgsProjectStyleSettings</name>
     <message>
         <source>Project Style</source>
@@ -90109,7 +90305,7 @@ Error was: %2</source>
     </message>
     <message>
         <source>Superseded.</source>
-        <translation>已被新请求替代。</translation>
+        <translation>已被取代。</translation>
     </message>
 </context>
 <context>
@@ -93423,6 +93619,133 @@ Object labels already assigned to this class are not cleared automatically and c
     </message>
 </context>
 <context>
+    <name>RuntimeObservabilityDialog</name>
+    <message>
+        <source>GPU inventory</source>
+        <translation>GPU 清单</translation>
+    </message>
+    <message>
+        <source>Index</source>
+        <translation>索引</translation>
+    </message>
+    <message>
+        <source>Device</source>
+        <translation>设备</translation>
+    </message>
+    <message>
+        <source>VRAM total</source>
+        <translation>显存总量</translation>
+    </message>
+    <message>
+        <source>VRAM free</source>
+        <translation>显存可用</translation>
+    </message>
+    <message>
+        <source>Compute capability</source>
+        <translation>计算能力</translation>
+    </message>
+    <message>
+        <source>GPU devices</source>
+        <translation>GPU 设备</translation>
+    </message>
+    <message>
+        <source>Model session pool</source>
+        <translation>模型会话池</translation>
+    </message>
+    <message>
+        <source>Session pool statistics</source>
+        <translation>会话池统计</translation>
+    </message>
+    <message>
+        <source>agent.run.metrics (recent)</source>
+        <translation>agent.run.metrics（最近）</translation>
+    </message>
+    <message>
+        <source>Run</source>
+        <translation>运行</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>状态</translation>
+    </message>
+    <message>
+        <source>Elapsed</source>
+        <translation>耗时</translation>
+    </message>
+    <message>
+        <source>Agent run metrics</source>
+        <translation>Agent 运行指标</translation>
+    </message>
+    <message>
+        <source>Fault registry (armed probes)</source>
+        <translation>故障注册表（已布防探针）</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>名称</translation>
+    </message>
+    <message>
+        <source>Mode</source>
+        <translation>模式</translation>
+    </message>
+    <message>
+        <source>Remaining</source>
+        <translation>剩余</translation>
+    </message>
+    <message>
+        <source>Calls</source>
+        <translation>调用次数</translation>
+    </message>
+    <message>
+        <source>Payload</source>
+        <translation>负载</translation>
+    </message>
+    <message>
+        <source>Armed faults</source>
+        <translation>已布防故障</translation>
+    </message>
+    <message>
+        <source>Unavailable: %1</source>
+        <translation>不可用：%1</translation>
+    </message>
+    <message>
+        <source>%1 MiB</source>
+        <translation>%1 MiB</translation>
+    </message>
+    <message>
+        <source>%1 NVIDIA device(s) reported by NVML</source>
+        <translation>NVML 报告了 %1 个 NVIDIA 设备</translation>
+    </message>
+    <message>
+        <source>cached %1 / max %2 — loads %3, hits %4, misses %5, evictions %6, coalesced waits %7; idle eviction %8 ms</source>
+        <translation>缓存 %1 / 上限 %2 — 加载 %3，命中 %4，未命中 %5，逐出 %6，合并等待 %7；空闲逐出 %8 ms</translation>
+    </message>
+    <message>
+        <source>Unavailable: no trace sink installed — agent.run.metrics events are recorded only with tracing on</source>
+        <translation>不可用：未安装追踪接收器 — 仅在追踪开启时记录 agent.run.metrics 事件</translation>
+    </message>
+    <message>
+        <source>File sink active: %1 (%2 dropped)</source>
+        <translation>文件接收器活动：%1（已丢弃 %2）</translation>
+    </message>
+    <message>
+        <source>Trace sink installed</source>
+        <translation>已安装追踪接收器</translation>
+    </message>
+    <message>
+        <source>%1 ms</source>
+        <translation>%1 ms</translation>
+    </message>
+    <message>
+        <source>%1 agent.run.metrics event(s) in the ring buffer</source>
+        <translation>环形缓冲区中有 %1 个 agent.run.metrics 事件</translation>
+    </message>
+    <message>
+        <source>%1 armed fault probe(s). Arming is a test-side operation — this panel never arms.</source>
+        <translation>%1 个已布防故障探针。布防是测试侧操作 — 本面板从不布防。</translation>
+    </message>
+</context>
+<context>
     <name>SchemaFormBuilder</name>
     <message>
         <source>Unit: %1</source>
@@ -95534,6 +95857,10 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
         <translation>资产</translation>
     </message>
     <message>
+        <source>COG</source>
+        <translation>COG</translation>
+    </message>
+    <message>
         <source>Search results. Select a row to load the assets.</source>
         <translation>检索结果。选中一行后加载资产。</translation>
     </message>
@@ -95566,6 +95893,26 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
         <translation>检索失败</translation>
     </message>
     <message>
+        <source>checking</source>
+        <translation>检查中</translation>
+    </message>
+    <message>
+        <source>not-applicable</source>
+        <translation>不适用</translation>
+    </message>
+    <message>
+        <source>pass</source>
+        <translation>通过</translation>
+    </message>
+    <message>
+        <source>fail: %1</source>
+        <translation>失败：%1</translation>
+    </message>
+    <message>
+        <source>unreachable: %1</source>
+        <translation>不可达：%1</translation>
+    </message>
+    <message>
         <source>Select a STAC item first.</source>
         <translation>请先选择一个 STAC 条目。</translation>
     </message>
@@ -95579,7 +95926,7 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
     </message>
     <message>
         <source>Failed to register/display STAC COG via Data Manager.</source>
-        <translation>无法通过数据管理器注册或显示 STAC COG。</translation>
+        <translation>无法通过数据管理器注册/显示 STAC COG。</translation>
     </message>
 </context>
 <context>
@@ -95661,20 +96008,20 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
 <context>
     <name>T</name>
     <message>
-        <source>%3 request failed [error: %1 - url: %2]</source>
-        <translation>%3 请求失败 [错误: %1 - url: %2]</translation>
-    </message>
-    <message>
-        <source>%4 request error [status: %1 - reason phrase: %2] for %3</source>
-        <translation>%4 请求错误 [状态: %1 - 原因短语: %2]（针对 %3）</translation>
-    </message>
-    <message>
         <source>Rename Layout</source>
         <translation>重命名布局</translation>
     </message>
     <message>
         <source>There is already a layout named “%1”.</source>
         <translation>已存在名为“%1”的布局。</translation>
+    </message>
+    <message>
+        <source>%3 request failed [error: %1 - url: %2]</source>
+        <translation>%3 请求失败 [错误: %1 - url: %2]</translation>
+    </message>
+    <message>
+        <source>%4 request error [status: %1 - reason phrase: %2] for %3</source>
+        <translation>%4 请求错误 [状态: %1 - 原因短语: %2]（针对 %3）</translation>
     </message>
 </context>
 <context>
@@ -98689,6 +99036,18 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
         <translation>恢复已保存的 Pi 对话记录，不重新启动任务</translation>
     </message>
     <message>
+        <source>Chat</source>
+        <translation>对话</translation>
+    </message>
+    <message>
+        <source>Outputs</source>
+        <translation>产物</translation>
+    </message>
+    <message>
+        <source>Outputs exported to %1%2</source>
+        <translation>产物已导出至 %1%2</translation>
+    </message>
+    <message>
         <source>This Pi session continues to use %1. Clear or restore the conversation to start a new session using the updated model settings.</source>
         <translation>当前 Pi 会话继续使用 %1。清空或恢复对话后，新会话将采用更新后的模型设置。</translation>
     </message>
@@ -98824,6 +99183,22 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
         <source>Earlier completion</source>
         <translation>先前完成</translation>
     </message>
+    <message>
+        <source>The saved conversation was created by a newer Pi runtime and cannot be restored here. Clear the conversation to start a new one. No tasks were restarted.</source>
+        <translation>已保存的对话由更新版本的 Pi 运行时创建，无法在此恢复。请清空当前对话以开始新对话。未重新启动任何任务。</translation>
+    </message>
+    <message>
+        <source>The saved conversation uses a Pi runtime version this application does not support and cannot be restored. Clear the conversation to start a new one. No tasks were restarted.</source>
+        <translation>已保存的对话使用的 Pi 运行时版本不受本应用支持，无法恢复。请清空当前对话以开始新对话。未重新启动任何任务。</translation>
+    </message>
+    <message>
+        <source>Restored earlier history from an older Pi runtime in read-only mode. This history cannot continue as a conversation; clear it to start a new one. No tasks were restarted.</source>
+        <translation>已以只读方式恢复旧版本 Pi 运行时创建的历史记录。该历史无法继续对话；请清空后开始新对话。未重新启动任何任务。</translation>
+    </message>
+    <message>
+        <source>A saved conversation from an older Pi runtime is read-only history and cannot continue as a session. Clear the conversation to start a new one. No tasks were restarted.</source>
+        <translation>旧版本 Pi 运行时的已保存对话是只读历史，无法作为会话继续。请清空当前对话以开始新对话。未重新启动任何任务。</translation>
+    </message>
 </context>
 <context>
     <name>sicnu::agent::LlmSettingsDialog</name>
@@ -98906,6 +99281,131 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
     <message>
         <source>Connection successful, but no content returned</source>
         <translation>连接成功，但未返回内容</translation>
+    </message>
+</context>
+<context>
+    <name>sicnu::agent::LlmStreamingClient</name>
+    <message>
+        <source>Refusing invalid model endpoint URL; expected an HTTP(S) base URL without embedded credentials, query or fragment.</source>
+        <translation>拒绝使用无效的模型端点 URL；请使用不含内嵌凭据、查询参数或片段的 HTTP(S) 基础 URL。</translation>
+    </message>
+    <message>
+        <source>Refusing to send the API key over plaintext http to a non-loopback host (%1); use an https endpoint or a local runtime.</source>
+        <translation>拒绝通过明文 HTTP 向非回环主机（%1）发送 API 密钥；请使用 HTTPS 端点或本地运行时。</translation>
+    </message>
+</context>
+<context>
+    <name>sicnu::agent::ResultsPanelModel</name>
+    <message>
+        <source>file missing</source>
+        <translation>文件缺失</translation>
+    </message>
+    <message>
+        <source>outputs</source>
+        <translation>个产物</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>名称</translation>
+    </message>
+    <message>
+        <source>Execution</source>
+        <translation>执行</translation>
+    </message>
+    <message>
+        <source>State</source>
+        <translation>状态</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>大小</translation>
+    </message>
+    <message>
+        <source>Completed</source>
+        <translation>完成时间</translation>
+    </message>
+</context>
+<context>
+    <name>sicnu::agent::ResultsPanelWidget</name>
+    <message>
+        <source>Filter by name, path or execution…</source>
+        <translation>按名称、路径或执行过滤…</translation>
+    </message>
+    <message>
+        <source>All states</source>
+        <translation>全部状态</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>刷新</translation>
+    </message>
+    <message>
+        <source>Show on map</source>
+        <translation>在地图上显示</translation>
+    </message>
+    <message>
+        <source>Open folder</source>
+        <translation>打开文件夹</translation>
+    </message>
+    <message>
+        <source>Export / download…</source>
+        <translation>导出 / 下载…</translation>
+    </message>
+    <message>
+        <source>Copy path</source>
+        <translation>复制路径</translation>
+    </message>
+    <message>
+        <source>Discard</source>
+        <translation>丢弃</translation>
+    </message>
+    <message>
+        <source>%1 outputs in %2 runs</source>
+        <translation>%1 个产物，来自 %2 次运行</translation>
+    </message>
+    <message>
+        <source>Could not open %1</source>
+        <translation>无法打开 %1</translation>
+    </message>
+    <message>
+        <source>Choose export destination</source>
+        <translation>选择导出目标</translation>
+    </message>
+    <message>
+        <source>Cancel export</source>
+        <translation>取消导出</translation>
+    </message>
+    <message>
+        <source>Export</source>
+        <translation>导出</translation>
+    </message>
+    <message>
+        <source>Export cancelled — already copied files are in the destination; see manifest.json.</source>
+        <translation>导出已取消——已复制的文件保留在目标目录中；详见 manifest.json。</translation>
+    </message>
+    <message>
+        <source>Export finished with missing entries; see manifest.json.</source>
+        <translation>导出完成但存在缺失条目；详见 manifest.json。</translation>
+    </message>
+    <message>
+        <source>This artifact is referenced by downstream lineage and cannot be discarded.</source>
+        <translation>该产物已被下游血缘引用，无法丢弃。</translation>
+    </message>
+    <message>
+        <source>Discard output</source>
+        <translation>丢弃产物</translation>
+    </message>
+    <message>
+        <source>Discard %1 and delete its file? This cannot be undone.</source>
+        <translation>丢弃 %1 并删除其文件？此操作不可撤销。</translation>
+    </message>
+    <message>
+        <source>Discard failed; see diagnostics for details.</source>
+        <translation>丢弃失败；详情请查看诊断信息。</translation>
+    </message>
+    <message>
+        <source>The catalog entry was removed, but the source file remains on disk.</source>
+        <translation>目录条目已移除，但源文件仍保留在磁盘上。</translation>
     </message>
 </context>
 <context>
@@ -99956,14 +100456,6 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
         <translation>实验存储库已打开：%1。请设置输入栅格，然后运行研究。</translation>
     </message>
     <message>
-        <source>Experiment store open: %1
-Study outputs will be committed under %2
-Set the input raster, then Run Study.</source>
-        <translation>实验存储库已打开：%1
-研究结果将提交到 %2
-请设置输入栅格，然后运行研究。</translation>
-    </message>
-    <message>
         <source>Load fault scenario (sicnu.lab.faults/1)</source>
         <translation>加载故障场景 (sicnu.lab.faults/1)</translation>
     </message>
@@ -100060,10 +100552,6 @@ Import now? The run lands as Created evidence (never as executed).</source>
         <translation>（草稿）</translation>
     </message>
     <message>
-        <source>A previous studio session exists but cannot be read; it was not restored.</source>
-        <translation>先前的工作室会话存在，但无法读取，因此未恢复。</translation>
-    </message>
-    <message>
         <source>Dry-run precheck for %1 → experiment %2:
 </source>
         <translation>对 %1 → 实验 %2 进行模拟预检：
@@ -100108,14 +100596,6 @@ Import now? The run lands as Created evidence (never as executed).</source>
         <translation>已打开的存储库中没有实验；导入证据需要指定所属的目标实验。</translation>
     </message>
     <message>
-        <source>The saved studio session is damaged and was not restored. Design anew or re-open your experiment store.</source>
-        <translation>保存的工作室会话已损坏，未予恢复。请重新设计研究或重新打开实验存储库。</translation>
-    </message>
-    <message>
-        <source>The saved studio session was written by another version and was not restored.</source>
-        <translation>保存的工作室会话由其他版本写入，未予恢复。</translation>
-    </message>
-    <message>
         <source>conflict: %1
 </source>
         <translation>冲突：%1
@@ -100137,12 +100617,6 @@ Import now? The run lands as Created evidence (never as executed).</source>
         <source>warning: %1
 </source>
         <translation>警告：%1
-</translation>
-    </message>
-    <message>
-        <source>would install run %1 (original %2)%3
-</source>
-        <translation>将导入运行 %1（原始运行 %2）%3
 </translation>
     </message>
     <message>
@@ -103288,69 +103762,6 @@ Pick a preset template on the right or build a pipeline with the toolbar</source
     <message>
         <source>&lt;p&gt;Current value: %1&lt;/p&gt;</source>
         <translation>&lt;p&gt;当前值：%1&lt;/p&gt;</translation>
-    </message>
-</context>
-<context>
-    <name>QgsAbstractContentCacheBase</name>
-    <message>
-        <source>%3 request failed [error: %1 - url: %2]</source>
-        <extracomment>Runtime context inherited by QgsAbstractContentCache templates; lupdate extracts their calls under T.</extracomment>
-        <translation>%3 请求失败 [错误: %1 - url: %2]</translation>
-    </message>
-    <message>
-        <source>%4 request error [status: %1 - reason phrase: %2] for %3</source>
-        <extracomment>Runtime context inherited by QgsAbstractContentCache templates; retain the extracted T entry too.</extracomment>
-        <translation>%4 请求错误 [状态: %1 - 原因短语: %2]（针对 %3）</translation>
-    </message>
-</context>
-<context>
-    <name>QgsProjectStoredObjectManagerModelBase</name>
-    <message>
-        <source>Rename Layout</source>
-        <extracomment>Runtime context inherited by QgsProjectStoredObjectManagerModel templates; lupdate extracts their calls under T.</extracomment>
-        <translation>重命名布局</translation>
-    </message>
-    <message>
-        <source>There is already a layout named “%1”.</source>
-        <extracomment>Runtime context inherited by QgsProjectStoredObjectManagerModel templates; retain the extracted T entry too.</extracomment>
-        <translation>已存在名为“%1”的布局。</translation>
-    </message>
-</context>
-<context>
-    <name>sicnu::agent::LlmStreamingClient</name>
-    <message>
-        <source>Refusing invalid model endpoint URL; expected an HTTP(S) base URL without embedded credentials, query or fragment.</source>
-        <translation>拒绝使用无效的模型端点 URL；请使用不含内嵌凭据、查询参数或片段的 HTTP(S) 基础 URL。</translation>
-    </message>
-    <message>
-        <source>Refusing to send the API key over plaintext http to a non-loopback host (%1); use an https endpoint or a local runtime.</source>
-        <translation>拒绝通过明文 HTTP 向非回环主机（%1）发送 API 密钥；请使用 HTTPS 端点或本地运行时。</translation>
-    </message>
-</context>
-<context>
-    <name>QgsAbstractContentCache</name>
-    <message>
-        <source>%3 request failed [error: %1 - url: %2]</source>
-        <extracomment>lupdate extraction alias for QgsAbstractContentCache&lt;T&gt; methods. The runtime lookup goes through the inherited QgsAbstractContentCacheBase::tr (src/core/qgsabstractcontentcache.h:236 declares no Q_DECLARE_TR_FUNCTIONS on the template), whose context above carries the same translation. Kept so the freshness gate keeps flagging genuinely new strings.</extracomment>
-        <translation>%3 请求失败 [错误: %1 - url: %2]</translation>
-    </message>
-    <message>
-        <source>%4 request error [status: %1 - reason phrase: %2] for %3</source>
-        <extracomment>lupdate extraction alias for QgsAbstractContentCache&lt;T&gt; methods; runtime lookup uses QgsAbstractContentCacheBase.</extracomment>
-        <translation>%4 请求错误 [状态: %1 - 原因短语: %2]（针对 %3）</translation>
-    </message>
-</context>
-<context>
-    <name>QgsProjectStoredObjectManagerModel</name>
-    <message>
-        <source>Rename Layout</source>
-        <extracomment>lupdate extraction alias for the QgsProjectStoredObjectManagerModel template; the runtime lookup uses the QgsProjectStoredObjectManagerModelBase context above.</extracomment>
-        <translation>重命名布局</translation>
-    </message>
-    <message>
-        <source>There is already a layout named “%1”.</source>
-        <extracomment>lupdate extraction alias for the QgsProjectStoredObjectManagerModel template; the runtime lookup uses the QgsProjectStoredObjectManagerModelBase context above.</extracomment>
-        <translation>已存在名为“%1”的布局。</translation>
     </message>
 </context>
 </TS>

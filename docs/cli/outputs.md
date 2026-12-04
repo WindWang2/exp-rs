@@ -1,0 +1,90 @@
+# CLI: `outputs` — generated outputs management
+
+Outputs management track (GOAL 05 / WP-D). The `outputs` command family
+manages the artifacts agent runs committed into a governed project — the
+same seam the agent tools (`asset:list_outputs` / `asset:export` /
+`asset:discard`) and the Dock outputs panel use. All errors follow the
+ADR 0211 stable contract (exit codes 0–7 + the `E-n:SYMBOL` four-tuple;
+`--json` adds `error_details`).
+
+```
+outputs list   <project.qgz|.qgs> [--execution=task-N] [--state=temp|committed|archived|orphaned]
+               [--from-ms=N] [--to-ms=N] [--limit=N] [--cursor=N]
+outputs export <project.qgz|.qgs> --dest=<dir> (--execution=task-N | --asset=<id>[,...])
+               [--zip[=<path>]]
+outputs verify <dir-with-manifest.json>
+outputs purge  --temp <project.qgz|.qgs> [--dry-run]
+```
+
+## outputs list
+
+Lists generated outputs recorded in the project's governance store. Each
+entry: `executionId` (`task-<taskId>` wire form), `assetId`, `path`,
+`displayName`, `kind`, `format`, `state`, `sizeBytes`, `completedAtMs`,
+`lineageReferenced`. Ordered `completedAtMs` descending; `--limit` clamps to
+the catalog page ceiling (200); `--cursor` continues from a previous
+`nextCursor`. Missing backing files mark the entry `orphaned` (the record is
+listed, never dropped).
+
+## outputs export
+
+Delivers outputs into an explicitly given `--dest` directory. Selection is
+mandatory (`--execution` or `--asset` — an unbounded export is refused with
+E-6). Behavior mirrors the agent tool: `manifest.json`
+(`sicnu.output-manifest/1`) with per-entry SHA-256, ≤ 2 GiB / ≤ 500 files
+budget (exceeding → `E-2:VALIDATION_FAILURE` `EXPORT_TOO_LARGE`), atomic
+staged publish, per-entry `status:"missing"` on failures with the run
+ending `EXPORT_PARTIAL` (exit 3, the manifest names what is missing).
+The destination must not overlap the governed asset tree — neither inside a
+source directory nor an ancestor of one, compared on the weakly-canonical
+(deepest-existing-ancestor) form so a symlinked destination cannot smuggle
+an export into the tree; an unresolvable path refuses closed
+(`E-3:EXECUTION_FAILURE` `EXPORT_DEST_INVALID`).
+`--zip[=<path>]` additionally zips the exported tree (default
+`<dest>.zip`, published atomically — a failed zip never destroys a
+previous deliverable).
+
+## outputs verify
+
+Re-opens an exported tree: every `ok` manifest entry must exist under the
+directory with matching size and SHA-256. Exit 0 clean; exit 2
+(`E-2:VALIDATION_FAILURE`) on a missing manifest, size mismatch, digest
+mismatch or a type-mismatched (untrusted) manifest document.
+
+## outputs purge
+
+`purge --temp` is the EXPLICIT "evaluate now" surface for the retention
+rules (the policy never runs automatically at startup). It evaluates every
+generated output through `evaluateRetention` with the rules from the
+application preferences (`preferences/outputs/retentionDays`, default 7 —
+0 keeps everything; `preferences/outputs/quotaMB`, default 0 = off):
+committed records are protected, lineage-referenced records are protected,
+orphaned records are only marked. `--temp` scopes the applied sweep to
+TEMP-state purge candidates (archived purge candidates are reported as
+`archivedPurgeCandidates`, never touched). Each candidate is reaped
+transactionally: a failing file deletion never aborts the sweep and is
+audited into the retention record's `failed[]` list. `--dry-run` prints the
+actual plan (rule echoed, candidates with reasons, kept/markedOrphaned
+counts) without deleting or auditing anything. Every applied run appends an
+audit record (schema `sicnu.retention-record/1`) to the workspace audit
+trail (see `docs/agent/output-retention.md`).
+
+Note: `purge` runs in its own process and cannot see leases held by a
+running desktop session (leases are in-process by design). Run applied
+purges while the project is not open elsewhere.
+
+## Exit codes
+
+| Outcome | Exit |
+| --- | --- |
+| success (incl. `--dry-run`) | 0 |
+| partial export (`EXPORT_PARTIAL`) | 3 (`E-3:EXECUTION_FAILURE`) |
+| destination invalid / unresolvable (`EXPORT_DEST_INVALID`) | 3 (`E-3:EXECUTION_FAILURE`) |
+| usage error / unknown subcommand / unknown project / unknown ids / unbounded export | 6 (`E-6:INVALID_INPUT`) |
+| export budget exceeded (`EXPORT_TOO_LARGE`) | 2 (`E-2:VALIDATION_FAILURE`) |
+| verify mismatch / missing manifest | 2 (`E-2:VALIDATION_FAILURE`) |
+
+## Tests
+
+`ctest -R cli_outputs` (subprocess e2e over the real `sicnu_geo_rs_cli`
+binary against a fixture project built by `cli_outputs_fixture_setup`).

@@ -2196,6 +2196,26 @@ set(QGIS_CORE_HDRS
   vectortile/qgsxyzvectortiledataprovider.h
 )
 
+# QGIS 4.0.2 WMS provider core, vendored from final-4_0_2. Keeping it in
+# qgis_core avoids the omitted provider-plugin packaging path and guarantees the
+# registered "wms" key is present in every installed libqgis_core.
+if(WITH_WMS)
+  set(QGIS_CORE_SRCS ${QGIS_CORE_SRCS}
+    ${CMAKE_SOURCE_DIR}/src/providers/wms/qgswmscapabilities.cpp
+    ${CMAKE_SOURCE_DIR}/src/providers/wms/qgswmsprovider.cpp
+    ${CMAKE_SOURCE_DIR}/src/providers/wms/qgswmsconnection.cpp
+    ${CMAKE_SOURCE_DIR}/src/providers/wms/qgswmsdataitems.cpp
+    ${CMAKE_SOURCE_DIR}/src/providers/wms/qgsxyzconnection.cpp
+  )
+  set(QGIS_CORE_HDRS ${QGIS_CORE_HDRS}
+    ${CMAKE_SOURCE_DIR}/src/providers/wms/qgswmscapabilities.h
+    ${CMAKE_SOURCE_DIR}/src/providers/wms/qgswmsprovider.h
+    ${CMAKE_SOURCE_DIR}/src/providers/wms/qgswmsconnection.h
+    ${CMAKE_SOURCE_DIR}/src/providers/wms/qgswmsdataitems.h
+    ${CMAKE_SOURCE_DIR}/src/providers/wms/qgsxyzconnection.h
+  )
+endif()
+
 set(QPDF_COMPILE_OPTIONS)
 if(HAVE_WFLAG_SUGGEST_OVERRIDE)
   list(APPEND QPDF_COMPILE_OPTIONS "-Wno-suggest-override")
@@ -2709,6 +2729,11 @@ endif()
 if (WITH_GEOGRAPHICLIB)
   target_include_directories(qgis_core PRIVATE
      ${GeographicLib_INCLUDE_DIR})
+endif()
+
+if(WITH_WMS)
+  target_include_directories(qgis_core PUBLIC
+    ${CMAKE_SOURCE_DIR}/src/providers/wms)
 endif()
 
 find_package(${QT_VERSION_BASE} COMPONENTS Multimedia REQUIRED)

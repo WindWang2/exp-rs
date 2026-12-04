@@ -2,7 +2,7 @@
 
 ## Context
 
-The platform's product layer (ADR 0137) knew five families: Landsat MTL,
+The platform's product layer (ADR 0191) knew five families: Landsat MTL,
 Sentinel-2/1 SAFE, MODIS containers and a GenericRaster fallback. The
 workhorse data of Chinese undergraduate teaching — GF-1/2/6, ZY-3,
 HJ-1A/1B CCD — fell through to `GenericRaster`: no product id, no band

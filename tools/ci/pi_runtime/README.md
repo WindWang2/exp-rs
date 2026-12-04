@@ -44,7 +44,7 @@ The product receipt schema is `sicnu.pi-product/1`:
   "entry": "libexec/sicnu-geo-rs/pi-product/main.mjs",
   "requires_sdk": {
     "target": "x86_64-pc-windows-msvc",
-    "pi_version": "1.5.2",
+    "pi_version": "1.7.0",
     "node_version": "24.22.3",
     "recipe_digest": "<64 lowercase hex characters>",
     "receipt_sha256": "<64 lowercase hex characters>"

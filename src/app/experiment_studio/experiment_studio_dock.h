@@ -14,10 +14,8 @@
 
 #include <atomic>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <thread>
-#include <vector>
 
 class QComboBox;
 class QLabel;
@@ -97,6 +95,12 @@ class ExperimentStudioDock : public QgsDockWidget
     /// Opens a live experiment store at an explicit path — the testable core
     /// of openLiveStore(). Refuses while a live study is in flight.
     bool openLiveStoreAtPath( const QString &path );
+
+    /// Process-shutdown seam: cancel and transfer a still-live worker to the
+    /// process registry without waiting. GUI main calls this for every dock
+    /// before draining the registry and destroying TaskCenter/Qt/QGIS.
+    /// Idempotent; safe to call again from the destructor.
+    void retireLiveStudyForShutdown();
 
     /// D4 (R29-T04): offline reproduction-bundle import against the open
     /// live store. R30-T07 adds an options-carrying overload below.
@@ -178,15 +182,6 @@ class ExperimentStudioDock : public QgsDockWidget
     std::shared_ptr<std::atomic<bool>> m_liveCancel;
     std::shared_ptr<std::atomic<bool>> m_aliveFlag = std::make_shared<std::atomic<bool>>( true );
     std::unique_ptr<std::thread> m_liveRunThread;
-
-    struct RetiredStudyThread
-    {
-        std::thread thread;
-        std::shared_ptr<std::atomic<bool>> done;
-    };
-    std::mutex m_retiredStudyMutex;
-    std::vector<RetiredStudyThread> m_retiredStudyThreads;
-    void pruneRetiredStudyThreadsLocked();
 
     QPushButton *m_runLiveBtn = nullptr;
     QPushButton *m_openStoreBtn = nullptr;

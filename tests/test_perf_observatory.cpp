@@ -19,6 +19,7 @@
 // All fixtures are deterministic LCG rasters and SQLite stores in a temporary
 // directory; nothing writes to the repository or the user's data directories.
 #include <catch2/catch_test_macros.hpp>
+#include <QtTest/QTest>
 
 #include "data/data_asset.h"
 #include "data/data_manager.h"
@@ -328,11 +329,12 @@ TEST_CASE( "obs dataset lookup redoes per-record identity work (hotspot evidence
                             "for every record on every probe";
     structural["measured"] = true;
     structural["inferred"] = false;
+    const int localPagesRequested = localCase.counts.pagesRequested;
     record( "obs_dataset_find_by_path_hotspot", std::move( localCase ), structural );
 
     // Both cases must find their target: the comparison is only valid then.
     CHECK( virtualCase.counts.pagesRequested == probeCount );
-    CHECK( localCase.counts.pagesRequested == probeCount );
+    CHECK( localPagesRequested == probeCount );
     // The identity-per-record work must be a measurable share of a probe,
     // otherwise the hotspot claim has no evidence behind it.
     CHECK( perRecordUs > 0.0 );
@@ -632,25 +634,18 @@ TEST_CASE( "obs taskcenter dispatch drains a batch with bounded queue wait",
                 jobIds.push_back( info.jobId );
         }
         // Wait for the engine to drain, then poll TaskCenter to the terminal
-        // state (the engine idles before the listener transition lands).
+        // state (the engine idles before the listener transition lands). The
+        // predicate re-reads the live statuses; a value cached by a busy
+        // loop would make qWaitFor wait on a flag nothing can set.
         engine.waitUntilIdleForTests();
-        bool allTerminal = false;
-        for ( int attempt = 0; attempt < 4000; ++attempt )
-        {
-            allTerminal = true;
-            for ( const long id : taskIds )
-            {
-                if ( !sicnu::isTerminalStatus( center.getTaskInfo( id ).status ) )
-                {
-                    allTerminal = false;
-                    break;
-                }
-            }
-            if ( allTerminal )
-                break;
-            std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
-        }
-        REQUIRE( allTerminal );
+        REQUIRE( QTest::qWaitFor(
+            [&]() {
+                for ( const long id : taskIds )
+                    if ( !sicnu::isTerminalStatus( center.getTaskInfo( id ).status ) )
+                        return false;
+                return true;
+            },
+            5000 ) );
         for ( const long id : taskIds )
         {
             if ( center.getTaskInfo( id ).status == sicnu::TaskStatus::Completed )

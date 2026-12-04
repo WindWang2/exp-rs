@@ -35,7 +35,6 @@ test("ModelRuntime uses only the injected auth context and host memory credentia
       TEMP: temporary,
       TMP: temporary,
       PI_OFFLINE: "1",
-      PI_TELEMETRY: "0",
       OPENAI_API_KEY: "fixture-ambient-key-must-not-be-used",
       GOOGLE_APPLICATION_CREDENTIALS: adc,
       GOOGLE_CLOUD_PROJECT: "fixture-project",

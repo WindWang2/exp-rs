@@ -23,6 +23,18 @@
 class TerrainAnalysis
 {
   public:
+    // Cell lengths and the inverse transpose of the grid's unit-axis matrix.
+    // The matrix maps derivatives along columns/rows to east/south derivatives.
+    struct Grid
+    {
+        float cellSizeX;
+        float cellSizeY;
+        double eastCol = 1, eastRow = 0;
+        double southCol = 0, southRow = 1;
+
+        void mapGradient( float &col, float &row ) const;
+    };
+
     /// Compute slope from DEM using 3x3 window (Horn 1981).
     /// Input: elevation values (row-major), output: slope in degrees [0, 90].
     /// cellSize: pixel size in map units.
@@ -36,6 +48,8 @@ class TerrainAnalysis
     /// cellSizeX, dz/dy uses cellSizeY.
     static bool slope( const float *dem, float *out, int width, int height,
                        float cellSizeX, float cellSizeY, float nodata );
+    static bool slope( const float *dem, float *out, int width, int height,
+                       const Grid &grid, float nodata );
 
     /// Compute aspect from DEM using 3x3 window (Horn 1981).
     /// Output: aspect in degrees [0, 360), clockwise from north.
@@ -46,6 +60,8 @@ class TerrainAnalysis
     /// Aspect with separate x/y pixel sizes (see the slope overload).
     static bool aspect( const float *dem, float *out, int width, int height,
                         float cellSizeX, float cellSizeY, float nodata );
+    static bool aspect( const float *dem, float *out, int width, int height,
+                        const Grid &grid, float nodata );
 
     /// Compute hillshade from DEM.
     /// sunAzimuth: sun direction in degrees clockwise from north (default 315).
@@ -60,6 +76,9 @@ class TerrainAnalysis
     /// isotropic overload stays unambiguous for legacy call sites.
     static bool hillshade( const float *dem, float *out, int width, int height,
                            float cellSizeX, float cellSizeY, float nodata,
+                           float sunAzimuth, float sunElevation );
+    static bool hillshade( const float *dem, float *out, int width, int height,
+                           const Grid &grid, float nodata,
                            float sunAzimuth, float sunElevation );
 
     /// Compute roughness: local max-min elevation difference in 3x3 window.
@@ -96,19 +115,28 @@ class TerrainAnalysis
     /// Profile curvature along the slope line (convexity-positive).
     static bool curvatureProfile( const float *dem, float *out, int width, int height,
                                   float cellSizeX, float cellSizeY, float nodata );
+    static bool curvatureProfile( const float *dem, float *out, int width, int height,
+                                  const Grid &grid, float nodata );
 
     /// Plan (across-slope) curvature, same sign convention as profile.
     static bool curvaturePlan( const float *dem, float *out, int width, int height,
                                float cellSizeX, float cellSizeY, float nodata );
+    static bool curvaturePlan( const float *dem, float *out, int width, int height,
+                               const Grid &grid, float nodata );
 
     /// Mean principal second derivative ((zxx + zyy)/2).
     static bool curvatureTotal( const float *dem, float *out, int width, int height,
                                 float cellSizeX, float cellSizeY, float nodata );
+    static bool curvatureTotal( const float *dem, float *out, int width, int height,
+                                const Grid &grid, float nodata );
 
     /// Multidirectional hillshade: mean of the eight 45°-step azimuth
     /// hillshades at @a sunElevation. Flat cells give cos(zenith).
     static bool hillshadeMultidirectional( const float *dem, float *out, int width, int height,
                                            float cellSizeX, float cellSizeY, float nodata,
+                                           float sunElevation );
+    static bool hillshadeMultidirectional( const float *dem, float *out, int width, int height,
+                                           const Grid &grid, float nodata,
                                            float sunElevation );
 
     /// Local relief: max − min within the 3×3 neighbourhood (centre included).

@@ -204,7 +204,9 @@ class SamplePixelsTool final : public SpatialTool
         {
           OGRPoint ogrPoint( x, y );
           ogrPoint.assignSpatialReference( &sourceSrs );
-          if ( !ogrPoint.transformTo( &targetSrs ) )
+          // F-S-agent-spatial-tools-02-01 (#2163): transformTo() returns
+          // OGRErr — success is OGRERR_NONE (0); `!result` inverted it.
+          if ( ogrPoint.transformTo( &targetSrs ) != OGRERR_NONE )
           {
             s["error"] = "coordinate transform failed";
             samples.append( s );
@@ -524,7 +526,10 @@ class CompareRastersTool final : public SpatialTool
       grid["same_size"] = sameSize;
       grid["same_crs"] = sameCrs;
       out["grid"] = grid;
-      if ( !sameSize )
+      // F-S-agent-spatial-tools-02-02 (#2163): a size match alone does not
+      // make two rasters comparable — different CRSs are different grids,
+      // and pixel-wise verdicts across them are meaningless.
+      if ( !sameSize || !sameCrs )
       {
         out["verdict"] = "incomparable";
         Json::Value detail( Json::objectValue );

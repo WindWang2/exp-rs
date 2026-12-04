@@ -163,13 +163,17 @@ class ToolManifestTool final : public SpatialTool
           offset = std::max( 0, parsed );
       }
 
+      // F-S-agent-harness-04-01 (#2163): the list used to be sliced by offset
+      // here AND by paginate() again — offset>0 pages came back empty and
+      // total was the page size. Build the bounded full manifest list (the
+      // catalog is the registered tool set, dozens of entries) and paginate
+      // exactly once so total/next_offset describe the whole catalog.
       Json::Value manifests( Json::arrayValue );
-      const int total = static_cast<int>( tools.size() );
-      for ( int i = offset; i < total && static_cast<int>( manifests.size() ) < limit; ++i )
+      for ( const auto &tool : tools )
       {
         Json::Value entry( Json::objectValue );
-        entry["tool_id"] = tools[static_cast<size_t>( i )].name;
-        entry["manifest"] = manifestForCatalogTool( tools[static_cast<size_t>( i )].name ).toJson();
+        entry["tool_id"] = tool.name;
+        entry["manifest"] = manifestForCatalogTool( tool.name ).toJson();
         manifests.append( std::move( entry ) );
       }
       Json::Value out = sicnu::agent::contracts::paginate( manifests, offset, limit );

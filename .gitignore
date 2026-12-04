@@ -885,3 +885,21 @@ r6_dev.cmd
 !.planning/pi-p4-p5-acceptance-default/
 .planning/pi-p4-p5-acceptance-default/*
 !.planning/pi-p4-p5-acceptance-default/*.md
+# Goal-01 track (foundation hardening: swarm P2 burn-down + test determinism + CI test tier + doc ledger) planning artifacts (markdown only).
+!.planning/foundation-hardening-202612/
+.planning/foundation-hardening-202612/*
+!.planning/foundation-hardening-202612/*.md
+# 02 feature-platform-capabilities-202612 track planning artifacts (markdown only).
+!.planning/feature-platform-capabilities-202612/
+.planning/feature-platform-capabilities-202612/*
+!.planning/feature-platform-capabilities-202612/*.md
+# Stray file named '=' left by a malformed redirect at repo root (never a real artifact).
+=
+# Outputs management & download track (GOAL 05) planning artifacts (markdown only).
+!.planning/outputs-management-download/
+.planning/outputs-management-download/*
+!.planning/outputs-management-download/*.md
+# pi-sdk-1-7-integration track (Pi runtime SDK upgrade) planning artifacts (markdown only).
+!.planning/pi-sdk-1-7-integration/
+.planning/pi-sdk-1-7-integration/*
+!.planning/pi-sdk-1-7-integration/*.md

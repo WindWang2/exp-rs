@@ -1,5 +1,118 @@
 # Changelog
 
+## [Unreleased] - Foundation Hardening (zcode/foundation-hardening-202612)
+
+Swarm P2 burn-down across the agent / processing / operators / app /
+geospatial modules, test determinism, a bounded Win/mac test tier, and the
+document ledger.
+
+- **Test determinism (#1751)**: new `scripts/test_hygiene/scan_sleep_assert.py`
+  scanner (sleep-then-assert sites: 171 → 110 on the tests tree) and 61
+  sleep→condition-wait conversions across 14 test files; the five
+  negative-wait cases deliberately keep a bounded fixed wait because
+  "nothing happens within the window" is the oracle.
+- **Bounded platform test tier (#1682)**: `windows-test-tier` (dispatch-only,
+  ci.yml) and `macos-test-tier` (platform-tests-optin.yml) build only the
+  `tier=platform` targets and run `ctest -L tier=platform`; the label is
+  carried by five monolithic alias registrations, so per-case discovery,
+  existing lanes and case-name regexes are untouched.
+- **Flake diagnostics (#2234)**: `scripts/ci/diagnose_flake.ps1` classifies
+  the four catalogued flake families (detached-thread exit crashes,
+  plugin-host crash-code flapping, pi-bridge timeout/abort races,
+  sleep-then-assert) and `scripts/ci/run_test_tier.{ps1,sh}` drive the
+  bounded lanes with the -j2 / ctest -j1 discipline.
+- **Swarm P2 dispositions**: 65 items dispositioned (43 fixed with
+  red→green regression cases in `tests/test_*_swarm_p2_*.cpp`, 1
+  already-fixed, 20 deferred to open PRs / other tracks with reasons) —
+  see `.planning/foundation-hardening-202612/PR_BODY.md` for the full table
+  and the residual list.
+- **Document ledger**: ADR numbering deduplicated (19 groups, 33 renames,
+  `docs/adr/README.md` mapping, new top 0211), stale CLAUDE.md note updated,
+  `subagents<=N` template note, and the stale root `build.cmd` moved to
+  `scripts/legacy/`.
+
+## [Unreleased] - Platform capabilities 2026-12 (track 02: feature-platform-capabilities-202612)
+
+Five product surfaces that already had kernels gained their missing front
+doors (GUI / MCP / Pi / gate scripts); no new execution path anywhere:
+
+- **Data Doctor panel** (`src/app/dialogs/data_doctor_dialog.*`, dock
+  `DataDoctorDock`): the read-only doctor kernel got a Qt-free batch API
+  (`runBatch` in `src/geospatial/doctor/data_doctor_batch.*` — sequential,
+  ordered, path-aware cancellation, per-file phase-boundary budget, partial
+  reports stay well-formed). The panel runs batches on the sanctioned
+  `RsScanPool` with `marshalTo` delivery; repairs route through the Task
+  Center seam and are enabled only when the finding's advice names an
+  operator this build registered (the doctor's `auto_fixable=false`
+  advice-only contract is preserved).
+- **MCP recipe prompts** (`src/agent/mcp_server.*`,
+  `src/agent/harness/recipe_catalog.*`): `prompts/list` now projects the
+  recipe catalog (paged, ≤100/page, typed `-32602` cursor refusals) and
+  `prompts/get` renders bounded (≤64 KiB), path-safe, credential-redacted
+  messages for `recipe/<id>` names with slot-validated arguments.
+  `initialize` advertises the prompts capability. The Pi extension maps the
+  surface to `exprs_list_prompts` / `exprs_get_prompt`
+  (`pi/test/prompts_bridge.test.mjs`).
+- **Runtime observability panel** (`RuntimeObservabilityDock`): read-only
+  projection over the GPU plane (NVML inventory), model session pool
+  (`poolStats`), `agent.run.metrics` trace events and the fault registry.
+  The fault registry gained its missing read-only snapshot
+  (`armedFaults()`); the panel polls at 1000 ms only while visible and
+  renders 不可用 with the kernel's own reason when a surface is absent.
+  A source-scan gate keeps the dialog free of destructive calls.
+- **STAC COG badge validation** (`src/geospatial/cog/cog_remote.*`, STAC
+  browser dialog): bounded remote range validation per ADR 0139 (typed
+  probe + `/vsicurl/` structural pass — no second network stack), rendered
+  as a badge column with the honest taxonomy `pass / fail(reason) /
+  checking / not-applicable / unreachable`; generation-stamped so newer
+  pages or a hidden dialog drop stale landings. ADR 0139's local range
+  fixture drives the tests (all five states asserted).
+- **Algorithm sidecar full coverage** (`data/processing/algorithm_meta/toolbox/`,
+  `scripts/algorithm_meta/{coverage,validate}.py`): the 50 toolbox-manifest
+  ids (`gdal_tools:*` / `otb_tools:*` / `qgis_algorithms:*`) now have
+  sidecars with fields authored from the provider sources
+  (`handcrafted_required` ids carry `"authoring": "handcrafted"`); the two
+  Python gates plus `tests/processing/test_algorithm_meta_coverage.cpp` run
+  as local gates. The descriptor-generated top-level set is untouched
+  (drift test unchanged and green).
+
+Docs: `docs/agent/mcp-prompts.md`, `docs/processing/algorithm-meta.md`,
+`docs/ui-architecture.md` Part VII. All new UI strings are bilingual
+(zh_CN catalog refreshed through the `sicnu_i18n_update` lupdate
+invocation).
+
+## [Unreleased] - Pi SDK 1.7.0 Integration (zcode/pi-sdk-1-7-integration)
+
+- **The vendored in-product Pi SDK is pinned to 1.7.0** (`vendor/pi/`): the
+  1.6.0 `undici` 8.12.4 security closure ships with the product network
+  stack; 1.7.0's removed telemetry surfaces (`enableInstallTelemetry`,
+  `PI_TELEMETRY`) are now zero-reference across wrapper, host, tests and
+  packaging. The AuthContext patch was regenerated against the 1.7.0
+  published bytes (all anchors unchanged; red/green re-proven: unpatched
+  closure authorizes ambient decoy credentials, patched closure refuses).
+- **Checkpoint version admission** (`conversation_checkpoint_store`): the
+  pinned runtime restores fully; legacy 1.5.2 records load as
+  `restoreMode: "history-only"` with `migratedFrom` and are presented
+  read-only (no SDK session is initialized — `startSession` call count is
+  asserted zero); newer versions refuse as `checkpoint-newer-than-runtime`,
+  other versions as `checkpoint-unsupported-version`, and refusals never
+  rewrite the stored record. The Node side gains
+  `pi/product-runtime/checkpoint_migrate.mjs` (`migrateCheckpoint` with
+  `droppedEntries`). Dock restore copy is bilingual-tested (full /
+  history-only / version-refused, en + zh_CN).
+- **1.7.0 behavior adaptation**: the SDK now embeds the session cwd in
+  system-prompt sections; capture scrubs the owned path with the same
+  `sicnu-product-owned` token as `header.cwd`. Settings diagnostics are
+  drained after assembly and refuse the session instead of running degraded.
+- **Linux verification target**: `vendor/node/runtime.lock.json` adds the
+  official linux-x64 archive so the same reviewed recipe prepares and
+  verifies on Linux build hosts; Windows remains the only shipped target.
+- **External bridge on the 1.7.0 CLI** (ADR 0122): e2e with an isolated
+  agent directory (`--agent-dir` / `PI_CODING_AGENT_DIR`) against the real
+  `surface_mcp_host`, plus `pi/test/r40_c_agent_dir_isolation.test.mjs`;
+  `docs/agent/pi-external-bridge.md` records the contract and `pi/README.md`
+  documents 1.7.0 loading.
+
 ## [Unreleased] - Agent Execution Reliability 9.0 (hardening/r9-agent-execution-reliability)
 
 Direction-B hardening of the agent/execution runtime, plugin SDK and isolated

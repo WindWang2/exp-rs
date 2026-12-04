@@ -1,0 +1,14 @@
+{
+  "id": "otb_tools:otb_stereo_rectification",
+  "task": "geometry",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "Epipolar rectification of a stereo pair (OTB stereo rectification).",
+  "tags": [
+    "stereo",
+    "epipolar",
+    "otb"
+  ],
+  "authoring": "handcrafted"
+}

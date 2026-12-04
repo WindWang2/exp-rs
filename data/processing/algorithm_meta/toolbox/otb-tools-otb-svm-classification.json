@@ -1,0 +1,14 @@
+{
+  "id": "otb_tools:otb_svm_classification",
+  "task": "classification",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "SVM classification (train + apply, OTB Learning family) from vector samples.",
+  "tags": [
+    "svm",
+    "classify",
+    "otb"
+  ],
+  "authoring": "handcrafted"
+}

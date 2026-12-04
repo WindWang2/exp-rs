@@ -77,7 +77,7 @@ ConversationCheckpointBinding binding( const QString &revision )
 QByteArray checkpoint( const ConversationCheckpointBinding &ids )
 {
   return QJsonDocument( QJsonObject{
-    { "schema", "sicnu.pi-checkpoint/1" }, { "piVersion", "1.5.2" },
+    { "schema", "sicnu.pi-checkpoint/1" }, { "piVersion", "1.7.0" },
     { "checkpointId", "locale-checkpoint" }, { "completedRunId", "locale-run" },
     { "projectId", ids.projectId }, { "conversationId", ids.conversationId },
     { "sdkReceiptSha256", ids.sdkReceiptSha256 }, { "toolRevision", ids.toolRevision },

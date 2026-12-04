@@ -150,6 +150,11 @@
           "type" : "enum"
         },
         {
+          "name" : "input",
+          "required" : false,
+          "type" : "string"
+        },
+        {
           "default" : "3",
           "name" : "minValidPerSeason",
           "required" : false,

@@ -50,6 +50,91 @@ sicnu::operators::RSOperatorError cancelledError( const std::string &msg )
 }
 } // namespace
 
+TEST_CASE( "#1767 abandoned worker cannot release a reused generation's running slot",
+           "[job][r27t02][shutdown]" )
+{
+    struct ReleaseGate
+    {
+        std::atomic<bool> open{ false };
+        void wait()
+        {
+            while ( !open.load() )
+                std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
+        }
+        void release() { open.store( true ); }
+        ~ReleaseGate() { release(); }
+    };
+
+    JobEngine &eng = JobEngine::instance();
+    eng.shutdownForTests();
+
+    ReleaseGate abandonedGate;
+    std::atomic<bool> abandonedEntered{ false };
+    std::atomic<bool> abandonedReturned{ false };
+    JobRequest abandonedReq;
+    abandonedReq.algorithmId = "r27t02:abandoned-generation";
+    const std::string abandonedId = eng.submit(
+        abandonedReq,
+        [&]( const JobRequest &, sicnu::operators::RSOperatorContext & ) -> Json::Value
+        {
+            abandonedEntered.store( true );
+            abandonedGate.wait();
+            abandonedReturned.store( true );
+            return Json::Value();
+        } );
+    REQUIRE_FALSE( abandonedId.empty() );
+    REQUIRE( pollUntil( [&] { return abandonedEntered.load(); }, 5000 ) );
+
+    // Abandons the old worker after the short test deadline, increments the
+    // generation, and resets the counters for reuse without waiting 30 seconds.
+    eng.shutdownForTests( 50 );
+
+    ReleaseGate currentGate;
+    std::atomic<bool> currentEntered{ false };
+    JobRequest currentReq;
+    currentReq.algorithmId = "r27t02:current-generation";
+    const std::string currentId = eng.submit(
+        currentReq,
+        [&]( const JobRequest &, sicnu::operators::RSOperatorContext & ) -> Json::Value
+        {
+            currentEntered.store( true );
+            currentGate.wait();
+            return Json::Value( 1 );
+        } );
+    REQUIRE_FALSE( currentId.empty() );
+    REQUIRE( pollUntil( [&] { return currentEntered.load(); }, 5000 ) );
+
+    // Let the old worker finish while the new generation still owns the sole
+    // running slot. Its unwind must not decrement the new generation's count.
+    abandonedGate.release();
+    REQUIRE( pollUntil( [&] { return abandonedReturned.load(); }, 5000 ) );
+
+    std::promise<void> idleStarted;
+    auto idle = std::async( std::launch::async, [&eng, &idleStarted] {
+        idleStarted.set_value();
+        eng.waitUntilIdleForTests( 5000 );
+    } );
+    idleStarted.get_future().wait();
+    const bool returnedWhileCurrentRunning =
+        idle.wait_for( std::chrono::milliseconds( 500 ) ) == std::future_status::ready;
+
+    // Clean up both workers before asserting so a regression cannot leak a
+    // blocked executor into later cases.
+    currentGate.release();
+    REQUIRE( idle.wait_for( std::chrono::seconds( 5 ) ) == std::future_status::ready );
+    idle.get();
+    eng.waitUntilIdleForTests();
+    REQUIRE_FALSE( returnedWhileCurrentRunning );
+    REQUIRE( pollUntil( [&]
+                        {
+                            const auto snap = eng.snapshot( currentId );
+                            return snap && snap->state == JobState::Succeeded;
+                        },
+                        5000 ) );
+
+    eng.shutdownForTests();
+}
+
 TEST_CASE( "#1767 wall-clock budget fires the cancel path and a cooperative operator unwinds",
            "[job][r27t02]" )
 {

@@ -169,6 +169,15 @@ add_library(sicnu_agent SHARED
   tool_catalog/surface_progress.h
   tool_catalog/surface_redaction.cpp
   tool_catalog/surface_redaction.h
+  # Outputs management track (GOAL 05 / WP-B): MCP resources/* support for
+  # generated outputs (exp-rs://outputs URIs, bounded blob reads).
+  mcp_resources.cpp
+  mcp_resources.h
+  # Outputs management track (GOAL 05 / WP-C): Dock outputs panel.
+  widgets/results_panel_model.cpp
+  widgets/results_panel_model.h
+  widgets/results_panel_widget.cpp
+  widgets/results_panel_widget.h
   spatial_tools/governance_tools.cpp
   spatial_tools/governance_tools.h
   spatial_tools/spatial_tool.cpp

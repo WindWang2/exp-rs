@@ -49,6 +49,11 @@ AssetNativeGrid nativeGridOf( const RasterMetadata &metadata )
     return grid;
   if ( metadata.geotransform[1] == 0.0 )
     return grid;
+  // F-S-geospatial-05-05 (#2162): a rotated geotransform (gt[2]/gt[4] != 0)
+  // is not north-up — treating it as axis-aligned produced wrong extents and
+  // pixel mappings with no typed refusal. No grid is the honest answer.
+  if ( metadata.geotransform[2] != 0.0 || metadata.geotransform[4] != 0.0 )
+    return grid;
   const std::array<double, 6> &gt = metadata.geotransform;
   grid.resX = positiveScale( gt[1] );
   grid.resY = positiveScale( gt[5] );
@@ -265,6 +270,8 @@ VirtualCubeSourceWindow virtualCubeSourceWindow( const RasterMetadata &metadata,
   const std::array<double, 6> &gt = metadata.geotransform;
   if ( gt[1] == 0.0 || gt[5] == 0.0 )
     return result;
+  if ( gt[2] != 0.0 || gt[4] != 0.0 )
+    return result; // rotated grids have no axis-aligned source window
   const double srcX0 = ( minX - gt[0] ) / gt[1];
   const double srcX1 = ( maxX - gt[0] ) / gt[1];
   const double srcY0 = ( maxY - gt[3] ) / gt[5];

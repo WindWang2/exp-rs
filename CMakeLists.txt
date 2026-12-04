@@ -294,6 +294,12 @@ option(WITH_3D "" OFF)
 # CMake ignores a second option() and the duplicate only drifts (#1626).
 option(WITH_QTWEBENGINE "" OFF)
 option(WITH_GRASS "" OFF)
+# The vendored QGIS subset omits provider plugins by default. Build the
+# upstream QGIS 4.0.2 WMS provider core directly into qgis_core so WMS, WMTS,
+# XYZ and TMS raster layers are available without a runtime plugin download.
+# It uses only dependencies already required by qgis_core (Qt Network/Xml,
+# GDAL and QGIS core); its GPL-2.0-or-later license matches QGIS core.
+option(WITH_WMS "Build the QGIS WMS/WMTS/XYZ raster provider into qgis_core" ON)
 option(WITH_SERVER "" OFF)
 option(WITH_GUI "" ON)
 option(WITH_ANALYSIS "" OFF)
@@ -308,7 +314,14 @@ endif()
 if(WITH_COPC)
   set(HAVE_COPC TRUE)
 endif()
+if(WITH_WMS)
+  set(HAVE_WMS TRUE)
+  message(STATUS "QGIS WMS provider enabled (WMS/WMTS/XYZ/TMS, static in qgis_core)")
+endif()
 option(ENABLE_TESTS "" ON)
+if(ENABLE_TESTS AND NOT WITH_WMS)
+  message(FATAL_ERROR "ENABLE_TESTS requires WITH_WMS: test_remote_map_display asserts that the wms provider is registered")
+endif()
 option(SICNU_EMBED_PYTHON "Embed optional Python console in desktop app" OFF)
 option(ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 

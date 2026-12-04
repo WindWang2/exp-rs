@@ -33,7 +33,17 @@ Json::Value RsSamClassifyOperator::schema() const {
         "refs", "refsRef", "Reference spectra: array of arrays of band-count floats" );
     for ( const auto &key : referenceProps.getMemberNames() )
         props[key] = referenceProps[key];
-    props["bands"] = makeIntegerParam( "bands", "1-based band subset (reserved; default all)", 0 );
+    // F-S-operators-rs-07-01 (#2159): parseBands() reads an ARRAY; declaring
+    // an integer made a schema-validating agent's band selection silently
+    // ignored (all-bands classification) — declare the real shape.
+    {
+        Json::Value bandsDecl( Json::objectValue );
+        bandsDecl["type"] = "array";
+        bandsDecl["description"] = "1-based band subset (default: all bands)";
+        bandsDecl["items"]["type"] = "integer";
+        bandsDecl["required"] = false;
+        props["bands"] = bandsDecl;
+    }
     props["metric"] = makeEnumParam( "metric", "Spectral matching metric",
                                      { "sam", "sid" }, "sam" );
     props["angleOut"] = makeOutputParam( "angleOut", "Optional per-pixel minimum-angle/divergence raster", "tif" );

@@ -273,6 +273,10 @@ class GovernanceStore
     Result<void> clearOutgoingLineage( const QString &outputAssetId );
 
   private:
+    friend class WorkspaceService;
+    /// Atomically replace the destination with the live index or a private
+    /// staged store. Failed backups leave existing destination data intact.
+    bool openSnapshot( const QString &dbPath, const GovernanceStore &source );
     struct Impl;
     // R15-B (#1449): lifecycle lock OUTSIDE the Impl. Every member call holds
     // it shared for its whole duration; open()/close() hold it exclusive, so

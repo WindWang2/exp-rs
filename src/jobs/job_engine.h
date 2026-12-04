@@ -154,7 +154,12 @@ class JobEngine
      */
     void registerExecutor( const std::string &prefix, JobExecutor executor );
 
-    /** Remove all prefix executors (tests). */
+    /**
+     * Remove all prefix executors (tests). Running jobs retain their copied
+     * executors. Callers dropping state captured by those executors must first
+     * call waitUntilIdleForTests() or shutdownForTests(); this method does not
+     * stop or join workers.
+     */
     void clearExecutors();
 
     /**
@@ -211,8 +216,14 @@ class JobEngine
     void setListener( Listener listener );
 
     // Test helpers
+    /// Wait for queued jobs and picked jobs to finish, including terminal
+    /// listener delivery and worker-local executor/context destruction.
     void waitUntilIdleForTests( int timeoutMs = 10000 );
-    void shutdownForTests(); // join workers; engine remains reusable
+    /// Join workers with the default bounded wait and reset for reuse.
+    void shutdownForTests();
+    /// Same as above with an injectable worker-exit deadline, so abandonment
+    /// tests need not wait 30 seconds.
+    void shutdownForTests( int workerExitTimeoutMs );
 
     /// True once production shutdown() ran (sticky; cleared only by
     /// shutdownForTests). Used by tests to assert no-resurrect semantics.
@@ -306,6 +317,8 @@ class JobEngine
     void stopWatchdog();
     Listener m_listener;
     int m_maxWorkers = defaultWorkerCount();
+    /// Jobs picked by workers but not yet returned from runOperatorJob(),
+    /// including terminal listener delivery and executor/context destruction.
     int m_running = 0;
     bool m_exclusiveRunning = false;
     bool m_shuttingDown = false;

@@ -119,7 +119,9 @@ ModelSelectionReport ModelSelector::select(const Pts& sourcePts, const Pts& targ
         if (!std::isfinite(p.first) || !std::isfinite(p.second))
             throw std::invalid_argument("model selector: non-finite target coordinate");
 
-    const int folds = std::max(2, options.folds);
+    // F-S-processing-02-01 (#2160): bounded k — the MCP surface forwards
+    // caller-supplied folds and the loop is O(folds·n).
+    const int folds = std::clamp(options.folds, 2, kMaxSelectionFolds);
     const std::size_t n = sourcePts.size();
 
     const std::vector<CandidateModel> ladder = {
@@ -158,6 +160,7 @@ ModelSelectionReport ModelSelector::select(const Pts& sourcePts, const Pts& targ
         int usedFolds = 0;
         double cvAcc = 0.0;
         bool foldFailed = false;
+        bool foldInsufficient = false;
         for (int k = 0; k < folds && !foldFailed; ++k) {
             Pts trainS, trainT, testS, testT;
             for (std::size_t i = 0; i < n; ++i) {
@@ -171,8 +174,14 @@ ModelSelectionReport ModelSelector::select(const Pts& sourcePts, const Pts& targ
             }
             if (testS.empty())
                 continue; // empty held-out split: nothing to evaluate (P1 #2)
-            if (static_cast<int>(trainS.size()) < minPointsFor(model))
-                continue; // skipped fold
+            if (static_cast<int>(trainS.size()) < minPointsFor(model)) {
+                // F-S-processing-02-02 (#2160): a fold that cannot train the
+                // candidate makes the held-out estimate unrepresentative —
+                // skipping it used to let a 1-point test split decide the
+                // selection. The candidate is infeasible at this (n, folds).
+                foldInsufficient = true;
+                break;
+            }
             const FitAdapter foldFit = FitAdapter::fit(model, trainS, trainT, options.tpsLambda);
             if (!foldFit.ok) {
                 foldFailed = true;
@@ -181,7 +190,7 @@ ModelSelectionReport ModelSelector::select(const Pts& sourcePts, const Pts& targ
             cvAcc += rmseOver(foldFit, model, testS, testT);
             ++usedFolds;
         }
-        if (foldFailed || usedFolds == 0) {
+        if (foldFailed || foldInsufficient || usedFolds == 0) {
             ev.rejectedReason = foldFailed ? QStringLiteral("degenerate_geometry")
                                            : QStringLiteral("too_few_matches");
             anySolverFail = anySolverFail || foldFailed;

@@ -37,7 +37,7 @@ const QList<Rule> &rules()
           QStringLiteral( "[REDACTED-URL]@") },
         // Sensitive-name assignments: api_key=…, password: …, secret-token=…
         { QRegularExpression( QStringLiteral(
-              "(?i)\\b(api[_-]?key|apikey|access[_-]?key|secret[_-]?key|secret|password|passwd|pwd|token|client[_-]?secret)\\b(\\s*[=:]\\s*)(\"?[A-Za-z0-9._+/{\\-=]+\"?)") ),
+              "(?i)\\b(api[_-]?key|apikey|access[_-]?key|secret[_-]?key|secret|password|passwd|pwd|token|client[_-]?secret)\\b(\\s*[=:]\\s*)(\"?[A-Za-z0-9._+/{\\-=@#!]+\"?)") ),
           QStringLiteral( "\\1\\2[REDACTED]" ) },
     };
     return kRules;

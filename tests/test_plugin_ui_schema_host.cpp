@@ -2,6 +2,7 @@
 // (plugin-platform 8.0): schema -> host-owned widgets, events through a
 // fake delegate, state applied back, release detaches and deletes.
 #include <catch2/catch_test_macros.hpp>
+#include <QtTest/QTest>
 
 #include "plugins/framework/plugin_ui_schema_host.h"
 
@@ -220,9 +221,8 @@ TEST_CASE( "declarative schema renders into host-owned widgets", "[uischemahost]
     for ( int i = 0; i < 100 && delegatePtr->delivered.load() < 2; ++i )
     {
         QApplication::processEvents();
-        std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
     }
-    REQUIRE( delegatePtr->delivered.load() >= 2 );
+    REQUIRE( QTest::qWaitFor( [&]() { return delegatePtr->delivered.load() >= 2; }, 5000 ) );
     REQUIRE( delegatePtr->lastEvent["controlId"].asString() == "apply" );
     REQUIRE( delegatePtr->lastEvent["eventType"].asString() == "clicked" );
 
@@ -375,9 +375,8 @@ TEST_CASE( "wrong-typed state values are ignored, never thrown (issue #1039)",
     for ( int i = 0; i < 100 && delegatePtr->delivered.load() < 1; ++i )
     {
         QApplication::processEvents();
-        std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
     }
-    REQUIRE( delegatePtr->delivered.load() >= 1 );
+    REQUIRE( QTest::qWaitFor( [&]() { return delegatePtr->delivered.load() >= 1; }, 5000 ) );
     // Pre-fix the queued applyState lambda called asString() on the array and
     // terminated the process here; the guards must simply ignore the value.
     for ( int i = 0; i < 10; ++i )

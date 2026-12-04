@@ -181,6 +181,8 @@ add_library(sicnu_geo_rs_shell STATIC EXCLUDE_FROM_ALL
     # Experiment Exploration Studio (teaching projection UI over study/fault/debugger)
     experiment_studio/experiment_studio_dock.cpp
     experiment_studio/experiment_studio_dock.h
+    experiment_studio/study_thread_registry.cpp
+    experiment_studio/study_thread_registry.h
     experiment_studio/sensitivity_chart_widget.cpp
     experiment_studio/sensitivity_chart_widget.h
 
@@ -251,6 +253,10 @@ add_library(sicnu_geo_rs_shell STATIC EXCLUDE_FROM_ALL
     dialogs/comparison_dialog.cpp
     dialogs/batch_processing_dialog.cpp
     dialogs/stac_browser_dialog.cpp
+    dialogs/data_doctor_dialog.cpp
+    dialogs/data_doctor_dialog.h
+    dialogs/runtime_observability_dialog.cpp
+    dialogs/runtime_observability_dialog.h
     dialogs/raster_processing_dialog_base.cpp
     dialogs/extract_band_dialog.cpp
     dialogs/async_runner_base.cpp

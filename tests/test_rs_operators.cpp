@@ -3577,6 +3577,90 @@ TEST_CASE("RS terrain analysis echoes NaN through the streaming path and keeps a
     CHECK_FALSE(hasNodata);
 }
 
+TEST_CASE("Terrain slope keeps a valid zero when the input NoData is zero",
+          "[operators][rs][terrain][nodata]") {
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    // Only the last tile contains flat ground. The first tile already has
+    // a missing sample by the time the output sentinel collision is found.
+    constexpr int w = 2055, h = 5;
+    std::vector<float> dem(w * h);
+    for (int r = 0; r < h; ++r)
+        for (int c = 0; c < w; ++c)
+            dem[r * w + c] = static_cast<float>(100 + std::min(c, 2050));
+    dem[w + 1] = 0.0f;
+    const QString input = dir.filePath("dem.tif");
+    ensureGdalInit();
+    REQUIRE(writeGdalOutput(input, w, h, {dem}, {0, 1, 0, 0, 0, -1},
+                            "EPSG:32650", nullptr, 0.0));
+    const auto slope = runTerrainProduct(dir, input, "slope", 1.0, false, 0.0, w, h);
+    CHECK(std::isnan(slope[w + 1]));
+    CHECK(slope[2 * w + 20] == Catch::Approx(45.0));
+    CHECK(slope[2 * w + 2053] == 0.0f);
+
+    GdalDatasetWrapper out;
+    REQUIRE(out.open(dir.filePath("slope_out.tif")));
+    bool hasNodata = false;
+    CHECK(std::isnan(out.bandNoDataValue(1, &hasNodata)));
+    REQUIRE(hasNodata);
+}
+
+TEST_CASE("Terrain derivatives follow the map axes of a rotated or sheared DEM",
+          "[operators][rs][terrain][affine]") {
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    constexpr int w = 5, h = 5;
+    const double diagonal = std::sqrt(50.0); // 10 m cells rotated 45 degrees
+    std::array<double, 6> gt = {500000, diagonal, diagonal, 3200000, diagonal, -diagonal};
+    double sunAzimuth = 225.0;
+    bool sheared = false;
+    SECTION("rotated square pixels") {}
+    SECTION("non-orthogonal pixels") {
+        gt = {500000, 10, 6, 3200000, 0, -8};
+        sunAzimuth = 270.0;
+        sheared = true;
+    }
+
+    std::vector<float> plane(w * h), bowl(w * h);
+    for (int r = 0; r < h; ++r) {
+        for (int c = 0; c < w; ++c) {
+            const double x = (c - 2) * gt[1] + (r - 2) * gt[2];
+            const double y = (c - 2) * gt[4] + (r - 2) * gt[5];
+            plane[r * w + c] = static_cast<float>(sheared ? x : 10 * c);
+            bowl[r * w + c] = static_cast<float>((x * x + y * y) / 2);
+        }
+    }
+    ensureGdalInit();
+    const QString planePath = dir.filePath("plane.tif"), bowlPath = dir.filePath("bowl.tif");
+    REQUIRE(writeGdalOutput(planePath, w, h, {plane}, gt, "EPSG:32650"));
+    REQUIRE(writeGdalOutput(bowlPath, w, h, {bowl}, gt, "EPSG:32650"));
+    auto op = RSOperatorRegistry::instance().create("rs:terrain_analysis");
+    REQUIRE(op != nullptr);
+    RSOperatorContext ctx;
+    auto sample = [&](const QString &input, const char *product) {
+        Json::Value params(Json::objectValue);
+        const QString output = dir.filePath(QString::fromLatin1(product) + ".tif");
+        params["input"] = input.toStdString();
+        params["output"] = output.toStdString();
+        params["product"] = product;
+        params["sunAzimuth"] = sunAzimuth;
+        params["sunElevation"] = 45.0;
+        op->run(params, ctx);
+        GdalDatasetWrapper ds;
+        REQUIRE(ds.open(output));
+        float value = 0;
+        REQUIRE(ds.readBandWindow(1, 3, 2, 1, 1, &value));
+        return value;
+    };
+    CHECK(sample(planePath, "slope") == Catch::Approx(45.0).margin(1e-4));
+    CHECK(sample(planePath, "aspect") == Catch::Approx(sunAzimuth).margin(1e-4));
+    CHECK(sample(planePath, "hillshade") == Catch::Approx(1.0).margin(1e-5));
+    CHECK(sample(planePath, "hillshade_multidirectional") == Catch::Approx(0.5).margin(1e-5));
+    CHECK(sample(bowlPath, "curvature_profile") == Catch::Approx(1.0).margin(1e-5));
+    CHECK(sample(bowlPath, "curvature_plan") == Catch::Approx(1.0).margin(1e-5));
+    CHECK(sample(bowlPath, "curvature_total") == Catch::Approx(1.0).margin(1e-5));
+}
+
 namespace SpectralIndices {
 bool evi(const float *nir, const float *red, const float *blue, float *out, size_t count, bool isScaled);
 bool savi(const float *nir, const float *red, float *out, size_t count, bool isScaled);

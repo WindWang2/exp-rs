@@ -1,0 +1,14 @@
+{
+  "id": "otb_tools:otb_pixel_info",
+  "task": "inspection",
+  "input": "raster",
+  "output": "report",
+  "gpu": false,
+  "notes": "Report the per-band value stack at one pixel location (OTB pixel info). Read-only.",
+  "tags": [
+    "pixel",
+    "query",
+    "otb"
+  ],
+  "authoring": "handcrafted"
+}

@@ -82,7 +82,7 @@ def smoke(prefix):
                           "contextWindow": 16384, "maxTokens": 4096},
                  systemPrompt="Offline packaging smoke", tools=[], toolRevision="ci-empty", sdkReceiptSha256=receipt_sha)
             ready = receive("ready", 1)
-            for field, expected in {"nodeVersion": "24.22.3", "piVersion": "1.5.2",
+            for field, expected in {"nodeVersion": "24.22.3", "piVersion": "1.7.0",
                                     "sdkReceiptSha256": receipt_sha, "toolRevision": "ci-empty"}.items():
                 if ready.get(field) != expected:
                     raise RuntimeError("Relocated ready identity differs: " + field)

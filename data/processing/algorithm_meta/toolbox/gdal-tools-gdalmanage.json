@@ -1,0 +1,13 @@
+{
+  "id": "gdal_tools:gdalmanage",
+  "task": "data-management",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "Raster data management operations (identify, copy, rename, delete) via GDAL manage.",
+  "tags": [
+    "manage",
+    "copy",
+    "rename"
+  ]
+}

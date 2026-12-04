@@ -49,6 +49,12 @@ struct SICNU_AGENT_EXPORT ConversationCheckpointLoadResult
   /// The Node wrapper must still perform its full SDK entry/tree validation.
   QByteArray checkpointJson;
   QString checkpointSha256;
+  /// "full" for the pinned runtime's checkpoints, "history-only" for legacy
+  /// pre-upgrade snapshots. History-only data is display evidence: no runtime
+  /// may initialize a session from it, submit a prompt or replay native work.
+  QString restoreMode;
+  /// The source runtime version when restoreMode is "history-only".
+  QString migratedFrom;
   /// An interrupted run is evidence for native reconciliation, never a prompt
   /// or an instruction to re-execute a tool. It contains no execution arguments.
   QString interruptedRunId;
@@ -79,6 +85,7 @@ class SICNU_AGENT_EXPORT ConversationCheckpointStore final
     /// The caller requests this only after SDK settled/idle AND native host idle.
     /// checkpointJson must already pass the Node module's full entry validation
     /// and secret redaction. This facade checks the closed product envelope,
+    /// the version admission table (pinned → full, legacy → history-only),
     /// stable bindings, size and final serialized payload checksum.
     ConversationCheckpointWriteResult saveCompleted(
       const ConversationCheckpointBinding &binding, const QByteArray &checkpointJson ) const;

@@ -1,0 +1,12 @@
+{
+  "id": "otb_tools:otb_image_classifier",
+  "task": "classification",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "Apply an OTB-trained statistical model to an image (classification map output). Train first (see the Learning-family tools).",
+  "tags": [
+    "classify",
+    "otb"
+  ]
+}

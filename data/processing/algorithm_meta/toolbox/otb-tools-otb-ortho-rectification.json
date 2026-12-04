@@ -1,0 +1,13 @@
+{
+  "id": "otb_tools:otb_ortho_rectification",
+  "task": "geometry",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "Ortho-rectify an image against a DEM and map projection (OTB).",
+  "tags": [
+    "ortho",
+    "rectification",
+    "otb"
+  ]
+}

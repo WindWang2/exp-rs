@@ -1,0 +1,14 @@
+{
+  "id": "gdal_tools:rgb2pct",
+  "task": "conversion",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "Collapse RGB to an optimized palette raster (GDAL rgb2pct). Lossy for display-oriented outputs.",
+  "tags": [
+    "rgb",
+    "pct",
+    "palette"
+  ],
+  "authoring": "handcrafted"
+}

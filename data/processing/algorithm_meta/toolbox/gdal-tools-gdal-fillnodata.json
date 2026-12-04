@@ -1,0 +1,13 @@
+{
+  "id": "gdal_tools:gdal_fillnodata",
+  "task": "interpolation",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "Interpolate NoData holes from surrounding pixels (GDAL fillnodata). Use with a validity mask.",
+  "tags": [
+    "fill",
+    "nodata",
+    "interpolate"
+  ]
+}

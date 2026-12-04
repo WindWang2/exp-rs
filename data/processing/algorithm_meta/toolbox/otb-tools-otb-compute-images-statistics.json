@@ -1,0 +1,14 @@
+{
+  "id": "otb_tools:otb_compute_images_statistics",
+  "task": "statistics",
+  "input": "raster",
+  "output": "report",
+  "gpu": false,
+  "notes": "Compute per-band statistics (mean/std) over one or two images (OTB); the XML feeds normalization/classification steps.",
+  "tags": [
+    "statistics",
+    "normalization",
+    "otb"
+  ],
+  "authoring": "handcrafted"
+}

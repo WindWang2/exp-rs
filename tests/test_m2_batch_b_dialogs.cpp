@@ -622,7 +622,7 @@ TEST_CASE( "Batch B: StacBrowserDialog creation and structure", "[batch_b][stac_
 
   auto *resultsTable = dialog.findChild<QTableWidget *>();
   REQUIRE( resultsTable != nullptr );
-  CHECK( resultsTable->columnCount() == 4 );
+  CHECK( resultsTable->columnCount() == 5 );
 
   auto *searchBtn = dialog.findChild<QPushButton *>();
   REQUIRE( searchBtn != nullptr );

@@ -166,6 +166,11 @@
           "type" : "integer"
         },
         {
+          "name" : "input",
+          "required" : false,
+          "type" : "string"
+        },
+        {
           "default" : "3",
           "name" : "maxBreaks",
           "required" : false,
@@ -238,7 +243,7 @@
         "\u690d\u7269\u9065\u611f",
         "\u65f6\u95f4\u5e8f\u5217\u5206\u6790"
       ],
-      "exercise" : "\u5bf9 2019-2024 NDVI \u65f6\u5e8f\u8fd0\u884c\u672c\u7b97\u5b50\uff0c\u533a\u5206\u704c\u6e89\u542f\u7528\uff08\u5b63\u8282\u7a81\u53d8\uff09\u4e0e\u91c7\u4f10\uff08\u8d8b\u52bf\u7a81\u53d8\uff09\u7a7a\u95f4\u5206\u5e03\u3002"
+      "exercise" : "\u5bf9 2019-2024 NDVI \u65f6\u5e8f\u8fd0\u884c\u672c\u7b97\u5b50\uff0c\u533a\u5206\u704c\u6e89\uff08\u5b63\u8282\u7a81\u53d8\uff09\u4e0e\u91c7\u4f10\uff08\u8d8b\u52bf\u7a81\u53d8\uff09\u3002"
     }
   },
   "description" : "Seasonal-component break detection with trend/seasonal attribution: segments each pixel with the shared joint harmonic+trend kernel, then tests every break with nested weighted-LS F comparisons \u2014 did the seasonal basis (harmonic sin/cos amplitude/phase) change beyond the trend change? Per break: attribution kind, day offset, fitted-level jump, seasonal coefficient shift, harmonic-1 amplitude/phase change, F statistic and p-value. BFAST-inspired seasonal-change testing - NOT full BFAST (no iterative alternation) and NOT CCDC (no L1 / online model update). Optional per-break bootstrap confidence intervals on the level jump (seeded, deterministic; refused - never fabricated - when too many refits fail).",

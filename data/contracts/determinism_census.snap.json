@@ -70,7 +70,7 @@
       "operatorId" : "cartography:produce",
       "prefix" : "cartography:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "bit_exact",
+      "schemaGrade" : "tolerance",
       "seedPolicy" : "none",
       "sidecarGrade" : "",
       "sidecarStochastic" : "",
@@ -80,7 +80,7 @@
         "class" : "ProduceOperator",
         "classFound" : true,
         "file" : "agent/cartography/cartography_operators.cpp",
-        "gradeLiteral" : "bit_exact",
+        "gradeLiteral" : "tolerance",
         "gradeOverride" : true,
         "runtimeOverride" : false
       }
@@ -3872,7 +3872,7 @@
       "operatorId" : "rs:temporal_seasonal_breaks",
       "prefix" : "rs:",
       "runtimeGrade" : "bit_exact",
-      "schemaGrade" : "bit-exact (CI bands: seeded-deterministic)",
+      "schemaGrade" : "bit-exact",
       "seedPolicy" : "none",
       "sidecarGrade" : "bit_exact",
       "sidecarStochastic" : "false",
@@ -3882,7 +3882,7 @@
         "class" : "RsTemporalSeasonalBreaksOperator",
         "classFound" : true,
         "file" : "operators/rs/rs_temporal_seasonal_breaks_operator.h",
-        "gradeLiteral" : "bit-exact (CI bands: seeded-deterministic)",
+        "gradeLiteral" : "bit-exact",
         "gradeOverride" : true,
         "runtimeOverride" : false
       }

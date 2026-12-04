@@ -59,15 +59,14 @@ TEST_CASE( "Dual viewport teardown: canvases die before controller", "[teardown]
   CanvasPair pair;
   RsDualViewportSyncController ctl( pair.primary.get(), pair.secondary.get() );
   pair.primary->setExtent( QgsRectangle( 0, 0, 10, 10 ) );
-  QTest::qWait( 40 );
-  REQUIRE( ctl.stats().appliedSyncCount >= 1 );
+  REQUIRE( QTest::qWaitFor( [&]() { return ctl.stats().appliedSyncCount >= 1; }, 5000 ) );
 
   // Wrong-order story: both canvases go first; the (still-alive) controller
   // must not touch them via queued extent signals afterwards.
   QPointer<QgsMapCanvas> primaryGuard( pair.primary.get() );
   pair.primary.reset();
   pair.secondary.reset();
-  QTest::qWait( 60 );
+  QTest::qWait( 60 ); // bounded window: the survival/absence check below IS the oracle
   REQUIRE( primaryGuard.isNull() );
 }
 
@@ -88,7 +87,7 @@ TEST_CASE( "Dual viewport teardown: controller dies before canvases", "[teardown
   // Qt disconnect-on-destroy: a further primary pan must NOT reach the dead
   // controller — the secondary stays exactly where the last live sync left it.
   pair.primary->setExtent( QgsRectangle( 20, 20, 30, 30 ) );
-  QTest::qWait( 60 );
+  QTest::qWait( 60 ); // bounded window: the survival/absence check below IS the oracle
   REQUIRE( guard.isNull() );
   const QgsRectangle afterDeath = pair.secondary->extent();
   REQUIRE( afterDeath.xMinimum() == Approx( lastSynced.xMinimum() ).margin( 1e-3 ) );
@@ -109,7 +108,7 @@ TEST_CASE( "Dual viewport teardown: rapid extent churn then delete-all", "[teard
       QTest::qWait( 4 );
     }
   }
-  QTest::qWait( 80 );
+  QTest::qWait( 60 ); // bounded window: the survival/absence check below IS the oracle
   REQUIRE( primaryGuard.isNull() );
 }
 
@@ -124,10 +123,9 @@ TEST_CASE( "Dual viewport teardown: sequential controllers over one canvas pair"
       RsDualViewportSyncController ctl( pair.primary.get(), pair.secondary.get() );
       guard = &ctl;
       pair.primary->setExtent( QgsRectangle( round, round, round + 10, round + 10 ) );
-      QTest::qWait( 30 );
-      REQUIRE( ctl.stats().appliedSyncCount >= 1 );
+      REQUIRE( QTest::qWaitFor( [&]() { return ctl.stats().appliedSyncCount >= 1; }, 5000 ) );
     }
-    QTest::qWait( 30 );
+    QTest::qWait( 60 ); // bounded window: the survival/absence check below IS the oracle
     REQUIRE( guard.isNull() );
   }
 }

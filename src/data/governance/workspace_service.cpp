@@ -113,6 +113,7 @@ WorkspaceService::~WorkspaceService()
 
 bool WorkspaceService::openStore( const QString &dbPath, QString *errorOut )
 {
+    m_lastIntegrityOkMs = -1;
     if ( m_store.isOpen() && m_store.meta( QStringLiteral( "db_path" ) ) != dbPath )
         m_store.close();  // path change: never bleed governed state across projects
     const bool pathChanged = dbPath != m_storePath;
@@ -124,6 +125,53 @@ bool WorkspaceService::openStore( const QString &dbPath, QString *errorOut )
         return false;
     }
     m_storePath = dbPath;
+    m_store.setMeta( QStringLiteral( "db_path" ), dbPath );
+    m_store.setMeta( QStringLiteral( "opened_at" ),
+                     QString::number( QDateTime::currentMSecsSinceEpoch() ) );
+    return true;
+}
+
+bool WorkspaceService::saveStoreAs( const QString &dbPath )
+{
+    const bool live = storeIntegrityOk();
+    if ( live && QFileInfo( dbPath ) == QFileInfo( m_storePath ) )
+        return true;
+
+    // The project write has already cached its v3 document. A live snapshot
+    // additionally preserves index-only state such as audit and verification.
+    WorkspaceService staged;
+    bool copied = false;
+    if ( live )
+    {
+        if ( !hasCachedProjectJson() )
+            toProjectJson();
+        copied = m_store.openSnapshot( dbPath, m_store );
+    }
+    else if ( ( hasCachedProjectJson() || !m_v3Seen ) &&
+              staged.openStore( QStringLiteral( ":memory:" ) ) )
+    {
+        // Rehydrate in isolation so a failed row never partially replaces
+        // an existing destination. A first save of a v1 project starts empty.
+        bool restored = true;
+        if ( hasCachedProjectJson() )
+        {
+            const auto diagnostics = staged.fromProjectJson( m_cachedProjectJson );
+            for ( const Diagnostic &d : diagnostics )
+                if ( d.code == QLatin1String( "workspace.restore_failed" ) )
+                    restored = false;
+        }
+        copied = restored && m_store.openSnapshot( dbPath, staged.store() );
+    }
+
+    m_storePath = dbPath;
+    m_lastIntegrityOkMs = -1;
+    if ( !copied )
+    {
+        // B is already saved. Keep its document and the catalog binding,
+        // but never route B's future writes to A or to a partial index.
+        m_store.close();
+        return false;
+    }
     m_store.setMeta( QStringLiteral( "db_path" ), dbPath );
     m_store.setMeta( QStringLiteral( "opened_at" ),
                      QString::number( QDateTime::currentMSecsSinceEpoch() ) );
@@ -1152,7 +1200,7 @@ QVector<Diagnostic> WorkspaceService::fromProjectJson( const QJsonObject &root )
     };
 
     // Datasets.
-    for ( const QJsonValue &v : root.value( QLatin1String( "datasets" ) ).toArray() )
+    for ( const auto &v : root.value( QLatin1String( "datasets" ) ).toArray() )
     {
         const QJsonObject o = v.toObject();
         const std::optional<DatasetId> id = DatasetId::fromString( o.value( QLatin1String( "id" ) ).toString() );
@@ -1171,14 +1219,14 @@ QVector<Diagnostic> WorkspaceService::fromProjectJson( const QJsonObject &root )
         ds.header.revision = ( quint64 ) qMax<qint64>( 1, o.value( QLatin1String( "revision" ) ).toInt( 1 ) );
         ds.header.tags = o.value( QLatin1String( "tags" ) ).toVariant().toStringList();
         ds.header.metadata = o.value( QLatin1String( "metadata" ) ).toObject();
-        for ( const QJsonValue &m : o.value( QLatin1String( "members" ) ).toArray() )
+        for ( const auto &m : o.value( QLatin1String( "members" ) ).toArray() )
             ds.memberAssetIds.append( m.toString() );
         if ( storeOpen && !m_store.upsertDataset( ds ) )
             ++failedDatasets;
     }
 
     // Results.
-    for ( const QJsonValue &v : root.value( QLatin1String( "results" ) ).toArray() )
+    for ( const auto &v : root.value( QLatin1String( "results" ) ).toArray() )
     {
         const QJsonObject o = v.toObject();
         const std::optional<ResultId> id = ResultId::fromString( o.value( QLatin1String( "id" ) ).toString() );
@@ -1204,7 +1252,7 @@ QVector<Diagnostic> WorkspaceService::fromProjectJson( const QJsonObject &root )
         r.header.tags = o.value( QLatin1String( "tags" ) ).toVariant().toStringList();
         r.supersededBy = o.value( QLatin1String( "supersededBy" ) ).toString();
         r.validationNotes = o.value( QLatin1String( "validationNotes" ) ).toString();
-        for ( const QJsonValue &iv : o.value( QLatin1String( "inputs" ) ).toArray() )
+        for ( const auto &iv : o.value( QLatin1String( "inputs" ) ).toArray() )
         {
             const QJsonObject io = iv.toObject();
             ResultInput in;
@@ -1213,7 +1261,7 @@ QVector<Diagnostic> WorkspaceService::fromProjectJson( const QJsonObject &root )
             in.role = io.value( QLatin1String( "role" ) ).toString( QStringLiteral( "input" ) );
             r.inputs.append( in );
         }
-        for ( const QJsonValue &av : o.value( QLatin1String( "artifacts" ) ).toArray() )
+        for ( const auto &av : o.value( QLatin1String( "artifacts" ) ).toArray() )
         {
             const QJsonObject ao = av.toObject();
             ResultArtifact art;
@@ -1228,7 +1276,7 @@ QVector<Diagnostic> WorkspaceService::fromProjectJson( const QJsonObject &root )
     }
 
     // Runs.
-    for ( const QJsonValue &v : root.value( QLatin1String( "runs" ) ).toArray() )
+    for ( const auto &v : root.value( QLatin1String( "runs" ) ).toArray() )
     {
         const QJsonObject o = v.toObject();
         RunRecord run;
@@ -1246,7 +1294,7 @@ QVector<Diagnostic> WorkspaceService::fromProjectJson( const QJsonObject &root )
     }
 
     // Experiments.
-    for ( const QJsonValue &v : root.value( QLatin1String( "experiments" ) ).toArray() )
+    for ( const auto &v : root.value( QLatin1String( "experiments" ) ).toArray() )
     {
         const QJsonObject o = v.toObject();
         const std::optional<ExperimentId> id = ExperimentId::fromString( o.value( QLatin1String( "id" ) ).toString() );
@@ -1257,20 +1305,20 @@ QVector<Diagnostic> WorkspaceService::fromProjectJson( const QJsonObject &root )
         e.header.name = o.value( QLatin1String( "name" ) ).toString();
         e.objective = o.value( QLatin1String( "objective" ) ).toString();
         e.header.tags = o.value( QLatin1String( "tags" ) ).toVariant().toStringList();
-        for ( const QJsonValue &vv : o.value( QLatin1String( "variants" ) ).toArray() )
+        for ( const auto &vv : o.value( QLatin1String( "variants" ) ).toArray() )
         {
             const QJsonObject vo = vv.toObject();
             e.variants.append( ExperimentVariant{ vo.value( QLatin1String( "key" ) ).toString(),
                                                   vo.value( QLatin1String( "value" ) ).toObject() } );
         }
-        for ( const QJsonValue &rv : o.value( QLatin1String( "runs" ) ).toArray() )
+        for ( const auto &rv : o.value( QLatin1String( "runs" ) ).toArray() )
             e.runIds.append( rv.toString() );
         if ( storeOpen && !m_store.upsertExperiment( e ) )
             ++failedExperiments;
     }
 
     // Smart collections.
-    for ( const QJsonValue &v : root.value( QLatin1String( "smartCollections" ) ).toArray() )
+    for ( const auto &v : root.value( QLatin1String( "smartCollections" ) ).toArray() )
     {
         const QJsonObject o = v.toObject();
         const std::optional<SmartCollectionId> id =
@@ -1280,7 +1328,7 @@ QVector<Diagnostic> WorkspaceService::fromProjectJson( const QJsonObject &root )
         SmartCollectionRecord c;
         c.id = *id;
         c.header.name = o.value( QLatin1String( "name" ) ).toString();
-        for ( const QJsonValue &pv : o.value( QLatin1String( "predicates" ) ).toArray() )
+        for ( const auto &pv : o.value( QLatin1String( "predicates" ) ).toArray() )
         {
             const QJsonObject po = pv.toObject();
                 c.predicates.append( SmartPredicate{ po.value( QLatin1String( "field" ) ).toString(),
@@ -1292,7 +1340,7 @@ QVector<Diagnostic> WorkspaceService::fromProjectJson( const QJsonObject &root )
     }
 
     // Exports.
-    for ( const QJsonValue &v : root.value( QLatin1String( "exports" ) ).toArray() )
+    for ( const auto &v : root.value( QLatin1String( "exports" ) ).toArray() )
     {
         const QJsonObject o = v.toObject();
         const std::optional<ExportId> id = ExportId::fromString( o.value( QLatin1String( "id" ) ).toString() );
@@ -1309,7 +1357,7 @@ QVector<Diagnostic> WorkspaceService::fromProjectJson( const QJsonObject &root )
     }
 
     // Path mappings.
-    for ( const QJsonValue &v : root.value( QLatin1String( "pathMappings" ) ).toArray() )
+    for ( const auto &v : root.value( QLatin1String( "pathMappings" ) ).toArray() )
     {
         const QJsonObject o = v.toObject();
         PathMapping m;
@@ -1324,7 +1372,7 @@ QVector<Diagnostic> WorkspaceService::fromProjectJson( const QJsonObject &root )
     }
 
     // Tags of every entity kind.
-    for ( const QJsonValue &v : root.value( QLatin1String( "tags" ) ).toArray() )
+    for ( const auto &v : root.value( QLatin1String( "tags" ) ).toArray() )
     {
         const QJsonObject o = v.toObject();
         const QString entityKind = o.value( QLatin1String( "entityKind" ) ).toString();

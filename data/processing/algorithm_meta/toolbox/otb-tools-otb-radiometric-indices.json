@@ -1,0 +1,13 @@
+{
+  "id": "otb_tools:otb_radiometric_indices",
+  "task": "index-computation",
+  "input": "raster",
+  "output": "raster",
+  "gpu": false,
+  "notes": "OTB radiometric indices (NDVI, NDWI, SAVI, brightness, …) from sensor metadata.",
+  "tags": [
+    "indices",
+    "radiometry",
+    "otb"
+  ]
+}

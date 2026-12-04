@@ -97,16 +97,21 @@ public:
      */
     void setAssetRegistry(sicnu::data::DataManager* dataManager);
 
+    /// Legacy pipelines execute sequentially; workflow documents supply their own DAG.
+    enum class StepOrdering { Sequential, ExplicitDependencies };
+
     /**
-     * \brief Run a pipeline from a JSON string.
+     * \brief Run a pipeline from a JSON document.
      *
      * @param pipelineJson JSON object with a "steps" array.
      * @return PipelineResult with per-step outcomes.
      */
-    PipelineResult runFromJson(const Json::Value& pipelineJson);
+    PipelineResult runFromJson(const Json::Value& pipelineJson,
+                               StepOrdering ordering = StepOrdering::Sequential);
     /// #1798: the try/catch boundary implementation (runFromJson wraps it
     /// so no Json::LogicError escapes the legacy --pipeline path).
-    PipelineResult runFromJsonChecked(const Json::Value& pipelineJson);
+    PipelineResult runFromJsonChecked(const Json::Value& pipelineJson,
+                                      StepOrdering ordering = StepOrdering::Sequential);
     /**
      * \brief Run a pipeline from a file path.
      *

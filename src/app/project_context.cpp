@@ -197,6 +197,8 @@ ProjectContext::workspaceService() const {
 }
 
 bool ProjectContext::openWorkspaceStore( const QString &projectFile ) {
+  if ( m_workspaceService.dataManager() != &m_dataManager )
+    m_workspaceService.bindDataManager( &m_dataManager );
   const QString storePath =
       sicnu::workspace::WorkspaceService::defaultStorePathFor( projectFile );
   QString error;
@@ -210,8 +212,13 @@ bool ProjectContext::openWorkspaceStore( const QString &projectFile ) {
 }
 
 bool ProjectContext::reopenWorkspaceStore( const QString &projectFile ) {
-  m_workspaceService.closeStore();
-  return openWorkspaceStore( projectFile );
+  if ( m_workspaceService.dataManager() != &m_dataManager )
+    m_workspaceService.bindDataManager( &m_dataManager );
+  const QString path = sicnu::workspace::WorkspaceService::defaultStorePathFor( projectFile );
+  if ( !m_workspaceService.saveStoreAs( path ) )
+    return false;
+  m_workspaceService.mirrorAllAssets( /*reconcileGhosts=*/true );
+  return true;
 }
 
 void ProjectContext::closeWorkspaceStore() {

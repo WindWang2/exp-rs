@@ -31,8 +31,13 @@ class SICNU_AGENT_EXPORT AgentConversationRuntime : public QObject
     Q_OBJECT
   public:
     using QObject::QObject;
-    virtual void startSession( const ConversationConfig &config ) = 0;
-    virtual bool submitPrompt( const QString &runId, const QString &text ) = 0;
+  virtual void startSession( const ConversationConfig &config ) = 0;
+  /// Present a legacy pre-upgrade checkpoint as read-only display history
+  /// without initializing any SDK session, submitting a prompt or replaying
+  /// native work. Returns false when the checkpoint is not a history-only
+  /// restore (wrong version); the caller then owns the typed refusal.
+  virtual bool restoreHistoryOnly( const ConversationConfig &config ) { return false; }
+  virtual bool submitPrompt( const QString &runId, const QString &text ) = 0;
     virtual bool completeTool( const QString &runId, const QString &callId,
                                const QJsonObject &result ) = 0;
     virtual void cancelRun() = 0;
@@ -62,6 +67,9 @@ class SICNU_AGENT_EXPORT AgentConversationRuntime : public QObject
     void usageUpdated( const QString &runId, const QJsonObject &usage );
     void checkpointReady( const QString &runId, const QString &checkpointId, const QJsonObject &checkpoint );
     void checkpointFailed( const QString &runId, const QString &checkpointId, const QString &code );
+    /// History-only restore: display data only. The checkpoint is never a
+    /// live session and the payload never re-enters the runtime.
+    void historyRestored( const QJsonObject &checkpoint );
     /// Error is a safe diagnostic, never a raw provider response/profile.
     void settled( const QString &runId, bool aborted, const QString &error );
 };

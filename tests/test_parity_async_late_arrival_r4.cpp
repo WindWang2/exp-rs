@@ -357,8 +357,7 @@ TEST_CASE( "AS-1: stale STAC reply finishing late cannot overwrite the newer sea
   // complete before scripting the deliveries (event-loop plumbing, not
   // race timing).
   for ( int i = 0; i < 50 && stub.parkedCount() < 2; ++i )
-    QTest::qWait( 50 );
-  REQUIRE( stub.parkedCount() == 2 );
+  REQUIRE( QTest::qWaitFor( [&]() { return stub.parkedCount() == 2; }, 5000 ) );
 
   QEventLoop loop;
   QTimer::singleShot( 5000, &loop, &QEventLoop::quit );
@@ -414,14 +413,12 @@ TEST_CASE( "AS-2: superseded query's timeout error never reaches the completion 
   client.search( stub.endpoint().toString(), QStringLiteral( "older-set" ), QString(), {}, 10 );
   client.search( stub.endpoint().toString(), QStringLiteral( "newer-set" ), QString(), {}, 10 );
   for ( int i = 0; i < 50 && stub.parkedCount() < 2; ++i )
-    QTest::qWait( 50 );
-  REQUIRE( stub.parkedCount() == 2 );
+  REQUIRE( QTest::qWaitFor( [&]() { return stub.parkedCount() == 2; }, 5000 ) );
 
   // The NEWER query answers first and wins the completion channel.
   REQUIRE( stub.respondMatching( "newer-set", featureList( "winner", 2 ) ) );
   for ( int i = 0; i < 50 && done.count() < 1; ++i )
-    QTest::qWait( 50 );
-  REQUIRE( done.count() == 1 );
+  REQUIRE( QTest::qWaitFor( [&]() { return done.count() == 1; }, 5000 ) );
 
   // The older query now hits its real 10 s transfer timeout. Its late error
   // must be recognized as expired: the completion channel stays at one
@@ -457,8 +454,7 @@ TEST_CASE( "AS-3: results arriving after the dialog closed do not mutate the hid
 
   triggerDialogSearch( *dialog, stub.endpoint() );
   for ( int i = 0; i < 50 && stub.parkedCount() < 1; ++i )
-    QTest::qWait( 50 );
-  REQUIRE( stub.parkedCount() == 1 );
+  REQUIRE( QTest::qWaitFor( [&]() { return stub.parkedCount() == 1; }, 5000 ) );
 
   QTableWidget *table = resultsTable( *dialog );
   REQUIRE( table != nullptr );

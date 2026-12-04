@@ -1352,6 +1352,8 @@ TEST_CASE("coordinator repair approval: arm, consume once, replay refused",
     FakeSeams wiredSeams(wiredScenario);
     wiredDeps.seams = makeDeps(wiredSeams);
     wiredDeps.repairCapabilityProvider = &provider;
+    long long wiredNowMs = 1000;
+    wiredDeps.approvalClock = [&wiredNowMs]() { return wiredNowMs; };
     OperationsCoordinator wired(wiredDeps);
 
     OpsRunRequest failedReq;
@@ -1402,8 +1404,14 @@ TEST_CASE("coordinator repair approval: arm, consume once, replay refused",
     REQUIRE(spareToken.isObject());
     REQUIRE(token["nonce"].asString() != spareToken["nonce"].asString());
 
-    // Expiry at arm time is refused.
-    REQUIRE(wired.armRepairApproval(token, 1000 + 5001) == "APPROVAL_EXPIRED");
+    // Expiry at arm time is refused by the trusted host clock, regardless of
+    // the deprecated caller-supplied value. Mint a fresh live token after the
+    // expiry probe for the consume-once flow below.
+    wiredNowMs = 6001;
+    REQUIRE(wired.armRepairApproval(token, 1000) == "APPROVAL_EXPIRED");
+    wiredNowMs = 1000;
+    token = wired.mintRepairApprovalForOperator(1000, 5000, &mintError);
+    REQUIRE(token.isObject());
 
     // Arming ok, then the next launch consumes it — whatever the outcome.
     REQUIRE(wired.armRepairApproval(token, 2000).empty());
@@ -1432,12 +1440,14 @@ TEST_CASE("coordinator repair approval: arm, consume once, replay refused",
     auto refreshed =
         wired.evaluateRecovery(preflightFixableDiagnostic(), refreshCtx);
     REQUIRE(wired.lastProjectedFindingsDigest() == planDigest);
+    wiredNowMs = 5000;
     Json::Value shortToken2 = wired.mintRepairApprovalForOperator(5000, 100, &mintError);
     REQUIRE(shortToken2.isObject());
     REQUIRE(wired.armRepairApproval(shortToken2, 5000).empty());
     OpsRunRequest expiredReq;
     expiredReq.session = ndviRequest();
-    expiredReq.approvalNowMs = 99999;
+    wiredNowMs = 99999;
+    expiredReq.approvalNowMs = 5000; // ignored: the trusted clock is already expired
     auto expiredRun = wired.run(expiredReq);
     REQUIRE(expiredRun.approvalError == "APPROVAL_EXPIRED");
     REQUIRE_FALSE(wired.hasPendingRepairApproval());
@@ -1453,6 +1463,8 @@ TEST_CASE("coordinator repair approval: arm, consume once, replay refused",
     flowProvider.add("radiometric_state",
                      capabilityOf("rs:radiometric_calibration", "preprocess", "medium"));
     flowDeps.repairCapabilityProvider = &flowProvider;
+    long long flowNowMs = 1000;
+    flowDeps.approvalClock = [&flowNowMs]() { return flowNowMs; };
     OperationsCoordinator flow(flowDeps);
     RecoveryContext firstCtx;
     auto firstDecision =
@@ -1486,6 +1498,8 @@ TEST_CASE("coordinator repair approval: arm, consume once, replay refused",
     crossProvider.add("radiometric_state",
                       capabilityOf("rs:radiometric_calibration", "preprocess", "medium"));
     crossDeps.repairCapabilityProvider = &crossProvider;
+    long long crossNowMs = 1000;
+    crossDeps.approvalClock = [&crossNowMs]() { return crossNowMs; };
     OperationsCoordinator cross(crossDeps);
     RecoveryContext gridCtx;
     auto gridDecision =
@@ -1516,6 +1530,8 @@ TEST_CASE("the surface approve_repair action is human-channel-only (#1733)",
     FakeSeams seams(scenario);
     deps.seams = makeDeps(seams);
     deps.repairCapabilityProvider = &provider;
+    long long coordNowMs = 1000;
+    deps.approvalClock = [&coordNowMs]() { return coordNowMs; };
     OperationsCoordinator coord(deps);
 
     // With or without a projected plan, with or without arguments, the
@@ -1677,6 +1693,8 @@ TEST_CASE("round-2 residuals: forged ctx refused, direct token symmetric, pause 
     FakeSeams seams(scenario);
     deps.seams = makeDeps(seams);
     deps.repairCapabilityProvider = &provider;
+    long long coordNowMs = 1000;
+    deps.approvalClock = [&coordNowMs]() { return coordNowMs; };
     OperationsCoordinator coord(deps);
 
     // R1: with nothing armed, a forged caller ctx (bool + digest read off
@@ -1730,6 +1748,8 @@ TEST_CASE("round-2 residuals: forged ctx refused, direct token symmetric, pause 
     FakeSeams pauseSeams(scenario);
     pauseDeps.seams = makeDeps(pauseSeams);
     pauseDeps.repairCapabilityProvider = &provider;
+    long long pausedNowMs = 1000;
+    pauseDeps.approvalClock = [&pausedNowMs]() { return pausedNowMs; };
     OperationsCoordinator paused(pauseDeps);
     RecoveryContext pauseCtx;
     auto pauseProbe = paused.evaluateRecovery(

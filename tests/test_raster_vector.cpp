@@ -397,6 +397,12 @@ TEST_CASE( "rs:zonal_stats computes exact statistics; zones spanning windows acc
     params["vector"] = zones.toStdString();
     params["zoneField"] = "zone";
     params["output"] = tmp.filePath( "stats.csv" ).toStdString();
+    SECTION( "default band" ) {}
+    SECTION( "repeating a band still counts each pixel once" )
+    {
+        params["bands"].append( 1 );
+        params["bands"].append( 1 );
+    }
     RSOperatorContext ctx;
     Json::Value result;
     REQUIRE_NOTHROW( result = op->run( params, ctx ) );

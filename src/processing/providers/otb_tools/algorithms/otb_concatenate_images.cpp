@@ -6,7 +6,11 @@
 
 void OtbConcatenateImagesAlgorithm::initAlgorithm(const QVariantMap &configuration)
 {
-    addParameter(new QgsProcessingParameterRasterLayer("INPUT", "Input rasters (multiple)"));
+    // F-S-processing-11-06 (#2160): buildArgs consumes a LIST of rasters, but
+    // a single-layer RasterLayer parameter let the GUI supply one — the
+    // "concatenate" then copied the input verbatim. Declare the real arity.
+    addParameter(new QgsProcessingParameterMultipleLayers("INPUT", "Input rasters",
+                                                          Qgis::ProcessingSourceType::Raster));
     addParameter(new QgsProcessingParameterRasterDestination("OUTPUT", "Output raster"));
 }
 

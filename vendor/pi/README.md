@@ -1,11 +1,13 @@
 # Vendored Pi SDK closure (P0)
 
-`runtime.lock.json` pins Pi **1.5.2**, upstream commit
-`b4afdddf44e059c67ccf5097e5317d913521b470`, the published SDK integrity and
+`pi-1.7.0-runtime.lock.json` pins Pi **1.7.0**, upstream commit
+`fb0fe823539f6d04850f6e34748c01f01f212e1f`, the published SDK integrity and
 the reviewed AuthContext patch manifest. `package-lock.json` locks the complete
-production dependency graph. Node is independently pinned to **24.22.3** for
-Windows x64 in `vendor/node/runtime.lock.json`. Other platforms are currently
-explicitly unsupported by this preparation recipe.
+production dependency graph. Node is independently pinned to **24.22.3** in
+`vendor/node/runtime.lock.json`: Windows x64 is the shipped application target;
+Linux x64 exists so the same reviewed recipe can be prepared and verified on
+Linux build hosts. Any other platform remains explicitly unsupported by this
+preparation recipe.
 
 This follows the managed-Python vendor convention: recipes, provenance, locks,
 patches and licenses are reviewed in Git; large fetched artifacts remain in a

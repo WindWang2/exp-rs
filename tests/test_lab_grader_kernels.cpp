@@ -26,6 +26,7 @@
 #include <gdal_priv.h>
 #include <zlib.h>
 
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <limits>
@@ -51,17 +52,18 @@ const GdalInit s_gdalInit;
 constexpr int kSize = 32;
 
 /// Writes a single-band Byte raster with per-cell codes.
-void writeByteRaster( const QString &path, const std::vector<uint8_t> &cells )
+void writeByteRaster( const QString &path, const std::vector<uint8_t> &cells,
+                      std::array<double, 6> transform = { 102.5, 0.001, 0.0, 30.5, 0.0, -0.001 },
+                      int epsg = 4326 )
 {
     GDALDriver *driver = GetGDALDriverManager()->GetDriverByName( "GTiff" );
     REQUIRE( driver );
     GDALDataset *dataset = driver->Create( path.toUtf8().constData(), kSize, kSize, 1,
                                            GDT_Byte, nullptr );
     REQUIRE( dataset );
-    double geotransform[6] = { 102.5, 0.001, 0.0, 30.5, 0.0, -0.001 };
-    dataset->SetGeoTransform( geotransform );
+    REQUIRE( dataset->SetGeoTransform( transform.data() ) == CE_None );
     OGRSpatialReference srs;
-    srs.importFromEPSG( 4326 );
+    REQUIRE( srs.importFromEPSG( epsg ) == OGRERR_NONE );
     char *wkt = nullptr;
     srs.exportToWkt( &wkt );
     dataset->SetProjection( wkt );
@@ -417,6 +419,35 @@ TEST_CASE( "band_layout: count, valid fractions and exact valid-pixel counts",
       artifact, { LabKernelSpec{ "b.count", "band_layout", wrongCount } }, dir.path() );
     REQUIRE( count.ok );
     REQUIRE( !count.outcomes.at( "b.count" ).passed );
+}
+
+TEST_CASE( "spatial_agreement compares corresponding ground locations",
+           "[lab_grader_kernels][spatial]" )
+{
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const QString truth = dir.filePath( "truth.tif" );
+    const QString artifact = dir.filePath( "submission.tif" );
+    const auto pixels = threeStripeZones();
+    std::array<double, 6> affine{ 102.5, 0.001, 0.0002, 30.5, 0.0001, -0.001 };
+    writeByteRaster( truth, pixels, affine );
+    bool shouldPass = false;
+    int epsg = 4326;
+    SECTION( "identical rotated grid" ) { shouldPass = true; }
+    SECTION( "different origin" ) { affine[0] += 1.0; }
+    SECTION( "different rotation" ) { affine[2] = 0.0; }
+    SECTION( "different CRS" ) { epsg = 3857; }
+    writeByteRaster( artifact, pixels, affine, epsg );
+
+    Json::Value params;
+    params["truth"]["path"] = truth.toStdString();
+    params["tolerance"] = 0.0;
+    params["max_exceed_fraction"] = 0.0;
+    const auto result = walk( artifact, { { "placement", "spatial_agreement", params } }, dir.path() );
+    REQUIRE( result.ok );
+    const auto &outcome = result.outcomes.at( "placement" );
+    CHECK( outcome.passed == shouldPass );
+    CHECK( outcome.observed.isMember( "grid_mismatch" ) == !shouldPass );
 }
 
 TEST_CASE( "spatial_agreement binary: hit and false-alarm rates match arithmetic",

@@ -102,6 +102,11 @@
           "type" : "enum"
         },
         {
+          "name" : "input",
+          "required" : false,
+          "type" : "string"
+        },
+        {
           "name" : "output",
           "required" : true,
           "type" : "string"
@@ -155,7 +160,7 @@
       [
         "\u9065\u611f\u5e94\u7528\u5206\u6790"
       ],
-      "exercise" : "\u8ba1\u7b97 20 \u5e74\u751f\u957f\u5b63 NDVI \u8d8b\u52bf\u659c\u7387\uff0c\u7528 R\u00b2 \u8fc7\u6ee4\u62df\u5408\u53ef\u4fe1\u533a\u57df\uff1b\u9700\u8981\u663e\u8457\u6027\u68c0\u9a8c\u65f6\u6539\u7528 rs:temporal_sen_trend\u3002"
+      "exercise" : "\u8ba1\u7b97 20 \u5e74\u751f\u957f\u5b63 NDVI \u8d8b\u52bf\u659c\u7387\u5e76\u7528 R\u00b2 \u8fc7\u6ee4\u53ef\u4fe1\u533a\u57df\u3002"
     }
   },
   "description" : "Per-pixel linear trend (ordinary least squares) across a multi-date collection using real acquisition time intervals (days since the collection reference epoch). Outputs slope, intercept, R\u00b2, valid observation count and RMSE; the regression accumulates online (numerically stable, O(tile) memory independent of date count).",

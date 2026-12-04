@@ -48,8 +48,19 @@ protected:
             throw QgsProcessingException( invalidSourceError( parameters, QStringLiteral( "INPUT" ) ) );
 
         QString dest;
+        // F-S-processing-12-04 (#2160): the sink type follows the geometry the
+        // per-feature hull can actually produce. A MULTIPOINT feature's hull
+        // is a POLYGON, but the sink inherited MultiPoint and the writer
+        // rejected/mangled it; every other input type keeps its own hull type
+        // (hull of a polygon is a polygon, of a single part it stays that
+        // part) — mirror upstream QGIS semantics.
+        const Qgis::WkbType inputType = source->wkbType();
+        const Qgis::WkbType outputType =
+            QgsWkbTypes::flatType( inputType ) == Qgis::WkbType::MultiPoint
+                ? Qgis::WkbType::Polygon
+                : inputType;
         std::unique_ptr<QgsFeatureSink> sink( parameterAsSink( parameters, QStringLiteral( "OUTPUT" ), context, dest,
-            source->fields(), source->wkbType(), source->sourceCrs() ) );
+            source->fields(), outputType, source->sourceCrs() ) );
         if ( !sink )
             throw QgsProcessingException( invalidSinkError( parameters, QStringLiteral( "OUTPUT" ) ) );
 

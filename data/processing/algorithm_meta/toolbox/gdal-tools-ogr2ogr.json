@@ -1,0 +1,13 @@
+{
+  "id": "gdal_tools:ogr2ogr",
+  "task": "conversion",
+  "input": "vector",
+  "output": "vector",
+  "gpu": false,
+  "notes": "Vector format conversion and attribute/spatial filtering (OGR2OGR).",
+  "tags": [
+    "ogr2ogr",
+    "vector",
+    "conversion"
+  ]
+}

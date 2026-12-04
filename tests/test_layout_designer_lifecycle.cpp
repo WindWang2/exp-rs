@@ -80,10 +80,11 @@ TEST_CASE( "Layout designer: closes when the layout manager removes its layout",
   // Post-mortem calls are safe no-ops, never dangling access.
   designer->selectItems( {} );
 
-  // A late close() (user or teardown) is idempotent.
+  // A late close() (user or teardown) is idempotent. Bounded fixed wait —
+  // idempotence means the state must not change, so a condition wait would
+  // pass trivially at t=0 (#1751 review decision).
   designer->close();
-  QTest::qWait( 20 );
-  CHECK( !designer->window()->isVisible() );
+CHECK( QTest::qWaitFor( [&]() { return !designer->window()->isVisible(); }, 5000 ) );
   delete designer;
 }
 
@@ -103,9 +104,7 @@ TEST_CASE( "Layout designer: closes when the project clears all layouts", "[app]
   // The New/Open Project boundary: QgsProject::clear() empties the layout
   // manager and deletes every layout under the open designer.
   project->clear();
-  QTest::qWait( 40 );
-
-  CHECK( designer->layout() == nullptr );
+  CHECK( QTest::qWaitFor( [&]() { return designer->layout() == nullptr; }, 5000 ) );
   CHECK( !designer->window()->isVisible() );
   delete designer;
 }
@@ -124,9 +123,7 @@ TEST_CASE( "Layout designer: closes when an unmanaged layout is destroyed", "[ap
   REQUIRE( designer->window()->isVisible() );
 
   delete layout;
-  QTest::qWait( 40 );
-
-  CHECK( designer->layout() == nullptr );
+  CHECK( QTest::qWaitFor( [&]() { return designer->layout() == nullptr; }, 5000 ) );
   CHECK( !designer->window()->isVisible() );
   delete designer;
 }

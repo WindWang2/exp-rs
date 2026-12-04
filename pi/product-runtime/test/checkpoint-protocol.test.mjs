@@ -15,7 +15,7 @@ assert.ok(process.env.SICNU_TEST_PI_NODE_MODULES, "Set SICNU_TEST_PI_NODE_MODULE
 const nodeModules = resolve(process.env.SICNU_TEST_PI_NODE_MODULES);
 const sdkReceiptBytes = await readFile(join(nodeModules, "../../../../share/sicnu-geo-rs/pi-runtime.json"));
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
-const metadata = { nodeVersion: "24.22.3", piVersion: "1.5.2", sdkReceiptSha256: sha256(sdkReceiptBytes) };
+const metadata = { nodeVersion: "24.22.3", piVersion: "1.7.0", sdkReceiptSha256: sha256(sdkReceiptBytes) };
 const systemPrompt = "Use only the current approved native host tools.";
 const fixtureKey = 'fixture-credential-quote"slash\\-not-user';
 const tool = { name: "exprs_python_run_script", canonicalId: "python:run_script", description: "Approved host tool.",
@@ -34,7 +34,7 @@ async function fixture(t, handler = () => ({ text: "Completed fixture." }), opti
   const cwd = join(root, "owned"), restoredCwd = join(root, "restored"), home = join(root, "home");
   await Promise.all([mkdir(cwd), mkdir(restoredCwd), mkdir(home)]);
   const changed = { HOME: home, USERPROFILE: home, APPDATA: join(home, "AppData/Roaming"), LOCALAPPDATA: join(home, "AppData/Local"),
-    XDG_CONFIG_HOME: join(home, ".config"), PI_CODING_AGENT_DIR: join(home, ".pi/agent"), PI_OFFLINE: "1", PI_TELEMETRY: "0" };
+    XDG_CONFIG_HOME: join(home, ".config"), PI_CODING_AGENT_DIR: join(home, ".pi/agent"), PI_OFFLINE: "1" };
   const names = [...Object.keys(changed), "NODE_OPTIONS", "NODE_PATH"];
   const previous = Object.fromEntries(names.map((name) => [name, process.env[name]]));
   Object.assign(process.env, changed); delete process.env.NODE_OPTIONS; delete process.env.NODE_PATH;
@@ -215,7 +215,7 @@ test("initial checkpoint shape, prompt hash, receipt, tool revision and one-MiB 
     cwd: resolve("owned"), profile: { baseUrl: "http://127.0.0.1/v1", model: "fixture", apiKey: fixtureKey, contextWindow: 16384, maxTokens: 4096 },
     tools: [tool], toolRevision: "catalog-1", sdkReceiptSha256: metadata.sdkReceiptSha256, systemPrompt, checkpointBinding: binding };
   const timestamp = "2026-11-15T00:00:00.000Z";
-  const checkpoint = { schema: "sicnu.pi-checkpoint/1", piVersion: "1.5.2", checkpointId: "synthetic", ...bindings(),
+  const checkpoint = { schema: "sicnu.pi-checkpoint/1", piVersion: "1.7.0", checkpointId: "synthetic", ...bindings(),
     completedRunId: "prior-run", status: "completed", header: { type: "session", version: 3, id: "session-1", cwd: "owned", timestamp },
     entries: [
       { type: "message", id: "user", parentId: null, timestamp, message: { role: "user", content: "completed question", timestamp: 1 } },

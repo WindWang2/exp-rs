@@ -36,6 +36,7 @@ CATCH_REGISTER_LISTENER( sicnu::test::qtlifecycle::TeardownListener )
 #include <QTimer>
 
 #include "app/experiment_studio/experiment_studio_dock.h"
+#include "app/experiment_studio/study_thread_registry.h"
 #include "app/workbench/dataset_experiment_panel.h"
 #include "dataset/dataset_manifest.h"
 #include "dataset/dataset_store.h"
@@ -48,6 +49,8 @@ CATCH_REGISTER_LISTENER( sicnu::test::qtlifecycle::TeardownListener )
 #include "study/study_export.h"
 
 #include <gdal.h>
+
+#include <chrono>
 
 using sicnu::app::DatasetExperimentPanel;
 using sicnu::app::ExperimentStudioDock;
@@ -281,6 +284,13 @@ sicnu::experiment_studio::StudioExportBundle exportDockToPath(
         FAIL( exported.diagnostics().first().message.toStdString() );
     REQUIRE( exported );
     return exported.value();
+}
+
+void drainStudyThreads()
+{
+    auto &registry = sicnu::app::StudyThreadRegistry::instance();
+    REQUIRE( registry.drain( std::chrono::seconds( 30 ) ) );
+    CHECK( registry.pendingCount() == 0 );
 }
 
 } // namespace
@@ -519,6 +529,7 @@ TEST_CASE( "R30-T07 G2: an unconsumed/expired callback never overwrites the sess
     CHECK( dock.sessionState().studyId != QStringLiteral( "stale-study" ) );
     CHECK( dock.sessionState().submittedSpecDigest.isEmpty() );
     CHECK_FALSE( dock.activeSubmission().has_value() );
+    drainStudyThreads();
 }
 
 TEST_CASE( "R30-T07 G2: a refused live delivery re-arms the dock and consumes its identity",
@@ -586,6 +597,7 @@ TEST_CASE( "R30-T07 G2: a refused live delivery re-arms the dock and consumes it
     // Even an empty payload from another id is refused without re-wedging.
     CHECK_FALSE( dock.deliverStudyResult( id + 1, QJsonObject{}, 0, 0, 0, QString() ) );
     CHECK( runBtn->isEnabled() );
+    drainStudyThreads();
 }
 
 TEST_CASE( "R30-T07 G2: a failed next submission exports the last successful design",
@@ -650,6 +662,7 @@ TEST_CASE( "R30-T07 G2: a failed next submission exports the last successful des
     }
     CHECK_FALSE( dock.activeSubmission().has_value() );
     CHECK( dock.sessionState().lastStudyReport == reportA.toJson() );
+    drainStudyThreads();
 
     // Export the already applied A projection, even while the current draft
     // and its metric field describe B. The rows and their outer identity
@@ -815,10 +828,11 @@ TEST_CASE( "R30-T07 G2: restoring only a pending submission never invents a succ
     recovered.exportBundle(); // no report: refuses before any save dialog
     CHECK( recovered.sessionState().lastExportPath.isEmpty() );
 
-    // Let the original dock consume the real delivery and join its retired
-    // worker before the fixture destroys QGIS and removes the study store.
+    // Let the original dock consume the real delivery, then join its worker
+    // before the fixture destroys QGIS and removes the study store (#2233).
     settleOnFailure.dismiss();
     REQUIRE( cancelAndSettle() );
+    drainStudyThreads();
 }
 
 TEST_CASE( "R30-T07 G3: matrix shows typed missing metrics and navigable pages",

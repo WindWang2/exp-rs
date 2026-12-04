@@ -573,8 +573,11 @@ TEST_CASE("Band role tables (Landsat OLI/legacy, Sentinel-2, MODIS)", "[satellit
     CHECK(SatelliteProducts::modisBandRole("sur_refl_b02") == sicnu::data::BandRole::NIR);
     CHECK(SatelliteProducts::modisBandRole("sur_refl_b03") == sicnu::data::BandRole::Blue);
     CHECK(SatelliteProducts::modisBandRole("sur_refl_b04") == sicnu::data::BandRole::Green);
-    CHECK(SatelliteProducts::modisBandRole("sur_refl_b05") == sicnu::data::BandRole::SWIR1);
-    CHECK(SatelliteProducts::modisBandRole("sur_refl_b06") == sicnu::data::BandRole::SWIR2);
+    // Swarm P2 (F-S-processing-algorithms-09-01): b06 (1640 nm) is SWIR1 and
+    // b07 (2130 nm) is SWIR2; b05 (1240 nm) is not a standard SWIR role.
+    CHECK( SatelliteProducts::modisBandRole("sur_refl_b05") == sicnu::data::BandRole::Unknown );
+    CHECK( SatelliteProducts::modisBandRole("sur_refl_b06") == sicnu::data::BandRole::SWIR1 );
+    CHECK( SatelliteProducts::modisBandRole("sur_refl_b07") == sicnu::data::BandRole::SWIR2 );
     CHECK(SatelliteProducts::modisBandRole("something_else") == sicnu::data::BandRole::Unknown);
 
     // Identifier round-trips are case-insensitive and stable.

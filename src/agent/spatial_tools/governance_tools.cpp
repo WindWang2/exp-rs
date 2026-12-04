@@ -10,8 +10,19 @@
 #include "data/governance/relink_service.h"
 #include "data/governance/workspace_service.h"
 #include "data/governance/workspace_validator.h"
+#include "processing/framework/execution_id.h"
+#include "processing/framework/output_catalog.h"
+#include "processing/framework/output_export.h"
+#include "tool_catalog/workspace_containment.h"
 #include "workspace_state.h"
 
+#include <qgsziputils.h>
+
+#include <QCoreApplication>
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -23,6 +34,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <set>
 #include <sstream>
 #include <string>
 
@@ -798,7 +810,598 @@ class RunCompareTool final : public SpatialTool
     }
 };
 
+class AssetListOutputsTool final : public SpatialTool
+{
+  public:
+    std::string name() const override { return "asset:list_outputs"; }
+    std::string displayName() const override { return "Asset List Outputs"; }
+    std::string description() const override
+    {
+        return "List generated outputs (artifacts committed by runs) with execution id, asset id, path, "
+               "size, state (temp/committed/archived/orphaned) and completion time. Filters: executionId, "
+               "time window (fromMs/toMs), state, kind. Paginated (limit <= 100).";
+    }
+    std::vector<std::string> tags() const override { return { "workspace", "governance", "asset", "outputs" }; }
+    Json::Value inputSchema() const override
+    {
+        return schemaForObject(
+            { { "executionId", "string" }, { "fromMs", "integer" }, { "toMs", "integer" },
+              { "state", "string" }, { "kind", "string" }, { "limit", "integer" }, { "cursor", "integer" } },
+            {} );
+    }
+    Json::Value outputSchema() const override
+    {
+        return schemaForObject( { { "total", "integer" }, { "nextCursor", "integer" } }, {} );
+    }
+
+    SpatialToolResult execute( const Json::Value &input ) override
+    {
+        WorkspaceService *ws = service();
+        sicnu::data::DataManager *manager = AgentServices::instance().dataManager();
+        if ( !ws || !ws->isStoreOpen() || !manager )
+            return unavailable();
+
+        sicnu::outputs::OutputQuery query;
+        if ( input.isMember( "executionId" ) && input["executionId"].isString() )
+            query.executionId = input["executionId"].asString();
+        if ( input.isMember( "fromMs" ) && input["fromMs"].isNumeric() )
+            query.fromMs = input["fromMs"].asInt64();
+        if ( input.isMember( "toMs" ) && input["toMs"].isNumeric() )
+            query.toMs = input["toMs"].asInt64();
+        if ( input.isMember( "state" ) && input["state"].isString() )
+            query.state = input["state"].asString();
+        if ( input.isMember( "kind" ) && input["kind"].isString() )
+            query.kind = input["kind"].asString();
+        if ( !query.state.empty() && !sicnu::outputs::outputStateFromString( query.state ) )
+            return SpatialToolResult::failure( "unknown state '" + query.state +
+                                                   "' (valid: temp|committed|archived|orphaned)",
+                                               "INVALID_PARAMETER", "validation", false );
+
+        sicnu::outputs::OutputCatalog catalog;
+        bool truncated = false;
+        const QVector<sicnu::outputs::OutputRecord> snapshot = collectOutputRecords( manager, ws, &truncated );
+        catalog.replaceRecords( std::vector<sicnu::outputs::OutputRecord>( snapshot.cbegin(), snapshot.cend() ) );
+        // The catalog cursor is an int: clamp instead of a narrowing cast —
+        // an offset past INT_MAX would wrap negative and read as "empty page".
+        const long long offset =
+            std::min( clampOffset( input ), static_cast<qint64>( std::numeric_limits<int>::max() ) );
+        const sicnu::outputs::OutputPage page = catalog.query( query, clampLimit( input ),
+                                                               static_cast<int>( offset ) );
+
+        Json::Value out( Json::objectValue );
+        Json::Value outputs( Json::arrayValue );
+        for ( const sicnu::outputs::OutputRecord &record : page.records )
+        {
+            Json::Value r( Json::objectValue );
+            r["executionId"] = record.executionId;
+            r["assetId"] = record.assetId;
+            r["path"] = record.path;
+            r["displayName"] = record.displayName;
+            r["kind"] = record.kind;
+            r["format"] = record.format;
+            r["state"] = sicnu::outputs::outputStateToString( record.state );
+            r["sizeBytes"] = ( Json::Int64 ) record.sizeBytes;
+            r["completedAtMs"] = ( Json::Int64 ) record.completedAtMs;
+            outputs.append( r );
+        }
+        out["outputs"] = outputs;
+        out["count"] = ( Json::Int64 ) page.records.size();
+        out["total"] = ( Json::Int64 ) page.total;
+        out["nextCursor"] = page.nextCursor;
+        if ( truncated )
+            out["truncated"] = true;
+        return SpatialToolResult::ok( out );
+    }
+};
+
+namespace
+{
+
+/// Tri-state outcome of the governed-tree overlap comparison. Comparison
+/// runs on the weakly-canonical form via the containment authority
+/// (workspace_containment.h is THE sandbox implementation): symlinks are
+/// resolved per OS on the deepest existing ancestor, so a `link/..`-shaped
+/// path cannot fold lexically the way QFileInfo::absoluteFilePath() would,
+/// and case sensitivity follows the platform filesystem.
+enum class Overlap
+{
+    No,
+    Yes,
+    /// Either path could not be classified safely (dangling symlink, ".."
+    /// below the existing root, ...). The caller MUST refuse closed —
+    /// absence of proof is not proof of absence.
+    Unknown,
+};
+
+Overlap pathsOverlap( const QString &a, const QString &b )
+{
+    namespace containment = sicnu::agent::tool_catalog::containment;
+    const QString ca = containment::weaklyCanonicalPath( a );
+    const QString cb = containment::weaklyCanonicalPath( b );
+    if ( ca.isEmpty() || cb.isEmpty() )
+        return Overlap::Unknown;
+    if ( containment::canonicalPathWithin( ca, cb ) || containment::canonicalPathWithin( cb, ca ) )
+        return Overlap::Yes;
+    return Overlap::No;
+}
+
 } // namespace
+
+class AssetExportTool final : public SpatialTool
+{
+  public:
+    std::string name() const override { return "asset:export"; }
+    std::string displayName() const override { return "Asset Export"; }
+    std::string description() const override
+    {
+        return "Deliver generated outputs into a user-named destination directory (optionally zipped): "
+               "copies each artifact, writes manifest.json (schema sicnu.output-manifest/1) with sha256 "
+               "digests. Budget: <= 2 GiB and <= 500 files per run. Select with assetIds or executionId.";
+    }
+    std::vector<std::string> tags() const override { return { "workspace", "governance", "asset", "outputs" }; }
+    Json::Value inputSchema() const override
+    {
+        return schemaForObject(
+            { { "destPath", "string" }, { "assetIds", "array" }, { "executionId", "string" },
+              { "zip", "boolean" }, { "zipPath", "string" }, { "verify", "boolean" } },
+            { "destPath" } );
+    }
+    Json::Value outputSchema() const override
+    {
+        return schemaForObject( { { "status", "string" }, { "manifestPath", "string" } }, { "status" } );
+    }
+
+    SpatialToolResult execute( const Json::Value &input ) override
+    {
+        WorkspaceService *ws = service();
+        sicnu::data::DataManager *manager = AgentServices::instance().dataManager();
+        if ( !ws || !ws->isStoreOpen() || !manager )
+            return unavailable();
+        std::string error;
+        const QString destPath = requireStringField( input, "destPath", &error );
+        if ( !error.empty() )
+            return SpatialToolResult::failure( error, "INVALID_PARAMETER", "validation", false );
+
+        QVector<sicnu::outputs::OutputRecord> all = collectOutputRecords( manager, ws );
+
+        // Selection: explicit assetIds win; otherwise executionId; never both
+        // semantics at once, and never an unbounded whole-catalog export.
+        bool haveSelection = false;
+        if ( input.isMember( "assetIds" ) && input["assetIds"].isArray() )
+        {
+            std::set<std::string> wanted;
+            for ( const Json::Value &id : input["assetIds"] )
+                if ( id.isString() )
+                    wanted.insert( id.asString() );
+            if ( !wanted.empty() )
+            {
+                QVector<sicnu::outputs::OutputRecord> selected;
+                for ( const sicnu::outputs::OutputRecord &record : all )
+                    if ( wanted.count( record.assetId ) > 0 )
+                        selected.push_back( record );
+                QStringList unknown;
+                for ( const std::string &id : wanted )
+                    if ( std::none_of( selected.cbegin(), selected.cend(),
+                                       [&]( const sicnu::outputs::OutputRecord &r ) { return r.assetId == id; } ) )
+                        unknown << QString::fromStdString( id );
+                if ( !unknown.isEmpty() )
+                    return SpatialToolResult::failure(
+                        QStringLiteral( "unknown assetIds: %1" ).arg( unknown.join( QStringLiteral( ", " ) ) )
+                            .toStdString(),
+                        "NOT_FOUND", "validation", false );
+                all = selected;
+                haveSelection = true;
+            }
+        }
+        if ( !haveSelection && input.isMember( "executionId" ) && input["executionId"].isString() )
+        {
+            const std::string executionId = input["executionId"].asString();
+            QVector<sicnu::outputs::OutputRecord> selected;
+            for ( const sicnu::outputs::OutputRecord &record : all )
+                if ( record.executionId == executionId )
+                    selected.push_back( record );
+            if ( selected.isEmpty() )
+                return SpatialToolResult::failure( "no outputs for execution " + executionId, "NOT_FOUND",
+                                                   "validation", false );
+            all = selected;
+            haveSelection = true;
+        }
+        if ( !haveSelection )
+            return SpatialToolResult::failure( "assetIds or executionId is required (unbounded export is "
+                                               "refused)",
+                                               "INVALID_PARAMETER", "validation", false );
+
+        // The destination must not sit inside the governed tree and must not
+        // swallow governed sources: refuse when the destination contains (or
+        // equals) any selected source, or when a source contains the
+        // destination (exporting into an artifact's own directory). An
+        // unresolvable path also refuses — absence of proof is not proof of
+        // absence. (exportOutputsToDirectory re-checks the same invariant on
+        // the std::filesystem side; this loop names the offending record.)
+        // A CUSTOM zipPath must additionally not land inside a governed
+        // directory; the default <dest>.zip sits beside the already-cleared
+        // destination and inherits its clearance.
+        const bool wantZip = input.isMember( "zip" ) && input["zip"].isBool() && input["zip"].asBool();
+        QString customZipParent;
+        if ( wantZip && input.isMember( "zipPath" ) && input["zipPath"].isString() &&
+             !input["zipPath"].asString().empty() )
+            customZipParent =
+                QFileInfo( QString::fromStdString( input["zipPath"].asString() ) ).absolutePath();
+        for ( const sicnu::outputs::OutputRecord &record : all )
+        {
+            const QString sourceDir = QFileInfo( QString::fromStdString( record.path ) ).absolutePath();
+            const Overlap overlap = pathsOverlap( sourceDir, destPath );
+            Overlap zipOverlap = Overlap::No;
+            if ( !customZipParent.isEmpty() )
+            {
+                // One direction only: the zip is a FILE — it must not be
+                // placed inside a governed directory, but a governed
+                // directory beside or below the zip's parent is untouched.
+                namespace containment = sicnu::agent::tool_catalog::containment;
+                const QString sourceCanon = containment::weaklyCanonicalPath( sourceDir );
+                const QString zipCanon = containment::weaklyCanonicalPath( customZipParent );
+                if ( sourceCanon.isEmpty() || zipCanon.isEmpty() )
+                    zipOverlap = Overlap::Unknown;
+                else
+                    zipOverlap = containment::canonicalPathWithin( zipCanon, sourceCanon ) ? Overlap::Yes
+                                                                                           : Overlap::No;
+            }
+            if ( overlap == Overlap::Unknown || zipOverlap == Overlap::Unknown )
+                return SpatialToolResult::failure(
+                    QStringLiteral( "destination cannot be resolved safely (refusing closed): %1" )
+                        .arg( destPath )
+                        .toStdString(),
+                    "EXPORT_DEST_INVALID", "validation", false );
+            if ( overlap == Overlap::Yes || zipOverlap == Overlap::Yes )
+                return SpatialToolResult::failure(
+                    QStringLiteral( "destination %1 overlaps the governed asset tree of %2" )
+                        .arg( destPath, QString::fromStdString( record.path ) )
+                        .toStdString(),
+                    "EXPORT_DEST_INVALID", "validation", false );
+        }
+
+        sicnu::outputs::ExportOptions options;
+        sicnu::outputs::ExportResult result =
+            sicnu::outputs::exportOutputsToDirectory( std::vector<sicnu::outputs::OutputRecord>( all.cbegin(), all.cend() ),
+                                      destPath.toStdString(), options );
+        if ( result.status == sicnu::outputs::ExportStatus::InvalidDestination ||
+             result.status == sicnu::outputs::ExportStatus::IoError )
+        {
+            return SpatialToolResult::failure( result.error, sicnu::outputs::exportStatusToString( result.status ),
+                                               "io", false );
+        }
+
+        Json::Value out( Json::objectValue );
+        out["status"] = sicnu::outputs::exportStatusToString( result.status );
+        out["manifestPath"] = result.manifestPath;
+        out["copied"] = result.copied;
+        out["missing"] = result.missing;
+        out["totalBytes"] = ( Json::Int64 ) result.totalBytes;
+        out["destination"] = destPath.toStdString();
+
+        // Optional zip deliverable (Qt-side adapter; the export itself stays
+        // a directory + manifest on disk). A zip failure must not discard the
+        // successful directory export's envelope — the caller can still read
+        // manifestPath/copied/missing, with zipFailed marking the delivery.
+        if ( wantZip )
+        {
+            const QString zipPath = input.isMember( "zipPath" ) && input["zipPath"].isString()
+                                        ? QString::fromStdString( input["zipPath"].asString() )
+                                        : destPath + QStringLiteral( ".zip" );
+            QString zipError;
+            if ( !zipExportedDirectory( destPath, zipPath, &zipError ) )
+            {
+                out["zipFailed"] = true;
+                out["zipError"] = zipError.toStdString();
+            }
+            else
+                out["zipPath"] = zipPath.toStdString();
+        }
+
+        // Optional verification pass against the written manifest.
+        if ( input.isMember( "verify" ) && input["verify"].isBool() && input["verify"].asBool() )
+        {
+            const std::string mismatch = sicnu::outputs::verifyExportedTree( result.manifestPath );
+            out["verified"] = mismatch.empty();
+            if ( !mismatch.empty() )
+                out["verifyError"] = mismatch;
+        }
+        return SpatialToolResult::ok( out );
+    }
+};
+
+class AssetDiscardTool final : public SpatialTool
+{
+  public:
+    std::string name() const override { return "asset:discard"; }
+    std::string displayName() const override { return "Asset Discard"; }
+    std::string description() const override
+    {
+        return "Discard generated outputs from a mistaken run: removes the asset from the catalog and "
+               "deletes its source file. Requires confirm=true. WHOLE refusal when ANY selected artifact "
+               "is referenced by downstream lineage (no partial discard). Select with assetIds or "
+               "executionId.";
+    }
+    std::vector<std::string> tags() const override { return { "workspace", "governance", "asset", "outputs" }; }
+    Json::Value inputSchema() const override
+    {
+        return schemaForObject(
+            { { "assetIds", "array" }, { "executionId", "string" }, { "confirm", "boolean" } }, { "confirm" } );
+    }
+    Json::Value outputSchema() const override
+    {
+        return schemaForObject( { { "discarded", "array" } }, { "discarded" } );
+    }
+
+    SpatialToolResult execute( const Json::Value &input ) override
+    {
+        WorkspaceService *ws = service();
+        sicnu::data::DataManager *manager = AgentServices::instance().dataManager();
+        if ( !ws || !ws->isStoreOpen() || !manager )
+            return unavailable();
+
+        const bool confirm = input.isMember( "confirm" ) && input["confirm"].isBool() && input["confirm"].asBool();
+        if ( !confirm )
+            return SpatialToolResult::failure( "discard requires confirm=true", "CONFIRM_REQUIRED",
+                                               "validation", false );
+
+        const QVector<sicnu::outputs::OutputRecord> all = collectOutputRecords( manager, ws );
+
+        std::vector<sicnu::outputs::OutputRecord> selected;
+        bool haveSelection = false;
+        if ( input.isMember( "assetIds" ) && input["assetIds"].isArray() )
+        {
+            std::set<std::string> wanted;
+            for ( const Json::Value &id : input["assetIds"] )
+                if ( id.isString() )
+                    wanted.insert( id.asString() );
+            if ( !wanted.empty() )
+            {
+                for ( const sicnu::outputs::OutputRecord &record : all )
+                    if ( wanted.count( record.assetId ) > 0 )
+                        selected.push_back( record );
+                if ( selected.size() != wanted.size() )
+                    return SpatialToolResult::failure( "some assetIds are not generated outputs of any run",
+                                                       "NOT_FOUND", "validation", false );
+                haveSelection = true;
+            }
+        }
+        if ( !haveSelection && input.isMember( "executionId" ) && input["executionId"].isString() )
+        {
+            const std::string executionId = input["executionId"].asString();
+            for ( const sicnu::outputs::OutputRecord &record : all )
+                if ( record.executionId == executionId )
+                    selected.push_back( record );
+            if ( selected.empty() )
+                return SpatialToolResult::failure( "no outputs for execution " + executionId, "NOT_FOUND",
+                                                   "validation", false );
+            haveSelection = true;
+        }
+        if ( !haveSelection )
+            return SpatialToolResult::failure( "assetIds or executionId is required", "INVALID_PARAMETER",
+                                               "validation", false );
+
+        // Whole refusal: if ANY selected artifact is lineage-referenced, the
+        // entire discard is rejected (no skip-and-continue). Orphaned records
+        // (file already gone) are NOT exempt: lineage edges live in the
+        // workspace store independent of file existence, and reap prunes
+        // dependency edges — discarding a referenced orphan would silently
+        // destroy downstream provenance targets.
+        QVector<sicnu::outputs::OutputRecord> referenced( selected.cbegin(), selected.cend() );
+        applyLineageReferences( referenced, ws );
+        Json::Value offenders( Json::arrayValue );
+        for ( const sicnu::outputs::OutputRecord &record : referenced )
+        {
+            if ( record.lineageReferenced )
+                offenders.append( record.assetId );
+        }
+        if ( !offenders.empty() )
+        {
+            QStringList ids;
+            for ( const Json::Value &id : offenders )
+                ids << QString::fromStdString( id.asString() );
+            return SpatialToolResult::failure(
+                QStringLiteral( "discard refused: artifacts referenced by downstream lineage: %1" )
+                    .arg( ids.join( QStringLiteral( ", " ) ) )
+                    .toStdString(),
+                "LINEAGE_REFERENCED", "validation", false );
+        }
+
+        Json::Value discarded( Json::arrayValue );
+        Json::Value failed( Json::arrayValue );
+        for ( const sicnu::outputs::OutputRecord &record : selected )
+        {
+            const auto assetId = sicnu::data::AssetId::fromString( QString::fromStdString( record.assetId ) );
+            if ( !assetId )
+            {
+                failed.append( record.assetId );
+                continue;
+            }
+            const sicnu::data::ReapResult reaped = manager->reap( sicnu::data::ReapRequest{ *assetId } );
+            if ( reaped.unloaded )
+            {
+                // "Discarded" must never overstate: the catalog entry is
+                // gone, but the source file may survive (deletion failure,
+                // non-deletable persistence). Surface it per record.
+                Json::Value entry( Json::objectValue );
+                entry["assetId"] = record.assetId;
+                entry["fileDeleted"] = reaped.sourceDeleted;
+                if ( !reaped.sourceDeleted )
+                {
+                    QStringList warnings;
+                    for ( const sicnu::data::Diagnostic &diagnostic : reaped.diagnostics )
+                        if ( diagnostic.severity != sicnu::data::DiagnosticSeverity::Info )
+                            warnings << diagnostic.message;
+                    entry["warning"] = ( warnings.isEmpty()
+                                             ? QStringLiteral( "source file was not deleted" )
+                                             : warnings.join( QStringLiteral( "; " ) ) )
+                                           .toStdString();
+                }
+                discarded.append( entry );
+            }
+            else
+                failed.append( record.assetId );
+        }
+
+        Json::Value out( Json::objectValue );
+        out["discarded"] = discarded;
+        out["failed"] = failed;
+        out["count"] = ( Json::Int64 ) discarded.size();
+        return SpatialToolResult::ok( out );
+    }
+};
+
+} // namespace
+
+// --- Generated-outputs collector (shared by tools / MCP / Dock / CLI) -----
+
+namespace
+{
+
+constexpr int kMaxOutputScanRows = 10000;
+
+/// Normalizes a provenance taskReference ("42" bare or "task-42" wire) to
+/// the Execution Id wire form via ExecutionId — never hand-built "task-".
+std::optional<sicnu::processing::ExecutionId> executionIdFromTaskReference( const QString &taskReference )
+{
+    if ( taskReference.isEmpty() )
+        return std::nullopt;
+    if ( const auto wire = sicnu::processing::ExecutionId::fromWire( taskReference ) )
+        return wire;
+    bool ok = false;
+    const long taskId = taskReference.toLong( &ok );
+    if ( ok && taskId > 0 )
+        return sicnu::processing::ExecutionId::fromTaskId( taskId );
+    return std::nullopt;
+}
+
+} // namespace
+
+QVector<sicnu::outputs::OutputRecord> collectOutputRecords( const sicnu::data::DataManager *dataManager,
+                                                            const sicnu::workspace::WorkspaceService *workspace,
+                                                            bool *truncatedOut )
+{
+    QVector<sicnu::outputs::OutputRecord> records;
+    if ( truncatedOut )
+        *truncatedOut = false;
+    if ( !workspace || !workspace->isStoreOpen() )
+        return records;
+
+    const QVector<GovernedAsset> rows = workspace->store().allAssets( kMaxOutputScanRows );
+    // The mirror hit the scan cap: assets past it are invisible to this
+    // snapshot — disclose, never silently hide.
+    if ( truncatedOut )
+        *truncatedOut = rows.size() >= kMaxOutputScanRows;
+    for ( const GovernedAsset &row : rows )
+    {
+        // Only algorithm-produced assets are generated outputs: the execution
+        // identity comes from the provenance task reference.
+        std::optional<sicnu::processing::ExecutionId> execution;
+        qint64 completedAtMs = row.updatedAtMs;
+        if ( dataManager )
+        {
+            const auto assetId = sicnu::data::AssetId::fromString( row.assetId );
+            if ( assetId )
+            {
+                const std::optional<sicnu::data::DerivationRecord> provenance = dataManager->provenance( *assetId );
+                if ( provenance )
+                {
+                    execution = executionIdFromTaskReference( provenance->taskReference );
+                    if ( provenance->completedAtUtc.isValid() )
+                        completedAtMs = provenance->completedAtUtc.toMSecsSinceEpoch();
+                }
+            }
+        }
+        if ( !execution )
+            continue;
+
+        sicnu::outputs::OutputRecord record;
+        record.executionId = execution->toWire().toStdString();
+        record.assetId = row.assetId.toStdString();
+        record.path = row.canonicalSource.toStdString();
+        record.displayName = row.displayName.toStdString();
+        record.kind = row.kind.toStdString();
+        record.format = row.format.toStdString();
+        record.sizeBytes = row.sizeBytes;
+        record.mtimeMs = row.mtimeMs;
+        record.completedAtMs = completedAtMs;
+        // Orphan detection at collection time: the retention evaluation uses
+        // the same vocabulary (missing file → orphaned, record kept).
+        if ( !QFile::exists( row.canonicalSource ) )
+            record.state = sicnu::outputs::OutputState::Orphaned;
+        else
+            record.state = row.persistence == QStringLiteral( "TaskTemporary" )
+                               ? sicnu::outputs::OutputState::Temp
+                               : sicnu::outputs::OutputState::Committed;
+        records.push_back( record );
+    }
+    return records;
+}
+
+void applyLineageReferences( QVector<sicnu::outputs::OutputRecord> &records,
+                             const sicnu::workspace::WorkspaceService *workspace )
+{
+    if ( !workspace || !workspace->isStoreOpen() )
+        return;
+    for ( sicnu::outputs::OutputRecord &record : records )
+        record.lineageReferenced =
+            !workspace->lineageDownstream( QString::fromStdString( record.assetId ), 1 ).isEmpty();
+}
+
+bool zipExportedDirectory( const QString &dir, const QString &zipPath, QString *error )
+{
+    const QDir source( dir );
+    if ( !source.exists() )
+    {
+        if ( error )
+            *error = QStringLiteral( "export directory does not exist: %1" ).arg( dir );
+        return false;
+    }
+    QStringList files;
+    const QFileInfoList entries = source.entryInfoList( QDir::Files | QDir::NoDotAndDotDot );
+    for ( const QFileInfo &entry : entries )
+        files << entry.absoluteFilePath();
+    if ( files.isEmpty() )
+    {
+        if ( error )
+            *error = QStringLiteral( "export directory is empty: %1" ).arg( dir );
+        return false;
+    }
+    // Publish atomically: zip to a unique temp path first, then move over
+    // the target. Zipping straight onto the target would destroy the
+    // previous deliverable on failure, and (overwrite=false being ZIP_CREATE
+    // without ZIP_EXCL) silently APPEND duplicate entries to a stale archive
+    // that could not be removed.
+    const QString tempZip = QStringLiteral( "%1.tmp-%2-%3" )
+                                .arg( zipPath )
+                                .arg( QCoreApplication::applicationPid() )
+                                .arg( QDateTime::currentMSecsSinceEpoch() );
+    if ( !QgsZipUtils::zip( tempZip, files, /*overwrite=*/false ) )
+    {
+        QFile::remove( tempZip );
+        if ( error )
+            *error = QStringLiteral( "zip failed for %1" ).arg( zipPath );
+        return false;
+    }
+    const QFileInfo targetInfo( zipPath );
+    if ( targetInfo.exists() && !QFile::remove( zipPath ) )
+    {
+        // Leave the temp archive in place and name it: the fresh deliverable
+        // survives even though the replace failed.
+        if ( error )
+            *error = QStringLiteral( "cannot replace existing zip %1 (fresh archive kept at %2)" )
+                         .arg( zipPath, tempZip );
+        return false;
+    }
+    if ( !QFile::rename( tempZip, zipPath ) )
+    {
+        if ( error )
+            *error = QStringLiteral( "cannot publish zip %1 (fresh archive kept at %2)" )
+                         .arg( zipPath, tempZip );
+        return false;
+    }
+    return true;
+}
 
 void registerGovernanceTools()
 {
@@ -809,6 +1412,9 @@ void registerGovernanceTools()
         std::make_shared<AssetInspectTool>(),
         std::make_shared<AssetValidateTool>(),
         std::make_shared<AssetRelinkTool>(),
+        std::make_shared<AssetListOutputsTool>(),
+        std::make_shared<AssetExportTool>(),
+        std::make_shared<AssetDiscardTool>(),
         std::make_shared<CollectionQueryTool>(),
         std::make_shared<LineageUpstreamTool>(),
         std::make_shared<LineageDownstreamTool>(),

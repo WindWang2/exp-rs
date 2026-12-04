@@ -41,8 +41,14 @@ enum class CandidateModel {
 
 [[nodiscard]] QString candidateModelName(CandidateModel model);
 
+/// Upper bound on the k-fold count (F-S-processing-02-01, #2160): the
+/// selector is O(folds·n) and the MCP surface forwards caller-supplied k, so
+/// an unbounded k let a single tool call stall for minutes. Shared with the
+/// geometric tool's schema so the contract and the implementation agree.
+inline constexpr int kMaxSelectionFolds = 20;
+
 struct ModelSelectionOptions {
-    int folds{4};                 // k for k-fold held-out evaluation (>= 2)
+    int folds{4};                 // k for k-fold held-out evaluation, clamped to [2, kMaxSelectionFolds]
     double minImprovement{0.10};  // relative held-out RMSE gain to step up
     double maxConditionNumber{1e14};
     double tpsLambda{0.0};        // regularization for the Tps candidate

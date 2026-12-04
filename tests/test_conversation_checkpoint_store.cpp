@@ -13,6 +13,7 @@
 #include <QJsonObject>
 #include <QLockFile>
 #include <QTemporaryDir>
+#include <utility>
 
 using sicnu::agent::runtime::ConversationCheckpointBinding;
 using sicnu::agent::runtime::ConversationCheckpointStore;
@@ -37,7 +38,8 @@ ConversationCheckpointBinding binding()
 }
 
 QByteArray checkpoint( const ConversationCheckpointBinding &ids, const QString &checkpointId = QStringLiteral( "checkpoint-1" ),
-                       const QString &runId = QStringLiteral( "run-1" ), const QString &answer = QStringLiteral( "Earlier approved work completed." ) )
+                       const QString &runId = QStringLiteral( "run-1" ), const QString &answer = QStringLiteral( "Earlier approved work completed." ),
+                       const QString &piVersion = QStringLiteral( "1.7.0" ) )
 {
   const QString timestamp = QStringLiteral( "2026-11-15T00:00:00.000Z" );
   const QJsonObject cost{ { QStringLiteral( "input" ), 0 }, { QStringLiteral( "output" ), 0 }, { QStringLiteral( "cacheRead" ), 0 },
@@ -55,7 +57,7 @@ QByteArray checkpoint( const ConversationCheckpointBinding &ids, const QString &
       { QStringLiteral( "model" ), QStringLiteral( "fixture-model" ) }, { QStringLiteral( "usage" ), usage },
       { QStringLiteral( "stopReason" ), QStringLiteral( "stop" ) }, { QStringLiteral( "timestamp" ), 1 } } } };
   const QJsonObject document{
-    { QStringLiteral( "schema" ), QStringLiteral( "sicnu.pi-checkpoint/1" ) }, { QStringLiteral( "piVersion" ), QStringLiteral( "1.5.2" ) },
+    { QStringLiteral( "schema" ), QStringLiteral( "sicnu.pi-checkpoint/1" ) }, { QStringLiteral( "piVersion" ), piVersion },
     { QStringLiteral( "checkpointId" ), checkpointId }, { QStringLiteral( "completedRunId" ), runId },
     { QStringLiteral( "projectId" ), ids.projectId }, { QStringLiteral( "conversationId" ), ids.conversationId },
     { QStringLiteral( "sdkReceiptSha256" ), ids.sdkReceiptSha256 }, { QStringLiteral( "toolRevision" ), ids.toolRevision },
@@ -122,7 +124,9 @@ TEST_CASE( "Conversation checkpoint load is read only and restart retains only d
   REQUIRE( restored.interruptedRunId.isEmpty() );
   REQUIRE( restored.checkpointSha256 == QString::fromLatin1( QCryptographicHash::hash( payload, QCryptographicHash::Sha256 ).toHex() ) );
   const auto disk = QJsonDocument::fromJson( readBytes( statePath( root ) ) ).object();
-  REQUIRE( disk.size() == 7 );
+  REQUIRE( disk.size() == 9 );
+  REQUIRE( disk.value( QStringLiteral( "restoreMode" ) ).toString() == QStringLiteral( "full" ) );
+  REQUIRE( disk.value( QStringLiteral( "migratedFrom" ) ).toString().isEmpty() );
   REQUIRE_FALSE( disk.contains( QStringLiteral( "profile" ) ) );
   REQUIRE_FALSE( disk.contains( QStringLiteral( "apiKey" ) ) );
 }
@@ -281,6 +285,102 @@ TEST_CASE( "Stable IDs select isolated hashed paths and a process lock preserves
   succeeded( store.saveCompleted( other, checkpoint( other ) ) );
   REQUIRE( QDir( directory.path() ).entryList( { QStringLiteral( "*.conversation.json" ) }, QDir::Files ).size() == 2 );
   REQUIRE( store.load( ids ).checkpointJson == checkpoint( ids ) );
+}
+
+TEST_CASE( "Version admission downgrades legacy snapshots to history-only and preserves their record", "[agent][checkpoint_store]" )
+{
+  application();
+  QTemporaryDir directory;
+  REQUIRE( directory.isValid() );
+  const auto ids = binding();
+  ConversationCheckpointStore store( directory.path() );
+  const QByteArray legacy = checkpoint( ids, QStringLiteral( "checkpoint-legacy" ), QStringLiteral( "run-legacy" ), QStringLiteral( "Earlier approved work completed." ), QStringLiteral( "1.5.2" ) );
+  succeeded( store.saveCompleted( ids, legacy ) );
+  const QString path = statePath( directory.path() );
+  const QByteArray before = readBytes( path );
+  const auto restored = ConversationCheckpointStore( directory.path() ).load( ids );
+  REQUIRE( restored.error.isEmpty() );
+  REQUIRE( restored.restoreMode == QStringLiteral( "history-only" ) );
+  REQUIRE( restored.migratedFrom == QStringLiteral( "1.5.2" ) );
+  REQUIRE( restored.checkpointJson == legacy );
+  // Restoring and loading never rewrites the stored record: the original
+  // checkpoint SHA and the on-disk envelope stay byte-identical.
+  REQUIRE( restored.checkpointSha256 == QString::fromLatin1( QCryptographicHash::hash( legacy, QCryptographicHash::Sha256 ).toHex() ) );
+  REQUIRE( readBytes( path ) == before );
+  // A new pinned capture replaces the legacy record with a full restore.
+  const QByteArray pinned = checkpoint( ids );
+  succeeded( store.saveCompleted( ids, pinned ) );
+  const auto upgraded = ConversationCheckpointStore( directory.path() ).load( ids );
+  REQUIRE( upgraded.error.isEmpty() );
+  REQUIRE( upgraded.restoreMode == QStringLiteral( "full" ) );
+  REQUIRE( upgraded.migratedFrom.isEmpty() );
+  REQUIRE( upgraded.checkpointJson == pinned );
+}
+
+TEST_CASE( "Genuine legacy records bind identities only and still restore after the upgrade", "[agent][checkpoint_store]" )
+{
+  application();
+  QTemporaryDir directory;
+  REQUIRE( directory.isValid() );
+  const auto ids = binding();
+  // A record captured by the 1.5.2 runtime carries ITS SDK receipt, system
+  // prompt and tool-catalog hashes — none of which can equal the 1.7.0
+  // binding. History-only admission must therefore bind project/conversation
+  // only (review R2-1: strict five-way binding refused every real record).
+  auto legacyRuntime = ids;
+  legacyRuntime.sdkReceiptSha256 = QString( 64, QLatin1Char( 'c' ) );
+  legacyRuntime.systemPromptSha256 = QString( 64, QLatin1Char( 'd' ) );
+  legacyRuntime.toolRevision = QStringLiteral( "catalog-1.5.2" );
+  ConversationCheckpointStore store( directory.path() );
+  const QByteArray legacy = checkpoint( legacyRuntime, QStringLiteral( "checkpoint-legacy" ), QStringLiteral( "run-legacy" ),
+                                        QStringLiteral( "Earlier approved work completed." ), QStringLiteral( "1.5.2" ) );
+  succeeded( store.saveCompleted( ids, legacy ) );
+  const auto restored = ConversationCheckpointStore( directory.path() ).load( ids );
+  REQUIRE( restored.error.isEmpty() );
+  REQUIRE( restored.restoreMode == QStringLiteral( "history-only" ) );
+  REQUIRE( restored.migratedFrom == QStringLiteral( "1.5.2" ) );
+  REQUIRE( restored.checkpointJson == legacy );
+  // Full restores keep the strict five-way binding: a pinned snapshot whose
+  // runtime facts differ from the current binding is still a mismatch, and
+  // the refusal never replaces the stored record.
+  const QString path = statePath( directory.path() );
+  const QByteArray before = readBytes( path );
+  const QByteArray pinnedForeign = checkpoint( legacyRuntime, QStringLiteral( "checkpoint-pinned" ), QStringLiteral( "run-pinned" ),
+                                               QStringLiteral( "Pinned." ), QStringLiteral( "1.7.0" ) );
+  REQUIRE( store.saveCompleted( ids, pinnedForeign ).error == QStringLiteral( "checkpoint_binding_mismatch" ) );
+  REQUIRE( readBytes( path ) == before );
+}
+
+TEST_CASE( "Newer and unsupported runtime versions are refused with typed codes", "[agent][checkpoint_store]" )
+{
+  application();
+  QTemporaryDir directory;
+  REQUIRE( directory.isValid() );
+  const auto ids = binding();
+  ConversationCheckpointStore store( directory.path() );
+  const QByteArray pinned = checkpoint( ids );
+  succeeded( store.saveCompleted( ids, pinned ) );
+  const QString path = statePath( directory.path() );
+  const QByteArray before = readBytes( path );
+  const std::pair<const char *, const char *> refusals[] = {
+    { "1.7.1", "checkpoint-newer-than-runtime" },
+    { "9.0.0", "checkpoint-newer-than-runtime" },
+    { "1.8.0", "checkpoint-newer-than-runtime" },
+    { "1.5.1", "checkpoint-unsupported-version" },
+    { "1.4.0", "checkpoint-unsupported-version" },
+    { "not-a-version", "checkpoint-unsupported-version" },
+    { "1.7", "checkpoint-unsupported-version" },
+  };
+  for ( const auto &refusal : refusals )
+  {
+    CAPTURE( refusal.first );
+    const auto refused = store.saveCompleted( ids, checkpoint( ids, QStringLiteral( "checkpoint-x" ), QStringLiteral( "run-x" ),
+      QStringLiteral( "Earlier approved work completed." ), QLatin1String( refusal.first ) ) );
+    REQUIRE( refused.error == QLatin1String( refusal.second ) );
+    REQUIRE_FALSE( refused.committed );
+    // Refusals never replace or mutate the previously saved record.
+    REQUIRE( readBytes( path ) == before );
+  }
 }
 
 TEST_CASE( "Execution references merge only into their exact incomplete run and remain bounded identities", "[agent][checkpoint_store]" )

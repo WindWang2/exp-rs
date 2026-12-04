@@ -13,7 +13,7 @@
      one `ConversionReport` (what was preserved, what degraded, why).
      Raster/vector paths share the schema; STAC/metadata export is a profile
      of the same service.
-  2. **Negotiation before write**: the service runs the ADR 0136 capability
+  2. **Negotiation before write**: the service runs the ADR 0190 capability
      comparison and refuses — with a typed `FidelityLoss` error — when the
      request would silently drop declared metadata (float→narrow integer
      without explicit opt-in, CRS drop, NoData unrepresentable, band-role

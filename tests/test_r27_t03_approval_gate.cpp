@@ -101,6 +101,7 @@ OpDiagnostic preflightFixableDiagnostic(const std::string &code = "GRID_MISMATCH
 /// approve-the-plan flow arrives in.
 struct WiredWithPlan
 {
+    long long nowMs = 1000;
     FakeCapabilityProvider provider;
     FakeScenario scenario;
     FakeSeams seams;
@@ -113,6 +114,7 @@ struct WiredWithPlan
         deps.seams = {&seams.dataProvider(), &seams.planner(), &seams.preflight(),
                       &seams.executor(), &seams.verifier(), &seams.diagnoser()};
         deps.repairCapabilityProvider = &provider;
+        deps.approvalClock = [this]() { return nowMs; };
         coord = std::make_unique<OperationsCoordinator>(deps);
     }
 
@@ -243,13 +245,85 @@ TEST_CASE("r27/t03 approval: the consumed ring only forgets expired entries",
     REQUIRE(live.isObject());
     REQUIRE(wired.coord->armRepairApproval(live, 2000) == "APPROVAL_REPLAY_RING_FULL");
 
-    // After the window expires, the entries are forgotten and arming works
-    // again: eviction is time-bounded, not count-bounded.
+    // After the window expires at the TRUSTED host clock, the entries are
+    // forgotten and arming works again: eviction is time-bounded, not
+    // count-bounded.
+    wired.nowMs = 100000;
     RecoveryContext expiredReproject;
     (void)wired.coord->evaluateRecovery(preflightFixableDiagnostic(), expiredReproject);
     Json::Value fresh = wired.coord->mintRepairApprovalForOperator(100000, 60000, &err);
     REQUIRE(fresh.isObject());
     REQUIRE(wired.coord->armRepairApproval(fresh, 100000).empty());
+}
+
+TEST_CASE("#2215: driver approval clocks cannot expire, replay, or revive tokens",
+          "[r27t03][approval][trusted-clock]")
+{
+    WiredWithPlan wired;
+    OpsDriver::Options options;
+    options.deps = wired.deps;
+    OpsDriver driver(options);
+    auto &coord = driver.coordinator();
+
+    auto project = [&coord]() {
+        RecoveryContext ctx;
+        auto decision = coord.evaluateRecovery(preflightFixableDiagnostic(), ctx);
+        REQUIRE(decision.repairPlan["status"].asString() == "planned");
+    };
+    auto mint = [&coord](long long ttlMs, std::string *error) {
+        // The legacy mint-time argument is deliberately forged too; the
+        // coordinator must stamp the token from its trusted host clock.
+        return coord.mintRepairApprovalForOperator(9999999999LL, ttlMs, error);
+    };
+
+    // (a) A future caller clock must not make a live token expire, and once
+    // consumed it must not be evicted from the replay ring. The second call
+    // uses an in-window clock, matching the original #2215 exploit shape.
+    project();
+    std::string mintError;
+    Json::Value token = mint(5000, &mintError);
+    REQUIRE(token.isObject());
+    REQUIRE(token["issued_at_ms"].asInt64() == wired.nowMs);
+    REQUIRE(coord.armRepairApproval(token, 9999999999LL).empty());
+
+    Json::Value runArgs(Json::objectValue);
+    runArgs["goal"] = "compute NDVI for the scene";
+    runArgs["repair_approval"] = token;
+    runArgs["approval_now_ms"] = Json::Int64(9999999999LL);
+    auto first = driver.apply("run", runArgs);
+    REQUIRE(first["approval_clock_diagnostic"].asString() ==
+            "APPROVAL_NOW_MS_IGNORED_USING_HOST_CLOCK");
+    REQUIRE_FALSE(first.isMember("approval_error"));
+
+    runArgs["approval_now_ms"] = Json::Int64(2000);
+    auto replay = driver.apply("run", runArgs);
+    REQUIRE(replay["approval_error"].asString() == "APPROVAL_REPLAYED");
+
+    // (b) A past caller clock must not revive a token after the trusted host
+    // clock has moved beyond its expiry.
+    wired.nowMs = 6001;
+    project();
+    Json::Value shortLived = mint(100, &mintError);
+    REQUIRE(shortLived.isObject());
+    REQUIRE(coord.armRepairApproval(shortLived, 6001).empty());
+    wired.nowMs = 6202;
+    runArgs["repair_approval"] = shortLived;
+    runArgs["approval_now_ms"] = Json::Int64(6001);
+    auto expired = driver.apply("run", runArgs);
+    REQUIRE(expired["approval_error"].asString() == "APPROVAL_EXPIRED");
+
+    // (d) Normal time remains unchanged: a token consumed inside its trusted
+    // host-clock window authorizes normally and emits no approval refusal.
+    project();
+    Json::Value normal = mint(5000, &mintError);
+    REQUIRE(normal.isObject());
+    REQUIRE(coord.armRepairApproval(normal, wired.nowMs).empty());
+    runArgs["repair_approval"] = normal;
+    runArgs["approval_now_ms"] = Json::Int64(wired.nowMs);
+    auto accepted = driver.apply("run", runArgs);
+    REQUIRE_FALSE(accepted.isMember("approval_error"));
+    REQUIRE(accepted["approval_clock_diagnostic"].asString() ==
+            "APPROVAL_NOW_MS_IGNORED_USING_HOST_CLOCK");
 }
 
 TEST_CASE("r27/t03 approval: ttl bound and fail-closed clock at the human channel",

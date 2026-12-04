@@ -136,6 +136,11 @@
           "type" : "enum"
         },
         {
+          "name" : "input",
+          "required" : false,
+          "type" : "string"
+        },
+        {
           "default" : "2",
           "name" : "maxBreaks",
           "required" : false,
@@ -211,7 +216,7 @@
       ">= 4 valid samples"
     ],
     "schema_version" : 2,
-    "summary" : "\u9010\u50cf\u5143\u6709\u754c\u6a21\u578b\u9009\u62e9\uff1a{\u8c10\u6ce2\u9636\u6570}\u00d7{\u65ad\u70b9\u9884\u7b97} \u5019\u9009\u7f51\u683c\u6309 AICc/BIC/\u5206\u5757 CV \u6253\u5206\uff0c\u5e73\u5c40\u53d6\u6700\u5c0f\uff0c\u9000\u5316\u50cf\u5143\u5982\u5b9e\u62d2\u7edd\u3002",
+    "summary" : "\u9010\u50cf\u5143\u6709\u754c\u6a21\u578b\u9009\u62e9\uff1a{\u8c10\u6ce2\u9636\u6570}\u00d7{\u65ad\u70b9\u9884\u7b97} \u5019\u9009\u7f51\u683c\u6309 AICc/BIC/\u5206\u5757 CV \u6253\u5206\uff0c\u5e73\u5c40\u53d6\u6700\u5c0f\u3002",
     "teaching_use" : 
     {
       "concepts" : 
@@ -226,7 +231,7 @@
         "\u65f6\u95f4\u5e8f\u5217\u5206\u6790",
         "\u7edf\u8ba1\u65b9\u6cd5"
       ],
-      "exercise" : "\u5bf9\u519c\u7530\u4e0e\u81ea\u7136\u690d\u88ab\u5206\u533a\u8fd0\u884c\uff0c\u6bd4\u8f83 AICc \u4e0e BIC \u9009\u62e9\u7684\u8c10\u6ce2\u9636\u6570\u5206\u5e03\u5e76\u89e3\u91ca\u5dee\u5f02\u3002"
+      "exercise" : "\u5bf9\u519c\u7530\u4e0e\u81ea\u7136\u690d\u88ab\u5206\u533a\u8fd0\u884c\uff0c\u6bd4\u8f83 AICc \u4e0e BIC \u7684\u8c10\u6ce2\u9636\u6570\u9009\u62e9\u3002"
     }
   },
   "description" : "Bounded per-segment model selection for seasonal-trend series: every pixel's candidate grid {harmonic order 0..maxHarmonics} x {break budget 0..maxBreaks} is scored with AICc, BIC, or deterministic contiguous-block cross-validation, and the winner (exact ties resolve to the smallest model) is reported with its parameter count, score, and segments actually fitted. An explicit, bounded, explainable selection - NOT CCDC (no L1, no online per-element model update). Degenerate pixels (too few valid samples, no fittable candidate) report NaN - a refusal, never a fabricated model.",
