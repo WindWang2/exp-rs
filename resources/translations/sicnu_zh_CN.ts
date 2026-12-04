@@ -103783,5 +103783,38 @@ Pick a preset template on the right or build a pipeline with the toolbar</source
         <source>%3 request failed [error: %1 - url: %2]</source>
         <translation>%3 请求失败 [错误：%1 - url：%2]</translation>
     </message>
+    <message>
+        <source>%4 request error [status: %1 - reason phrase: %2] for %3</source>
+        <translation>%4 请求错误 [状态：%1 - 原因：%2]，目标 %3</translation>
+    </message>
+    <message>
+        <source>Rename Layout</source>
+        <translation>重命名布局</translation>
+    </message>
+    <message>
+        <source>There is already a layout named “%1”.</source>
+        <translation>已存在名为“%1”的布局。</translation>
+    </message>
+</context>
+<context>
+    <name>QgsFieldMappingModel::ExpressionContextGenerator</name>
+    <message>
+        <source>Field Mapping</source>
+        <translation>字段映射</translation>
+    </message>
+</context>
+<context>
+    <name>RoiStatisticsWidget</name>
+    <message>
+        <source>Superseded.</source>
+        <translation>已被取代。</translation>
+    </message>
+</context>
+<context>
+    <name>StacBrowserDialog</name>
+    <message>
+        <source>Failed to register/display STAC COG via Data Manager.</source>
+        <translation>无法通过数据管理器注册/显示 STAC COG。</translation>
+    </message>
 </context>
 </TS>
