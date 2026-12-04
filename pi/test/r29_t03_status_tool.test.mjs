@@ -159,7 +159,7 @@ test("no binary: the status tool still registers and reports the unmet dependenc
   try {
     loaded = await loadShell(pi, { bin: "", tools: kMetaTools });
     const names = pi.tools.map((t) => t.name);
-    assert.deepEqual(names, ["exprs_status"], `unexpected registrations: ${names}`);
+    assert.deepEqual(names, ["exprs_status", "exprs_list_output_resources", "exprs_read_output_resource"], `unexpected registrations: ${names}`);
     const out = await toolByName(pi, "exprs_status").execute("c", {}, undefined);
     assert.equal(out.details.connected, false);
     assert.equal(out.details.binary, null);
@@ -182,7 +182,7 @@ test("failed start (launch failure): typed unmet dependency, no leak, status ali
   try {
     // start() fails (ENOENT) → catch path → only the status tool exists.
     const names = pi.tools.map((t) => t.name);
-    assert.deepEqual(names, ["exprs_status"], names.join(","));
+    assert.deepEqual(names, ["exprs_status", "exprs_list_output_resources", "exprs_read_output_resource"], names.join(","));
     const out = await toolByName(pi, "exprs_status").execute("c", {}, undefined);
     assert.equal(out.details.connected, false);
     assert.ok(out.details.unmetDependencies.some((u) => u.includes("failed to start")),

@@ -30,6 +30,7 @@ row without a dispatch branch) fails the suite.
 | `lab` | `--lab <id\|.rules.json> --grade <artifact>`, `--lab <id> --batch <dir>`, `--self-check`, `--report` |
 | `env-doctor` | (no sub-command; `--json` only — see `docs/deployment/env-doctor.md`) |
 | `tools` | `list`, `search <query>`, `schema <tool-id>` |
+| `outputs` | `list [--execution <id>]`, `export <execution> <asset> <dir>`, `verify <manifest.json>`, `purge --temp [--dry-run]` |
 | `batch` | `run <manifest.json\|jsonl> [--fail-fast] [--dry-run]`, `validate <manifest.json\|jsonl>` |
 | `session` | `<action>` — `run`, `resume`, `reconcile`, `status`, `timeline`, `export`, `pause`, `cancel`, `clear-pause`, `clear-cancel`, `approve-repair`, `clear_pause`, `clear_cancel`, `actions` (agent ops driver over OperationsCoordinator) |
 | `passport` | `--path <file> [--json] [--teaching] [--diff <passport.json>]` |

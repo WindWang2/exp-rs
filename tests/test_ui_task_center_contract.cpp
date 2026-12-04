@@ -263,7 +263,9 @@ TEST_CASE( "Thin-client guardrail: no inline raster kernels in dialogs",
   const QStringList dialogSources = {
     QStringLiteral( "src/app/dialogs/apply_mask_dialog.cpp" ),
     QStringLiteral( "src/app/dialogs/data_doctor_dialog.cpp" ),
-    QStringLiteral( "src/app/dialogs/runtime_observability_dialog.cpp" ),
+    // runtime_observability_dialog.cpp is intentionally read-only (GPU /
+    // session-pool / metrics projection); it submits no computation, so it
+    // has no Task Center seam to assert here.
     QStringLiteral( "src/app/dialogs/atmospheric_dialog.cpp" ),
     QStringLiteral( "src/app/dialogs/band_math_dialog.cpp" ),
     QStringLiteral( "src/app/dialogs/band_ratio_dialog.cpp" ),

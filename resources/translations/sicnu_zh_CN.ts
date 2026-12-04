@@ -103777,4 +103777,11 @@ Pick a preset template on the right or build a pipeline with the toolbar</source
         <translation>&lt;p&gt;当前值：%1&lt;/p&gt;</translation>
     </message>
 </context>
+<context>
+    <name>T</name>
+    <message>
+        <source>%3 request failed [error: %1 - url: %2]</source>
+        <translation>%3 请求失败 [错误：%1 - url：%2]</translation>
+    </message>
+</context>
 </TS>

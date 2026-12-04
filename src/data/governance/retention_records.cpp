@@ -63,7 +63,7 @@ std::optional<RetentionRecord> RetentionRecord::fromJson( const QJsonObject &jso
     record.markedOrphaned = json.value( QStringLiteral( "markedOrphaned" ) ).toInt( 0 );
     record.totalBytes = doubleToMs( json.value( QStringLiteral( "totalBytes" ) ).toDouble() );
     const QJsonArray failedArray = json.value( QStringLiteral( "failed" ) ).toArray();
-    for ( const QJsonValue &entry : failedArray )
+    for ( const auto &entry : failedArray )
         record.failed.append( entry.toString() );
     return record;
 }
