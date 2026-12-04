@@ -2,14 +2,14 @@
  "schema_version": "1.0",
  "kind": "harness_recipe",
  "recipe_id": "harness.sar_water_lee-sigma",
- "title": "SAR open-water mapping (lee_sigma speckle preset)",
+ "title": "SAR open-water mapping (refined_lee speckle preset)",
  "intent": "sar_water",
  "family": "water",
  "modality": "sar",
  "sensors": [
   "sentinel-1"
  ],
- "description": "Calibrate -> speckle -> threshold dark water. Single-scene; sar pack warns on missing calibration. Speckle preset: lee_sigma.",
+ "description": "Calibrate -> speckle -> threshold dark water. Single-scene; sar pack warns on missing calibration. Speckle preset: refined_lee. The lee-sigma alias name is historical; rs:sar_speckle has no lee_sigma method.",
  "slots": [
   {
    "name": "primary",
@@ -34,7 +34,7 @@
    "params": {
     "input": "$outputs.calibrated",
     "output": "$outputs.filtered",
-    "method": "lee_sigma",
+    "method": "refined_lee",
     "looks": 2
    },
    "verification": "raster"
@@ -47,7 +47,7 @@
     "output": "$outputs.water_extent",
     "thresholdMethod": "statistical",
     "statisticalK": 1.5,
-    "cleanup": "majority"
+    "cleanup": "open"
    },
    "verification": "raster"
   }

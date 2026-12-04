@@ -2,14 +2,14 @@
  "schema_version": "1.0",
  "kind": "harness_recipe",
  "recipe_id": "harness.sar_change_log_ratio_lee-sigma",
- "title": "SAR log-ratio change (lee_sigma speckle preset)",
+ "title": "SAR log-ratio change (refined_lee speckle preset)",
  "intent": "sar_change",
  "family": "sar-change",
  "modality": "sar",
  "sensors": [
   "sentinel-1"
  ],
- "description": "Calibrate both epochs -> speckle -> log-ratio change -> magnitude threshold. Log-ratio is radiometrically robust for calibrated SAR. Speckle preset: lee_sigma.",
+ "description": "Calibrate both epochs -> speckle -> log-ratio change -> magnitude threshold. Log-ratio is radiometrically robust for calibrated SAR. Speckle preset: refined_lee. The lee-sigma alias name is historical; rs:sar_speckle has no lee_sigma method.",
  "slots": [
   {
    "name": "before",
@@ -49,7 +49,7 @@
    "params": {
     "input": "$outputs.cal_before",
     "output": "$outputs.flt_before",
-    "method": "lee_sigma",
+    "method": "refined_lee",
     "looks": 2
    },
    "verification": "raster"
@@ -60,7 +60,7 @@
    "params": {
     "input": "$outputs.cal_after",
     "output": "$outputs.flt_after",
-    "method": "lee_sigma",
+    "method": "refined_lee",
     "looks": 2
    },
    "verification": "raster"
@@ -95,7 +95,7 @@
     "output": "$outputs.change_classified",
     "thresholdMethod": "statistical",
     "statisticalK": 2.5,
-    "cleanup": "majority"
+    "cleanup": "open"
    },
    "verification": "raster"
   }

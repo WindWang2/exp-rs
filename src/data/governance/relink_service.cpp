@@ -102,7 +102,16 @@ bool RelinkService::relinkAsset( const QString &assetId, const QString &newPath,
         if ( row && !row->contentFingerprint.isEmpty() )
         {
             const QString digest = WorkspaceService::contentFingerprint( newPath );
-            if ( !digest.isEmpty() && digest != row->contentFingerprint )
+            if ( digest.isEmpty() )
+            {
+                if ( diagnostics )
+                    diagnostics->append( diag(
+                        QStringLiteral( "relink.fingerprint_unreadable" ),
+                        QStringLiteral( "cannot read a content fingerprint for %1 (stored fingerprint of %2)" )
+                            .arg( newPath, assetId ) ) );
+                return false;
+            }
+            if ( digest != row->contentFingerprint )
             {
                 if ( diagnostics )
                     diagnostics->append( diag(

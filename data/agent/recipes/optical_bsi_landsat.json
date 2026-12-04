@@ -55,7 +55,7 @@
     "output": "$outputs.classified",
     "thresholdMethod": "manual",
     "threshold": "$params.threshold",
-    "cleanup": "majority"
+    "cleanup": "open"
    },
    "verification": "raster",
    "when_param": "threshold",
@@ -64,7 +64,7 @@
     "output": "$outputs.classified",
     "thresholdMethod": "statistical",
     "statisticalK": 2.0,
-    "cleanup": "majority"
+    "cleanup": "open"
    }
   }
  ],

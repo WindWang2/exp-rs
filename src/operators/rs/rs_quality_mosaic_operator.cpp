@@ -328,10 +328,23 @@ Json::Value RsQualityMosaicOperator::schema() const {
         "provenance", "Append a dominant-source band (0 = unfilled, i+1 = input i); "
                       "default true",
         "");
+    // The form emits every boolean. Without this default the checkbox is
+    // unchecked and run() treats the present false as an override of the
+    // kernel default (provenance on).
+    props["provenance"]["default"] = true;
     props["reportOutput"] = makeStringParam("reportOutput", "JSON quality report path", "");
     props["overviews"] = makeIntArrayParam("overviews",
                                          "Array of overview factors (e.g. [2,4,8]); "
                                          "default [2,4,8]", "");
+    // Same inversion: an emitted empty array replaces the kernel default
+    // {2,4,8}. The schema default is what the form submits when untouched.
+    {
+        Json::Value overviewDefault( Json::arrayValue );
+        overviewDefault.append( 2 );
+        overviewDefault.append( 4 );
+        overviewDefault.append( 8 );
+        props["overviews"]["default"] = overviewDefault;
+    }
 
     Json::Value outputs(Json::objectValue);
     outputs["output"] = makeOutputParam("output", "Mosaic GeoTIFF", "tif");

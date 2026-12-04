@@ -12,10 +12,12 @@
 #include <QString>
 #include <QUrlQuery>
 
+#include "app/display/auth_resolver.h"
 #include "app/display/remote_map_uri.h"
 
 using sicnu::display::buildRemoteMapUri;
 using sicnu::display::qgisRemoteMapProviderKey;
+using sicnu::display::QgisAuthResolver;
 
 TEST_CASE( "RemoteMap service keys map to the registered QGIS raster provider",
            "[remote_map][uri]" )
@@ -179,4 +181,39 @@ TEST_CASE( "A WMS descriptor with no layers emits no layers= parameter",
     QStringLiteral( "wms" ), QStringLiteral( "https://wms.example.com" ), options );
   CHECK( uri == QStringLiteral(
            "crs=EPSG%3A3857&url=https%3A%2F%2Fwms.example.com" ) );
+}
+
+TEST_CASE( "Auth cfg joins a key=value provider URI with '&' and a bare URL with '?'",
+           "[remote_map][uri][auth]" )
+{
+  // No QgsApplication: authManager() would construct a manager and configIds()
+  // initializes QCA. applyAuthConfig accepts any non-empty id in that case.
+  QgisAuthResolver resolver;
+  const QString configId = QStringLiteral( "cfg-123" );
+
+  QMap<QString, QString> options;
+  options.insert( QStringLiteral( "zMin" ), QStringLiteral( "1" ) );
+  options.insert( QStringLiteral( "zMax" ), QStringLiteral( "10" ) );
+  const QString providerUri = buildRemoteMapUri(
+    QStringLiteral( "xyz" ), QStringLiteral( "https://example.com/t" ), options );
+  CHECK( providerUri == QStringLiteral(
+           "type=xyz&url=https%3A%2F%2Fexample.com%2Ft&zmin=1&zmax=10" ) );
+
+  const auto configured = resolver.applyAuthConfig(
+    configId, QStringLiteral( "wms" ), providerUri );
+  REQUIRE( configured );
+  CHECK( configured.value() ==
+         QStringLiteral( "type=xyz&url=https%3A%2F%2Fexample.com%2Ft&zmin=1&zmax=10&authcfg=cfg-123" ) );
+  CHECK_FALSE( configured.value().contains( QStringLiteral( "?authcfg" ) ) );
+  CHECK_FALSE( configured.value().contains( QStringLiteral( "zmax=10?" ) ) );
+
+  const auto bare = resolver.applyAuthConfig(
+    configId, QStringLiteral( "wms" ), QStringLiteral( "https://example.com/wms" ) );
+  REQUIRE( bare );
+  CHECK( bare.value() == QStringLiteral( "https://example.com/wms?authcfg=cfg-123" ) );
+
+  const auto openService =
+    resolver.applyAuthConfig( QString(), QStringLiteral( "wms" ), providerUri );
+  REQUIRE( openService );
+  CHECK( openService.value() == providerUri );
 }

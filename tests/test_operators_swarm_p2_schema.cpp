@@ -45,8 +45,15 @@ TEST_CASE( "F-S-operators-rs-06-01: quality_mosaic declares the shapes run() rea
     CHECK( props["blending"]["type"].asString() == "object" );
     CHECK( props["qualityWeights"]["type"].asString() == "object" );
     CHECK( props["provenance"]["type"].asString() == "boolean" );
+    CHECK( props["provenance"]["default"].isBool() );
+    CHECK( props["provenance"]["default"].asBool() == true );
     CHECK( props["overviews"]["type"].asString() == "array" );
     CHECK( props["overviews"]["items"]["type"].asString() == "integer" );
+    REQUIRE( props["overviews"]["default"].isArray() );
+    REQUIRE( props["overviews"]["default"].size() == 3 );
+    CHECK( props["overviews"]["default"][0].asInt() == 2 );
+    CHECK( props["overviews"]["default"][1].asInt() == 4 );
+    CHECK( props["overviews"]["default"][2].asInt() == 8 );
 }
 
 TEST_CASE( "F-S-agent-cartography-01-01: every registered operator stamps a canonical determinism grade",

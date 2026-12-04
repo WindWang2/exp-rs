@@ -529,9 +529,25 @@ int sicnu::cli::commandOutputs( const QString &sub, QStringList args, const CliI
             {
                 purged++;
                 discarded.append( record.assetId );
+                // Unload with diagnostics is still a failed reap: the catalog
+                // entry is gone, but the warning stays in failed[].
                 for ( const sicnu::data::Diagnostic &diagnostic : result.diagnostics )
                     failed << QStringLiteral( "%1: %2" )
                                   .arg( QString::fromStdString( record.assetId ), diagnostic.message );
+            }
+            else
+            {
+                // unloaded==false: the candidate was not reaped. Record it so
+                // the audit matches the non-zero exit below.
+                if ( result.diagnostics.isEmpty() )
+                    failed << QString::fromStdString( record.assetId );
+                else
+                {
+                    for ( const sicnu::data::Diagnostic &diagnostic : result.diagnostics )
+                        failed << QStringLiteral( "%1: %2" )
+                                      .arg( QString::fromStdString( record.assetId ),
+                                            diagnostic.message );
+                }
             }
         }
         data["discarded"] = discarded;
@@ -551,6 +567,23 @@ int sicnu::cli::commandOutputs( const QString &sub, QStringList args, const CliI
         auditRecord.failed = failed;
         sicnu::workspace::RetentionRecord::append( loaded.context->workspaceService(),
                                                    auditRecord );
+        // An unparseable asset id, a reap that did not unload, or an unload
+        // that still produced diagnostics is a degraded outcome — same exit
+        // as a partial export. A clean unload (empty diagnostics) stays Ok.
+        if ( !failed.isEmpty() )
+        {
+            sicnu::cli::CliErrorDetails details;
+            details.exitCode = exprs_ns::exitCodeValue( exprs_ns::ExitCode::ExecutionFailure );
+            details.expected = "every temp purge candidate reaped";
+            details.actual = QStringLiteral( "%1 reaped, %2 failed" )
+                                 .arg( purged )
+                                 .arg( failed.size() )
+                                 .toStdString();
+            details.hint = "see the retention audit failed list";
+            return io.finish( false, "outputs", data, details.exitCode, {},
+                              "PURGE_FAILED: some temporary outputs could not be reaped",
+                              &details );
+        }
         return io.finish( true, "outputs", data,
                           exprs_ns::exitCodeValue( exprs_ns::ExitCode::Ok ), {} );
     }

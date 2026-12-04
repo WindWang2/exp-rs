@@ -12,9 +12,17 @@ namespace {
 /// remote providers (wms/wmts/xyz/tms) read `authcfg` from the data-source URI
 /// and resolve it through QgsAuthManager — so this is the only place credential
 /// material is referenced, and it is referenced BY ID, never by value.
+///
+/// `buildRemoteMapUri` percent-encodes every value, so a provider URI is
+/// `type=xyz&url=...&zmax=10` with no raw '?'. A raw '?' is a query string.
+/// Either mark means the string is already parameterized and authcfg joins
+/// with '&'. Only a bare URL (neither) takes a leading '?'. The id is not
+/// percent-encoded.
 QString withAuthConfigParameter( const QString &uri, const QString &authConfigId )
 {
-  const QChar separator = uri.contains( QChar( '?' ) ) ? QChar( '&' ) : QChar( '?' );
+  const bool alreadyParameterized =
+    uri.contains( QChar( '?' ) ) || uri.contains( QChar( '=' ) );
+  const QChar separator = alreadyParameterized ? QChar( '&' ) : QChar( '?' );
   return uri + separator + QStringLiteral( "authcfg=" ) + authConfigId;
 }
 
@@ -23,9 +31,16 @@ QString withAuthConfigParameter( const QString &uri, const QString &authConfigId
 /// valid-looking id is not falsely rejected in a stripped-down environment;
 /// the host-side wiring (#66) guarantees the manager is initialized in
 /// production. An empty id is an open service and is never looked up.
+///
+/// `QgsApplication::authManager()` constructs a manager even when no
+/// application exists, and `configIds()` then initializes QCA (which crashes
+/// with no `Q(Core)Application`). No application means the manager is not
+/// wired — the same accept-any-id path as a null manager.
 bool authConfigExists( const QString &authConfigId )
 {
   if ( authConfigId.isEmpty() )
+    return true;
+  if ( QgsApplication::instance() == nullptr )
     return true;
   const QgsAuthManager *manager = QgsApplication::authManager();
   if ( manager == nullptr )

@@ -356,6 +356,129 @@ TEST_CASE( "a symlinked destination cannot smuggle an export into the governed t
   std::filesystem::remove_all( dir );
 }
 
+TEST_CASE( "output_export measures unknown sizeBytes and refuses an over-budget file",
+           "[outputs][export][budget]" )
+{
+  const auto dir = makeTempDir( "export-unknown-size" );
+  const auto sourceDir = dir / "src";
+  const std::string payload( 64, 'Q' );
+  writeFile( sourceDir / "big.bin", payload );
+
+  // sizeBytes 0 is unknown, not an empty file. The real 64-byte file is
+  // larger than the tiny budget, so the run is TooLarge and the destination
+  // is never published.
+  sicnu::outputs::OutputRecord unknown = makeRecord( "task-1", "unk", 1000 );
+  unknown.path = ( sourceDir / "big.bin" ).string();
+  unknown.sizeBytes = 0;
+
+  sicnu::outputs::ExportOptions options;
+  options.maxTotalBytes = 8;
+  const auto dest = dir / "out";
+  const auto result = sicnu::outputs::exportOutputsToDirectory( { unknown }, dest.string(), options );
+  REQUIRE( result.status == sicnu::outputs::ExportStatus::TooLarge );
+  REQUIRE( !std::filesystem::exists( dest ) );
+  for ( const auto &entry : std::filesystem::directory_iterator( dir ) )
+    REQUIRE( entry.path().filename().string().find( ".exp-rs-export-" ) == std::string::npos );
+
+  // A positive declared size that understates the file must still roll back
+  // once the copied bytes exceed the budget. Nothing is published.
+  sicnu::outputs::OutputRecord under = makeRecord( "task-1", "under", 1000 );
+  under.path = ( sourceDir / "big.bin" ).string();
+  under.sizeBytes = 4;
+  const auto destUnder = dir / "out-under";
+  const auto underResult =
+      sicnu::outputs::exportOutputsToDirectory( { under }, destUnder.string(), options );
+  REQUIRE( underResult.status == sicnu::outputs::ExportStatus::TooLarge );
+  REQUIRE( !std::filesystem::exists( destUnder ) );
+  REQUIRE( readFile( sourceDir / "big.bin" ) == payload );
+  for ( const auto &entry : std::filesystem::directory_iterator( dir ) )
+    REQUIRE( entry.path().filename().string().find( ".exp-rs-export-" ) == std::string::npos );
+
+  std::filesystem::remove_all( dir );
+}
+
+TEST_CASE( "output_export does not copy a symlink source", "[outputs][export][symlink]" )
+{
+  const auto dir = makeTempDir( "export-symlink-source" );
+  const auto sourceDir = dir / "src";
+  const auto outside = dir / "outside";
+  const std::string secret = "SYMLINK-TARGET-SECRET-BYTES";
+  writeFile( outside / "secret.tif", secret );
+  std::filesystem::create_directories( sourceDir );
+  std::filesystem::create_symlink( outside / "secret.tif", sourceDir / "link.tif" );
+  writeFile( sourceDir / "plain.txt", "plain-ok" );
+
+  sicnu::outputs::OutputRecord link = makeRecord( "task-1", "link", 1000 );
+  link.path = ( sourceDir / "link.tif" ).string();
+  // Known size so the budget preflight is not the gate — the symlink itself
+  // must be rejected and its target must not be followed.
+  link.sizeBytes = static_cast<long long>( secret.size() );
+  sicnu::outputs::OutputRecord plain = makeRecord( "task-1", "plain", 2000 );
+  plain.path = ( sourceDir / "plain.txt" ).string();
+  plain.sizeBytes = static_cast<long long>( std::string( "plain-ok" ).size() );
+
+  const auto dest = dir / "out";
+  const auto result = sicnu::outputs::exportOutputsToDirectory( { link, plain }, dest.string(), {} );
+  REQUIRE( result.status == sicnu::outputs::ExportStatus::Partial );
+  REQUIRE( result.copied == 1 );
+  REQUIRE( result.missing == 1 );
+  REQUIRE( result.entries.size() == 2 );
+  REQUIRE( result.entries[0].ok == false );
+  REQUIRE( result.entries[0].status == "missing" );
+  REQUIRE( readFile( dest / "plain.txt" ) == "plain-ok" );
+  REQUIRE( !std::filesystem::exists( dest / "link.tif" ) );
+  REQUIRE( !std::filesystem::is_symlink( dest / "link.tif" ) );
+
+  for ( const auto &entry : std::filesystem::recursive_directory_iterator( dest ) )
+  {
+    if ( !entry.is_regular_file() )
+      continue;
+    REQUIRE( readFile( entry.path() ).find( secret ) == std::string::npos );
+  }
+
+  std::filesystem::remove_all( dir );
+}
+
+TEST_CASE( "output_export keeps an artifact named manifest.json distinct from the manifest",
+           "[outputs][export][manifest]" )
+{
+  const auto dir = makeTempDir( "export-manifest-name" );
+  const auto sourceDir = dir / "src";
+  const std::string artifact = "ARTIFACT-BYTES-NOT-THE-MANIFEST";
+  writeFile( sourceDir / "manifest.json", artifact );
+
+  sicnu::outputs::OutputRecord record = makeRecord( "task-1", "aaaa", 1000 );
+  record.path = ( sourceDir / "manifest.json" ).string();
+  record.sizeBytes = static_cast<long long>( artifact.size() );
+
+  const auto dest = dir / "out";
+  const auto result = sicnu::outputs::exportOutputsToDirectory( { record }, dest.string(), {} );
+  REQUIRE( result.status == sicnu::outputs::ExportStatus::Success );
+  REQUIRE( result.copied == 1 );
+  REQUIRE( result.entries.size() == 1 );
+  REQUIRE( result.entries[0].fileName != "manifest.json" );
+  REQUIRE( result.entries[0].ok == true );
+
+  const std::string manifest = readFile( dest / "manifest.json" );
+  REQUIRE( manifest.find( "sicnu.output-manifest/1" ) != std::string::npos );
+  REQUIRE( manifest.find( artifact ) == std::string::npos );
+
+  const auto parsed = sicnu::outputs::parseManifestJson( manifest );
+  REQUIRE( parsed.has_value() );
+  REQUIRE( parsed->entries.size() == 1 );
+  REQUIRE( parsed->entries[0].file == result.entries[0].fileName );
+  REQUIRE( parsed->entries[0].file != "manifest.json" );
+  REQUIRE( parsed->entries[0].status == "ok" );
+  REQUIRE( std::filesystem::is_regular_file( dest / parsed->entries[0].file ) );
+  REQUIRE( readFile( dest / parsed->entries[0].file ) == artifact );
+  REQUIRE( parsed->entries[0].sha256 ==
+           sicnu::outputs::sha256HexFile( ( dest / parsed->entries[0].file ).string() ) );
+  // The manifest document was not mistaken for the artifact.
+  REQUIRE( readFile( dest / "manifest.json" ).find( "sicnu.output-manifest/1" ) != std::string::npos );
+
+  std::filesystem::remove_all( dir );
+}
+
 TEST_CASE( "parseManifestJson refuses type-mismatched manifests", "[outputs][export][manifest]" )
 {
   // jsoncpp typed getters throw on a type mismatch; manifests are untrusted

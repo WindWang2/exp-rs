@@ -18,10 +18,14 @@
  * noted one such case); the operator's own schema() is the authority the
  * runtime actually enforces via getEnum().
  *
- * What it checks, per step:
+ * What it checks, per step (and per preset override of that step):
  *   1. the operator id exists in the live registry
  *   2. every parameter NAME the step passes exists in the operator schema
  *   3. every LITERAL string value for an enum-typed param is in the vocabulary
+ *
+ * The same three checks apply to `params_when_skipped` (executed when the
+ * step's when_param is absent) and to every preset `step_params` override.
+ * A preset that names a step id the recipe does not declare is a violation.
  *
  * What it deliberately does NOT check:
  *   - `$`-templated values ("$params.speckle", "$outputs.x"). Those are
@@ -97,11 +101,10 @@ const std::set<std::string> &stepLevelKeys()
     return keys;
 }
 
-/// Collects every literal (non-templated) string parameter of a step.
-std::vector<std::pair<std::string, std::string>> literalParams( const Json::Value &step )
+/// Collects every literal (non-templated) string in an operator parameter bag.
+std::vector<std::pair<std::string, std::string>> literalParamsFrom( const Json::Value &params )
 {
     std::vector<std::pair<std::string, std::string>> out;
-    const Json::Value &params = step.get( "params", Json::Value() );
     if ( !params.isObject() )
         return out;
     for ( const auto &key : params.getMemberNames() )
@@ -113,6 +116,12 @@ std::vector<std::pair<std::string, std::string>> literalParams( const Json::Valu
             out.emplace_back( key, v.asString() );
     }
     return out;
+}
+
+/// Collects every literal (non-templated) string parameter of a step.
+std::vector<std::pair<std::string, std::string>> literalParams( const Json::Value &step )
+{
+    return literalParamsFrom( step.get( "params", Json::Value() ) );
 }
 
 } // namespace
@@ -155,12 +164,14 @@ TEST_CASE( "recipe steps name live operators with in-vocabulary literal params",
             // catalog already refuses it. Not this gate's business.
             continue;
         }
+        std::map<std::string, std::string> stepOperators;
         for ( const auto &step : recipe.get( "steps", Json::Value( Json::arrayValue ) ) )
         {
             const std::string stepId = step.get( "id", "?" ).asString();
             const std::string operatorId = step.get( "operator_id", "" ).asString();
             if ( operatorId.empty() )
                 continue;
+            stepOperators[stepId] = operatorId;
             ++stepsChecked;
 
             const auto schemaIt = schemas.find( operatorId );
@@ -173,30 +184,93 @@ TEST_CASE( "recipe steps name live operators with in-vocabulary literal params",
             const Json::Value properties =
                 schemaIt->second.get( "properties", Json::Value() );
 
-            for ( const auto &[param, value] : literalParams( step ) )
-            {
-                if ( !properties.isMember( param ) )
+            auto checkLiterals = [&]( const std::vector<std::pair<std::string, std::string>> &literals ) {
+                for ( const auto &[param, value] : literals )
                 {
-                    violations.push_back( { recipeId, stepId, operatorId, param, value,
-                                            "unknown_param" } );
-                    continue;
-                }
-                const Json::Value &spec = properties[param];
-                // Only enum-typed params carry a vocabulary to violate.
-                if ( !spec.isObject() || !spec.isMember( "enum" ) )
-                    continue;
-                bool allowed = false;
-                for ( const auto &candidate : spec["enum"] )
-                {
-                    if ( candidate.asString() == value )
+                    if ( !properties.isMember( param ) )
                     {
-                        allowed = true;
-                        break;
+                        violations.push_back( { recipeId, stepId, operatorId, param, value,
+                                                "unknown_param" } );
+                        continue;
                     }
+                    const Json::Value &spec = properties[param];
+                    // Only enum-typed params carry a vocabulary to violate.
+                    if ( !spec.isObject() || !spec.isMember( "enum" ) )
+                        continue;
+                    bool allowed = false;
+                    for ( const auto &candidate : spec["enum"] )
+                    {
+                        if ( candidate.asString() == value )
+                        {
+                            allowed = true;
+                            break;
+                        }
+                    }
+                    if ( !allowed )
+                        violations.push_back( { recipeId, stepId, operatorId, param, value,
+                                                "out_of_vocabulary" } );
                 }
-                if ( !allowed )
-                    violations.push_back( { recipeId, stepId, operatorId, param, value,
-                                            "out_of_vocabulary" } );
+            };
+            checkLiterals( literalParams( step ) );
+            // params_when_skipped is the bag used when the step's when_param
+            // is absent. It is still executed, so it has the same vocabulary.
+            if ( step.isMember( "params_when_skipped" ) )
+                checkLiterals( literalParamsFrom( step["params_when_skipped"] ) );
+        }
+
+        // Preset step_params override the step bag at instantiation. A value
+        // that is illegal for the step's operator fails the same way.
+        const Json::Value &presets = recipe.get( "presets", Json::Value() );
+        if ( !presets.isObject() )
+            continue;
+        for ( const auto &presetName : presets.getMemberNames() )
+        {
+            const Json::Value &preset = presets[presetName];
+            if ( !preset.isObject() || !preset.isMember( "step_params" ) )
+                continue;
+            const Json::Value &stepParams = preset["step_params"];
+            if ( !stepParams.isObject() )
+                continue;
+            for ( const auto &stepId : stepParams.getMemberNames() )
+            {
+                const auto opIt = stepOperators.find( stepId );
+                if ( opIt == stepOperators.end() )
+                {
+                    violations.push_back( { recipeId, stepId, "", presetName, "",
+                                            "unknown_step" } );
+                    continue;
+                }
+                const std::string &operatorId = opIt->second;
+                const auto schemaIt = schemas.find( operatorId );
+                if ( schemaIt == schemas.end() )
+                    continue; // already reported on the step itself
+                const Json::Value properties =
+                    schemaIt->second.get( "properties", Json::Value() );
+                const std::string where = stepId + "@" + presetName;
+                for ( const auto &[param, value] : literalParamsFrom( stepParams[stepId] ) )
+                {
+                    if ( !properties.isMember( param ) )
+                    {
+                        violations.push_back( { recipeId, where, operatorId, param, value,
+                                                "unknown_param" } );
+                        continue;
+                    }
+                    const Json::Value &spec = properties[param];
+                    if ( !spec.isObject() || !spec.isMember( "enum" ) )
+                        continue;
+                    bool allowed = false;
+                    for ( const auto &candidate : spec["enum"] )
+                    {
+                        if ( candidate.asString() == value )
+                        {
+                            allowed = true;
+                            break;
+                        }
+                    }
+                    if ( !allowed )
+                        violations.push_back( { recipeId, where, operatorId, param, value,
+                                                "out_of_vocabulary" } );
+                }
             }
         }
     }

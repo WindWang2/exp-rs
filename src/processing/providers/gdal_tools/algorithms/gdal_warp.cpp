@@ -2,6 +2,7 @@
 #include "gdal_warp.h"
 
 #include <processing/qgsprocessingparameters.h>
+#include <qgsexception.h>
 #include <qgsrasterlayer.h>
 
 void GdalWarpAlgorithm::initAlgorithm(const QVariantMap &configuration)
@@ -38,11 +39,27 @@ QStringList GdalWarpAlgorithm::buildArgs(const QVariantMap &parameters,
     }
 
     if (parameters.contains("EXTENT") && !parameters.value("EXTENT").toString().isEmpty()) {
-        // QgsProcessingParameterExtent string is "xmin,xmax,ymin,ymax" — -te expects xmin ymin xmax ymax
-        QStringList extent = parameters.value("EXTENT").toString().split(",");
-        if (extent.size() == 4) {
-            args << "-te" << extent[0].trimmed() << extent[2].trimmed() << extent[1].trimmed() << extent[3].trimmed();
+        // QgsProcessingParameterExtent string is "xmin,xmax,ymin,ymax" — -te expects xmin ymin xmax ymax.
+        // A non-empty value that is not four numbers used to be dropped and the
+        // warp ran with no -te (same failure class as ogr2ogr SPAT).
+        const QString extentText = parameters.value("EXTENT").toString();
+        const QStringList extent = extentText.split(QLatin1Char(','));
+        bool numeric = extent.size() == 4;
+        if (numeric) {
+            for (const QString &part : extent) {
+                bool ok = false;
+                part.trimmed().toDouble(&ok);
+                if (!ok) {
+                    numeric = false;
+                    break;
+                }
+            }
         }
+        if (!numeric)
+            throw QgsProcessingException(
+                QStringLiteral("EXTENT must be 'xmin,xmax,ymin,ymax' (got '%1')")
+                    .arg(extentText));
+        args << "-te" << extent[0].trimmed() << extent[2].trimmed() << extent[1].trimmed() << extent[3].trimmed();
     }
 
     if (parameters.contains("EXTRA") && !parameters.value("EXTRA").toString().isEmpty()) {

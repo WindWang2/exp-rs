@@ -34,21 +34,15 @@ if (-not (Test-Path $BuildDir)) { throw "build dir not found: $BuildDir" }
 #    so a typo or a platform-guarded target fails with a clear message instead
 #    of ninja's MSB1009 halfway through the lane.
 $buildNinja = Join-Path $BuildDir 'build.ninja'
-$msvcTargets = @()
 if (Test-Path $buildNinja) {
   $known = Select-String -Path $buildNinja -Pattern '^build ([^:]+):' -AllMatches |
     ForEach-Object { $_.Matches[0].Groups[1].Value }
   foreach ($t in $targetList) {
     if ($known -notcontains $t) { throw "target '$t' not in build tree $BuildDir (platform-guarded or typo?)" }
   }
-} else {
-  # Makefile-based generator: query the target list via cmake itself.
-  foreach ($t in $targetList) {
-    cmake --build $BuildDir --target help 2>$null | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "cannot enumerate targets in $BuildDir" }
-    break
-  }
 }
+# Generators without build.ninja (Visual Studio on windows-test-tier) are not
+# pre-enumerated. The cmake --build of the real targets below is the validation.
 
 # 2. Build the bounded subset. -j2 is the hard cap (tier3 note in ci.yml).
 $buildArgs = @('--build', $BuildDir, '--config', $Config, '--parallel', '2') + $targetList
