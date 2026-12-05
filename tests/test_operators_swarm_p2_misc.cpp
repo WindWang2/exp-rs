@@ -5,9 +5,10 @@
 //                     locale corrupts every -tr/-te/-srcnodata value. The
 //                     formatter must be locale-independent.
 //   F-S-operators-rs-07-02 — rs:recode resized the palette to max(target)+1
-//                     with no bound: a huge or INT_MAX target caused GB
-//                     allocations / integer overflow. Out-of-range targets
-//                     must refuse the mapping.
+//                     with no bound. The 0..65535 bound applies only when a
+//                     color table is actually written. Int32 class ids with
+//                     no palette must succeed; palette-path negatives still
+//                     refuse.
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
@@ -31,7 +32,7 @@ using Catch::Matchers::ContainsSubstring;
 namespace
 {
 
-bool createLabelRaster( const QString &path )
+bool createLabelRaster( const QString &path, bool withPalette = false )
 {
     GDALAllRegister();
     GDALDriver *driver = GetGDALDriverManager()->GetDriverByName( "GTiff" );
@@ -44,10 +45,40 @@ bool createLabelRaster( const QString &path )
     ds->SetGeoTransform( gt );
     std::vector<unsigned char> labels( 16, 1 );
     labels[0] = 2;
-    const bool ok = ds->GetRasterBand( 1 )->RasterIO( GF_Write, 0, 0, 4, 4, labels.data(), 4, 4,
-                                                      GDT_Byte, 0, 0 ) == CE_None;
+    GDALRasterBand *band = ds->GetRasterBand( 1 );
+    const bool ok = band->RasterIO( GF_Write, 0, 0, 4, 4, labels.data(), 4, 4,
+                                    GDT_Byte, 0, 0 ) == CE_None;
+    if ( ok && withPalette )
+    {
+        GDALColorTable table;
+        GDALColorEntry entry{ 0, 0, 0, 255 };
+        table.SetColorEntry( 0, &entry );
+        entry = GDALColorEntry{ 255, 0, 0, 255 };
+        table.SetColorEntry( 1, &entry );
+        entry = GDALColorEntry{ 0, 255, 0, 255 };
+        table.SetColorEntry( 2, &entry );
+        band->SetColorTable( &table );
+        band->SetColorInterpretation( GCI_PaletteIndex );
+    }
     GDALClose( ds );
     return ok;
+}
+
+void expectLabel( const QString &path, GDALDataType dtype, int x, int expected, bool palette )
+{
+    GDALDataset *ds = static_cast<GDALDataset *>( GDALOpen( path.toUtf8().constData(), GA_ReadOnly ) );
+    REQUIRE( ds != nullptr );
+    GDALRasterBand *band = ds->GetRasterBand( 1 );
+    REQUIRE( band != nullptr );
+    CHECK( band->GetRasterDataType() == dtype );
+    if ( palette )
+        CHECK( band->GetColorTable() != nullptr );
+    else
+        CHECK( band->GetColorTable() == nullptr );
+    int pixel = 0;
+    REQUIRE( band->RasterIO( GF_Read, x, 0, 1, 1, &pixel, 1, 1, GDT_Int32, 0, 0 ) == CE_None );
+    CHECK( pixel == expected );
+    GDALClose( ds );
 }
 
 } // namespace
@@ -86,18 +117,57 @@ TEST_CASE( "F-S-operators-rs-07-02: recode refuses palette targets outside 16-bi
     params["input"] = tmp.filePath( QStringLiteral( "labels.tif" ) ).toStdString();
     params["output"] = tmp.filePath( QStringLiteral( "out.tif" ) ).toStdString();
     Json::Value map( Json::objectValue );
-    map["1"] = 2147483647; // INT_MAX target: used to resize the palette to 2^31
+    map["1"] = 2147483647; // INT_MAX fits Int32; this raster has no palette
     params["recode_map"] = map;
 
     sicnu::operators::RSOperatorContext ctx;
-    // Master behavior (red): the map is accepted and the palette resize
-    // overflows / allocates gigabytes. Fixed: typed refusal.
-    REQUIRE_THROWS_WITH( op->run( params, ctx ),
-                         ContainsSubstring( "outside the palette range" ) );
+    // No color table is written, so the 16-bit palette bound must not apply.
+    // Pixel 0 stays class 2; pixel 1 (class 1) becomes INT_MAX.
+    const Json::Value promoted = op->run( params, ctx );
+    CHECK( promoted.isMember( "output" ) );
+    expectLabel( tmp.filePath( QStringLiteral( "out.tif" ) ), GDT_Int32, 1, 2147483647, false );
+
+    map["1"] = -4;
+    params["recode_map"] = map;
+    params["output"] = tmp.filePath( QStringLiteral( "neg.tif" ) ).toStdString();
+    REQUIRE_NOTHROW( op->run( params, ctx ) );
+    expectLabel( tmp.filePath( QStringLiteral( "neg.tif" ) ), GDT_Int32, 1, -4, false );
 
     // A sane map still recodes (regression guard).
     map["1"] = 2;
     params["recode_map"] = map;
+    params["output"] = tmp.filePath( QStringLiteral( "sane.tif" ) ).toStdString();
     const Json::Value result = op->run( params, ctx );
     CHECK( !result.isNull() );
+    expectLabel( tmp.filePath( QStringLiteral( "sane.tif" ) ), GDT_Byte, 1, 2, false );
+
+    // Palette path: an unused target outside 0..65535 would resize the table.
+    REQUIRE( createLabelRaster( tmp.filePath( QStringLiteral( "pal.tif" ) ), true ) );
+    params["input"] = tmp.filePath( QStringLiteral( "pal.tif" ) ).toStdString();
+    params["output"] = tmp.filePath( QStringLiteral( "pal_out.tif" ) ).toStdString();
+    map = Json::Value( Json::objectValue );
+    map["9"] = 70000; // class 9 is absent, so the output would stay Byte
+    params["recode_map"] = map;
+    REQUIRE_THROWS_WITH( op->run( params, ctx ),
+                         ContainsSubstring( "outside the palette range" ) );
+
+    map["9"] = -1;
+    params["recode_map"] = map;
+    REQUIRE_THROWS_WITH( op->run( params, ctx ),
+                         ContainsSubstring( "outside the palette range" ) );
+
+    // A present class above 65535 promotes to Int32 and writes no palette,
+    // even when the input had a color table.
+    map = Json::Value( Json::objectValue );
+    map["1"] = 70000;
+    params["recode_map"] = map;
+    params["output"] = tmp.filePath( QStringLiteral( "pal_i32.tif" ) ).toStdString();
+    REQUIRE_NOTHROW( op->run( params, ctx ) );
+    expectLabel( tmp.filePath( QStringLiteral( "pal_i32.tif" ) ), GDT_Int32, 1, 70000, false );
+
+    map["1"] = 2;
+    params["recode_map"] = map;
+    params["output"] = tmp.filePath( QStringLiteral( "pal_ok.tif" ) ).toStdString();
+    REQUIRE_NOTHROW( op->run( params, ctx ) );
+    expectLabel( tmp.filePath( QStringLiteral( "pal_ok.tif" ) ), GDT_Byte, 1, 2, true );
 }

@@ -11,6 +11,7 @@
 
 #include "processing/providers/gdal_tools/algorithms/gdal2xyz.h"
 #include "processing/providers/gdal_tools/algorithms/gdal_retile.h"
+#include "processing/providers/gdal_tools/algorithms/gdal_warp.h"
 #include "processing/providers/gdal_tools/algorithms/ogr2ogr.h"
 #include "processing/providers/generic_cli/generic_cli_algorithm.h"
 
@@ -58,6 +59,17 @@ class TestableGdalRetile : public GdalRetileAlgorithm
     }
 };
 
+class TestableGdalWarp : public GdalWarpAlgorithm
+{
+  public:
+    TestableGdalWarp() { initAlgorithm(); }
+    QStringList args( const QVariantMap &parameters )
+    {
+        QgsProcessingContext context;
+        return buildArgs( parameters, context, nullptr );
+    }
+};
+
 } // namespace
 
 TEST_CASE( "F-S-processing-08-03: malformed window/filter/tile parameters are refused",
@@ -92,6 +104,32 @@ TEST_CASE( "F-S-processing-08-03: malformed window/filter/tile parameters are re
     CHECK_THROWS_AS( retile.args( retileParams ), QgsProcessingException );
     retileParams.insert( QStringLiteral( "TILE_SIZE" ), QStringLiteral( "256x256" ) );
     CHECK_NOTHROW( retile.args( retileParams ) );
+
+    TestableGdalWarp warp;
+    QVariantMap warpParams;
+    warpParams.insert( QStringLiteral( "INPUT" ), QStringLiteral( "/tmp/in.tif" ) );
+    warpParams.insert( QStringLiteral( "OUTPUT" ), QStringLiteral( "/tmp/out.tif" ) );
+    warpParams.insert( QStringLiteral( "EXTENT" ), QStringLiteral( "1,2" ) );
+    CHECK_THROWS_AS( warp.args( warpParams ), QgsProcessingException );
+    warpParams.insert( QStringLiteral( "EXTENT" ), QStringLiteral( "a,b,c,d" ) );
+    CHECK_THROWS_AS( warp.args( warpParams ), QgsProcessingException );
+
+    warpParams.insert( QStringLiteral( "EXTENT" ), QString() );
+    QStringList noExtent = warp.args( warpParams );
+    CHECK_FALSE( noExtent.contains( QStringLiteral( "-te" ) ) );
+    warpParams.remove( QStringLiteral( "EXTENT" ) );
+    CHECK_FALSE( warp.args( warpParams ).contains( QStringLiteral( "-te" ) ) );
+
+    // xmin,xmax,ymin,ymax → -te xmin ymin xmax ymax
+    warpParams.insert( QStringLiteral( "EXTENT" ), QStringLiteral( "10, 20, 30, 40" ) );
+    const QStringList warped = warp.args( warpParams );
+    const int te = warped.indexOf( QStringLiteral( "-te" ) );
+    REQUIRE( te >= 0 );
+    REQUIRE( warped.size() >= te + 5 );
+    CHECK( warped.at( te + 1 ) == QStringLiteral( "10" ) );
+    CHECK( warped.at( te + 2 ) == QStringLiteral( "30" ) );
+    CHECK( warped.at( te + 3 ) == QStringLiteral( "20" ) );
+    CHECK( warped.at( te + 4 ) == QStringLiteral( "40" ) );
 }
 
 TEST_CASE( "F-S-processing-10-02: literal braces in a tool argument survive expansion",

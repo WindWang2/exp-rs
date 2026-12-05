@@ -84,7 +84,8 @@ TEST_CASE( "Layout designer: closes when the layout manager removes its layout",
   // idempotence means the state must not change, so a condition wait would
   // pass trivially at t=0 (#1751 review decision).
   designer->close();
-CHECK( QTest::qWaitFor( [&]() { return !designer->window()->isVisible(); }, 5000 ) );
+  QTest::qWait( 400 );
+  CHECK( !designer->window()->isVisible() );
   delete designer;
 }
 

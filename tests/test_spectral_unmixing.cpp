@@ -1,6 +1,7 @@
 // test_spectral_unmixing.cpp — linear spectral unmixing kernel + operator
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <QCoreApplication>
 #include <QTemporaryDir>
@@ -401,4 +402,40 @@ TEST_CASE( "Unmixing and similarity expose the same band-array contract they con
     CHECK( defaults["bands"].isArray() );
     CHECK( params::parseBands( defaults, 3 ) == std::vector<int>{ 1, 2, 3 } );
   }
+}
+
+TEST_CASE( "parseBands rejects a non-array bands value and keeps null/missing/empty as all bands",
+           "[functional][params]" )
+{
+  Json::Value scalar( Json::objectValue );
+  scalar["bands"] = 2;
+  bool threw = false;
+  try
+  {
+    (void)params::parseBands( scalar, 4 );
+  }
+  catch ( const RSOperatorError &error )
+  {
+    threw = true;
+    CHECK( error.code() == ErrorCode::TypeMismatch );
+    CHECK_THAT( error.message(),
+                Catch::Matchers::ContainsSubstring(
+                  "Parameter 'bands' must be an array of integers" ) );
+  }
+  CHECK( threw );
+
+  Json::Value text( Json::objectValue );
+  text["bands"] = "1,2";
+  REQUIRE_THROWS_AS( params::parseBands( text, 4 ), RSOperatorError );
+
+  Json::Value missing( Json::objectValue );
+  CHECK( params::parseBands( missing, 3 ) == std::vector<int>{ 1, 2, 3 } );
+
+  Json::Value nullBands( Json::objectValue );
+  nullBands["bands"] = Json::Value( Json::nullValue );
+  CHECK( params::parseBands( nullBands, 3 ) == std::vector<int>{ 1, 2, 3 } );
+
+  Json::Value empty( Json::objectValue );
+  empty["bands"] = Json::Value( Json::arrayValue );
+  CHECK( params::parseBands( empty, 3 ) == std::vector<int>{ 1, 2, 3 } );
 }

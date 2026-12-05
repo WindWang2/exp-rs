@@ -582,7 +582,8 @@ TEST_CASE( "JobEngine bucketed queue: priority pick and exclusive drain order",
     const auto exclusiveSnapshot = engine.snapshot( exclusiveId );
     REQUIRE( exclusiveSnapshot.has_value() );
     REQUIRE( exclusiveSnapshot->state == sicnu::jobs::JobState::Queued );
-    REQUIRE( QTest::qWaitFor( [&]() { return recorder.snapshot().size() == 2; }, 5000 ) );
+    QTest::qWait( 400 );
+    REQUIRE( recorder.snapshot().size() == 2 );
     const auto exclusiveStillQueued = engine.snapshot( exclusiveId );
     REQUIRE( exclusiveStillQueued.has_value() );
     REQUIRE( exclusiveStillQueued->state == sicnu::jobs::JobState::Queued );

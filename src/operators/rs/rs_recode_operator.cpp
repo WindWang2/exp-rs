@@ -129,16 +129,9 @@ QMap<int, int> parseRecodeMap( const Json::Value &params )
           "recode mapping '" + key + "' has a non-integer target value; class "
             "remappings must be integer -> integer (whole mapping refused, "
             "entries are never silently dropped)" );
-      // F-S-operators-rs-07-02 (#2159): a huge target id resized the palette
-      // to id+1 (GB allocations / integer overflow). Palette indices are
-      // 16-bit by construction.
-      const int dstId = dst.asInt();
-      if ( dstId < 0 || dstId > 65535 )
-        throw RSOperatorError(
-          ErrorCode::InvalidParameter,
-          "recode mapping '" + key + "' target " + std::to_string( dstId )
-            + " is outside the palette range [0, 65535]" );
-      map[srcId] = dstId;
+      // Range is enforced later, and only when a palette is actually written.
+      // An Int32 class id with no color table is a legal label.
+      map[srcId] = dst.asInt();
     }
   }
 
@@ -320,7 +313,21 @@ Json::Value RsRecodeOperator::run(const Json::Value& params, RSOperatorContext& 
 
     QVector<QRgb> colorTable;
     loadRasterColorTable(QString::fromStdString(inputPath), colorTable);
-    if (!recodeMap.isEmpty()) {
+    // A palette is attached only for Byte output, and setBandColorTable
+    // no-ops on an empty table. The 16-bit bound exists to stop
+    // remappedColorTable resizing to target+1; it does not apply when no
+    // color table will be written (Int32 / UInt16, or no source palette).
+    const bool writePalette = gdt == GDT_Byte && !colorTable.isEmpty();
+    if (writePalette) {
+        for (auto it = recodeMap.cbegin(); it != recodeMap.cend(); ++it) {
+            const int dstId = it.value();
+            if (dstId < 0 || dstId > 65535)
+                throw RSOperatorError(
+                    ErrorCode::InvalidParameter,
+                    "recode mapping '" + std::to_string(it.key()) + "' target "
+                        + std::to_string(dstId)
+                        + " is outside the palette range [0, 65535]");
+        }
         remappedColorTable(colorTable, recodeMap);
     }
 

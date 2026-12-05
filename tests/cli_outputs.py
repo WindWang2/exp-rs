@@ -12,7 +12,8 @@ Checked families (gate: 四命令 × 成功 / 用法错误 / 部分成功):
   export  usage error (no dest / unbounded) + success (dir+manifest, sha256)
           + partial (deleted source → exit 3, EXPORT_PARTIAL)
   verify  usage error + success (fresh export) + tampered (exit 2)
-  purge   usage error (no --temp) + dry-run success + real success
+  purge   usage error (no --temp) + dry-run success (exit 0, either
+          flag order) + clean applied success (exit 0)
 """
 import json
 import os
@@ -224,17 +225,33 @@ def main():
         # The reload sees committed assets only (TaskTemporary assets are
         # session-scoped by serializer contract), so the plan here is a
         # shape check: rules echoed, no temp candidates, orphan accounting.
+        # Dry-run stays exit 0 (either flag order). An applied purge whose
+        # reaps unload with an empty diagnostic list stays exit 0. This
+        # fixture has no temp candidate, so the applied path is that clean
+        # exit. An unparseable asset id, unloaded=false, or an unload that
+        # still reports diagnostics exits 3 (same as EXPORT_PARTIAL).
         code, env, _, _ = run_cli(cli, "outputs", "purge", "--temp", project, "--dry-run", "--json")
         check("outputs purge --dry-run exits 0", code == EXIT_OK, f"exit={code}")
+        check("dry-run envelope ok", (env or {}).get("ok") is True, str(env)[:200])
         data = (env or {}).get("data") or {}
         check("dry run is a plan (dryRun true)", data.get("dryRun") is True, str(data)[:200])
         check("dry run echoes the retention rule", isinstance(data.get("rule"), dict), str(data)[:200])
         check("dry run counts candidates", isinstance(data.get("candidateCount"), int), str(data)[:200])
 
+        code, env, _, _ = run_cli(cli, "outputs", "purge", project, "--dry-run", "--temp", "--json")
+        check("outputs purge --dry-run (reversed flags) exits 0", code == EXIT_OK, f"exit={code}")
+        check("reversed dry-run envelope ok", (env or {}).get("ok") is True, str(env)[:200])
+
         code, env, _, _ = run_cli(cli, "outputs", "purge", "--temp", project, "--json")
         check("outputs purge --temp exits 0", code == EXIT_OK, f"exit={code}")
+        check("applied purge envelope ok", (env or {}).get("ok") is True, str(env)[:200])
         data = (env or {}).get("data") or {}
-        check("applied purge reports counts", data.get("discardedCount") == 0 and "kept" in data, str(data)[:200])
+        check("applied purge is not a dry run", data.get("dryRun") is False, str(data)[:200])
+        check(
+            "applied purge reports counts",
+            data.get("discardedCount") == 0 and "kept" in data,
+            str(data)[:200],
+        )
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

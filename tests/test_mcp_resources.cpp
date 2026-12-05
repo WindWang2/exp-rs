@@ -12,6 +12,7 @@
 #include <QTextStream>
 
 #include <filesystem>
+#include <system_error>
 
 #include <sys/stat.h>
 
@@ -216,3 +217,50 @@ TEST_CASE( "resources/read refuses a non-regular file at a governed path",
     std::filesystem::remove_all( dir );
 }
 #endif // !_WIN32
+
+TEST_CASE( "resources/read does not follow a symlink to a file outside the catalog directory",
+           "[agent][mcp_resources][symlink]" )
+{
+    const auto scratch = makeTempDir();
+    const auto catalogDir = scratch / "catalog";
+    const auto outsideDir = scratch / "outside";
+    std::filesystem::create_directories( catalogDir );
+    std::filesystem::create_directories( outsideDir );
+
+    const std::string outsideBytes = "outside-workspace-secret-bytes-do-not-leak";
+    const auto outsideFile = outsideDir / "secret.tif";
+    writeFile( outsideFile, outsideBytes );
+
+    const auto link = catalogDir / "linked.tif";
+    std::error_code linkEc;
+    std::filesystem::create_symlink( outsideFile, link, linkEc );
+    if ( linkEc || !std::filesystem::is_symlink( link ) )
+    {
+        std::filesystem::remove_all( scratch );
+        SKIP( "symlinks unavailable on this filesystem" );
+    }
+    // The target is a regular file, so the following status APIs would accept
+    // the catalog path. The read must still refuse it and not return the bytes.
+    REQUIRE( std::filesystem::is_regular_file( link ) );
+
+    std::vector<sicnu::outputs::OutputRecord> records;
+    records.push_back( makeRecord( "task-4", "dddd", 4000, link.string() ) );
+
+    const auto read = sicnu::agent::readOutputResource( records, "exp-rs://outputs/task-4/dddd" );
+    REQUIRE( !read.ok );
+    REQUIRE( read.errorCode == -32001 );
+    REQUIRE( read.errorMessage.find( "not a regular file" ) != std::string::npos );
+    REQUIRE( !read.blob );
+    REQUIRE( !read.asManifest );
+    REQUIRE( read.blobBase64.find( outsideBytes ) == std::string::npos );
+    const QByteArray outsideRaw( outsideBytes.data(), static_cast<qsizetype>( outsideBytes.size() ) );
+    const std::string outsideB64 = QString::fromLatin1( outsideRaw.toBase64() ).toStdString();
+    REQUIRE( read.blobBase64.find( outsideB64 ) == std::string::npos );
+    const std::string outsideSha = QString::fromLatin1(
+                                       QCryptographicHash::hash( outsideRaw, QCryptographicHash::Sha256 ).toHex() )
+                                       .toStdString();
+    REQUIRE( read.sha256 != outsideSha );
+    REQUIRE( read.sha256.empty() );
+
+    std::filesystem::remove_all( scratch );
+}

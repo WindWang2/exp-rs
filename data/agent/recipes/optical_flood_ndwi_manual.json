@@ -61,7 +61,7 @@
     "output": "$outputs.water_extent",
     "thresholdMethod": "manual",
     "statisticalK": 1.5,
-    "cleanup": "majority",
+    "cleanup": "open",
     "minAreaPixels": 8,
     "threshold": 0.0
    },

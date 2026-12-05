@@ -749,7 +749,21 @@ SchemaFormBuilder::buildField( const QString &path, const Json::Value &prop, int
     {
       auto *combo = new QComboBox( this );
       combo->setSizePolicy( QSizePolicy::Expanding, QSizePolicy::Fixed );
-      if ( prop.isMember( "enum" ) && prop["enum"].isArray() )
+      const bool hasEnum = prop.isMember( "enum" ) && prop["enum"].isArray();
+      bool hasDefault = false;
+      if ( prop.isMember( "default" ) )
+      {
+        if ( prop["default"].isString() )
+          hasDefault = !prop["default"].asString().empty();
+        else if ( prop["default"].isNumeric() )
+          hasDefault = true;
+      }
+      // No schema default: do not invent the first token. A blank row stays
+      // selected until the user (or setValues) picks one, and collectFields
+      // omits that empty value when the field is optional.
+      if ( hasEnum && !hasDefault )
+        combo->addItem( QString(), QString() );
+      if ( hasEnum )
       {
         for ( const Json::Value &v : prop["enum"] )
         {
@@ -761,6 +775,8 @@ SchemaFormBuilder::buildField( const QString &path, const Json::Value &prop, int
           else
             combo->addItem( QString::fromStdString( v.toStyledString().c_str() ) );
         }
+        if ( !hasDefault )
+          combo->setCurrentIndex( 0 );
       }
       else if ( !field.enumSource.isEmpty() )
       {
@@ -1899,11 +1915,21 @@ void SchemaFormBuilder::collectFields( const QVector<Field> &fields,
           const QVariant data = field.combo->currentData();
           if ( data.typeId() == QMetaType::Double || data.typeId() == QMetaType::Float
                || data.typeId() == QMetaType::Int || data.typeId() == QMetaType::LongLong )
+          {
             out[key] = data.toDouble();
+          }
           else
-            out[key] = data.isValid() && !data.toString().isEmpty()
-                         ? data.toString().toStdString()
-                         : field.combo->currentText().toStdString();
+          {
+            const std::string value = data.isValid() && !data.toString().isEmpty()
+                                        ? data.toString().toStdString()
+                                        : field.combo->currentText().toStdString();
+            // Optional enum with no schema default stays absent until chosen.
+            // A required enum still emits, including the blank, so validation
+            // can report that it has not been chosen.
+            if ( !isGroupRequired && value.empty() )
+              break;
+            out[key] = value;
+          }
         }
         break;
       case FieldKind::Array:

@@ -79,7 +79,7 @@
     "lee-sigma": {
       "step_params": {
         "speckle": {
-          "method": "lee_sigma"
+          "method": "refined_lee"
         }
       }
     },

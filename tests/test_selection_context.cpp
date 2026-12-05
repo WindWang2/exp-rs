@@ -151,7 +151,8 @@ TEST_CASE( "SelectionContext: identical notifications do not reschedule",
   // No further emission scheduled for identical value: wait past the window.
   // Bounded fixed wait — absence of a second emission is the oracle (#1751
   // review decision), a condition wait would pass trivially at t=0.
-REQUIRE( QTest::qWaitFor( [&]() { return spy.count() == 1; }, 5000 ) );
+  QTest::qWait( 400 );
+  REQUIRE( spy.count() == 1 );
 }
 
 TEST_CASE( "SelectionContext: workbench id flows into the snapshot",

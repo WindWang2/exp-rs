@@ -127,7 +127,7 @@
     "output": "$outputs.flood_water",
     "thresholdMethod": "statistical",
     "statisticalK": 1.5,
-    "cleanup": "majority"
+    "cleanup": "open"
    },
    "verification": "raster"
   },
@@ -139,7 +139,7 @@
     "output": "$outputs.reference_water",
     "thresholdMethod": "statistical",
     "statisticalK": 1.5,
-    "cleanup": "majority"
+    "cleanup": "open"
    },
    "verification": "raster"
   },

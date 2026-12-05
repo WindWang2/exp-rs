@@ -766,12 +766,22 @@ VirtualCubeWindowResult VirtualCube::readWindow( int xOff, int yOff, int width, 
         result.provenance.push_back( std::move( provenance ) );
         continue;
       }
+      // virtualCubeSourceWindow also returns !ok for a rotated grid. That is
+      // not a non-overlap: leaving failed false dropped the scene while a
+      // north-up neighbour kept the window successful.
+      if ( gt[2] != 0.0 || gt[4] != 0.0 )
+      {
+        provenance.failed = true;
+        provenance.errorText = "asset grid is rotated and not axis-aligned";
+        result.provenance.push_back( std::move( provenance ) );
+        continue;
+      }
       const VirtualCubeSourceWindow sourceWindowResult =
         virtualCubeSourceWindow( metadata, targetMinX, targetMinY, targetMaxX, targetMaxY );
       if ( !sourceWindowResult.ok )
       {
-        // Declared extent never intersects the window: provenance records the
-        // consulted asset, nothing contributed.
+        // North-up extent misses the window: the asset was consulted and
+        // contributed nothing. Not a failure.
         result.provenance.push_back( std::move( provenance ) );
         continue;
       }
