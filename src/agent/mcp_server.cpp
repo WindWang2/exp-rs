@@ -51,8 +51,11 @@
 #include <optional>
 #include <iostream>
 #include <cstdlib>
+#include <deque>
 #include <limits>
+#include <mutex>
 #include <vector>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
@@ -1666,30 +1669,90 @@ QVariantMap McpServer::handleArtifactRead(const QVariantMap &arguments)
         && encoding != QStringLiteral("base64"))
         throw McpToolError(QStringLiteral("artifact_read: encoding must be 'text' or 'base64'"));
 
-    // One streaming pass: hash the whole file, keep [offset, offset+readable).
-    QCryptographicHash hash(QCryptographicHash::Sha256);
+    // F-S-agent-04-01 (#2163): a cursor walk over an N-byte artifact used to
+    // re-read and re-hash the WHOLE file for every 256 KiB page — O(N²) bytes
+    // of I/O on the MCP loop. The digest is cached by (canonical path, size,
+    // mtime): a rewrite changes size or mtime, so a stale digest is never
+    // served, and a cached page read touches only [offset, offset+readable).
+    struct DigestEntry
+    {
+        QString path;
+        qint64 size = 0;
+        qint64 mtimeMs = 0;
+        QByteArray digest;
+    };
+    struct DigestCache
+    {
+        std::mutex mutex;
+        std::deque<DigestEntry> entries; // newest first, bounded
+    };
+    static DigestCache sDigestCache;
+    static constexpr std::size_t kDigestCacheEntries = 8;
+
+    const qint64 mtimeMs = QFileInfo( resolved ).lastModified().toMSecsSinceEpoch();
+    QByteArray digest;
+    bool digestCached = false;
+    {
+        std::lock_guard<std::mutex> lock( sDigestCache.mutex );
+        for ( const DigestEntry &entry : sDigestCache.entries )
+        {
+            if ( entry.path == resolved && entry.size == sizeBytes && entry.mtimeMs == mtimeMs )
+            {
+                digest = entry.digest;
+                digestCached = true;
+                break;
+            }
+        }
+    }
+
     QByteArray slice;
     slice.reserve(static_cast<int>(qMin<qint64>(readable, kMaxArtifactChunk)));
-    QByteArray buffer( 1024 * 1024, Qt::Uninitialized ); // QIODevice::read needs a writable char*
-    qint64 pos = 0;
-    while ( pos < sizeBytes )
+    if ( digestCached )
     {
-        const qint64 want = qMin<qint64>( buffer.size(), sizeBytes - pos );
-        const qint64 chunk = file.read( buffer.data(), want );
-        if ( chunk < 0 )
-            throw McpToolError(QStringLiteral("artifact_read: read failed at %1: %2")
-                                   .arg(pos).arg(file.errorString()));
-        if ( chunk == 0 )
-            break;
-        hash.addData( buffer.constData(), static_cast<int>( chunk ) );
-        if ( pos + chunk > offset && slice.size() < readable )
+        // Page-only read: the whole-file digest is already known.
+        if ( !file.seek( offset ) )
+            throw McpToolError(QStringLiteral("artifact_read: seek failed at %1: %2")
+                                   .arg(offset).arg(file.errorString()));
+        if ( readable > 0 )
         {
-            const qint64 from = qMax<qint64>( 0, offset - pos );
-            const qint64 take = qMin<qint64>( chunk - from, readable - slice.size() );
-            if ( take > 0 )
-                slice.append( buffer.constData() + from, static_cast<int>( take ) );
+            slice = file.read( readable );
+            if ( slice.size() != readable )
+                throw McpToolError(QStringLiteral("artifact_read: read failed at %1: %2")
+                                       .arg(offset).arg(file.errorString()));
         }
-        pos += chunk;
+    }
+    else
+    {
+        // One streaming pass: hash the whole file, keep [offset, offset+readable).
+        QCryptographicHash hash(QCryptographicHash::Sha256);
+        QByteArray buffer( 1024 * 1024, Qt::Uninitialized ); // QIODevice::read needs a writable char*
+        qint64 pos = 0;
+        while ( pos < sizeBytes )
+        {
+            const qint64 want = qMin<qint64>( buffer.size(), sizeBytes - pos );
+            const qint64 chunk = file.read( buffer.data(), want );
+            if ( chunk < 0 )
+                throw McpToolError(QStringLiteral("artifact_read: read failed at %1: %2")
+                                       .arg(pos).arg(file.errorString()));
+            if ( chunk == 0 )
+                break;
+            hash.addData( buffer.constData(), static_cast<int>( chunk ) );
+            if ( pos + chunk > offset && slice.size() < readable )
+            {
+                const qint64 from = qMax<qint64>( 0, offset - pos );
+                const qint64 take = qMin<qint64>( chunk - from, readable - slice.size() );
+                if ( take > 0 )
+                    slice.append( buffer.constData() + from, static_cast<int>( take ) );
+            }
+            pos += chunk;
+        }
+        digest = hash.result().toHex();
+        {
+            std::lock_guard<std::mutex> lock( sDigestCache.mutex );
+            if ( sDigestCache.entries.size() >= kDigestCacheEntries )
+                sDigestCache.entries.pop_back();
+            sDigestCache.entries.push_front( { resolved, sizeBytes, mtimeMs, digest } );
+        }
     }
 
     QVariantMap result;
@@ -1698,7 +1761,7 @@ QVariantMap McpServer::handleArtifactRead(const QVariantMap &arguments)
     result[QStringLiteral("offset")] = offset;
     result[QStringLiteral("length")] = slice.size();
     result[QStringLiteral("encoding")] = encoding.isEmpty() ? QStringLiteral("text") : encoding;
-    result[QStringLiteral("sha256")] = QString::fromLatin1(hash.result().toHex());
+    result[QStringLiteral("sha256")] = QString::fromLatin1(digest);
     const bool truncated = offset + slice.size() < sizeBytes;
     result[QStringLiteral("truncated")] = truncated;
     if (truncated)
