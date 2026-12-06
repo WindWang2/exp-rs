@@ -400,6 +400,41 @@ TEST_CASE( "io:clip refuses srcCrsOverride on an input that already has a CRS (#
   CHECK( !sicnu::geo::atomic_fs::fileExists( output ) );
 }
 
+TEST_CASE( "io:reproject refuses srcCrsOverride on an input that already has a CRS",
+           "[io][operators][negative][crs]" )
+{
+  // F-S-operators-io-01-01 (#2159): io:clip refuses the contradiction (#1001);
+  // reproject silently passed the override into the warp and re-tagged the
+  // pixels of a georeferenced input.
+  const std::string dir = scratch( "reproject_override_conflict" );
+  const std::string raster = makeTinyRaster( dir, "geo.tif" ); // EPSG:4326 fixture
+  const std::string output = ( fs::path( dir ) / "reproj.tif" ).string();
+
+  auto op = sicnu::operators::RSOperatorRegistry::instance().create( "io:reproject" );
+  REQUIRE( op );
+
+  sicnu::operators::RSOperatorContext context;
+  try
+  {
+    op->execute( [ & ] {
+      Json::Value params;
+      params["input"] = raster;
+      params["output"] = output;
+      params["targetCrs"] = "EPSG:3857";
+      params["srcCrsOverride"] = "EPSG:32648"; // contradicts the file CRS
+      return params;
+    }(), context );
+    FAIL( "io:reproject must refuse a contradictory srcCrsOverride" );
+  }
+  catch ( const sicnu::operators::RSOperatorError &error )
+  {
+    CHECK( error.code() == sicnu::operators::ErrorCode::InvalidParameter );
+    CHECK( error.details()["input_crs"].asString() == "EPSG:4326" );
+    CHECK( error.details()["srcCrsOverride"].asString() == "EPSG:32648" );
+  }
+  CHECK( !sicnu::geo::atomic_fs::fileExists( output ) );
+}
+
 TEST_CASE( "io:clip keeps the file CRS and applies bounds when no override is given",
            "[io][operators][1001]" )
 {
