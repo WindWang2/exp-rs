@@ -121,6 +121,13 @@ QVariantMap VectorFieldCalculatorAlgorithm::processAlgorithm( const QVariantMap 
         evalContext.setFeature( feat );
 
         QVariant value = expr.evaluate( &evalContext );
+        // F-S-processing-14-05 / R1-processing-P2-46 (#2160/#1946): a runtime
+        // evaluation failure (unknown column, bad function argument) used to be
+        // written as NULL with the algorithm reporting success. Fail loudly
+        // with the expression's own error instead of fabricating a NULL column.
+        if ( expr.hasEvalError() )
+            throw QgsProcessingException( QObject::tr( "Expression evaluation failed: %1" )
+                                            .arg( expr.evalErrorString() ) );
 
         QgsFeature outputFeat = feat;
         // initAttributes: the vendored setFields defaults to NOT initializing

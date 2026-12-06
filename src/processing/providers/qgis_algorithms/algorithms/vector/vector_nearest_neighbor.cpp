@@ -75,8 +75,11 @@ QVariantMap VectorNearestNeighborAlgorithm::processAlgorithm( const QVariantMap 
     outputFields.append( QgsField( neighborName, QVariant::LongLong ) );
 
     QString dest;
+    // F-S-processing-14-04 (#2160): the output carries the REFERENCE features'
+    // own geometry; a hardcoded Point sink rejected every line/polygon
+    // reference layer at addFeature. Type it like the reference layer.
     std::unique_ptr<QgsFeatureSink> sink( parameterAsSink( parameters, OUTPUT, context, dest,
-        outputFields, Qgis::WkbType::Point, source->sourceCrs() ) );
+        outputFields, refSource->wkbType(), source->sourceCrs() ) );
     if ( !sink )
         throw QgsProcessingException( invalidSinkError( parameters, OUTPUT ) );
 
