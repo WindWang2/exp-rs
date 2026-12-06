@@ -903,3 +903,7 @@ r6_dev.cmd
 !.planning/pi-sdk-1-7-integration/
 .planning/pi-sdk-1-7-integration/*
 !.planning/pi-sdk-1-7-integration/*.md
+# Issue-sweep 2026-12-06 disposition ledger (markdown only).
+!.planning/issues-sweep-20261206/
+.planning/issues-sweep-20261206/*
+!.planning/issues-sweep-20261206/*.md

@@ -455,15 +455,22 @@ QVariantMap datasetStats( const QVariantMap &args )
     QHash<QString, qint64> byGroup;
     qint64 total = 0;
     bool groupsTruncated = false;
-    qint64 offset = 0;
+    // #1184 / R1-agent-P2-08: keyset paging — OFFSET paging re-reads O(offset)
+    // rows per page, so a large version was O(n²) and stalled the tool.
+    QString cursor;
     while ( true )
     {
-        const auto page = store->samplesPage( versionId, offset, DatasetStore::kMaxPageSize );
+        const auto page = store->samplesPageCursor( versionId, cursor, DatasetStore::kMaxPageSize );
         if ( !page )
-            fail( QStringLiteral( "sample page failed" ) );
-        if ( page.value().second.isEmpty() )
+        {
+            const QString detail = page.diagnostics().isEmpty()
+                                       ? QStringLiteral( "unknown store error" )
+                                       : page.diagnostics().first().message;
+            fail( QStringLiteral( "sample page failed: %1" ).arg( detail ) );
+        }
+        if ( page.value().samples.isEmpty() )
             break;
-        for ( const auto &sample : page.value().second )
+        for ( const auto &sample : page.value().samples )
         {
             ++total;
             ++byKind[sampleKindToString( sample.kind() )];
@@ -476,7 +483,9 @@ QVariantMap datasetStats( const QVariantMap &args )
             else
                 groupsTruncated = true;
         }
-        offset += page.value().second.size();
+        if ( page.value().nextCursor.isEmpty() )
+            break;
+        cursor = page.value().nextCursor;
     }
     QJsonObject byKindJson;
     for ( auto it = byKind.constBegin(); it != byKind.constEnd(); ++it )
@@ -655,15 +664,22 @@ QVector<AuditSample> assembleAuditSamples( DatasetStore &store,
     // Tip class per sample: latest annotation revision wins.
     QHash<QString, QString> classBySample;
     QVector<SampleRecord> samples;
-    qint64 offset = 0;
+    // R1-agent-P2-08: keyset paging (the OFFSET walk was O(n²) on a large
+    // version and stalled dataset:leakage_audit mode=run).
+    QString cursor;
     while ( true )
     {
-        const auto page = store.samplesPage( versionId, offset, DatasetStore::kMaxPageSize );
+        const auto page = store.samplesPageCursor( versionId, cursor, DatasetStore::kMaxPageSize );
         if ( !page )
-            fail( QStringLiteral( "sample page failed" ) );
-        if ( page.value().second.isEmpty() )
+        {
+            const QString detail = page.diagnostics().isEmpty()
+                                       ? QStringLiteral( "unknown store error" )
+                                       : page.diagnostics().first().message;
+            fail( QStringLiteral( "sample page failed: %1" ).arg( detail ) );
+        }
+        if ( page.value().samples.isEmpty() )
             break;
-        for ( const auto &sample : page.value().second )
+        for ( const auto &sample : page.value().samples )
         {
             samples.append( sample );
             const auto annotations = store.annotationsOfSample( sample.sampleId() );
@@ -673,7 +689,9 @@ QVector<AuditSample> assembleAuditSamples( DatasetStore &store,
                     classBySample[sample.sampleId()] = annotation.classCode();
             }
         }
-        offset += page.value().second.size();
+        if ( page.value().nextCursor.isEmpty() )
+            break;
+        cursor = page.value().nextCursor;
     }
 
     // Fold placements by sample id (fold manifests carry role Unassigned).

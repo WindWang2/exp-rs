@@ -316,8 +316,12 @@ QProcessEnvironment OtbOperatorBase::buildProcessEnvironment(const QString& tool
     const QString bundleBin = QDir(bundleAbs).filePath(QStringLiteral("bin"));
     if (QFileInfo::exists(bundleBin)) {
         const QString path = env.value(QStringLiteral("PATH"));
+        // R1-operators-P2-04 (#1944): the list separator is ';' on Windows,
+        // not the hardcoded ':' (which silently broke the bundle's PATH).
         env.insert(QStringLiteral("PATH"),
-                   bundleBin + (path.isEmpty() ? QString() : QStringLiteral(":") + path));
+                   bundleBin
+                     + (path.isEmpty() ? QString()
+                                       : QString(QDir::listSeparator()) + path));
     }
 
     return env;

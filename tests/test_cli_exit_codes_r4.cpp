@@ -380,6 +380,18 @@ TEST_CASE( "cli dataset family failure classes follow the contract",
                                   " --version 00000000-0000-0000-0000-000000000000",
                               "dataset", kMissingDependency );
     }
+    SECTION( "stats on an unknown or malformed version is not an empty dataset" )
+    {
+        // F-S-cli-03-02 (#1946): samplesPage() answers an unknown version with
+        // a legal empty page, so `dataset stats` used to print sample_count 0
+        // and exit 0 — a fabricated "empty dataset" statistic. Unknown ids are
+        // the unknown-resource class; malformed ids are input errors.
+        requireErrorEnvelope( "dataset stats --dataset-db " + db +
+                                  " --version 00000000-0000-0000-0000-000000000000",
+                              "dataset", kMissingDependency );
+        requireErrorEnvelope( "dataset stats --dataset-db " + db + " --version not-a-version",
+                              "dataset", kInvalidInput );
+    }
 }
 
 TEST_CASE( "cli value flags do not swallow the next flag",

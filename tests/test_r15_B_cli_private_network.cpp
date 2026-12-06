@@ -204,6 +204,19 @@ TEST_CASE( "R4-03: data cube window / mirror materialize never contact a loopbac
       std::filesystem::remove_all( std::filesystem::path( spec ).parent_path(), ec );
     }
   }
+  // F-S-cli-02-02 (#1936): cube plan is the read-only sibling of cube window
+  // and runs the same planner path; its identity probes must obey the default
+  // egress policy too (FabricPlanOptions.blockPrivateNetworks used to stay at
+  // its false default there while every other remote entry blocked).
+  {
+    sicnu::geo::testsupport::HttpRangeServer server( std::vector<unsigned char>( 8192, 0x49 ) );
+    const std::string spec = writePrefetchFixture( server.url() );
+    const auto result = runCli( "data cube plan " + spec + " --json" );
+    INFO( "cube plan -> exit " << result.exitCode << ": " << result.output.substr( 0, 400 ) );
+    CHECK( server.requestCount() == 0 );
+    std::error_code ec;
+    std::filesystem::remove_all( std::filesystem::path( spec ).parent_path(), ec );
+  }
 }
 
 TEST_CASE( "R4-03: --allow-private-network anywhere opts the whole run out (positive control)",

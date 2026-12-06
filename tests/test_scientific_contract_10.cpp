@@ -164,6 +164,24 @@ TEST_CASE( "semantically load-bearing contracts are pinned (known answers)",
     CHECK( cal->outputDomain == "sigma0" );
     CHECK( cal->scaleOffset == "product_metadata" );
 
+    // F-S-contracts-02-01 / 02-03 (#2168): the change metrics declare the
+    // continuous domain they actually produce, so a change goal can select
+    // them, and the SAR terrain/geocode group matches its operators' own
+    // headers (calibrated sigma0 in, terrain-flattened gamma0 out).
+    const ScientificContract *cva = findScientificContract( "rs:change_cva" );
+    REQUIRE( cva );
+    CHECK( cva->outputDomain == "index" );
+    const ScientificContract *terrain = findScientificContract( "rs:sar_terrain_correction" );
+    REQUIRE( terrain );
+    CHECK( terrain->inputDomain == "sigma0" );
+    CHECK( terrain->outputDomain == "gamma0" );
+    const ScientificContract *geocode = findScientificContract( "rs:sar_geocode" );
+    REQUIRE( geocode );
+    CHECK( geocode->inputDomain == "sigma0" );
+    const ScientificContract *speckle = findScientificContract( "rs:sar_speckle" );
+    REQUIRE( speckle );
+    CHECK( speckle->inputDomain == "sigma0" );
+
     // The labels encoding rule pinned by F-OPS-1's fix.
     const ScientificContract *infer = findScientificContract( "rs:infer" );
     REQUIRE( infer );

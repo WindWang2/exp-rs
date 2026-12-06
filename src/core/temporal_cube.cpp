@@ -491,8 +491,12 @@ class TemporalCubeImpl final : public TemporalCube
 
     bool validSpatialWindow( int x, int y, int width, int height ) const
     {
-        return x >= 0 && y >= 0 && width >= 1 && height >= 1 && x + width <= mWidth &&
-               y + height <= mHeight;
+        // Same rule as the #1450 time-axis guard above: every bound is checked
+        // on its own, because `x + width <= mWidth` overflows int for extreme
+        // requests (INT_MAX + INT_MAX wraps negative), which used to wrap this
+        // guard open and let readChunk attempt a multi-gigabyte allocation.
+        return x >= 0 && y >= 0 && width >= 1 && height >= 1 && width <= mWidth &&
+               height <= mHeight && x <= mWidth - width && y <= mHeight - height;
     }
 };
 

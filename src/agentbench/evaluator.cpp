@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -156,41 +157,54 @@ void assessRecovery( const AgentCase &caseValue, const AgentTrace &trace, int &o
 {
 	observable = 0;
 	handled = 0;
-	for ( const FaultSpec &fault : caseValue.faults )
+	// Markers are attributed per OCCURRENCE: fault k of a kind owns the k-th
+	// marker of that kind, and one later success consumes at most one marker.
+	// The old shape recomputed every marker of the kind for every FaultSpec,
+	// so two same-kind faults both claimed the same single recovery and
+	// recovery_quality came out too high (F-S-agentbench-01-01, #2163).
+	struct KindState
 	{
-		const std::string expectedKind = faultKindToString( fault.kind );
-		// Per-marker attribution: each later success is consumed by the
-		// EARLIEST still-unhandled marker of this kind, so two same-kind
-		// faults cannot both claim the same recovery.
-		bool seen = false;
-		std::vector<size_t> markerIndices;
-		for ( size_t i = 0; i < trace.steps.size(); ++i )
+		std::vector<size_t> markers;
+		std::vector<bool> markerHandled;
+		size_t nextFault = 0;
+	};
+	std::map<std::string, KindState> byKind;
+	for ( size_t i = 0; i < trace.steps.size(); ++i )
+	{
+		const Json::Value &marker = trace.steps[i].payload["fault"];
+		if ( marker.isString() )
+			byKind[marker.asString()].markers.push_back( i );
+	}
+	for ( auto &entry : byKind )
+		entry.second.markerHandled.assign( entry.second.markers.size(), false );
+	// A success step consumes the earliest still-unhandled marker that
+	// precedes it (per kind), so one success cannot recover two markers.
+	for ( size_t j = 0; j < trace.steps.size(); ++j )
+	{
+		if ( !trace.steps[j].success )
+			continue;
+		for ( auto &entry : byKind )
 		{
-			const Json::Value &marker = trace.steps[i].payload["fault"];
-			if ( marker.isString() && marker.asString() == expectedKind )
-				markerIndices.push_back( i );
-		}
-		seen = !markerIndices.empty();
-		std::vector<bool> markerHandled( markerIndices.size(), false );
-		for ( size_t j = 0; j < trace.steps.size(); ++j )
-		{
-			if ( !trace.steps[j].success )
-				continue;
-			for ( size_t m = 0; m < markerIndices.size(); ++m )
+			KindState &state = entry.second;
+			for ( size_t m = 0; m < state.markers.size(); ++m )
 			{
-				if ( !markerHandled[m] && markerIndices[m] < j )
+				if ( !state.markerHandled[m] && state.markers[m] < j )
 				{
-					markerHandled[m] = true;
+					state.markerHandled[m] = true;
 					break;
 				}
 			}
 		}
-		if ( seen )
-		{
-			observable++;
-			if ( std::all_of( markerHandled.begin(), markerHandled.end(), []( bool flag ) { return flag; } ) )
-				handled++;
-		}
+	}
+	for ( const FaultSpec &fault : caseValue.faults )
+	{
+		KindState &state = byKind[faultKindToString( fault.kind )];
+		const size_t ordinal = state.nextFault++;
+		if ( ordinal >= state.markers.size() )
+			continue; // no marker for this fault occurrence: not observable
+		++observable;
+		if ( state.markerHandled[ordinal] )
+			++handled;
 	}
 }
 

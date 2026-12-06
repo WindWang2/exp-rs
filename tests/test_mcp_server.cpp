@@ -5,6 +5,9 @@
 #include <QJsonObject>
 #include <QJsonDocument>
 #include <QVariantMap>
+#include <QCryptographicHash>
+#include <QDateTime>
+#include <QFile>
 
 #include <algorithm>
 #include <chrono>
@@ -1961,6 +1964,50 @@ TEST_CASE( "MCP sandbox is default-deny when SICNU_MCP_WORKSPACE is unset", "[ag
         CHECK( eofPage.value( QStringLiteral( "length" ) ).toInt() == 0 );
         CHECK_FALSE( eofPage.value( QStringLiteral( "truncated" ) ).toBool() );
         CHECK( !eofPage.contains( QStringLiteral( "next_offset" ) ) );
+    }
+
+    SECTION( "artifact_read pages agree on the digest and a rewrite invalidates it" )
+    {
+        // F-S-agent-04-01 (#2163): pages reuse a whole-file digest cached by
+        // (path,size,mtime) instead of re-reading the file per page. Two pages
+        // must report the same digest, and a same-size rewrite with a newer
+        // mtime must never be served the stale one.
+        const QString path = project.filePath( QStringLiteral( "digest.bin" ) );
+        const QString created = writeFile( path, "abcdef" );
+        REQUIRE( !created.isEmpty() );
+
+        const auto readPage = [&]( int id, qint64 offset ) {
+            const QVariantMap result = callTool(
+                server, id, QStringLiteral( "artifact_read" ),
+                { { QStringLiteral( "path" ), QStringLiteral( "digest.bin" ) },
+                  { QStringLiteral( "offset" ), offset },
+                  { QStringLiteral( "length" ), 3 } } );
+            REQUIRE_FALSE( result.value( QStringLiteral( "isError" ) ).toBool() );
+            return QJsonDocument::fromJson( toolText( result ).toUtf8() )
+                .object()
+                .toVariantMap();
+        };
+        const QVariantMap firstPage = readPage( 300, 0 );
+        const QVariantMap secondPage = readPage( 301, 3 );
+        const QString digest = firstPage.value( QStringLiteral( "sha256" ) ).toString();
+        REQUIRE( digest.size() == 64 );
+        CHECK( secondPage.value( QStringLiteral( "sha256" ) ).toString() == digest );
+
+        // Same size, different bytes, mtime bumped past the cache key.
+        const QString rewritten = writeFile( path, "ABCDEF" );
+        REQUIRE( !rewritten.isEmpty() );
+        {
+            QFile stamp( path );
+            REQUIRE( stamp.open( QIODevice::ReadWrite ) );
+            REQUIRE( stamp.setFileTime( QDateTime::currentDateTime().addSecs( 5 ),
+                                        QFileDevice::FileModificationTime ) );
+        }
+        const QVariantMap afterRewrite = readPage( 302, 0 );
+        const QByteArray expected =
+            QCryptographicHash::hash( QByteArray( "ABCDEF" ), QCryptographicHash::Sha256 ).toHex();
+        CHECK( afterRewrite.value( QStringLiteral( "sha256" ) ).toString()
+               == QString::fromLatin1( expected ) );
+        CHECK( afterRewrite.value( QStringLiteral( "sha256" ) ).toString() != digest );
     }
 
     SECTION( "execution entry points reject outside paths without any configuration" )

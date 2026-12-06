@@ -956,11 +956,11 @@ bool samChangeAngle(const float *const *beforeBands, const float *const *afterBa
 
         const double denom = std::sqrt(normSqX * normSqY);
         if (denom <= 1e-12) {
-            if (normSqX <= 1e-12 && normSqY <= 1e-12) {
-                outAngleRadians[p] = 0.0f;
-            } else {
-                outAngleRadians[p] = static_cast<float>(M_PI / 2.0);
-            }
+            // F-S-processing-algorithms-02-03 (#2160): an all-zero spectrum has
+            // no defined angle. Reporting 0 (no change) or pi/2 (max change)
+            // invented a verdict for zero-filled areas; NaN is the honest
+            // answer and the caller's NoData policy propagates it.
+            outAngleRadians[p] = nan;
             continue;
         }
 

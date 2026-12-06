@@ -438,7 +438,8 @@ Json::Value IoReprojectOperator::run( const Json::Value &params, RSOperatorConte
   return guarded( [ & ] {
     const std::string input = sicnu::geo::io::checkSourcePath( params::requireString( params, "input" ) ).openPath();
     const sicnu::geo::RasterMetadata meta = sicnu::geo::inspectRaster( input );
-    if ( !meta.crs.valid && params::getString( params, "srcCrsOverride" ).empty() )
+    const std::string srcOverride = params::getString( params, "srcCrsOverride", "" );
+    if ( !meta.crs.valid && srcOverride.empty() )
     {
       Json::Value details;
       details["path"] = input;
@@ -446,12 +447,27 @@ Json::Value IoReprojectOperator::run( const Json::Value &params, RSOperatorConte
       throw RSOperatorError( ErrorCode::InvalidParameter,
                              "input raster carries no CRS; refusing to guess", details );
     }
+    // F-S-operators-io-01-01 (#2159): srcCrsOverride DECLARES the source CRS of
+    // a CRS-less input — it never reinterprets a georeferenced one. io:clip
+    // already refuses that contradiction (#1001); reproject silently passed
+    // the override into the warp and re-tagged the pixels.
+    if ( meta.crs.valid && !srcOverride.empty() )
+    {
+      Json::Value details;
+      details["path"] = sicnu::geo::ResourceUri::parse( input ).display(); // redacted
+      details["input_crs"] = meta.crs.authid.empty() ? meta.crs.wkt : meta.crs.authid;
+      details["srcCrsOverride"] = srcOverride;
+      throw RSOperatorError( ErrorCode::InvalidParameter,
+                             "input already carries a CRS; srcCrsOverride would reinterpret it — "
+                             "remove the override",
+                             details );
+    }
     sicnu::geo::WarpOptions options;
     options.targetCrs = params::requireString( params, "targetCrs" );
     // F-OPS-4: the declared source CRS must reach the warp — before this it
     // was validated and then dropped, so a CRS-less input was reprojected
     // as a no-op while the output carried the target CRS tag.
-    options.sourceCrsOverride = params::getString( params, "srcCrsOverride", "" );
+    options.sourceCrsOverride = srcOverride;
     options.resampling = params::getString( params, "resampling", "near" );
     options.creationOptions = { "COMPRESS=LZW", "TILED=YES" };
     ContextProgress progress( context );

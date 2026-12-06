@@ -437,3 +437,41 @@ TEST_CASE( "Spatial split refuses degenerate configurations with an empty report
         }
     }
 }
+
+// ---------------------------------------------------------------------------
+// F-S-core-01-01 (#1930): an extreme readChunk window must be refused, not
+// admitted through an overflowing `x + width` guard. INT_MAX + INT_MAX wraps
+// negative, so the old guard passed and the implementation sized its output
+// vector from INT_MAX (a multi-gigabyte allocation / std::bad_alloc) instead
+// of returning an empty chunk.
+// ---------------------------------------------------------------------------
+TEST_CASE( "TemporalCube::readChunk refuses windows whose bounds overflow",
+           "[swarm][core][cube]" )
+{
+    GdalInit init;
+    QTemporaryDir tmp;
+    REQUIRE( tmp.isValid() );
+    const QDir dir( tmp.path() );
+    const int w = 8, h = 8;
+    const std::vector<QString> scenes{
+        writeScene( dir, "g", kEpoch, w, h, plane( w, h, 0.2f ) ),
+        writeScene( dir, "h", kEpoch.addDays( 10 ), w, h, plane( w, h, 0.6f ) ) };
+    QString why;
+    auto cube = TemporalCube::open( scenes, TemporalCubeConfig{}, &why );
+    INFO( why.toStdString() );
+    REQUIRE( cube != nullptr );
+
+    const int kMax = std::numeric_limits<int>::max();
+    // x + width overflows int (INT_MAX + INT_MAX < 0): the old guard admitted it.
+    CHECK( cube->readChunk( kMax, 0, kMax, 1, 0, 1 ).empty() );
+    // y + height overflows on the other axis.
+    CHECK( cube->readChunk( 0, kMax, 1, kMax, 0, 1 ).empty() );
+    // One-past-the-edge window (no overflow, still out of bounds).
+    CHECK( cube->readChunk( w - 1, 0, 2, 1, 0, 1 ).empty() );
+
+    // Positive control: the last in-bounds 2x1 window still reads.
+    const auto edge = cube->readChunk( w - 2, h - 1, 2, 1, 0, 1 );
+    REQUIRE( edge.size() == 2 );
+    CHECK( edge[0] == Approx( 0.2 ).margin( 1e-6 ) ); // BestPixel: dt = 0 wins
+    CHECK( edge[1] == Approx( 0.2 ).margin( 1e-6 ) );
+}

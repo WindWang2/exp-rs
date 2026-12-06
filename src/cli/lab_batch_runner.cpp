@@ -400,10 +400,27 @@ LabBatchSummary LabBatchRunner::run( const QString &submissionsDir, const QStrin
         summary.total = 0;
         return summary;
     }
-    csv.write( kUtf8Bom );
-    csv.write( kCsvHeader );
-    csv.write( "\r\n" );
-    csv.flush();
+    // Streaming contract: every row must reach the file before the next
+    // submission is graded. A failed write/flush (full disk, IO error) is
+    // terminal — the old code discarded both return values, so a truncated
+    // CSV still counted its in-memory rows and the command exited 0
+    // (F-S-cli-03-03, #1946).
+    const auto writeCsv = [&csv, &summary]( const QByteArray &bytes, const QString &what )
+    {
+        if ( csv.write( bytes ) == bytes.size() && csv.flush() )
+            return true;
+        summary.csvWriteFailed = true;
+        summary.csvWriteMessage =
+            QStringLiteral( "CSV write failed (%1): %2" ).arg( what, csv.errorString() );
+        return false;
+    };
+    if ( !writeCsv( kUtf8Bom, QStringLiteral( "header" ) ) ||
+         !writeCsv( kCsvHeader, QStringLiteral( "header" ) ) ||
+         !writeCsv( "\r\n", QStringLiteral( "header" ) ) )
+    {
+        summary.total = 0;
+        return summary;
+    }
 
     std::map<QString, QString> firstOwnerByDigest; // content digest -> first student id
     for ( const QString &name : submissions )
@@ -499,10 +516,12 @@ LabBatchSummary LabBatchRunner::run( const QString &submissionsDir, const QStrin
                                 QStringLiteral( "unknown non-exception failure" ), artifactPath );
         }
 
-        csv.write( csvRow.c_str() );
         // Streaming contract: the row is on disk before the next submission
         // is graded (incremental flush — a crash mid-class keeps prior rows).
-        csv.flush();
+        // A failed write stops the run here: `rows`/`graded` then count only
+        // rows that actually reached the file.
+        if ( !writeCsv( csvRow.c_str(), studentId ) )
+            break;
         summary.rows.append( row );
     }
 
@@ -626,6 +645,11 @@ int batchExitCodeFor( const LabBatchSummary &summary )
     namespace exprs_ns = exprs;
     if ( summary.usageError )
         return exprs_ns::exitCodeValue( exprs_ns::ExitCode::ValidationFailure );
+    // A truncated CSV is an execution failure, not a completed batch: the
+    // teacher's file is missing rows, so automation must not read Ok(0)
+    // (F-S-cli-03-03, #1946).
+    if ( summary.csvWriteFailed )
+        return exprs_ns::exitCodeValue( exprs_ns::ExitCode::ExecutionFailure );
     // Cooperative cancel is the stable CLI code 4 (docs/headless/README.md),
     // not the bare GenericError(1) this path used to share with isolated rows
     // and the submission cap (#1633). A cancelled run wins over those: the
