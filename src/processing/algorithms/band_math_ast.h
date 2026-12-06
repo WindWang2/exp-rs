@@ -971,7 +971,13 @@ private:
         auto node = parseLogicAnd();
         if (!node) return nullptr;
 
+        int chain = 0;
         while (m_current.type == TokenType::LogicOr) {
+            // #1910 sibling (F-S-processing-algorithms-01-01): a flat || chain
+            // builds a left-deep tree that collectRefs/emitBytecode walk
+            // recursively, so the chain length needs the same depth guard.
+            if (!chainWithinDepth(++chain))
+                return nullptr;
             advance();
             auto right = parseLogicAnd();
             if (!right) {
@@ -989,7 +995,10 @@ private:
         auto node = parseComparison();
         if (!node) return nullptr;
 
+        int chain = 0;
         while (m_current.type == TokenType::LogicAnd) {
+            if (!chainWithinDepth(++chain))
+                return nullptr;
             advance();
             auto right = parseComparison();
             if (!right) {
