@@ -351,15 +351,29 @@ TEST_CASE( "WFC-3: the data family refuses unknown flags and a trailing value fl
     }
     SECTION( "data product plan: a trailing --hash-budget is a typed error" )
     {
-        // Grammar note: the product branch consumes the PATH first and the
-        // verb second (data product <path> plan) — the opposite of the order
-        // docs/products/cn-satellites.md documents; that mismatch is a
-        // separate pre-existing defect, reported to the mainline.
+        // Grammar: both orders are accepted — `data product <path> plan`
+        // (legacy) and the documented `data product plan <path>`.
         const auto result =
             runCli( "data product /nonexistent/product plan --hash-budget --json" );
         INFO( result.output );
         CHECK( result.exitCode == 6 );
         CHECK( result.output.find( "--hash-budget" ) != std::string::npos );
+    }
+    SECTION( "data product: the documented verb-first order is accepted" )
+    {
+        // R1-cli-P2-03 (#1936): docs spell `data product describe|plan <path>`
+        // while the parser consumed the path first; the documented spelling
+        // used to answer "unknown data product subcommand: <path>". Both
+        // orders now resolve to the same verb and the same outcome.
+        const auto documented = runCli( "data product describe /nonexistent/product --json" );
+        INFO( documented.output );
+        CHECK( documented.output.find( "unknown data product subcommand" )
+               == std::string::npos );
+        const auto legacy = runCli( "data product /nonexistent/product describe --json" );
+        INFO( legacy.output );
+        CHECK( legacy.output.find( "unknown data product subcommand" )
+               == std::string::npos );
+        CHECK( documented.exitCode == legacy.exitCode );
     }
     SECTION( "positive control: the documented flags still run" )
     {

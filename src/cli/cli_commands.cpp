@@ -2403,6 +2403,16 @@ int commandData( QStringList args, const CliIO &io )
         out["disk"] = sicnu::geo::RemoteRangeCache::diskCacheStatsJson();
         return io.finish( true, "data", out, 0 );
     }
+    // R1-cli-P2-03 (#1936): every published document spells the product
+    // surface verb-first (`data product describe|plan <path>`, like
+    // inspect/doctor/stac/cube/mirror), while the implementation consumed the
+    // path first and the verb second — the documented spelling answered
+    // "unknown data product subcommand: <path>". Accept both orders: move a
+    // leading verb behind the path before the positional parse below.
+    if ( sub == QStringLiteral( "product" ) && args.size() >= 2 &&
+         ( args.first() == QStringLiteral( "describe" ) ||
+           args.first() == QStringLiteral( "plan" ) ) )
+        args.move( 0, 1 );
     const QString path = args.takeFirst();
 
     sicnu::geo::InspectOptions options;

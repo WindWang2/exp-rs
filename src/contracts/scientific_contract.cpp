@@ -502,11 +502,20 @@ const std::map<std::string, ScientificContract> &scientificContracts()
         {
             ScientificContract c = changeFamily();
             c.operatorId = id;
+            // Every member is a single-responsibility change METRIC
+            // (rs_change_primitives.h): one continuous raster (difference,
+            // ratio, angle, magnitude stack). Declared as the family-inherited
+            // "features" they fell outside the planner's change-goal allowed
+            // set, so a change goal could never select a change operator
+            // (F-S-contracts-02-01, #2168). change_detection's change_mask
+            // method yields a mask; its default (difference) is an index.
+            c.outputDomain = "index";
             if ( std::string( id ) == "rs:change_irmad" || std::string( id ) == "rs:change_mad" )
             {
-                c.outputDomain = "features"; // variate stacks + changed labels
                 c.noDataPolicy = "propagate";
             }
+            if ( std::string( id ) == "rs:change_detection" )
+                c.note = "method=change_mask yields a binary mask; difference/normalized_difference yield an index";
             rows.push_back( c );
         }
         {
@@ -553,6 +562,9 @@ const std::map<std::string, ScientificContract> &scientificContracts()
         {
             ScientificContract c = sarFamily();
             c.operatorId = id;
+            // A speckle filter / texture extractor runs on calibrated
+            // backscatter, not DN (F-S-contracts-02-03, #2168).
+            c.inputDomain = "sigma0";
             c.outputDomain = "amplitude";
             c.noDataPolicy = "read_metadata"; // #803: per-band sentinel parsing
             rows.push_back( c );
@@ -562,7 +574,15 @@ const std::map<std::string, ScientificContract> &scientificContracts()
         {
             ScientificContract c = sarFamily();
             c.operatorId = id;
-            c.outputDomain = "sigma0";
+            // All three consume a CALIBRATED scene (sigma0), not DN, and the
+            // terrain products publish terrain-flattened gamma0 as band 1
+            // (rs_sar_terrain_{correction,flatten}_operator.h). The inherited
+            // dn/sigma0 pair contradicted the operators' own headers
+            // (F-S-contracts-02-03, #2168). Geocode keeps sigma0 as its
+            // declared output: its band 1 is the resampled radiometry in the
+            // input's own domain (band 2 is gamma0).
+            c.inputDomain = "sigma0";
+            c.outputDomain = std::string( id ) == "rs:sar_geocode" ? "sigma0" : "gamma0";
             c.evidence = "family:sar + radiometric-terrain semantics";
             rows.push_back( c );
         }
