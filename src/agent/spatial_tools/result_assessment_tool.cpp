@@ -216,6 +216,14 @@ class AssessResultTool final : public SpatialTool
         // 4. Value range vs expectations.
         if ( expectations.isMember( "value_min" ) || expectations.isMember( "value_max" ) )
         {
+          // R1-agent-P2-20 (#1931): asDouble() on a present non-numeric member
+          // throws Json::LogicError, which escaped the tool boundary as an
+          // untyped exception instead of a typed refusal.
+          if ( ( expectations.isMember( "value_min" ) && !expectations["value_min"].isNumeric() ) ||
+               ( expectations.isMember( "value_max" ) && !expectations["value_max"].isNumeric() ) )
+            return SpatialToolResult::failure(
+              "expectations.value_min/value_max must be numeric", "INVALID_PARAMETER",
+              "validation" );
           Json::Value details( Json::objectValue );
           details["actual_min"] = summary.min;
           details["actual_max"] = summary.max;

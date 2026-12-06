@@ -36,7 +36,7 @@ SpatialToolResult noCatalog()
   return SpatialToolResult::failure(
     "no workspace catalog wired — temporal collections require a DataManager "
     "(GUI project or MCP headless catalog)",
-    "TEMPORAL_NO_WORKSPACE", "VALIDATION" );
+    "TEMPORAL_NO_WORKSPACE", "validation" );
 }
 
 int intOr( const Json::Value &input, const char *key, int fallback )
@@ -263,7 +263,7 @@ SpatialToolResult TemporalGetCollectionTool::execute( const Json::Value &input )
   std::string error;
   const QString key = requireStringField( input, "collection", &error );
   if ( !error.empty() )
-    return SpatialToolResult::failure( error, "INVALID_PARAMETER", "VALIDATION" );
+    return SpatialToolResult::failure( error, "INVALID_PARAMETER", "validation" );
 
   std::optional<sicnu::data::TemporalCollectionRecord> record;
   const auto id = sicnu::data::CollectionId::fromString( key );
@@ -282,12 +282,12 @@ SpatialToolResult TemporalGetCollectionTool::execute( const Json::Value &input )
   }
   if ( !record )
     return SpatialToolResult::failure( "no temporal collection record '" + key.toStdString() + "'",
-                                       "TEMPORAL_UNKNOWN_COLLECTION", "VALIDATION" );
+                                       "TEMPORAL_UNKNOWN_COLLECTION", "validation" );
 
   const RecordSummary s = summarize( *record );
   if ( !s.valid )
     return SpatialToolResult::failure( "stored descriptor is invalid: " + s.error.toStdString(),
-                                       "TEMPORAL_INVALID_DESCRIPTOR", "DATA" );
+                                       "TEMPORAL_INVALID_DESCRIPTOR", "io" );
   Json::Value out( Json::objectValue );
   out["collection"] = summaryToJson( *record, s );
   return SpatialToolResult::ok( out );
@@ -361,7 +361,7 @@ SpatialToolResult TemporalRegisterCollectionTool::execute( const Json::Value &in
     const QString path = QString::fromStdString( input["descriptor"].asString() );
     QString err;
     if ( !TemporalCollection::load( path, &collection, &err ) )
-      return SpatialToolResult::failure( err.toStdString(), "INVALID_PARAMETER", "VALIDATION" );
+      return SpatialToolResult::failure( err.toStdString(), "INVALID_PARAMETER", "validation" );
   }
   else if ( input.isMember( "scenes" ) && input["scenes"].isArray() )
   {
@@ -374,13 +374,13 @@ SpatialToolResult TemporalRegisterCollectionTool::execute( const Json::Value &in
              ? QString::fromStdString( input["name"].asString() )
              : QString() ) )
     {
-      return SpatialToolResult::failure( err.toStdString(), "INVALID_PARAMETER", "VALIDATION" );
+      return SpatialToolResult::failure( err.toStdString(), "INVALID_PARAMETER", "validation" );
     }
   }
   else
   {
     return SpatialToolResult::failure( "provide 'descriptor' (file path) or a non-empty 'scenes' array",
-                                       "INVALID_PARAMETER", "VALIDATION" );
+                                       "INVALID_PARAMETER", "validation" );
   }
 
   const QString name = input.isMember( "name" ) && input["name"].isString()
@@ -392,7 +392,7 @@ SpatialToolResult TemporalRegisterCollectionTool::execute( const Json::Value &in
                                                               sicnu::data::CollectionId(),
                                                               &error, &reused );
   if ( id.isNull() )
-    return SpatialToolResult::failure( error.toStdString(), "DATA_IO", "IO" );
+    return SpatialToolResult::failure( error.toStdString(), "DATA_IO", "io" );
 
   // Report the persisted (bound) state.
   auto saved = dm->temporalCollection( id );
@@ -470,15 +470,15 @@ SpatialToolResult TemporalRemoveCollectionTool::execute( const Json::Value &inpu
   std::string error;
   const QString key = requireStringField( input, "collection", &error );
   if ( !error.empty() )
-    return SpatialToolResult::failure( error, "INVALID_PARAMETER", "VALIDATION" );
+    return SpatialToolResult::failure( error, "INVALID_PARAMETER", "validation" );
   const auto id = sicnu::data::CollectionId::fromString( key );
   if ( !id )
     return SpatialToolResult::failure( "'collection' must be a workspace collection id (UUID)",
-                                       "INVALID_PARAMETER", "VALIDATION" );
+                                       "INVALID_PARAMETER", "validation" );
   const auto removed = dm->removeTemporalCollection( *id );
   if ( !removed )
     return SpatialToolResult::failure( "no temporal collection record '" + key.toStdString() + "'",
-                                       "TEMPORAL_UNKNOWN_COLLECTION", "VALIDATION" );
+                                       "TEMPORAL_UNKNOWN_COLLECTION", "validation" );
   Json::Value out( Json::objectValue );
   out["removed"] = true;
   return SpatialToolResult::ok( out );
@@ -578,7 +578,7 @@ SpatialToolResult TemporalIngestStacTool::execute( const Json::Value &input )
     if ( !file.open( QIODevice::ReadOnly ) )
       return SpatialToolResult::failure( "cannot open STAC result document: " +
                                            input["result"].asString(),
-                                         "DATA_IO", "IO" );
+                                         "DATA_IO", "io" );
     // #1155: workspace file, but the depth-bomb class is the same — bound
     // the reader recursion and catch jsoncpp's limit exception so a hostile
     // document is a typed failure instead of a stack overflow.
@@ -599,18 +599,18 @@ SpatialToolResult TemporalIngestStacTool::execute( const Json::Value &input )
     }
     if ( !parsedOk )
       return SpatialToolResult::failure( "invalid STAC result JSON: " + parseError,
-                                         "INVALID_PARAMETER", "VALIDATION" );
+                                         "INVALID_PARAMETER", "validation" );
     searchResponse = std::move( parsed );
   }
   else
   {
     return SpatialToolResult::failure( "provide 'result' (file path) or 'result_json' (inline object)",
-                                       "INVALID_PARAMETER", "VALIDATION" );
+                                       "INVALID_PARAMETER", "validation" );
   }
   if ( !( input.isMember( "name" ) && input["name"].isString() &&
           !input["name"].asString().empty() ) )
     return SpatialToolResult::failure( "missing string parameter 'name'",
-                                       "INVALID_PARAMETER", "VALIDATION" );
+                                       "INVALID_PARAMETER", "validation" );
   const QString name = QString::fromStdString( input["name"].asString() );
 
   // Parse -> filter -> build (all pure; no network, no raster I/O).
@@ -619,7 +619,7 @@ SpatialToolResult TemporalIngestStacTool::execute( const Json::Value &input )
     features = searchResponse;
   if ( !features.isArray() )
     return SpatialToolResult::failure( "not a STAC search response (missing features array)",
-                                       "INVALID_PARAMETER", "VALIDATION" );
+                                       "INVALID_PARAMETER", "validation" );
 
   QVector<sicnu::temporal::StacItem> items;
   QStringList warnings;
@@ -636,7 +636,7 @@ SpatialToolResult TemporalIngestStacTool::execute( const Json::Value &input )
   }
   if ( items.isEmpty() )
     return SpatialToolResult::failure( "no usable STAC items in the search response",
-                                       "TEMPORAL_STAC_NO_ITEMS", "VALIDATION" );
+                                       "TEMPORAL_STAC_NO_ITEMS", "validation" );
 
   const QString bbox = input.isMember( "bbox" ) && input["bbox"].isString()
                          ? QString::fromStdString( input["bbox"].asString() )
@@ -656,7 +656,7 @@ SpatialToolResult TemporalIngestStacTool::execute( const Json::Value &input )
   QString error;
   if ( !sicnu::temporal::temporalCollectionFromStacItems( filtered, name, &collection, &error ) )
     return SpatialToolResult::failure( error.toStdString(), "TEMPORAL_STAC_INSUFFICIENT",
-                                       "VALIDATION" );
+                                       "validation" );
 
   Json::Value out( Json::objectValue );
   out["scene_count"] = collection.sceneCount();
@@ -698,7 +698,7 @@ SpatialToolResult TemporalIngestStacTool::execute( const Json::Value &input )
                                                               sicnu::data::CollectionId(),
                                                               &error, &reused );
   if ( id.isNull() )
-    return SpatialToolResult::failure( error.toStdString(), "DATA_IO", "IO" );
+    return SpatialToolResult::failure( error.toStdString(), "DATA_IO", "io" );
   out["registered"] = true;
   out["collection_id"] = id.toString().toStdString();
   out["reused_existing"] = reused;

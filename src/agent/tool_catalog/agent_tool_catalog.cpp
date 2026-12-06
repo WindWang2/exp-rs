@@ -677,6 +677,10 @@ Json::Value AgentToolCatalog::exportOpenAiToolDefinitions( const std::vector<Age
     mCachedInteractionRevision =
       sicnu::agent::InteractionToolRegistry::instance().revision();
     mCacheValid = true;
+    // R1-agent-P2-24 (#1931): the sibling definition cache was built from the
+    // PREVIOUS tool list; marking the catalog fresh without invalidating it
+    // let exportMcpTools() serve that stale array (and vice versa below).
+    mCachedMcpTools = Json::Value();
   }
 
   Json::Value root( Json::arrayValue );
@@ -721,6 +725,7 @@ Json::Value AgentToolCatalog::exportMcpTools( const std::vector<AgentTool> &tool
     mCachedInteractionRevision =
       sicnu::agent::InteractionToolRegistry::instance().revision();
     mCacheValid = true;
+    mCachedOpenAiDefs = Json::Value();
   }
 
   Json::Value root( Json::arrayValue );
