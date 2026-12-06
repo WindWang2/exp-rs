@@ -8728,6 +8728,12 @@
           },
           "overviews" : 
           {
+            "default" : 
+            [
+              2,
+              4,
+              8
+            ],
             "description" : "Array of overview factors (e.g. [2,4,8]); default [2,4,8]",
             "items" : 
             {
@@ -8737,6 +8743,7 @@
           },
           "provenance" : 
           {
+            "default" : true,
             "description" : "Append a dominant-source band (0 = unfilled, i+1 = input i); default true",
             "type" : "boolean"
           },
