@@ -30,14 +30,14 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #1940 | experiment | 26 (3/23) | 0 | 0 | 0 | 0 | 26 |
 | #1941 | geospatial | 53 (12/41) | 0 | 0 | 0 | 0 | 53 |
 | #1942 | gui | 553 (145/408) | 0 | 0 | 0 | 0 | 553 |
-| #1944 | operators | 116 (37/79) | 0 | 0 | 0 | 0 | 116 |
+| #1944 | operators | 116 (37/79) | 5 | 1 | 3 | 1 | 111 |
 | #1945 | plugins | 16 (6/10) | 0 | 0 | 0 | 0 | 16 |
 | #1946 | processing | 200 (48/152) | 0 | 0 | 0 | 0 | 200 |
 | #1947 | python | 31 (8/23) | 0 | 0 | 0 | 0 | 31 |
 | #1951 | scripts | 35 (3/32) | 0 | 0 | 0 | 0 | 35 |
 | #1952 | sdk | 23 (4/19) | 0 | 0 | 0 | 0 | 23 |
 | #1954 | tests | 485 (85/400) | 0 | 0 | 0 | 0 | 485 |
-| #2159 | operators | 189 (67/122) | 0 | 0 | 0 | 0 | 189 |
+| #2159 | operators | 189 (67/122) | 9 | 6 | 0 | 3 | 180 |
 | #2160 | processing | 184 (66/118) | 0 | 0 | 0 | 0 | 184 |
 | #2161 | analysis | 32 (10/22) | 0 | 0 | 0 | 0 | 32 |
 | #2162 | geospatial | 112 (38/74) | 0 | 0 | 0 | 0 | 112 |
@@ -51,7 +51,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #2170 | tests | 878 (273/605) | 0 | 0 | 0 | 0 | 878 |
 | #2171 | build-ci | 233 (86/147) | 0 | 0 | 0 | 0 | 233 |
 | #2172 | vendored | 29 (5/24) | 0 | 0 | 0 | 0 | 29 |
-| **total** | | **5414** | **33** | **16** | **13** | **4** | **5381** |
+| **total** | | **5414** | **47** | **23** | **16** | **8** | **5367** |
 
 `remaining` counts every finding not dispositioned in this PR; the issue stays
 open with that count. The resumable work packets are the 311 file-disjoint
@@ -72,14 +72,25 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `F-S-contracts-02-01` | #2168 | P2 | confirmed | fixed | `semantically load-bearing contracts are pinned (known answers) [F-S-contracts-02-01]` | The ten rs:change_* members inherited changeFamily()'s default outputDomain "features", which the planner's change goal does not allow, so a change goal could never select a change operator. All metric members now declare "index" (single continuous metric raster per rs_change_primitives.h); change_detection notes that its change_mask method yields a mask. |
 | `F-S-contracts-02-03` | #2168 | P2 | confirmed | fixed | `semantically load-bearing contracts are pinned (known answers) [F-S-contracts-02-03]` | sar_geocode/terrain_correction/terrain_flatten now declare inputDomain sigma0 (they consume calibrated scenes, not DN) and the terrain products declare outputDomain gamma0 per their headers (band 1 = gamma0); geocode keeps sigma0 as its band-1 domain. sar_speckle/sar_texture also take sigma0. |
 | `F-S-core-01-01` | #2169 | P2 | confirmed | fixed | `TemporalCube::readChunk refuses windows whose bounds overflow [F-S-core-01-01]` | validSpatialWindow checked `x + width <= mWidth`, an int overflow (UB) that wrapped the guard open; rewritten to per-bound checks (width <= mWidth, x <= mWidth - width), the same form as the #1450 time-axis guard in readChunk. |
+| `F-S-operators-framework-02-05` | #2159 | P2 | confirmed | fixed | — | modelsByTask and rankModels compared raw task strings while the execution layer normalizes through canonicalEoTask, so an alias/differently-cased manifest task was judged incompatible. Both now compare canonical tasks (falling back to the raw equality) exactly like inference_plan.cpp. |
+| `F-S-operators-gdal-01-01` | #2159 | P2 | confirmed | fixed | — | gdal:polygonize publishes through atomic_fs::publishStagedGroup, whose POSIX renameReplaceQuiet used bare rename(2): staged output in the work directory could not be published onto another mount (EXDEV). renameReplaceQuiet now falls back to copy-into-target-dir + rename, the same discipline publish() already uses (#807). |
+| `F-S-operators-io-01-01` | #2159 | P2 | confirmed | fixed | `io:reproject refuses srcCrsOverride on an input that already has a CRS [F-S-operators-io-01-01]` | io:reproject only refused a CRS-less input without an override; on a CRS-bearing input it silently passed srcCrsOverride into the warp, reinterpreting georeferenced pixels — the exact contradiction io:clip refuses (#1001). It now refuses with the same typed details before any output. |
+| `F-S-operators-opencv-01-01` | #2159 | P2 | confirmed | fixed | — | writeMatsToRaster ignored the final GDALClose return, so a flush failure (e.g. disk full) reported a truncated GeoTIFF as delivered. The close result is checked; failure returns false and the uncommitted cleanup guard removes the partial output. |
+| `F-S-operators-opencv-01-02` | #2159 | P2 | confirmed | fixed | — | Sobel/Laplacian filled NoData taps with 0 before convolution and only re-marked the input NoData pixels, so valid pixels inside the kernel window got 0-contaminated gradients reported as data. The invalid mask is now dilated by the kernel radius and those outputs are NoData. |
+| `F-S-operators-python-01-01` | #2159 | P2 | confirmed | fixed | — | The pybind run_operator called op->run() directly, bypassing RSOperator::execute(): no schema-declared parameter range validation and no operation-log entry. It now calls execute(), like every other production funnel. |
 | `R1-agent-P2-08` | #1931 | P2 | confirmed | fixed | `dataset:stats counts across the keyset page boundary [R1-agent-P2-08]` | datasetStats and assembleAuditSamples still paged with OFFSET (each page re-read O(offset) rows; #1184 migrated only loadCatalogRows). Both now walk samplesPageCursor keyset pages and fail with the store diagnostic instead of treating a failed page as end-of-scan. |
 | `R1-agent-P2-20` | #1931 | P2 | confirmed | fixed | — | expectations.value_min/value_max called asDouble() on a present non-numeric member, so a malformed expectation escaped the tool as Json::LogicError. The value-range check now refuses a non-numeric bound with INVALID_PARAMETER/validation before any conversion. No test: reaching the check needs a raster target fixture; the guard is a three-line typed refusal in front of the same code the existing raster cases exercise. |
 | `R1-agent-P2-22` | #1931 | P2 | confirmed | fixed | — | All 19 failure categories in the temporal workspace tools were upper-case (VALIDATION/IO/DATA) while spatial_tool.h documents "validation" \| "io" \| "runtime" and consumers key on it. Normalized to the vocabulary; the out-of-vocabulary DATA maps to io (an unusable catalog descriptor). |
 | `R1-agent-P2-24` | #1931 | P2 | confirmed | fixed | — | cacheIsFresh() is shared by exportOpenAiToolDefinitions and exportMcpTools, but a rebuild in one path marked the catalog fresh without invalidating the OTHER path's cached array: the OpenAI export could make the MCP export serve tools from before the rebuild. Both rebuild branches now clear the sibling cache. |
 | `R1-cli-P2-03` | #1936 | P2 | confirmed | fixed | `WFC-3: the data family refuses unknown flags and a trailing value flag [F-S/R1-cli-P2-03 verb-first grammar]` | The product branch consumed the path first and the verb second, the reverse of every published doc (and of inspect/doctor/stac/cube/mirror). The documented verb-first spelling is now normalized to the internal order, so both `data product describe\|plan <path>` and `data product <path> describe\|plan` work; the stale grammar note in the WFC-3 case is updated. |
+| `R1-operators-P2-04` | #1944 | P2 | confirmed | fixed | — | The bundle PATH entry was joined with a hardcoded ':' — on Windows the list separator is ';', so the bundle bin directory never resolved. Now QDir::listSeparator(). |
 | `F-S-agent-spatial-tools-03-01` | #2163 | P2 | confirmed | deferred | — | workflow:preflight checks declared output paths for existence, treats {{step.output}} placeholders as literal paths and requires inputs to appear in params, so a standard DAG workflow is reported blocked. Deferred: the fix needs the workflow IR's execution model (placeholder expansion + producer-before-consumer ordering) inside the preflight tool, i.e. an API-level change in workflow/ir2_registry rather than a local guard; proposal: compile the workflow first and preflight the COMPILED plan's external inputs only. |
 | `F-S-agent-tools-01-02` | #2163 | P2 | confirmed | deferred | — | The evidence loop's HarnessVerifier takes only kind/crs from the output document and hard-codes requireProvenance=false, bypassing harness:execute_plan's deriveExpectations (finite/nodata/provenance/uncertainty from the intent's capability knowledge), so the same plan verifies differently on the two surfaces. Deferred: unifying the two verifiers changes the agent session adapter's contract and needs a shared expectation-derivation entry point; proposal: route the evidence loop through deriveExpectations and the same verifier options. |
 | `F-S-contracts-02-02` | #2168 | P2 | confirmed | deferred | — | rs:infer declares outputDomain "features" and rs:detect "vector", neither in the detection/classification allowed tables, so the model runtime cannot be planned for the two goals it exists for. Deferred: the true output domain depends on the MODEL TASK at run time (classification -> classes, detection -> boxes/vector), so a static per-operator domain cannot express it. Proposal: make the contract task-keyed (one row per supported model task, or a domainByTask map consumed by planner_rules) rather than widening the allowed sets, which would let any feature producer be selected for detection. |
+| `F-S-operators-framework-01-01` | #2159 | P2 | confirmed | deferred | — | The chunked-run identity is (operator id, params JSON) only; rs:change_detection does not add input fingerprints the way rs:spectral_index does, so an in-place input replacement can hit a stale marker. Deferred: the fix needs a fingerprint scheme for every operator's declared inputs (or a chunked-run-level input hash) and changes the marker format; proposal: hash the declared input paths' (size,mtime) into the identity, like the spectral-index precedent. |
+| `F-S-operators-framework-01-02` | #2159 | P2 | confirmed | deferred | — | Pipeline-mode commit does not refresh the finalize manifest while the resumable mode does, so the same commit path protects 'the manifest declares other bytes' inconsistently. Deferred: the manifest refresh belongs to the chunked-run commit state machine; needs the finalize-manifest writer wired into the pipeline branch (one call site) plus a resumed-run test. |
+| `F-S-operators-gdal-01-03` | #2159 | P2 | confirmed | deferred | — | The #1757 'holes must be declared, never silently zero-filled' contract is implemented in gdal:reproject only; gdal:clip and gdal:orthorectification still emit undeclared 0 fill for sources without declared NoData. Deferred: the fix must decide the declared NoData value per output (0 vs NaN) and mirror the reproject writer path in two operators; propose extracting the reproject NoData-declaration helper and reusing it. |
+| `R1-operators-P2-03` | #1944 | P2 | confirmed | deferred | — | The OTB argument scan matches parameter NAMES by suffix, so a value ending in .out is taken for a parameter name. Deferred: the scanner must parse 'name=value' / '-name value' pairs (or use the declared parameter list) instead of suffix matching; a local patch would trade one misparse for another. |
 | `F-S-agent-autonomy-01-01` | #2163 | P2 | confirmed | cross-file | — | The course-layer autonomy policy is parsed in the Lab Cockpit for display only and never installed into AutonomyPolicyHolder, so lab_ask/execute_plan run the built-in L5 default. The fix spans src/app/teaching/lab_cockpit_dock.cpp, src/agent/harness/lab_copilot.cpp and plan_tools.cpp (all owned by other clusters in this sweep), so it is proposed rather than applied here: after parsing the course policy, call AutonomyPolicyHolder::instance().installCoursePolicy(parsed.policy), and include the labspec layer in the execute_plan gate for domain=lab sessions; add a 'displayed level == per-capability decision' regression. |
 | `F-S-agent-04-02` | #2163 | P2 | already-fixed | none | — | mcp_server.cpp:603-617: a failed chdir into the workspace now sets SICNU_MCP_RELATIVE_DENY=1 and relative path arguments are refused, so validation and open can no longer disagree about the base. |
 | `F-S-agentbench-01-02` | #2163 | P2 | already-fixed | none | — | trace.cpp:130-170 (comment names this finding): a degenerate root scans the RAW path components and refuses any ".." that climbs above the start, so "./../etc" is outside root ".". |
@@ -94,27 +105,9 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-cli-P2-01` | #1936 | P2 | already-fixed | none | — | HEAD e1808321 no longer uses legacy Json::Reader in the batch runner: parseJsonBounded() (src/cli/cli_batch_runner.cpp:38-61, CharReaderBuilder with stackLimit 128 + try/catch(Json::Exception)) is used for the JSONL line (:333), the whole .json manifest (:351) and params_file (:471). Introduced by commit dd4dfcce (#2011, 2026-11-12). Observation only, outside this finding: legacy Json::Reader remains at src/cli/cli_commands.cpp:165-178 and src/cli/cli_dataset_commands.cpp:193 (the latter parses a QJsonDocument re-serialisation of an in-memory value, not external text). |
 | `R1-cli-P2-02` | #1936 | P2 | already-fixed | none | — | HEAD e1808321 already pins the limit and catches: parseRefs() sets builder["stackLimit"] = 128 and wraps reader->parse in try/catch(Json::Exception) at src/cli/cli_agent_ops_commands.cpp:48-60; readApprovalTokenFile() sets stackLimit 128 and catches Json::Exception into a typed refusal at :85-100. Introduced by commit dd4dfcce (#2011, 2026-11-12); nothing left to change. |
 | `R1-cli-P2-04` | #1936 | P2 | already-fixed | none | — | src/cli/rs_pipeline_runner.cpp:538-540 now guards `recorded.diagnostics().isEmpty()` and logs "no diagnostic" instead of calling first() on an empty vector. |
-
-## Local compile verification (2026-12-06, MSVC 19.38, `/Zs` on the project's own compile commands)
-
-Every edited translation unit was syntax-checked with the exact command the
-project's Ninja build uses (`ninja -t commands <obj>`, `-c` replaced by `/Zs`,
-vcvars64 environment):
-
-| target | TU | result |
-|---|---|---|
-| sicnu_contracts | src/contracts/scientific_contract.cpp | OK |
-| sicnu_agentbench | src/agentbench/evaluator.cpp | OK |
-| sicnu_geo_rs_cli | src/cli/cli_commands.cpp, cli_dataset_commands.cpp, cli_lab_commands.cpp | OK |
-| sicnu_lab_batch | src/cli/lab_batch_runner.cpp | OK |
-| sicnu_agent | data_platform_tools.cpp, spatial_tools/result_assessment_tool.cpp, spatial_tools/temporal_workspace_tools.cpp, symbology/symbology_tools.cpp, tool_catalog/agent_tool_catalog.cpp | OK |
-| sicnu_geo_rs_shell | src/agent/mcp_server.cpp | OK |
-| sicnu_temporal_timeline | src/core/temporal_cube.cpp | OK |
-| tests | test_swarm_fix_core, test_lab_batch, test_mcp_server, test_data_platform_surface, test_scientific_contract_10, test_agentbench_evaluator | OK |
-
-The three POSIX-only CLI test files (`test_cli_exit_codes_r4`,
-`test_r15_B_cli_private_network`, `test_swarm_fix_workflow_cli`) are not built on
-Windows; they compile and run in the Linux CI lanes.
+| `R1-operators-P2-01` | #1944 | P2 | already-fixed | none | — | rs_json_params.cpp:66-88 tryNarrowToInt narrows through isInt64()+range check or a finite double range check, so asInt64()/asInt() are never called out of domain (the jsoncpp 1.9.6 assertion path). |
+| `R1-operators-P2-02` | #1944 | P2 | already-fixed | none | — | model_catalog.cpp:1100-1112 guards the ensemble max_concurrent_members cast with isfinite + whole-number + int-domain checks before static_cast<int> (comment names the UB). |
+| `R1-operators-P2-06` | #1944 | P2 | already-fixed | none | — | opencv_filter_operators.cpp:99-104 computes mask.rows*mask.cols in int64 (maskPixelArea) and checks the int domain before any int use. |
 
 ## Plain issues
 
