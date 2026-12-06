@@ -2706,7 +2706,12 @@ int commandData( QStringList args, const CliIO &io )
                     sicnu::geo::RemoteRangeCache::install( cliRangeCacheConfig( allowPrivateNetwork ) );
                     sicnu::geo::FabricIntent intent = sicnu::geo::fabricIntentFromJson( spec );
             sicnu::geo::CancelToken cancel;
-            const sicnu::geo::FabricPlan plan = sicnu::geo::planFabric( intent, {}, cancel );
+            // The planner's identity probes obey the same egress policy as the
+            // cache above: a bare default let them reach loopback/private
+            // addresses even without --allow-private-network (F-S-cli-02-02).
+            sicnu::geo::FabricPlanOptions planOptions;
+            planOptions.blockPrivateNetworks = !allowPrivateNetwork;
+            const sicnu::geo::FabricPlan plan = sicnu::geo::planFabric( intent, planOptions, cancel );
             if ( sub2 == "plan" )
             {
                 // swarm-review WFC-3: cube plan takes the spec and nothing else.
@@ -2893,7 +2898,13 @@ int commandData( QStringList args, const CliIO &io )
                         cliRangeCacheConfig( mirrorAllowPrivateNetwork ) );
                     sicnu::geo::FabricIntent intent = sicnu::geo::fabricIntentFromJson( spec );
                     sicnu::geo::CancelToken cancel;
-                    const sicnu::geo::FabricPlan plan = sicnu::geo::planFabric( intent, {}, cancel );
+                    // Same egress policy as the cache above: the planner's
+                    // identity probes must block private addresses unless the
+                    // operator passed --allow-private-network
+                    // (F-S-cli-02-02).
+                    sicnu::geo::FabricPlanOptions planOptions;
+                    planOptions.blockPrivateNetworks = !mirrorAllowPrivateNetwork;
+                    const sicnu::geo::FabricPlan plan = sicnu::geo::planFabric( intent, planOptions, cancel );
                     sicnu::geo::MirrorOptions options;
                     options.mirrorDirectory = mirrorDir;
                     options.maxBytes = maxBytes;
