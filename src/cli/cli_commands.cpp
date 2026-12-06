@@ -41,6 +41,7 @@
 #include "cli_lab_commands.h"
 #include "cli_agent_ops_commands.h"
 
+#include <array>
 #include <chrono>
 #include <future>
 
@@ -1573,7 +1574,11 @@ int commandPlugin( QStringList args, const CliIO &io )
             // to detect (the policy the bounded helpers implement 200 lines
             // up). Route the probe through executeBounded like PT_QUOTA.
             std::vector<Json::Value> results( static_cast<size_t>( kParallel ) );
-            std::vector<bool> boundedOk( static_cast<size_t>( kParallel ), false );
+            // One byte per probe: a std::vector<bool> packs the three flags
+            // into a single machine word, so the concurrent `boundedOk[i] =`
+            // below was a read-modify-write data race that could drop a
+            // success and fail PT_CONCURRENCY spuriously.
+            std::array<bool, kParallel> boundedOk {};
             std::vector<std::thread> probes;
             probes.reserve( static_cast<size_t>( kParallel ) );
             const auto start = std::chrono::steady_clock::now();
