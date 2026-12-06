@@ -95,6 +95,27 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-cli-P2-02` | #1936 | P2 | already-fixed | none | — | HEAD e1808321 already pins the limit and catches: parseRefs() sets builder["stackLimit"] = 128 and wraps reader->parse in try/catch(Json::Exception) at src/cli/cli_agent_ops_commands.cpp:48-60; readApprovalTokenFile() sets stackLimit 128 and catches Json::Exception into a typed refusal at :85-100. Introduced by commit dd4dfcce (#2011, 2026-11-12); nothing left to change. |
 | `R1-cli-P2-04` | #1936 | P2 | already-fixed | none | — | src/cli/rs_pipeline_runner.cpp:538-540 now guards `recorded.diagnostics().isEmpty()` and logs "no diagnostic" instead of calling first() on an empty vector. |
 
+## Local compile verification (2026-12-06, MSVC 19.38, `/Zs` on the project's own compile commands)
+
+Every edited translation unit was syntax-checked with the exact command the
+project's Ninja build uses (`ninja -t commands <obj>`, `-c` replaced by `/Zs`,
+vcvars64 environment):
+
+| target | TU | result |
+|---|---|---|
+| sicnu_contracts | src/contracts/scientific_contract.cpp | OK |
+| sicnu_agentbench | src/agentbench/evaluator.cpp | OK |
+| sicnu_geo_rs_cli | src/cli/cli_commands.cpp, cli_dataset_commands.cpp, cli_lab_commands.cpp | OK |
+| sicnu_lab_batch | src/cli/lab_batch_runner.cpp | OK |
+| sicnu_agent | data_platform_tools.cpp, spatial_tools/result_assessment_tool.cpp, spatial_tools/temporal_workspace_tools.cpp, symbology/symbology_tools.cpp, tool_catalog/agent_tool_catalog.cpp | OK |
+| sicnu_geo_rs_shell | src/agent/mcp_server.cpp | OK |
+| sicnu_temporal_timeline | src/core/temporal_cube.cpp | OK |
+| tests | test_swarm_fix_core, test_lab_batch, test_mcp_server, test_data_platform_surface, test_scientific_contract_10, test_agentbench_evaluator | OK |
+
+The three POSIX-only CLI test files (`test_cli_exit_codes_r4`,
+`test_r15_B_cli_private_network`, `test_swarm_fix_workflow_cli`) are not built on
+Windows; they compile and run in the Linux CI lanes.
+
 ## Plain issues
 
 - #1682 — verified fixed at HEAD: Windows (`ci.yml:526/540/569`) and macOS
