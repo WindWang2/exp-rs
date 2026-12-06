@@ -138,6 +138,32 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-processing-P2-44` | #1946 | P2 | already-fixed | none | — | vector_nearest_neighbor.cpp:59-79 now uniquifies the appended names (distance/distance_2...) and writes them by index after the attribute copy, so an input column can no longer shadow the computed distance. |
 | `R1-processing-P2-45` | #1946 | P2 | already-fixed | none | — | vector_multipart_to_singlepart.h:42 already types the sink with QgsWkbTypes::singleType(source->wkbType()), so singlepart geometries are accepted. |
 
+## Local runtime verification (2026-12-07, Windows MSVC debug build, real binaries)
+
+The full build reached 10,944/10,956 edges; the only failures are pre-existing
+POSIX-only test TUs (`unistd.h`/`execinfo.h`) that the Windows configuration does
+not exclude. The ten targets touched by this PR were rebuilt incrementally
+(36 edges, 0 errors) and executed with the project's runtime environment
+(Qt, vcpkg debug bin, PROJ_DATA/GDAL_DATA, offscreen):
+
+| binary | filter | result |
+|---|---|---|
+| test_surface_snapshot | (all) | All tests passed (18,099 assertions in 7 cases) |
+| test_capability_knowledge | (all) | All tests passed (1,654 assertions in 18 cases) |
+| test_scientific_contract_10 | (all) | All tests passed (1,771 assertions in 5 cases) |
+| test_swarm_fix_core | (all) | All tests passed (117 assertions in 5 cases) |
+| test_lab_batch | (all) | All tests passed (55 assertions in 9 cases) |
+| test_opencv_operators | `Streamed Sobel and Laplacian*` | All tests passed (20 assertions) |
+| test_data_platform_surface | `dataset:stats counts across*` | All tests passed (12 assertions) |
+| test_agentbench_evaluator | `two same-kind faults*` | All tests passed (6 assertions) |
+| test_io_operators | `io:reproject refuses*` | All tests passed (11 assertions) |
+| test_mcp_server | `MCP sandbox is default-deny*` | All tests passed (72 assertions) |
+
+The D8 sidecar default is a STRING in the generator's format
+(`"default": "true"`), not a JSON boolean; the earlier hand edit used a boolean
+and the drift test caught the type difference — the parses-diff loop on the
+Catch2 expansion is what identified it.
+
 ## Plain issues
 
 - #1682 — verified fixed at HEAD: Windows (`ci.yml:526/540/569`) and macOS
