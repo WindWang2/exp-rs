@@ -81,6 +81,11 @@ struct LabBatchSummary
     int missingRoster = 0;   ///< roster ids without a submission
     bool cappedByMaxSubmissions = false;
     bool cancelled = false;  ///< stopped by the cancel probe mid-run
+    /// A CSV write/flush failed (full disk, IO error): the run stopped at that
+    /// row, so `rows`/`graded` count only rows that reached the file. Never
+    /// Ok(0) — a truncated CSV is not a completed batch (F-S-cli-03-03).
+    bool csvWriteFailed = false;
+    QString csvWriteMessage;  ///< typed reason when csvWriteFailed
     QVector<LabBatchRow> rows; ///< O(class) tiny text rows for the summaries
 
     /// Roster-ordered student ids with no submission (sorted).

@@ -417,6 +417,8 @@ int commandLab( QStringList arguments, const CliIO &io )
         else
             std::cerr << "batch: graded " << summary.graded << "/" << summary.total
                       << " submissions";
+        if ( summary.csvWriteFailed )
+            std::cerr << " [CSV incomplete: " << summary.csvWriteMessage.toStdString() << "]";
         if ( summary.isolated > 0 )
             std::cerr << " (" << summary.isolated
                       << " isolated as \"error\" rows — see the CSV)";
@@ -442,6 +444,11 @@ int commandLab( QStringList arguments, const CliIO &io )
         batch["missing_roster"] = summary.missingRoster;
         batch["cancelled"] = summary.cancelled;
         batch["capped"] = summary.cappedByMaxSubmissions;
+        if ( summary.csvWriteFailed )
+        {
+            batch["csv_write_failed"] = true;
+            batch["csv_write_error"] = summary.csvWriteMessage.toStdString();
+        }
         if ( !jsonPath.isEmpty() )
             batch["json"] = jsonPath.toStdString();
         if ( !htmlPath.isEmpty() )

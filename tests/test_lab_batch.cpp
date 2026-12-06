@@ -264,6 +264,36 @@ TEST_CASE( "batch usage: missing submissions directory is a usage failure",
     CHECK( summary.total == 0 );
 }
 
+TEST_CASE( "batch CSV write failure stops the run instead of reporting success",
+           "[lab_batch][d7][csv-write]" )
+{
+#ifdef Q_OS_UNIX
+    // F-S-cli-03-03 (#1946): /dev/full fails every write with ENOSPC. The old
+    // runner discarded write()/flush() results, kept counting the in-memory
+    // rows and exited Ok(0) with a truncated CSV.
+    QTemporaryDir dir;
+    const QString submissions = makeSubmissions( dir, { "w1", "w2" } );
+    int calls = 0;
+    const LabBatchSummary summary = LabBatchRunner::run(
+      submissions, "ndvi_basics", QStringLiteral( "/dev/full" ),
+      [&]( const QString & )
+      {
+          ++calls;
+          return graded( "pass", 90.0 );
+      } );
+
+    CHECK( summary.csvWriteFailed );
+    CHECK_FALSE( summary.csvWriteMessage.isEmpty() );
+    CHECK( summary.total == 0 );   // the header never reached the device
+    CHECK( summary.graded == 0 );
+    CHECK( calls == 0 );           // nothing was graded after the failure
+    CHECK( sicnu::cli::batchExitCodeFor( summary )
+           == exprs::exitCodeValue( exprs::ExitCode::ExecutionFailure ) );
+#else
+    SUCCEED( "POSIX-only oracle (/dev/full)" );
+#endif
+}
+
 TEST_CASE( "batch exit-code contract", "[lab_batch][d7]" )
 {
     namespace exprs_ns = exprs;
@@ -282,6 +312,10 @@ TEST_CASE( "batch exit-code contract", "[lab_batch][d7]" )
     // Usage failure (missing dir).
     CHECK( sicnu::cli::batchExitCodeFor( { .usageError = true } )
            == exprs_ns::exitCodeValue( exprs_ns::ExitCode::ValidationFailure ) );
+    // A truncated CSV (write/flush failed mid-run) is an execution failure.
+    CHECK( sicnu::cli::batchExitCodeFor(
+               { .total = 2, .graded = 1, .csvWriteFailed = true } )
+           == exprs_ns::exitCodeValue( exprs_ns::ExitCode::ExecutionFailure ) );
     // Nothing graded at all (e.g. every submission unverifiable) is not a
     // silent success: automation would read Ok(0) as "class processed".
     CHECK( sicnu::cli::batchExitCodeFor( { .total = 1, .graded = 0 } )
