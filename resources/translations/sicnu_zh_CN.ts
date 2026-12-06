@@ -24397,19 +24397,19 @@ Remove anyway?</source>
     </message>
     <message>
         <source>Expression evaluation failed: %1</source>
-        <translation type="unfinished"></translation>
+        <translation>表达式求值失败：%1</translation>
     </message>
     <message>
         <source>ITERATIONS must be at least 1</source>
-        <translation type="unfinished"></translation>
+        <translation>迭代次数至少为 1</translation>
     </message>
     <message>
         <source>OFFSET must be a positive number</source>
-        <translation type="unfinished"></translation>
+        <translation>偏移量必须为正数</translation>
     </message>
     <message>
         <source>INPUT and OVERLAY must share a geometry type</source>
-        <translation type="unfinished"></translation>
+        <translation>输入图层与叠加图层必须具有相同的几何类型</translation>
     </message>
 </context>
 <context>
