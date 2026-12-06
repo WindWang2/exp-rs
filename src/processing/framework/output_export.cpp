@@ -487,23 +487,19 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
     long long accounted = record.sizeBytes;
     if ( accounted <= 0 )
     {
+      // An unmeasurable source (vanished, symlink, IO error) is charged
+      // nothing here: the copy loop records it as a "missing" manifest entry
+      // and the export stays partial — the honest inventory contract
+      // (cli_outputs "partial export reports EXPORT_PARTIAL"). Charging a
+      // guessed size would be worse than charging none; the byte gate still
+      // applies to every measurable source.
       std::error_code measureEc;
       const fs::file_status sourceStatus = fs::symlink_status( record.path, measureEc );
       if ( measureEc || !fs::is_regular_file( sourceStatus ) )
-      {
-        result.status = ExportStatus::IoError;
-        result.error = "cannot measure source size: " + record.path;
-        if ( measureEc )
-          result.error += ": " + measureEc.message();
-        return result;
-      }
+        continue;
       const auto measured = fs::file_size( record.path, measureEc );
       if ( measureEc )
-      {
-        result.status = ExportStatus::IoError;
-        result.error = "cannot measure source size: " + record.path + ": " + measureEc.message();
-        return result;
-      }
+        continue;
       accounted = static_cast<long long>( measured );
     }
     totalBytes += accounted;

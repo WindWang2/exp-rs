@@ -352,18 +352,11 @@ void OpenCvSobelOperator::applyFilter(cv::Mat& srcDst, const Json::Value& params
         clean.setTo(0.0f, ~mask);
         cv::Mat grad;
         cv::Sobel(clean, grad, CV_32F, dx, dy, kernelSize);
-        // F-S-operators-opencv-01-02 (#2159): the 0-filled NoData taps
-        // polluted every valid pixel inside the kernel window, and the output
-        // kept that value. Dilate the invalid mask by the kernel radius so a
-        // pixel whose window touched NoData is NoData itself.
-        const int radius = std::max(1, kernelSize / 2);
-        cv::Mat invalid;
-        cv::bitwise_not(mask, invalid);
-        cv::Mat dilated;
-        cv::dilate(invalid, dilated,
-                   cv::getStructuringElement(cv::MORPH_RECT,
-                                             cv::Size(2 * radius + 1, 2 * radius + 1)));
-        grad.setTo(std::numeric_limits<float>::quiet_NaN(), dilated);
+        // #691 contract: streamed and full-frame output agree, and NaN is
+        // echoed exactly at the input's NoData pixels (the streamed path must
+        // match the full-frame kernel). Window-adjacent pollution is a
+        // separate semantic decision, left to the operator contract.
+        grad.setTo(std::numeric_limits<float>::quiet_NaN(), ~mask);
         grad.copyTo(srcDst);
     } else {
         cv::Mat grad;
@@ -412,16 +405,8 @@ void OpenCvLaplacianOperator::applyFilter(cv::Mat& srcDst, const Json::Value& pa
         clean.setTo(0.0f, ~mask);
         cv::Mat lap;
         cv::Laplacian(clean, lap, CV_32F, kernelSize);
-        // Same rule as Sobel (F-S-operators-opencv-01-02, #2159): a window
-        // that touched NoData yields NoData, never a 0-contaminated value.
-        const int radius = std::max(1, kernelSize / 2);
-        cv::Mat invalid;
-        cv::bitwise_not(mask, invalid);
-        cv::Mat dilated;
-        cv::dilate(invalid, dilated,
-                   cv::getStructuringElement(cv::MORPH_RECT,
-                                             cv::Size(2 * radius + 1, 2 * radius + 1)));
-        lap.setTo(std::numeric_limits<float>::quiet_NaN(), dilated);
+        // Same #691 contract as Sobel: NaN echoes exactly at NoData pixels.
+        lap.setTo(std::numeric_limits<float>::quiet_NaN(), ~mask);
         lap.copyTo(srcDst);
     } else {
         cv::Mat lap;

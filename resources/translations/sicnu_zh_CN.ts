@@ -24395,6 +24395,22 @@ Remove anyway?</source>
         <source>Could not create a coordinate transform between the source and target CRS</source>
         <translation>无法在源 CRS 与目标 CRS 之间创建坐标转换</translation>
     </message>
+    <message>
+        <source>Expression evaluation failed: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>ITERATIONS must be at least 1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>OFFSET must be a positive number</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>INPUT and OVERLAY must share a geometry type</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>QRasterAttributeTableDialogBase</name>

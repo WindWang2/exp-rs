@@ -146,6 +146,7 @@
           "type" : "integer"
         },
         {
+          "default" : true,
           "name" : "provenance",
           "required" : false,
           "type" : "boolean"

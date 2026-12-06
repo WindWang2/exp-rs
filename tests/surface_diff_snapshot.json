@@ -8728,12 +8728,6 @@
           },
           "overviews" : 
           {
-            "default" : 
-            [
-              2,
-              4,
-              8
-            ],
             "description" : "Array of overview factors (e.g. [2,4,8]); default [2,4,8]",
             "items" : 
             {

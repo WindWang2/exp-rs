@@ -386,8 +386,11 @@ TEST_CASE( "cli dataset family failure classes follow the contract",
         // a legal empty page, so `dataset stats` used to print sample_count 0
         // and exit 0 — a fabricated "empty dataset" statistic. Unknown ids are
         // the unknown-resource class; malformed ids are input errors.
+        // The nil UUID is not a parseable DatasetVersionId (QUuid::isNull),
+        // so it is an INPUT error; a well-formed but unknown id is the
+        // unknown-resource class.
         requireErrorEnvelope( "dataset stats --dataset-db " + db +
-                                  " --version 00000000-0000-0000-0000-000000000000",
+                                  " --version 123e4567-e89b-42d3-a456-426614174000",
                               "dataset", kMissingDependency );
         requireErrorEnvelope( "dataset stats --dataset-db " + db + " --version not-a-version",
                               "dataset", kInvalidInput );
