@@ -163,6 +163,29 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   existing feather uncertainty expectation was updated to probability
   semantics.
 
+- **W1-28 complete (plugin framework/host, layer tree, preflight mirror,
+  same stacked branch)**: 14 findings — 12 fixed, 1 duplicate, 1 already
+  fixed upstream. Agent-tool executors and stored model factories are
+  first-owner-wins (a later plugin cannot substitute another plugin's
+  execution code); the execution barrier resets its drainer count on a
+  successful unload and refuses a reload that races an active drain; the
+  model-runtime bridge materializes non-continuous inputs and validates the
+  plugin's output buffer before cloning; binary-registered operator adapters
+  keep their precomputed id and no longer treat a missing ensureLoaded hook
+  as unavailable; unattached plugin menu actions are deleted by the host; a
+  non-object delegate payload cannot kill the UI delivery thread; every
+  host-side Ok reply root is shape-gated before indexing (load report,
+  ui.invoke, operator proxy); model runtimes are addressed by a
+  (framework, model, artifact) session handle instead of framework alone;
+  the worker's serve loop refuses a non-object params root typed; the
+  layer-tree plugin unload installs an empty model instead of passing
+  nullptr to the dereferencing API; and a dangling extends chain / missing
+  family default flags the capability entry's policies as unconsultable
+  (typed unknown in the rules) without poisoning the projection. Host-side
+  manifest-declaration validation and a dedicated dropped-inheritance field
+  remain cross-file (plugin_runtime_host.cpp / provider.h are read-only).
+  New suite: `tests/test_mixed_swarm_w1_28.cpp` (8 cases).
+
 ## Resuming on another machine
 
 1. Fetch `WindWang2/exp-rs`, check out the PR branch (see the open PR).
@@ -188,8 +211,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
 
 ## Remaining queue
 
-- W1 (P2 self-developed): 28, 30–31, 33, 35, 37–42
-  (01–27, 29, 32, 34, 36 have complete ledgers and `.done` markers).
+- W1 (P2 self-developed): 30–31, 33, 35, 37–42
+  (01–29, 32, 34, 36 have complete ledgers and `.done` markers).
 - W2: vendored QGIS core/gui P2 (23 clusters).
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).

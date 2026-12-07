@@ -201,7 +201,17 @@ public:
             switch ( outcome.status )
             {
             case IpcChannel::Outcome::Status::Ok:
+            {
+                // The reply is untrusted worker input: operator[] on a
+                // string/array throws Json::LogicError, which would escape
+                // the proxy and terminate the host.
+                if ( !outcome.result.isObject() || !outcome.result.isMember( "result" ) )
+                    throw sicnu::operators::RSOperatorError(
+                        sicnu::operators::ErrorCode::Unknown,
+                        "worker operator reply is malformed (E6002): expected an object "
+                        "carrying a 'result' member" );
                 return outcome.result["result"];
+            }
             case IpcChannel::Outcome::Status::Error:
             {
                 if ( outcome.error.code == "E6009" )
@@ -405,8 +415,18 @@ public:
             mLoaded = false;
             return;
         }
+        if ( !outcome.result.isObject() )
+        {
+            error = "worker model load reply is not an object (E6002)";
+            mLoaded = false;
+            return;
+        }
         mBackend = jsonStringOr( outcome.result.get( "backendName", "" ), "" );
         mDevice = jsonStringOr( outcome.result.get( "deviceName", "" ), "" );
+        // The worker keys the loaded runtime by MODEL identity (framework +
+        // model + artifact); every infer must carry this handle, otherwise a
+        // second model of the same framework silently reuses the first.
+        mModelSessionId = jsonStringOr( outcome.result.get( "modelSessionId", "" ), "" );
         mLoaded = true;
     }
 
@@ -435,6 +455,8 @@ public:
         }
         Json::Value params( Json::objectValue );
         params["framework"] = mFramework;
+        if ( !mModelSessionId.empty() )
+            params["modelSessionId"] = mModelSessionId;
         Json::Value inputJson( Json::objectValue );
         Json::Value data( Json::arrayValue );
         for ( const float value : input.data )
@@ -490,6 +512,9 @@ private:
     PluginHostSessionEntryPtr mEntry;
     std::string mPluginId;
     std::string mFramework;
+    /// Worker-generated handle for THIS model (see ModelRuntimeCache::load).
+    /// Empty when an older worker did not return one.
+    std::string mModelSessionId;
     std::string mBackend;
     std::string mDevice;
     bool mLoaded = false;

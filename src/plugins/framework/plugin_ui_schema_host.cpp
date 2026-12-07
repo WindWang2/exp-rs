@@ -102,18 +102,24 @@ void PluginUiSchemaRenderer::deliveryLoop()
         if ( response.isObject() && response.isMember( "response" )
              && response["response"].isObject() )
             payload = response["response"];
+        // A delegate is plugin code: a non-object, non-null answer (string,
+        // array, number) is malformed, not a state update. Json::Value::get
+        // throws LogicError on a non-object and used to escape the delivery
+        // thread.
+        const Json::Value state =
+            payload.isObject() ? payload.get( "state", Json::Value() ) : Json::Value();
         // Hop back to the GUI thread for widget mutation. Re-copy the
         // delegate: non-null means the record is still attached.
         QMetaObject::invokeMethod(
             this,
-            [this, record = pending.record, payload]() {
+            [this, record = pending.record, state]() {
                 std::shared_ptr<UiInvokeDelegate> delegate;
                 {
                     std::lock_guard<std::mutex> lock( mEventMutex );
                     delegate = record->delegate;
                 }
                 if ( delegate )
-                    applyState( *record, payload.get( "state", Json::Value() ) );
+                    applyState( *record, state );
             },
             Qt::QueuedConnection );
     }

@@ -352,6 +352,32 @@ const std::vector<std::string> &CapabilityMirrorProjection::problems() const
     return problems_;
 }
 
+bool CapabilityMirrorProjection::inheritanceResolved( const Entry &entry ) const
+{
+    std::set<std::string> visited;
+    visited.insert( entry.value["id"].asString() );
+    const Entry *cursor = &entry;
+    int depth = 0;
+    while ( cursor->value["extends"].isString() && depth < kMaxMergeDepth )
+    {
+        const Entry *parent = findEntry( cursor->value["extends"].asString() );
+        if ( parent == nullptr )
+            return false; // dangling parent: inherited policies never merged
+        if ( !visited.insert( parent->value["id"].asString() ).second )
+            return false; // cycle: addDocument already records it as a problem
+        cursor = parent;
+        ++depth;
+    }
+    if ( depth == kMaxMergeDepth && cursor->value["extends"].isString() )
+        return false; // chain cut at the merge bound
+    // mergeEntry consults the TERMINAL ancestor's family default; a missing
+    // default silently contributes nothing, so an absent policy key would be
+    // read by the rules as "undeclared → pass".
+    const std::string family =
+        cursor->value["family"].isString() ? cursor->value["family"].asString() : std::string();
+    return family.empty() || findEntry( "family:" + family ) != nullptr;
+}
+
 Json::Value CapabilityMirrorProjection::mergeEntry( const Entry &entry ) const
 {
     // Merge chain, parent-first, mirroring the Qt authority's walk
@@ -471,11 +497,16 @@ CapabilityEntryResult CapabilityMirrorProjection::entryForOperator(
             break; // first matching variant only
         }
     }
-    // A variant-parameterized operator whose policies were not consulted must
-    // say so: rules read absent policy keys as "undeclared -> pass", which
-    // would silently drop checks like band_roles that only live in variants.
+    // An operator whose policies were not consulted must say so: rules read
+    // absent policy keys as "undeclared -> pass". Two shapes qualify — a
+    // variant-parameterized entry with no matching variant (policies live
+    // only in variants), and an incomplete inheritance chain (dangling
+    // extends / missing family default), where the inherited policies were
+    // never merged at all. Neither poisons the projection globally: the entry
+    // still answers, and the policy gates degrade to a typed unknown.
     result.variantPoliciesDropped =
-        variants.isArray() && !variants.empty() && !matchedVariant;
+        !inheritanceResolved( *entry )
+        || ( variants.isArray() && !variants.empty() && !matchedVariant );
     result.status = FactStatus::Available;
     result.entry = std::move( merged );
     return result;

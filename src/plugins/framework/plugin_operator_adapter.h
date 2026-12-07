@@ -44,7 +44,7 @@ public:
                            std::function<bool()> ensurePluginLoaded );
     ~PluginOperatorAdapter() override = default;
 
-    std::string algorithmId() const override { return mManifest.id; }
+    std::string algorithmId() const override { return mAlgorithmId; }
     sicnu::processing::AlgorithmDescriptor descriptor() const override;
 
     Json::Value execute( const Json::Value &params, sicnu::processing::ProgressCallback progressCb,
@@ -58,6 +58,10 @@ private:
     static sicnu::processing::PortDescriptor toPortDescriptor( const exprs::ManifestPort &port );
 
     exprs::ManifestOperator mManifest;
+    /// Registration id: the manifest id when there is one, else the
+    /// precomputed (binary-registered) descriptor id. The manifest member is
+    /// empty on the precomputed path, so algorithmId() cannot read it.
+    std::string mAlgorithmId;
     std::string mPluginId;
     OperatorFactory mFactory;
     std::function<bool()> mEnsureLoaded;

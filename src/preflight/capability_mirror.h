@@ -70,6 +70,11 @@ class CapabilityMirrorProjection : public ICapabilityProvider
     };
     const Entry *findEntry( const std::string &id ) const;
     Json::Value mergeEntry( const Entry &entry ) const;
+    /// True when every inherited source the merge would consult exists: the
+    /// full extends chain resolves within the merge bound and the terminal
+    /// family default is declared. False means some policy an absent check
+    /// would read as "undeclared" was never actually consulted.
+    bool inheritanceResolved( const Entry &entry ) const;
 
     std::vector<Entry> entries_;
     std::vector<std::string> problems_;

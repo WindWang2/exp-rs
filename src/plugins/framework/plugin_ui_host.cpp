@@ -24,6 +24,10 @@ PluginUiHost::~PluginUiHost()
         {
             delete record.dockWidget;
             delete record.settingsPage;
+            // Menu actions are created with a null parent: without a shell
+            // sink nobody else owns them (they used to leak on teardown).
+            for ( QAction *action : record.menuActions )
+                delete action;
         }
     }
 }
@@ -146,9 +150,12 @@ void PluginUiHost::releasePluginUi( const QString &pluginId )
             mShellSink->releaseUi( pluginId );
         else
         {
-            // Never attached: the host still owns the widgets.
+            // Never attached: the host still owns the widgets AND the menu
+            // actions (they were created with a null parent).
             delete record.dockWidget;
             delete record.settingsPage;
+            for ( QAction *action : record.menuActions )
+                delete action;
         }
         record.dockWidget = nullptr;
         record.settingsPage = nullptr;

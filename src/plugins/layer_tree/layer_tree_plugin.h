@@ -3,6 +3,7 @@
 #include <QObject>
 #include "core/interfaces/sicnu_plugin_interface.h"
 
+class QgsLayerTree;
 class QgsLayerTreeModel;
 class SicnuMainWindow;
 
@@ -28,5 +29,10 @@ public:
 
 private:
     QgsLayerTreeModel *m_model = nullptr;
+    /// Empty model installed on the view during unload. QgsLayerTreeViewBase
+    /// has no null branch (it dereferences the argument), so the view's
+    /// pointer is detached by replacing it with a valid empty tree.
+    QgsLayerTreeModel *m_detachedModel = nullptr;
+    QgsLayerTree *m_detachedRoot = nullptr;
     class QgsLayerTreeView *m_layerTreeView = nullptr;
 };

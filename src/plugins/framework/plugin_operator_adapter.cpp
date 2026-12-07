@@ -50,6 +50,7 @@ PluginOperatorAdapter::PluginOperatorAdapter( exprs::ManifestOperator manifestOp
                                               std::string pluginId, OperatorFactory lazyFactory,
                                               std::function<bool()> ensurePluginLoaded )
     : mManifest( std::move( manifestOperator ) )
+    , mAlgorithmId( mManifest.id )
     , mPluginId( std::move( pluginId ) )
     , mFactory( std::move( lazyFactory ) )
     , mEnsureLoaded( std::move( ensurePluginLoaded ) )
@@ -60,7 +61,8 @@ PluginOperatorAdapter::PluginOperatorAdapter( exprs::ManifestOperator manifestOp
 PluginOperatorAdapter::PluginOperatorAdapter(
     sicnu::processing::AlgorithmDescriptor precomputedDescriptor, std::string pluginId,
     OperatorFactory lazyFactory, std::function<bool()> ensurePluginLoaded )
-    : mPluginId( std::move( pluginId ) )
+    : mAlgorithmId( precomputedDescriptor.id )
+    , mPluginId( std::move( pluginId ) )
     , mFactory( std::move( lazyFactory ) )
     , mEnsureLoaded( std::move( ensurePluginLoaded ) )
 {
@@ -119,17 +121,20 @@ Json::Value PluginOperatorAdapter::execute( const Json::Value &params,
         {
             Json::Value failure( Json::objectValue );
             failure["success"] = false;
-            failure["error"] = "plugin operator '" + mManifest.id
+            failure["error"] = "plugin operator '" + mAlgorithmId
                                + "' is unavailable (plugin is unloading or was unloaded)";
             return failure;
         }
     }
 
-    if ( !mFactory || !mEnsureLoaded || !mEnsureLoaded() )
+    // Binary-registered operators have no manifest and no ensureLoaded hook
+    // (the registration itself proves the plugin loaded); a missing hook
+    // must not be read as "unavailable". Only an explicit false refuses.
+    if ( !mFactory || ( mEnsureLoaded && !mEnsureLoaded() ) )
     {
         Json::Value failure( Json::objectValue );
         failure["success"] = false;
-        failure["error"] = "plugin operator '" + mManifest.id
+        failure["error"] = "plugin operator '" + mAlgorithmId
                            + "' is not available (plugin failed to load or is missing)";
         return failure;
     }
