@@ -19,7 +19,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 
 | issue | module | open findings (P2/P3) | processed | fixed | already fixed | deferred | remaining |
 |---|---|---|---|---|---|---|---|
-| #1930 | _longtail | 63 (8/55) | 7 | 7 | 0 | 0 | 56 |
+| #1930 | _longtail | 63 (8/55) | 8 | 8 | 0 | 0 | 55 |
 | #1931 | agent | 119 (24/95) | 24 | 17 | 6 | 0 | 95 |
 | #1933 | analysis | 23 (5/18) | 5 | 0 | 4 | 0 | 18 |
 | #1934 | app | 165 (32/133) | 32 | 10 | 21 | 1 | 133 |
@@ -46,12 +46,12 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #2165 | data | 80 (27/53) | 27 | 27 | 0 | 0 | 53 |
 | #2166 | experiment | 60 (12/48) | 12 | 12 | 0 | 0 | 48 |
 | #2167 | sdk | 76 (18/58) | 18 | 16 | 1 | 1 | 58 |
-| #2168 | workflow | 85 (19/66) | 16 | 12 | 3 | 1 | 69 |
+| #2168 | workflow | 85 (19/66) | 19 | 15 | 3 | 1 | 66 |
 | #2169 | longtail | 91 (11/80) | 11 | 10 | 0 | 1 | 80 |
 | #2170 | tests | 878 (273/605) | 0 | 0 | 0 | 0 | 878 |
 | #2171 | build-ci | 233 (86/147) | 0 | 0 | 0 | 0 | 233 |
 | #2172 | vendored | 29 (5/24) | 0 | 0 | 0 | 0 | 29 |
-| **total** | | **5478** | **526** | **389** | **91** | **36** | **4952** |
+| **total** | | **5478** | **530** | **393** | **91** | **36** | **4948** |
 
 `remaining` counts every finding not dispositioned in this PR; the issue stays
 open with that count. The resumable work packets are the 311 file-disjoint
@@ -363,12 +363,16 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `F-S-teaching-admin-02-01` | #2169 | P2 | confirmed | fixed | `the LabSpec legal keys cover the shipped labs and both schemas [F-S-teaching-admin-02-01]` | The set is now the union of the D3 schema properties, the D2 loader's top-level keys and the keys the shipped labs use; keys present in neither authority (common_mistakes/outputs/human_only/reflection/description) were removed. The case pins representative keys from both sides. |
 | `F-S-verification-02-01` | #2168 | P2 | confirmed | fixed | — | The fallback now branches on the derived status: budget exceeded says the run exceeded its declared budget and N checks were never evaluated; other non-pass states report the verdict with undecided/violated counts. Only a real Pass says every expectation was met. |
 | `F-S-verification-02-02` | #2168 | P2 | confirmed | fixed | — | Canonicalizability is part of the sort key: canonicalizable entries order first, both-uncanonicalizable entries compare equivalent, and only then is the canonical text compared. The verification suites are green. |
+| `F-S-verify-adapters-01-01` | #2168 | P2 | confirmed | fixed | `a NaN-NoData raster reports its nodata fraction [F-S-verify-adapters-01-01]` | The NoData authority now runs first (NaN sentinels count as nodata); only remaining non-finite values count as nonFinite, and finiteFraction is counted directly from finite samples so NaN-NoData does not count as finite. The case writes a half-NaN raster with NaN NoData and pins 0.5/0.5. |
+| `F-S-workflow-02-01` | #2168 | P2 | confirmed | fixed | `a sibling cross-edge cycle is detected [F-S-workflow-02-01]` | The DFS now uses one-child-at-a-time frames (node + next child index) with the standard Gray back-edge test, so sibling cross-edges are visited. The case pins the four-edge sibling cycle and a closed cycle path. |
+| `F-S-workflow-03-01` | #2168 | P2 | confirmed | fixed | `a checkpoint missing a step plan is rejected [F-S-workflow-03-01]` | fromJson now requires every definition step to have exactly one plan and rejects plans whose id is not a definition step, plus empty ids. The case pins the missing-plan and orphan-plan refusals. |
 | `R1-_longtail-P2-01` | #1930 | P2 | confirmed | fixed | — | An unknown/empty observed modality against a modality-constrained capability now returns status 'unknown' with MODALITY_UNKNOWN (never possible), except when a stronger observed conflict (radiometric/CRS/grid) already decides 'unavailable' — the conflict verdict keeps precedence. All science-context suites are green. |
 | `R1-_longtail-P2-02` | #1930 | P2 | confirmed | fixed | `operator help tolerates foreign-typed schema members [R1-_longtail-P2-02]` | jsonStringOr()/jsonBoolOr() return the fallback for absent or foreign-typed members; enum entries are filtered to strings, items.type uses jsonStringOr, and hasRange requires BOTH minimum and maximum to be numeric. The fixture uses number/string-typed description/required/type/minimum and a mixed enum. |
 | `R1-_longtail-P2-03` | #1930 | P2 | confirmed | fixed | — | yMin starts at the +sentinel and both histograms and curves update it; the all-negative case now has a valid Y range. |
 | `R1-_longtail-P2-04` | #1930 | P2 | confirmed | fixed | — | The provenance adapter repeats the same fix: explicit iterator construction/increment and is_regular_file(error_code), recording typed problems instead of throwing or silently emptying the feed (same defect class as R1-_longtail-P2-05, different call site). |
 | `R1-_longtail-P2-05` | #1930 | P2 | confirmed | fixed | — | Same call site as F-S-explain-01-01: is_regular_file() is now the error_code overload, so a throwing filesystem error cannot cross the loader contract. |
 | `R1-_longtail-P2-06` | #1930 | P2 | confirmed | fixed | — | The integral-double conversion now compares against the exact exclusive bound 2^64 instead of (double)UINT64_MAX (which rounds up to 2^64), so 2^64 is serialized as a double rather than cast to UInt64 (UB). No unit test: the conversion lives in an anonymous-namespace helper reached through scenario loading. |
+| `R1-_longtail-P2-07` | #1930 | P2 | confirmed | fixed | `a run id with path separators is refused before reading [R1-_longtail-P2-07]` | The run id must be a plain file-name component ([A-Za-z0-9._-], not '.'/'..'); invalid ids return Missing with the reason before any directory is touched. Both traversal shapes are pinned. |
 | `R1-_longtail-P2-08` | #1930 | P2 | confirmed | fixed | — | The allowlist now includes the non-secret Windows system variables (SYSTEMROOT/SYSTEMDRIVE/WINDIR/COMSPEC/PATHEXT/PROCESSOR_ARCHITECTURE/NUMBER_OF_PROCESSORS/USERPROFILE/APPDATA/LOCALAPPDATA/PROGRAMDATA/PROGRAMFILES/PROGRAMFILES(X86)/COMMONPROGRAMFILES/ALLUSERSPROFILE/HOMEDRIVE/HOMEPATH/USERDOMAIN). No unit test: the Node bridge suite spawns a fake server and does not expose childEnv for a pure assertion; the allowlist itself is the reviewed surface. |
 | `R1-agent-P2-02` | #1931 | P2 | confirmed | fixed | `json guards: non-string constraint text and non-numeric rects never throw [R1-agent-P2-02]` | Guarded the three cited reads: constraint edge/direction are read only when isString() (composition.cpp buildRuntimes), and structuralDigest now type-guards page/pages width/height and skips an item whose rect_mm member is non-numeric instead of calling asDouble() (quality.cpp). The page-geometry site is shared with F-S-agent-cartography-02-01 and fixed once. |
 | `R1-agent-P2-04` | #1931 | P2 | confirmed | fixed | `composition: a Blocked hard constraint does not veto soft applications [R1-agent-P2-04]` | The rank-aware conflict check in applySofts now evaluates the higher-ranked constraint once: Blocked constraints (missing inputs, writes nothing) are skipped, while Satisfied passes and Failed/Applied still count as the conflict. This restores the documented meaning of the rejection reason. |

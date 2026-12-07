@@ -912,6 +912,15 @@ sicnu_add_sdk_test(test_mixed_swarm_w1_38)
 target_link_libraries(test_mixed_swarm_w1_38 PRIVATE sicnu_teaching_admin)
 sicnu_link_jsoncpp(test_mixed_swarm_w1_38)
 
+# Issue sweep 2026-12-07: verify-adapter/workflow honesty cases (cluster W1-39).
+sicnu_add_test(test_mixed_swarm_w1_39)
+target_link_libraries(test_mixed_swarm_w1_39 PRIVATE
+  sicnu_workflow
+  sicnu_verify_adapters_gdal
+  GDAL::GDAL
+)
+sicnu_link_jsoncpp(test_mixed_swarm_w1_39)
+
 # R35-T03: catalog query admission, instrument parity, bounded JSON reads and
 # directory walks, checked tile math, single-open reader metadata.
 sicnu_add_io_test(test_r35_t03_data_io_catalog)

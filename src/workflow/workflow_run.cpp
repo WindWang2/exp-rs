@@ -782,12 +782,42 @@ std::unique_ptr<WorkflowRun> WorkflowRun::fromJson( const Json::Value &json, std
         error = "Invalid checkpoint: unknown step status '" + plan.status + "'";
         return nullptr;
       }
+      if ( plan.stepId.empty() )
+      {
+        error = "Invalid checkpoint: a stepPlans entry carries an empty stepId";
+        return nullptr;
+      }
       if ( !seenStepIds.insert( plan.stepId ).second )
       {
         error = "Invalid checkpoint: duplicate stepPlans id '" + plan.stepId + "'";
         return nullptr;
       }
       run->m_stepPlans.push_back( std::move( plan ) );
+    }
+
+    // Coverage contract: the step plans must cover the checkpoint's own
+    // definition EXACTLY. A checkpoint missing a plan passed the parse and
+    // the resume swap could mark the still-running step Completed; a plan
+    // with no matching definition step is equally untrustworthy.
+    std::set<std::string> definitionSteps;
+    for ( const auto &step : run->m_definition.steps )
+      definitionSteps.insert( step.id );
+    for ( const std::string &id : definitionSteps )
+    {
+      if ( !seenStepIds.count( id ) )
+      {
+        error = "Invalid checkpoint: no step plan for definition step '" + id + "'";
+        return nullptr;
+      }
+    }
+    for ( const std::string &id : seenStepIds )
+    {
+      if ( !definitionSteps.count( id ) )
+      {
+        error = "Invalid checkpoint: step plan '" + id
+                + "' is not a step of the checkpoint definition";
+        return nullptr;
+      }
     }
   }
 

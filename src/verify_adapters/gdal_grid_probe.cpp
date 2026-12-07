@@ -77,6 +77,7 @@ std::optional<sicnu::verify::GridInfo> GdalGridProbe::grid( const std::string &p
     std::size_t sampled = 0;
     std::size_t nodata = 0;
     std::size_t nonFinite = 0;
+    std::size_t finite = 0;
     for ( const int yOff : windowOrigins( metadata.height, windowH ) )
     {
         for ( const int xOff : windowOrigins( metadata.width, windowW ) )
@@ -88,10 +89,17 @@ std::optional<sicnu::verify::GridInfo> GdalGridProbe::grid( const std::string &p
                 for ( const double value : values )
                 {
                     ++sampled;
-                    if ( !std::isfinite( value ) )
-                        ++nonFinite;
-                    else if ( sicnu::geo::bandSentinelMatches( band, value ) )
+                    // The NoData authority first: a band declaring NaN as its
+                    // NoData sentinel matched bandSentinelMatches, but the old
+                    // non-finite-first branch counted it as nonFinite instead,
+                    // so nodataFraction stayed 0 and maxNodataFraction always
+                    // passed for NaN-NoData rasters.
+                    if ( sicnu::geo::bandSentinelMatches( band, value ) )
                         ++nodata;
+                    else if ( !std::isfinite( value ) )
+                        ++nonFinite;
+                    if ( std::isfinite( value ) )
+                        ++finite;
                 }
             }
             catch ( ... )
@@ -108,8 +116,7 @@ std::optional<sicnu::verify::GridInfo> GdalGridProbe::grid( const std::string &p
     if ( sampled == 0 )
         return std::nullopt;
     info.nodataFraction = static_cast<double>( nodata ) / static_cast<double>( sampled );
-    info.finiteFraction =
-        static_cast<double>( sampled - nonFinite ) / static_cast<double>( sampled );
+    info.finiteFraction = static_cast<double>( finite ) / static_cast<double>( sampled );
     // #1600 (R20-05): stamp the estimate as an estimate. The lattice is a
     // CENSUS only when it covered every pixel, i.e. each axis is tiled
     // contiguously (windowOrigins {0, (e-w)/2, e-w} leaves gaps unless

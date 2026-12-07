@@ -285,6 +285,17 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   suite: none separate — recipe/science-context/trace/python-channel suites
   cover the changes.
 
+
+- **W1-39 complete (verify adapters/workflow, same stacked branch)**: 4/4
+  fixed. The GDAL grid probe consults bandSentinelMatches before counting
+  non-finite samples (a NaN-NoData raster reports its real nodata fraction);
+  a run id is validated as a plain file-name component before joining the
+  sidecar path (path traversal refused); the DAG cycle detector uses
+  one-child-at-a-time DFS frames so sibling cross-edge cycles are found;
+  checkpoint loading requires exactly one step plan per definition step and
+  rejects empty/orphan ids. New suite:
+  `tests/test_mixed_swarm_w1_39.cpp` (4 cases).
+
 - **W1-38 complete (scientific-state/SDK/study/teaching/verification, same
   stacked branch)**: 18 findings — 12 fixed, 4 already fixed upstream, 2
   deferred (IPC handle TOCTOU and the blocking worker start, each with a
@@ -329,8 +340,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
 
 ## Remaining queue
 
-- W1 (P2 self-developed): 39–42
-  (01–38 have complete ledgers and `.done` markers).
+- W1 (P2 self-developed): 40–42
+  (01–39 have complete ledgers and `.done` markers).
 - W2: vendored QGIS core/gui P2 (23 clusters).
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
