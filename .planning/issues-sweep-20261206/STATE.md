@@ -35,6 +35,10 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   failures and the translate/warp/makeCog publish paths treat them as write
   failures, and checkResamplingPolicy is wired into translate/warp/overviews.
   New suite: `tests/test_mixed_swarm_w1_17.cpp`.
+- **W1-01/W1-02 complete**: the census coverage line counts only truly
+  covered rows (a missing family now moves the number), and the Pi MCP
+  bridge forwards the non-secret Windows system variables (SYSTEMROOT,
+  WINDIR, COMSPEC, PATHEXT, …).
 
 ## Resuming on another machine
 
@@ -61,8 +65,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
 
 ## Remaining queue
 
-- W1 (P2 self-developed): 01, 02, 18–20, 22–28, 30–35, 37–42
-  (03–17, 21, 29, 36 have complete ledgers and `.done` markers).
+- W1 (P2 self-developed): 18–20, 22–28, 30–35, 37–42
+  (01–17, 21, 29, 36 have complete ledgers and `.done` markers).
 - W2: vendored QGIS core/gui P2 (23 clusters).
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).

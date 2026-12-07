@@ -112,7 +112,7 @@ with open(OUT, "w") as out:
     out.write(f"- 唯一类：{len({r['cls'] for r in rows})}；声明头文件：{len({r['h'] for r in rows})}；实现 .cpp：{len({r['cpp'] for r in rows})}\n")
     out.write(f"- sparse sidecar（== 代码中声明 taskFamily，设计不变量见 BASELINE P1）：**{157-len(sparse_missing)}/157**，缺口 {len(sparse_missing)}（注册口径）\n")
     out.write(f"- 文件口径缺口：实现 taskFamily 算子涉及的、无 sparse 覆盖的 .cpp 文件数 = {len(file_gauge)}（逐行归位见矩阵）\n")
-    out.write(f"- capability 侧车覆盖：**{sum(1 for r in rows if r['fam'] != '-') + sum(1 for r in rows if r['fam'] == '-')}/157**（缺文件 {157 - min(len(cap),157)} 个）\n")
+    out.write(f"- capability 侧车覆盖：**{sum(1 for r in rows if r['fam'] != '-')}/{len(rows)}**（缺文件 {max(0, len(rows) - min(len(cap), len(rows)))} 个）\n")
     out.write(f"- authored 字段缺口：applicability {len(auth_missing['applicability'])} / teaching_use {len(auth_missing['teaching_use'])} / prerequisites {len(auth_missing['prerequisites'])} / limitations {len(auth_missing['limitations'])}（summary/failure_modes 应为 0）\n")
     out.write(f"- determinism 声明缺失：{sum(1 for r in rows if r['det'] in ('','-'))}；memory_policy 缺失：{sum(1 for r in rows if r['mem'] in ('','-'))}\n")
     out.write(f"- gpu 声明（true/false 显式）：{sum(1 for r in rows if r['gpu'] != '-')}/157 显式；accuracy 实测值存在：{sum(1 for r in rows if r['acc']=='Y')}/157\n\n")

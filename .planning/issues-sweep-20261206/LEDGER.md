@@ -19,7 +19,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 
 | issue | module | open findings (P2/P3) | processed | fixed | already fixed | deferred | remaining |
 |---|---|---|---|---|---|---|---|
-| #1930 | _longtail | 63 (8/55) | 3 | 3 | 0 | 0 | 60 |
+| #1930 | _longtail | 63 (8/55) | 4 | 4 | 0 | 0 | 59 |
 | #1931 | agent | 119 (24/95) | 24 | 17 | 6 | 0 | 95 |
 | #1933 | analysis | 23 (5/18) | 5 | 0 | 4 | 0 | 18 |
 | #1934 | app | 165 (32/133) | 32 | 10 | 21 | 1 | 133 |
@@ -34,7 +34,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #1945 | plugins | 16 (6/10) | 0 | 0 | 0 | 0 | 16 |
 | #1946 | processing | 200 (48/152) | 10 | 2 | 5 | 3 | 190 |
 | #1947 | python | 31 (8/23) | 0 | 0 | 0 | 0 | 31 |
-| #1951 | scripts | 35 (3/32) | 0 | 0 | 0 | 0 | 35 |
+| #1951 | scripts | 35 (3/32) | 1 | 1 | 0 | 0 | 34 |
 | #1952 | sdk | 23 (4/19) | 0 | 0 | 0 | 0 | 23 |
 | #1954 | tests | 485 (85/400) | 0 | 0 | 0 | 0 | 485 |
 | #2159 | operators | 189 (67/122) | 9 | 5 | 0 | 4 | 180 |
@@ -51,7 +51,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #2170 | tests | 878 (273/605) | 0 | 0 | 0 | 0 | 878 |
 | #2171 | build-ci | 233 (86/147) | 0 | 0 | 0 | 0 | 233 |
 | #2172 | vendored | 29 (5/24) | 0 | 0 | 0 | 0 | 29 |
-| **total** | | **5414** | **254** | **168** | **53** | **31** | **5160** |
+| **total** | | **5414** | **256** | **170** | **53** | **31** | **5158** |
 
 `remaining` counts every finding not dispositioned in this PR; the issue stays
 open with that count. The resumable work packets are the 311 file-disjoint
@@ -197,6 +197,7 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-_longtail-P2-04` | #1930 | P2 | confirmed | fixed | — | The provenance adapter repeats the same fix: explicit iterator construction/increment and is_regular_file(error_code), recording typed problems instead of throwing or silently emptying the feed (same defect class as R1-_longtail-P2-05, different call site). |
 | `R1-_longtail-P2-05` | #1930 | P2 | confirmed | fixed | — | Same call site as F-S-explain-01-01: is_regular_file() is now the error_code overload, so a throwing filesystem error cannot cross the loader contract. |
 | `R1-_longtail-P2-06` | #1930 | P2 | confirmed | fixed | — | The integral-double conversion now compares against the exact exclusive bound 2^64 instead of (double)UINT64_MAX (which rounds up to 2^64), so 2^64 is serialized as a double rather than cast to UInt64 (UB). No unit test: the conversion lives in an anonymous-namespace helper reached through scenario loading. |
+| `R1-_longtail-P2-08` | #1930 | P2 | confirmed | fixed | — | The allowlist now includes the non-secret Windows system variables (SYSTEMROOT/SYSTEMDRIVE/WINDIR/COMSPEC/PATHEXT/PROCESSOR_ARCHITECTURE/NUMBER_OF_PROCESSORS/USERPROFILE/APPDATA/LOCALAPPDATA/PROGRAMDATA/PROGRAMFILES/PROGRAMFILES(X86)/COMMONPROGRAMFILES/ALLUSERSPROFILE/HOMEDRIVE/HOMEPATH/USERDOMAIN). No unit test: the Node bridge suite spawns a fake server and does not expose childEnv for a pure assertion; the allowlist itself is the reviewed surface. |
 | `R1-agent-P2-02` | #1931 | P2 | confirmed | fixed | `json guards: non-string constraint text and non-numeric rects never throw [R1-agent-P2-02]` | Guarded the three cited reads: constraint edge/direction are read only when isString() (composition.cpp buildRuntimes), and structuralDigest now type-guards page/pages width/height and skips an item whose rect_mm member is non-numeric instead of calling asDouble() (quality.cpp). The page-geometry site is shared with F-S-agent-cartography-02-01 and fixed once. |
 | `R1-agent-P2-04` | #1931 | P2 | confirmed | fixed | `composition: a Blocked hard constraint does not veto soft applications [R1-agent-P2-04]` | The rank-aware conflict check in applySofts now evaluates the higher-ranked constraint once: Blocked constraints (missing inputs, writes nothing) are skipped, while Satisfied passes and Failed/Applied still count as the conflict. This restores the documented meaning of the rejection reason. |
 | `R1-agent-P2-05` | #1931 | P2 | confirmed | fixed | `quality: text repair respects the item's own sheet [R1-agent-P2-05]` | The MAP_TEXT_OVERFLOW/MAP_TITLE_OVERFLOW repair now derives the envelope from the existing itemSheet(*found.item) lambda (R18-D) instead of the page-0 pageW/pageH, so widening stays inside the item's own sheet and the widen/clamp oscillation cannot start. |
@@ -229,6 +230,7 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-operators-P2-04` | #1944 | P2 | confirmed | fixed | — | The bundle PATH entry was joined with a hardcoded ':' — on Windows the list separator is ';', so the bundle bin directory never resolved. Now QDir::listSeparator(). |
 | `R1-processing-P2-46` | #1946 | P2 | confirmed | fixed | — | expr.hasEvalError() was never checked; a failed formula was silently written as NULL. The loop now fails with the expression's own error text before writing the feature. |
 | `R1-processing-P2-47` | #1946 | P2 | confirmed | fixed | — | The sink was typed exactly like INPUT while Part B writes OVERLAY geometries and difference results are often multi-geometries. Mixed input/overlay types are refused up front and the sink is typed QgsWkbTypes::multiType(shared type). |
+| `R1-scripts-P2-01` | #1951 | P2 | confirmed | fixed | — | The coverage line now counts only rows with a capability family (!= "-") over the real row count; a missing family would move the number. Verification: ran the generator with R4_ROOT pointing at this worktree; the line is computed from the covered count and the run reports problems=0. No C++ test: the subject is a one-shot census script over the source tree. |
 | `F-S-agent-spatial-tools-03-01` | #2163 | P2 | confirmed | deferred | — | workflow:preflight checks declared output paths for existence, treats {{step.output}} placeholders as literal paths and requires inputs to appear in params, so a standard DAG workflow is reported blocked. Deferred: the fix needs the workflow IR's execution model (placeholder expansion + producer-before-consumer ordering) inside the preflight tool, i.e. an API-level change in workflow/ir2_registry rather than a local guard; proposal: compile the workflow first and preflight the COMPILED plan's external inputs only. |
 | `F-S-agent-tools-01-02` | #2163 | P2 | confirmed | deferred | — | The evidence loop's HarnessVerifier takes only kind/crs from the output document and hard-codes requireProvenance=false, bypassing harness:execute_plan's deriveExpectations (finite/nodata/provenance/uncertainty from the intent's capability knowledge), so the same plan verifies differently on the two surfaces. Deferred: unifying the two verifiers changes the agent session adapter's contract and needs a shared expectation-derivation entry point; proposal: route the evidence loop through deriveExpectations and the same verifier options. |
 | `F-S-app-obia-01-02` | #2164 | P2 | confirmed | deferred | — | Confirmed: the window stores/displays labels only for mClassifyLevel (and clears them on level switch), so the consolidator's other-level results are discarded while the old text claimed updates across levels; it now applies the classify-level map and reports 'no visible change' truthfully when nothing changed. Full fix (mLevelLabels QMap<int,QMap<quint32,int>> rendered/exported per active level) is an architecture change against the current label-clearing design, so it is left deferred. |
