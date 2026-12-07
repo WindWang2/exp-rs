@@ -648,6 +648,20 @@ void QgsArcGisAsyncParallelQuery::start( const QVector<QUrl> &urls, QVector<QByt
       const QString error = tr( "network request update failed for authentication config" );
       mErrors.append( error );
       QgsMessageLog::logMessage( error, tr( "Network" ) );
+      // This request will never start, so it must not keep the pending count
+      // above zero forever.
+      --mPendingRequests;
+      if ( mPendingRequests == 0 )
+      {
+        QMetaObject::invokeMethod( this, [this] {
+          if ( mPendingRequests == 0 )
+          {
+            emit finished( mErrors );
+            mResults = nullptr;
+            mErrors.clear();
+          }
+        }, Qt::QueuedConnection );
+      }
       continue;
     }
 

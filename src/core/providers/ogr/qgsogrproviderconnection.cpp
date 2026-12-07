@@ -1134,6 +1134,10 @@ void QgsOgrProviderConnection::updateFieldDomain( QgsFieldDomain *domain, const 
       OGR_FldDomain_Destroy( ogrDomain );
       throw QgsProviderConnectionException( QObject::tr( "Could not update field domain: %1" ).arg( error ) );
     }
+
+    // GDAL copies the domain; the caller still owns the handle on success.
+    CPLFree( failureReason );
+    OGR_FldDomain_Destroy( ogrDomain );
   }
   else
   {

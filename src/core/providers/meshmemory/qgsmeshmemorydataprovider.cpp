@@ -421,7 +421,7 @@ bool QgsMeshMemoryDataProvider::addDataset( const QString &uri )
 
 bool QgsMeshMemoryDataProvider::removeDatasetGroup( int index )
 {
-  if ( index < 0 && index > datasetGroupCount() - 1 )
+  if ( index < 0 || index > datasetGroupCount() - 1 )
   {
     return false;
   }

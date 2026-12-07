@@ -286,6 +286,18 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   cover the changes.
 
 
+- **W2-11 complete (vendored QGIS core providers P2, same stacked branch)**:
+  18 findings — 17 fixed, 1 already fixed. ArcGIS async queries decrement the
+  pending count on auth failure and curved geometry uses curveRings and flat
+  multipolygon rings; the GDAL negative-scale histogram guard is already in
+  place; memory rollback removes spatial-index ghosts, mesh-memory bounds use
+  OR, GeoPackage exec checks its result and frees errmsg, OGR extent3D guards
+  a null 2D extent, field domains are destroyed on success, wildcard regexes
+  are per-pattern, createEmptyLayer releases its SRS on every path, the
+  curve-polygon count is used, GPKG SQL result sets are released, sublayer
+  path lookup stops at a missing group, a null created provider is reported,
+  and SensorThings/VPC JSON type errors are caught per response/item. New
+  suite: `tests/test_core_swarm_w2_11.cpp` (3 cases).
 - **W2-10 complete (vendored QGIS core PROJ P2, same stacked branch)**: 11
   findings fixed. createFromUserInput destroys its OSR handle on both paths;
   WKT-cache writes use sCRSWktLock; the ellipsoid is parsed with its own
@@ -494,8 +506,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   `.done` markers (01–42); W1-42 recorded the cross-wave follow-ups
   (vendored QGIS mesh dataset/setMinimumNumberInputs -> W2, remaining
   otb_binary_morphological CHANNEL, windowed raster streaming).
-- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-10 complete,
-  W2-11..23 pending.
+- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-11 complete,
+  W2-12..23 pending.
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and

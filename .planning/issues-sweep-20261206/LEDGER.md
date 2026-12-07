@@ -25,7 +25,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #1934 | app | 165 (32/133) | 32 | 10 | 21 | 1 | 133 |
 | #1935 | build-ci-tests | 28 (8/20) | 0 | 0 | 0 | 0 | 28 |
 | #1936 | cli | 18 (4/14) | 4 | 1 | 3 | 0 | 14 |
-| #1937 | core | 939 (273/666) | 179 | 178 | 1 | 0 | 760 |
+| #1937 | core | 939 (273/666) | 197 | 195 | 2 | 0 | 742 |
 | #1938 | data | 40 (4/36) | 4 | 1 | 2 | 1 | 36 |
 | #1940 | experiment | 26 (3/23) | 3 | 0 | 3 | 0 | 23 |
 | #1941 | geospatial | 53 (12/41) | 12 | 3 | 9 | 0 | 41 |
@@ -51,7 +51,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #2170 | tests | 878 (273/605) | 0 | 0 | 0 | 0 | 878 |
 | #2171 | build-ci | 233 (86/147) | 0 | 0 | 0 | 0 | 233 |
 | #2172 | vendored | 29 (5/24) | 0 | 0 | 0 | 0 | 29 |
-| **total** | | **5478** | **717** | **571** | **96** | **40** | **4761** |
+| **total** | | **5478** | **735** | **588** | **97** | **40** | **4743** |
 
 `remaining` counts every finding not dispositioned in this PR; the issue stays
 open with that count. The resumable work packets are the 311 file-disjoint
@@ -447,7 +447,24 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-core-P2-13` | #1937 | P2 | confirmed | fixed | — | A failed decrypt/parse, a null configurations element, an unreadable config and a failed store now each return false. The import path needs a master password and storage; the auth suites pass. |
 | `R1-core-P2-130` | #1937 | P2 | confirmed | fixed | `coordinate operations can be added and removed [R1-core-P2-130]` | The method now detaches and removes under mLock write. The case adds an operation, confirms it is visible, removes it and confirms it is gone. |
 | `R1-core-P2-131` | #1937 | P2 | confirmed | fixed | — | The iteration holds mLock read for the whole loop. Context suites pass. |
+| `R1-core-P2-132` | #1937 | P2 | confirmed | fixed | — | The failure path decrements the counter and schedules finished() once it reaches zero (queued so callers that connect after start() still receive it). ArcGIS query suites pass. |
+| `R1-core-P2-133` | #1937 | P2 | confirmed | fixed | — | The previous curve is inspected only when nCurves() > 0 and the pointer is checked. ArcGIS suites pass. |
+| `R1-core-P2-134` | #1937 | P2 | confirmed | fixed | `ArcGIS curve polygons are read from curveRings [R1-core-P2-134]` | The fallback key is now curveRings. The case converts a polygon whose only ring is under curveRings and asserts a geometry is produced. |
+| `R1-core-P2-135` | #1937 | P2 | confirmed | fixed | `multiPolygonToJson flattens part rings [R1-core-P2-135]` | The per-part ring lists are flattened into the top-level rings list. The case serialises a two-part multipolygon through geometryToJson and asserts two rings of five coordinate pairs. |
+| `R1-core-P2-137` | #1937 | P2 | confirmed | fixed | — | The rollback loop now calls mSpatialIndex->deleteFeature(fid) alongside mFeatures.remove. Memory provider suites pass. |
+| `R1-core-P2-138` | #1937 | P2 | confirmed | fixed | — | The guard uses \|\|. Mesh memory suites pass. |
+| `R1-core-P2-139` | #1937 | P2 | confirmed | fixed | — | A null 2D extent returns an empty QgsBox3D. OGR provider suites pass. |
 | `R1-core-P2-14` | #1937 | P2 | confirmed | fixed | `Jenks sampling never mixes uninitialised zeros into a large sample [R1-core-P2-14]` | An empty list now returns an empty range list before minmax_element. The same case calls classes(QList<double>(), 5) and asserts emptiness. |
+| `R1-core-P2-140` | #1937 | P2 | confirmed | fixed | — | The success path also frees failureReason (if any) and destroys the domain. Connection suites pass. |
+| `R1-core-P2-141` | #1937 | P2 | confirmed | fixed | — | The exec result is captured, both failure sources are checked, the message is copied and errmsg is always freed. GeoPackage project suites pass. |
+| `R1-core-P2-142` | #1937 | P2 | confirmed | fixed | — | The expression is constructed per wildcard. Provider metadata suites pass. |
+| `R1-core-P2-143` | #1937 | P2 | confirmed | fixed | — | The reference is released immediately after GDALDatasetCreateLayer has copied it, which covers success and both failure returns. OGR create-layer suites pass. |
+| `R1-core-P2-144` | #1937 | P2 | confirmed | fixed | — | The second add now uses wkbCurvePolygon. OGR geometry-type suites pass. |
+| `R1-core-P2-145` | #1937 | P2 | confirmed | fixed | `findGroupForPath rejects a missing intermediate group [R1-core-P2-145]` | A missing component returns nullptr immediately. The case looks up an existing group and a path with a missing first component. |
+| `R1-core-P2-146` | #1937 | P2 | confirmed | fixed | — | All three discarded result sets are released with GDALDatasetReleaseResultSet. GeoPackage suites pass. |
+| `R1-core-P2-147` | #1937 | P2 | confirmed | fixed | — | Each feature is parsed inside try/catch(json::exception); malformed items are logged and skipped. VPC suites pass. |
+| `R1-core-P2-148` | #1937 | P2 | confirmed | fixed | — | The catch now covers json::exception, handling both parse and type errors with the same message. SensorThings suites pass. |
+| `R1-core-P2-149` | #1937 | P2 | confirmed | fixed | — | A null provider emits providerCreated(false) and returns before moveToThread. Provider loading suites pass. |
 | `R1-core-P2-15` | #1937 | P2 | confirmed | fixed | `Jenks sampling never mixes uninitialised zeros into a large sample [R1-core-P2-15]` | The stride product is computed in qint64 and the sample is truncated to j+3 (the number of entries actually written), with a minimum capacity of two. The case classifies 40000 values in [1000, 1400) with the default 3000 cap and asserts every range's lower bound stays at or above the real minimum. |
 | `R1-core-P2-150` | #1937 | P2 | confirmed | fixed | — | sqlite3_free( errmsg ) added after the debug message; the CREATE VIEW call that follows reuses the errmsg pointer. The failure is a log-only path, so the leak is not observable behaviourally. |
 | `R1-core-P2-151` | #1937 | P2 | confirmed | fixed | `ArrowArray move assignment releases the overwritten array [R1-core-P2-151]` | The operator now ArrowArrayRelease()s the held mArray (when release != nullptr) before moving. The case installs a counting release callback on the destination, move-assigns an empty source and asserts exactly one release. |
@@ -717,6 +734,7 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-cli-P2-01` | #1936 | P2 | already-fixed | none | — | HEAD e1808321 no longer uses legacy Json::Reader in the batch runner: parseJsonBounded() (src/cli/cli_batch_runner.cpp:38-61, CharReaderBuilder with stackLimit 128 + try/catch(Json::Exception)) is used for the JSONL line (:333), the whole .json manifest (:351) and params_file (:471). Introduced by commit dd4dfcce (#2011, 2026-11-12). Observation only, outside this finding: legacy Json::Reader remains at src/cli/cli_commands.cpp:165-178 and src/cli/cli_dataset_commands.cpp:193 (the latter parses a QJsonDocument re-serialisation of an in-memory value, not external text). |
 | `R1-cli-P2-02` | #1936 | P2 | already-fixed | none | — | HEAD e1808321 already pins the limit and catches: parseRefs() sets builder["stackLimit"] = 128 and wraps reader->parse in try/catch(Json::Exception) at src/cli/cli_agent_ops_commands.cpp:48-60; readApprovalTokenFile() sets stackLimit 128 and catches Json::Exception into a typed refusal at :85-100. Introduced by commit dd4dfcce (#2011, 2026-11-12); nothing left to change. |
 | `R1-cli-P2-04` | #1936 | P2 | already-fixed | none | — | src/cli/rs_pipeline_runner.cpp:538-540 now guards `recorded.diagnostics().isEmpty()` and logs "no diagnostic" instead of calling first() on an empty vector. |
+| `R1-core-P2-136` | #1937 | P2 | already-fixed | none | — | The cited code is gone from the current tree: qgsgdalprovider.cpp now only multiplies binCount when bandScale > 0, requires the scaled value to be >= 1 and <= INT_MAX, and leaves the count unchanged otherwise, so a negative scale cannot reach new[]. No edit was needed. |
 | `R1-core-P2-162` | #1937 | P2 | already-fixed | none | `iconForField returns a null icon for invalid indices [R1-core-P2-162]` | iconForField already exits early with `if ( !exists( fieldIdx ) ) return {};`, and exists() is `i >= 0 && i < count`, so both negative and past-end indices are refused before any at(). No edit was needed; the case pins -1/0 on an empty QgsFields returning a null icon. |
 | `R1-data-P2-03` | #1938 | P2 | already-fixed | none | — | The orphanResults loop in validateProject() already checks report.diagnostics.size() >= options.maxDiagnostics before every append at HEAD (src/data/governance/workspace_validator.cpp:189-201); this run adds only the explicit truncation marker (F-S-data-05-07). |
 | `R1-data-P2-04` | #1938 | P2 | already-fixed | none | — | HEAD already passes limit=0 to runs()/results() in ReproBundleExporter (src/data/governance/repro_bundle.cpp:193-218), which the service documents as the unbounded serialization path; the silent 500-row truncation is gone. |

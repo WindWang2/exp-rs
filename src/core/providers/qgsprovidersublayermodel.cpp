@@ -128,7 +128,9 @@ QgsProviderSublayerModelGroup *QgsProviderSublayerModelGroup::findGroupForPath( 
   const QgsProviderSublayerModelGroup *currentGroup = this;
   for ( const QString &part : path )
   {
-    currentGroup = currentGroup->findGroup( part );
+    currentGroup = currentGroup ? currentGroup->findGroup( part ) : nullptr;
+    if ( !currentGroup )
+      return nullptr;
   }
   return const_cast< QgsProviderSublayerModelGroup * >( currentGroup );
 }

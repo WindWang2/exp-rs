@@ -319,17 +319,19 @@ QString QgsGeoPackageProjectStorage::_executeSql( const QString &uri, const QStr
 
   QString errCause;
   char *errmsg = nullptr;
-  ( void ) sqlite3_exec(
-    db.get(),     /* An open database */
-    sql.toUtf8(), /* SQL to be evaluated */
-    nullptr,      /* Callback function */
-    nullptr,      /* 1st argument to callback */
-    &errmsg       /* Error msg written here */
-  );
-  if ( status != SQLITE_OK || errmsg )
+  const int rc = sqlite3_exec(
+                   db.get(),     /* An open database */
+                   sql.toUtf8(), /* SQL to be evaluated */
+                   nullptr,      /* Callback function */
+                   nullptr,      /* 1st argument to callback */
+                   &errmsg       /* Error msg written here */
+                 );
+  if ( rc != SQLITE_OK || status != SQLITE_OK )
   {
-    errCause = QString::fromUtf8( errmsg );
+    errCause = errmsg ? QString::fromUtf8( errmsg ) : QObject::tr( "SQL execution failed" );
   }
+  if ( errmsg )
+    sqlite3_free( errmsg );
   return errCause;
 }
 

@@ -813,6 +813,8 @@ bool QgsOgrProviderUtils::createEmptyDataSource(
     {
       errorMessage = QObject::tr( "Unknown vector type of %1" ).arg( static_cast< int >( vectortype ) );
       QgsMessageLog::logMessage( errorMessage, QObject::tr( "OGR" ) );
+      if ( reference )
+        OSRRelease( reference );
       return false;
     }
 
@@ -832,6 +834,14 @@ bool QgsOgrProviderUtils::createEmptyDataSource(
   OGRLayerH layer;
   layer = GDALDatasetCreateLayer( dataSource.get(), QFileInfo( uri ).completeBaseName().toUtf8().constData(), reference, OGRvectortype, papszOptions );
   CSLDestroy( papszOptions );
+
+  // createLayer copies the SRS; release our handle now so every path
+  // (including success and the failure below) stops leaking it.
+  if ( reference )
+  {
+    OSRRelease( reference );
+    reference = nullptr;
+  }
 
   if ( !layer )
   {
@@ -1087,7 +1097,9 @@ GDALDatasetH QgsOgrProviderUtils::GDALOpenWrapper( const char *pszPath, bool bUp
   if ( bUpdate && bIsGpkg && strcmp( GDALGetDriverShortName( hDrv ), "GPKG" ) == 0 )
   {
     // Explicitly enable foreign key enforcement (for new transactions)
-    GDALDatasetExecuteSQL( hDS, "PRAGMA foreign_keys = ON", nullptr, nullptr );
+    OGRLayerH hPragma = GDALDatasetExecuteSQL( hDS, "PRAGMA foreign_keys = ON", nullptr, nullptr );
+    if ( hPragma )
+      GDALDatasetReleaseResultSet( hDS, hPragma );
 
 #if GDAL_VERSION_NUM < GDAL_COMPUTE_VERSION( 3, 3, 1 )
     // Fix wrong gpkg_metadata_reference_column_name_update trigger that was
@@ -1112,8 +1124,12 @@ GDALDatasetH QgsOgrProviderUtils::GDALOpenWrapper( const char *pszPath, bool bUp
 
       if ( !triggerSql.isEmpty() )
       {
-        GDALDatasetExecuteSQL( hDS, "DROP TRIGGER gpkg_metadata_reference_column_name_update", nullptr, nullptr );
-        GDALDatasetExecuteSQL( hDS, triggerSql.replace( "column_nameIS"_L1, "column_name IS"_L1 ).toUtf8().toStdString().c_str(), nullptr, nullptr );
+        OGRLayerH hDrop = GDALDatasetExecuteSQL( hDS, "DROP TRIGGER gpkg_metadata_reference_column_name_update", nullptr, nullptr );
+        if ( hDrop )
+          GDALDatasetReleaseResultSet( hDS, hDrop );
+        OGRLayerH hCreate = GDALDatasetExecuteSQL( hDS, triggerSql.replace( "column_nameIS"_L1, "column_name IS"_L1 ).toUtf8().toStdString().c_str(), nullptr, nullptr );
+        if ( hCreate )
+          GDALDatasetReleaseResultSet( hDS, hCreate );
       }
     }
 #endif
@@ -2742,7 +2758,7 @@ QList< QgsProviderSublayerDetails > QgsOgrProviderUtils::querySubLayerList(
     if ( fCount.contains( wkbMultiPolygon ) && fCount.contains( wkbCurvePolygon ) )
     {
       baseTypeCount[Qgis::GeometryType::Polygon] += fCount.value( wkbMultiPolygon );
-      baseTypeCount[Qgis::GeometryType::Polygon] += fCount.value( wkbMultiSurface );
+      baseTypeCount[Qgis::GeometryType::Polygon] += fCount.value( wkbCurvePolygon );
       polyBaseType = wkbMultiSurface;
       if ( !fCount.contains( wkbMultiSurface ) )
       {

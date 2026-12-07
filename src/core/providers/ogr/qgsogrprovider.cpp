@@ -1461,6 +1461,8 @@ QgsBox3D QgsOgrProvider::extent3D() const
   if ( !elevationProperties()->containsElevationData() ) // ie. 2D
   {
     extent();
+    if ( !mExtent2D )
+      return QgsBox3D();
     mExtentRect = QgsBox3D( mExtent2D->MinX, mExtent2D->MinY, std::numeric_limits<double>::quiet_NaN(), mExtent2D->MaxX, mExtent2D->MaxY, std::numeric_limits<double>::quiet_NaN() );
     return mExtentRect;
   }

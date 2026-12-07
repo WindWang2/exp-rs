@@ -877,7 +877,7 @@ bool QgsSensorThingsSharedData::processFeatureRequest(
           }
         }
       }
-      catch ( const json::parse_error &ex )
+      catch ( const json::exception &ex )
       {
         locker.changeMode( QgsReadWriteLocker::Write );
         mError = QObject::tr( "Error parsing response: %1" ).arg( ex.what() );

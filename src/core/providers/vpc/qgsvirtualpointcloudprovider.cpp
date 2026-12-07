@@ -224,6 +224,8 @@ void QgsVirtualPointCloudProvider::parseFile()
 
   for ( const auto &f : data["features"] )
   {
+    try
+    {
     if ( !f.contains( "type" )
          || f["type"] != "Feature"
          || !f.contains( "stac_version" )
@@ -460,6 +462,14 @@ void QgsVirtualPointCloudProvider::parseFile()
     mPointCount += count;
     QgsPointCloudSubIndex si( uri, geometry, extent, zRange, count );
     mSubLayers.push_back( si );
+    }
+    catch ( const json::exception &e )
+    {
+      // Malformed STAC item (type mismatch on count/bbox/CRS fields): skip
+      // it instead of terminating through an uncaught nlohmann exception.
+      QgsDebugError( u"Malformed STAC item: %1"_s.arg( QString::fromStdString( e.what() ) ) );
+      continue;
+    }
   }
   mExtent = mPolygonBounds->boundingBox();
   mAverageSubIndexWidth = subIndexesWidth / mSubLayers.size();
