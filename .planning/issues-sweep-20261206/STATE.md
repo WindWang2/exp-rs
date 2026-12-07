@@ -1,0 +1,56 @@
+# Issue sweep 2026-12-06/07 — handoff state (switch-machine ready)
+
+Goal: dispose every finding in the 34 open swarm-review umbrellas
+(#1930–#1954, #2159–#2172) plus #1682 / #1751 / #1800.
+
+## Where things stand
+
+- **Phase 1 (merged)**: PR #2261 merged into master as `2ce21996` — 76
+  dispositions, plus repairs of three pre-existing master reds (surface
+  snapshot, D8 capability sidecar, cli_outputs partial export) and the
+  i18n translations.
+- **Phase 2 (branch `track/issues-all-20261207`)**: 8 clusters complete and
+  committed — W1-04, W1-05, W1-07, W1-08, W1-09, W1-10, W1-11, W1-12
+  (127 findings dispositioned; every cluster has a ledger in `ledgers/`).
+- **Interrupted (partial, no ledger lines)**: W1-14 (data, 17 findings) and
+  W1-15 (dataset, 14 findings) were stopped mid-run. Their edits are in the
+  WIP commit on this branch — they must be re-verified from scratch before
+  trusting any of them.
+
+## Resuming on another machine
+
+1. Fetch `WindWang2/exp-rs`, check out the PR branch (see the open PR).
+2. Recreate the sweep workspace (raw data is not committed; it is
+   reproducible):
+   - R2 (2026-11-23) gists: `gh api gists/<id> --jq '.files[].content'` for the
+     14 gist ids listed in issue #2222 (index).
+   - R1 (2026-11-11) module tables: the 20 open umbrellas' gists
+     (#1930–#1954) or a local `review/swarm-full-2026-11-10/p23_modules/`.
+   - `python -I tools/normalize.py <r23_dir> <r1_modules_dir> findings.jsonl`
+   - `python -I tools/triage.py findings.jsonl <worktree> triage.jsonl R1=88ad45bf R2=d9920efafe`
+   - `python -I tools/summarize.py triage.jsonl <BASELINE.md> prior.json`
+   - `python -I tools/cluster.py triage.jsonl prior.json clusters <wave specs>`
+     (wave specs: W1:self:P1/P2:18 W2:qgis:P2:22 W2b:build-ci/vendored:P1/P2:22
+     W3:tests:P2:20 W4:self:P3:45 W5:qgis:P3:50 W6:tests:P3:50
+     W6b:build-ci/vendored:P3:40)
+3. Fix agents: `tools/AGENT_RULES.md` is the contract; one agent per cluster
+   brief, one ledger per cluster. Concurrency ceiling observed: 2–3 agents.
+4. Build/test locally: configure with
+   `-DCMAKE_TOOLCHAIN_FILE=C:\deps\vcpkg\scripts\buildsystems\vcpkg.cmake`
+   (Windows) and run the new `test_*_swarm_w1_*` binaries with the project's
+   runtime env (Qt bin, vcpkg debug bin, PROJ_DATA/GDAL_DATA, offscreen).
+
+## Remaining queue
+
+- W1 (P2 self-developed): 13, 16–42 (W1-14/15 need a fresh pass).
+- W2: vendored QGIS core/gui P2 (23 clusters).
+- W3: tests P2 (24 clusters).
+- W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
+- 34 umbrella issues stay open with per-issue remaining counts; #1682 and
+  #1800 are closed; #1751 is at 128 sleep-then-assert sites.
+
+## Verification already done in phase 2
+
+- `test_agent_swarm_w1_04`, `test_agent_swarm_w1_05`,
+  `test_analysis_swarm_w1_07` build and pass locally (MSVC debug build).
+- The phase-1 batch has full local runtime evidence in `LEDGER.md`.

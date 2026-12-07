@@ -1,0 +1,4100 @@
+[
+ {
+  "id": "W1-01",
+  "wave": "W1",
+  "modules": [
+   "scripts"
+  ],
+  "n": 1,
+  "P2": 1,
+  "P3": 0,
+  "files": 1,
+  "test_file": "tests/test_scripts_swarm_w1_01.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-02",
+  "wave": "W1",
+  "modules": [
+   "_longtail"
+  ],
+  "n": 1,
+  "P2": 1,
+  "P3": 0,
+  "files": 1,
+  "test_file": "tests/test_longtail_swarm_w1_02.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-03",
+  "wave": "W1",
+  "modules": [
+   "agent"
+  ],
+  "n": 6,
+  "P2": 6,
+  "P3": 0,
+  "files": 5,
+  "test_file": "tests/test_agent_swarm_w1_03.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-04",
+  "wave": "W1",
+  "modules": [
+   "agent"
+  ],
+  "n": 18,
+  "P2": 18,
+  "P3": 0,
+  "files": 11,
+  "test_file": "tests/test_agent_swarm_w1_04.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-05",
+  "wave": "W1",
+  "modules": [
+   "agent"
+  ],
+  "n": 16,
+  "P2": 16,
+  "P3": 0,
+  "files": 15,
+  "test_file": "tests/test_agent_swarm_w1_05.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-06",
+  "wave": "W1",
+  "modules": [
+   "agent"
+  ],
+  "n": 10,
+  "P2": 10,
+  "P3": 0,
+  "files": 9,
+  "test_file": "tests/test_agent_swarm_w1_06.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-07",
+  "wave": "W1",
+  "modules": [
+   "analysis"
+  ],
+  "n": 15,
+  "P2": 15,
+  "P3": 0,
+  "files": 13,
+  "test_file": "tests/test_analysis_swarm_w1_07.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-08",
+  "wave": "W1",
+  "modules": [
+   "app"
+  ],
+  "n": 18,
+  "P2": 18,
+  "P3": 0,
+  "files": 14,
+  "test_file": "tests/test_app_swarm_w1_08.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-09",
+  "wave": "W1",
+  "modules": [
+   "app"
+  ],
+  "n": 14,
+  "P2": 14,
+  "P3": 0,
+  "files": 11,
+  "test_file": "tests/test_app_swarm_w1_09.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-10",
+  "wave": "W1",
+  "modules": [
+   "app"
+  ],
+  "n": 17,
+  "P2": 17,
+  "P3": 0,
+  "files": 13,
+  "test_file": "tests/test_app_swarm_w1_10.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-11",
+  "wave": "W1",
+  "modules": [
+   "app"
+  ],
+  "n": 13,
+  "P2": 13,
+  "P3": 0,
+  "files": 8,
+  "test_file": "tests/test_app_swarm_w1_11.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-12",
+  "wave": "W1",
+  "modules": [
+   "app"
+  ],
+  "n": 16,
+  "P2": 16,
+  "P3": 0,
+  "files": 12,
+  "test_file": "tests/test_app_swarm_w1_12.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-13",
+  "wave": "W1",
+  "modules": [
+   "cli",
+   "longtail",
+   "workflow"
+  ],
+  "n": 16,
+  "P2": 16,
+  "P3": 0,
+  "files": 10,
+  "test_file": "tests/test_mixed_swarm_w1_13.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-14",
+  "wave": "W1",
+  "modules": [
+   "data"
+  ],
+  "n": 17,
+  "P2": 17,
+  "P3": 0,
+  "files": 10,
+  "test_file": "tests/test_data_swarm_w1_14.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-15",
+  "wave": "W1",
+  "modules": [
+   "data"
+  ],
+  "n": 14,
+  "P2": 14,
+  "P3": 0,
+  "files": 9,
+  "test_file": "tests/test_data_swarm_w1_15.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-16",
+  "wave": "W1",
+  "modules": [
+   "_longtail",
+   "experiment",
+   "longtail"
+  ],
+  "n": 18,
+  "P2": 18,
+  "P3": 0,
+  "files": 15,
+  "test_file": "tests/test_mixed_swarm_w1_16.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-17",
+  "wave": "W1",
+  "modules": [
+   "geospatial",
+   "longtail"
+  ],
+  "n": 3,
+  "P2": 3,
+  "P3": 0,
+  "files": 3,
+  "test_file": "tests/test_mixed_swarm_w1_17.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-18",
+  "wave": "W1",
+  "modules": [
+   "geospatial"
+  ],
+  "n": 18,
+  "P2": 18,
+  "P3": 0,
+  "files": 6,
+  "test_file": "tests/test_geospatial_swarm_w1_18.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-19",
+  "wave": "W1",
+  "modules": [
+   "geospatial"
+  ],
+  "n": 16,
+  "P2": 16,
+  "P3": 0,
+  "files": 11,
+  "test_file": "tests/test_geospatial_swarm_w1_19.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-20",
+  "wave": "W1",
+  "modules": [
+   "_longtail",
+   "geospatial"
+  ],
+  "n": 15,
+  "P2": 15,
+  "P3": 0,
+  "files": 11,
+  "test_file": "tests/test_mixed_swarm_w1_20.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-21",
+  "wave": "W1",
+  "modules": [
+   "operators"
+  ],
+  "n": 14,
+  "P2": 14,
+  "P3": 0,
+  "files": 10,
+  "test_file": "tests/test_operators_swarm_w1_21.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-22",
+  "wave": "W1",
+  "modules": [
+   "operators",
+   "processing"
+  ],
+  "n": 18,
+  "P2": 18,
+  "P3": 0,
+  "files": 13,
+  "test_file": "tests/test_mixed_swarm_w1_22.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-23",
+  "wave": "W1",
+  "modules": [
+   "operators"
+  ],
+  "n": 18,
+  "P2": 18,
+  "P3": 0,
+  "files": 13,
+  "test_file": "tests/test_operators_swarm_w1_23.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-24",
+  "wave": "W1",
+  "modules": [
+   "operators"
+  ],
+  "n": 18,
+  "P2": 18,
+  "P3": 0,
+  "files": 15,
+  "test_file": "tests/test_operators_swarm_w1_24.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-25",
+  "wave": "W1",
+  "modules": [
+   "operators"
+  ],
+  "n": 3,
+  "P2": 3,
+  "P3": 0,
+  "files": 3,
+  "test_file": "tests/test_operators_swarm_w1_25.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-26",
+  "wave": "W1",
+  "modules": [
+   "operators"
+  ],
+  "n": 18,
+  "P2": 18,
+  "P3": 0,
+  "files": 12,
+  "test_file": "tests/test_operators_swarm_w1_26.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-27",
+  "wave": "W1",
+  "modules": [
+   "operators",
+   "workflow"
+  ],
+  "n": 18,
+  "P2": 18,
+  "P3": 0,
+  "files": 3,
+  "test_file": "tests/test_mixed_swarm_w1_27.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-28",
+  "wave": "W1",
+  "modules": [
+   "plugins",
+   "sdk",
+   "workflow"
+  ],
+  "n": 14,
+  "P2": 14,
+  "P3": 0,
+  "files": 12,
+  "test_file": "tests/test_mixed_swarm_w1_28.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-29",
+  "wave": "W1",
+  "modules": [
+   "processing"
+  ],
+  "n": 18,
+  "P2": 18,
+  "P3": 0,
+  "files": 14,
+  "test_file": "tests/test_processing_swarm_w1_29.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-30",
+  "wave": "W1",
+  "modules": [
+   "processing"
+  ],
+  "n": 18,
+  "P2": 18,
+  "P3": 0,
+  "files": 14,
+  "test_file": "tests/test_processing_swarm_w1_30.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-31",
+  "wave": "W1",
+  "modules": [
+   "processing"
+  ],
+  "n": 16,
+  "P2": 16,
+  "P3": 0,
+  "files": 12,
+  "test_file": "tests/test_processing_swarm_w1_31.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-32",
+  "wave": "W1",
+  "modules": [
+   "processing"
+  ],
+  "n": 3,
+  "P2": 3,
+  "P3": 0,
+  "files": 1,
+  "test_file": "tests/test_processing_swarm_w1_32.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-33",
+  "wave": "W1",
+  "modules": [
+   "processing"
+  ],
+  "n": 18,
+  "P2": 18,
+  "P3": 0,
+  "files": 11,
+  "test_file": "tests/test_processing_swarm_w1_33.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-34",
+  "wave": "W1",
+  "modules": [
+   "processing"
+  ],
+  "n": 6,
+  "P2": 6,
+  "P3": 0,
+  "files": 5,
+  "test_file": "tests/test_processing_swarm_w1_34.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-35",
+  "wave": "W1",
+  "modules": [
+   "processing"
+  ],
+  "n": 18,
+  "P2": 18,
+  "P3": 0,
+  "files": 16,
+  "test_file": "tests/test_processing_swarm_w1_35.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-36",
+  "wave": "W1",
+  "modules": [
+   "processing",
+   "sdk"
+  ],
+  "n": 11,
+  "P2": 11,
+  "P3": 0,
+  "files": 8,
+  "test_file": "tests/test_mixed_swarm_w1_36.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-37",
+  "wave": "W1",
+  "modules": [
+   "_longtail",
+   "longtail",
+   "python",
+   "sdk"
+  ],
+  "n": 17,
+  "P2": 17,
+  "P3": 0,
+  "files": 13,
+  "test_file": "tests/test_mixed_swarm_w1_37.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-38",
+  "wave": "W1",
+  "modules": [
+   "_longtail",
+   "experiment",
+   "longtail",
+   "sdk",
+   "workflow"
+  ],
+  "n": 18,
+  "P2": 18,
+  "P3": 0,
+  "files": 15,
+  "test_file": "tests/test_mixed_swarm_w1_38.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-39",
+  "wave": "W1",
+  "modules": [
+   "_longtail",
+   "workflow"
+  ],
+  "n": 4,
+  "P2": 4,
+  "P3": 0,
+  "files": 4,
+  "test_file": "tests/test_mixed_swarm_w1_39.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-40",
+  "wave": "W1",
+  "modules": [
+   "scripts"
+  ],
+  "n": 1,
+  "P2": 1,
+  "P3": 0,
+  "files": 1,
+  "test_file": "tests/test_scripts_swarm_w1_40.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-41",
+  "wave": "W1",
+  "modules": [
+   "scripts"
+  ],
+  "n": 1,
+  "P2": 1,
+  "P3": 0,
+  "files": 1,
+  "test_file": "tests/test_scripts_swarm_w1_41.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W1-42",
+  "wave": "W1",
+  "modules": [
+   "processing"
+  ],
+  "n": 6,
+  "P2": 6,
+  "P3": 0,
+  "files": 0,
+  "test_file": "tests/test_processing_swarm_w1_42.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2-01",
+  "wave": "W2",
+  "modules": [
+   "core"
+  ],
+  "n": 22,
+  "P2": 22,
+  "P3": 0,
+  "files": 18,
+  "test_file": "tests/test_core_swarm_w2_01.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2-02",
+  "wave": "W2",
+  "modules": [
+   "core"
+  ],
+  "n": 22,
+  "P2": 22,
+  "P3": 0,
+  "files": 17,
+  "test_file": "tests/test_core_swarm_w2_02.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2-03",
+  "wave": "W2",
+  "modules": [
+   "core"
+  ],
+  "n": 21,
+  "P2": 21,
+  "P3": 0,
+  "files": 18,
+  "test_file": "tests/test_core_swarm_w2_03.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2-04",
+  "wave": "W2",
+  "modules": [
+   "core"
+  ],
+  "n": 12,
+  "P2": 12,
+  "P3": 0,
+  "files": 8,
+  "test_file": "tests/test_core_swarm_w2_04.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2-05",
+  "wave": "W2",
+  "modules": [
+   "core"
+  ],
+  "n": 22,
+  "P2": 22,
+  "P3": 0,
+  "files": 13,
+  "test_file": "tests/test_core_swarm_w2_05.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2-06",
+  "wave": "W2",
+  "modules": [
+   "core"
+  ],
+  "n": 14,
+  "P2": 14,
+  "P3": 0,
+  "files": 11,
+  "test_file": "tests/test_core_swarm_w2_06.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2-07",
+  "wave": "W2",
+  "modules": [
+   "core"
+  ],
+  "n": 17,
+  "P2": 17,
+  "P3": 0,
+  "files": 14,
+  "test_file": "tests/test_core_swarm_w2_07.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2-08",
+  "wave": "W2",
+  "modules": [
+   "core"
+  ],
+  "n": 20,
+  "P2": 20,
+  "P3": 0,
+  "files": 16,
+  "test_file": "tests/test_core_swarm_w2_08.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2-09",
+  "wave": "W2",
+  "modules": [
+   "core"
+  ],
+  "n": 18,
+  "P2": 18,
+  "P3": 0,
+  "files": 15,
+  "test_file": "tests/test_core_swarm_w2_09.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2-10",
+  "wave": "W2",
+  "modules": [
+   "core"
+  ],
+  "n": 11,
+  "P2": 11,
+  "P3": 0,
+  "files": 5,
+  "test_file": "tests/test_core_swarm_w2_10.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2-11",
+  "wave": "W2",
+  "modules": [
+   "core"
+  ],
+  "n": 18,
+  "P2": 18,
+  "P3": 0,
+  "files": 14,
+  "test_file": "tests/test_core_swarm_w2_11.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2-12",
+  "wave": "W2",
+  "modules": [
+   "core"
+  ],
+  "n": 19,
+  "P2": 19,
+  "P3": 0,
+  "files": 14,
+  "test_file": "tests/test_core_swarm_w2_12.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2-13",
+  "wave": "W2",
+  "modules": [
+   "core"
+  ],
+  "n": 22,
+  "P2": 22,
+  "P3": 0,
+  "files": 15,
+  "test_file": "tests/test_core_swarm_w2_13.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2-14",
+  "wave": "W2",
+  "modules": [
+   "core"
+  ],
+  "n": 21,
+  "P2": 21,
+  "P3": 0,
+  "files": 16,
+  "test_file": "tests/test_core_swarm_w2_14.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2-15",
+  "wave": "W2",
+  "modules": [
+   "core"
+  ],
+  "n": 14,
+  "P2": 14,
+  "P3": 0,
+  "files": 8,
+  "test_file": "tests/test_core_swarm_w2_15.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2-16",
+  "wave": "W2",
+  "modules": [
+   "gui"
+  ],
+  "n": 22,
+  "P2": 22,
+  "P3": 0,
+  "files": 20,
+  "test_file": "tests/test_gui_swarm_w2_16.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2-17",
+  "wave": "W2",
+  "modules": [
+   "gui"
+  ],
+  "n": 22,
+  "P2": 22,
+  "P3": 0,
+  "files": 18,
+  "test_file": "tests/test_gui_swarm_w2_17.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2-18",
+  "wave": "W2",
+  "modules": [
+   "gui"
+  ],
+  "n": 19,
+  "P2": 19,
+  "P3": 0,
+  "files": 16,
+  "test_file": "tests/test_gui_swarm_w2_18.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2-19",
+  "wave": "W2",
+  "modules": [
+   "gui"
+  ],
+  "n": 18,
+  "P2": 18,
+  "P3": 0,
+  "files": 15,
+  "test_file": "tests/test_gui_swarm_w2_19.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2-20",
+  "wave": "W2",
+  "modules": [
+   "gui"
+  ],
+  "n": 19,
+  "P2": 19,
+  "P3": 0,
+  "files": 14,
+  "test_file": "tests/test_gui_swarm_w2_20.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2-21",
+  "wave": "W2",
+  "modules": [
+   "gui"
+  ],
+  "n": 14,
+  "P2": 14,
+  "P3": 0,
+  "files": 13,
+  "test_file": "tests/test_gui_swarm_w2_21.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2-22",
+  "wave": "W2",
+  "modules": [
+   "gui"
+  ],
+  "n": 21,
+  "P2": 21,
+  "P3": 0,
+  "files": 11,
+  "test_file": "tests/test_gui_swarm_w2_22.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2-23",
+  "wave": "W2",
+  "modules": [
+   "gui"
+  ],
+  "n": 10,
+  "P2": 10,
+  "P3": 0,
+  "files": 6,
+  "test_file": "tests/test_gui_swarm_w2_23.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2b-01",
+  "wave": "W2b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 22,
+  "P2": 22,
+  "P3": 0,
+  "files": 21,
+  "test_file": "tests/test_buildci_swarm_w2b_01.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2b-02",
+  "wave": "W2b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 13,
+  "P2": 13,
+  "P3": 0,
+  "files": 13,
+  "test_file": "tests/test_buildci_swarm_w2b_02.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2b-03",
+  "wave": "W2b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 15,
+  "P2": 15,
+  "P3": 0,
+  "files": 15,
+  "test_file": "tests/test_buildci_swarm_w2b_03.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2b-04",
+  "wave": "W2b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 1,
+  "P3": 0,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w2b_04.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2b-05",
+  "wave": "W2b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 2,
+  "P2": 2,
+  "P3": 0,
+  "files": 2,
+  "test_file": "tests/test_buildci_swarm_w2b_05.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2b-06",
+  "wave": "W2b",
+  "modules": [
+   "build-ci",
+   "vendored"
+  ],
+  "n": 6,
+  "P2": 6,
+  "P3": 0,
+  "files": 6,
+  "test_file": "tests/test_mixed_swarm_w2b_06.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2b-07",
+  "wave": "W2b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 1,
+  "P3": 0,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w2b_07.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2b-08",
+  "wave": "W2b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 2,
+  "P2": 2,
+  "P3": 0,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w2b_08.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2b-09",
+  "wave": "W2b",
+  "modules": [
+   "build-ci-tests"
+  ],
+  "n": 4,
+  "P2": 4,
+  "P3": 0,
+  "files": 1,
+  "test_file": "tests/test_buildcitests_swarm_w2b_09.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2b-10",
+  "wave": "W2b",
+  "modules": [
+   "build-ci-tests"
+  ],
+  "n": 1,
+  "P2": 1,
+  "P3": 0,
+  "files": 1,
+  "test_file": "tests/test_buildcitests_swarm_w2b_10.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2b-11",
+  "wave": "W2b",
+  "modules": [
+   "build-ci-tests"
+  ],
+  "n": 2,
+  "P2": 2,
+  "P3": 0,
+  "files": 1,
+  "test_file": "tests/test_buildcitests_swarm_w2b_11.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2b-12",
+  "wave": "W2b",
+  "modules": [
+   "build-ci-tests"
+  ],
+  "n": 1,
+  "P2": 1,
+  "P3": 0,
+  "files": 1,
+  "test_file": "tests/test_buildcitests_swarm_w2b_12.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2b-13",
+  "wave": "W2b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 1,
+  "P3": 0,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w2b_13.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2b-14",
+  "wave": "W2b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 1,
+  "P3": 0,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w2b_14.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2b-15",
+  "wave": "W2b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 1,
+  "P3": 0,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w2b_15.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2b-16",
+  "wave": "W2b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 1,
+  "P3": 0,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w2b_16.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2b-17",
+  "wave": "W2b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 2,
+  "P2": 2,
+  "P3": 0,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w2b_17.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2b-18",
+  "wave": "W2b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 1,
+  "P3": 0,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w2b_18.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2b-19",
+  "wave": "W2b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 1,
+  "P3": 0,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w2b_19.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2b-20",
+  "wave": "W2b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 1,
+  "P3": 0,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w2b_20.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2b-21",
+  "wave": "W2b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 1,
+  "P3": 0,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w2b_21.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2b-22",
+  "wave": "W2b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 1,
+  "P3": 0,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w2b_22.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2b-23",
+  "wave": "W2b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 1,
+  "P3": 0,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w2b_23.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2b-24",
+  "wave": "W2b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 1,
+  "P3": 0,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w2b_24.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2b-25",
+  "wave": "W2b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 1,
+  "P3": 0,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w2b_25.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2b-26",
+  "wave": "W2b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 1,
+  "P3": 0,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w2b_26.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2b-27",
+  "wave": "W2b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 1,
+  "P3": 0,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w2b_27.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2b-28",
+  "wave": "W2b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 1,
+  "P3": 0,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w2b_28.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2b-29",
+  "wave": "W2b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 1,
+  "P3": 0,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w2b_29.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2b-30",
+  "wave": "W2b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 2,
+  "P2": 2,
+  "P3": 0,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w2b_30.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2b-31",
+  "wave": "W2b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 2,
+  "P2": 2,
+  "P3": 0,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w2b_31.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2b-32",
+  "wave": "W2b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 6,
+  "P2": 6,
+  "P3": 0,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w2b_32.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W2b-33",
+  "wave": "W2b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 1,
+  "P3": 0,
+  "files": 0,
+  "test_file": "tests/test_buildci_swarm_w2b_33.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W3-01",
+  "wave": "W3",
+  "modules": [
+   "tests"
+  ],
+  "n": 20,
+  "P2": 20,
+  "P3": 0,
+  "files": 18,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W3-02",
+  "wave": "W3",
+  "modules": [
+   "tests"
+  ],
+  "n": 20,
+  "P2": 20,
+  "P3": 0,
+  "files": 15,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W3-03",
+  "wave": "W3",
+  "modules": [
+   "tests"
+  ],
+  "n": 20,
+  "P2": 20,
+  "P3": 0,
+  "files": 17,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W3-04",
+  "wave": "W3",
+  "modules": [
+   "tests"
+  ],
+  "n": 20,
+  "P2": 20,
+  "P3": 0,
+  "files": 12,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W3-05",
+  "wave": "W3",
+  "modules": [
+   "tests"
+  ],
+  "n": 20,
+  "P2": 20,
+  "P3": 0,
+  "files": 13,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W3-06",
+  "wave": "W3",
+  "modules": [
+   "tests"
+  ],
+  "n": 20,
+  "P2": 20,
+  "P3": 0,
+  "files": 16,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W3-07",
+  "wave": "W3",
+  "modules": [
+   "tests"
+  ],
+  "n": 20,
+  "P2": 20,
+  "P3": 0,
+  "files": 17,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W3-08",
+  "wave": "W3",
+  "modules": [
+   "tests"
+  ],
+  "n": 20,
+  "P2": 20,
+  "P3": 0,
+  "files": 16,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W3-09",
+  "wave": "W3",
+  "modules": [
+   "tests"
+  ],
+  "n": 20,
+  "P2": 20,
+  "P3": 0,
+  "files": 15,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W3-10",
+  "wave": "W3",
+  "modules": [
+   "tests"
+  ],
+  "n": 20,
+  "P2": 20,
+  "P3": 0,
+  "files": 18,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W3-11",
+  "wave": "W3",
+  "modules": [
+   "tests"
+  ],
+  "n": 20,
+  "P2": 20,
+  "P3": 0,
+  "files": 17,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W3-12",
+  "wave": "W3",
+  "modules": [
+   "tests"
+  ],
+  "n": 20,
+  "P2": 20,
+  "P3": 0,
+  "files": 17,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W3-13",
+  "wave": "W3",
+  "modules": [
+   "tests"
+  ],
+  "n": 20,
+  "P2": 20,
+  "P3": 0,
+  "files": 19,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W3-14",
+  "wave": "W3",
+  "modules": [
+   "tests"
+  ],
+  "n": 20,
+  "P2": 20,
+  "P3": 0,
+  "files": 17,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W3-15",
+  "wave": "W3",
+  "modules": [
+   "tests"
+  ],
+  "n": 20,
+  "P2": 20,
+  "P3": 0,
+  "files": 18,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W3-16",
+  "wave": "W3",
+  "modules": [
+   "tests"
+  ],
+  "n": 20,
+  "P2": 20,
+  "P3": 0,
+  "files": 17,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W3-17",
+  "wave": "W3",
+  "modules": [
+   "tests"
+  ],
+  "n": 20,
+  "P2": 20,
+  "P3": 0,
+  "files": 20,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W3-18",
+  "wave": "W3",
+  "modules": [
+   "tests"
+  ],
+  "n": 1,
+  "P2": 1,
+  "P3": 0,
+  "files": 1,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W3-19",
+  "wave": "W3",
+  "modules": [
+   "tests"
+  ],
+  "n": 2,
+  "P2": 2,
+  "P3": 0,
+  "files": 1,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W3-20",
+  "wave": "W3",
+  "modules": [
+   "tests"
+  ],
+  "n": 1,
+  "P2": 1,
+  "P3": 0,
+  "files": 1,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W3-21",
+  "wave": "W3",
+  "modules": [
+   "tests"
+  ],
+  "n": 1,
+  "P2": 1,
+  "P3": 0,
+  "files": 1,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W3-22",
+  "wave": "W3",
+  "modules": [
+   "tests"
+  ],
+  "n": 1,
+  "P2": 1,
+  "P3": 0,
+  "files": 1,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W3-23",
+  "wave": "W3",
+  "modules": [
+   "tests"
+  ],
+  "n": 1,
+  "P2": 1,
+  "P3": 0,
+  "files": 1,
+  "test_file": "tests/test_tests_swarm_w3_23.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W3-24",
+  "wave": "W3",
+  "modules": [
+   "tests"
+  ],
+  "n": 11,
+  "P2": 11,
+  "P3": 0,
+  "files": 8,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W4-01",
+  "wave": "W4",
+  "modules": [
+   "_longtail",
+   "scripts"
+  ],
+  "n": 8,
+  "P2": 0,
+  "P3": 8,
+  "files": 8,
+  "test_file": "tests/test_mixed_swarm_w4_01.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-02",
+  "wave": "W4",
+  "modules": [
+   "data"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_data_swarm_w4_02.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-03",
+  "wave": "W4",
+  "modules": [
+   "_longtail"
+  ],
+  "n": 2,
+  "P2": 0,
+  "P3": 2,
+  "files": 2,
+  "test_file": "tests/test_longtail_swarm_w4_03.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-04",
+  "wave": "W4",
+  "modules": [
+   "_longtail"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_longtail_swarm_w4_04.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-05",
+  "wave": "W4",
+  "modules": [
+   "_longtail"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_longtail_swarm_w4_05.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-06",
+  "wave": "W4",
+  "modules": [
+   "agent"
+  ],
+  "n": 44,
+  "P2": 0,
+  "P3": 44,
+  "files": 16,
+  "test_file": "tests/test_agent_swarm_w4_06.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-07",
+  "wave": "W4",
+  "modules": [
+   "agent"
+  ],
+  "n": 3,
+  "P2": 0,
+  "P3": 3,
+  "files": 3,
+  "test_file": "tests/test_agent_swarm_w4_07.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-08",
+  "wave": "W4",
+  "modules": [
+   "agent"
+  ],
+  "n": 44,
+  "P2": 0,
+  "P3": 44,
+  "files": 13,
+  "test_file": "tests/test_agent_swarm_w4_08.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-09",
+  "wave": "W4",
+  "modules": [
+   "agent"
+  ],
+  "n": 4,
+  "P2": 0,
+  "P3": 4,
+  "files": 2,
+  "test_file": "tests/test_agent_swarm_w4_09.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-10",
+  "wave": "W4",
+  "modules": [
+   "agent"
+  ],
+  "n": 45,
+  "P2": 0,
+  "P3": 45,
+  "files": 24,
+  "test_file": "tests/test_agent_swarm_w4_10.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-11",
+  "wave": "W4",
+  "modules": [
+   "agent"
+  ],
+  "n": 41,
+  "P2": 0,
+  "P3": 41,
+  "files": 15,
+  "test_file": "tests/test_agent_swarm_w4_11.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-12",
+  "wave": "W4",
+  "modules": [
+   "agent"
+  ],
+  "n": 44,
+  "P2": 0,
+  "P3": 44,
+  "files": 22,
+  "test_file": "tests/test_agent_swarm_w4_12.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-13",
+  "wave": "W4",
+  "modules": [
+   "agent"
+  ],
+  "n": 24,
+  "P2": 0,
+  "P3": 24,
+  "files": 20,
+  "test_file": "tests/test_agent_swarm_w4_13.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-14",
+  "wave": "W4",
+  "modules": [
+   "analysis"
+  ],
+  "n": 40,
+  "P2": 0,
+  "P3": 40,
+  "files": 27,
+  "test_file": "tests/test_analysis_swarm_w4_14.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-15",
+  "wave": "W4",
+  "modules": [
+   "app"
+  ],
+  "n": 45,
+  "P2": 0,
+  "P3": 45,
+  "files": 29,
+  "test_file": "tests/test_app_swarm_w4_15.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-16",
+  "wave": "W4",
+  "modules": [
+   "app"
+  ],
+  "n": 36,
+  "P2": 0,
+  "P3": 36,
+  "files": 19,
+  "test_file": "tests/test_app_swarm_w4_16.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-17",
+  "wave": "W4",
+  "modules": [
+   "app"
+  ],
+  "n": 43,
+  "P2": 0,
+  "P3": 43,
+  "files": 26,
+  "test_file": "tests/test_app_swarm_w4_17.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-18",
+  "wave": "W4",
+  "modules": [
+   "app"
+  ],
+  "n": 15,
+  "P2": 0,
+  "P3": 15,
+  "files": 6,
+  "test_file": "tests/test_app_swarm_w4_18.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-19",
+  "wave": "W4",
+  "modules": [
+   "app"
+  ],
+  "n": 43,
+  "P2": 0,
+  "P3": 43,
+  "files": 27,
+  "test_file": "tests/test_app_swarm_w4_19.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-20",
+  "wave": "W4",
+  "modules": [
+   "app"
+  ],
+  "n": 28,
+  "P2": 0,
+  "P3": 28,
+  "files": 15,
+  "test_file": "tests/test_app_swarm_w4_20.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-21",
+  "wave": "W4",
+  "modules": [
+   "app"
+  ],
+  "n": 44,
+  "P2": 0,
+  "P3": 44,
+  "files": 17,
+  "test_file": "tests/test_app_swarm_w4_21.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-22",
+  "wave": "W4",
+  "modules": [
+   "app"
+  ],
+  "n": 32,
+  "P2": 0,
+  "P3": 32,
+  "files": 16,
+  "test_file": "tests/test_app_swarm_w4_22.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-23",
+  "wave": "W4",
+  "modules": [
+   "app",
+   "processing"
+  ],
+  "n": 45,
+  "P2": 0,
+  "P3": 45,
+  "files": 21,
+  "test_file": "tests/test_mixed_swarm_w4_23.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-24",
+  "wave": "W4",
+  "modules": [
+   "app",
+   "cli",
+   "processing",
+   "workflow"
+  ],
+  "n": 40,
+  "P2": 0,
+  "P3": 40,
+  "files": 20,
+  "test_file": "tests/test_mixed_swarm_w4_24.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-25",
+  "wave": "W4",
+  "modules": [
+   "_longtail",
+   "longtail",
+   "workflow"
+  ],
+  "n": 17,
+  "P2": 0,
+  "P3": 17,
+  "files": 12,
+  "test_file": "tests/test_mixed_swarm_w4_25.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-26",
+  "wave": "W4",
+  "modules": [
+   "data"
+  ],
+  "n": 30,
+  "P2": 0,
+  "P3": 30,
+  "files": 13,
+  "test_file": "tests/test_data_swarm_w4_26.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-27",
+  "wave": "W4",
+  "modules": [
+   "data"
+  ],
+  "n": 35,
+  "P2": 0,
+  "P3": 35,
+  "files": 14,
+  "test_file": "tests/test_data_swarm_w4_27.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-28",
+  "wave": "W4",
+  "modules": [
+   "data"
+  ],
+  "n": 23,
+  "P2": 0,
+  "P3": 23,
+  "files": 14,
+  "test_file": "tests/test_data_swarm_w4_28.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-29",
+  "wave": "W4",
+  "modules": [
+   "experiment"
+  ],
+  "n": 39,
+  "P2": 0,
+  "P3": 39,
+  "files": 20,
+  "test_file": "tests/test_experiment_swarm_w4_29.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-30",
+  "wave": "W4",
+  "modules": [
+   "_longtail",
+   "experiment",
+   "longtail"
+  ],
+  "n": 45,
+  "P2": 0,
+  "P3": 45,
+  "files": 29,
+  "test_file": "tests/test_mixed_swarm_w4_30.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-31",
+  "wave": "W4",
+  "modules": [
+   "geospatial"
+  ],
+  "n": 45,
+  "P2": 0,
+  "P3": 45,
+  "files": 17,
+  "test_file": "tests/test_geospatial_swarm_w4_31.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-32",
+  "wave": "W4",
+  "modules": [
+   "geospatial"
+  ],
+  "n": 35,
+  "P2": 0,
+  "P3": 35,
+  "files": 18,
+  "test_file": "tests/test_geospatial_swarm_w4_32.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-33",
+  "wave": "W4",
+  "modules": [
+   "geospatial"
+  ],
+  "n": 35,
+  "P2": 0,
+  "P3": 35,
+  "files": 18,
+  "test_file": "tests/test_geospatial_swarm_w4_33.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-34",
+  "wave": "W4",
+  "modules": [
+   "_longtail",
+   "longtail",
+   "operators"
+  ],
+  "n": 38,
+  "P2": 0,
+  "P3": 38,
+  "files": 18,
+  "test_file": "tests/test_mixed_swarm_w4_34.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-35",
+  "wave": "W4",
+  "modules": [
+   "operators"
+  ],
+  "n": 41,
+  "P2": 0,
+  "P3": 41,
+  "files": 22,
+  "test_file": "tests/test_operators_swarm_w4_35.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-36",
+  "wave": "W4",
+  "modules": [
+   "operators"
+  ],
+  "n": 8,
+  "P2": 0,
+  "P3": 8,
+  "files": 5,
+  "test_file": "tests/test_operators_swarm_w4_36.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-37",
+  "wave": "W4",
+  "modules": [
+   "operators"
+  ],
+  "n": 45,
+  "P2": 0,
+  "P3": 45,
+  "files": 29,
+  "test_file": "tests/test_operators_swarm_w4_37.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-38",
+  "wave": "W4",
+  "modules": [
+   "operators",
+   "processing"
+  ],
+  "n": 45,
+  "P2": 0,
+  "P3": 45,
+  "files": 29,
+  "test_file": "tests/test_mixed_swarm_w4_38.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-39",
+  "wave": "W4",
+  "modules": [
+   "operators"
+  ],
+  "n": 33,
+  "P2": 0,
+  "P3": 33,
+  "files": 24,
+  "test_file": "tests/test_operators_swarm_w4_39.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-40",
+  "wave": "W4",
+  "modules": [
+   "_longtail",
+   "operators",
+   "sdk",
+   "workflow"
+  ],
+  "n": 36,
+  "P2": 0,
+  "P3": 36,
+  "files": 21,
+  "test_file": "tests/test_mixed_swarm_w4_40.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-41",
+  "wave": "W4",
+  "modules": [
+   "_longtail",
+   "plugins",
+   "sdk",
+   "workflow"
+  ],
+  "n": 30,
+  "P2": 0,
+  "P3": 30,
+  "files": 16,
+  "test_file": "tests/test_mixed_swarm_w4_41.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-42",
+  "wave": "W4",
+  "modules": [
+   "processing"
+  ],
+  "n": 45,
+  "P2": 0,
+  "P3": 45,
+  "files": 28,
+  "test_file": "tests/test_processing_swarm_w4_42.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-43",
+  "wave": "W4",
+  "modules": [
+   "processing"
+  ],
+  "n": 45,
+  "P2": 0,
+  "P3": 45,
+  "files": 35,
+  "test_file": "tests/test_processing_swarm_w4_43.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-44",
+  "wave": "W4",
+  "modules": [
+   "processing"
+  ],
+  "n": 45,
+  "P2": 0,
+  "P3": 45,
+  "files": 29,
+  "test_file": "tests/test_processing_swarm_w4_44.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-45",
+  "wave": "W4",
+  "modules": [
+   "processing"
+  ],
+  "n": 8,
+  "P2": 0,
+  "P3": 8,
+  "files": 4,
+  "test_file": "tests/test_processing_swarm_w4_45.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-46",
+  "wave": "W4",
+  "modules": [
+   "processing"
+  ],
+  "n": 42,
+  "P2": 0,
+  "P3": 42,
+  "files": 25,
+  "test_file": "tests/test_processing_swarm_w4_46.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-47",
+  "wave": "W4",
+  "modules": [
+   "processing"
+  ],
+  "n": 45,
+  "P2": 0,
+  "P3": 45,
+  "files": 29,
+  "test_file": "tests/test_processing_swarm_w4_47.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-48",
+  "wave": "W4",
+  "modules": [
+   "processing",
+   "python",
+   "sdk"
+  ],
+  "n": 45,
+  "P2": 0,
+  "P3": 45,
+  "files": 20,
+  "test_file": "tests/test_mixed_swarm_w4_48.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-49",
+  "wave": "W4",
+  "modules": [
+   "_longtail",
+   "longtail",
+   "sdk",
+   "workflow"
+  ],
+  "n": 40,
+  "P2": 0,
+  "P3": 40,
+  "files": 28,
+  "test_file": "tests/test_mixed_swarm_w4_49.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-50",
+  "wave": "W4",
+  "modules": [
+   "_longtail",
+   "sdk"
+  ],
+  "n": 43,
+  "P2": 0,
+  "P3": 43,
+  "files": 18,
+  "test_file": "tests/test_mixed_swarm_w4_50.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-51",
+  "wave": "W4",
+  "modules": [
+   "_longtail",
+   "experiment",
+   "longtail",
+   "workflow"
+  ],
+  "n": 44,
+  "P2": 0,
+  "P3": 44,
+  "files": 31,
+  "test_file": "tests/test_mixed_swarm_w4_51.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-52",
+  "wave": "W4",
+  "modules": [
+   "_longtail",
+   "workflow"
+  ],
+  "n": 21,
+  "P2": 0,
+  "P3": 21,
+  "files": 11,
+  "test_file": "tests/test_mixed_swarm_w4_52.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-53",
+  "wave": "W4",
+  "modules": [
+   "_longtail"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_longtail_swarm_w4_53.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-54",
+  "wave": "W4",
+  "modules": [
+   "scripts"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_scripts_swarm_w4_54.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-55",
+  "wave": "W4",
+  "modules": [
+   "scripts"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_scripts_swarm_w4_55.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-56",
+  "wave": "W4",
+  "modules": [
+   "scripts"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_scripts_swarm_w4_56.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-57",
+  "wave": "W4",
+  "modules": [
+   "scripts"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_scripts_swarm_w4_57.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-58",
+  "wave": "W4",
+  "modules": [
+   "scripts"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_scripts_swarm_w4_58.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-59",
+  "wave": "W4",
+  "modules": [
+   "scripts"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_scripts_swarm_w4_59.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-60",
+  "wave": "W4",
+  "modules": [
+   "scripts"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_scripts_swarm_w4_60.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-61",
+  "wave": "W4",
+  "modules": [
+   "scripts"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_scripts_swarm_w4_61.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-62",
+  "wave": "W4",
+  "modules": [
+   "scripts"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_scripts_swarm_w4_62.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-63",
+  "wave": "W4",
+  "modules": [
+   "scripts"
+  ],
+  "n": 2,
+  "P2": 0,
+  "P3": 2,
+  "files": 1,
+  "test_file": "tests/test_scripts_swarm_w4_63.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-64",
+  "wave": "W4",
+  "modules": [
+   "scripts"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_scripts_swarm_w4_64.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-65",
+  "wave": "W4",
+  "modules": [
+   "scripts"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_scripts_swarm_w4_65.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-66",
+  "wave": "W4",
+  "modules": [
+   "scripts"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_scripts_swarm_w4_66.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-67",
+  "wave": "W4",
+  "modules": [
+   "scripts"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_scripts_swarm_w4_67.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-68",
+  "wave": "W4",
+  "modules": [
+   "scripts"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_scripts_swarm_w4_68.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-69",
+  "wave": "W4",
+  "modules": [
+   "scripts"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_scripts_swarm_w4_69.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-70",
+  "wave": "W4",
+  "modules": [
+   "scripts"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_scripts_swarm_w4_70.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-71",
+  "wave": "W4",
+  "modules": [
+   "scripts"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_scripts_swarm_w4_71.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-72",
+  "wave": "W4",
+  "modules": [
+   "scripts"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_scripts_swarm_w4_72.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-73",
+  "wave": "W4",
+  "modules": [
+   "scripts"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_scripts_swarm_w4_73.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-74",
+  "wave": "W4",
+  "modules": [
+   "scripts"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_scripts_swarm_w4_74.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-75",
+  "wave": "W4",
+  "modules": [
+   "scripts"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_scripts_swarm_w4_75.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-76",
+  "wave": "W4",
+  "modules": [
+   "scripts"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_scripts_swarm_w4_76.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-77",
+  "wave": "W4",
+  "modules": [
+   "scripts"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_scripts_swarm_w4_77.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W4-78",
+  "wave": "W4",
+  "modules": [
+   "app",
+   "operators",
+   "processing"
+  ],
+  "n": 29,
+  "P2": 0,
+  "P3": 29,
+  "files": 0,
+  "test_file": "tests/test_mixed_swarm_w4_78.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W5-01",
+  "wave": "W5",
+  "modules": [
+   "core"
+  ],
+  "n": 50,
+  "P2": 0,
+  "P3": 50,
+  "files": 34,
+  "test_file": "tests/test_core_swarm_w5_01.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W5-02",
+  "wave": "W5",
+  "modules": [
+   "core"
+  ],
+  "n": 50,
+  "P2": 0,
+  "P3": 50,
+  "files": 35,
+  "test_file": "tests/test_core_swarm_w5_02.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W5-03",
+  "wave": "W5",
+  "modules": [
+   "core"
+  ],
+  "n": 50,
+  "P2": 0,
+  "P3": 50,
+  "files": 38,
+  "test_file": "tests/test_core_swarm_w5_03.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W5-04",
+  "wave": "W5",
+  "modules": [
+   "core"
+  ],
+  "n": 50,
+  "P2": 0,
+  "P3": 50,
+  "files": 37,
+  "test_file": "tests/test_core_swarm_w5_04.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W5-05",
+  "wave": "W5",
+  "modules": [
+   "core"
+  ],
+  "n": 37,
+  "P2": 0,
+  "P3": 37,
+  "files": 19,
+  "test_file": "tests/test_core_swarm_w5_05.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W5-06",
+  "wave": "W5",
+  "modules": [
+   "core"
+  ],
+  "n": 47,
+  "P2": 0,
+  "P3": 47,
+  "files": 30,
+  "test_file": "tests/test_core_swarm_w5_06.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W5-07",
+  "wave": "W5",
+  "modules": [
+   "core"
+  ],
+  "n": 50,
+  "P2": 0,
+  "P3": 50,
+  "files": 41,
+  "test_file": "tests/test_core_swarm_w5_07.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W5-08",
+  "wave": "W5",
+  "modules": [
+   "core"
+  ],
+  "n": 50,
+  "P2": 0,
+  "P3": 50,
+  "files": 31,
+  "test_file": "tests/test_core_swarm_w5_08.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W5-09",
+  "wave": "W5",
+  "modules": [
+   "core"
+  ],
+  "n": 41,
+  "P2": 0,
+  "P3": 41,
+  "files": 33,
+  "test_file": "tests/test_core_swarm_w5_09.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W5-10",
+  "wave": "W5",
+  "modules": [
+   "core"
+  ],
+  "n": 44,
+  "P2": 0,
+  "P3": 44,
+  "files": 29,
+  "test_file": "tests/test_core_swarm_w5_10.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W5-11",
+  "wave": "W5",
+  "modules": [
+   "core"
+  ],
+  "n": 34,
+  "P2": 0,
+  "P3": 34,
+  "files": 21,
+  "test_file": "tests/test_core_swarm_w5_11.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W5-12",
+  "wave": "W5",
+  "modules": [
+   "core"
+  ],
+  "n": 41,
+  "P2": 0,
+  "P3": 41,
+  "files": 35,
+  "test_file": "tests/test_core_swarm_w5_12.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W5-13",
+  "wave": "W5",
+  "modules": [
+   "core"
+  ],
+  "n": 43,
+  "P2": 0,
+  "P3": 43,
+  "files": 26,
+  "test_file": "tests/test_core_swarm_w5_13.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W5-14",
+  "wave": "W5",
+  "modules": [
+   "core"
+  ],
+  "n": 49,
+  "P2": 0,
+  "P3": 49,
+  "files": 32,
+  "test_file": "tests/test_core_swarm_w5_14.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W5-15",
+  "wave": "W5",
+  "modules": [
+   "core"
+  ],
+  "n": 22,
+  "P2": 0,
+  "P3": 22,
+  "files": 15,
+  "test_file": "tests/test_core_swarm_w5_15.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W5-16",
+  "wave": "W5",
+  "modules": [
+   "gui"
+  ],
+  "n": 50,
+  "P2": 0,
+  "P3": 50,
+  "files": 36,
+  "test_file": "tests/test_gui_swarm_w5_16.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W5-17",
+  "wave": "W5",
+  "modules": [
+   "gui"
+  ],
+  "n": 50,
+  "P2": 0,
+  "P3": 50,
+  "files": 45,
+  "test_file": "tests/test_gui_swarm_w5_17.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W5-18",
+  "wave": "W5",
+  "modules": [
+   "gui"
+  ],
+  "n": 49,
+  "P2": 0,
+  "P3": 49,
+  "files": 44,
+  "test_file": "tests/test_gui_swarm_w5_18.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W5-19",
+  "wave": "W5",
+  "modules": [
+   "gui"
+  ],
+  "n": 49,
+  "P2": 0,
+  "P3": 49,
+  "files": 43,
+  "test_file": "tests/test_gui_swarm_w5_19.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W5-20",
+  "wave": "W5",
+  "modules": [
+   "gui"
+  ],
+  "n": 50,
+  "P2": 0,
+  "P3": 50,
+  "files": 37,
+  "test_file": "tests/test_gui_swarm_w5_20.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W5-21",
+  "wave": "W5",
+  "modules": [
+   "gui"
+  ],
+  "n": 24,
+  "P2": 0,
+  "P3": 24,
+  "files": 16,
+  "test_file": "tests/test_gui_swarm_w5_21.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W5-22",
+  "wave": "W5",
+  "modules": [
+   "gui"
+  ],
+  "n": 47,
+  "P2": 0,
+  "P3": 47,
+  "files": 29,
+  "test_file": "tests/test_gui_swarm_w5_22.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W5-23",
+  "wave": "W5",
+  "modules": [
+   "gui"
+  ],
+  "n": 32,
+  "P2": 0,
+  "P3": 32,
+  "files": 29,
+  "test_file": "tests/test_gui_swarm_w5_23.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W5-24",
+  "wave": "W5",
+  "modules": [
+   "gui"
+  ],
+  "n": 48,
+  "P2": 0,
+  "P3": 48,
+  "files": 29,
+  "test_file": "tests/test_gui_swarm_w5_24.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W5-25",
+  "wave": "W5",
+  "modules": [
+   "gui"
+  ],
+  "n": 5,
+  "P2": 0,
+  "P3": 5,
+  "files": 3,
+  "test_file": "tests/test_gui_swarm_w5_25.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W5-26",
+  "wave": "W5",
+  "modules": [
+   "core",
+   "gui"
+  ],
+  "n": 12,
+  "P2": 0,
+  "P3": 12,
+  "files": 0,
+  "test_file": "tests/test_mixed_swarm_w5_26.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6-01",
+  "wave": "W6",
+  "modules": [
+   "tests"
+  ],
+  "n": 2,
+  "P2": 0,
+  "P3": 2,
+  "files": 2,
+  "test_file": "tests/test_tests_swarm_w6_01.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6-02",
+  "wave": "W6",
+  "modules": [
+   "tests"
+  ],
+  "n": 50,
+  "P2": 0,
+  "P3": 50,
+  "files": 38,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W6-03",
+  "wave": "W6",
+  "modules": [
+   "tests"
+  ],
+  "n": 50,
+  "P2": 0,
+  "P3": 50,
+  "files": 30,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W6-04",
+  "wave": "W6",
+  "modules": [
+   "tests"
+  ],
+  "n": 50,
+  "P2": 0,
+  "P3": 50,
+  "files": 31,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W6-05",
+  "wave": "W6",
+  "modules": [
+   "tests"
+  ],
+  "n": 50,
+  "P2": 0,
+  "P3": 50,
+  "files": 28,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W6-06",
+  "wave": "W6",
+  "modules": [
+   "tests"
+  ],
+  "n": 50,
+  "P2": 0,
+  "P3": 50,
+  "files": 27,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W6-07",
+  "wave": "W6",
+  "modules": [
+   "tests"
+  ],
+  "n": 50,
+  "P2": 0,
+  "P3": 50,
+  "files": 39,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W6-08",
+  "wave": "W6",
+  "modules": [
+   "tests"
+  ],
+  "n": 50,
+  "P2": 0,
+  "P3": 50,
+  "files": 35,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W6-09",
+  "wave": "W6",
+  "modules": [
+   "tests"
+  ],
+  "n": 50,
+  "P2": 0,
+  "P3": 50,
+  "files": 38,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W6-10",
+  "wave": "W6",
+  "modules": [
+   "tests"
+  ],
+  "n": 50,
+  "P2": 0,
+  "P3": 50,
+  "files": 27,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W6-11",
+  "wave": "W6",
+  "modules": [
+   "tests"
+  ],
+  "n": 50,
+  "P2": 0,
+  "P3": 50,
+  "files": 31,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W6-12",
+  "wave": "W6",
+  "modules": [
+   "tests"
+  ],
+  "n": 50,
+  "P2": 0,
+  "P3": 50,
+  "files": 38,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W6-13",
+  "wave": "W6",
+  "modules": [
+   "tests"
+  ],
+  "n": 50,
+  "P2": 0,
+  "P3": 50,
+  "files": 34,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W6-14",
+  "wave": "W6",
+  "modules": [
+   "tests"
+  ],
+  "n": 50,
+  "P2": 0,
+  "P3": 50,
+  "files": 35,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W6-15",
+  "wave": "W6",
+  "modules": [
+   "tests"
+  ],
+  "n": 50,
+  "P2": 0,
+  "P3": 50,
+  "files": 40,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W6-16",
+  "wave": "W6",
+  "modules": [
+   "tests"
+  ],
+  "n": 50,
+  "P2": 0,
+  "P3": 50,
+  "files": 37,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W6-17",
+  "wave": "W6",
+  "modules": [
+   "tests"
+  ],
+  "n": 50,
+  "P2": 0,
+  "P3": 50,
+  "files": 36,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W6-18",
+  "wave": "W6",
+  "modules": [
+   "tests"
+  ],
+  "n": 50,
+  "P2": 0,
+  "P3": 50,
+  "files": 35,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W6-19",
+  "wave": "W6",
+  "modules": [
+   "tests"
+  ],
+  "n": 50,
+  "P2": 0,
+  "P3": 50,
+  "files": 33,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W6-20",
+  "wave": "W6",
+  "modules": [
+   "tests"
+  ],
+  "n": 50,
+  "P2": 0,
+  "P3": 50,
+  "files": 31,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W6-21",
+  "wave": "W6",
+  "modules": [
+   "tests"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_tests_swarm_w6_21.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6-22",
+  "wave": "W6",
+  "modules": [
+   "tests"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W6-23",
+  "wave": "W6",
+  "modules": [
+   "tests"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W6-24",
+  "wave": "W6",
+  "modules": [
+   "tests"
+  ],
+  "n": 4,
+  "P2": 0,
+  "P3": 4,
+  "files": 1,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W6-25",
+  "wave": "W6",
+  "modules": [
+   "tests"
+  ],
+  "n": 4,
+  "P2": 0,
+  "P3": 4,
+  "files": 1,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W6-26",
+  "wave": "W6",
+  "modules": [
+   "tests"
+  ],
+  "n": 10,
+  "P2": 0,
+  "P3": 10,
+  "files": 7,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W6-27",
+  "wave": "W6",
+  "modules": [
+   "tests"
+  ],
+  "n": 22,
+  "P2": 0,
+  "P3": 22,
+  "files": 12,
+  "test_file": null,
+  "edits_tests": true
+ },
+ {
+  "id": "W6-28",
+  "wave": "W6",
+  "modules": [
+   "tests"
+  ],
+  "n": 2,
+  "P2": 0,
+  "P3": 2,
+  "files": 1,
+  "test_file": "tests/test_tests_swarm_w6_28.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6-29",
+  "wave": "W6",
+  "modules": [
+   "tests"
+  ],
+  "n": 8,
+  "P2": 0,
+  "P3": 8,
+  "files": 0,
+  "test_file": "tests/test_tests_swarm_w6_29.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-01",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 39,
+  "P2": 0,
+  "P3": 39,
+  "files": 33,
+  "test_file": "tests/test_buildci_swarm_w6b_01.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-02",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 29,
+  "P2": 0,
+  "P3": 29,
+  "files": 27,
+  "test_file": "tests/test_buildci_swarm_w6b_02.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-03",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 2,
+  "P2": 0,
+  "P3": 2,
+  "files": 2,
+  "test_file": "tests/test_buildci_swarm_w6b_03.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-04",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 7,
+  "P2": 0,
+  "P3": 7,
+  "files": 6,
+  "test_file": "tests/test_buildci_swarm_w6b_04.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-05",
+  "wave": "W6b",
+  "modules": [
+   "vendored"
+  ],
+  "n": 20,
+  "P2": 0,
+  "P3": 20,
+  "files": 13,
+  "test_file": "tests/test_vendored_swarm_w6b_05.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-06",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 4,
+  "P2": 0,
+  "P3": 4,
+  "files": 4,
+  "test_file": "tests/test_buildci_swarm_w6b_06.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-07",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 2,
+  "P2": 0,
+  "P3": 2,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_07.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-08",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_08.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-09",
+  "wave": "W6b",
+  "modules": [
+   "build-ci",
+   "build-ci-tests",
+   "vendored"
+  ],
+  "n": 12,
+  "P2": 0,
+  "P3": 12,
+  "files": 1,
+  "test_file": "tests/test_mixed_swarm_w6b_09.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-10",
+  "wave": "W6b",
+  "modules": [
+   "build-ci-tests"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildcitests_swarm_w6b_10.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-11",
+  "wave": "W6b",
+  "modules": [
+   "vendored"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_vendored_swarm_w6b_11.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-12",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_12.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-13",
+  "wave": "W6b",
+  "modules": [
+   "build-ci-tests"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildcitests_swarm_w6b_13.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-14",
+  "wave": "W6b",
+  "modules": [
+   "build-ci-tests"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildcitests_swarm_w6b_14.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-15",
+  "wave": "W6b",
+  "modules": [
+   "build-ci-tests"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildcitests_swarm_w6b_15.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-16",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_16.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-17",
+  "wave": "W6b",
+  "modules": [
+   "build-ci-tests"
+  ],
+  "n": 2,
+  "P2": 0,
+  "P3": 2,
+  "files": 1,
+  "test_file": "tests/test_buildcitests_swarm_w6b_17.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-18",
+  "wave": "W6b",
+  "modules": [
+   "build-ci",
+   "build-ci-tests"
+  ],
+  "n": 4,
+  "P2": 0,
+  "P3": 4,
+  "files": 1,
+  "test_file": "tests/test_mixed_swarm_w6b_18.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-19",
+  "wave": "W6b",
+  "modules": [
+   "build-ci-tests"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildcitests_swarm_w6b_19.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-20",
+  "wave": "W6b",
+  "modules": [
+   "build-ci-tests"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildcitests_swarm_w6b_20.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-21",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_21.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-22",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_22.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-23",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_23.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-24",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 2,
+  "P2": 0,
+  "P3": 2,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_24.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-25",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_25.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-26",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 2,
+  "P2": 0,
+  "P3": 2,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_26.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-27",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_27.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-28",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_28.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-29",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_29.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-30",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_30.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-31",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_31.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-32",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_32.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-33",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_33.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-34",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_34.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-35",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_35.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-36",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_36.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-37",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_37.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-38",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_38.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-39",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_39.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-40",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_40.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-41",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_41.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-42",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_42.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-43",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_43.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-44",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_44.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-45",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_45.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-46",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_46.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-47",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 2,
+  "P2": 0,
+  "P3": 2,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_47.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-48",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_48.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-49",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 2,
+  "P2": 0,
+  "P3": 2,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_49.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-50",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_50.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-51",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 2,
+  "P2": 0,
+  "P3": 2,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_51.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-52",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_52.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-53",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 2,
+  "P2": 0,
+  "P3": 2,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_53.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-54",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 1,
+  "P2": 0,
+  "P3": 1,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_54.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-55",
+  "wave": "W6b",
+  "modules": [
+   "build-ci"
+  ],
+  "n": 13,
+  "P2": 0,
+  "P3": 13,
+  "files": 1,
+  "test_file": "tests/test_buildci_swarm_w6b_55.cpp",
+  "edits_tests": false
+ },
+ {
+  "id": "W6b-56",
+  "wave": "W6b",
+  "modules": [
+   "build-ci-tests",
+   "vendored"
+  ],
+  "n": 7,
+  "P2": 0,
+  "P3": 7,
+  "files": 0,
+  "test_file": "tests/test_mixed_swarm_w6b_56.cpp",
+  "edits_tests": false
+ }
+]
