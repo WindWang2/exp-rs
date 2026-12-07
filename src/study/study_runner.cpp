@@ -4,6 +4,7 @@
 #include "experiment/experiment_matrix.h"
 #include "experiment/experiment_store.h"
 #include "experiment/experiment_types.h"
+#include "experiment/metric_path.h"
 #include "experiment/run_recorder.h"
 
 #include <QDateTime>
@@ -35,9 +36,11 @@ QJsonObject selectMetrics( const QStringList &metricNames, const QJsonObject &pa
     QJsonObject metrics;
     for ( const QString &name : metricNames )
     {
-        const auto value = payload.value( name );
-        if ( value.isDouble() )
-            metrics.insert( name, value.toDouble() );
+        // Dotted paths are the analysis-side contract (metricValueAtPath);
+        // resolving only top-level keys recorded nothing for nested specs, so
+        // curves/optimum claims ran on zero evidence.
+        if ( const auto value = sicnu::experiment::metricValueAtPath( payload, name ) )
+            metrics.insert( name, *value );
     }
     return metrics;
 }

@@ -668,7 +668,9 @@ Json::Value PluginManifest::toJson() const
     // host-process worker's load params serialize through this method; a
     // dropped "runtime" silently demoted host-process plugins to
     // in-process on every cache hit (the fixture crash-in-CLI bug class).
-    json["runtime"] = pluginRuntimeKindName( runtime );
+    json["runtime"] = ( runtimeUnknown && !runtimeDeclared.empty() )
+                        ? runtimeDeclared
+                        : pluginRuntimeKindName( runtime );
     // Project the python section whenever it carries content — the parser
     // reads it regardless of entrypoint kind, so a native plugin with an
     // auxiliary python payload must survive a round trip (found by the 9.0
@@ -809,6 +811,7 @@ bool parsePluginManifestObject( const Json::Value &json, PluginManifest &out,
         // runtime values strictly so a load never guesses.
         out.runtime = PluginRuntimeKind::InProcess;
         out.runtimeUnknown = true;
+        out.runtimeDeclared = runtimeName;
         out.warnings.push_back( "unknown runtime '" + runtimeName + "'; loaded in-process" );
     }
     if ( json.isMember( "access" ) )

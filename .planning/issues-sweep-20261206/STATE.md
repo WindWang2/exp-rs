@@ -285,6 +285,25 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   suite: none separate — recipe/science-context/trace/python-channel suites
   cover the changes.
 
+- **W1-38 complete (scientific-state/SDK/study/teaching/verification, same
+  stacked branch)**: 18 findings — 12 fixed, 4 already fixed upstream, 2
+  deferred (IPC handle TOCTOU and the blocking worker start, each with a
+  concrete design proposal). Numeric metadata parsing is locale-independent
+  (from_chars); a date-only catalog day and a same-day timestamp merge as
+  one acquisition; unknown manifest runtimes keep their raw token across the
+  cache round trip; quota 0 inherits the host ceiling instead of disabling
+  it; unloadAll releases native plugin instances through a local loader and
+  never tears down busy entries; commands-only UI schemas respect the
+  contribution budget; the QWT stub derives yMin from data; study metrics
+  resolve dotted paths through the analysis-side helper; batch reports
+  require their schema; LabSpec's legal keys are the union of both schemas
+  and the shipped labs; teaching fallbacks state budget/undecided reasons
+  instead of claiming success; the spec-digest comparator is a strict weak
+  order. Cross-file follow-ups: gdal_state_facts strtod,
+  plugin_capabilities/plugin_index path decoding, UI host command cap.
+  `test_study_e2e`'s capsule-export failure is pre-existing on this machine
+  (reproduces with the study change stashed).
+
 ## Resuming on another machine
 
 1. Fetch `WindWang2/exp-rs`, check out the PR branch (see the open PR).
@@ -310,8 +329,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
 
 ## Remaining queue
 
-- W1 (P2 self-developed): 38–42
-  (01–37 have complete ledgers and `.done` markers).
+- W1 (P2 self-developed): 39–42
+  (01–38 have complete ledgers and `.done` markers).
 - W2: vendored QGIS core/gui P2 (23 clusters).
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).

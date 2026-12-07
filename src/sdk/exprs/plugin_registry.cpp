@@ -2063,10 +2063,13 @@ void PluginRegistry::unloadAll()
         std::lock_guard<std::recursive_mutex> lock( gRegistryMutex );
         if ( !mLoader )
         {
-            // No native load ever happened; manifest-kind bookkeeping entries
-            // have no library to unload, but their sink contributions still
-            // need the revoke pass for symmetry.
-            for ( const std::string &id : ids )
+            // mLoader is created lazily by unload(); a native plugin loaded
+            // through load() never creates one, so this is the COMMON exit
+            // path. Only drained ids may be torn down — busy entries stay
+            // Loaded and get the PluginInUse diagnostic below (the old code
+            // moved every busy entry out and then skipped the release because
+            // mLoader was null, leaking the instance and skipping shutdown).
+            for ( const std::string &id : drained )
             {
                 auto iterator = std::find_if( mLoaded.begin(), mLoaded.end(),
                                               [&]( const LoadedPlugin &entry ) {
@@ -2097,12 +2100,17 @@ void PluginRegistry::unloadAll()
             }
         }
     }
+    // Release every drained entry even when no loader instance exists yet:
+    // unload() is self-contained (shutdown → delete → dlclose), so a local
+    // loader performs the same teardown. Without this the most common exit
+    // path (native plugins loaded via load(), no unload() call) leaked the
+    // plugin instance and never ran shutdown()/dlclose.
+    PluginLoader fallbackLoader;
     for ( LoadedPlugin &entry : toUnload )
     {
         if ( mSink && !gDestructing )
             mSink->revokePlugin( entry.pluginId );
-        if ( mLoader )
-            mLoader->unload( entry, teardownLog );
+        ( mLoader ? *mLoader : fallbackLoader ).unload( entry, teardownLog );
     }
     // PluginDiagnosticLog::add is an unsynchronized push_back — collect the
     // teardown evidence in a local log and merge under the registry lock

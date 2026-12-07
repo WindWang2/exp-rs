@@ -295,12 +295,17 @@ Json::Value canonicalProjection( const VerificationSpec &spec )
                    std::string leftText;
                    std::string rightText;
                    std::string ignore;
-                   if ( canonicalJson( left, leftText, ignore )
-                        && canonicalJson( right, rightText, ignore ) )
-                   {
-                       return leftText < rightText;
-                   }
-                   return false;
+                   const bool leftOk = canonicalJson( left, leftText, ignore );
+                   const bool rightOk = canonicalJson( right, rightText, ignore );
+                   // Canonicalizability is part of the ordering key: when one
+                   // side cannot be canonicalized the comparator used to fall
+                   // back inconsistently, breaking std::sort's strict weak
+                   // ordering (UB) for duplicate-id specs.
+                   if ( leftOk != rightOk )
+                       return leftOk; // canonicalizable entries order first
+                   if ( !leftOk )
+                       return false; // both equivalent
+                   return leftText < rightText;
                } );
 
     Json::Value sorted{ Json::arrayValue };

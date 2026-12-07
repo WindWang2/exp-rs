@@ -353,6 +353,13 @@ PluginUiSchemaParseResult validatePluginUiSchema( const Json::Value &schema,
     }
 
     size_t budget = commands.isNull() ? 0 : commands.size();
+    // A commands-only schema never reached validateEntries' budget check, so
+    // the host registered an unbounded command/action list.
+    if ( budget > limits.maxContributions )
+    {
+        fail( errors, "commands", "total entries exceed the contribution cap" );
+        return result;
+    }
     std::set<std::string> nothing; // entries without command refs
     const Json::Value &menuItems = schema[ "menuItems" ];
     const Json::Value &contextActions = schema[ "contextActions" ];

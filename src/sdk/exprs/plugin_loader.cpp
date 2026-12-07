@@ -9,6 +9,8 @@
 #if defined( _WIN32 )
 #include <windows.h>
 #include <filesystem>
+
+#include "platform/portable.h"
 #else
 #include <dlfcn.h>
 #endif
@@ -68,7 +70,10 @@ void *openLibrary( const std::string &libraryPath, std::string &error )
     // Native (backslash) spelling: manifest/CMake paths carry forward
     // slashes, and LoadLibraryExW is strictest about the absolute form the
     // altered search order requires.
-    std::filesystem::path path( libraryPath );
+    // UTF-8 -> wide via the shared portable seam: constructing fs::path from
+    // a narrow std::string decodes it with the process ACP, so a non-ASCII
+    // plugin path either failed to load or resolved to a different file.
+    std::filesystem::path path = sicnu::portable::pathFromUtf8( libraryPath );
     path.make_preferred();
     const std::wstring wide = path.wstring();
     HMODULE handle = ::LoadLibraryExW( wide.c_str(), nullptr,
