@@ -958,7 +958,7 @@ SchemaFormBuilder::buildField( const QString &path, const Json::Value &prop, int
       // Buttons navigate by path at click time: m_fields (and nested
       // children vectors) reallocate during builds, so a captured Field&
       // would dangle.
-      QString fieldPath = path;
+      const QString fieldPath( path );
       connect( add, &QPushButton::clicked, this, [this, fieldPath]()
       {
         if ( Field *f = findFieldMutable( m_fields, fieldPath ) )

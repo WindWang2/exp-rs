@@ -2910,7 +2910,7 @@ void QgsClassificationMainWindow::applyPreview()
     return;
   }
 
-  const QString outPath = QDir::temp().filePath(
+  QString outPath = QDir::temp().filePath(
     QStringLiteral( "classify_preview.tif" ) );
 
   RsClassificationPipeline::Config cfg;
@@ -2957,7 +2957,7 @@ void QgsClassificationMainWindow::applyPreview()
   }
 
   auto cfgPtr = std::make_shared<RsClassificationPipeline::Config>( std::move( cfg ) );
-  QString outForLog = outPath;
+  QString outForLog = std::move( outPath );
   setClassifyBusy( true );
 
   sicnu::jobs::JobRequest req;
@@ -3101,7 +3101,7 @@ long QgsClassificationMainWindow::startPostProcessTask(
   if ( m_classifyBusy )
     return -1;
 
-  RsPostProcessConfig cfg = cfgIn;
+  const RsPostProcessConfig &cfg = cfgIn;
   const QString outRaster = cfg.outputRasterPath;
   const QString outVector = cfg.outputVectorPath;
   const bool doPoly = cfg.runPolygonize;
