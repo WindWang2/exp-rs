@@ -30,14 +30,14 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #1940 | experiment | 26 (3/23) | 3 | 0 | 3 | 0 | 23 |
 | #1941 | geospatial | 53 (12/41) | 0 | 0 | 0 | 0 | 53 |
 | #1942 | gui | 553 (145/408) | 0 | 0 | 0 | 0 | 553 |
-| #1944 | operators | 116 (37/79) | 5 | 1 | 3 | 1 | 111 |
+| #1944 | operators | 116 (37/79) | 7 | 3 | 3 | 1 | 109 |
 | #1945 | plugins | 16 (6/10) | 0 | 0 | 0 | 0 | 16 |
 | #1946 | processing | 200 (48/152) | 10 | 2 | 5 | 3 | 190 |
 | #1947 | python | 31 (8/23) | 0 | 0 | 0 | 0 | 31 |
 | #1951 | scripts | 35 (3/32) | 1 | 1 | 0 | 0 | 34 |
 | #1952 | sdk | 23 (4/19) | 0 | 0 | 0 | 0 | 23 |
 | #1954 | tests | 485 (85/400) | 0 | 0 | 0 | 0 | 485 |
-| #2159 | operators | 189 (67/122) | 9 | 5 | 0 | 4 | 180 |
+| #2159 | operators | 189 (67/122) | 10 | 6 | 0 | 4 | 179 |
 | #2160 | processing | 184 (66/118) | 18 | 9 | 0 | 9 | 166 |
 | #2161 | analysis | 32 (10/22) | 10 | 9 | 0 | 1 | 22 |
 | #2162 | geospatial | 112 (38/74) | 2 | 2 | 0 | 0 | 110 |
@@ -51,7 +51,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #2170 | tests | 878 (273/605) | 0 | 0 | 0 | 0 | 878 |
 | #2171 | build-ci | 233 (86/147) | 0 | 0 | 0 | 0 | 233 |
 | #2172 | vendored | 29 (5/24) | 0 | 0 | 0 | 0 | 29 |
-| **total** | | **5414** | **256** | **170** | **53** | **31** | **5158** |
+| **total** | | **5414** | **259** | **173** | **53** | **31** | **5155** |
 
 `remaining` counts every finding not dispositioned in this PR; the issue stays
 open with that count. The resumable work packets are the 311 file-disjoint
@@ -185,6 +185,7 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `F-S-operators-io-01-01` | #2159 | P2 | confirmed | fixed | `io:reproject refuses srcCrsOverride on an input that already has a CRS [F-S-operators-io-01-01]` | io:reproject only refused a CRS-less input without an override; on a CRS-bearing input it silently passed srcCrsOverride into the warp, reinterpreting georeferenced pixels — the exact contradiction io:clip refuses (#1001). It now refuses with the same typed details before any output. |
 | `F-S-operators-opencv-01-01` | #2159 | P2 | confirmed | fixed | — | writeMatsToRaster ignored the final GDALClose return, so a flush failure (e.g. disk full) reported a truncated GeoTIFF as delivered. The close result is checked; failure returns false and the uncommitted cleanup guard removes the partial output. |
 | `F-S-operators-python-01-01` | #2159 | P2 | confirmed | fixed | — | The pybind run_operator called op->run() directly, bypassing RSOperator::execute(): no schema-declared parameter range validation and no operation-log entry. It now calls execute(), like every other production funnel. |
+| `F-S-operators-rs-16-03` | #2159 | P2 | confirmed | fixed | — | The halo read now fetches the real neighbourhood (xOff-halo .. xOff+width+halo, clamped to the raster) and replicates only where that rect hits the raster edge; the buffer placement uses dstX/dstY so a first tile at the edge still lines up. No new unit test: readHaloWindow is file-local and existing topographic tests exercise the end-to-end kernel. |
 | `F-S-processing-14-04` | #2160 | P2 | confirmed | fixed | — | The sink was typed Qgis::WkbType::Point while the output carries the reference features' own geometry, so a line/polygon reference layer was rejected at addFeature. It is typed refSource->wkbType() now. |
 | `F-S-processing-14-05` | #2160 | P2 | confirmed | fixed | — | Same defect as R1-processing-P2-46: expr.evaluate() was stored without checking hasEvalError(), so an unknown column produced a NULL column and a successful run. A runtime evaluation error now throws QgsProcessingException with evalErrorString(). |
 | `F-S-processing-14-07` | #2160 | P2 | confirmed | fixed | — | extract_by_location's PREDICATE enum listed 'are within' at index 1 and 'contain' at 2, the reverse of select_by_location/spatial_query where 1=contains. The list and the switch are both aligned to the sibling order now. |
@@ -228,6 +229,8 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-cli-P2-03` | #1936 | P2 | confirmed | fixed | `WFC-3: the data family refuses unknown flags and a trailing value flag [F-S/R1-cli-P2-03 verb-first grammar]` | The product branch consumed the path first and the verb second, the reverse of every published doc (and of inspect/doctor/stac/cube/mirror). The documented verb-first spelling is now normalized to the internal order, so both `data product describe\|plan <path>` and `data product <path> describe\|plan` work; the stale grammar note in the WFC-3 case is updated. |
 | `R1-data-P2-02` | #1938 | P2 | confirmed | fixed | `Smart collections reject predicates the query vocabulary cannot express [F-S-data-05-02]` | Duplicate of F-S-data-05-02 (R1 wrote the same SmartPredicate.op defect); fixed once in workspace_service.cpp and pinned by the same case. |
 | `R1-operators-P2-04` | #1944 | P2 | confirmed | fixed | — | The bundle PATH entry was joined with a hardcoded ':' — on Windows the list separator is ';', so the bundle bin directory never resolved. Now QDir::listSeparator(). |
+| `R1-operators-P2-27` | #1944 | P2 | confirmed | fixed | `rs:terrain_solar rejects a cadence that would explode the sample count` | The window is validated as finite with a pre-loop sample-count bound: (end-start)/step + 1 > kMaxTrackSamples is refused as InvalidParameter before any SunSample is built. |
+| `R1-operators-P2-29` | #1944 | P2 | confirmed | fixed | — | After the rows are written the code flushes the text stream, flushes the QFile and closes it, then refuses with FileNotWritable when the stream status, flush or QFile::error() reports failure. No unit test: forcing an IO error portably needs a /dev/full-style fixture and the operator currently writes directly to the caller path. |
 | `R1-processing-P2-46` | #1946 | P2 | confirmed | fixed | — | expr.hasEvalError() was never checked; a failed formula was silently written as NULL. The loop now fails with the expression's own error text before writing the feature. |
 | `R1-processing-P2-47` | #1946 | P2 | confirmed | fixed | — | The sink was typed exactly like INPUT while Part B writes OVERLAY geometries and difference results are often multi-geometries. Mixed input/overlay types are refused up front and the sink is typed QgsWkbTypes::multiType(shared type). |
 | `R1-scripts-P2-01` | #1951 | P2 | confirmed | fixed | — | The coverage line now counts only rows with a capability family (!= "-") over the real row count; a missing family would move the number. Verification: ran the generator with R4_ROOT pointing at this worktree; the line is computed from the covered count and the run reports problems=0. No C++ test: the subject is a one-shot census script over the source tree. |

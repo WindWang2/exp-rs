@@ -297,10 +297,19 @@ Json::Value RsTerrainSolarOperator::run( const Json::Value &params,
         double startHour = getDouble( params, "start_hour", 6.0 );
         double endHour = getDouble( params, "end_hour", 18.0 );
         const double stepHours = getDouble( params, "step_hours", 1.0 );
-        if ( stepHours <= 0.0 || stepHours > 24.0 || startHour < 0.0 || endHour > 24.0
-             || startHour > endHour )
+        if ( !std::isfinite( stepHours ) || !std::isfinite( startHour )
+             || !std::isfinite( endHour ) || stepHours <= 0.0 || stepHours > 24.0
+             || startHour < 0.0 || endHour > 24.0 || startHour > endHour )
             throw RSOperatorError( ErrorCode::InvalidParameter,
                                    "invalid solar-time window (start ≤ end, step > 0)" );
+        // Bound the cadence BEFORE generating: step_hours=1e-5 used to build
+        // ~1.2M samples and only fail on the post-hoc cap (R1-operators-P2-27).
+        if ( ( endHour - startHour ) / stepHours + 1.0
+             > static_cast<double>( kMaxTrackSamples ) )
+            throw RSOperatorError(
+                ErrorCode::InvalidParameter,
+                "solar-time window needs more than " + std::to_string( kMaxTrackSamples )
+                    + " samples; increase step_hours" );
         for ( double hour = startHour; hour <= endHour + 1e-9; hour += stepHours )
         {
             TerrainSolar::SunSample s;

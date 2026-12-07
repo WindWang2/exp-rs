@@ -62,49 +62,57 @@ void readHaloWindow( GdalDatasetWrapper &ds, int band, int xOff, int yOff,
     const int bh = height + 2 * halo;
     const size_t bufN = static_cast<size_t>( bw ) * bh;
 
-    // 1) Read the clamped core into the buffer's core rect (row-temp because
-    // readBandWindow writes contiguously while the core rows sit at stride bw).
-    const int cx0 = std::max( 0, xOff );
-    const int cy0 = std::max( 0, yOff );
-    const int cx1 = std::min( ds.width(), xOff + width );   // exclusive
-    const int cy1 = std::min( ds.height(), yOff + height ); // exclusive
-    const int coreW = cx1 - cx0;
-    const int coreH = cy1 - cy0;
-    float *core = buf + static_cast<size_t>( halo ) * bw + halo;
-    if ( coreW > 0 && coreH > 0 )
+    // 1) Read the CORE PLUS its real neighbourhood. Reading only the core and
+    // replicating its edge invented a ring at every internal tile boundary,
+    // so Horn 3×3 gradients showed a seam on each 256px grid line
+    // (F-S-operators-rs-16-03). The raster edge still replicates below.
+    const int rx0 = std::max( 0, xOff - halo );
+    const int ry0 = std::max( 0, yOff - halo );
+    const int rx1 = std::min( ds.width(), xOff + width + halo );   // exclusive
+    const int ry1 = std::min( ds.height(), yOff + height + halo ); // exclusive
+    const int readW = rx1 - rx0;
+    const int readH = ry1 - ry0;
+    if ( readW <= 0 || readH <= 0 )
+        throw RSOperatorError( ErrorCode::GdalError,
+                               "DEM tile window lies outside the raster at (" +
+                                   std::to_string( xOff ) + ", " +
+                                   std::to_string( yOff ) + ")" );
+    // Core position inside the padded buffer (row-temp because
+    // readBandWindow writes contiguously while buffer rows sit at stride bw).
+    const int dstX = halo + ( xOff - rx0 );
+    const int dstY = halo + ( yOff - ry0 );
     {
-        std::vector<float> tmp( static_cast<size_t>( coreW ) * coreH );
-        if ( !ds.readBandWindow( band, cx0, cy0, coreW, coreH, tmp.data() ) )
+        std::vector<float> tmp( static_cast<size_t>( readW ) * readH );
+        if ( !ds.readBandWindow( band, rx0, ry0, readW, readH, tmp.data() ) )
             throw RSOperatorError( ErrorCode::GdalError,
                                    "Failed to read band " + std::to_string( band ) +
-                                       " window at (" + std::to_string( cx0 ) + ", " +
-                                       std::to_string( cy0 ) + ")" );
-        for ( int y = 0; y < coreH; ++y )
-            std::copy_n( tmp.data() + static_cast<size_t>( y ) * coreW, coreW,
-                         core + static_cast<size_t>( y ) * bw );
+                                       " window at (" + std::to_string( rx0 ) + ", " +
+                                       std::to_string( ry0 ) + ")" );
+        for ( int y = 0; y < readH; ++y )
+            std::copy_n( tmp.data() + static_cast<size_t>( y ) * readW, readW,
+                         buf + static_cast<size_t>( dstY + y ) * bw + dstX );
     }
 
-    // 2) Vertical replication: rings above/below the core copy the nearest
-    // core row (coreH >= 1 for any in-raster tile).
-    const int firstCoreRow = halo;
-    const int lastCoreRow = halo + coreH - 1;
-    for ( int y = 0; y < halo; ++y )
-        std::copy_n( buf + static_cast<size_t>( firstCoreRow ) * bw, bw,
+    // 2) Vertical replication only where the read window hit the raster edge.
+    const int firstReadRow = dstY;
+    const int lastReadRow = dstY + readH - 1;
+    for ( int y = 0; y < firstReadRow; ++y )
+        std::copy_n( buf + static_cast<size_t>( firstReadRow ) * bw, bw,
                      buf + static_cast<size_t>( y ) * bw );
-    for ( int y = lastCoreRow + 1; y < bh; ++y )
-        std::copy_n( buf + static_cast<size_t>( lastCoreRow ) * bw, bw,
+    for ( int y = lastReadRow + 1; y < bh; ++y )
+        std::copy_n( buf + static_cast<size_t>( lastReadRow ) * bw, bw,
                      buf + static_cast<size_t>( y ) * bw );
 
-    // 3) Horizontal replication per row: left ring copies the first core
-    // column, right ring the last one.
+    // 3) Horizontal replication per row, again only outside the real read
+    // rectangles (dstX/readW account for a tile that starts at the edge).
     for ( int y = 0; y < bh; ++y )
     {
         float *row = buf + static_cast<size_t>( y ) * bw;
-        const float left = row[halo];
-        const float right = row[halo + width - 1];
-        for ( int x = 0; x < halo; ++x )
+        const float left = row[dstX];
+        const float right = row[dstX + readW - 1];
+        for ( int x = 0; x < dstX; ++x )
             row[x] = left;
-        for ( int x = halo + width; x < bw; ++x )
+        for ( int x = dstX + readW; x < bw; ++x )
             row[x] = right;
     }
 
