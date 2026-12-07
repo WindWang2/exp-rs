@@ -21926,3 +21926,24 @@ sicnu_discover_tests(test_app_swarm_w1_08)
 # qgis_core+gui and defines CMAKE_SOURCE_DIR, which the knowledge cases need.
 sicnu_add_test(test_agent_swarm_w1_05)
 sicnu_link_jsoncpp(test_agent_swarm_w1_05)
+
+# Issue sweep 2026-12-07: app/georeferencer regression cases (cluster W1-10).
+# Registration cloned from test_app_swarm_p2_georef.
+add_executable(test_app_swarm_w1_10 test_app_swarm_w1_10.cpp)
+target_link_libraries(test_app_swarm_w1_10 PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  qgis_gui
+  qgis_analysis
+  sicnu_geo_rs_shell
+)
+target_include_directories(test_app_swarm_w1_10 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_link_jsoncpp(test_app_swarm_w1_10)
+sicnu_discover_tests(test_app_swarm_w1_10)

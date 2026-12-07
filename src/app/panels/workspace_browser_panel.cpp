@@ -338,8 +338,14 @@ void WorkspaceBrowserPanel::emitEntitySelection()
 }
 
 void WorkspaceBrowserPanel::setWorkspaceService( WorkspaceService *service )
-{    if ( m_service )
-        disconnect( m_service, &WorkspaceService::entityChanged, this, &WorkspaceBrowserPanel::refresh );
+{
+    if ( m_service )
+        // Disconnect the exact connection made below (receiver = coalescer,
+        // slot = QTimer::start). The old this→refresh disconnect matched no
+        // connection, so a replaced service kept waking this panel
+        // (R1-app-P2-13).
+        disconnect( m_service, &WorkspaceService::entityChanged, m_refreshCoalescer,
+                    qOverload<>( &QTimer::start ) );
     m_service = service;
     if ( m_importCenter )
     {

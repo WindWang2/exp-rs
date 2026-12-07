@@ -350,7 +350,11 @@ RsTemplateMatcher::Result RsTemplateMatcher::run( const QString &srcRaster,
     double minV = 0, maxV = 0;
     cv::Point minLoc, maxLoc;
     cv::minMaxLoc( response, &minV, &maxV, &minLoc, &maxLoc );
-    if ( maxV < params.minScore )
+    // A constant template or search window makes TM_CCOEFF_NORMED divide by
+    // zero: the response is NaN, and `maxV < minScore` is false for NaN, so
+    // the bogus (0,0) peak used to be accepted as a GCP
+    // (F-S-app-georeferencer-05-01).
+    if ( !std::isfinite( maxV ) || maxV < params.minScore )
       continue;
 
     // Peak is top-left of template in the (clipped) search image

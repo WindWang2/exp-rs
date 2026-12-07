@@ -94,9 +94,22 @@ QgsAvoidIntersectionsOperation::Result QgsAvoidIntersectionsOperation::apply( Qg
         connect( restoreButton, &QPushButton::clicked, restoreButton, [layerPtr = std::move( layerPtr ), removedFeatures] {
           if ( !layerPtr )
             return;
+          // QgisApp::pasteFeatures() is an unimplemented facade no-op, so the
+          // old call restored nothing and left the edit command open forever
+          // (F-S-app-maptools-01-01). Add the parts here and close the
+          // command on both outcomes.
           layerPtr->beginEditCommand( tr( "Restored geometry parts removed by avoid overlaps" ) );
-          QgsFeatureList unconstFeatures = removedFeatures;
-          QgisApp::instance()->pasteFeatures( layerPtr.data(), 0, removedFeatures.size(), unconstFeatures );
+          bool addedAny = false;
+          for ( QgsFeature feature : removedFeatures )
+          {
+            feature.setId( FID_NULL );
+            if ( layerPtr->addFeature( feature ) )
+              addedAny = true;
+          }
+          if ( addedAny )
+            layerPtr->endEditCommand();
+          else
+            layerPtr->destroyEditCommand();
         } );
         messageBarItem->layout()->addWidget( restoreButton );
         QgisApp::instance()->messageBar()->pushWidget( messageBarItem, Qgis::MessageLevel::Info, 15 );
