@@ -785,6 +785,25 @@ else()
 endif()
 sicnu_discover_tests(test_mixed_swarm_w1_22)
 
+# Issue sweep 2026-12-07: SAR/registration/recode operator honesty cases
+# (cluster W1-23). Registry/run seam only — the light operator lane.
+add_executable(test_operators_swarm_w1_23 test_operators_swarm_w1_23.cpp)
+target_link_libraries(test_operators_swarm_w1_23 PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  sicnu_operators
+  sicnu_processing
+)
+target_include_directories(test_operators_swarm_w1_23 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_CURRENT_SOURCE_DIR}
+  ${CMAKE_BINARY_DIR}
+)
+target_compile_definitions(test_operators_swarm_w1_23 PRIVATE
+  CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+sicnu_discover_tests(test_operators_swarm_w1_23)
+
 # R35-T03: catalog query admission, instrument parity, bounded JSON reads and
 # directory walks, checked tile math, single-open reader metadata.
 sicnu_add_io_test(test_r35_t03_data_io_catalog)

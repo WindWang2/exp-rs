@@ -223,6 +223,15 @@ Json::Value RsSarTerrainFlattenOperator::run(const Json::Value& params,
         headingDeg = *declared;
         headingSource = "input_metadata";
     }
+    // A non-finite heading (declared metadata can carry anything) makes
+    // every derived look azimuth NaN and the whole gamma0 product NaN while
+    // the validity mask still says 1 — refuse before the geometry becomes
+    // meaningless (#2159).
+    if (!std::isfinite(headingDeg)) {
+        throw RSOperatorError(ErrorCode::InvalidParameter,
+                              "headingDeg must be a finite angle in degrees (source: " +
+                                  headingSource + ")");
+    }
     // Physical domain (0, 90) degrees — the refusal rs:sar_backscatter and
     // rs:sar_terrain_masks already apply. Without it a theta of 95 keeps
     // sin > 0 and streams a physically impossible RTC, and theta = 0 nulls
@@ -263,6 +272,14 @@ Json::Value RsSarTerrainFlattenOperator::run(const Json::Value& params,
         lookAzimuthSource = "input_metadata";
     } else {
         lookAzimuthDeg = sicnu::sar::lookAzimuthFromHeading(headingDeg, lookDirection == "right");
+    }
+    // Metadata-declared look azimuths bypass the explicit-parameter finite
+    // checks above; a NaN survived fmod and produced NoData gamma0 pixels
+    // whose validity mask still said valid.
+    if (!std::isfinite(lookAzimuthDeg)) {
+        throw RSOperatorError(ErrorCode::InvalidParameter,
+                              "look azimuth must be a finite angle in degrees (source: " +
+                                  lookAzimuthSource + ")");
     }
     lookAzimuthDeg = std::fmod(lookAzimuthDeg, 360.0);
     if (lookAzimuthDeg < 0.0)

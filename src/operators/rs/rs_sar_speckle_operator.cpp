@@ -239,6 +239,21 @@ Json::Value RsSarSpeckleOperator::run(const Json::Value& params,
     // Companion scenes are opened and grid-validated inside the kernel.
     for (int b = 0; b < bandCount; ++b) {
         context.throwIfCancelled();
+        // band=0 filters EVERY band, so the geocode band-state contract must
+        // be enforced per band here — the dataset-level check above only saw
+        // band 1 and incidence/mask bands were filtered as intensity (#2159).
+        const int bandNo = firstBand + b;
+        if (!sicnu::sar::bandIsBackscatterState(src, bandNo)) {
+            const QString bandState =
+                sicnu::sar::effectiveBandRadiometricState(src, bandNo);
+            dst.abandon();
+            throw RSOperatorError(
+                ErrorCode::InvalidParameter,
+                "band " + std::to_string(bandNo) + " declares state '" +
+                    bandState.toStdString() +
+                    "' via SICNU_SAR_GEOCODE_BAND_STATES (not a backscatter power "
+                    "band); select the backscatter bands explicitly");
+        }
         // Sentinel declared on THIS band (NaN when undeclared).
         const float nodata = sicnu::rs::bandNoDataSentinel(src, firstBand + b);
         if (!sicnu::sar::speckleRaster(src, firstBand + b, speckleParams, nodata,

@@ -94,7 +94,15 @@ ChannelMapping resolveChannels( const GdalDatasetWrapper &ds, const Json::Value 
             throw RSOperatorError( ErrorCode::InvalidParameter,
                                    "full-pol decomposition needs a cross-pol channel "
                                    "(hvBand or vhBand)" );
-        m.reciprocalAssumed = !hasHv && hasVh; // VH standing in for HV
+        // The metadata path already refuses to collapse two distinct
+        // cross-pol channels when assumeReciprocity=0; the explicit path
+        // used to pick HV silently and ignore VH (#2159).
+        if ( hasHv && hasVh && !assumeReciprocity )
+            throw RSOperatorError(
+                ErrorCode::InvalidParameter,
+                "NON_RECIPROCAL_CHANNELS: both hvBand and vhBand were given but "
+                "assumeReciprocity=0; decompose needs one reciprocal cross-pol channel" );
+        m.reciprocalAssumed = ( !hasHv && hasVh ) || ( hasHv && hasVh );
         m.source = QStringLiteral( "parameters" );
         return m;
     }

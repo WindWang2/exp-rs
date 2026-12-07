@@ -103,6 +103,19 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   hoists the per-pixel scratch vector; radiometric calibration removes an
   output whose state stamp failed; proximity keeps mask NoData as NoData.
   New suite: `tests/test_mixed_swarm_w1_22.cpp` (7 cases).
+- **W1-23 complete (SAR/registration operators, same stacked branch)**: 18
+  findings — 16 fixed, 1 already fixed upstream, 1 false positive. Recode
+  refuses fractional labels and bounds target ids; register_images requires
+  a georeferenced reference and scales both rotation terms on decimation;
+  RX needs two background pixels; coregister validates minPeakRatio in
+  [1,10] (default 1.2); polsar's explicit branch honors assumeReciprocity;
+  speckle validates every band's geocode state when band=0; topographic
+  phase's transform is RAII; terrain flatten rejects non-finite heading/look
+  azimuth; terrain masks stamps only explicit geometry and rejects NaN
+  aliases; unwrap validates the provider timeout; sparse unmixing guards
+  both outputs from create through close; spectral derivative validates
+  explicit wavelengths. New suite:
+  `tests/test_operators_swarm_w1_23.cpp` (12 cases).
 
 ## Resuming on another machine
 

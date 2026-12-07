@@ -380,23 +380,39 @@ Json::Value RsSarTerrainMasksOperator::run( const Json::Value &params, RSOperato
     // Geometry: explicit parameters win; declared SAR scene metadata
     // (SICNU_SAR_INCIDENCE_DEG / SICNU_SAR_HEADING_DEG on the DEM-derived
     // product is uncommon, so callers normally pass the SAR scene's values).
+    const bool incidenceExplicit = params.isMember( "incidence" );
+    const bool headingExplicit = params.isMember( "heading" );
     double incidence = getDouble( params, "incidence", 35.0 );
     double heading = getDouble( params, "heading", 0.0 );
     const std::vector<std::string> s_lookDirs = { "right", "left" };
     const std::string lookDirection = getEnum( params, "lookDirection", s_lookDirs, "right" );
 
+    bool lookAzimuthExplicit = false;
     double lookAzimuth = ( lookDirection == "left" ) ? ( heading - 90.0 ) : ( heading + 90.0 );
     if ( params.isMember( "lookAzimuthDeg" ) && params["lookAzimuthDeg"].isNumeric() )
     {
         lookAzimuth = params["lookAzimuthDeg"].asDouble();
+        lookAzimuthExplicit = true;
         if ( !std::isfinite( lookAzimuth ) )
             throw RSOperatorError( ErrorCode::InvalidParameter,
                                    "lookAzimuthDeg must be a finite angle in degrees" );
     }
     else if ( params.isMember( "lookAzimuth" ) && params["lookAzimuth"].isNumeric() )
+    {
         lookAzimuth = params["lookAzimuth"].asDouble();
+        lookAzimuthExplicit = true;
+        if ( !std::isfinite( lookAzimuth ) )
+            throw RSOperatorError( ErrorCode::InvalidParameter,
+                                   "lookAzimuth must be a finite angle in degrees" );
+    }
     else if ( params.isMember( "look_azimuth" ) && params["look_azimuth"].isNumeric() )
+    {
         lookAzimuth = params["look_azimuth"].asDouble();
+        lookAzimuthExplicit = true;
+        if ( !std::isfinite( lookAzimuth ) )
+            throw RSOperatorError( ErrorCode::InvalidParameter,
+                                   "look_azimuth must be a finite angle in degrees" );
+    }
 
     lookAzimuth = std::fmod( lookAzimuth, 360.0 );
     if ( lookAzimuth < 0.0 )
@@ -512,6 +528,14 @@ Json::Value RsSarTerrainMasksOperator::run( const Json::Value &params, RSOperato
                 // pre-6.0 masks were mirrored along every N-S look).
                 const sicnu::sar::TerrainGeometryResult geo =
                     sicnu::sar::terrainGeometry( dzdx, -dzdy, incidence, lookAzimuth );
+                // A non-finite local incidence is not a mask class: never let
+                // the kernel's default class stand in for unusable geometry.
+                if ( !std::isfinite( geo.localIncidenceDeg ) )
+                {
+                    outF[idx] = kNaN;
+                    outB[idx] = kMaskNoData;
+                    continue;
+                }
                 if ( byteMask )
                     outB[idx] = static_cast<uint8_t>( static_cast<int>( geo.maskClass ) );
                 else
@@ -538,9 +562,19 @@ Json::Value RsSarTerrainMasksOperator::run( const Json::Value &params, RSOperato
 
     out.setMetadataItem( QLatin1String( sicnu::sar::kModalityKey ), QLatin1String( "sar" ) );
     out.setMetadataItem( QLatin1String( "SICNU_SAR_GEOMETRY_PRODUCT" ), QString::fromStdString( product ) );
-    out.setMetadataItem( QLatin1String( sicnu::sar::kIncidenceKey ), QString::number( incidence ) );
-    out.setMetadataItem( QLatin1String( sicnu::sar::kHeadingKey ), QString::number( heading ) );
-    out.setMetadataItem( QStringLiteral( "SICNU_SAR_LOOK_AZIMUTH_DEG" ), QString::number( lookAzimuth ) );
+    // Only EXPLICIT geometry is provenance. The 35°/0° defaults (and the look
+    // azimuth they derive) used to be stamped as if measured, so a downstream
+    // rs:sar_terrain_flatten treated guesses as declared scene geometry
+    // (#2159). Same rule as the flatten operator's lookAzimuthResolved.
+    if ( incidenceExplicit )
+        out.setMetadataItem( QLatin1String( sicnu::sar::kIncidenceKey ),
+                             QString::number( incidence ) );
+    if ( headingExplicit )
+        out.setMetadataItem( QLatin1String( sicnu::sar::kHeadingKey ),
+                             QString::number( heading ) );
+    if ( headingExplicit || lookAzimuthExplicit )
+        out.setMetadataItem( QStringLiteral( "SICNU_SAR_LOOK_AZIMUTH_DEG" ),
+                             QString::number( lookAzimuth ) );
 
     QString closeError;
     if ( !out.closeWithError( &closeError ) )
