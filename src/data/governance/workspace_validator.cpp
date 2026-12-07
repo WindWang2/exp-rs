@@ -65,7 +65,10 @@ ValidationReport WorkspaceValidator::validateProject( const ValidationOptions &o
     for ( const AssetSnapshot &snapshot : snapshots )
     {
         if ( report.diagnostics.size() >= options.maxDiagnostics )
+        {
+            report.truncated = true;
             break;
+        }
         checkAsset( snapshot.id().toString(), options, report );
     }
 
@@ -87,7 +90,10 @@ ValidationReport WorkspaceValidator::validateProject( const ValidationOptions &o
                 QStringLiteral( "Consolidate via the asset browser; sources are deduplicated on registration." ) ) );
             report.summary.add( report.diagnostics.last() );
             if ( report.diagnostics.size() >= options.maxDiagnostics )
+            {
+                report.truncated = true;
                 break;
+            }
         }
     }
 
@@ -95,7 +101,10 @@ ValidationReport WorkspaceValidator::validateProject( const ValidationOptions &o
     for ( const CollectionId &collectionId : m_dataManager.collections() )
     {
         if ( report.diagnostics.size() >= options.maxDiagnostics )
+        {
+            report.truncated = true;
             break;
+        }
         const std::optional<CollectionSnapshot> collectionSnapshot = m_dataManager.collection( collectionId );
         if ( !collectionSnapshot )
             continue;
@@ -119,7 +128,10 @@ ValidationReport WorkspaceValidator::validateProject( const ValidationOptions &o
     for ( const DatasetRecord &dataset : m_service.datasets() )
     {
         if ( report.diagnostics.size() >= options.maxDiagnostics )
+        {
+            report.truncated = true;
             break;
+        }
         for ( const QString &member : dataset.memberAssetIds )
         {
             if ( !m_service.store().assetById( member ) )
@@ -140,7 +152,10 @@ ValidationReport WorkspaceValidator::validateProject( const ValidationOptions &o
     for ( const ResultRecord &result : m_service.results() )
     {
         if ( report.diagnostics.size() >= options.maxDiagnostics )
+        {
+            report.truncated = true;
             break;
+        }
         for ( const ResultArtifact &artifact : result.artifacts )
         {
             if ( !artifact.path.isEmpty() && !QFileInfo::exists( artifact.path ) )
@@ -158,7 +173,10 @@ ValidationReport WorkspaceValidator::validateProject( const ValidationOptions &o
              && !m_service.run( result.producer.value( QLatin1String( "runId" ) ).toString() ) )
         {
             if ( report.diagnostics.size() >= options.maxDiagnostics )
+            {
+                report.truncated = true;
                 break;
+            }
             report.diagnostics.append( makeDiag(
                 DiagnosticKind::WorkflowReferenceMissing, DiagnosticSeverity::Warning,
                 QStringLiteral( "result.run_missing" ), QStringLiteral( "result" ), result.id.toString(),
@@ -171,7 +189,10 @@ ValidationReport WorkspaceValidator::validateProject( const ValidationOptions &o
     for ( const ResultRecord &orphan : m_service.orphanResults() )
     {
         if ( report.diagnostics.size() >= options.maxDiagnostics )
+        {
+            report.truncated = true;
             break;
+        }
         report.diagnostics.append( makeDiag(
             DiagnosticKind::OrphanResult, DiagnosticSeverity::Warning, QStringLiteral( "result.orphan" ),
             QStringLiteral( "result" ), orphan.id.toString(),
@@ -259,18 +280,45 @@ void WorkspaceValidator::checkAsset( const QString &assetId, const ValidationOpt
             QStringLiteral( "Re-verify content (asset:validate --fingerprints) to refresh the revision." ) ) );
         report.summary.add( report.diagnostics.last() );
     }
-    if ( options.verifyFingerprints && row && !row->contentFingerprint.isEmpty() )
+    if ( options.verifyFingerprints )
     {
-        const QString digest = WorkspaceService::contentFingerprint( path );
-        if ( !digest.isEmpty() && digest != row->contentFingerprint )
+        // Fail-honest: asking for fingerprint verification and silently
+        // passing when there is no baseline (or the digest cannot be read)
+        // reported a healthy asset that was never verified (#2165).
+        if ( !row || row->contentFingerprint.isEmpty() )
         {
             report.diagnostics.append( makeDiag(
-                DiagnosticKind::ChangedContent, DiagnosticSeverity::Error, QStringLiteral( "asset.changed_content" ),
-                QStringLiteral( "asset" ), assetId,
-                QStringLiteral( "content digest of '%1' differs from the registered fingerprint" )
+                DiagnosticKind::ChangedContent, DiagnosticSeverity::Warning,
+                QStringLiteral( "asset.fingerprint_unavailable" ), QStringLiteral( "asset" ), assetId,
+                QStringLiteral( "asset '%1' has no baseline content fingerprint; content was not verified" )
                     .arg( snapshot->displayName() ),
-                QStringLiteral( "Re-register or restore the original data; dependent results are stale." ) ) );
+                QStringLiteral( "Re-verify content (asset:validate --fingerprints) to record a baseline." ) ) );
             report.summary.add( report.diagnostics.last() );
+        }
+        else
+        {
+            const QString digest = WorkspaceService::contentFingerprint( path );
+            if ( digest.isEmpty() )
+            {
+                report.diagnostics.append( makeDiag(
+                    DiagnosticKind::ChangedContent, DiagnosticSeverity::Warning,
+                    QStringLiteral( "asset.fingerprint_unavailable" ), QStringLiteral( "asset" ), assetId,
+                    QStringLiteral( "cannot compute a content digest for '%1'; its stored fingerprint %2 "
+                                    "was not verified" )
+                        .arg( snapshot->displayName(), row->contentFingerprint ),
+                    QStringLiteral( "Make the source readable, then re-verify content." ) ) );
+                report.summary.add( report.diagnostics.last() );
+            }
+            else if ( digest != row->contentFingerprint )
+            {
+                report.diagnostics.append( makeDiag(
+                    DiagnosticKind::ChangedContent, DiagnosticSeverity::Error, QStringLiteral( "asset.changed_content" ),
+                    QStringLiteral( "asset" ), assetId,
+                    QStringLiteral( "content digest of '%1' differs from the registered fingerprint" )
+                        .arg( snapshot->displayName() ),
+                    QStringLiteral( "Re-register or restore the original data; dependent results are stale." ) ) );
+                report.summary.add( report.diagnostics.last() );
+            }
         }
     }
 
@@ -303,6 +351,9 @@ QJsonObject ValidationReport::toJson() const
     o.insert( QStringLiteral( "errors" ), summary.errors );
     o.insert( QStringLiteral( "warnings" ), summary.warnings );
     o.insert( QStringLiteral( "infos" ), summary.infos );
+    // A bounded prefix must say so: consumers that only read the diagnostic
+    // counts would otherwise treat a truncated scan as a complete clean one.
+    o.insert( QStringLiteral( "truncated" ), truncated );
     QJsonArray array;
     for ( const GovernanceDiagnostic &d : diagnostics )
     {

@@ -62,26 +62,54 @@ sicnu::data::Result<QJsonObject> DatasetFoundryService::inspectVersion(
                  datasetQualityLevelToString( record->qualityLevel() ) );
     json.insert( QStringLiteral( "fingerprint" ), record->fingerprint() );
     json.insert( QStringLiteral( "note" ), record->note() );
-    json.insert( QStringLiteral( "sample_count" ), m_store->sampleCount( versionId ) );
+
+    // A failed count is not "zero samples": the scan error is a store
+    // failure, and folding it into 0 would report fake evidence to the
+    // inspector (same rule as samplesPageCursor callers).
+    QString scanError;
+    const qint64 sampleCount = m_store->sampleCount( versionId, &scanError );
+    if ( !scanError.isEmpty() )
+    {
+        return Result::failure( Diagnostic{
+            QStringLiteral( "dataset.store_query_failed" ),
+            QStringLiteral( "sample count for version %1 failed: %2" )
+                .arg( versionId.toString(), scanError ),
+            DiagnosticSeverity::Error,
+        } );
+    }
+    json.insert( QStringLiteral( "sample_count" ), sampleCount );
 
     const auto parsed = DatasetManifest::fromJson(
         QJsonDocument::fromJson( record->manifestJson().toUtf8() ).object() );
-    if ( parsed )
+    if ( !parsed )
     {
-        json.insert( QStringLiteral( "role" ), datasetRoleToString( parsed->role() ) );
-        json.insert( QStringLiteral( "name" ), parsed->name() );
-        json.insert( QStringLiteral( "modality" ), parsed->schema().modality );
-        json.insert( QStringLiteral( "sensor" ), parsed->schema().sensor );
-        if ( !parsed->labelSchema().isNull() )
-        {
-            QJsonObject label;
-            label.insert( QStringLiteral( "schema_id" ), parsed->labelSchema().schemaId );
-            label.insert( QStringLiteral( "version" ), qint64( parsed->labelSchema().version ) );
-            json.insert( QStringLiteral( "label_schema" ), label );
-        }
-        json.insert( QStringLiteral( "split_manifests" ),
-                     QJsonArray::fromStringList( parsed->splitManifestIds() ) );
+        // A version whose manifest no longer parses is corrupt content, not
+        // a version with defaulted role/schema/splits: the inspector must
+        // fail loudly instead of returning a partial "success" that reads as
+        // an empty-but-valid manifest.
+        const QString detail =
+            parsed.diagnostics().isEmpty() ? QStringLiteral( "unknown parse error" )
+                                           : parsed.diagnostics().first().message;
+        return Result::failure( Diagnostic{
+            QStringLiteral( "dataset.corrupt_manifest" ),
+            QStringLiteral( "manifest of version %1 does not parse: %2" )
+                .arg( versionId.toString(), detail ),
+            DiagnosticSeverity::Error,
+        } );
     }
+    json.insert( QStringLiteral( "role" ), datasetRoleToString( parsed->role() ) );
+    json.insert( QStringLiteral( "name" ), parsed->name() );
+    json.insert( QStringLiteral( "modality" ), parsed->schema().modality );
+    json.insert( QStringLiteral( "sensor" ), parsed->schema().sensor );
+    if ( !parsed->labelSchema().isNull() )
+    {
+        QJsonObject label;
+        label.insert( QStringLiteral( "schema_id" ), parsed->labelSchema().schemaId );
+        label.insert( QStringLiteral( "version" ), qint64( parsed->labelSchema().version ) );
+        json.insert( QStringLiteral( "label_schema" ), label );
+    }
+    json.insert( QStringLiteral( "split_manifests" ),
+                 QJsonArray::fromStringList( parsed->splitManifestIds() ) );
 
     const QVector<SplitManifest> splits = m_store->splitManifestsForVersion( versionId );
     QJsonArray splitIds;

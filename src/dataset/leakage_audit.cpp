@@ -328,6 +328,54 @@ sicnu::data::Result<LeakageReport> LeakageAuditor::audit( const QString &dataset
         supported.removeAll( QStringLiteral( "distance_below_threshold" ) );
     if ( config.bufferDistance <= 0.0 )
         supported.removeAll( QStringLiteral( "buffer_overlap" ) );
+    // Evidence gates (swarm-review DAT-2): a check whose entire input
+    // surface is absent cannot find anything. Leaving it in the audited set
+    // would let an empty scan read as "no leakage" and verdictFromLeakage-
+    // Report hand back Pass on evidence that never existed — the same
+    // honesty rule as the fold/threshold drops above.
+    const auto anySampleWith = [ &samples ]( const std::function<bool( const AuditSample & )> &pred ) {
+        return std::any_of( samples.cbegin(), samples.cend(), pred );
+    };
+    const auto countSamplesWith = [ &samples ]( const std::function<bool( const AuditSample & )> &pred ) {
+        return std::count_if( samples.cbegin(), samples.cend(), pred );
+    };
+    if ( !anySampleWith( []( const AuditSample &s ) { return !s.parentPolygonId.isEmpty(); } ) )
+        supported.removeAll( QStringLiteral( "same_parent_polygon" ) );
+    if ( !anySampleWith( []( const AuditSample &s ) { return !s.sourceObjectId.isEmpty(); } ) )
+        supported.removeAll( QStringLiteral( "same_source_object" ) );
+    if ( !anySampleWith( []( const AuditSample &s ) { return !s.sceneId.isEmpty(); } ) )
+        supported.removeAll( QStringLiteral( "same_source_scene" ) );
+    if ( !anySampleWith( []( const AuditSample &s ) { return !s.eventGroup.isEmpty(); } ) )
+        supported.removeAll( QStringLiteral( "same_event_crossing" ) );
+    if ( !anySampleWith( []( const AuditSample &s ) { return !s.input.groupId.isEmpty(); } ) )
+        supported.removeAll( QStringLiteral( "same_temporal_group_crossing" ) );
+    if ( !anySampleWith( []( const AuditSample &s ) { return !s.parentSampleId.isEmpty(); } ) )
+    {
+        supported.removeAll( QStringLiteral( "augmentation_parent_leakage" ) );
+        supported.removeAll( QStringLiteral( "pseudo_label_parent_leakage" ) );
+    }
+    if ( !anySampleWith( []( const AuditSample &s ) { return !s.pairCounterpartId.isEmpty(); } ) )
+        supported.removeAll( QStringLiteral( "pre_post_pair_leakage" ) );
+    // Pair checks need at least two usable endpoints; temporal_future needs
+    // two samples carrying both a time and a group.
+    if ( countSamplesWith( []( const AuditSample &s ) { return s.input.validBounds; } ) < 2 )
+    {
+        supported.removeAll( QStringLiteral( "distance_below_threshold" ) );
+        supported.removeAll( QStringLiteral( "buffer_overlap" ) );
+        supported.removeAll( QStringLiteral( "overlapping_patch" ) );
+    }
+    if ( countSamplesWith( []( const AuditSample &s ) {
+             return s.input.validBounds && s.windowWidth > 0.0 && s.windowHeight > 0.0;
+         } ) < 2 )
+    {
+        supported.removeAll( QStringLiteral( "overlapping_patch" ) );
+    }
+    if ( countSamplesWith( []( const AuditSample &s ) {
+             return s.input.timeMs > 0 && !s.input.groupId.isEmpty();
+         } ) < 2 )
+    {
+        supported.removeAll( QStringLiteral( "temporal_future_leakage" ) );
+    }
     // The audited set is the INTERSECTION of the evidence-supported checks
     // and the requested ones; a named-but-unsupported check is dropped from
     // the claims (and therefore from execution) rather than run on invalid

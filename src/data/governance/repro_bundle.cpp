@@ -117,8 +117,6 @@ ReproBundleReport ReproBundleExporter::exportBundle( const ReproBundleOptions &o
         const std::optional<GovernedAsset> row = m_service.store().assetById( snapshot.id().toString() );
         if ( row )
         {
-            if ( bundleOptions.mode != ReproBundleOptions::Mode::ReferenceOnly )
-                input.insert( QStringLiteral( "contentFingerprint" ), row->contentFingerprint );
             if ( row->sizeBytes >= 0 )
                 input.insert( QStringLiteral( "sizeBytes" ), row->sizeBytes );
             if ( !row->sensor.isEmpty() )
@@ -126,10 +124,38 @@ ReproBundleReport ReproBundleExporter::exportBundle( const ReproBundleOptions &o
             if ( !row->modality.isEmpty() )
                 input.insert( QStringLiteral( "modality" ), row->modality );
         }
+        // MetadataOnly/Portable promise a digest of the LOCAL bytes
+        // ("checksums/sizes — digest pass over local files"). Hash the file
+        // itself: the governance mirror's fingerprint can be empty or stale
+        // after an out-of-band rewrite, and copying a fresh digest into the
+        // bundle while the entry carried the stale one made the bundle claim
+        // ok (#2165). Non-local assets cannot be re-hashed here and keep their
+        // stored fingerprint.
+        const bool localFile = snapshot.storageKind() == sicnu::data::StorageKind::File
+                               || snapshot.storageKind() == sicnu::data::StorageKind::TemporaryFile;
+        QString computedDigest;
+        if ( bundleOptions.mode != ReproBundleOptions::Mode::ReferenceOnly && localFile )
+            computedDigest = WorkspaceService::contentFingerprint( snapshot.source().canonicalSource );
+        if ( bundleOptions.mode != ReproBundleOptions::Mode::ReferenceOnly )
+        {
+            if ( localFile )
+            {
+                if ( computedDigest.isEmpty() )
+                    report.warnings.append(
+                        QStringLiteral( "cannot fingerprint %1; inputs.json carries no content digest for it" )
+                            .arg( snapshot.source().canonicalSource ) );
+                else
+                    input.insert( QStringLiteral( "contentFingerprint" ), computedDigest );
+            }
+            else if ( row && !row->contentFingerprint.isEmpty() )
+            {
+                input.insert( QStringLiteral( "contentFingerprint" ), row->contentFingerprint );
+            }
+        }
         if ( bundleOptions.mode == ReproBundleOptions::Mode::Portable
              && snapshot.storageKind() == sicnu::data::StorageKind::File )
         {
-            const QString digest = WorkspaceService::contentFingerprint( snapshot.source().canonicalSource );
+            const QString digest = computedDigest;
             const QString suffix = QFileInfo( snapshot.source().canonicalSource ).suffix();
             const QString relative = digest.isEmpty()
                                          ? QStringLiteral( "data/unhashed_%1" ).arg( inputArray.size() )

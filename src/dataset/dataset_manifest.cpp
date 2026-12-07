@@ -80,6 +80,24 @@ bool strictStringArray( const QJsonObject &parent, const QString &key, QStringLi
     return true;
 }
 
+/// Present-but-wrong-type string field. Absent → caller default (the empty
+/// string keeps meaning "not set" for the optional fields). A JSON number/
+/// bool/object folded to "" by QJsonValue::toString would silently turn a
+/// numeric parent_version_id into a root version, so it is refused instead.
+bool strictString( const QJsonObject &parent, const QString &key, QString *out, QString *error )
+{
+    const QJsonValue value = parent.value( key );
+    if ( value.isUndefined() )
+        return true;
+    if ( !value.isString() )
+    {
+        *error = fieldTypeError( key, "a string" );
+        return false;
+    }
+    *out = value.toString();
+    return true;
+}
+
 /// Integral ≥0 revision/version field. Absent → caller default (0 = "not
 /// pinned" stays legal); JSON numbers beyond qint64 or fractional/negative
 /// values are refused — QJsonValue cannot hold quint64 and a silent wrap or
@@ -339,7 +357,11 @@ sicnu::data::Result<DatasetManifest> DatasetManifest::fromJson( const QJsonObjec
     manifest.m_datasetId = QUuid::fromString( manifest.m_datasetId ).toString( QUuid::WithoutBraces );
     manifest.m_versionId = QUuid::fromString( manifest.m_versionId ).toString( QUuid::WithoutBraces );
 
-    manifest.m_parentVersionId = json.value( QStringLiteral( "parent_version_id" ) ).toString();
+    QString parentVersionText;
+    if ( !strictString( json, QStringLiteral( "parent_version_id" ), &parentVersionText,
+                        &manifestError ) )
+        return manifestTypeFailure( manifestError );
+    manifest.m_parentVersionId = parentVersionText;
     if ( !manifest.m_parentVersionId.isEmpty() )
     {
         if ( !isValidIdText( manifest.m_parentVersionId ) )
@@ -354,7 +376,9 @@ sicnu::data::Result<DatasetManifest> DatasetManifest::fromJson( const QJsonObjec
             QUuid::fromString( manifest.m_parentVersionId ).toString( QUuid::WithoutBraces );
     }
 
-    const QString roleText = json.value( QStringLiteral( "role" ) ).toString();
+    QString roleText;
+    if ( !strictString( json, QStringLiteral( "role" ), &roleText, &manifestError ) )
+        return manifestTypeFailure( manifestError );
     if ( !roleText.isEmpty() )
     {
         const auto role = datasetRoleFromString( roleText );
@@ -370,9 +394,19 @@ sicnu::data::Result<DatasetManifest> DatasetManifest::fromJson( const QJsonObjec
     }
     manifest.m_name = json.value( QStringLiteral( "name" ) ).toString();
     manifest.m_description = json.value( QStringLiteral( "description" ) ).toString();
-    const QString createdAt = json.value( QStringLiteral( "created_at_utc" ) ).toString();
+    QString createdAt;
+    if ( !strictString( json, QStringLiteral( "created_at_utc" ), &createdAt,
+                        &manifestError ) )
+        return manifestTypeFailure( manifestError );
     if ( !createdAt.isEmpty() )
+    {
         manifest.m_createdAtUtc = QDateTime::fromString( createdAt, Qt::ISODateWithMs );
+        if ( !manifest.m_createdAtUtc.isValid() )
+        {
+            return manifestTypeFailure( QStringLiteral(
+                "manifest field 'created_at_utc' must be an ISO-8601 timestamp" ) );
+        }
+    }
 
     QJsonArray sourceAssetsJson;
     if ( !strictArray( json, QStringLiteral( "source_assets" ), &sourceAssetsJson, &manifestError ) )

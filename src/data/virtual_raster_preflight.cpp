@@ -299,22 +299,35 @@ PreflightResult preflightVirtualRaster( const VirtualRasterRecipe &recipe,
     PreflightResult result;
     result.verdict = PreflightVerdict::RequiresReprojection;
     // canCreate gates on what the warp can actually pin down: a target CRS
-    // always, and — when the target differs from the inputs' CRS, whose
-    // units may differ from the inputs' — an explicit target resolution.
-    // Without it the provider would fall back to the first input's pixel
-    // size in ITS units (e.g. metres reprojected to degrees), which rounds
-    // to a degenerate ~1x1 grid (R1 review P2).
+    // always, and — unless the FIRST input's pixel size is already expressed
+    // in the target CRS's units — an explicit target resolution. The provider
+    // falls back to the first input's pixel size in ITS units, so a cross-unit
+    // first input (feet vs metres, degrees vs metres) silently yields a
+    // wrong-resolution product or fails only later in the provider; a first
+    // input already in the target CRS (or without a CRS, which is treated as
+    // the target) makes the fallback meaningful (#2165).
+    const bool firstInputInTargetCrs =
+      structures.first().crsWkt.isEmpty()
+      || ( !recipe.targetCrs.isEmpty()
+           && isSameCrs( structures.first().crsWkt, recipe.targetCrs ) );
     result.canCreate = !recipe.targetCrs.isEmpty()
-                       && ( crsDiffer || ( recipe.targetResolutionX > 0.0
-                                           && recipe.targetResolutionY > 0.0 ) );
+                       && ( ( recipe.targetResolutionX > 0.0
+                              && recipe.targetResolutionY > 0.0 )
+                            || firstInputInTargetCrs );
     QString message;
     if ( crsDiffer )
     {
-      message = result.canCreate
-                  ? QStringLiteral( "The input CRSs differ; inputs will be "
-                                    "reprojected to the recipe's target CRS" )
-                  : QStringLiteral( "The input CRSs differ; set an explicit "
-                                    "target CRS in the recipe" );
+      if ( result.canCreate )
+        message = QStringLiteral( "The input CRSs differ; inputs will be "
+                                  "reprojected to the recipe's target CRS" );
+      else if ( recipe.targetCrs.isEmpty() )
+        message = QStringLiteral( "The input CRSs differ; set an explicit "
+                                  "target CRS in the recipe" );
+      else
+        message = QStringLiteral( "The input CRSs differ and the first input is "
+                                  "not in the target CRS; set an explicit "
+                                  "target resolution so the warp grid is pinned "
+                                  "in the target CRS's units" );
     }
     else
     {

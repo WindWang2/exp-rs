@@ -230,6 +230,15 @@ int CleanupReport::execute( WorkspaceService &service )
             continue;
         if ( candidate.entityKind == QLatin1String( "asset" ) )
         {
+            // Payload re-check (plan/execute equivalence): a source restored
+            // between plan() and execute() is no longer an orphan row — its
+            // catalog record must survive, not be dropped as "payload gone"
+            // (#2165). The reference guard above is not a substitute: it says
+            // nothing about the file.
+            const std::optional<GovernedAsset> row =
+                service.store().assetById( candidate.entityId );
+            if ( row && QFileInfo::exists( row->canonicalSource ) )
+                continue;
             if ( service.store().removeAsset( candidate.entityId ) )
             {
                 ++removed;

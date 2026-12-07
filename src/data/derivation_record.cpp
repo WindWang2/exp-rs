@@ -328,19 +328,31 @@ InputLineage resolveInputLineageForParams( DataManager *dataManager,
       }
       else
       {
-        if ( QFile::exists( colParam ) )
+        // Descriptor files are small JSON documents. Refuse anything that is
+        // not a regular file within the cap before reading: a collection
+        // parameter naming a FIFO/device would otherwise block or exhaust
+        // memory inside readAll() (#2165), and oversized content cannot match
+        // a registered descriptor anyway. The bounded read also covers a file
+        // that grows between the stat and the read.
+        constexpr qint64 kMaxDescriptorBytes = 16LL * 1024 * 1024;
+        const QFileInfo colInfo( colParam );
+        if ( colInfo.isFile() && colInfo.size() <= kMaxDescriptorBytes )
         {
           QFile f( colParam );
           if ( f.open( QIODevice::ReadOnly | QIODevice::Text ) )
           {
-            const QString content = QString::fromUtf8( f.readAll() );
-            for ( const auto &rec : dataManager->temporalCollections() )
+            const QByteArray descriptorBytes = f.read( kMaxDescriptorBytes + 1 );
+            if ( descriptorBytes.size() <= kMaxDescriptorBytes )
             {
-              if ( rec.descriptor == content )
+              const QString content = QString::fromUtf8( descriptorBytes );
+              for ( const auto &rec : dataManager->temporalCollections() )
               {
-                colRecord = rec;
-                colId = rec.id;
-                break;
+                if ( rec.descriptor == content )
+                {
+                  colRecord = rec;
+                  colId = rec.id;
+                  break;
+                }
               }
             }
           }

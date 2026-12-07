@@ -40,8 +40,10 @@ class DatasetFingerprint
 };
 
 /// Hash the canonical form of @p manifestJson. Any top-level `fingerprint`
-/// field is removed before hashing (self-reference), so callers may pass the
-/// full serialization. The input object is not modified.
+/// field is removed before hashing (self-reference), and the volatile
+/// `created_at_utc` creation stamp is excluded too (it is store bookkeeping,
+/// not content), so callers may pass the full serialization. The input object
+/// is not modified.
 DatasetFingerprint makeDatasetFingerprint( const QJsonObject &manifestJson );
 
 /// True when the recorded fingerprint of a manifest payload matches its own

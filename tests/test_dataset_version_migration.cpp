@@ -130,12 +130,14 @@ TEST_CASE( "golden manifest fingerprint is a pinned constant (canonicalizer trip
 {
     // Generated once from the in-tree canonicalizer over the golden v1
     // document (the fingerprint field is excluded from hashing, per
-    // contract; the golden document carries none). Deliberately changing
-    // this constant is how a canonicalization change gets reviewed — it
-    // must never move as a side effect of an unrelated edit.
+    // contract; the golden document carries none; the volatile
+    // created_at_utc stamp is excluded from the content identity since
+    // #2165). Deliberately changing this constant is how a fingerprint
+    // projection change gets reviewed — it must never move as a side effect
+    // of an unrelated edit.
     const QString hex = makeDatasetFingerprint( goldenManifestJson() ).toHex();
     INFO( "golden fingerprint: " << hex.toStdString() );
-    CHECK( hex == QStringLiteral( "a23dfda4bd54daf35842a066d3a262fc424d2483e2822a8f75cf3152ac6f7e9e" ) );
+    CHECK( hex == QStringLiteral( "981928d9dccecec04d7d2c8aba3b19683769209f2e4b207543444532a195a7b6" ) );
 }
 
 TEST_CASE( "foreign schema versions are refused loudly and unknown fields tolerated",
