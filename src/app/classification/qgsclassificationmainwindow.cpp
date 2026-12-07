@@ -2716,7 +2716,7 @@ void QgsClassificationMainWindow::applyClassification()
   }
 
   const QString algoForLog = cfg.methodName;
-  const QString outForLog = outPath;
+  QString outForLog = outPath;
   SICNU_LOG_INFO( SicnuLogTags::Classification, QString( "Classification started: algo=%1, bands=%2, output=%3" )
     .arg( cfg.methodName ).arg( cfg.bandIndices.size() ).arg( QFileInfo( outPath ).fileName() ) );
   setClassifyBusy( true );
@@ -2957,7 +2957,7 @@ void QgsClassificationMainWindow::applyPreview()
   }
 
   auto cfgPtr = std::make_shared<RsClassificationPipeline::Config>( std::move( cfg ) );
-  const QString outForLog = outPath;
+  QString outForLog = outPath;
   setClassifyBusy( true );
 
   sicnu::jobs::JobRequest req;
@@ -3780,6 +3780,10 @@ void QgsClassificationMainWindow::loadRois()
   const bool ok = RsRoiIO::load( path, staging, crs );
   if ( ok )
   {
+    // The modal dialogs above pump the event loop; a slot may have dropped
+    // the collection while this function was suspended (clang-analyzer).
+    if ( !m_rois )
+      return;
     mSuppressDirty = true;
     m_rois->clear();
     const auto defs = staging.classDefs();

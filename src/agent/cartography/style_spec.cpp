@@ -398,7 +398,7 @@ Json::Value resolveTokenReferenceChain( const Json::Value &tokens, const Json::V
 {
   if ( !value.isString() || !isTokenReference( value.asString() ) )
     return value;
-  const Json::Value original = value;
+  const Json::Value &original = value;
   Json::Value current = value;
   std::set<std::string> visited;
   int hops = 0;

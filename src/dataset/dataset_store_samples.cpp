@@ -407,7 +407,7 @@ sicnu::data::Result<DatasetStore::SampleCursorPage> DatasetStore::samplesPageCur
         const auto decoded = sicnu::data::QueryCursor::decode( cursor );
         if ( !decoded )
             return Result::failure( decoded.diagnostics() );
-        const QStringList parts = decoded.value();
+        const QStringList &parts = decoded.value();
         if ( parts.size() != 3 || parts.first() != versionId.toString() )
             return Result::failure( storeDiag(
                 QStringLiteral( "dataset.cursor_mismatch" ),

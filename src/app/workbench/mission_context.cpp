@@ -29,7 +29,7 @@ QVector<WorkbenchObjectRef> refsFromJson( const QJsonArray &arr )
 {
     QVector<WorkbenchObjectRef> out;
     out.reserve( arr.size() );
-    for ( const QJsonValue &v : arr )
+    for ( const auto &v : arr )
     {
         if ( !v.isObject() )
             continue;
@@ -151,7 +151,7 @@ QStringList stringListFromJson( const QJsonValue &v )
 {
     QStringList out;
     const QJsonArray a = v.toArray();
-    for ( const QJsonValue &x : a )
+    for ( const auto &x : a )
         out.push_back( x.toString() );
     return out;
 }

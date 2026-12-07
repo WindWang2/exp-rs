@@ -2521,7 +2521,7 @@ void QgsVertexTool::moveVertex( const QgsPointXY &mapPoint, const QgsPointLocato
         // Move handle after anchor
         if ( altDragAnchorIndex + 1 < updatedControlPoints.size() )
         {
-          QgsPoint handle = updatedControlPoints.at( altDragAnchorIndex + 1 );
+          const QgsPoint &handle = updatedControlPoints.at( altDragAnchorIndex + 1 );
           QgsVertexId handleId( vid.part, vid.ring, nurbsStartVertex + altDragAnchorIndex + 1 );
           if ( !geomTmp->moveVertex( handleId, handle ) )
             QgsDebugError( u"move handle after failed!"_s );
@@ -2530,7 +2530,7 @@ void QgsVertexTool::moveVertex( const QgsPointXY &mapPoint, const QgsPointLocato
         // Move handle before anchor
         if ( altDragAnchorIndex - 1 >= 0 )
         {
-          QgsPoint handle = updatedControlPoints.at( altDragAnchorIndex - 1 );
+          const QgsPoint &handle = updatedControlPoints.at( altDragAnchorIndex - 1 );
           QgsVertexId handleId( vid.part, vid.ring, nurbsStartVertex + altDragAnchorIndex - 1 );
           if ( !geomTmp->moveVertex( handleId, handle ) )
             QgsDebugError( u"move handle before failed!"_s );

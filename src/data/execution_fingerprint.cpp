@@ -86,7 +86,7 @@ QByteArray canonicalForm( const QString &algorithmId,
   out.append( framingLiteral( algorithmVersion ) );
 
   // Normalize parameters: serialize via QJsonDocument with sorted keys.
-  QJsonObject sortedParams = parameters;
+  const QJsonObject &sortedParams = parameters;
   out.append( "\nparams=" );
   out.append( QJsonDocument( sortedParams ).toJson( QJsonDocument::Compact ) );
 

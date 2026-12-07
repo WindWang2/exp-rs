@@ -353,7 +353,7 @@ void QgsGeoreferencerMainWindow::runSiftMatch()
                        return;
                       QVector<QgsGcpPoint> pairs;
                       pairs.reserve( r.inliers.size() );
-                      const QgsCoordinateReferenceSystem pointCrs = siftPointCrs;
+                      const QgsCoordinateReferenceSystem &pointCrs = siftPointCrs;
                       auto srcPxToMap = [siftSrcCoords, siftSrcHasGeo, siftSrcExtent, siftSrcWidth, siftSrcHeight]( const QgsPointXY &px ) -> QgsPointXY {
                         if ( siftSrcHasGeo )
                           return siftSrcCoords.toXY( px );

@@ -70,7 +70,7 @@ QgsAvoidIntersectionsOperation::Result QgsAvoidIntersectionsOperation::apply( Qg
         int largestPartIndex = -1;
         for ( int i = 0; i < newGeoms.size(); ++i )
         {
-          QgsGeometry currentPart = newGeoms.at( i );
+          const QgsGeometry &currentPart = newGeoms.at( i );
           const double currentPartSize = layer->geometryType() == Qgis::GeometryType::Polygon ? currentPart.area() : currentPart.length();
 
           QgsFeature partFeature( layer->fields() );

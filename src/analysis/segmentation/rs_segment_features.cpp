@@ -127,7 +127,7 @@ RsSegmentFeatures::extract( const QString &rasterPath,
         }
     }
 
-    const auto labels = segMap.labels();
+    const auto &labels = segMap.labels();
 
     if ( onProgress ) onProgress( 0.3f );
 

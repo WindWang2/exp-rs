@@ -1777,8 +1777,8 @@ void QgsGeorefShellWindow::beginPendingSourcePick( const QgsPointXY &sourceMap )
 void QgsGeorefShellWindow::commitGcpPair( const QgsPointXY &sourceMap, const QgsPointXY &destMap )
 {
   // Snapshot before clear — never re-read mPendingSource after clearPending.
-  const QgsPointXY src = sourceMap;
-  const QgsPointXY dst = destMap;
+  const QgsPointXY &src = sourceMap;
+  const QgsPointXY &dst = destMap;
 
   clearPendingGcpPick();
 

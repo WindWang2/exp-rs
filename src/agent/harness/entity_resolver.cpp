@@ -148,7 +148,7 @@ std::optional<ResolvedDataset> resolveDatasetRef( const QString &rawRef, Harness
   // the identification).
   if ( looksLikePath( ref ) )
   {
-    QString candidate = ref;
+    const QString &candidate = ref;
     if ( !fileExists( candidate ) && QDir::isRelativePath( candidate ) )
     {
       // Workspace-relative path resolution is the caller's (MCP) policy;

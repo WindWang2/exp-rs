@@ -228,7 +228,7 @@ std::string resolveLabReference( const std::string &labId, const CurriculumPaths
         {
             for ( const auto &entryId : canonical.getMemberNames() )
             {
-                const Json::Value entry = canonical[entryId];
+                const Json::Value &entry = canonical[entryId];
                 bool matches = ( entryId == labId );
                 if ( !matches && entry["aliases"].isArray() )
                     for ( const auto &alias : entry["aliases"] )
@@ -289,7 +289,7 @@ void validateCurriculumManifest( const Json::Value &manifest, const CurriculumPa
     if ( !isNonEmptyString( manifest["title_zh"] ) )
         issues.push_back( { "missing_field", "title_zh", "缺少非空 title_zh。" } );
 
-    const Json::Value modules = manifest["modules"];
+    const Json::Value &modules = manifest["modules"];
     if ( !modules.isArray() || modules.empty() )
     {
         issues.push_back( { "missing_field", "modules", "modules 必须是非空数组。" } );
@@ -352,7 +352,7 @@ void validateCurriculumManifest( const Json::Value &manifest, const CurriculumPa
         if ( !isNonEmptyString( module["summary_zh"] ) )
             issues.push_back( { "missing_field", at + ".summary_zh", "缺少非空 summary_zh。" } );
 
-        const Json::Value outcomes = module["learning_outcomes"];
+        const Json::Value &outcomes = module["learning_outcomes"];
         if ( !outcomes.isArray() || outcomes.empty() )
         {
             issues.push_back( { "empty_learning_outcomes", at + ".learning_outcomes",
@@ -395,7 +395,7 @@ void validateCurriculumManifest( const Json::Value &manifest, const CurriculumPa
             issues.push_back( { "nonpositive_effort", at + ".estimated_effort_minutes",
                                 "estimated_effort_minutes 必须是 ≥1 的整数。" } );
 
-        const Json::Value labs = module["labs"];
+        const Json::Value &labs = module["labs"];
         if ( !labs.isArray() || labs.empty() )
         {
             issues.push_back( { "missing_field", at + ".labs", "每个模块至少引用一个 lab。" } );

@@ -998,7 +998,7 @@ void QgsAttributeTableDialog::editingToggled()
   else
   {
     QMenu *actionMenu = new QMenu();
-    const auto constActions = actions;
+    const auto &constActions = actions;
     for ( const QgsAction &action : constActions )
     {
       if ( !isEditable && action.isEnabledOnlyWhenEditable() )

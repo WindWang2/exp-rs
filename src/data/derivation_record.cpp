@@ -74,7 +74,7 @@ Result<DerivationInput> inputFromJson( const QJsonObject &json )
   }
   input.revision = AssetRevision::fromValue( static_cast<quint64>( revision ) );
   const QJsonArray bandReferences = json.value( kBandReferences ).toArray();
-  for ( const QJsonValue &bandReference : bandReferences )
+  for ( const auto &bandReference : bandReferences )
     input.bandReferences.append( bandReference.toString() );
   input.valueDomain = json.value( kValueDomain ).toString();
   return Result<DerivationInput>::success( input );
@@ -127,7 +127,7 @@ Result<DerivationRecord> DerivationRecord::fromJson( const QJsonObject &json )
   record.parameters = json.value( kParameters ).toObject();
 
   const QJsonArray inputsJson = json.value( kInputs ).toArray();
-  for ( const QJsonValue &inputValue : inputsJson )
+  for ( const auto &inputValue : inputsJson )
   {
     Result<DerivationInput> input = inputFromJson( inputValue.toObject() );
     if ( !input )
@@ -136,7 +136,7 @@ Result<DerivationRecord> DerivationRecord::fromJson( const QJsonObject &json )
   }
 
   const QJsonArray unresolvedJson = json.value( QStringLiteral( "unresolvedInputPaths" ) ).toArray();
-  for ( const QJsonValue &unresolvedValue : unresolvedJson )
+  for ( const auto &unresolvedValue : unresolvedJson )
     record.unresolvedInputPaths.append( unresolvedValue.toString() );
 
   Result<AssetId> outputAssetId = assetIdFromJson( json, kOutputAssetId );
@@ -380,7 +380,7 @@ InputLineage resolveInputLineageForParams( DataManager *dataManager,
         if ( doc.isObject() )
         {
           const QJsonArray scenesArr = doc.object().value( QStringLiteral( "scenes" ) ).toArray();
-          for ( const QJsonValue &scVal : scenesArr )
+          for ( const auto &scVal : scenesArr )
           {
             if ( !scVal.isObject() )
               continue;

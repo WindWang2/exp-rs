@@ -87,7 +87,7 @@ namespace
       return false;
     }
     const QJsonArray arr = doc.object().value( QStringLiteral( "classes" ) ).toArray();
-    for ( const QJsonValue &v : arr )
+    for ( const auto &v : arr )
     {
       const QJsonObject o = v.toObject();
       col.setClassDef( RsClassDef(

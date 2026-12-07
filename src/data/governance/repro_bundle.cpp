@@ -155,7 +155,7 @@ ReproBundleReport ReproBundleExporter::exportBundle( const ReproBundleOptions &o
         if ( bundleOptions.mode == ReproBundleOptions::Mode::Portable
              && snapshot.storageKind() == sicnu::data::StorageKind::File )
         {
-            const QString digest = computedDigest;
+            const QString &digest = computedDigest;
             const QString suffix = QFileInfo( snapshot.source().canonicalSource ).suffix();
             const QString relative = digest.isEmpty()
                                          ? QStringLiteral( "data/unhashed_%1" ).arg( inputArray.size() )
