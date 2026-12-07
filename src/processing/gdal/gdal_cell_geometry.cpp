@@ -43,6 +43,25 @@ void cellSizesMetres( const GdalDatasetWrapper &ds, double *csx, double *csy )
         x = std::abs( gt[1] ) * arc.perDegLon;
         y = ( std::abs( gt[5] ) > 1e-7 ? std::abs( gt[5] ) : std::abs( gt[1] ) ) * arc.perDegLat;
     }
+    else if ( !ds.projection().isEmpty() )
+    {
+        // A projected CRS may be in feet or another linear unit; the raw
+        // geotransform value is not metres (F-S-processing-gdal-01-02).
+        OGRSpatialReferenceH srs = OSRNewSpatialReference( nullptr );
+        if ( srs
+             && OSRSetFromUserInput( srs, ds.projection().toUtf8().constData() )
+                  == OGRERR_NONE )
+        {
+            const double metresPerUnit = OSRGetLinearUnits( srs, nullptr );
+            if ( std::isfinite( metresPerUnit ) && metresPerUnit > 0.0 )
+            {
+                x *= metresPerUnit;
+                y *= metresPerUnit;
+            }
+        }
+        if ( srs )
+            OSRDestroySpatialReference( srs );
+    }
     *csx = x;
     *csy = y;
 }

@@ -93,6 +93,10 @@ inline bool workerReadFrame( QProcess &process,
                              std::string *badFrame = nullptr )
 {
     workerCrashed = false;
+    // Every call reports its OWN outcome: a soft timeout latched by a
+    // previous frame made a later crash/hard timeout look retryable and the
+    // local host looped forever (F-S-processing-framework-05-02).
+    softTimedOut = false;
     while ( true )
     {
         while ( process.canReadLine() )

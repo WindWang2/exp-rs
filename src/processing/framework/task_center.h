@@ -1009,7 +1009,8 @@ private:
     /// commitSubmissionFingerprint, OUTSIDE m_mutex, before the first
     /// admission pass that can dispatch the task.
     std::optional<PendingSubmissionFingerprint>
-    prepareSubmissionFingerprintLocked( long taskId, const UpstreamResolver &resolver );
+    prepareSubmissionFingerprintLocked( long taskId, const UpstreamResolver &resolver,
+                                        const QJsonObject &extraHashedParams = QJsonObject() );
 
     /// Commits a pending submission fingerprint: constructs the operator
     /// and hashes its schema (determinism gate), then resolves every

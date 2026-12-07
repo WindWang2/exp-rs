@@ -32,13 +32,13 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #1942 | gui | 553 (145/408) | 0 | 0 | 0 | 0 | 553 |
 | #1944 | operators | 116 (37/79) | 7 | 3 | 3 | 1 | 109 |
 | #1945 | plugins | 16 (6/10) | 0 | 0 | 0 | 0 | 16 |
-| #1946 | processing | 200 (48/152) | 12 | 4 | 5 | 3 | 188 |
+| #1946 | processing | 200 (48/152) | 14 | 5 | 6 | 3 | 186 |
 | #1947 | python | 31 (8/23) | 0 | 0 | 0 | 0 | 31 |
 | #1951 | scripts | 35 (3/32) | 1 | 1 | 0 | 0 | 34 |
 | #1952 | sdk | 23 (4/19) | 0 | 0 | 0 | 0 | 23 |
 | #1954 | tests | 485 (85/400) | 0 | 0 | 0 | 0 | 485 |
 | #2159 | operators | 189 (67/122) | 10 | 6 | 0 | 4 | 179 |
-| #2160 | processing | 184 (66/118) | 19 | 10 | 0 | 9 | 165 |
+| #2160 | processing | 184 (66/118) | 23 | 14 | 0 | 9 | 161 |
 | #2161 | analysis | 32 (10/22) | 10 | 9 | 0 | 1 | 22 |
 | #2162 | geospatial | 112 (38/74) | 2 | 2 | 0 | 0 | 110 |
 | #2163 | agent | 180 (26/154) | 26 | 19 | 3 | 4 | 154 |
@@ -51,7 +51,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #2170 | tests | 878 (273/605) | 0 | 0 | 0 | 0 | 878 |
 | #2171 | build-ci | 233 (86/147) | 0 | 0 | 0 | 0 | 233 |
 | #2172 | vendored | 29 (5/24) | 0 | 0 | 0 | 0 | 29 |
-| **total** | | **5414** | **262** | **176** | **53** | **31** | **5152** |
+| **total** | | **5414** | **268** | **181** | **54** | **31** | **5146** |
 
 `remaining` counts every finding not dispositioned in this PR; the issue stays
 open with that count. The resumable work packets are the 311 file-disjoint
@@ -196,6 +196,10 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `F-S-processing-algorithms-07-01` | #2160 | P2 | confirmed | fixed | — | BinnedSeamCost's maxCells came from the caller unbounded while the accumulators cost ~40 B/cell. The grid is clamped to 2048 cells per axis (<= ~4.2M cells, ~170 MB worst case). |
 | `F-S-processing-algorithms-07-02` | #2160 | P2 | confirmed | fixed | — | A NaN quality score made the comparator's `!=` true while both `>` comparisons were false, so compositeOrder was not a strict weak order. NaN now ranks as the worst score, deterministically. |
 | `F-S-processing-features-01-01` | #2160 | P2 | confirmed | fixed | `feature cube validates the sidecar locator and size [F-S-processing-features-01-01]` | The sidecar read now requires a regular file adjacent to the raster with a conventional name (<raster>.features.json or <stem>.features.json), caps it at 4 MiB, and reads cap+1 bytes so a growing file is still refused. The regression covers /etc/passwd-style indirection, a valid conventional sidecar and the oversized case. |
+| `F-S-processing-framework-04b-07` | #2160 | P2 | confirmed | fixed | — | prepareSubmissionFingerprintLocked() accepts extra hashed parameters; for a fused head the pipeline submission folds all stage params and member step ids into the cache key, so the head and tail identities move together. No unit test: the path needs SICNU_FUSED_CHAIN plus an enabled execution cache and a two-stage definition. |
+| `F-S-processing-framework-05-02` | #2160 | P2 | confirmed | fixed | — | workerReadFrame() resets softTimedOut at entry, alongside workerCrashed, so every call reports only its own outcome. No unit test: the frame reader needs a live QProcess/fake worker and a timed-poll scenario. |
+| `F-S-processing-gdal-01-01` | #2160 | P2 | confirmed | fixed | — | createOutputTiff now closes the dataset, unlinks the file it just created and returns nullptr with the typed message when either georeference setter fails. No unit test: forcing a GDAL setter failure needs fault injection; the happy path is covered by the convert suites. |
+| `F-S-processing-gdal-01-02` | #2160 | P2 | confirmed | fixed | `cellSizesMetres converts projected linear units to metres [F-S-processing-gdal-01-02]` | The projected branch asks the SRS for metres-per-unit (OSRGetLinearUnits) and scales both axes; a foot-based GeoTIFF now reports 3.048 m for a 10 ft pixel. |
 | `R1-_longtail-P2-04` | #1930 | P2 | confirmed | fixed | — | The provenance adapter repeats the same fix: explicit iterator construction/increment and is_regular_file(error_code), recording typed problems instead of throwing or silently emptying the feed (same defect class as R1-_longtail-P2-05, different call site). |
 | `R1-_longtail-P2-05` | #1930 | P2 | confirmed | fixed | — | Same call site as F-S-explain-01-01: is_regular_file() is now the error_code overload, so a throwing filesystem error cannot cross the loader contract. |
 | `R1-_longtail-P2-06` | #1930 | P2 | confirmed | fixed | — | The integral-double conversion now compares against the exact exclusive bound 2^64 instead of (double)UINT64_MAX (which rounds up to 2^64), so 2^64 is serialized as a double rather than cast to UInt64 (UB). No unit test: the conversion lives in an anonymous-namespace helper reached through scenario loading. |
@@ -234,6 +238,7 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-operators-P2-29` | #1944 | P2 | confirmed | fixed | — | After the rows are written the code flushes the text stream, flushes the QFile and closes it, then refuses with FileNotWritable when the stream status, flush or QFile::error() reports failure. No unit test: forcing an IO error portably needs a /dev/full-style fixture and the operator currently writes directly to the caller path. |
 | `R1-processing-P2-23` | #1946 | P2 | confirmed | fixed | `feature cube band metadata is bounded by the raster band count [R1-processing-P2-23]` | The bound is now GDALGetRasterCount(ds): FeatureBand::band is a raster band index, not an index into the feature list. |
 | `R1-processing-P2-29` | #1946 | P2 | confirmed | fixed | `feature cube validates the sidecar locator and size [F-S-processing-features-01-01]` | The locator is resolved relative to the raster directory and must canonicalize to an adjacent <raster>.features.json or <stem>.features.json (a symlink escaping the directory is refused); anything else is a typed read failure. Pinned by the same locator/size regression (the /etc/passwd case). |
+| `R1-processing-P2-38` | #1946 | P2 | confirmed | fixed | — | Duplicate of F-S-processing-gdal-01-01: the setter-failure path now closes the dataset and unlinks the file before returning nullptr, closing the resource leak. |
 | `R1-processing-P2-46` | #1946 | P2 | confirmed | fixed | — | expr.hasEvalError() was never checked; a failed formula was silently written as NULL. The loop now fails with the expression's own error text before writing the feature. |
 | `R1-processing-P2-47` | #1946 | P2 | confirmed | fixed | — | The sink was typed exactly like INPUT while Part B writes OVERLAY geometries and difference results are often multi-geometries. Mixed input/overlay types are refused up front and the sink is typed QgsWkbTypes::multiType(shared type). |
 | `R1-scripts-P2-01` | #1951 | P2 | confirmed | fixed | — | The coverage line now counts only rows with a capability family (!= "-") over the real row count; a missing family would move the number. Verification: ran the generator with R4_ROOT pointing at this worktree; the line is computed from the covered count and the run reports problems=0. No C++ test: the subject is a one-shot census script over the source tree. |
@@ -321,6 +326,7 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-processing-P2-04` | #1946 | P2 | already-fixed | none | — | image_enhancement.cpp:176-184 now stable_sorts the control points by x and filters non-finite pairs before the segment loop, so no pixel can fall through with an uninitialized output. |
 | `R1-processing-P2-05` | #1946 | P2 | already-fixed | none | — | All four classifier predictOne/predictProbabilities sites (classifier_engine.cpp:173, 541, 724, 1045) validate sample.size() != m_dim before any index access. |
 | `R1-processing-P2-07` | #1946 | P2 | already-fixed | none | — | image_fusion.cpp:155-159 guards msBands.size() < nBands before indexing (comment names the release-build UB). |
+| `R1-processing-P2-37` | #1946 | P2 | already-fixed | none | — | The multiband block-stream grid math already uses 64-bit arithmetic at HEAD (the cited 32-bit lines are gone; sibling gdal_block_stream.cpp uses the same checked int64 form). |
 | `R1-processing-P2-44` | #1946 | P2 | already-fixed | none | — | vector_nearest_neighbor.cpp:59-79 now uniquifies the appended names (distance/distance_2...) and writes them by index after the attribute copy, so an input column can no longer shadow the computed distance. |
 | `R1-processing-P2-45` | #1946 | P2 | already-fixed | none | — | vector_multipart_to_singlepart.h:42 already types the sink with QgsWkbTypes::singleType(source->wkbType()), so singlepart geometries are accepted. |
 

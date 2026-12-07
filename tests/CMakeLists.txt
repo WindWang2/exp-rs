@@ -22059,3 +22059,9 @@ sicnu_add_test(test_processing_swarm_w1_32 TIMEOUT 300)
 target_link_libraries(test_processing_swarm_w1_32 PRIVATE
   GDAL::GDAL
 )
+
+# Issue sweep 2026-12-07: projected-cell-unit conversion case (cluster W1-34).
+sicnu_add_test(test_processing_swarm_w1_34 TIMEOUT 300)
+target_link_libraries(test_processing_swarm_w1_34 PRIVATE
+  GDAL::GDAL
+)
