@@ -71,14 +71,26 @@ QgsPointCloudLayerUndoCommandChangeAttribute::QgsPointCloudLayerUndoCommandChang
       // we want to iterate all points so we have the correct point indexes within the node
       req.setIgnoreIndexFilterEnabled( true );
       std::unique_ptr<QgsPointCloudBlock> block = index.nodeData( n, req );
-      const char *ptr = block->data();
-      block->attributes().find( attribute.name(), perNodeData.attributeOffset );
-      const int size = block->pointRecordSize();
-      for ( const int point : points )
+      if ( block && block->attributes().find( attribute.name(), perNodeData.attributeOffset ) )
       {
-        const int offset = point * size + perNodeData.attributeOffset;
-        const double oldValue = attribute.convertValueToDouble( ptr + offset );
-        perNodeData.oldPointValues[point] = oldValue;
+        const char *ptr = block->data();
+        const int size = block->pointRecordSize();
+        for ( const int point : points )
+        {
+          const int offset = point * size + perNodeData.attributeOffset;
+          const double oldValue = attribute.convertValueToDouble( ptr + offset );
+          perNodeData.oldPointValues[point] = oldValue;
+        }
+      }
+      else
+      {
+        // A failed node fetch means the old values are unavailable. Treat the
+        // node as a first edit so undo discards our change instead of
+        // dereferencing a null block.
+        qWarning() << "QgsPointCloudLayerUndoCommandChangeAttribute: unable to read node data for" << n.toString();
+        perNodeData.firstEdit = true;
+        for ( const int point : points )
+          perNodeData.oldPointValues[point] = std::numeric_limits<double>::quiet_NaN();
       }
     }
     else

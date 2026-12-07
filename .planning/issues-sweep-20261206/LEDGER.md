@@ -25,7 +25,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #1934 | app | 165 (32/133) | 32 | 10 | 21 | 1 | 133 |
 | #1935 | build-ci-tests | 28 (8/20) | 0 | 0 | 0 | 0 | 28 |
 | #1936 | cli | 18 (4/14) | 4 | 1 | 3 | 0 | 14 |
-| #1937 | core | 939 (273/666) | 150 | 149 | 1 | 0 | 789 |
+| #1937 | core | 939 (273/666) | 168 | 167 | 1 | 0 | 771 |
 | #1938 | data | 40 (4/36) | 4 | 1 | 2 | 1 | 36 |
 | #1940 | experiment | 26 (3/23) | 3 | 0 | 3 | 0 | 23 |
 | #1941 | geospatial | 53 (12/41) | 12 | 3 | 9 | 0 | 41 |
@@ -51,7 +51,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #2170 | tests | 878 (273/605) | 0 | 0 | 0 | 0 | 878 |
 | #2171 | build-ci | 233 (86/147) | 0 | 0 | 0 | 0 | 233 |
 | #2172 | vendored | 29 (5/24) | 0 | 0 | 0 | 0 | 29 |
-| **total** | | **5478** | **688** | **542** | **96** | **40** | **4790** |
+| **total** | | **5478** | **706** | **560** | **96** | **40** | **4772** |
 
 `remaining` counts every finding not dispositioned in this PR; the issue stays
 open with that count. The resumable work packets are the 311 file-disjoint
@@ -414,9 +414,27 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-core-P2-10` | #1937 | P2 | confirmed | fixed | — | The regex is now an anchored RFC 3986 scheme (^[A-Za-z][A-Za-z0-9+.\-]*://). Browser data-collection suites cover the item lifecycle. |
 | `R1-core-P2-100` | #1937 | P2 | confirmed | fixed | — | A QMutex guards the pointer; cancel queues the cancellation onto the fetcher's thread with invokeMethod, and the destructor takes the pointer under the lock. Network probe suite passes. |
 | `R1-core-P2-101` | #1937 | P2 | confirmed | fixed | — | The cache-disabled copy is conditional on sMainNAM. Network probe suite passes. |
+| `R1-core-P2-102` | #1937 | P2 | confirmed | fixed | — | FeaturePart gained an ownsGeom flag (default false) and the two split sites pass true, so PointSet's destructor destroys the created geometry. PAL suites pass. |
+| `R1-core-P2-103` | #1937 | P2 | confirmed | fixed | — | The branch takes the square root of sqrDistance2D. PAL labeling suites pass. |
+| `R1-core-P2-104` | #1937 | P2 | confirmed | fixed | — | The denominator is maxX - minX. Plot suites pass. |
+| `R1-core-P2-105` | #1937 | P2 | confirmed | fixed | — | All three loops skip pairs whose category index is outside the category list, the ramp fraction guards size 1, and angles use a safe total. Plot suites pass. |
+| `R1-core-P2-106` | #1937 | P2 | confirmed | fixed | — | The minmax computation only runs for nbPoints > 0, leaving the initialised bounds otherwise. PAL suites pass. |
+| `R1-core-P2-107` | #1937 | P2 | confirmed | fixed | — | A zero step returns the (empty) candidate list instead of looping. PAL suites pass. |
+| `R1-core-P2-108` | #1937 | P2 | confirmed | fixed | — | The guard checks "mean". EPT suites pass. |
 | `R1-core-P2-109` | #1937 | P2 | confirmed | fixed | — | After a successful load every failure path now drops the root component (delete plugin) and calls loader->unload() before deleting the loader; unload() only succeeds once the instance is gone, so the library is actually released. The already-loaded-name branch had the same shape (unload with a live instance) and was fixed with it. A test needs a real failing plugin .so; the plugin_host fixture suites cover the success paths. |
 | `R1-core-P2-11` | #1937 | P2 | confirmed | fixed | — | The throttle now only applies when mLastScan.isValid(). The watcher path is exercised by the browser suites. |
+| `R1-core-P2-110` | #1937 | P2 | confirmed | fixed | — | The pair is copied and the iterator is also checked against end() before unlocking. COPC suites pass. |
+| `R1-core-P2-111` | #1937 | P2 | confirmed | fixed | `a truncated LAZ file is rejected before parsing` | The header read must return 375 bytes, both offsets are validated (non-negative and int-ranged) and the VLR read must fill the requested size, otherwise the info is marked invalid with a message. The case feeds a 3-byte file and asserts invalid plus a non-empty error. |
+| `R1-core-P2-112` | #1937 | P2 | confirmed | fixed | — | The loop requires room for the header and the declared payload; a truncated entry marks the info invalid. The fromFile case covers the truncated path end-to-end. |
+| `R1-core-P2-113` | #1937 | P2 | confirmed | fixed | — | Parsing uses data.size() and the loop requires a complete CopcEntry. COPC suites pass. |
+| `R1-core-P2-114` | #1937 | P2 | confirmed | fixed | — | A dynamic_cast validates the backing index; a mismatch warns and returns the source node data instead of reinterpreting it. Point-cloud editing suites pass. |
+| `R1-core-P2-115` | #1937 | P2 | confirmed | fixed | — | A null block skips that node. Point-cloud export suites pass. |
+| `R1-core-P2-116` | #1937 | P2 | confirmed | fixed | — | A missing block or attribute degrades to the first-edit path (NaN old values, node discarded on undo) with a warning instead of crashing. Point-cloud editing suites pass. |
+| `R1-core-P2-117` | #1937 | P2 | confirmed | fixed | — | Green and blue maxima now query their own attributes. Renderer registry suites pass. |
+| `R1-core-P2-118` | #1937 | P2 | confirmed | fixed | — | The request is held by a unique_ptr for the fetch scope. Statistics suites pass. |
+| `R1-core-P2-119` | #1937 | P2 | confirmed | fixed | `JSON schema omits hidden parameters and maps enum defaults` | Hidden parameters are skipped, enum defaults are mapped to their option strings (including allowMultiple lists), defaults pass through a JSON-safe converter and the incorrect description is gone. The case defines an algorithm with a hidden string, an enum default index and a CRS and asserts the resulting schema. |
 | `R1-core-P2-12` | #1937 | P2 | confirmed | fixed | — | The early returns were restructured into failure guards; the success path now falls through to cache initialisation and the authDatabaseChanged signal. Exercising it needs a configured auth database; the auth suites pass. |
+| `R1-core-P2-120` | #1937 | P2 | confirmed | fixed | — | The loop reads variantLayer.value<QgsVectorLayer*>(). Processing parameter suites pass. |
 | `R1-core-P2-13` | #1937 | P2 | confirmed | fixed | — | A failed decrypt/parse, a null configurations element, an unreadable config and a failed store now each return false. The import path needs a master password and storage; the auth suites pass. |
 | `R1-core-P2-14` | #1937 | P2 | confirmed | fixed | `Jenks sampling never mixes uninitialised zeros into a large sample [R1-core-P2-14]` | An empty list now returns an empty range list before minmax_element. The same case calls classes(QList<double>(), 5) and asserts emptiness. |
 | `R1-core-P2-15` | #1937 | P2 | confirmed | fixed | `Jenks sampling never mixes uninitialised zeros into a large sample [R1-core-P2-15]` | The stride product is computed in qint64 and the sample is truncated to j+3 (the number of entries actually written), with a minimum capacity of two. The case classifies 40000 values in [1000, 1400) with the default 3000 cap and asserts every range's lower bound stays at or above the real minimum. |

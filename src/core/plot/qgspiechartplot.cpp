@@ -143,24 +143,34 @@ void QgsPieChartPlot::renderContent( QgsRenderContext &context, QgsPlotRenderCon
       double yTotal = 0;
       for ( const std::pair<double, double> &pair : data )
       {
-        if ( !categoriesColor.contains( categories[pair.first] ) )
+        const int categoryIndex = static_cast<int>( pair.first );
+        if ( categoryIndex < 0 || categoryIndex >= categories.size() )
+          continue;
+
+        if ( !categoriesColor.contains( categories.at( categoryIndex ) ) )
         {
           if ( ramp )
           {
-            categoriesColor[categories[pair.first]] = ramp->color( pair.first / ( categories.size() - 1 ) );
+            categoriesColor[categories.at( categoryIndex )] = ramp->color( categories.size() > 1 ? pair.first / ( categories.size() - 1 ) : 0.0 );
           }
           else
           {
-            categoriesColor[categories[pair.first]] = symbolColor;
+            categoriesColor[categories.at( categoryIndex )] = symbolColor;
           }
         }
 
         yTotal += pair.second;
       }
+      // A zero/negative total would divide by zero for every slice.
+      const double yTotalSafe = yTotal != 0.0 ? yTotal : 1.0;
 
       double ySum = 0;
       for ( const std::pair<double, double> &pair : data )
       {
+        const int categoryIndex = static_cast<int>( pair.first );
+        if ( categoryIndex < 0 || categoryIndex >= categories.size() )
+          continue;
+
         QPointF center;
         if ( pieStackHorizontal )
         {
@@ -172,16 +182,16 @@ void QgsPieChartPlot::renderContent( QgsRenderContext &context, QgsPlotRenderCon
         }
         QRectF boundingBox( center.x() - pieWidth / 2, center.y() - pieWidth / 2, pieWidth, pieWidth );
 
-        const double degreesStart = ( ySum / yTotal * 360 ) - 90; // adjust angle so we start on top
-        const double degreesForward = pair.second / yTotal * 360;
+        const double degreesStart = ( ySum / yTotalSafe * 360 ) - 90; // adjust angle so we start on top
+        const double degreesForward = pair.second / yTotalSafe * 360;
 
         QPainterPath path;
         path.moveTo( center );
         path.arcTo( boundingBox, -degreesStart, -degreesForward );
 
-        chartScope->addVariable( QgsExpressionContextScope::StaticVariable( u"chart_category"_s, categories[pair.first], true ) );
+        chartScope->addVariable( QgsExpressionContextScope::StaticVariable( u"chart_category"_s, categories.at( categoryIndex ), true ) );
         chartScope->addVariable( QgsExpressionContextScope::StaticVariable( u"chart_value"_s, pair.second, true ) );
-        symbol->setColor( categoriesColor[categories[pair.first]] );
+        symbol->setColor( categoriesColor[categories.at( categoryIndex )] );
         symbol->renderPolygon( path.toFillPolygon(), nullptr, nullptr, context );
 
         ySum += pair.second;
@@ -193,6 +203,10 @@ void QgsPieChartPlot::renderContent( QgsRenderContext &context, QgsPlotRenderCon
         ySum = 0;
         for ( const std::pair<double, double> &pair : data )
         {
+          const int categoryIndex = static_cast<int>( pair.first );
+          if ( categoryIndex < 0 || categoryIndex >= categories.size() )
+            continue;
+
           QPointF center;
           if ( pieStackHorizontal )
           {
@@ -203,8 +217,8 @@ void QgsPieChartPlot::renderContent( QgsRenderContext &context, QgsPlotRenderCon
             center = QPointF( plotArea.x() + plotArea.width() / 2, plotArea.y() + ( ( plotArea.height() - pieArea * pieStackCount ) / 2 + pieArea * seriesIndex + pieArea / 2 ) );
           }
 
-          const double degreesStart = ( ySum / yTotal * 360 ) - 90; // adjust angle so we start on top
-          const double degreesForward = pair.second / yTotal * 360;
+          const double degreesStart = ( ySum / yTotalSafe * 360 ) - 90; // adjust angle so we start on top
+          const double degreesForward = pair.second / yTotalSafe * 360;
           const double degreesMid = ( degreesStart + ( degreesForward / 2 ) );
 
           const double labelX = ( ( pieWidth + maxLabelHeight ) / 2 ) * std::cos( degreesMid * M_PI / 180 ) + center.x();
@@ -224,7 +238,7 @@ void QgsPieChartPlot::renderContent( QgsRenderContext &context, QgsPlotRenderCon
           switch ( mLabelType )
           {
             case Qgis::PieChartLabelType::Categories:
-              text = categories[pair.first];
+              text = categories.at( categoryIndex );
               break;
 
             case Qgis::PieChartLabelType::Values:
@@ -242,7 +256,7 @@ void QgsPieChartPlot::renderContent( QgsRenderContext &context, QgsPlotRenderCon
               break;
           }
 
-          chartScope->addVariable( QgsExpressionContextScope::StaticVariable( u"chart_category"_s, categories[pair.first], true ) );
+          chartScope->addVariable( QgsExpressionContextScope::StaticVariable( u"chart_category"_s, categories.at( categoryIndex ), true ) );
           chartScope->addVariable( QgsExpressionContextScope::StaticVariable( u"chart_value"_s, pair.second, true ) );
           QgsTextRenderer::drawText( QPointF( labelX, labelY + labelYAdjustment ), 0, horizontalAlignment, { text }, context, mLabelTextFormat );
 

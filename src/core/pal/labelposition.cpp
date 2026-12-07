@@ -737,7 +737,9 @@ double LabelPosition::getDistanceToPoint( double xp, double yp, bool useOuterBou
           else
           {
             ( void ) GEOSCoordSeq_getXY_r( geosctxt, nearestCoord.get(), 0, &nx, &ny );
-            distance = QgsGeometryUtilsBase::sqrDistance2D( xp, yp, nx, ny );
+            // distance (not squared) is expected by the callers of this
+            // candidate cost; the other branches already return a distance.
+            distance = std::sqrt( QgsGeometryUtilsBase::sqrDistance2D( xp, yp, nx, ny ) );
           }
         }
         catch ( QgsGeosException &e )

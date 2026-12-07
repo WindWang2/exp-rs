@@ -472,7 +472,7 @@ void Layer::chopFeaturesAtRepeatDistance()
             GEOSCoordSeq_setXY_r( geosctxt, cooSeq, i, part[i].x, part[i].y );
           }
           GEOSGeometry *newgeom = GEOSGeom_createLineString_r( geosctxt, cooSeq );
-          auto newfpart = std::make_unique< FeaturePart >( fpart->feature(), newgeom );
+          auto newfpart = std::make_unique< FeaturePart >( fpart->feature(), newgeom, true );
           repeatParts.push_back( newfpart.get() );
           newFeatureParts.emplace_back( std::move( newfpart ) );
           break;
@@ -489,7 +489,7 @@ void Layer::chopFeaturesAtRepeatDistance()
         }
 
         GEOSGeometry *newgeom = GEOSGeom_createLineString_r( geosctxt, cooSeq );
-        auto newfpart = std::make_unique< FeaturePart >( fpart->feature(), newgeom );
+        auto newfpart = std::make_unique< FeaturePart >( fpart->feature(), newgeom, true );
         repeatParts.push_back( newfpart.get() );
         newFeatureParts.emplace_back( std::move( newfpart ) );
         part.clear();

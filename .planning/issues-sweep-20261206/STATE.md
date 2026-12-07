@@ -286,6 +286,18 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   cover the changes.
 
 
+- **W2-09 complete (vendored QGIS core pal/pointcloud/processing P2, same
+  stacked branch)**: 18 findings fixed. PAL empty geoms skip minmax, a zero
+  search step ends line candidate generation, nearest-point distance is not
+  squared, split line FeatureParts own their GEOS geometry, bar values use
+  the X range, pie slices clamp category indices and totals, COPC hierarchy
+  copies its page position before re-unlocking and parses only received
+  bytes, the EPT mean guard checks "mean", LAZ header/VLR reads validate
+  file lengths and offsets, edited nodes require a COPC backing index,
+  exporter/undo commands handle null blocks, the RGB renderer queries the
+  right channels, async stat requests are owned, toJsonSchema skips hidden
+  params and emits JSON-safe enum defaults, and the DXF layer validator reads
+  each list element. New suite: `tests/test_core_swarm_w2_09.cpp` (2 cases).
 - **W2-08 complete (vendored QGIS core mesh/network P2, same stacked
   branch)**: 20 findings fixed. Unknown averaging methods deserialise to
   null; advanced/topological mesh triangulation failures free their p2t
@@ -473,8 +485,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   `.done` markers (01–42); W1-42 recorded the cross-wave follow-ups
   (vendored QGIS mesh dataset/setMinimumNumberInputs -> W2, remaining
   otb_binary_morphological CHANNEL, windowed raster streaming).
-- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-08 complete,
-  W2-09..23 pending.
+- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-09 complete,
+  W2-10..23 pending.
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and

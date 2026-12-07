@@ -66,7 +66,7 @@ bool QgsProcessingParameterDxfLayers::checkValueIsAcceptable( const QVariant &in
     const QVariantList layerList = input.toList();
     for ( const QVariant &variantLayer : layerList )
     {
-      vectorLayer = input.value<QgsVectorLayer *>();
+      vectorLayer = variantLayer.value<QgsVectorLayer *>();
       if ( vectorLayer )
       {
         if ( vectorLayer->isSpatial() )

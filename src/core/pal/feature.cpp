@@ -52,12 +52,12 @@ using namespace Qt::StringLiterals;
 
 using namespace pal;
 
-FeaturePart::FeaturePart( QgsLabelFeature *feat, const GEOSGeometry *geom )
+FeaturePart::FeaturePart( QgsLabelFeature *feat, const GEOSGeometry *geom, bool ownsGeom )
   : mLF( feat )
 {
   // we'll remove const, but we won't modify that geometry
   mGeos = const_cast<GEOSGeometry *>( geom );
-  mOwnsGeom = false; // geometry is owned by Feature class
+  mOwnsGeom = ownsGeom; // by default the Feature class owns the geometry
 
   extractCoords( geom );
 
@@ -140,12 +140,15 @@ void FeaturePart::extractCoords( const GEOSGeometry *geom )
 
 #if GEOS_VERSION_MAJOR > 3 || ( GEOS_VERSION_MAJOR == 3 && GEOS_VERSION_MINOR >= 10 )
   GEOSCoordSeq_copyToArrays_r( geosctxt, coordSeq, x.data(), y.data(), nullptr, nullptr );
-  auto xminmax = std::minmax_element( x.begin(), x.end() );
-  xmin = *xminmax.first;
-  xmax = *xminmax.second;
-  auto yminmax = std::minmax_element( y.begin(), y.end() );
-  ymin = *yminmax.first;
-  ymax = *yminmax.second;
+  if ( nbPoints > 0 )
+  {
+    auto xminmax = std::minmax_element( x.begin(), x.end() );
+    xmin = *xminmax.first;
+    xmax = *xminmax.second;
+    auto yminmax = std::minmax_element( y.begin(), y.end() );
+    ymin = *yminmax.first;
+    ymax = *yminmax.second;
+  }
 #else
   for ( int i = 0; i < nbPoints; ++i )
   {
@@ -939,6 +942,11 @@ std::size_t FeaturePart::createHorizontalCandidatesAlongLine( std::vector<std::u
       lineStepDistance = -1;
       break;
   }
+
+  // A zero-length line yields a zero step under HintOnly and the candidate
+  // loop would never advance.
+  if ( lineStepDistance == 0 )
+    return lPos.size();
 
   const QgsLabelLineSettings::AnchorTextPoint textPoint = mLF->lineAnchorTextPoint();
 

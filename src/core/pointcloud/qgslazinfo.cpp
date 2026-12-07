@@ -61,17 +61,26 @@ void QgsLazInfo::parseRawVlrEntries( char *data, uint64_t length )
   if ( !mIsValid )
     return;
   uint64_t currentOffset = 0;
-  for ( uint64_t i = 0; i < ( uint64_t ) mVlrCount && currentOffset < length; ++i )
+  for ( uint64_t i = 0; i < ( uint64_t ) mVlrCount && currentOffset + 54 <= length; ++i )
   {
     lazperf::vlr_header vlrHeader;
     vlrHeader.fill( data + currentOffset, 54 );
+
+    const uint64_t dataLength = static_cast<uint64_t>( vlrHeader.data_length );
+    if ( currentOffset + 54 + dataLength > length )
+    {
+      // Truncated VLR payload: never read past the supplied buffer.
+      mIsValid = false;
+      mError = u"Truncated LAZ VLR entry"_s;
+      return;
+    }
 
     LazVlr vlr;
     vlr.userId = QString::fromStdString( vlrHeader.user_id );
     vlr.recordId = vlrHeader.record_id;
     vlr.data = QByteArray( data + currentOffset + 54, vlrHeader.data_length );
     mVlrVector.push_back( vlr );
-    currentOffset += 54 + vlrHeader.data_length;
+    currentOffset += 54 + dataLength;
   }
 
   parseCrs();
@@ -283,16 +292,37 @@ QgsLazInfo QgsLazInfo::fromFile( std::ifstream &file )
 {
   QgsLazInfo lazInfo;
 
-  char headerRawData[375];
+  char headerRawData[375] = {};
   file.seekg( 0 );
   file.read( headerRawData, 375 );
+  if ( file.gcount() != 375 )
+  {
+    lazInfo.mIsValid = false;
+    lazInfo.mError = u"Supplied LAZ header is truncated"_s;
+    return lazInfo;
+  }
   lazInfo.parseRawHeader( headerRawData, 375 );
 
-  int vlrDataSize = lazInfo.firstPointRecordOffset() - lazInfo.firstVariableLengthRecord();
+  const qint64 vlrStart = static_cast<qint64>( lazInfo.firstVariableLengthRecord() );
+  const qint64 pointStart = static_cast<qint64>( lazInfo.firstPointRecordOffset() );
+  const qint64 vlrDataSize = pointStart - vlrStart;
+  if ( vlrDataSize < 0 || vlrDataSize > std::numeric_limits<int>::max() )
+  {
+    lazInfo.mIsValid = false;
+    lazInfo.mError = u"Invalid LAZ VLR section offsets"_s;
+    return lazInfo;
+  }
+
   std::unique_ptr<char[]> vlrEntriesRawData( new char[vlrDataSize] );
-  file.seekg( lazInfo.firstVariableLengthRecord() );
+  file.seekg( vlrStart );
   file.read( vlrEntriesRawData.get(), vlrDataSize );
-  lazInfo.parseRawVlrEntries( vlrEntriesRawData.get(), vlrDataSize );
+  if ( file.gcount() != vlrDataSize )
+  {
+    lazInfo.mIsValid = false;
+    lazInfo.mError = u"Supplied LAZ VLR section is truncated"_s;
+    return lazInfo;
+  }
+  lazInfo.parseRawVlrEntries( vlrEntriesRawData.get(), static_cast<uint64_t>( vlrDataSize ) );
 
   return lazInfo;
 }

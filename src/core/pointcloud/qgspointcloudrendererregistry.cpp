@@ -110,8 +110,8 @@ QgsPointCloudRenderer *QgsPointCloudRendererRegistry::defaultRenderer( const Qgs
 
     // set initial guess for rgb ranges
     const double redMax = stats.maximum( u"Red"_s );
-    const double greenMax = stats.maximum( u"Red"_s );
-    const double blueMax = stats.maximum( u"Red"_s );
+    const double greenMax = stats.maximum( u"Green"_s );
+    const double blueMax = stats.maximum( u"Blue"_s );
     if ( !std::isnan( redMax ) && !std::isnan( greenMax ) && !std::isnan( blueMax ) )
     {
       const int maxValue = std::max( blueMax, std::max( redMax, greenMax ) );

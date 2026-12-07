@@ -105,6 +105,53 @@ Qgis::ProcessingAlgorithmFlags QgsProcessingAlgorithm::flags() const
   return Qgis::ProcessingAlgorithmFlag::SupportsBatch | Qgis::ProcessingAlgorithmFlag::CanCancel;
 }
 
+namespace
+{
+
+/// Coerces a parameter default into JSON-representable variants only.
+QVariant jsonSafeSchemaValue( const QVariant &value )
+{
+  switch ( value.userType() )
+  {
+    case QMetaType::Bool:
+    case QMetaType::Int:
+    case QMetaType::UInt:
+    case QMetaType::LongLong:
+    case QMetaType::ULongLong:
+    case QMetaType::Double:
+    case QMetaType::QString:
+      return value;
+
+    case QMetaType::QVariantList:
+    {
+      QVariantList list;
+      const QVariantList source = value.toList();
+      list.reserve( source.size() );
+      for ( const QVariant &entry : source )
+        list << jsonSafeSchemaValue( entry );
+      return list;
+    }
+
+    case QMetaType::QVariantMap:
+    {
+      QVariantMap map;
+      const QVariantMap source = value.toMap();
+      for ( auto it = source.constBegin(); it != source.constEnd(); ++it )
+        map.insert( it.key(), jsonSafeSchemaValue( it.value() ) );
+      return map;
+    }
+
+    default:
+      break;
+  }
+
+  // Types without a JSON representation (CRS, layer references, ...) are
+  // omitted rather than emitted as non-serialisable QVariants.
+  return QVariant();
+}
+
+} // namespace
+
 QVariantMap QgsProcessingAlgorithm::toJsonSchema() const
 {
   QVariantMap schema;
@@ -127,6 +174,10 @@ QVariantMap QgsProcessingAlgorithm::toJsonSchema() const
   for (const QgsProcessingParameterDefinition *param : params)
   {
     if (!param)
+      continue;
+
+    // Hidden parameters are not part of the public contract.
+    if (param->flags().testFlag(Qgis::ProcessingParameterFlag::Hidden))
       continue;
 
     QVariantMap prop;
@@ -187,11 +238,46 @@ QVariantMap QgsProcessingAlgorithm::toJsonSchema() const
     }
 
     prop[QStringLiteral("type")] = jsonType;
-    prop[QStringLiteral("description")] = param->type(); // expose QGIS parameter type
 
     if (param->defaultValue().isValid())
     {
-      prop[QStringLiteral("default")] = param->defaultValue();
+      QVariant defaultValue = param->defaultValue();
+      if (paramType == QStringLiteral("enum"))
+      {
+        const QgsProcessingParameterEnum *enumParam = dynamic_cast<const QgsProcessingParameterEnum *>(param);
+        if (enumParam)
+        {
+          const QStringList options = enumParam->options();
+          // Enum defaults are stored as option indices; the schema enum
+          // contains the option strings.
+          if (enumParam->allowMultiple())
+          {
+            QVariantList indices;
+            const QVariantList source = defaultValue.toList();
+            for (const QVariant &index : source)
+            {
+              bool ok = false;
+              const int idx = index.toInt(&ok);
+              if (ok && idx >= 0 && idx < options.size())
+                indices << options.at(idx);
+            }
+            defaultValue = indices;
+          }
+          else
+          {
+            bool ok = false;
+            const int idx = defaultValue.toInt(&ok);
+            if (ok && idx >= 0 && idx < options.size())
+              defaultValue = options.at(idx);
+            else
+              defaultValue = QVariant();
+          }
+        }
+      }
+
+      const QVariant safeDefault = jsonSafeSchemaValue(defaultValue);
+      if (safeDefault.isValid())
+        prop[QStringLiteral("default")] = safeDefault;
     }
 
     bool isOptional = param->flags() & Qgis::ProcessingParameterFlag::Optional;

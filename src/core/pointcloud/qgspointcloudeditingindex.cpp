@@ -115,7 +115,14 @@ std::unique_ptr< QgsPointCloudBlock > QgsPointCloudEditingIndex::nodeData( QgsPo
     QByteArray rawBlockData = mEditedNodeData[n];
     mEditedNodeDataMutex.unlock();
 
-    QgsCopcPointCloudIndex *copcIndex = static_cast<QgsCopcPointCloudIndex *>( mIndex.get() );
+    QgsCopcPointCloudIndex *copcIndex = dynamic_cast<QgsCopcPointCloudIndex *>( mIndex.get() );
+    if ( !copcIndex )
+    {
+      // Editing requires the COPC hierarchy/LazInfo; a different backing
+      // index cannot decode the edited block. Fall back to the source data.
+      qWarning() << "QgsPointCloudEditingIndex: backing index is not COPC; edited node data ignored";
+      return mIndex.nodeData( n, request );
+    }
 
     int pointCount = copcIndex->mHierarchy.value( n );
 
