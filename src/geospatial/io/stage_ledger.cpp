@@ -502,12 +502,25 @@ std::vector<StrayStaging> sweepOrphans( const std::string &directory, bool remov
     }
   }
 
+  // Pass 2 collected sibling sidecars of every staged main WITHOUT knowing
+  // yet which mains are live. Recompute the sidecars of the live mains so the
+  // sweep never deletes a companion of an in-flight transaction (#1941).
+  std::set<std::string> liveSidecarPaths;
+  for ( const std::string &liveMain : liveStagedPaths )
+    for ( const std::string &sidecar : atomic_fs::sidecarsFor( liveMain ) )
+      liveSidecarPaths.insert( sidecar );
+
   if ( remove )
   {
     for ( StrayStaging &stray : strays )
     {
       if ( stray.kind == "live_staged"
-           || ( stray.kind == "staged_file" && liveStagedPaths.count( stray.path ) ) )
+           || ( stray.kind == "staged_file" && liveStagedPaths.count( stray.path ) )
+           // A companion of a live staged main may itself be staged-shaped
+           // (its name embeds ".tmp"); it is still part of the in-flight
+           // transaction and must never be swept.
+           || ( ( stray.kind == "staged_file" || stray.kind == "staged_sidecar" ) &&
+                liveSidecarPaths.count( stray.path ) ) )
       {
         stray.removed = false; // a living transaction is never swept
         continue;

@@ -309,6 +309,9 @@ void RasterWriter::writeWindow( int band1Based, const RasterWindow &window, cons
       case GDT_Int16: low = -32768; high = 32767; break;
       case GDT_UInt32: low = 0; high = 4294967295.0; break;
       case GDT_Int32: low = -2147483648.0; high = 2147483647.0; break;
+#if GDAL_VERSION_NUM >= 3070000
+      case GDT_Int8: low = -128; high = 127; break;
+#endif
       default: isInteger = false; break;
     }
     if ( isInteger )

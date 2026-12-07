@@ -205,7 +205,7 @@ ProductAssets enumerateCnProduct( const std::string &path, ProductKind kind,
     result.notes["band_axis"] = axis;
     result.notes["bands"] = "hyperspectral band axis aggregated into one measurement asset";
   }
-  else
+  else if ( !tiffPath.empty() )
   {
     for ( std::size_t i = 0; i < metadata.declaredBandIds.size(); ++i )
     {

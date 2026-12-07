@@ -120,11 +120,31 @@ std::string productMetadataItem( const std::map<std::string, std::string> &metad
   return std::string();
 }
 
+std::string displayPathOf( const std::string &path )
+{
+  return ResourceUri::parse( path ).display();
+}
+
+/// SUBDATASET lines embed the container path after "KEY=". Redact the value
+/// only when it carries credential-shaped syntax; a plain local selector must
+/// stay byte-identical (display() re-quotes the canonical spelling).
+std::string displaySubdatasetLine( const std::string &line )
+{
+  const std::size_t equals = line.find( '=' );
+  if ( equals == std::string::npos )
+    return line;
+  const std::string value = line.substr( equals + 1 );
+  if ( value.find( '@' ) == std::string::npos && value.find( '?' ) == std::string::npos )
+    return line;
+  return line.substr( 0, equals + 1 ) + ResourceUri::parse( value ).display();
+}
+
 GDALDatasetH openReadOnlyOrThrow( const std::string &path, unsigned int openFlags, const char *context )
 {
   QuietCplErrors quiet;
   ensureGdalRegistered();
   const std::string gdalPath = ResourceUri::toGdalPath( path );
+  const std::string displayPath = displayPathOf( path );
   // R15-B (item 7): metadata extraction (inspectRaster / inspectVector /
   // inspectMultidim — the facts DataManager and the catalog record) must not
   // read a group a crash or a live publish left between generations either.
@@ -139,13 +159,13 @@ GDALDatasetH openReadOnlyOrThrow( const std::string &path, unsigned int openFlag
   if ( !handle )
   {
     Json::Value details;
-    details["path"] = path;
+    details["path"] = displayPath;
     if ( gdalPath != path )
-      details["resolved_path"] = gdalPath;
+      details["resolved_path"] = displayPathOf( gdalPath );
     const char *lastError = CPLGetLastErrorMsg();
     if ( lastError && *lastError )
       details["gdal_error"] = lastError;
-    throw GeoError( ErrorCode::OpenFailed, std::string( context ) + ": cannot open dataset: " + path, details );
+    throw GeoError( ErrorCode::OpenFailed, std::string( context ) + ": cannot open dataset: " + displayPath, details );
   }
   return handle;
 }
@@ -313,7 +333,8 @@ Json::Value RasterMetadata::toJson() const
   Json::Value json;
   json["format_version"] = 1;
   json["kind"] = "raster";
-  json["path"] = path;
+  // The JSON is a report artifact: never the credential-bearing raw spelling.
+  json["path"] = displayPathOf( path );
   json["driver"] = driver;
   json["driver_long_name"] = driverLongName;
   json["width"] = width;
@@ -351,7 +372,7 @@ Json::Value RasterMetadata::toJson() const
   {
     Json::Value subs( Json::arrayValue );
     for ( const std::string &sub : subdatasets )
-      subs.append( sub );
+      subs.append( displaySubdatasetLine( sub ) );
     json["subdatasets"] = subs;
   }
   json["has_gcps"] = hasGcps;
@@ -555,7 +576,7 @@ Json::Value VectorMetadata::toJson() const
   Json::Value json;
   json["format_version"] = 1;
   json["kind"] = "vector";
-  json["path"] = path;
+  json["path"] = displayPathOf( path );
   json["driver"] = driver;
   json["driver_long_name"] = driverLongName;
   Json::Value layersJson( Json::arrayValue );
@@ -722,7 +743,7 @@ Json::Value MultidimMetadata::toJson() const
   Json::Value json;
   json["format_version"] = 1;
   json["kind"] = "multidimensional";
-  json["path"] = path;
+  json["path"] = displayPathOf( path );
   json["driver"] = driver;
   json["crs"] = crs.toJson();
   Json::Value dimsJson( Json::arrayValue );
@@ -1054,7 +1075,6 @@ VectorMetadata inspectVector( const std::string &path, const InspectOptions &opt
 
 MultidimMetadata inspectMultidim( const std::string &path, const InspectOptions &options )
 {
-  (void)options;
   if ( path.empty() )
     throw GeoError( ErrorCode::InvalidArgument, "inspectMultidim: empty path" );
 
@@ -1068,7 +1088,8 @@ MultidimMetadata inspectMultidim( const std::string &path, const InspectOptions 
 
   GDALGroupH rootGroup = GDALDatasetGetRootGroup( handle );
   if ( !rootGroup )
-    throw GeoError( ErrorCode::Unsupported, "Dataset exposes no multidimensional API: " + path );
+    throw GeoError( ErrorCode::Unsupported,
+                    "Dataset exposes no multidimensional API: " + displayPathOf( path ) );
 
   // Root-group dimensions.
   size_t dimCount = 0;
@@ -1094,6 +1115,17 @@ MultidimMetadata inspectMultidim( const std::string &path, const InspectOptions 
       // valuesBounded so callers never mistake a partial axis for complete).
       if ( GDALMDArrayH indexingVariable = GDALMDArrayH( GDALDimensionGetIndexingVariable( dim ) ) )
       {
+        // The x/y indexing variables are the CF spatial anchor: their
+        // spatial reference is the cube's CRS. First valid wins (the y axis
+        // and the x axis must agree; the metadata reports the shared one).
+        if ( !meta.crs.valid )
+        {
+          if ( OGRSpatialReferenceH srs = GDALMDArrayGetSpatialRef( indexingVariable ) )
+          {
+            meta.crs = readCrsInfo( srs );
+            OSRRelease( srs );
+          }
+        }
         if ( GDALAttributeH unitAttribute = GDALMDArrayGetAttribute( indexingVariable, "units" ) )
         {
           if ( const char *unitText = GDALAttributeReadAsString( unitAttribute ) )
@@ -1226,6 +1258,37 @@ MultidimMetadata inspectMultidim( const std::string &path, const InspectOptions 
         GDALAttributeRelease( unitAttribute );
       }
 
+      // Bounded attribute capture (units already carried above): CF scales,
+      // long_name, standard_name and product attributes are declared facts
+      // the catalog/UI consumed nothing of before (#2162).
+      const int attributeLimit = std::max( options.maxMetadataItems, 0 );
+      if ( attributeLimit > 0 )
+      {
+        std::size_t attributeCount = 0;
+        GDALAttributeH *attributes = GDALMDArrayGetAttributes( array, &attributeCount, nullptr );
+        if ( attributes )
+        {
+          int captured = 0;
+          for ( std::size_t i = 0; i < attributeCount && captured < attributeLimit; ++i )
+          {
+            GDALAttributeH attribute = attributes[i];
+            if ( !attribute )
+              continue;
+            const char *attributeName = GDALAttributeGetName( attribute );
+            if ( attributeName && std::strcmp( attributeName, "units" ) != 0 )
+            {
+              if ( const char *attributeText = GDALAttributeReadAsString( attribute ) )
+              {
+                info.attributes[attributeName] = attributeText;
+                ++captured;
+              }
+            }
+            GDALAttributeRelease( attribute );
+          }
+          CPLFree( attributes );
+        }
+      }
+
       int hasNoData = 0;
       const double noData = GDALMDArrayGetNoDataValueAsDouble( array, &hasNoData );
       info.hasNoData = hasNoData != 0;
@@ -1240,6 +1303,17 @@ MultidimMetadata inspectMultidim( const std::string &path, const InspectOptions 
       const double offset = GDALMDArrayGetOffset( array, &hasOffset );
       info.hasOffset = hasOffset != 0;
       info.offset = hasOffset ? offset : 0.0;
+
+      // A data variable carrying a CF grid_mapping is another (and on some
+      // drivers the only) source of the cube's SRS. First valid wins.
+      if ( !meta.crs.valid )
+      {
+        if ( OGRSpatialReferenceH srs = GDALMDArrayGetSpatialRef( array ) )
+        {
+          meta.crs = readCrsInfo( srs );
+          OSRRelease( srs );
+        }
+      }
 
       meta.variables.push_back( std::move( info ) );
       GDALMDArrayRelease( array );
@@ -1278,7 +1352,10 @@ Json::Value inspectAny( const std::string &path, const InspectOptions &options )
         Json::Value details;
         details["raster"] = rasterError.toJson();
         details["vector"] = vectorError.toJson();
-        throw GeoError( ErrorCode::OpenFailed, "Cannot open dataset as raster, vector or multidimensional: " + path, details );
+        throw GeoError( ErrorCode::OpenFailed,
+                        "Cannot open dataset as raster, vector or multidimensional: " +
+                          displayPathOf( path ),
+                        details );
       }
       return multidim.toJson();
     }

@@ -725,6 +725,13 @@ add_custom_target(test_fabric_catalog DEPENDS test_io_fabric_catalog)
 # geotransform correctness.
 sicnu_add_io_test(test_geospatial_swarm_w1_18)
 
+# Issue sweep 2026-12-07: geospatial io/metadata/products honesty cases
+# (cluster W1-19). The multidim cases author netCDF fixtures directly, so the
+# target links libnetcdf like test_io_multidim.
+sicnu_add_io_test(test_geospatial_swarm_w1_19)
+target_link_libraries(test_geospatial_swarm_w1_19 PRIVATE ${NETCDF_LIBRARY})
+target_include_directories(test_geospatial_swarm_w1_19 PRIVATE ${NETCDF_INCLUDE_DIR})
+
 # R35-T03: catalog query admission, instrument parity, bounded JSON reads and
 # directory walks, checked tile math, single-open reader metadata.
 sicnu_add_io_test(test_r35_t03_data_io_catalog)

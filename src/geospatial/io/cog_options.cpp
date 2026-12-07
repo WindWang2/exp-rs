@@ -7,6 +7,7 @@
 #include "geospatial/io/cog_options.h"
 
 #include <algorithm>
+#include <cctype>
 
 namespace sicnu::geo::io
 {
@@ -19,32 +20,43 @@ bool isPowerOfTwo( int value )
   return value > 0 && ( value & ( value - 1 ) ) == 0;
 }
 
-/// Replaces "KEY=VALUE" for an existing KEY in place; appends when absent.
-/// The COG driver's first-match lookup makes in-place replacement the ONLY
-/// override semantics that work.
+/// GDAL creation-option keys are case-insensitive; the plan's replace/has
+/// checks must match the same spelling the driver accepts, or a lowercase
+/// EXTRA silently appends a second key and never overrides the preset.
+std::string upperAscii( std::string text )
+{
+  for ( char &c : text )
+    c = static_cast<char>( std::toupper( static_cast<unsigned char>( c ) ) );
+  return text;
+}
+
+/// Replaces "KEY=VALUE" for an existing KEY (case-insensitively) in place;
+/// appends when absent. The COG driver's first-match lookup makes in-place
+/// replacement the ONLY override semantics that work.
 void replaceOrAppend( std::vector<std::string> &options, const std::string &key,
                       const std::string &value, std::vector<std::string> *replacedKeys = nullptr )
 {
-  const std::string needle = key + "=";
+  const std::string canonicalKey = upperAscii( key );
+  const std::string needle = canonicalKey + "=";
   for ( std::string &option : options )
   {
-    if ( option.rfind( needle, 0 ) == 0 )
+    if ( upperAscii( option ).rfind( needle, 0 ) == 0 )
     {
-      option = needle + value;
+      option = canonicalKey + "=" + value;
       if ( replacedKeys )
         replacedKeys->push_back( key );
       return;
     }
   }
-  options.push_back( needle + value );
+  options.push_back( canonicalKey + "=" + value );
 }
 
 bool hasKey( const std::vector<std::string> &options, const std::string &key )
 {
-  const std::string needle = key + "=";
+  const std::string needle = upperAscii( key ) + "=";
   for ( const std::string &option : options )
   {
-    if ( option.rfind( needle, 0 ) == 0 )
+    if ( upperAscii( option ).rfind( needle, 0 ) == 0 )
       return true;
   }
   return false;
@@ -139,7 +151,9 @@ CogProductionPlan planCogProduction( const CogProductionOptions &settings )
     if ( hasKey( plan.creationOptions, "COMPRESS" ) )
     {
       const bool deflate = std::any_of( plan.creationOptions.begin(), plan.creationOptions.end(),
-                                        []( const std::string &option ) { return option == "COMPRESS=DEFLATE"; } );
+                                        []( const std::string &option ) {
+                                          return upperAscii( option ) == "COMPRESS=DEFLATE";
+                                        } );
       if ( deflate )
       {
         replaceOrAppend( plan.creationOptions, "LEVEL", std::to_string( settings.deflateLevel ) );

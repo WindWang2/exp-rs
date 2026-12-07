@@ -63,6 +63,21 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   manifests, caps its manifest at the reader's 64 MiB/200k-entry contract,
   and georeferences chunks at the clamped source-window origin. New suite:
   `tests/test_geospatial_swarm_w1_18.cpp` (13 cases).
+- **W1-19 complete (geospatial io/metadata/products, same stacked branch)**:
+  16/16 fixed — COG option keys replace case-insensitively; metadata patch
+  read-back compares NaN/Inf numerically and color interpretations by GDAL
+  enum; the stage sweep never removes a live transaction's companion
+  (even when its name is itself staged-shaped); canonical metadata JSON and
+  errors use display paths and redact credential-bearing SUBDATASET lines;
+  multidim inspection fills CRS (indexing-variable/data-variable SRS) and
+  bounded variable attributes; CF unit counts scale resolved instants;
+  bounded axes refuse coordinate resolution; the probe fallback restores
+  the declared HTTP timeouts and nested remote VSI payloads enter the #809
+  scope; CN per-band enumeration refuses an absent TIFF and bare relative
+  filenames resolve siblings; Sentinel-1/2 climb to their SAFE roots and an
+  unparseable S2 MTD degrades the verdict; RasterWriter gates Int8 range.
+  New suite: `tests/test_geospatial_swarm_w1_19.cpp` (13 cases, netCDF
+  fixtures).
 
 ## Resuming on another machine
 

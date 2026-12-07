@@ -1479,7 +1479,9 @@ std::string cnLocateSidecarXml( const std::string &path )
     return path;
   const std::string stem = stemOf( baseNameOf( path ) );
   const std::string parent = parentOf( path );
-  const std::string sibling = parent + "/" + stem + ".xml";
+  // A bare relative filename has no directory part: "/stem.xml" would look
+  // in the filesystem root and reject a legitimate product (#2162).
+  const std::string sibling = parent.empty() ? stem + ".xml" : parent + "/" + stem + ".xml";
   if ( fileExistsLocal( sibling ) )
     return sibling;
   return std::string();
@@ -1539,7 +1541,7 @@ std::string cnLocateImageTiff( const std::string &path, const std::string &sidec
   const std::string parent = parentOf( path );
   for ( const char *ext : { ".tiff", ".tif" } )
   {
-    const std::string sibling = parent + "/" + stem + ext;
+    const std::string sibling = parent.empty() ? stem + ext : parent + "/" + stem + ext;
     if ( fileExistsLocal( sibling ) )
       return sibling;
   }
