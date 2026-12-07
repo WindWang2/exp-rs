@@ -28,6 +28,9 @@
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
 
+#include "geospatial/util/atomic_fs.h"
+#include "platform/portable.h"
+
 #include <QFile>
 #include <QSet>
 #include <QTextStream>
@@ -35,6 +38,7 @@
 #include <gdal.h>
 #include <ogr_api.h>
 
+#include <fstream>
 #include <memory>
 #include <set>
 #include <vector>
@@ -55,13 +59,36 @@ namespace {
 const std::vector<std::string> s_methods = {"svm", "normal_bayes", "random_forest", "kmeans", "mlp"};
 
 void writeParentCsv(const QString& path, const QMap<quint32, quint32>& table) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Text))
-        throw RSOperatorError(ErrorCode::FileNotWritable, "Cannot write " + path.toStdString());
-    QTextStream out(&f);
-    out << "fine_id,parent_id\n";
-    for (auto it = table.constBegin(); it != table.constEnd(); ++it)
-        out << it.key() << ',' << it.value() << '\n';
+    QString csv;
+    {
+        QTextStream out(&csv);
+        out << "fine_id,parent_id\n";
+        for (auto it = table.constBegin(); it != table.constEnd(); ++it)
+            out << it.key() << ',' << it.value() << '\n';
+    }
+    // Stage-then-publish and prove the write: a truncated CSV used to be
+    // published as the parent table while the operator still reported
+    // outputParents (#2159).
+    const QByteArray bytes = csv.toUtf8();
+    try {
+        sicnu::geo::atomic_fs::writeFileAtomic(
+            path.toStdString(), [&](const std::string& stagedPath) {
+                std::ofstream out(sicnu::portable::pathFromUtf8(stagedPath),
+                                  std::ios::binary | std::ios::trunc);
+                if (!out)
+                    throw sicnu::geo::GeoError(sicnu::geo::ErrorCode::IoError,
+                                               "cannot create " + stagedPath);
+                out.write(bytes.constData(), static_cast<std::streamsize>(bytes.size()));
+                out.flush();
+                if (!out)
+                    throw sicnu::geo::GeoError(sicnu::geo::ErrorCode::IoError,
+                                               "parent CSV write failed for " + stagedPath);
+            });
+    } catch (const sicnu::geo::GeoError& error) {
+        throw RSOperatorError(ErrorCode::FileNotWritable,
+                              "Cannot write parents CSV " + path.toStdString() +
+                                  ": " + error.what());
+    }
 }
 
 RsParentTable readParentCsv(const QString& path) {

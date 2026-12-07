@@ -17,9 +17,14 @@
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
+#include "processing/gdal/gdal_dataset_wrapper.h"
 
 #include <QFile>
 #include <QTextStream>
+
+#include <ogr_srs_api.h>
+
+#include <cmath>
 
 namespace sicnu::operators::rs {
 
@@ -94,6 +99,60 @@ Json::Value RsObiaLabelOperator::run(const Json::Value& params, RSOperatorContex
     if (segMap.isEmpty())
         throw RSOperatorError(ErrorCode::InvalidInputData,
                               "Label raster is empty or unreadable as a UInt32 label map");
+
+    // Grid contract: labels from ANOTHER scene silently produced wrong
+    // majority votes because only the label map was validated. The input and
+    // label rasters must describe the same grid (dimensions always; the
+    // geotransform/CRS when both declare them) — same rule as the features/
+    // classify legs (#2159).
+    {
+        GdalDatasetWrapper inputGrid;
+        GdalDatasetWrapper labelGrid;
+        if (!inputGrid.open(QString::fromStdString(inputPath)))
+            throw RSOperatorError(ErrorCode::FileNotFound,
+                                  "Cannot open input raster: " + inputPath);
+        if (!labelGrid.open(QString::fromStdString(labelsPath)))
+            throw RSOperatorError(ErrorCode::InvalidInputData,
+                                  "Cannot reopen label raster: " + labelsPath);
+        if (inputGrid.width() != labelGrid.width() ||
+            inputGrid.height() != labelGrid.height())
+            throw RSOperatorError(
+                ErrorCode::InvalidInputData,
+                "Label raster grid (" + std::to_string(labelGrid.width()) + "x" +
+                    std::to_string(labelGrid.height()) + ") does not match the input grid (" +
+                    std::to_string(inputGrid.width()) + "x" +
+                    std::to_string(inputGrid.height()) + ")");
+        if (inputGrid.hasGeoTransform() && labelGrid.hasGeoTransform()) {
+            const auto a = inputGrid.geoTransform();
+            const auto b = labelGrid.geoTransform();
+            for (std::size_t i = 0; i < a.size(); ++i) {
+                if (std::fabs(a[i] - b[i]) > 1e-9)
+                    throw RSOperatorError(
+                        ErrorCode::InvalidInputData,
+                        "Label raster geotransform does not match the input raster; "
+                        "labels must come from the same grid");
+            }
+        }
+        const QString inputWkt = inputGrid.projection();
+        const QString labelWkt = labelGrid.projection();
+        if (!inputWkt.isEmpty() && !labelWkt.isEmpty() && inputWkt != labelWkt) {
+            OGRSpatialReferenceH inputSrs = OSRNewSpatialReference(nullptr);
+            OGRSpatialReferenceH labelSrs = OSRNewSpatialReference(nullptr);
+            const bool inputOk = inputSrs &&
+                OSRSetFromUserInput(inputSrs, inputWkt.toUtf8().constData()) == OGRERR_NONE;
+            const bool labelOk = labelSrs &&
+                OSRSetFromUserInput(labelSrs, labelWkt.toUtf8().constData()) == OGRERR_NONE;
+            const bool same = inputOk && labelOk && OSRIsSame(inputSrs, labelSrs) == TRUE;
+            if (inputSrs)
+                OSRDestroySpatialReference(inputSrs);
+            if (labelSrs)
+                OSRDestroySpatialReference(labelSrs);
+            if (!same)
+                throw RSOperatorError(ErrorCode::InvalidInputData,
+                                      "Label raster CRS does not match the input raster; "
+                                      "labels must come from the same grid");
+        }
+    }
 
     context.reportProgress(0.1, "Labeling segments from training polygons");
     QString roiErr;

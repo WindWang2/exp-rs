@@ -323,7 +323,14 @@ MaskDerivation writeMaskFromMagnitude( const std::string &magPath, const GdalDat
     {
         if ( invariant )
         {
-            thresholdUsed = static_cast<float>( magStats.minVal );
+            // Every finite magnitude is identical: the "threshold" IS that
+            // value and a >= mask would mark 100% of the scene changed. A
+            // variance-free magnitude cannot pick an automatic threshold —
+            // refuse instead of fabricating an all-changed mask (#2160).
+            throw RSOperatorError(
+                ErrorCode::InvalidParameter,
+                "change magnitude has no variance over the valid pixels; an automatic "
+                "threshold is undefined — pass an explicit threshold");
         }
         else
         {
@@ -337,7 +344,10 @@ MaskDerivation writeMaskFromMagnitude( const std::string &magPath, const GdalDat
     {
         if ( invariant )
         {
-            thresholdUsed = static_cast<float>( magStats.minVal );
+            throw RSOperatorError(
+                ErrorCode::InvalidParameter,
+                "change magnitude has no variance over the valid pixels; a percentile "
+                "threshold is undefined — pass an explicit threshold");
         }
         else
         {
@@ -811,7 +821,13 @@ Json::Value runChangeStreaming( const GdalDatasetWrapper &beforeDs,
                                  QString::number( magStats.minVal, 'g', 10 ).toUtf8().constData(), nullptr );
             GDALSetMetadataItem( outDs, "SICNU_CHANGE_MAX",
                                  QString::number( magStats.maxVal, 'g', 10 ).toUtf8().constData(), nullptr );
-            GDALClose( outDs );
+            if ( GDALClose( outDs ) != CE_None )
+            {
+                outDs = nullptr;
+                throw RSOperatorError( ErrorCode::FileNotWritable,
+                                       "Failed to finalize change output (flush failed): " +
+                                           opts.outputPath );
+            }
             outDs = nullptr;
         }
     };
@@ -1154,7 +1170,13 @@ Json::Value runLogRatioStreaming( const GdalDatasetWrapper &beforeDs,
                 stats.add( tileOut[p] );
         }
     }
-    GDALClose( outDs );
+    if ( GDALClose( outDs ) != CE_None )
+    {
+        outDs = nullptr; // guard still owns the path; it removes the partial output
+        throw RSOperatorError( ErrorCode::FileNotWritable,
+                               "Failed to finalize log-ratio output (flush failed): " +
+                                   opts.outputPath );
+    }
     outGuard.ds = nullptr;
     outGuard.committed = true;
 
@@ -1264,7 +1286,13 @@ Json::Value runCvaAngleStreaming( const GdalDatasetWrapper &beforeDs,
             }
         }
     }
-    GDALClose( outDs );
+    if ( GDALClose( outDs ) != CE_None )
+    {
+        outDs = nullptr;
+        throw RSOperatorError( ErrorCode::FileNotWritable,
+                               "Failed to finalize CVA-angle output (flush failed): " +
+                                   opts.outputPath );
+    }
     outGuard.ds = nullptr;
     outGuard.committed = true;
 
@@ -1370,7 +1398,13 @@ Json::Value runSamStreaming( const GdalDatasetWrapper &beforeDs,
                 stats.add( tileOut[p] );
         }
     }
-    GDALClose( outDs );
+    if ( GDALClose( outDs ) != CE_None )
+    {
+        outDs = nullptr;
+        throw RSOperatorError( ErrorCode::FileNotWritable,
+                               "Failed to finalize SAM output (flush failed): " +
+                                   opts.outputPath );
+    }
     outGuard.ds = nullptr;
     outGuard.committed = true;
 
@@ -1675,7 +1709,13 @@ Json::Value runIrMadStreaming( const GdalDatasetWrapper &beforeDs,
         for ( size_t p = 0; p < n; ++p )
             stats.add( tileOut[p] );
     } );
-    GDALClose( outDs );
+    if ( GDALClose( outDs ) != CE_None )
+    {
+        outDs = nullptr;
+        throw RSOperatorError( ErrorCode::FileNotWritable,
+                               "Failed to finalize IR-MAD output (flush failed): " +
+                                   opts.outputPath );
+    }
     outGuard.ds = nullptr;
     outGuard.committed = true;
 

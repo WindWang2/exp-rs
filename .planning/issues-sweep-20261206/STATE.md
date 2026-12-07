@@ -90,6 +90,19 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   a failed group rollback keeps its journal and a new generation removes
   stale target sidecars; operator help tolerates foreign-typed schema
   members. New suite: `tests/test_mixed_swarm_w1_20.cpp` (8 cases).
+- **W1-22 complete (rs operators, same stacked branch)**: 18 findings — 13
+  fixed, 2 already fixed upstream, 2 intended, 1 duplicate. `apply_mask`
+  promotes the output dtype when NoData is unrepresentable; automatic change
+  thresholds refuse a variance-free magnitude and output closes check
+  CPLErr; MNF registers its close-first hook before the error-out create;
+  OBIA classify refuses sparse UInt32 label ids before the dense allocation
+  (P1 heap OOB) and foreign-typed segmentClasses; obia_label validates the
+  label grid/CRS; hierarchy parents CSV is published atomically with write
+  checks; post-classification change reports an unknown area basis instead
+  of a fabricated 30 m cell; quality mosaic checks the output close and
+  hoists the per-pixel scratch vector; radiometric calibration removes an
+  output whose state stamp failed; proximity keeps mask NoData as NoData.
+  New suite: `tests/test_mixed_swarm_w1_22.cpp` (7 cases).
 
 ## Resuming on another machine
 

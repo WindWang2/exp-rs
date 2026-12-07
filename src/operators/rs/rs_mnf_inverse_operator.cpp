@@ -168,6 +168,14 @@ Json::Value runRasterMode(const Json::Value &params, RSOperatorContext &context,
     }
 
     GdalDatasetWrapper errorDataset;
+    // Register the close-first hook BEFORE any later create can throw: a
+    // failed errorOut create must not leave the already-open reconstruction
+    // dataset behind while the guard tries to unlink its path (Windows
+    // sharing violation leaves the partial output on disk) (#1944).
+    partialGuard.setCloseFirst([&outDataset, &errorDataset] {
+        outDataset.closeWithError(nullptr);
+        errorDataset.closeWithError(nullptr);
+    });
     if (!errorOut.empty())
     {
         if (!errorDataset.create(QString::fromStdString(errorOut), width, height, 1,
@@ -176,12 +184,6 @@ Json::Value runRasterMode(const Json::Value &params, RSOperatorContext &context,
                                   "Failed to create reconstruction-error raster: " + errorOut);
         errorDataset.setBandNoDataValue(1, std::numeric_limits<float>::quiet_NaN());
     }
-    // Close the GDAL handles before the guard removes paths: a removal while
-    // a dataset is open is a sharing violation on Windows (fail-open there).
-    partialGuard.setCloseFirst([&outDataset, &errorDataset] {
-        outDataset.closeWithError(nullptr);
-        errorDataset.closeWithError(nullptr);
-    });
 
     const std::vector<int> bandList = [&inputBands] {
         std::vector<int> bands(static_cast<size_t>(inputBands));
