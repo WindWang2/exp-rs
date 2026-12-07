@@ -34,15 +34,71 @@ bool vocabularyAllows( const std::vector<std::string> &allowlist, const std::str
            || std::find( allowlist.begin(), allowlist.end(), value ) != allowlist.end();
 }
 
-/// Deterministic candidate ranking: cost class asc, then operator id.
-void rankCandidates( std::vector<PlannerCapability> &candidates )
+/// Lowercased alphanumeric words of a goal text; tokens shorter than three
+/// characters carry no intent signal and are dropped.
+std::set<std::string> intentTokens( const std::string &text )
+{
+    std::set<std::string> tokens;
+    std::string current;
+    for ( const char ch : lowerCopy( text ) )
+    {
+        if ( std::isalnum( static_cast<unsigned char>( ch ) ) )
+            current.push_back( ch );
+        else if ( !current.empty() )
+        {
+            if ( current.size() >= 3 )
+                tokens.insert( current );
+            current.clear();
+        }
+    }
+    if ( current.size() >= 3 )
+        tokens.insert( current );
+    return tokens;
+}
+
+/// Goal-intent hit count: quantity hits weigh double, subject hits single.
+/// The operator id is compared in compact form (separators removed), so
+/// "land surface temperature" matches rs:land_surface_temperature without
+/// inventing synonyms.
+int intentWeight( const PlannerCapability &candidate, const std::set<std::string> &quantity,
+                  const std::set<std::string> &subject )
+{
+    std::string compact;
+    for ( const char ch : lowerCopy( candidate.operatorId ) )
+        if ( std::isalnum( static_cast<unsigned char>( ch ) ) )
+            compact.push_back( ch );
+    int weight = 0;
+    for ( const std::string &token : quantity )
+        if ( compact.find( token ) != std::string::npos )
+            weight += 2;
+    for ( const std::string &token : subject )
+        if ( compact.find( token ) != std::string::npos )
+            weight += 1;
+    return weight;
+}
+
+/// Deterministic candidate ranking: cost class asc, then goal-intent hits
+/// (quantity over subject), then operator id. Cost stays ahead of intent on
+/// purpose: a token hit must not promote a costlier candidate whose inputs
+/// need missing bridges over a cheaper clean one — the primary is what the
+/// agent layer executes. Within one cost class the goal's quantity/subject
+/// now decide between otherwise tied operators, which is where the intent
+/// signal is free of feasibility side effects.
+void rankCandidates( std::vector<PlannerCapability> &candidates,
+                     const std::set<std::string> &quantityTokens,
+                     const std::set<std::string> &subjectTokens )
 {
     std::stable_sort( candidates.begin(), candidates.end(),
-                      []( const PlannerCapability &a, const PlannerCapability &b ) {
+                      [ &quantityTokens, &subjectTokens ]( const PlannerCapability &a,
+                                                           const PlannerCapability &b ) {
                           const int ra = costClassRank( a.costClass );
                           const int rb = costClassRank( b.costClass );
                           if ( ra != rb )
                               return ra < rb;
+                          const int wa = intentWeight( a, quantityTokens, subjectTokens );
+                          const int wb = intentWeight( b, quantityTokens, subjectTokens );
+                          if ( wa != wb )
+                              return wa > wb;
                           return a.operatorId < b.operatorId;
                       } );
     candidates.erase(
@@ -116,12 +172,6 @@ void finalizeQuestions( std::vector<PlanOpenQuestion> &questions )
     questions = std::move( deduped );
 }
 
-bool hasBlockingQuestion( const ScientificPlan &plan )
-{
-    return std::any_of( plan.openQuestions.begin(), plan.openQuestions.end(),
-                        []( const PlanOpenQuestion &q ) { return q.blocking; } );
-}
-
 struct AssetView
 {
     const PlannerAssetFacts *facts = nullptr;
@@ -134,17 +184,12 @@ std::vector<AssetView> classifyAssets( const PlanningContext &context,
                                        std::vector<PlanOpenQuestion> &questions )
 {
     std::vector<AssetView> views;
-    int readyRasterCount = 0;
     for ( const auto &asset : context.assets )
     {
         AssetView view;
         view.facts = &asset;
         view.consumable = asset.kind == "raster" && isHardFactAssetState( asset.state );
-        if ( view.consumable )
-        {
-            ++readyRasterCount;
-        }
-        else if ( asset.kind == "raster" )
+        if ( !view.consumable && asset.kind == "raster" )
         {
             const std::string detail =
                 "asset \"" + asset.ref + "\" is declared " + asset.state
@@ -360,6 +405,7 @@ ScientificPlan buildCandidatePlan( const ScientificGoal &goal, const PlanningCon
             "declare the CRS for these assets or pre-align them before planning" } );
         plan.verdict = "feasible_with_gaps";
     }
+    std::string alignmentStepId;
     if ( crsSet.size() > 1 || resolutionSet.size() > 1 )
     {
         auto alignment = firstVerifiableCapability( provider, context, "alignment" );
@@ -386,6 +432,7 @@ ScientificPlan buildCandidatePlan( const ScientificGoal &goal, const PlanningCon
                 alignStep.inputs.push_back( StepInput{ "", ref, "input" } );
             plan.steps.push_back( alignStep );
             lastStepId = alignStep.stepId;
+            alignmentStepId = alignStep.stepId;
         }
         else
         {
@@ -428,14 +475,34 @@ ScientificPlan buildCandidatePlan( const ScientificGoal &goal, const PlanningCon
                     if ( domain == fromDomain )
                         bridgeRefs.push_back( ref );
                 }
-                for ( const auto &ref :
-                      boundedAssetRefs( std::move( bridgeRefs ), questions, plan ) )
+                if ( !alignmentStepId.empty() )
                 {
-                    calibStep.inputs.push_back( StepInput{ "", ref, "input" } );
-                    calibStep.expectedTransitions.push_back(
-                        ExpectedTransition{ ref, fromDomain, requiredInput } );
-                    currentDomain[ref] = requiredInput;
-                    bridgedRefs.insert( ref );
+                    // The bridge consumes the ALIGNED scene, not the raw
+                    // asset: pointing it at the raw refs orphaned the
+                    // alignment step (nothing consumed its output) while the
+                    // plan still claimed feasible.
+                    calibStep.inputs.push_back( StepInput{ alignmentStepId, "", "input" } );
+                    for ( const auto &[ref, domain] : currentDomain )
+                    {
+                        if ( domain != fromDomain )
+                            continue;
+                        calibStep.expectedTransitions.push_back(
+                            ExpectedTransition{ ref, fromDomain, requiredInput } );
+                        currentDomain[ref] = requiredInput;
+                        bridgedRefs.insert( ref );
+                    }
+                }
+                else
+                {
+                    for ( const auto &ref :
+                          boundedAssetRefs( std::move( bridgeRefs ), questions, plan ) )
+                    {
+                        calibStep.inputs.push_back( StepInput{ "", ref, "input" } );
+                        calibStep.expectedTransitions.push_back(
+                            ExpectedTransition{ ref, fromDomain, requiredInput } );
+                        currentDomain[ref] = requiredInput;
+                        bridgedRefs.insert( ref );
+                    }
                 }
                 plan.steps.push_back( calibStep );
                 lastStepId = calibStep.stepId;
@@ -519,8 +586,20 @@ ScientificPlan buildCandidatePlan( const ScientificGoal &goal, const PlanningCon
                      && currentDomain[view.facts->ref] == requiredInput )
                     directRefs.push_back( view.facts->ref );
             }
-            for ( const auto &ref : boundedAssetRefs( std::move( directRefs ), questions, plan ) )
-                analyzeStep.inputs.push_back( StepInput{ "", ref, "input" } );
+            if ( !directRefs.empty() )
+            {
+                // Assets that needed no calibration still had to be aligned;
+                // consume the alignment step's output rather than the raw
+                // refs. When EVERY asset was bridged the alignment output is
+                // already consumed by the bridge, and adding it here would
+                // feed uncalibrated pixels to a calibrated-domain step.
+                if ( !alignmentStepId.empty() )
+                    analyzeStep.inputs.push_back( StepInput{ alignmentStepId, "", "input" } );
+                else
+                    for ( const auto &ref :
+                          boundedAssetRefs( std::move( directRefs ), questions, plan ) )
+                        analyzeStep.inputs.push_back( StepInput{ "", ref, "input" } );
+            }
         }
         else if ( !lastStepId.empty() )
         {
@@ -792,7 +871,9 @@ PlanningResult planScientificWork( const ScientificGoal &goal, const PlanningCon
         }
         analysisCandidates = std::move( unique );
     }
-    rankCandidates( analysisCandidates );
+    rankCandidates( analysisCandidates, intentTokens( goal.quantity ),
+                    goal.quantity.empty() ? intentTokens( goal.subject )
+                                          : std::set<std::string>() );
 
     if ( analysisCandidates.empty() )
     {

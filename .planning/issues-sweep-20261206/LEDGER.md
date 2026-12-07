@@ -30,28 +30,28 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #1940 | experiment | 26 (3/23) | 3 | 0 | 3 | 0 | 23 |
 | #1941 | geospatial | 53 (12/41) | 12 | 3 | 9 | 0 | 41 |
 | #1942 | gui | 553 (145/408) | 0 | 0 | 0 | 0 | 553 |
-| #1944 | operators | 116 (37/79) | 35 | 19 | 11 | 1 | 81 |
+| #1944 | operators | 116 (37/79) | 37 | 21 | 11 | 1 | 79 |
 | #1945 | plugins | 16 (6/10) | 0 | 0 | 0 | 0 | 16 |
 | #1946 | processing | 200 (48/152) | 14 | 5 | 6 | 3 | 186 |
 | #1947 | python | 31 (8/23) | 0 | 0 | 0 | 0 | 31 |
 | #1951 | scripts | 35 (3/32) | 1 | 1 | 0 | 0 | 34 |
 | #1952 | sdk | 23 (4/19) | 0 | 0 | 0 | 0 | 23 |
 | #1954 | tests | 485 (85/400) | 0 | 0 | 0 | 0 | 485 |
-| #2159 | operators | 189 (67/122) | 53 | 48 | 1 | 4 | 136 |
-| #2160 | processing | 184 (66/118) | 24 | 15 | 0 | 9 | 160 |
+| #2159 | operators | 201 (79/122) | 67 | 62 | 1 | 4 | 134 |
+| #2160 | processing | 202 (84/118) | 24 | 15 | 0 | 9 | 178 |
 | #2161 | analysis | 32 (10/22) | 10 | 9 | 0 | 1 | 22 |
-| #2162 | geospatial | 112 (38/74) | 38 | 38 | 0 | 0 | 74 |
-| #2163 | agent | 180 (26/154) | 26 | 19 | 3 | 4 | 154 |
-| #2164 | app | 252 (46/206) | 46 | 41 | 0 | 5 | 206 |
+| #2162 | geospatial | 118 (44/74) | 38 | 38 | 0 | 0 | 80 |
+| #2163 | agent | 202 (48/154) | 26 | 19 | 3 | 4 | 176 |
+| #2164 | app | 258 (52/206) | 46 | 41 | 0 | 5 | 212 |
 | #2165 | data | 80 (27/53) | 27 | 27 | 0 | 0 | 53 |
 | #2166 | experiment | 60 (12/48) | 11 | 11 | 0 | 0 | 49 |
 | #2167 | sdk | 76 (18/58) | 1 | 0 | 0 | 1 | 75 |
-| #2168 | workflow | 85 (19/66) | 11 | 7 | 3 | 1 | 74 |
+| #2168 | workflow | 85 (19/66) | 13 | 9 | 3 | 1 | 72 |
 | #2169 | longtail | 91 (11/80) | 3 | 3 | 0 | 0 | 88 |
 | #2170 | tests | 878 (273/605) | 0 | 0 | 0 | 0 | 878 |
 | #2171 | build-ci | 233 (86/147) | 0 | 0 | 0 | 0 | 233 |
 | #2172 | vendored | 29 (5/24) | 0 | 0 | 0 | 0 | 29 |
-| **total** | | **5414** | **389** | **280** | **72** | **31** | **5025** |
+| **total** | | **5478** | **407** | **298** | **72** | **31** | **5071** |
 
 `remaining` counts every finding not dispositioned in this PR; the issue stays
 open with that count. The resumable work packets are the 311 file-disjoint
@@ -264,6 +264,22 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `F-S-operators-runtime-04-03` | #2159 | P2 | confirmed | fixed | — | OpenCvDnnRuntime overrides inferNamed: inputs bind by name, forward() receives exactly outputNames in order, the returned tensor count must equal the requested count, and each tensor keeps its requested name. Empty outputNames keeps the historical graph-order contract. No unit test: needs a multi-head ONNX artifact. |
 | `F-S-operators-runtime-05-01` | #2159 | P2 | confirmed | fixed | — | A non-running worker on the replay attempt now records the exhausted-restart failure, sets m_permanentlyDead, stops the worker and throws the replay-crash error. No unit test: needs a fake python worker that crashes twice in one infer call. |
 | `F-S-operators-runtime-05-02` | #2159 | P2 | confirmed | fixed | — | The factory refuses with a typed message when runtime.gpu is false or runtime.device == 'cpu'. No unit test: TensorRT is a build-gated provider (SICNU_WITH_TENSORRT) absent from the test build. |
+| `F-S-operators-runtime-05-03` | #2159 | P2 | confirmed | fixed | — | cudaSetDevice(m_cudaIndex) now runs at the top of load() before createInferRuntime and returns a typed failure immediately; the per-forward re-pin inside infer() is unchanged. The factory also refuses when runtime.gpu is false or runtime.device == 'cpu' (W1-26 finding 05-02) so a CPU-resolved request never reaches the CUDA path. No unit test: TensorRT is a build-gated provider (SICNU_WITH_TENSORRT) absent from the test build. |
+| `F-S-operators-runtime-06a-01` | #2159 | P2 | confirmed | fixed | `feather blending refuses mask_threshold [F-S-operators-runtime-06a-01]` | run() refuses Feather + Probability + declared mask_threshold with a typed InvalidParameter, and runMultiInput refuses the same combination on its probability-only lane. The case pins the single-input engine message; the multi lane shares it. |
+| `F-S-operators-runtime-06a-02` | #2159 | P2 | confirmed | fixed | — | The success path now checks GDALClose(dst) and routes a failure through failMorphology(FileNotWritable, ...+error), removing the .morph~ stage so a partial file cannot be renamed into place. No unit test: forcing a GDAL close-time flush failure needs OS-level fault injection. |
+| `F-S-operators-runtime-06a-03` | #2159 | P2 | confirmed | fixed | `single-input run records the feed fingerprint when requested [F-S-operators-runtime-06a-03]` | The grid provenance now records feedFingerprint(inputPath, bandList, fingerprintContentMaxBytes) when options.computeFeedFingerprints is set (the same authority the multi lane uses). The case pins a non-null fingerprint by default and a null one when the option is disabled. |
+| `F-S-operators-runtime-06a-04` | #2159 | P2 | confirmed | fixed | — | The expected class count now comes from the matched head's own classes when declared (matched by tensor name), falling back to the flat list only for legacy/head-0 manifests. No unit test: exercising it needs a multi-head artifact with per-head class schemas. |
+| `F-S-operators-runtime-06a-05` | #2159 | P2 | confirmed | fixed | — | The constructor computes (slots*2+1)*span*rasterW*sizeof(float) and refuses typed (InvalidParameter) above a 2 GiB working-set ceiling. No unit test: exercising it needs >2 GiB of declared geometry, which the light lane should not allocate. |
+| `F-S-operators-runtime-06a-06` | #2159 | P2 | confirmed | fixed | — | The window ends are computed as min<int64_t>(ds.width(), int64(winX)+winW) (and height likewise) before any int narrowing. No unit test: the fixture would need a raster with near-INT_MAX width. |
+| `F-S-operators-runtime-06a-07` | #2159 | P2 | confirmed | fixed | `mean_std refuses a non-positive declared std [F-S-operators-runtime-06a-07]` | All three normalization sites (single run, runMultiInput, classifyScene) now throw InvalidParameter when a declared std is non-finite or <= 0. The case drives run() with std=0 and pins the typed message. |
+| `F-S-operators-runtime-06b-01` | #2159 | P1 | confirmed | fixed | `classifyScene feeds 4-D NCHW and reduces the 4-D head [F-S-operators-runtime-06b-01]` | The scene buffer is split into band planes and packed into a created 4-D (1,C,H,W) tensor before the forward; the case asserts the captured tensor is rank 4 with the fed band count and that each plane carries its own band values. |
+| `F-S-operators-runtime-06b-02` | #2159 | P2 | confirmed | fixed | `quality mask with a shifted geotransform refuses [F-S-operators-runtime-06b-02]` | Each mask's geotransform is compared against the primary grid within 1e-6 after the size check and before the CRS check. The case writes an 8x8 Byte mask shifted one cell east and pins the typed refusal. |
+| `F-S-operators-runtime-06b-03` | #2159 | P2 | confirmed | fixed | `multi-feed lane refuses a per-input pad different from the global pad [F-S-operators-runtime-06b-03]` | The feed loop compares the feed's EFFECTIVE preprocess pad with the global pad and refuses a mismatch (the multi-feed window geometry has one pad). The case declares inputs[1].preprocess.pad=2 against global pad 0 and pins the message. |
+| `F-S-operators-runtime-06b-04` | #2159 | P2 | confirmed | fixed | `#1706 feather blends the uncertainty slot independently [F-S-operators-runtime-06b-04]` | headUncertainty now takes inputsAreProbabilities: probability planes are used directly (clamped, never renormalized), logit planes are softmaxed. Every call site passes the head's confidence != 'logit'. The existing feather expectation was updated to the corrected probability margin. |
+| `F-S-operators-runtime-06b-05` | #2159 | P2 | confirmed | fixed | `classifyScene refuses an all-NoData scene [F-S-operators-runtime-06b-05]` | After the sentinel->NaN pass, validSamples == 0 now throws InvalidInputData before the forward. The case feeds a raster whose every cell equals the declared NoData value and asserts the runtime never receives a tensor. |
+| `F-S-operators-runtime-06b-06` | #2159 | P2 | confirmed | fixed | `temporal frames with inconsistent NoData sentinels refuse [F-S-operators-runtime-06b-06]; temporal frame with a different dtype refuses [F-S-operators-runtime-06b-06]` | Every frame's fed bands are dtype-checked against the feed contract, and frames > 0 must declare the same sentinel presence/value as frame 0. The consistency loop runs after the frame-0 population (an ordering bug caught by test_model_runtime_9's dynamic-T case). Both refusals are pinned. |
+| `F-S-planner-01-01` | #2168 | P2 | confirmed | fixed | `planner alignment output feeds calibration instead of dangling [F-S-planner-01-01]; planner keeps an aligned direct asset on the alignment output [F-S-planner-01-01]` | Calibration now consumes the alignment step when one exists, and analysis consumes the alignment output only for assets that skipped calibration; when EVERY asset was bridged, analysis takes the bridge output alone (adding the aligned-uncalibrated stream to a calibrated-domain step would mix domains). Both wirings are pinned, including that no raw asset ref reappears. |
+| `F-S-planner-01-02` | #2168 | P2 | confirmed | fixed | `planner quantity breaks a same-cost candidate tie [F-S-planner-01-02]; planner intent never promotes a costlier candidate above cost [F-S-planner-01-02]` | Candidate ranking now tokenizes quantity (weight 2) and subject (weight 1) against the compact operator id and uses the hit weight as the tiebreak within a cost class, before the id tiebreak. Cost stays ahead of intent on purpose: a token hit must not promote a costlier candidate whose inputs need missing bridges over a cheaper clean one (the primary is what runs). The asset-modality exclusion half of the suggestion is deferred: PlannerCapability carries no modality field and provider_interfaces.h is outside this cluster's ownership; cross-file proposal: add a modality fact to the capability seam and filter non-optical operators for SAR/DEM assets. |
 | `F-S-processing-14-04` | #2160 | P2 | confirmed | fixed | — | The sink was typed Qgis::WkbType::Point while the output carries the reference features' own geometry, so a line/polygon reference layer was rejected at addFeature. It is typed refSource->wkbType() now. |
 | `F-S-processing-14-05` | #2160 | P2 | confirmed | fixed | — | Same defect as R1-processing-P2-46: expr.evaluate() was stored without checking hasEvalError(), so an unknown column produced a NULL column and a successful run. A runtime evaluation error now throws QgsProcessingException with evalErrorString(). |
 | `F-S-processing-14-07` | #2160 | P2 | confirmed | fixed | — | extract_by_location's PREDICATE enum listed 'are within' at index 1 and 'contain' at 2, the reverse of select_by_location/spatial_query where 1=contains. The list and the switch are both aligned to the sibling order now. |
@@ -335,6 +351,8 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-operators-P2-29` | #1944 | P2 | confirmed | fixed | — | After the rows are written the code flushes the text stream, flushes the QFile and closes it, then refuses with FileNotWritable when the stream status, flush or QFile::error() reports failure. No unit test: forcing an IO error portably needs a /dev/full-style fixture and the operator currently writes directly to the caller path. |
 | `R1-operators-P2-30` | #1944 | P2 | confirmed | fixed | `temporal SAR fusion applies the source scale/offset [R1-operators-P2-30]` | copyBand reads raw, remaps the declared NoData sentinel FIRST, then applies GDALGetRasterScale/Offset to finite values. The optical fixture declares scale=2/offset=1 and its DN 3/4 land as 7/9 in the fused output. |
 | `R1-operators-P2-31` | #1944 | P2 | confirmed | fixed | — | The run refuses a non-finite or descending tDays with InvalidInputData naming the offending scene offsets. No unit test: constructing a collection whose reader preserves out-of-order times needs a custom temporal fixture. |
+| `R1-operators-P2-36` | #1944 | P2 | confirmed | fixed | `classifyScene feeds 4-D NCHW and reduces the 4-D head [R1-operators-P2-36]` | The reduction now uses an explicit 4-element index {n,c,y,0} with ptr<float>(index)[x]. The NCHW scene case drives the 4-D output branch and pins the probabilities. |
+| `R1-operators-P2-37` | #1944 | P2 | confirmed | fixed | — | SrcGuard now owns the source dataset for the whole pass; failMorphology no longer closes src, and the success path closes both handles exactly once (the dst close is checked). No unit test: the leak paths need injected failures after each open/create. |
 | `R1-processing-P2-23` | #1946 | P2 | confirmed | fixed | `feature cube band metadata is bounded by the raster band count [R1-processing-P2-23]` | The bound is now GDALGetRasterCount(ds): FeatureBand::band is a raster band index, not an index into the feature list. |
 | `R1-processing-P2-29` | #1946 | P2 | confirmed | fixed | `feature cube validates the sidecar locator and size [F-S-processing-features-01-01]` | The locator is resolved relative to the raster directory and must canonicalize to an adjacent <raster>.features.json or <stem>.features.json (a symlink escaping the directory is refused); anything else is a typed read failure. Pinned by the same locator/size regression (the /etc/passwd case). |
 | `R1-processing-P2-38` | #1946 | P2 | confirmed | fixed | — | Duplicate of F-S-processing-gdal-01-01: the setter-failure path now closes the dataset and unlinks the file before returning nullptr, closing the resource leak. |

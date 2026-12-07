@@ -142,6 +142,26 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   contract; a python-worker replay crash marks the session permanently dead;
   TensorRT refuses CPU resolutions. New suite:
   `tests/test_operators_swarm_w1_26.cpp` (4 cases).
+- **W1-27 complete (runtime scene lane + planner chain, same stacked
+  branch)**: 18/18 confirmed and fixed. classifyScene packs the HWC scene
+  into the 4-D NCHW contract and reduces the 4-D head through explicit N-D
+  indexing; an all-NoData scene refuses classification; feather blending
+  refuses mask_threshold; the morphology pass owns its source via RAII and
+  checks the destination close; single-input runs record the feed
+  fingerprint; heterogeneous heads validate their own class counts;
+  FeatherAccumulator refuses a >2 GiB working set; readBipWindow uses
+  int64 window ends; mean_std refuses non-positive std on all three lanes;
+  quality masks are geotransform-checked; per-input pads must match the
+  global pad; headUncertainty honours probability vs logit semantics; every
+  temporal frame is dtype- and sentinel-checked. The planner now wires the
+  alignment step into calibration (and into analysis only for aligned
+  assets that skipped calibration, never mixing domains), and candidate
+  ranking reads goal.quantity/subject as a tiebreak inside a cost class
+  (cost stays ahead so a token hit cannot promote a costlier gappy
+  candidate; modality filtering is deferred to a cross-file capability
+  change). New suite: `tests/test_mixed_swarm_w1_27.cpp` (13 cases); the
+  existing feather uncertainty expectation was updated to probability
+  semantics.
 
 ## Resuming on another machine
 
@@ -168,8 +188,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
 
 ## Remaining queue
 
-- W1 (P2 self-developed): 18–20, 22–24, 26–28, 30–31, 33, 35, 37–42
-  (01–17, 21, 25, 29, 32, 34, 36 have complete ledgers and `.done` markers).
+- W1 (P2 self-developed): 28, 30–31, 33, 35, 37–42
+  (01–27, 29, 32, 34, 36 have complete ledgers and `.done` markers).
 - W2: vendored QGIS core/gui P2 (23 clusters).
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).

@@ -845,6 +845,30 @@ if(SICNU_HAS_OPENCV AND OpenCV_FOUND AND OpenCV_imgproc_FOUND)
   sicnu_discover_tests(test_operators_swarm_w1_26)
 endif()
 
+# Issue sweep 2026-12-07: runtime/planner honesty cases (cluster W1-27).
+# OpenCV-gated like W1-26; also links the planner for the alignment-chain and
+# intent-ranking cases.
+if(SICNU_HAS_OPENCV AND OpenCV_FOUND AND OpenCV_imgproc_FOUND)
+  add_executable(test_mixed_swarm_w1_27 test_mixed_swarm_w1_27.cpp)
+  target_link_libraries(test_mixed_swarm_w1_27 PRIVATE
+    Catch2::Catch2WithMain
+    Qt6::Core
+    qgis_core
+    sicnu_processing
+    sicnu_task_center
+    sicnu_operators
+    sicnu_planner
+    ${OpenCV_LIBS}
+  )
+  sicnu_link_jsoncpp(test_mixed_swarm_w1_27)
+  target_include_directories(test_mixed_swarm_w1_27 PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_BINARY_DIR}
+  )
+  sicnu_discover_tests(test_mixed_swarm_w1_27)
+endif()
+
 # R35-T03: catalog query admission, instrument parity, bounded JSON reads and
 # directory walks, checked tile math, single-open reader metadata.
 sicnu_add_io_test(test_r35_t03_data_io_catalog)

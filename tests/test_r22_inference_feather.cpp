@@ -527,17 +527,15 @@ TEST_CASE( "#1706 feather blends the uncertainty slot independently",
     return img[static_cast<std::size_t>( y ) * 32 + x];
   };
 
-  // margin([0.8, 0.1, 0.1]) as logits: softmax ≈ (0.501713, 0.249143,
-  // 0.249143) → top1 − top2 ≈ 0.252570. A shared buffer published the mean
+  // Head confidence defaults to "probability", so [0.8, 0.1, 0.1] are used
+  // as-is (W1-27: the old code softmaxed probability planes as if they were
+  // logits): margin = top1 − top2 = 0.7. A shared buffer published the mean
   // over all four slots instead.
-  const double e08 = std::exp( 0.8 );
-  const double e01 = std::exp( 0.1 );
-  const double sum = e08 + 2.0 * e01;
-  const double expectedMargin = ( e08 / sum ) - ( e01 / sum );
+  const double expectedMargin = 0.8 - 0.1;
   CHECK( at( band1, 8, 8 ) == Catch::Approx( 0.8f ).margin( 1e-4 ) );
   CHECK( at( band4, 8, 8 ) == Catch::Approx( expectedMargin ).margin( 1e-3 ) );
   // The right profile is the mirrored stack — same margin value.
   CHECK( at( band4, 24, 8 ) == Catch::Approx( expectedMargin ).margin( 1e-3 ) );
-  // The uncertainty band must NOT equal the class band (aliasing symptom).
-  CHECK( std::abs( at( band4, 8, 8 ) - at( band1, 8, 8 ) ) > 0.3f );
+  // The uncertainty band must NOT equal the top class band (aliasing symptom).
+  CHECK( std::abs( at( band4, 8, 8 ) - at( band1, 8, 8 ) ) > 1e-3f );
 }
