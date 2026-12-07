@@ -55,7 +55,7 @@ const std::vector<IntentTriggers> &triggerTable()
     { kIntentMndwi, { kIntentMndwi } },
     { kIntentNdsi, { kIntentNdsi, "snow index", "雪指数" } },
     { kIntentNbr, { kIntentNbr, "normalized burn", "燃烧指数" } },
-    { kIntentDnbr, { kIntentDnbr, kIntentDnbr, "delta nbr", "差分燃烧" } },
+    { kIntentDnbr, { kIntentDnbr, "delta nbr", "差分燃烧" } },
     { kIntentNdbi, { kIntentNdbi, "built-up index", "建筑指数" } },
     { kIntentBsi, { kIntentBsi, "bare soil", "裸土指数" } },
     { kIntentWater, { "water body", "water extraction", "水体提取", "水体", "水面", kIntentWater } },
@@ -327,12 +327,17 @@ Json::Value evaluateFeasibility( const Json::Value &capabilityEntry,
   const Json::Value &temporal = capabilityEntry.get( "temporal", Json::Value() );
   if ( !temporal.isNull() && temporal.isObject() )
   {
-    const int minScenes = temporal.get( "min_scenes", 0 ).asInt();
+    // R1-agent-P2-07: understanding is caller-supplied; gate every type read
+    // so an array/object value is treated as absent instead of throwing
+    // Json::LogicError out of the tool.
+    const Json::Value minScenesValue = temporal.get( "min_scenes", Json::Value() );
+    const int minScenes = minScenesValue.isNumeric() ? minScenesValue.asInt() : 0;
     // F-S-agent-harness-01-01 (#2163): band_count must never stand in for
     // scene_count — a single 13-band Sentinel-2 scene used to satisfy
     // min_scenes=12. Absent evidence fails closed: an unproven scene count
     // cannot satisfy a temporal minimum.
-    const int sceneCount = understanding.get( "scene_count", 0 ).asInt();
+    const Json::Value sceneCountValue = understanding.get( "scene_count", Json::Value() );
+    const int sceneCount = sceneCountValue.isNumeric() ? sceneCountValue.asInt() : 0;
     if ( minScenes > 0 && sceneCount <= 0 )
       block( error_codes::kInvalidParameter,
              "Temporal capability needs >= " + std::to_string( minScenes ) +
@@ -341,7 +346,9 @@ Json::Value evaluateFeasibility( const Json::Value &capabilityEntry,
       block( error_codes::kInvalidParameter,
              "Temporal capability needs >= " + std::to_string( minScenes ) +
                " scenes; dataset provides " + std::to_string( sceneCount ) );
-    const bool requiresTime = temporal.get( "requires_acquisition_time", false ).asBool();
+    const Json::Value requiresTimeValue =
+      temporal.get( "requires_acquisition_time", Json::Value() );
+    const bool requiresTime = requiresTimeValue.isBool() && requiresTimeValue.asBool();
     if ( requiresTime && facts::acquisitionTime( understanding ).empty() )
       warn( error_codes::kTimeOrderInvalid,
             "Capability requires acquisition times; dataset declares none" );

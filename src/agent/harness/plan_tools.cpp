@@ -501,7 +501,12 @@ class ExplainTool final : public SpatialTool
 
     SpatialToolResult execute( const Json::Value &input ) override
     {
-      const std::string runId = input.get( "run_id", "" ).asString();
+      // R1-agent-P2-13: model-composed input may carry a non-string run_id;
+      // read it as absent (the existing INVALID_PARAMETER path) instead of
+      // letting asString() throw Json::LogicError past execute().
+      const Json::Value runIdValue = input.get( "run_id", Json::Value() );
+      const std::string runId =
+        runIdValue.isString() ? runIdValue.asString() : std::string();
       if ( runId.empty() )
         return SpatialToolResult::failure( "missing string parameter 'run_id'",
                                            error_codes::kInvalidParameter, "validation" );
@@ -747,7 +752,11 @@ class PreflightTool final : public SpatialTool
 
     SpatialToolResult execute( const Json::Value &input ) override
     {
-      const std::string intent = input.get( "intent", "" ).asString();
+      // R1-agent-P2-13: non-string intent reads as absent and fails the
+      // existing unknown-intent validation instead of throwing.
+      const Json::Value intentValue = input.get( "intent", Json::Value() );
+      const std::string intent =
+        intentValue.isString() ? intentValue.asString() : std::string();
       if ( !isKnownIntent( intent ) )
         return SpatialToolResult::failure( "Unknown intent: " + intent,
                                            error_codes::kInvalidParameter, "validation" );
@@ -1236,7 +1245,10 @@ class RunStatusTool final : public SpatialTool
 
     SpatialToolResult execute( const Json::Value &input ) override
     {
-      const std::string runId = input.get( "run_id", "" ).asString();
+      // R1-agent-P2-13: non-string run_id reads as absent and fails typed.
+      const Json::Value runIdValue = input.get( "run_id", Json::Value() );
+      const std::string runId =
+        runIdValue.isString() ? runIdValue.asString() : std::string();
       if ( runId.empty() )
         return SpatialToolResult::failure( "missing string parameter 'run_id'",
                                            error_codes::kInvalidParameter, "validation" );
@@ -1268,8 +1280,14 @@ class RunStatusTool final : public SpatialTool
       // outputs — completed work is never redone.
       doc["repair_attempts"] = repairAttempts( runId );
       doc["repair_attempt_limit"] = kMaxRepairAttempts;
+      // R1-agent-P2-13: a non-boolean flag reads as absent (documented
+      // default true) instead of throwing Json::LogicError.
+      const Json::Value autoResumeValue =
+        input.get( "auto_resume_transient", Json::Value() );
+      const bool autoResume =
+        !autoResumeValue.isBool() || autoResumeValue.asBool();
       if ( run->state() == sicnu::workflow::WorkflowRunState::Failed &&
-           input.get( "auto_resume_transient", true ).asBool() )
+           autoResume )
       {
         const std::string message = run->errorMessage();
         const HarnessError normalized = normalizeLegacyError( "EXECUTION_FAILED", message );

@@ -21920,3 +21920,9 @@ target_include_directories(test_app_swarm_w1_08 PRIVATE
 )
 sicnu_link_jsoncpp(test_app_swarm_w1_08)
 sicnu_discover_tests(test_app_swarm_w1_08)
+
+# Issue sweep 2026-12-07: agent-harness regression cases (cluster W1-05).
+# sicnu_add_test already links sicnu_processing / sicnu_workflow_runtime /
+# qgis_core+gui and defines CMAKE_SOURCE_DIR, which the knowledge cases need.
+sicnu_add_test(test_agent_swarm_w1_05)
+sicnu_link_jsoncpp(test_agent_swarm_w1_05)

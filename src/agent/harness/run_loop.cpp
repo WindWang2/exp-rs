@@ -317,7 +317,11 @@ class DiagnoseRunTool final : public SpatialTool
       // --- failures -------------------------------------------------------
       Json::Value failures( Json::arrayValue );
       std::set<std::string> failedStepIds;
-      if ( run->state() == sicnu::workflow::WorkflowRunState::Failed )
+      // F-S-agent-harness-06-02: a terminal run that is not Completed
+      // (Failed, Canceled, Interrupted) carries the step errors worth
+      // reporting; labeling all of them "completed" hid cancellation and
+      // interruption failures.
+      if ( run->state() != sicnu::workflow::WorkflowRunState::Completed )
       {
         for ( const auto &step : run->stepPlans() )
         {
@@ -490,8 +494,17 @@ class DiagnoseRunTool final : public SpatialTool
       }
 
       diagnosis["original_intent"] = originalIntentFor( runId );
-      diagnosis["status"] =
-        run->state() == sicnu::workflow::WorkflowRunState::Failed ? "failed" : "completed";
+      // F-S-agent-harness-06-02: keep the lowercase status vocabulary while
+      // distinguishing every non-completed terminal state.
+      const std::string terminalStatus =
+        run->state() == sicnu::workflow::WorkflowRunState::Failed
+          ? "failed"
+          : run->state() == sicnu::workflow::WorkflowRunState::Canceled
+              ? "canceled"
+              : run->state() == sicnu::workflow::WorkflowRunState::Interrupted
+                  ? "interrupted"
+                  : "completed";
+      diagnosis["status"] = terminalStatus;
       diagnosis["failures"] = failures;
       diagnosis["verification_failures"] = verificationFailures;
       diagnosis["missing_artifacts"] = missingArtifacts;
@@ -515,8 +528,7 @@ class DiagnoseRunTool final : public SpatialTool
       if ( !deduped.empty() && signature == lastProposalSignature( runId ) )
       {
         diagnosis["original_intent"] = originalIntentFor( runId );
-        diagnosis["status"] =
-          run->state() == sicnu::workflow::WorkflowRunState::Failed ? "failed" : "completed";
+        diagnosis["status"] = terminalStatus;
         diagnosis["failures"] = failures;
         diagnosis["verification_failures"] = verificationFailures;
         diagnosis["missing_artifacts"] = missingArtifacts;

@@ -381,7 +381,11 @@ void validateCurriculumManifest( const Json::Value &manifest, const CurriculumPa
                 const std::string path = at + ".prerequisite_modules["
                     + ( prereq.isString() ? prereq.asString()
                                           : std::to_string( prereqIndex ) ) + "]";
-                if ( !prereq.isString() || moduleIds.find( prereq.asString() ) == moduleIds.end() )
+                if ( !prereq.isString() )
+                    issues.push_back( { "unknown_module_reference", path,
+                                        "先修模块条目必须是字符串（索引 "
+                                            + std::to_string( prereqIndex ) + "）。" } );
+                else if ( moduleIds.find( prereq.asString() ) == moduleIds.end() )
                     issues.push_back( { "unknown_module_reference", path,
                                         "先修模块 \"" + prereq.asString() + "\" 不存在。" } );
                 ++prereqIndex;

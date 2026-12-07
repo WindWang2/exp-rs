@@ -11,6 +11,7 @@
 #include "intent_vocabulary.h"
 #include "operators/framework/model_catalog.h"
 #include "spatial_tools/spatial_tool.h"
+#include "workflow_facts.h"
 
 #include <algorithm>
 #include <cctype>
@@ -214,6 +215,19 @@ bool bandPresent( const BandFacts &facts, BandRequirement requirement )
   return false;
 }
 
+/// True when every declared band role of the input is a mask/quality role —
+/// e.g. the optional qa slot of a band-ratio recipe. Such an input carries no
+/// spectral content, so the spectral checks must not demand red/nir from it.
+bool isMaskOnlyInput( const PreflightInput &input )
+{
+  const BandFacts facts = bandFacts( input.understanding );
+  if ( facts.roles.empty() )
+    return false;
+  return std::all_of( facts.roles.begin(), facts.roles.end(),
+                      []( const std::string &role )
+                      { return wfacts::isMaskRoleName( role ); } );
+}
+
 /// Window description for blocker messages.
 std::string bandWindowLabel( BandRequirement requirement )
 {
@@ -274,6 +288,15 @@ void bandRatioRules( const std::vector<PreflightInput> &inputs, PreflightOutcome
                     "check_dataset", Json::Value() );
       continue;
     }
+    // F-S-agent-harness-06-01: an optional QA/mask input next to the primary
+    // optical scene is a supporting artifact, not a spectral source. Demanding
+    // red/nir from a mask-only input blocked every NDVI plan with a bound qa
+    // slot; skip it and state why as an info check.
+    if ( isMaskOnlyInput( input ) )
+    {
+      addInfo( outcome, "mask_input_skipped", true, error_codes::kBandRoleUnresolved );
+      continue;
+    }
     const BandFacts facts = bandFacts( input.understanding );
     for ( const auto &[ roleLabel, requirement ] : requirements )
     {
@@ -302,10 +325,20 @@ void bandRatioRules( const std::vector<PreflightInput> &inputs, PreflightOutcome
 void opticalChangeRules( const std::vector<PreflightInput> &inputs, PreflightOutcome &outcome )
 {
   const PreflightInput *primary = nullptr;
+  int comparable = 0;
   for ( const PreflightInput &input : inputs )
   {
     if ( !input.resolved() )
       continue;
+    // F-S-agent-harness-06-01: mask/QA inputs are not epochs; comparing their
+    // grid/radiometry against the primary and counting them toward the pair
+    // requirement produced false mismatches and false "two epochs" passes.
+    if ( isMaskOnlyInput( input ) )
+    {
+      addInfo( outcome, "mask_input_skipped", true, error_codes::kBandRoleUnresolved );
+      continue;
+    }
+    ++comparable;
     if ( !primary )
     {
       primary = &input;
@@ -344,8 +377,8 @@ void opticalChangeRules( const std::vector<PreflightInput> &inputs, PreflightOut
                     input.name + "': " + stateB + ") — normalize before change",
                   "normalize_radiometry", Json::Value() );
   }
-  if ( inputs.size() < 2 && std::any_of( inputs.begin(), inputs.end(),
-                                         []( const PreflightInput &i ) { return i.resolved(); } ) )
+  if ( comparable < 2 && std::any_of( inputs.begin(), inputs.end(),
+                                      []( const PreflightInput &i ) { return i.resolved(); } ) )
     addBlocker( outcome, error_codes::kInvalidParameter,
                 "Change detection needs two epochs; got one", "harness.plan", Json::Value() );
 }

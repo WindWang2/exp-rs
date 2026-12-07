@@ -194,11 +194,11 @@ std::optional<ResolvedDataset> resolveDatasetRef( const QString &rawRef, Harness
     const QVector<sicnu::data::AssetSnapshot> all = manager->assets();
     for ( const auto &snapshot : all )
     {
+      // F-S-agent-harness-03-01: collect every exact hit. Breaking on the
+      // first one silently picked the catalog-order winner when several
+      // assets share a display name instead of returning ENTITY_AMBIGUOUS.
       if ( snapshot.displayName() == ref )
-      {
-        matches = { snapshot };
-        break;
-      }
+        matches.append( snapshot );
     }
     if ( matches.isEmpty() )
     {

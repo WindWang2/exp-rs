@@ -786,6 +786,12 @@ class CompileWorkflowTool final : public SpatialTool
       }
       else
       {
+        // F-S-agent-harness-08-01: the recipe branch used to copy only slot
+        // names, so the grounding loop below skipped every entry (no "ref")
+        // and recipe compiles never saw live facts. Pair each declared slot
+        // with its caller binding from recipe_bindings.slots.
+        const Json::Value slotBindings =
+          request.recipeBindings.get( "slots", Json::Value( Json::objectValue ) );
         const Json::Value recipes = RecipeCatalog::instance().listRecipes();
         for ( const Json::Value &recipe : recipes )
         {
@@ -794,8 +800,16 @@ class CompileWorkflowTool final : public SpatialTool
           {
             for ( const Json::Value &slot : recipe["slots"] )
             {
+              const std::string name = slot.isString()
+                                           ? slot.asString()
+                                           : slot.get( "name", "" ).asString();
+              if ( name.empty() )
+                continue;
               Json::Value entry( Json::objectValue );
-              entry["name"] = slot.isString() ? slot.asString() : slot.get( "name", "" ).asString();
+              entry["name"] = name;
+              if ( slotBindings.isMember( name ) && slotBindings[ name ].isString()
+                   && !slotBindings[ name ].asString().empty() )
+                entry["ref"] = slotBindings[ name ];
               slotsDoc.append( entry );
             }
             break;
