@@ -26,6 +26,7 @@
 #include <QFileInfo>
 #include <QObject>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QSet>
 #include <QString>
 
@@ -210,8 +211,19 @@ QStringList QgsFileUtils::findFile( const QString &file, const QString &basePath
   QString backupDirectory = QDir::currentPath();
   QStringList foundFiles;
 
+  bool changedDirectory = false;
   if ( !currentDir.isEmpty() && backupDirectory != currentDir && QDir( currentDir ).exists() )
-    QDir::setCurrent( currentDir );
+    changedDirectory = QDir::setCurrent( currentDir );
+
+  // Every exit path — including the early returns below when a file is
+  // found — must restore the process-wide working directory. The old code
+  // only restored it on the not-found path, leaking the caller's CWD for the
+  // rest of the process.
+  const auto restoreDirectory = qScopeGuard( [&]
+  {
+    if ( changedDirectory )
+      QDir::setCurrent( backupDirectory );
+  } );
 
   // find the nearest existing folder
   while ( !folder.exists() && folder.absolutePath().count( '/' ) > searchCeilling )
@@ -275,9 +287,6 @@ QStringList QgsFileUtils::findFile( const QString &file, const QString &basePath
 
     folderExists = folder.cdUp();
   }
-
-  if ( QDir::currentPath() == currentDir && currentDir != backupDirectory )
-    QDir::setCurrent( backupDirectory );
 
   return foundFiles;
 }

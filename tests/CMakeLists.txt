@@ -931,6 +931,9 @@ sicnu_add_test(test_scripts_swarm_w1_41)
 # forwarding + morphology alias guards; the cited sources are not owned here).
 sicnu_add_test(test_processing_swarm_w1_42)
 
+# Issue sweep 2026-12-07: vendored QGIS core P2 cases (cluster W2-01).
+sicnu_add_test(test_core_swarm_w2_01)
+
 # R35-T03: catalog query admission, instrument parity, bounded JSON reads and
 # directory walks, checked tile math, single-open reader metadata.
 sicnu_add_io_test(test_r35_t03_data_io_catalog)

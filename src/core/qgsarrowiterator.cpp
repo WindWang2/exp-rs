@@ -143,6 +143,12 @@ QgsArrowArray &QgsArrowArray::operator=( QgsArrowArray &&other )
 {
   if ( this != &other )
   {
+    // ArrowArrayMove() overwrites the destination struct; the array it held
+    // would never be released. Release the old buffer first.
+    if ( mArray.release )
+    {
+      ArrowArrayRelease( &mArray );
+    }
     ArrowArrayMove( other.array(), &mArray );
   }
 
@@ -203,6 +209,12 @@ QgsArrowArrayStream &QgsArrowArrayStream::operator=( QgsArrowArrayStream &&other
 {
   if ( this != &other )
   {
+    // Same leak as QgsArrowArray::operator=: move overwrites the held
+    // stream without releasing it.
+    if ( mArrayStream.release )
+    {
+      ArrowArrayStreamRelease( &mArrayStream );
+    }
     ArrowArrayStreamMove( other.arrayStream(), &mArrayStream );
   }
 

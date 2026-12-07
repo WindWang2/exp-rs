@@ -460,12 +460,17 @@ void QgsFeaturePickerModelBase::scheduledReload()
   {
     QString filterClause;
 
+    // The value is user input spliced into a string literal; a quote in a
+    // name such as O'Brien used to terminate the literal and break the
+    // expression (or let the value inject expression syntax).
+    const QString escapedFilterValue = QString( mFilterValue ).replace( '\'', QLatin1String( "''" ) );
+
     if ( mFilterValue.isEmpty() && !mFilterExpression.isEmpty() )
       filterClause = mFilterExpression;
     else if ( mFilterExpression.isEmpty() && !mFilterValue.isEmpty() )
-      filterClause = u"(%1) ILIKE '%%2%'"_s.arg( mDisplayExpression, mFilterValue );
+      filterClause = u"(%1) ILIKE '%%2%'"_s.arg( mDisplayExpression, escapedFilterValue );
     else if ( !mFilterExpression.isEmpty() && !mFilterValue.isEmpty() )
-      filterClause = u"(%1) AND ((%2) ILIKE '%%3%')"_s.arg( mFilterExpression, mDisplayExpression, mFilterValue );
+      filterClause = u"(%1) AND ((%2) ILIKE '%%3%')"_s.arg( mFilterExpression, mDisplayExpression, escapedFilterValue );
 
     if ( !filterClause.isEmpty() )
     {

@@ -401,13 +401,25 @@ void QgsGradientColorRamp::invert()
 
   if ( mDiscrete )
   {
-    mColor2 = mColor1;
-    mColor1 = mStops.at( mStops.size() - 1 ).color;
-    for ( int k = mStops.size() - 1; k >= 1; k-- )
+    // A discrete ramp is allowed to carry no intermediate stops; at( -1 )
+    // on an empty list is undefined. With no stops the two endpoint colours
+    // simply swap, same as the non-discrete branch.
+    if ( mStops.isEmpty() )
     {
-      newStops << QgsGradientStop( 1 - mStops.at( k ).offset, mStops.at( k - 1 ).color );
+      const QColor tmpColor = mColor2;
+      mColor2 = mColor1;
+      mColor1 = tmpColor;
     }
-    newStops << QgsGradientStop( 1 - mStops.at( 0 ).offset, mColor2 );
+    else
+    {
+      mColor2 = mColor1;
+      mColor1 = mStops.at( mStops.size() - 1 ).color;
+      for ( int k = mStops.size() - 1; k >= 1; k-- )
+      {
+        newStops << QgsGradientStop( 1 - mStops.at( k ).offset, mStops.at( k - 1 ).color );
+      }
+      newStops << QgsGradientStop( 1 - mStops.at( 0 ).offset, mColor2 );
+    }
   }
   else
   {

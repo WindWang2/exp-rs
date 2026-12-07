@@ -100,10 +100,14 @@ bool QgsLayerDefinition::loadLayerDefinition(
     QDomNode layersNode = doc.elementsByTagName( u"maplayers"_s ).at( 0 );
     // replace old children with new ones
     QDomNode childNode = layersNode.firstChild();
-    for ( int i = 0; !childNode.isNull(); i++ )
+    for ( int i = 0; !childNode.isNull() && i < clonedSorted.count(); i++ )
     {
+      // replaceChild() detaches childNode, so nextSibling() must be captured
+      // BEFORE the replacement or the loop stops after one child (the
+      // previous sibling's next pointer becomes null).
+      const QDomNode nextChild = childNode.nextSibling();
       layersNode.replaceChild( clonedSorted.at( i ), childNode );
-      childNode = childNode.nextSibling();
+      childNode = nextChild;
     }
   }
   // if a dependency is missing, we still try to load layers, since dependencies may already be loaded
@@ -438,7 +442,11 @@ void QgsLayerDefinition::DependencySorter::init( const QDomDocument &doc )
     layerElem = doc.documentElement().firstChildElement( u"maplayer"_s );
   }
 
-  const QDomElement &firstElement { layerElem };
+  // COPY, not a reference: the missing-dependency path below assigns
+  // `layerElem = firstElement` to rewind, and with a reference that became a
+  // self-assignment, leaving the (already null) loop variable in place so
+  // the restore loop never ran.
+  const QDomElement firstElement = layerElem;
 
   QVector<QString> deps; //avoid expensive allocation for list for every iteration
   while ( !layerElem.isNull() )
