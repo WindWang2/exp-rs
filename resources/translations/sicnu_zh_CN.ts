@@ -27404,6 +27404,32 @@ Cancel these tasks and continue?</source>
     </message>
 </context>
 <context>
+    <name>T</name>
+    <message>
+        <source>Rename Layout</source>
+        <translation>重命名布局</translation>
+    </message>
+    <message>
+        <source>There is already a layout named “%1”.</source>
+        <translation>已存在名为“%1”的布局。</translation>
+    </message>
+    <message>
+        <source>%3 request failed [error: %1 - url: %2]</source>
+        <translation>%3 请求失败 [错误: %1 - url: %2]</translation>
+    </message>
+    <message>
+        <source>%4 request error [status: %1 - reason phrase: %2] for %3</source>
+        <translation>%4 请求错误 [状态: %1 - 原因短语: %2]（针对 %3）</translation>
+    </message>
+</context>
+<context>
+    <name>QgsFieldMappingModel::ExpressionContextGenerator</name>
+    <message>
+        <source>Field Mapping</source>
+        <translation>字段映射</translation>
+    </message>
+</context>
+<context>
     <name>QgsAbstractContentCache</name>
     <message>
         <source>%3 request failed [error: %1 - url: %2]</source>
@@ -90386,6 +90412,10 @@ Error was: %2</source>
         <source>Band %1</source>
         <translation>波段 %1</translation>
     </message>
+    <message>
+        <source>Superseded.</source>
+        <translation>已被取代。</translation>
+    </message>
 </context>
 <context>
     <name>RsAccuracyDialog</name>
@@ -96014,6 +96044,10 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
     <message>
         <source>Failed to load COG from STAC asset.</source>
         <translation>从 STAC 资产加载 COG 失败。</translation>
+    </message>
+    <message>
+        <source>Failed to register/display STAC COG via Data Manager.</source>
+        <translation>无法通过数据管理器注册/显示 STAC COG。</translation>
     </message>
 </context>
 <context>
