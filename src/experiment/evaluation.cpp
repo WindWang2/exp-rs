@@ -1253,7 +1253,7 @@ Result<EvaluationProtocol> EvaluationProtocol::fromJson( const QJsonObject &json
         if ( !value.isArray() )
             return typeFail( QStringLiteral( "ignore_labels" ), QStringLiteral( "an array of strings" ) );
         QStringList labels;
-        for ( const QJsonValue &entry : value.toArray() )
+        for ( const auto &entry : value.toArray() )
         {
             if ( !entry.isString() )
                 return typeFail( QStringLiteral( "ignore_labels" ),
