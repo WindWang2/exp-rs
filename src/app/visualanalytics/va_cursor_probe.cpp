@@ -186,12 +186,15 @@ void VaCursorProbe::startPending()
                               const double raw = values.front();
                               const auto &bandInfo =
                                 meta.bands.at( static_cast<size_t>( band - 1 ) );
-                              const double scaled =
-                                sicnu::geo::RasterReader::applyScaleOffset( bandInfo, raw );
-                              const bool isNaN = std::isnan( scaled );
+                              // The declared NoData sentinel lives in the STORED
+                              // domain (the same domain readWindow returns).
+                              // Comparing the scaled value would miss every
+                              // sentinel on a band with a scale/offset and report
+                              // NoData pixels as valid measurements.
+                              const bool isNaN = std::isnan( raw );
                               const bool isSentinel =
                                 bandInfo.hasNoData && !bandInfo.noDataIsNaN
-                                && std::abs( scaled - bandInfo.noDataValue ) <= 1e-9;
+                                && std::abs( raw - bandInfo.noDataValue ) <= 1e-9;
                               if ( isNaN || isSentinel )
                               {
                                   noData = true;
@@ -200,7 +203,7 @@ void VaCursorProbe::startPending()
                               else
                               {
                                   ok = true;
-                                  value = scaled;
+                                  value = sicnu::geo::RasterReader::applyScaleOffset( bandInfo, raw );
                               }
                           }
                           else

@@ -153,8 +153,30 @@ void VaChartWidget::computeDataBounds( double *x0, double *x1, double *y0, doubl
         {
             *x0 = m_data.series.xs.isEmpty() ? 0 : *std::min_element( m_data.series.xs.cbegin(), m_data.series.xs.cend() );
             *x1 = m_data.series.xs.isEmpty() ? 1 : *std::max_element( m_data.series.xs.cbegin(), m_data.series.xs.cend() );
-            *y0 = m_data.series.ys.isEmpty() ? 0 : *std::min_element( m_data.series.ys.cbegin(), m_data.series.ys.cend() );
-            *y1 = m_data.series.ys.isEmpty() ? 1 : *std::max_element( m_data.series.ys.cbegin(), m_data.series.ys.cend() );
+            // A non-finite mean is a GAP (an all-NoData band), never a value:
+            // bounds come from the finite points only.
+            *y0 = *y1 = 0;
+            bool haveY = false;
+            for ( double y : m_data.series.ys )
+            {
+                if ( !std::isfinite( y ) )
+                    continue;
+                if ( !haveY )
+                {
+                    *y0 = *y1 = y;
+                    haveY = true;
+                }
+                else
+                {
+                    *y0 = std::min( *y0, y );
+                    *y1 = std::max( *y1, y );
+                }
+            }
+            if ( !haveY )
+            {
+                *y0 = 0;
+                *y1 = 1;
+            }
             if ( *x1 <= *x0 ) *x1 = *x0 + 1;
             if ( *y1 <= *y0 ) { *y1 += 0.5; *y0 -= 0.5; }
             break;
@@ -345,17 +367,38 @@ void VaChartWidget::paintSeries( QPainter &painter, const QRectF &plot )
         { m_data.series.xs.size(), m_data.series.ys.size(), kMaxDrawnPoints } ) );
     if ( n < 2 )
         return;
-    QPolygonF poly;
-    for ( int i = 0; i < n; ++i )
-        poly.append( toPixel( m_data.series.xs.at( i ), m_data.series.ys.at( i ), plot, bounds ) );
     painter.setPen( QPen( accent, 1.6 ) );
     painter.setBrush( Qt::NoBrush );
-    painter.drawPolyline( poly );
+    // A non-finite mean is a gap (all-NoData band): break the polyline
+    // instead of drawing a fabricated value. An isolated finite point still
+    // gets a marker so one valid band among gaps remains visible.
+    QPolygonF segment;
+    auto flushSegment = [&painter, &segment]() {
+        if ( segment.size() >= 2 )
+            painter.drawPolyline( segment );
+        else if ( segment.size() == 1 )
+            painter.drawEllipse( segment.first(), 2.5, 2.5 );
+        segment.clear();
+    };
+    for ( int i = 0; i < n; ++i )
+    {
+        if ( !std::isfinite( m_data.series.ys.at( i ) ) )
+        {
+            flushSegment();
+            continue;
+        }
+        segment.append( toPixel( m_data.series.xs.at( i ), m_data.series.ys.at( i ), plot, bounds ) );
+    }
+    flushSegment();
 
-    if ( m_highlightIndex >= 0 && m_highlightIndex < n )
+    if ( m_highlightIndex >= 0 && m_highlightIndex < n
+         && std::isfinite( m_data.series.ys.at( m_highlightIndex ) ) )
     {
         painter.setBrush( accent );
-        painter.drawEllipse( poly.at( m_highlightIndex ), 3.5, 3.5 );
+        painter.drawEllipse(
+            toPixel( m_data.series.xs.at( m_highlightIndex ),
+                     m_data.series.ys.at( m_highlightIndex ), plot, bounds ),
+            3.5, 3.5 );
     }
 }
 
