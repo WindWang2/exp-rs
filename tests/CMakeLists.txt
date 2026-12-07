@@ -732,6 +732,16 @@ sicnu_add_io_test(test_geospatial_swarm_w1_19)
 target_link_libraries(test_geospatial_swarm_w1_19 PRIVATE ${NETCDF_LIBRARY})
 target_include_directories(test_geospatial_swarm_w1_19 PRIVATE ${NETCDF_INCLUDE_DIR})
 
+# Issue sweep 2026-12-07: remote/HTTP + STAC + atomic-fs + help honesty cases
+# (cluster W1-20). The redirect/egress fixtures use the loopback STAC server.
+sicnu_add_io_test(test_mixed_swarm_w1_20)
+target_include_directories(test_mixed_swarm_w1_20 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_sources(test_mixed_swarm_w1_20 PRIVATE support/http_stac_server.cpp support/http_range_server.cpp)
+target_link_libraries(test_mixed_swarm_w1_20 PRIVATE Sicnu::help Qt6::Core)
+if(WIN32)
+  target_link_libraries(test_mixed_swarm_w1_20 PRIVATE ws2_32)
+endif()
+
 # R35-T03: catalog query admission, instrument parity, bounded JSON reads and
 # directory walks, checked tile math, single-open reader metadata.
 sicnu_add_io_test(test_r35_t03_data_io_catalog)

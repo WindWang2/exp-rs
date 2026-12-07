@@ -32,6 +32,9 @@ std::atomic<bool> g_offline{ false };
 std::atomic<bool> g_blockPrivateNetworks{ false };
 
 constexpr const char *const kDenyExtension = ".__offline_blocked__";
+// Exact-spelling gate: CPL_VSIL_CURL_ALLOWED_FILENAME only permits a filename
+// equal to this literal, which no real request can carry.
+constexpr const char *const kDenyFileName = "/__sicnu_offline_denied__";
 
 bool envFlagEnabled( const char *name )
 {
@@ -756,7 +759,13 @@ HostPinStatus resolveForPinning( const std::string &host, int port,
             continue;
         if ( !addresses.empty() )
             addresses += ',';
-        addresses += text;
+        // CURLOPT_RESOLVE needs bracketed literals for IPv6 ("host:port:[::1]").
+        // Without the brackets libcurl rejects the entry and the pin silently
+        // degrades to an unpinned DNS lookup (#2162).
+        std::string address = text;
+        if ( address.find( ':' ) != std::string::npos )
+            address = "[" + address + "]";
+        addresses += address;
     }
     freeaddrinfo( res );
 
@@ -771,7 +780,13 @@ HostPinStatus resolveForPinning( const std::string &host, int port,
         return HostPinStatus::Unresolved;
     }
 
-    entries.push_back( lowered + ":" + std::to_string( port ) + ":" + addresses );
+    // libcurl's CURLOPT_RESOLVE syntax brackets BOTH the host and every IPv6
+    // address: "[::1]:443:[::1]". An unbracketed host is parsed as a port
+    // list and the entry is rejected, silently disabling the pin (#2162).
+    std::string entryHost = lowered;
+    if ( entryHost.find( ':' ) != std::string::npos )
+        entryHost = "[" + entryHost + "]";
+    entries.push_back( entryHost + ":" + std::to_string( port ) + ":" + addresses );
     return HostPinStatus::Ok;
 }
 
@@ -779,9 +794,13 @@ void applyGdalNetworkDeny()
 {
     // Must run single-threaded at startup: GDAL global config is not synchronized.
     // The g_offline flag itself is atomic and may be observed from worker threads.
-    // An extension no real source can carry: GDAL treats every network /vsi*
-    // path as non-existing without issuing a single request (measured against
-    // GDAL 3.13: open fails in ~10 ms, no DNS, no TCP).
+    // #2162: an extension whitelist is not deny-all — a URL ending with the
+    // sentinel extension passes it and reaches the network. The FILENAME gate
+    // compares the requested path with an exact literal, so NO requested
+    // filename can match and every /vsicurl/ open is refused before a request.
+    CPLSetConfigOption( "CPL_VSIL_CURL_ALLOWED_FILENAME", kDenyFileName );
+    // Keep the extension gate as defense in depth (it also covers handlers
+    // that consult only the extension option).
     CPLSetConfigOption( "CPL_VSIL_CURL_ALLOWED_EXTENSIONS", kDenyExtension );
     // Library-internal network attempts that bypass our layers entirely:
     // PROJ coordinate-grid downloads (default-off, but pinned) and GDAL's
@@ -792,6 +811,7 @@ void applyGdalNetworkDeny()
 
 void clearGdalNetworkDeny()
 {
+    CPLSetConfigOption( "CPL_VSIL_CURL_ALLOWED_FILENAME", nullptr );
     CPLSetConfigOption( "CPL_VSIL_CURL_ALLOWED_EXTENSIONS", nullptr );
     CPLSetConfigOption( "PROJ_NETWORK", nullptr );
     CPLSetConfigOption( "AWS_NO_SIGN_REQUEST", nullptr );

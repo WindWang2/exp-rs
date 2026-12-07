@@ -78,6 +78,18 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   unparseable S2 MTD degrades the verdict; RasterWriter gates Int8 range.
   New suite: `tests/test_geospatial_swarm_w1_19.cpp` (13 cases, netCDF
   fixtures).
+- **W1-20 complete (remote/STAC/atomic-fs/help, same stacked branch)**:
+  15 findings — 12 fixed, 3 already fixed upstream. Redirect hops no longer
+  shadow the final answer's Content-Type/Length; egress-refusal hop chains
+  use display URLs; the offline GDAL backstop denies by exact filename (an
+  extension allowlist was bypassable); DNS-pin entries bracket IPv6 hosts
+  and addresses; cache identity refresh invalidates blocks on a changed
+  validator/size; the disk clear uses separate error codes; revalidation
+  compares only LIVE captured validators; safe-remote-open messages redact
+  credentials; canonicalToStacItem reprojects projected extents to WGS84;
+  a failed group rollback keeps its journal and a new generation removes
+  stale target sidecars; operator help tolerates foreign-typed schema
+  members. New suite: `tests/test_mixed_swarm_w1_20.cpp` (8 cases).
 
 ## Resuming on another machine
 

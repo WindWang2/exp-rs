@@ -69,10 +69,13 @@ SafeRemotePathResult safeRemoteRasterPath( const std::string &urlOrVsicurl )
 
   // 1. Scheme gate: only http(s) remote URLs ride the guarded transport.
   const ResourceUri uri = ResourceUri::parse( url );
+  // Every refusal message below is log/report material: use the redacted
+  // display spelling, never the signed/userinfo-bearing raw URL (#2162).
+  const std::string displayUrl = uri.display();
   if ( uri.kind != ResourceKind::RemoteHttp )
   {
     result.message = "safe remote open: not an http(s) URL ("
-                     + std::string( resourceKindName( uri.kind ) ) + "): " + url;
+                     + std::string( resourceKindName( uri.kind ) ) + "): " + displayUrl;
     return result;
   }
 
@@ -80,7 +83,7 @@ SafeRemotePathResult safeRemoteRasterPath( const std::string &urlOrVsicurl )
   if ( offline::enabled() && offline::isRemoteTarget( url ) )
   {
     result.status = SafeOpenStatus::OfflineRefused;
-    result.message = offline::refusalMessage( url );
+    result.message = offline::refusalMessage( displayUrl );
     return result;
   }
 
@@ -92,7 +95,7 @@ SafeRemotePathResult safeRemoteRasterPath( const std::string &urlOrVsicurl )
     result.status = SafeOpenStatus::PrivateTarget;
     result.message = "safe remote open: private/loopback/cloud-metadata target "
                      "refused: "
-                     + url;
+                     + displayUrl;
     return result;
   }
 
@@ -104,7 +107,7 @@ SafeRemotePathResult safeRemoteRasterPath( const std::string &urlOrVsicurl )
     result.status = SafeOpenStatus::CacheUnavailable;
     result.message = "safe remote open: remote range cache is not installed — "
                      "refusing to open unguarded: "
-                     + url;
+                     + displayUrl;
     return result;
   }
   // 4b. Guard POSTURE gate (R2-F5): the per-hop egress policy / redirect
@@ -120,7 +123,7 @@ SafeRemotePathResult safeRemoteRasterPath( const std::string &urlOrVsicurl )
     result.message = "safe remote open: egress policy is not engaged "
                      "(block-private-networks off in process and range-cache "
                      "config) — refusing to open unguarded: "
-                     + url;
+                     + displayUrl;
     return result;
   }
 

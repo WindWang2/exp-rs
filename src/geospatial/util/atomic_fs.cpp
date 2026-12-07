@@ -754,10 +754,18 @@ void publishStagedGroup( const std::string &stagedMainPath, const std::string &t
   std::vector<JournalMember> journalMembers;
   for ( std::size_t i = 0; i < stagedSidecars.size(); ++i )
   {
+    hadTarget[i] = fileExists( targetSidecars[i] );
     if ( fileExists( stagedSidecars[i] ) )
     {
-      hadTarget[i] = fileExists( targetSidecars[i] );
       journalMembers.push_back( { stagedSidecars[i], targetSidecars[i], targetSidecars[i] + ".bak", hadTarget[i] } );
+    }
+    else if ( hadTarget[i] )
+    {
+      // The new generation carries no such companion: the OLD generation's
+      // .prj/.aux.xml must not stay attached to the new dataset. Journal a
+      // pure deletion (empty staged member) so a crash rolls the removal
+      // back with the rest of the group (#2162).
+      journalMembers.push_back( { std::string(), targetSidecars[i], targetSidecars[i] + ".bak", true } );
     }
   }
   journalMembers.push_back( { stagedMainPath, targetMainPath, mainBackup, hadMainTarget } );
@@ -797,7 +805,12 @@ void publishStagedGroup( const std::string &stagedMainPath, const std::string &t
       if ( !hadTarget[i] || sidecarsRestored[i] )
         removeFileQuiet( targetSidecars[i] + ".bak" );
     }
-    removeFileQuiet( journalPath );
+    // A rollback that could not restore every member keeps its journal: the
+    // surviving .bak files are the retry evidence for recoverDatasetGroup().
+    // Deleting it here would strand a half-published generation and make the
+    // next reader treat it as committed (#2162).
+    if ( restoreFailures.empty() )
+      removeFileQuiet( journalPath );
 
     Json::Value details;
     details["failed_member"] = failedName;
@@ -817,9 +830,18 @@ void publishStagedGroup( const std::string &stagedMainPath, const std::string &t
 
   for ( std::size_t i = 0; i < stagedSidecars.size(); ++i )
   {
-    if ( !fileExists( stagedSidecars[i] ) )
-      continue;
     hadTarget[i] = fileExists( targetSidecars[i] );
+    if ( !fileExists( stagedSidecars[i] ) )
+    {
+      if ( !hadTarget[i] )
+        continue;
+      // Deletion member: move the old companion aside (recoverable), then
+      // drop it so it cannot describe the new dataset.
+      if ( !backupInPlace( targetSidecars[i], targetSidecars[i] + ".bak" ) )
+        cleanup( targetSidecars[i] );
+      removeFileQuiet( targetSidecars[i] );
+      continue;
+    }
     if ( hadTarget[i] )
     {
       const std::string backup = targetSidecars[i] + ".bak";
@@ -960,7 +982,12 @@ void publishStagedMembers( const std::vector<std::pair<std::string, std::string>
       if ( !hadTarget[i] || ( i < restored.size() && restored[i] ) )
         removeFileQuiet( live[i].second + ".bak" );
     }
-    removeFileQuiet( journalPath );
+    // A rollback that could not restore every member keeps its journal: the
+    // surviving .bak files are the retry evidence for recoverDatasetGroup().
+    // Deleting it here would strand a half-published generation and make the
+    // next reader treat it as committed (#2162).
+    if ( restoreFailures.empty() )
+      removeFileQuiet( journalPath );
 
     Json::Value details;
     details["failed_member"] = failedName;

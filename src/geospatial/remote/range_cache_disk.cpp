@@ -270,19 +270,23 @@ void RangeDiskBlockStore::clear()
   if ( !state.enabled )
     return;
   std::error_code ec;
-  for ( const fs::directory_entry &entry : fs::directory_iterator( sicnu::portable::pathFromUtf8( state.directory ), ec ) )
+  for ( fs::directory_iterator it( sicnu::portable::pathFromUtf8( state.directory ), ec ), end;
+        !ec && it != end; it.increment( ec ) )
   {
-    if ( ec )
-      break;
     const std::string name = [&] {
-      const std::u8string u8 = entry.path().filename().u8string();
+      const std::u8string u8 = it->path().filename().u8string();
       return std::string( u8.begin(), u8.end() );
     }();
     // Drop blocks AND abandoned ".tmp" files (a crash mid-put).
     const bool isBlock = name.size() >= 6 && name.substr( name.size() - 4 ) == ".blk";
     const bool isTemp = name.size() > 4 && name.substr( name.size() - 4 ) == ".tmp";
     if ( isBlock || isTemp )
-      fs::remove( entry.path(), ec );
+    {
+      // A single failed unlink must not abort clearing the rest: iteration
+      // and removal use SEPARATE error codes (#1941).
+      std::error_code removeEc;
+      fs::remove( it->path(), removeEc );
+    }
   }
   state.stats = RangeDiskCacheStats{};
   state.approxBytes = 0;
