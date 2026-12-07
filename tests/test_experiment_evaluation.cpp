@@ -1214,13 +1214,22 @@ TEST_CASE( "reproduction bundle imports offline: integrity gates, identity "
     CHECK( installed->executionRef() == QStringLiteral( "bundle:run-src" ) );
     // Metrics evidence installed beside the run.
     CHECK( target.metricRecordForRun( importReport.runId ).has_value() );
-    // The classifier recognizes the imported evidence as the same execution.
+    // The imported run now carries the restored metrics, so it is a real
+    // result rather than the old empty-result constant. Classifying its own
+    // evidence is a duplicate; the original recording run's metrics-less
+    // fingerprint is honestly a rerun (the artifacts are not in the bundle).
     RepeatExecutionClassifier classifier( target );
-    const auto duplicate = classifier.classify( run.executionIdentity(),
-                                                run.resultFingerprint() );
+    const auto duplicate = classifier.classify( installed->executionIdentity(),
+                                                installed->resultFingerprint() );
     REQUIRE( duplicate.has_value() );
     CHECK( duplicate->classification ==
            RepeatExecutionClassifier::Classification::SameExecution );
+
+    const auto originalFingerprint = classifier.classify( run.executionIdentity(),
+                                                          run.resultFingerprint() );
+    REQUIRE( originalFingerprint.has_value() );
+    CHECK( originalFingerprint->classification
+           == RepeatExecutionClassifier::Classification::EquivalentRerun );
 
     // Re-importing the same bundle is an idempotent no-op.
     const auto again = importer.importRun( importOptions );

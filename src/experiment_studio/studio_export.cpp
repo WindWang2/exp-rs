@@ -101,12 +101,15 @@ QString studyRunTableToCsv( const QJsonObject &studyReportJson )
             if ( firstMeaningful >= 0 )
             {
                 const QChar first = t.at( firstMeaningful );
-                // '-' only when NOT a plain negative number ("-123" must
-                // survive verbatim — NDVI/coordinates are negative every
-                // day); "=cmd", "+x", "@sum" and "-cmd" are formula bait.
-                const bool negativeNumber = first == QLatin1Char( '-' )
-                                                && firstMeaningful + 1 < t.size()
-                                                && t.at( firstMeaningful + 1 ).isDigit();
+                // '-' is safe only for a complete plain number ("-123" and
+                // "-1.5e3" survive verbatim — NDVI/coordinates are negative
+                // every day); "-1+cmd" is formula bait, so the whole cell
+                // must match the numeric grammar (F-S-experiment-studio-01-01).
+                static const QRegularExpression kPlainNumber(
+                    QStringLiteral( "^-?[0-9]+(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$" ) );
+                const bool negativeNumber =
+                    first == QLatin1Char( '-' )
+                    && kPlainNumber.match( t.mid( firstMeaningful ) ).hasMatch();
                 const bool dangerous =
                     first == QLatin1Char( '=' ) || first == QLatin1Char( '+' )
                     || first == QLatin1Char( '@' )
@@ -115,8 +118,11 @@ QString studyRunTableToCsv( const QJsonObject &studyReportJson )
                     t.prepend( QLatin1Char( '\'' ) );
             }
             t.replace( QLatin1Char( '"' ), QStringLiteral( "\"\"" ) );
+            // CR and TAB also break the exported row structure even when the
+            // cell contains no comma (same finding).
             if ( t.contains( QLatin1Char( ',' ) ) || t.contains( QLatin1Char( '"' ) )
-                 || t.contains( QLatin1Char( '\n' ) ) )
+                 || t.contains( QLatin1Char( '\n' ) ) || t.contains( QLatin1Char( '\r' ) )
+                 || t.contains( QLatin1Char( '\t' ) ) )
                 return QStringLiteral( "\"%1\"" ).arg( t );
             return t;
         };

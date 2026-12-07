@@ -42,8 +42,14 @@ void addDatasetCheck( QVector<ReplayCheck> &checks, const ExperimentRun &run,
                                      .arg( run.datasetVersionId() )
                                : QStringLiteral( "no dataset store wired" );
         }
-        else if ( !run.datasetFingerprint().isEmpty() &&
-                  record->fingerprint() != run.datasetFingerprint() )
+        else if ( run.datasetFingerprint().isEmpty() )
+        {
+            // No recorded fingerprint = no identity binding; Ok would claim a
+            // comparison that never happened (F-S-experiment-07-04).
+            check.status = ReplayCheckStatus::Unknown;
+            check.detail = QStringLiteral( "run has no recorded dataset fingerprint" );
+        }
+        else if ( record->fingerprint() != run.datasetFingerprint() )
         {
             check.status = ReplayCheckStatus::Mismatched;
             check.detail = QStringLiteral( "fingerprint %1 != recorded %2" )
@@ -81,8 +87,12 @@ void addSplitCheck( QVector<ReplayCheck> &checks, const ExperimentRun &run,
                                      .arg( run.splitManifestId() )
                                : QStringLiteral( "no dataset store wired" );
         }
-        else if ( !run.splitFingerprint().isEmpty() &&
-                  manifest->fingerprint() != run.splitFingerprint() )
+        else if ( run.splitFingerprint().isEmpty() )
+        {
+            check.status = ReplayCheckStatus::Unknown;
+            check.detail = QStringLiteral( "run has no recorded split fingerprint" );
+        }
+        else if ( manifest->fingerprint() != run.splitFingerprint() )
         {
             check.status = ReplayCheckStatus::Mismatched;
             check.detail = QStringLiteral( "fingerprint %1 != recorded %2" )

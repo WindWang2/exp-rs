@@ -354,11 +354,36 @@ std::unique_ptr<GuidanceStore> GuidanceStore::loadFromDirectory(
   }
 
   std::vector<std::filesystem::path> files;
-  for ( const std::filesystem::directory_entry &entry : std::filesystem::directory_iterator( directory, ec ) )
+  // Never-throws contract: construct and increment the iterator explicitly so
+  // both failures become typed problems instead of escaping as
+  // std::filesystem_error (same fix as #1463). is_regular_file() is likewise
+  // called with an error_code, never the throwing overload.
+  std::filesystem::directory_iterator it( directory, ec );
+  if ( ec )
+  {
+    problems.push_back( { directory, "directory_unlistable",
+                          "cannot list guidance directory: " + ec.message() } );
+    return store;
+  }
+  const std::filesystem::directory_iterator end;
+  for ( ; it != end; it.increment( ec ) )
   {
     if ( ec )
+    {
+      problems.push_back( { directory, "directory_unlistable",
+                            "directory iteration failed: " + ec.message() } );
       break;
-    if ( entry.is_regular_file() && entry.path().extension() == ".json" )
+    }
+    const std::filesystem::directory_entry &entry = *it;
+    std::error_code typeEc;
+    const bool regular = entry.is_regular_file( typeEc );
+    if ( typeEc )
+    {
+      problems.push_back( { entry.path().string(), "directory_entry_unreadable",
+                            typeEc.message() } );
+      continue;
+    }
+    if ( regular && entry.path().extension() == ".json" )
       files.push_back( entry.path() );
   }
   std::sort( files.begin(), files.end() );

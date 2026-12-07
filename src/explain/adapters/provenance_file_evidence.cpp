@@ -87,12 +87,34 @@ std::unique_ptr<ProvenanceFileEvidence> ProvenanceFileEvidence::loadFromDirector
   }
 
   std::vector<std::filesystem::path> files;
-  for ( const std::filesystem::directory_entry &entry :
-        std::filesystem::directory_iterator( directory, ec ) )
+  // Never-throws contract: explicit iterator errors + the error_code overload
+  // of is_regular_file() (same defect as R1-_longtail-P2-05).
+  std::filesystem::directory_iterator it( directory, ec );
+  if ( ec )
+  {
+    adapter->problems_.push_back( { directory, "directory_unlistable",
+                                    "cannot list provenance directory: " + ec.message() } );
+    return adapter;
+  }
+  const std::filesystem::directory_iterator end;
+  for ( ; it != end; it.increment( ec ) )
   {
     if ( ec )
+    {
+      adapter->problems_.push_back( { directory, "directory_unlistable",
+                                      "directory iteration failed: " + ec.message() } );
       break;
-    if ( entry.is_regular_file()
+    }
+    const std::filesystem::directory_entry &entry = *it;
+    std::error_code typeEc;
+    const bool regular = entry.is_regular_file( typeEc );
+    if ( typeEc )
+    {
+      adapter->problems_.push_back( { entry.path().string(), "directory_entry_unreadable",
+                                      typeEc.message() } );
+      continue;
+    }
+    if ( regular
          && ProvenanceFileEvidence::runIdFromFileName( entry.path().filename().string() )
               .has_value() )
       files.push_back( entry.path() );

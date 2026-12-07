@@ -1215,20 +1215,71 @@ Result<EvaluationProtocol> EvaluationProtocol::fromJson( const QJsonObject &json
 {
     using ResultT = Result<EvaluationProtocol>;
     EvaluationProtocol protocol;
-    protocol.m_datasetVersionId =
-        json.value( QStringLiteral( "dataset_version_id" ) ).toString();
-    protocol.m_splitManifestId =
-        json.value( QStringLiteral( "split_manifest_id" ) ).toString();
-    protocol.m_subset =
-        json.value( QStringLiteral( "subset" ) ).toString( QStringLiteral( "test" ) );
-    protocol.m_ignoreLabels =
-        json.value( QStringLiteral( "ignore_labels" ) ).toVariant().toStringList();
-    protocol.m_maskRef = json.value( QStringLiteral( "mask_ref" ) ).toString();
-    protocol.m_iouThreshold = json.value( QStringLiteral( "iou_threshold" ) ).toDouble( 0.5 );
-    protocol.m_confidenceThreshold =
-        json.value( QStringLiteral( "confidence_threshold" ) ).toDouble( 0.0 );
-    protocol.m_aggregation =
-        json.value( QStringLiteral( "aggregation" ) ).toString( QStringLiteral( "macro" ) );
+    // A present-but-wrong-type field must not fall back to a default
+    // (F-S-experiment-01-01): "IoU 0.5 / subset test / macro" are real
+    // semantics, and a torn protocol must not enter comparisons silently.
+    const auto typeFail = []( const QString &field, const QString &expected ) {
+        return ResultT::failure( Diagnostic{
+            QStringLiteral( "evaluation.protocol_invalid" ),
+            QStringLiteral( "%1 must be %2" ).arg( field, expected ),
+            DiagnosticSeverity::Error } );
+    };
+    const auto stringField = [ & ]( const QString &key, QString &out ) -> std::optional<Diagnostic> {
+        if ( !json.contains( key ) )
+            return std::nullopt;
+        const QJsonValue value = json.value( key );
+        if ( !value.isString() )
+            return Diagnostic{ QStringLiteral( "evaluation.protocol_invalid" ),
+                               QStringLiteral( "%1 must be a string" ).arg( key ),
+                               DiagnosticSeverity::Error };
+        out = value.toString();
+        return std::nullopt;
+    };
+
+    if ( const auto diag = stringField( QStringLiteral( "dataset_version_id" ),
+                                        protocol.m_datasetVersionId ) )
+        return ResultT::failure( *diag );
+    if ( const auto diag = stringField( QStringLiteral( "split_manifest_id" ),
+                                        protocol.m_splitManifestId ) )
+        return ResultT::failure( *diag );
+    protocol.m_subset = QStringLiteral( "test" );
+    if ( const auto diag = stringField( QStringLiteral( "subset" ), protocol.m_subset ) )
+        return ResultT::failure( *diag );
+    if ( const auto diag = stringField( QStringLiteral( "mask_ref" ), protocol.m_maskRef ) )
+        return ResultT::failure( *diag );
+    if ( json.contains( QStringLiteral( "ignore_labels" ) ) )
+    {
+        const QJsonValue value = json.value( QStringLiteral( "ignore_labels" ) );
+        if ( !value.isArray() )
+            return typeFail( QStringLiteral( "ignore_labels" ), QStringLiteral( "an array of strings" ) );
+        QStringList labels;
+        for ( const QJsonValue &entry : value.toArray() )
+        {
+            if ( !entry.isString() )
+                return typeFail( QStringLiteral( "ignore_labels" ),
+                                 QStringLiteral( "an array of strings" ) );
+            labels.append( entry.toString() );
+        }
+        protocol.m_ignoreLabels = labels;
+    }
+    if ( json.contains( QStringLiteral( "iou_threshold" ) )
+         && !json.value( QStringLiteral( "iou_threshold" ) ).isDouble() )
+        return typeFail( QStringLiteral( "iou_threshold" ), QStringLiteral( "a number" ) );
+    if ( json.contains( QStringLiteral( "confidence_threshold" ) )
+         && !json.value( QStringLiteral( "confidence_threshold" ) ).isDouble() )
+        return typeFail( QStringLiteral( "confidence_threshold" ), QStringLiteral( "a number" ) );
+    if ( json.contains( QStringLiteral( "aggregation" ) ) )
+    {
+        if ( !json.value( QStringLiteral( "aggregation" ) ).isString() )
+            return typeFail( QStringLiteral( "aggregation" ), QStringLiteral( "a string" ) );
+        protocol.m_aggregation =
+            json.value( QStringLiteral( "aggregation" ) ).toString();
+    }
+    if ( json.contains( QStringLiteral( "iou_threshold" ) ) )
+        protocol.m_iouThreshold = json.value( QStringLiteral( "iou_threshold" ) ).toDouble();
+    if ( json.contains( QStringLiteral( "confidence_threshold" ) ) )
+        protocol.m_confidenceThreshold =
+            json.value( QStringLiteral( "confidence_threshold" ) ).toDouble();
     const auto validated = protocol.validate();
     if ( !validated )
         return ResultT::failure( validated.diagnostics() );

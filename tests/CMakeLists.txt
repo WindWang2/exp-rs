@@ -22036,3 +22036,13 @@ target_link_libraries(test_data_swarm_w1_15 PRIVATE
   SQLite::SQLite3
   GDAL::GDAL
 )
+
+# Issue sweep 2026-12-07: experiment/explain cases (cluster W1-16).
+# Registration mirrors test_swarm_fix_experiment plus the studio-export lib.
+sicnu_add_test(test_mixed_swarm_w1_16 TIMEOUT 300)
+target_link_libraries(test_mixed_swarm_w1_16 PRIVATE
+  Sicnu::experiment
+  Sicnu::experiment_studio
+  Sicnu::dataset
+  SQLite::SQLite3
+)

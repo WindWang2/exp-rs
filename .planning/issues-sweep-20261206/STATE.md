@@ -22,6 +22,14 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   `tests/test_data_swarm_w1_15.cpp` were added (plus cases in
   `test_workspace_services`, `test_virtual_raster_preflight`,
   `test_split_leakage`).
+- **Continuation (stacked branch `track/issues-w1-16-20261207`)**: W1-16
+  (experiment/explain, 18 findings) complete — 15 fixed (seed-summary
+  population grouping, strict evaluation-protocol types, secret redaction
+  before recursion, lineage existence marker, missing-fingerprint honesty,
+  determinism/metrics/result identity on import, capsule export content
+  gate, divergence rule-id guard, CSV formula/CR guard, 2^64 seed bounds,
+  never-throws directory scans) and 3 already fixed upstream (#2007 /
+  #R33-T04). New suite: `tests/test_mixed_swarm_w1_16.cpp`.
 
 ## Resuming on another machine
 
@@ -48,8 +56,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
 
 ## Remaining queue
 
-- W1 (P2 self-developed): 01, 02, 16–20, 22–28, 30–35, 37–42
-  (03–15, 21, 29, 36 have complete ledgers and `.done` markers).
+- W1 (P2 self-developed): 01, 02, 17–20, 22–28, 30–35, 37–42
+  (03–16, 21, 29, 36 have complete ledgers and `.done` markers).
 - W2: vendored QGIS core/gui P2 (23 clusters).
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
@@ -69,7 +77,13 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   `test_split_leakage`, `test_leakage_audit_coverage`, `test_governance_store`,
   `test_sample_label_annotation`, `test_platform7_library`,
   `test_r33_t03_patch_budget`, `test_execution_fingerprint`,
-  `test_harness9_contracts`). This pass also repaired four latent test defects
+  `test_harness9_contracts`). W1-16 additionally passes
+  `test_mixed_swarm_w1_16`, `test_experiment_evaluation`,
+  `test_experiment_capsule`, `test_experiment_studio_core`,
+  `test_explain_guidance_store`, `test_explain_guidance_coverage`,
+  `test_swarm_fix_experiment`, `test_d19_benchmark`, `test_r15_B_stores`,
+  `test_r24_b_lineage_reattach`, `test_r27_t05_experiment_integrity` and
+  `test_r33_t04_experiment_admission`. This pass also repaired four latent test defects
   (W1-04 no QgsApplication harness, W1-05 ports/IR, W1-09 accuracy panel had
   zero columns, W1-12 ROI feature insert) and one production defect the tests
   exposed (per-class accuracy table column count). CI remains the
