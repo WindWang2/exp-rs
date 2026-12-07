@@ -21870,14 +21870,14 @@ sicnu_discover_tests(test_analysis_swarm_w1_07)
 
 # Issue sweep 2026-12-07: agent/cartography regression cases (cluster W1-04).
 # Libraries mirror test_mapspec (its cartography fixture) with Catch2WithMain.
-add_executable(test_agent_swarm_w1_04 test_agent_swarm_w1_04.cpp)
+add_executable(test_agent_swarm_w1_04 test_agent_swarm_w1_04.cpp app_swarm_main.cpp)
 set_target_properties(test_agent_swarm_w1_04 PROPERTIES AUTOMOC ON)
 target_compile_definitions(test_agent_swarm_w1_04 PRIVATE
   SICNU_CARTOGRAPHY_DATA_DIR="${CMAKE_SOURCE_DIR}/data/cartography"
   CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
 target_link_libraries(test_agent_swarm_w1_04 PRIVATE
-  Catch2::Catch2WithMain
+  Catch2::Catch2
   Qt6::Core
   Qt6::Gui
   Qt6::Widgets
@@ -21901,9 +21901,9 @@ sicnu_discover_tests(test_agent_swarm_w1_04)
 # Issue sweep 2026-12-07: app-cluster regression cases (cluster W1-08).
 # Registration cloned from test_app_swarm_p2_georef plus the generated
 # ${CMAKE_BINARY_DIR}/src/ui include that qgsmergeattributesdialog.h needs.
-add_executable(test_app_swarm_w1_08 test_app_swarm_w1_08.cpp)
+add_executable(test_app_swarm_w1_08 test_app_swarm_w1_08.cpp app_swarm_main.cpp)
 target_link_libraries(test_app_swarm_w1_08 PRIVATE
-  Catch2::Catch2WithMain
+  Catch2::Catch2
   Qt6::Core
   Qt6::Gui
   Qt6::Widgets
@@ -21929,9 +21929,9 @@ sicnu_link_jsoncpp(test_agent_swarm_w1_05)
 
 # Issue sweep 2026-12-07: app/georeferencer regression cases (cluster W1-10).
 # Registration cloned from test_app_swarm_p2_georef.
-add_executable(test_app_swarm_w1_10 test_app_swarm_w1_10.cpp)
+add_executable(test_app_swarm_w1_10 test_app_swarm_w1_10.cpp app_swarm_main.cpp)
 target_link_libraries(test_app_swarm_w1_10 PRIVATE
-  Catch2::Catch2WithMain
+  Catch2::Catch2
   Qt6::Core
   Qt6::Gui
   Qt6::Widgets
@@ -21952,9 +21952,9 @@ sicnu_discover_tests(test_app_swarm_w1_10)
 
 # Issue sweep 2026-12-07: app/classification+display regression cases (W1-09).
 # Registration cloned from test_r14_D_durable_writes.
-add_executable(test_app_swarm_w1_09 test_app_swarm_w1_09.cpp)
+add_executable(test_app_swarm_w1_09 test_app_swarm_w1_09.cpp app_swarm_main.cpp)
 target_link_libraries(test_app_swarm_w1_09 PRIVATE
-  Catch2::Catch2WithMain
+  Catch2::Catch2
   Qt6::Core
   Qt6::Gui
   Qt6::Widgets
@@ -21975,9 +21975,9 @@ sicnu_discover_tests(test_app_swarm_w1_09)
 
 # Issue sweep 2026-12-07: app shell/vertextool/visual-analytics cases (W1-11).
 # Registration cloned from test_app_swarm_w1_08.
-add_executable(test_app_swarm_w1_11 test_app_swarm_w1_11.cpp)
+add_executable(test_app_swarm_w1_11 test_app_swarm_w1_11.cpp app_swarm_main.cpp)
 target_link_libraries(test_app_swarm_w1_11 PRIVATE
-  Catch2::Catch2WithMain
+  Catch2::Catch2
   Qt6::Core
   Qt6::Gui
   Qt6::Widgets
@@ -21998,9 +21998,9 @@ sicnu_discover_tests(test_app_swarm_w1_11)
 # Issue sweep 2026-12-07: app widgets/workbench/workflow cases (cluster W1-12).
 # Registration cloned from test_app_swarm_w1_08 plus GDAL/SQLite (the cases use
 # both directly).
-add_executable(test_app_swarm_w1_12 test_app_swarm_w1_12.cpp)
+add_executable(test_app_swarm_w1_12 test_app_swarm_w1_12.cpp app_swarm_main.cpp)
 target_link_libraries(test_app_swarm_w1_12 PRIVATE
-  Catch2::Catch2WithMain
+  Catch2::Catch2
   Qt6::Core
   Qt6::Gui
   Qt6::Widgets

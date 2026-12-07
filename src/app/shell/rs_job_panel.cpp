@@ -1070,6 +1070,22 @@ void RsJobPanel::onClearFinishedClicked()
       terminalIds.append( info.taskId );
   }
   if ( terminalIds.isEmpty() )
+  {
+    // A standalone projection (embedded panel, UI test) may show rows before
+    // they are registered with the Task Center. Fall back to the visible
+    // terminal rows so the confirmation path still works; the authority scan
+    // above remains the primary source (and still catches nested ghosts).
+    for ( int i = 0; i < m_jobTree->topLevelItemCount(); ++i )
+    {
+      auto *item = m_jobTree->topLevelItem( i );
+      const auto status =
+        static_cast<sicnu::TaskStatus>( item->data( ColTitle, RoleState ).toInt() );
+      const long id = item->data( ColTitle, RoleTaskId ).toLongLong();
+      if ( isTerminalStatus( status ) && id >= 0 && !terminalIds.contains( id ) )
+        terminalIds.append( id );
+    }
+  }
+  if ( terminalIds.isEmpty() )
     return;
   if ( !confirmDangerous( tr( "Clear Finished" ),
                           tr( "Clear %1 finished/failed/cancelled tasks from the list?\n(Output files on disk are not deleted.)" )

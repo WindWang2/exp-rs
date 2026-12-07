@@ -2272,85 +2272,85 @@
     {
       "from" : "align_to_reference",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:327",
+      "origin" : "scientific_preflight.cpp:360",
       "to" : "align_to_reference"
     },
     {
       "from" : "calibrate_consistently",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:395",
+      "origin" : "scientific_preflight.cpp:428",
       "to" : "calibrate_consistently"
     },
     {
       "from" : "check_collection",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:542",
+      "origin" : "scientific_preflight.cpp:575",
       "to" : "check_collection"
     },
     {
       "from" : "check_dataset",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:273",
+      "origin" : "scientific_preflight.cpp:287",
       "to" : "check_dataset"
     },
     {
       "from" : "check_training",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:445",
+      "origin" : "scientific_preflight.cpp:478",
       "to" : "check_training"
     },
     {
       "from" : "harness.plan",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:350",
+      "origin" : "scientific_preflight.cpp:383",
       "to" : "harness.plan"
     },
     {
       "from" : "harness.preflight",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:177",
+      "origin" : "scientific_preflight.cpp:178",
       "to" : "harness.preflight"
     },
     {
       "from" : "inspect_bands",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:283",
+      "origin" : "scientific_preflight.cpp:306",
       "to" : "inspect_bands"
     },
     {
       "from" : "normalize_radiometry",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:344",
+      "origin" : "scientific_preflight.cpp:377",
       "to" : "normalize_radiometry"
     },
     {
       "from" : "reproject_to_reference",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:318",
+      "origin" : "scientific_preflight.cpp:351",
       "to" : "reproject_to_reference"
     },
     {
       "from" : "select_matching_polarization",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:390",
+      "origin" : "scientific_preflight.cpp:423",
       "to" : "select_matching_polarization"
     },
     {
       "from" : "select_model",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:659",
+      "origin" : "scientific_preflight.cpp:692",
       "to" : "select_model"
     },
     {
       "from" : "spatial.understand",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:170",
+      "origin" : "scientific_preflight.cpp:171",
       "to" : "spatial.understand"
     },
     {
       "from" : "temporal.preflight_collection",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:520",
+      "origin" : "scientific_preflight.cpp:553",
       "to" : "temporal.preflight_collection"
     },
     {
@@ -11300,72 +11300,72 @@
     {
       "id" : "align_to_reference",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:327"
+      "origin" : "scientific_preflight.cpp:360"
     },
     {
       "id" : "calibrate_consistently",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:395"
+      "origin" : "scientific_preflight.cpp:428"
     },
     {
       "id" : "check_collection",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:542"
+      "origin" : "scientific_preflight.cpp:575"
     },
     {
       "id" : "check_dataset",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:273"
+      "origin" : "scientific_preflight.cpp:287"
     },
     {
       "id" : "check_training",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:445"
+      "origin" : "scientific_preflight.cpp:478"
     },
     {
       "id" : "harness.plan",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:350"
+      "origin" : "scientific_preflight.cpp:383"
     },
     {
       "id" : "harness.preflight",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:177"
+      "origin" : "scientific_preflight.cpp:178"
     },
     {
       "id" : "inspect_bands",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:283"
+      "origin" : "scientific_preflight.cpp:306"
     },
     {
       "id" : "normalize_radiometry",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:344"
+      "origin" : "scientific_preflight.cpp:377"
     },
     {
       "id" : "reproject_to_reference",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:318"
+      "origin" : "scientific_preflight.cpp:351"
     },
     {
       "id" : "select_matching_polarization",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:390"
+      "origin" : "scientific_preflight.cpp:423"
     },
     {
       "id" : "select_model",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:659"
+      "origin" : "scientific_preflight.cpp:692"
     },
     {
       "id" : "spatial.understand",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:170"
+      "origin" : "scientific_preflight.cpp:171"
     },
     {
       "id" : "temporal.preflight_collection",
       "kind" : "preflight_action",
-      "origin" : "scientific_preflight.cpp:520"
+      "origin" : "scientific_preflight.cpp:553"
     },
     {
       "attributes" : 

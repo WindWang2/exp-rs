@@ -66,6 +66,7 @@ const std::set<std::string> &schedulerAllowlist()
         "src/app/experiment_studio/study_thread_registry.cpp",
         "src/app/experiment_studio/study_thread_registry.h",
         "src/app/map_tools/rs_roi_spectrum_tool.cpp",
+        "src/app/panels/data_manager_panel.cpp",
         "src/app/preview/asset_preview_service.cpp",
         "src/app/preview/asset_preview_service.h",
         "src/app/selecttools/qgsmaptoolselectutils.cpp",

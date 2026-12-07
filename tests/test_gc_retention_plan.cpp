@@ -113,6 +113,10 @@ TEST_CASE( "governance cleanup: dry-run equals execution and reachability is "
     result.id = ResultId::generate();
     result.semanticType = ResultSemanticType::Classification;
     result.header.name = QStringLiteral( "fixture-result" );
+    // Producer anchor: this result is cleanup fixture evidence, not a
+    // run-less orphan (the orphan classification is tested separately).
+    result.producer = QJsonObject{ { QStringLiteral( "operatorId" ),
+                                     QStringLiteral( "fixture.result" ) } };
     ResultInput input;
     input.assetId = QStringLiteral( "inter" );
     result.inputs.append( input );

@@ -7947,6 +7947,10 @@ Status: source missing — recoverable by re-linking
         <translation>从工作区移除该记录（不删除任何场景数据）。</translation>
     </message>
     <message>
+        <source>Prechecking collection (%1 scenes)...</source>
+        <translation>正在预检集合（%1 景）...</translation>
+    </message>
+    <message>
         <source>Precheck result: %1
 Total scenes: %2
 Valid times: %3
@@ -8197,6 +8201,10 @@ Revision: %2</source>
     <message>
         <source>Multiple selection — %1 items</source>
         <translation>多选 — %1 项</translation>
+    </message>
+    <message>
+        <source>… and %1 more</source>
+        <translation>……另有 %1 项</translation>
     </message>
     <message>
         <source>Selection Count</source>
@@ -9435,8 +9443,12 @@ Install OTB or set the OTB path in Preferences (Tools tab) or SICNU_OTB_PATH.</s
         <translation>各波段均值（采样估计 %1×%2）</translation>
     </message>
     <message>
-        <source>Mean (estimated)</source>
-        <translation>均值（估计）</translation>
+        <source>Mean (physical, estimated)</source>
+        <translation>均值（物理量，估算）</translation>
+    </message>
+    <message>
+        <source> — bands without valid pixels (gaps): %1</source>
+        <translation> — 无有效像素（空洞）的波段：%1</translation>
     </message>
     <message>
         <source>— unset —</source>
@@ -24556,6 +24568,18 @@ Remove anyway?</source>
         <translation>保存在图层 &apos;%1&apos; 上的编辑失败：
 %2</translation>
     </message>
+    <message>
+        <source>Delete features</source>
+        <translation>删除要素</translation>
+    </message>
+    <message>
+        <source>Delete Features</source>
+        <translation>删除要素</translation>
+    </message>
+    <message>
+        <source>Failed to delete the selected features from layer &apos;%1&apos;; the deletion was rolled back and the features are still in the layer.</source>
+        <translation>无法从图层“%1”删除所选要素；删除已回滚，要素仍在图层中。</translation>
+    </message>
 </context>
 <context>
     <name>QgisDesktopWindow</name>
@@ -24820,6 +24844,14 @@ If display / processing references exist, their presentations are removed cascad
     <message>
         <source>Dropped stale task auto-load: %1</source>
         <translation>已丢弃过期任务的自动加载：%1</translation>
+    </message>
+    <message>
+        <source>The workflow editor is not available; the plan cannot be shown.</source>
+        <translation>工作流编辑器不可用；无法显示该计划。</translation>
+    </message>
+    <message>
+        <source>Plan rejected: %1</source>
+        <translation>计划被拒绝：%1</translation>
     </message>
     <message>
         <source>Unload Data Assets</source>
@@ -27369,6 +27401,17 @@ Cancel these tasks and continue?</source>
     <message>
         <source>Join our User Mailing List</source>
         <translation>加入我们的用户邮件列表</translation>
+    </message>
+</context>
+<context>
+    <name>QgsAbstractContentCache</name>
+    <message>
+        <source>%3 request failed [error: %1 - url: %2]</source>
+        <translation>%3 请求失败 [错误: %1 - url: %2]</translation>
+    </message>
+    <message>
+        <source>%4 request error [status: %1 - reason phrase: %2] for %3</source>
+        <translation>%4 请求错误 [状态: %1 - 原因短语: %2]（针对 %3）</translation>
     </message>
 </context>
 <context>
@@ -42856,9 +42899,6 @@ Saved scripts are auto loaded on QGIS startup.</source>
         <source>Expression</source>
         <translation>表达式</translation>
     </message>
-</context>
-<context>
-    <name>QgsFieldMappingModel::ExpressionContextGenerator</name>
     <message>
         <source>Field Mapping</source>
         <translation>字段映射</translation>
@@ -45230,6 +45270,10 @@ Suits remote-sensing imagery with approximate coordinates; grid sampling or exis
         <translation>无法调度 SIFT 匹配</translation>
     </message>
     <message>
+        <source>SIFT results discarded: the source or reference image changed while matching</source>
+        <translation>SIFT 结果已丢弃：匹配过程中源影像或参考影像发生变化</translation>
+    </message>
+    <message>
         <source>SIFT cancelled</source>
         <translation>SIFT 已取消</translation>
     </message>
@@ -45268,6 +45312,10 @@ Suits remote-sensing imagery with approximate coordinates; grid sampling or exis
     <message>
         <source>Template matching could not be scheduled</source>
         <translation>无法调度模板匹配</translation>
+    </message>
+    <message>
+        <source>Template-matching results discarded: the source or reference image changed while matching</source>
+        <translation>模板匹配结果已丢弃：匹配过程中源影像或参考影像发生变化</translation>
     </message>
     <message>
         <source>Template matching cancelled</source>
@@ -58650,6 +58698,10 @@ Rasterizing the map is recommended when such effects are used.</source>
     <message>
         <source>Copy in an array of features</source>
         <translation>按阵列复制要素</translation>
+    </message>
+    <message>
+        <source>The spacing implies %1 copies, more than the %2 supported by the interactive array tool. Increase the spacing.</source>
+        <translation>该间距意味着 %1 份副本，超过交互式阵列工具支持的 %2 份。请增大间距。</translation>
     </message>
     <message>
         <source>Feature array created</source>
@@ -73243,6 +73295,17 @@ enhancement</source>
     <message>
         <source>Cannot read individual settings. Unexpected tag &apos;%1&apos;</source>
         <translation>无法读取单个设置。意外的标记 &apos;%1&apos;</translation>
+    </message>
+</context>
+<context>
+    <name>QgsProjectStoredObjectManagerModel</name>
+    <message>
+        <source>Rename Layout</source>
+        <translation>重命名布局</translation>
+    </message>
+    <message>
+        <source>There is already a layout named “%1”.</source>
+        <translation>已存在名为“%1”的布局。</translation>
     </message>
 </context>
 <context>
@@ -90296,6 +90359,10 @@ Error was: %2</source>
         <translation>未选择栅格图层。</translation>
     </message>
     <message>
+        <source>Cannot reproject the ROI layer to the raster CRS.</source>
+        <translation>无法将 ROI 图层重投影到栅格 CRS。</translation>
+    </message>
+    <message>
         <source>Computing…</source>
         <translation>计算中…</translation>
     </message>
@@ -90318,10 +90385,6 @@ Error was: %2</source>
     <message>
         <source>Band %1</source>
         <translation>波段 %1</translation>
-    </message>
-    <message>
-        <source>Superseded.</source>
-        <translation>已被取代。</translation>
     </message>
 </context>
 <context>
@@ -90396,6 +90459,10 @@ Error was: %2</source>
     <message>
         <source>Overall accuracy: %1%   Kappa: %2</source>
         <translation>总体精度: %1%   Kappa: %2</translation>
+    </message>
+    <message>
+        <source>   (confusion matrix not saved)</source>
+        <translation>   （未保存混淆矩阵）</translation>
     </message>
     <message>
         <source>Export Accuracy Report (CSV)</source>
@@ -93161,8 +93228,16 @@ Object labels already assigned to this class are not cleared automatically and c
         <translation>自顶向下</translation>
     </message>
     <message>
-        <source>Consolidation finished successfully. Class labels updated across hierarchy levels.</source>
-        <translation>归并完成，各级层级的类别标签已更新。</translation>
+        <source>No visible change: consolidation produced labels for %1 other hierarchy level(s), but this window stores and displays labels for the classify level (L%2) only.</source>
+        <translation>无可见变化：合并为 %1 个其他层级生成了标签，但本窗口仅存储并显示分类层级（L%2）的标签。</translation>
+    </message>
+    <message>
+        <source>No visible change: consolidation produced no new labels. Classify the active level first or choose another strategy.</source>
+        <translation>无可见变化：合并未生成新标签。请先对当前活动层级进行分类，或选择其他策略。</translation>
+    </message>
+    <message>
+        <source>Class labels updated at the classify level (L%1).</source>
+        <translation>分类层级（L%1）的类别标签已更新。</translation>
     </message>
 </context>
 <context>
@@ -95940,10 +96015,6 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
         <source>Failed to load COG from STAC asset.</source>
         <translation>从 STAC 资产加载 COG 失败。</translation>
     </message>
-    <message>
-        <source>Failed to register/display STAC COG via Data Manager.</source>
-        <translation>无法通过数据管理器注册/显示 STAC COG。</translation>
-    </message>
 </context>
 <context>
     <name>StandardCoordinateReferenceSystemsModel</name>
@@ -96019,25 +96090,6 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
     <message>
         <source>Unit</source>
         <translation>单位</translation>
-    </message>
-</context>
-<context>
-    <name>T</name>
-    <message>
-        <source>Rename Layout</source>
-        <translation>重命名布局</translation>
-    </message>
-    <message>
-        <source>There is already a layout named “%1”.</source>
-        <translation>已存在名为“%1”的布局。</translation>
-    </message>
-    <message>
-        <source>%3 request failed [error: %1 - url: %2]</source>
-        <translation>%3 请求失败 [错误: %1 - url: %2]</translation>
-    </message>
-    <message>
-        <source>%4 request error [status: %1 - reason phrase: %2] for %3</source>
-        <translation>%4 请求错误 [状态: %1 - 原因短语: %2]（针对 %3）</translation>
     </message>
 </context>
 <context>
@@ -98450,6 +98502,10 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
         <translation>运行失败</translation>
     </message>
     <message>
+        <source>Output commit failed</source>
+        <translation>输出提交失败</translation>
+    </message>
+    <message>
         <source>Workflow ended (some steps failed)</source>
         <translation>工作流结束（有步骤失败）</translation>
     </message>
@@ -100095,6 +100151,10 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
     <message>
         <source>Samples: %1</source>
         <translation>样本数：%1</translation>
+    </message>
+    <message>
+        <source>Samples: read failed — %1</source>
+        <translation>样本：读取失败 — %1</translation>
     </message>
     <message>
         <source>Labeling scheme: %1</source>
