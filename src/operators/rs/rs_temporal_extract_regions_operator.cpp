@@ -262,6 +262,10 @@ Json::Value RsTemporalExtractRegionsOperator::run( const Json::Value &params, RS
   std::vector<size_t> insideCounts( static_cast<size_t>( regionCount ), 0 );
   int pointRegions = 0;
   int polygonRegions = 0;
+  // The per-region window guard does not bound the SUM: insideOffsets for
+  // every region stay resident. Bound the combined geometry (#2159).
+  constexpr size_t kMaxTotalInsidePixels = 64ULL * 1024ULL * 1024ULL;
+  size_t totalInsidePixels = 0;
   for ( int r = 0; r < regionCount; ++r )
   {
     temporal::RegionGeometry geom;
@@ -278,6 +282,13 @@ Json::Value RsTemporalExtractRegionsOperator::run( const Json::Value &params, RS
               std::to_string( kMaxWindowPixelsPerRegion ) + "-pixel per-region guard; "
               "split the polygon" );
     insideCounts[static_cast<size_t>( r )] = geom.insideCount();
+    totalInsidePixels += geom.insideCount();
+    if ( totalInsidePixels > kMaxTotalInsidePixels )
+      throw RSOperatorError(
+          ErrorCode::InvalidParameter,
+          "regions' combined inside-pixel count exceeds the " +
+              std::to_string( kMaxTotalInsidePixels ) +
+              "-pixel total geometry budget; split the region set" );
     pointRegions += geom.isPoint ? 1 : 0;
     polygonRegions += geom.isPoint ? 0 : 1;
     geometries.push_back( std::move( geom ) );

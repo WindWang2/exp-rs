@@ -383,8 +383,11 @@ Json::Value RsTemporalDecomposeOperator::run( const Json::Value &params, RSOpera
       static_cast<size_t>( std::min( tileSize, width ) ) *
       static_cast<size_t>( std::min( tileSize, height ) );
   constexpr size_t kMaxSeriesBytes = 2ULL * 1024ULL * 1024ULL * 1024ULL;
-  if ( static_cast<size_t>( sceneCount ) * maxTilePixels * sizeof( float ) >
-       kMaxSeriesBytes )
+  // The real allocation is THREE series-sized buffers (series + seasonalOut +
+  // remainderOut) plus the per-tile scratch. Counting one series understated
+  // the working set by ~3x at the guard boundary (#2159).
+  const size_t seriesBuffers = static_cast<size_t>( sceneCount ) * 3 + 2;
+  if ( seriesBuffers * maxTilePixels * sizeof( float ) > kMaxSeriesBytes )
     throw RSOperatorError(
         ErrorCode::InvalidParameter,
         "tile_size " + std::to_string( tileSize ) + " x " +

@@ -419,7 +419,15 @@ Json::Value RsTemporalSeasonalBreaksOperator::run( const Json::Value &params,
           robust );
       if ( k >= static_cast<int>( r.breaks.size() ) )
         return std::numeric_limits<double>::quiet_NaN();
-      return r.breaks[static_cast<size_t>( k )].magnitude;
+      // The point estimate band carries the ATTRIBUTION trend magnitude; the
+      // interval must resample the SAME estimator, not the raw level jump
+      // (the two differ whenever the trend contributes) (#2159).
+      const temporal::BreakAttributionResult attribution =
+          temporal::attributeSeasonalTrendBreaks( r, resampled, tDays,
+                                                  attributionOptions );
+      if ( k >= static_cast<int>( attribution.breaks.size() ) )
+        return std::numeric_limits<double>::quiet_NaN();
+      return attribution.breaks[static_cast<size_t>( k )].trendMagnitude;
     };
   };
 

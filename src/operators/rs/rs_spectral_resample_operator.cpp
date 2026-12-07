@@ -33,6 +33,13 @@ std::vector<float> parseFloatArray(const Json::Value& array, const char* label)
     if (!array.isArray() || array.empty())
         throw RSOperatorError(ErrorCode::InvalidParameter,
                               std::string(label) + " must be a non-empty array of numbers");
+    // A spectral axis is bounded input: an unbounded JSON array would
+    // materialize a vector and a GDAL band count of that size (#1944).
+    constexpr Json::ArrayIndex kMaxAxisEntries = 65536;
+    if (array.size() > kMaxAxisEntries)
+        throw RSOperatorError(ErrorCode::InvalidParameter,
+                              std::string(label) + " exceeds the " +
+                                  std::to_string(kMaxAxisEntries) + "-entry spectral-axis bound");
     std::vector<float> values;
     for (Json::ArrayIndex i = 0; i < array.size(); ++i)
     {
@@ -211,6 +218,17 @@ Json::Value RsSpectralResampleOperator::run(const Json::Value& params,
                                   "sourceWavelengths must be strictly increasing");
     }
     const int dstBands = static_cast<int>(targetWavelengths.size());
+    // The streaming pass keeps a BIP input tile and an output tile resident:
+    // bound the real working set, not just each array's length.
+    constexpr size_t kMaxWorkingBytes = 2ULL * 1024ULL * 1024ULL * 1024ULL;
+    const size_t workingPixels = 256ULL * 256ULL;
+    if (workingPixels * (static_cast<size_t>(bandCount) + static_cast<size_t>(dstBands)) *
+            sizeof(float) > kMaxWorkingBytes)
+        throw RSOperatorError(ErrorCode::InvalidParameter,
+                              "spectral resampling working set (" +
+                                  std::to_string(bandCount) + " source + " +
+                                  std::to_string(dstBands) +
+                                  " target bands per 256x256 tile) exceeds the 2 GiB budget");
     struct LutEntry { int srcLo = 0; float frac = 0.0f; bool outOfRange = true; };
     std::vector<LutEntry> lut(static_cast<size_t>(dstBands));
     for (int t = 0; t < dstBands; ++t)

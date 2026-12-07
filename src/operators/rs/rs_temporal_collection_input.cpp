@@ -12,6 +12,9 @@
 #include "operators/framework/rs_operator_error.h"
 
 #include <gdal_priv.h>
+#include <ogr_srs_api.h>
+
+#include <cmath>
 
 #include <QFile>
 #include <QUuid>
@@ -27,6 +30,26 @@ using temporal::TemporalSceneRef;
 
 namespace
 {
+
+/// CRS equality through OGR (WKT strings for the same CRS differ in
+/// formatting between drivers; SRS identity is the contract).
+bool sameProjection( const QString &a, const QString &b )
+{
+  if ( a == b )
+    return true;
+  OGRSpatialReferenceH left = OSRNewSpatialReference( nullptr );
+  OGRSpatialReferenceH right = OSRNewSpatialReference( nullptr );
+  const bool leftOk =
+      left && OSRSetFromUserInput( left, a.toUtf8().constData() ) == OGRERR_NONE;
+  const bool rightOk =
+      right && OSRSetFromUserInput( right, b.toUtf8().constData() ) == OGRERR_NONE;
+  const bool same = leftOk && rightOk && OSRIsSame( left, right ) == TRUE;
+  if ( left )
+    OSRDestroySpatialReference( left );
+  if ( right )
+    OSRDestroySpatialReference( right );
+  return same;
+}
 
 void applyGlobalBandOverrides( TemporalCollection &collection, const Json::Value &bands )
 {
@@ -272,7 +295,12 @@ PreparedTemporalRun prepareTemporalRun( const Json::Value &params, RSOperatorCon
   for ( const QString &role : requiredRoles )
     if ( !role.isEmpty() )
       options.requiredBandRoles.push_back( role );
-  if ( !analysisRole.isEmpty() && !options.requiredBandRoles.contains( analysisRole ) )
+  // An explicit analysis band OVERRIDES role resolution (the header contract
+  // says band wins); demanding the role metadata anyway made band= a
+  // promise the operator refused to honour (#2159). The preflight still
+  // receives analysisBandOverride below.
+  if ( !analysisRole.isEmpty() && analysisBandOverride <= 0 &&
+       !options.requiredBandRoles.contains( analysisRole ) )
     options.requiredBandRoles.push_back( analysisRole );
 
   run.preflight = temporal::runPreflight( run.collection, options, analysisRole,
@@ -335,6 +363,13 @@ std::unique_ptr<ProvenanceChannel> ProvenanceChannel::parse(
   channel->m_impl->datasets.resize( declared.size() );
   channel->m_impl->sceneBands.assign(
       static_cast<size_t>( sceneCount ), { 0, 1 } );
+  // The provenance channel gates SAMPLES; its rasters must share the
+  // collection's grid, not merely its dimensions. The first scene's own
+  // georeferencing is the reference (same grid the preflight validated).
+  GdalDatasetWrapper referenceGrid;
+  const bool haveReferenceGrid =
+      !collection.scenes().isEmpty() &&
+      referenceGrid.open( collection.scenes().first().path );
   for ( Json::ArrayIndex i = 0; i < declared.size(); ++i )
   {
     if ( !declared[i].isString() || declared[i].asString().empty() )
@@ -344,11 +379,33 @@ std::unique_ptr<ProvenanceChannel> ProvenanceChannel::parse(
     if ( !channel->m_impl->datasets[i].open( path ) )
       throw RSOperatorError( ErrorCode::InvalidParameter,
                              "cannot open provenance raster: " + declared[i].asString() );
-    if ( channel->m_impl->datasets[i].width() != referenceWidth ||
-         channel->m_impl->datasets[i].height() != referenceHeight )
+    const GdalDatasetWrapper &provenance = channel->m_impl->datasets[i];
+    if ( provenance.width() != referenceWidth ||
+         provenance.height() != referenceHeight )
       throw RSOperatorError( ErrorCode::InvalidParameter,
                              "provenance raster '" + declared[i].asString() +
                                  "' does not share the collection grid" );
+    if ( haveReferenceGrid )
+    {
+      if ( provenance.hasGeoTransform() && referenceGrid.hasGeoTransform() )
+      {
+        const auto referenceGt = referenceGrid.geoTransform();
+        const auto provenanceGt = provenance.geoTransform();
+        for ( std::size_t k = 0; k < referenceGt.size(); ++k )
+          if ( std::fabs( referenceGt[k] - provenanceGt[k] ) > 1e-9 )
+            throw RSOperatorError(
+                ErrorCode::InvalidParameter,
+                "provenance raster '" + declared[i].asString() +
+                    "' geotransform differs from the collection grid" );
+      }
+      const QString referenceProjection = referenceGrid.projection();
+      const QString provenanceProjection = provenance.projection();
+      if ( !referenceProjection.isEmpty() && !provenanceProjection.isEmpty() &&
+           !sameProjection( referenceProjection, provenanceProjection ) )
+        throw RSOperatorError( ErrorCode::InvalidParameter,
+                               "provenance raster '" + declared[i].asString() +
+                                   "' CRS differs from the collection grid" );
+    }
   }
 
   // Gap-fill artifact form: ONE multi-band GeoTIFF with a prov_<date> band

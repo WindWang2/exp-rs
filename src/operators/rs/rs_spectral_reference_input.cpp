@@ -507,6 +507,19 @@ ResolvedSpectralReference resolveSpectralReference(
                                         .arg( inlineKey );
             return out;
         }
+        // File-backed references are bounded by SpectralTable::kMaxCells;
+        // the inline form materializes the same table, so it must honour the
+        // same bound instead of growing with the JSON array (#2159).
+        const long long maxInlineSpectra =
+            SpectralTable::kMaxCells / std::max( 1, inputBandCount );
+        if ( static_cast<long long>( arr.size() ) > maxInlineSpectra )
+            refuse( ErrorCode::InvalidParameter,
+                    std::string( inlineKey ) + " carries " +
+                        std::to_string( arr.size() ) + " spectra; the " +
+                        std::to_string( SpectralTable::kMaxCells ) +
+                        "-cell bound allows at most " +
+                        std::to_string( maxInlineSpectra ) +
+                        " at this band count" );
         for ( Json::ArrayIndex r = 0; r < arr.size(); ++r )
         {
             const Json::Value &row = arr[r];

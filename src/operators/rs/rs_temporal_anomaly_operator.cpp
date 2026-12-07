@@ -134,8 +134,32 @@ Json::Value RsTemporalAnomalyOperator::run( const Json::Value &params, RSOperato
   const QString method = QString::fromStdString(
       getEnum( params, "method", { "zscore", "difference" }, "zscore" ) );
   const bool applyQaMasking = getBool( params, "apply_qa_masking", true );
-  const int minObservations = std::max( 2, getInt( params, "min_observations", 2 ) );
+  const int requestedMinObservations = getInt( params, "min_observations", 2 );
+  if ( requestedMinObservations < 2 )
+    throw RSOperatorError(
+        ErrorCode::InvalidParameter,
+        "min_observations must be >= 2 (a baseline statistic needs at least two "
+        "observations), got " +
+            std::to_string( requestedMinObservations ) );
+  const int minObservations = requestedMinObservations;
   const int tileSize = std::clamp( getInt( params, "tile_size", kDefaultTileSize ), 16, 4096 );
+  // Per-pixel accumulators scale with tilePixels^2 of the NOMINAL parameter;
+  // a 4096 tile is 16.7M pixels x (Welford + 3 float buffers). Bound the real
+  // working set instead of accepting a tile that cannot fit (#1944).
+  {
+    constexpr size_t kMaxTileWorkingBytes = 256ULL * 1024ULL * 1024ULL;
+    const size_t requestedPixels =
+        static_cast<size_t>( tileSize ) * static_cast<size_t>( tileSize );
+    const size_t workingBytes =
+        requestedPixels *
+        ( sizeof( temporal::stats::WelfordAccumulator ) + 3 * sizeof( float ) );
+    if ( workingBytes > kMaxTileWorkingBytes )
+      throw RSOperatorError(
+          ErrorCode::InvalidParameter,
+          "tile_size " + std::to_string( tileSize ) + " needs " +
+              std::to_string( workingBytes / ( 1024ULL * 1024ULL ) ) +
+              " MiB of per-pixel accumulators (budget 256 MiB); reduce tile_size" );
+  }
   const QString bandRole = QString::fromStdString( getString( params, "band_role", "" ) );
   const int bandOverride = getInt( params, "band", 0 );
 

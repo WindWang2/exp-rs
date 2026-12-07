@@ -462,6 +462,21 @@ Json::Value runDetector( const std::string &kind, const Json::Value &params,
             SpectralAnomaly::finalizeCovariance( &stats );
             context.throwIfCancelled();
 
+            // Minimum-sample floor (the CEM/TCIMF branch above already has
+            // one): a handful of spectra gives a near-singular covariance that
+            // ridge inversion still "inverts", producing finite but
+            // meaningless detection scores (#2159).
+            const int anomalyMinSamples =
+                SpectralCem::minSamplesRequired( bandCount, loading > 0.0 );
+            if ( stats.count < static_cast<size_t>( anomalyMinSamples ) )
+                throw RSOperatorError(
+                    ErrorCode::InvalidInputData,
+                    kind + " background is under-sampled: " +
+                        std::to_string( stats.count ) + " valid pixels for " +
+                        std::to_string( bandCount ) + " bands (minimum " +
+                        std::to_string( anomalyMinSamples ) +
+                        "; enable 'loading' to use the regularized floor)" );
+
             if ( !SpectralAnomaly::invertCovariance( stats.covariance, bandCount, &invCov ) )
                 throw RSOperatorError( ErrorCode::ComputationError,
                                        "Background covariance is singular" );

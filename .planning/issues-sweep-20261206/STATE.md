@@ -116,6 +116,19 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   both outputs from create through close; spectral derivative validates
   explicit wavelengths. New suite:
   `tests/test_operators_swarm_w1_23.cpp` (12 cases).
+- **W1-24 complete (spectral/temporal operators, same stacked branch)**: 18
+  findings — 17 fixed, 1 already fixed upstream. MF/ACE gets the CEM-family
+  minimum-sample floor; inline spectral tables honor kMaxCells; resample
+  bounds both wavelength axes and its tile working set; unmixing reports
+  unknown QA as null; stack_register refuses malformed JSON-string params;
+  temporal anomaly refuses min_observations < 2 and oversized tiles;
+  provenance rasters are grid/CRS checked and an explicit band override no
+  longer demands the role metadata; decompose/harmonic guards price their
+  real buffer sets; extract_regions bounds total geometry; region features
+  use the model's degrees of freedom and NaN on unusable fits and escape
+  CSV ids; regularize enforces ascending times; SAR fusion applies band
+  scale/offset; seasonal-breaks bootstrap uses the same estimator as
+  break_mag. New suite: `tests/test_operators_swarm_w1_24.cpp` (7 cases).
 
 ## Resuming on another machine
 

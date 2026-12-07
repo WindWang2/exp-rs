@@ -252,6 +252,18 @@ Json::Value RsTemporalRegularizeOperator::run( const Json::Value &params, RSOper
   std::vector<double> tDays( sceneCount );
   for ( int s = 0; s < sceneCount; ++s )
     tDays[s] = reader.sceneDayOffset( s );
+  // regularizeSeries' contract says tDays ascending; the collection order is
+  // not re-sorted here, so an out-of-order (or non-finite) axis must refuse
+  // instead of producing a silently wrong calendar interpolation (#1944).
+  for ( int s = 1; s < sceneCount; ++s )
+    if ( !std::isfinite( tDays[s] ) || !std::isfinite( tDays[s - 1] ) ||
+         tDays[s] < tDays[s - 1] )
+      throw RSOperatorError(
+          ErrorCode::InvalidInputData,
+          "scene acquisition times are not ascending (scene " + std::to_string( s + 1 ) +
+              " is " + std::to_string( tDays[s] ) + " days, previous " +
+              std::to_string( tDays[s - 1] ) +
+              "); reorder the collection or apply a duplicate policy" );
 
   // Calendar over the observed day-offset span (the reader's span == the
   // observations' span by construction).
