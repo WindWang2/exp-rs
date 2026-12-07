@@ -47,6 +47,11 @@ QVariantMap VectorDifferenceAlgorithm::processAlgorithm( const QVariantMap &para
     QgsGeometry overlayCombined;
     QgsFeatureIterator overlayIt = overlaySource->getFeatures();
     QgsFeature overlayFeat;
+    // One-sided CRS: the transform would silently be skipped and the overlay
+    // combined in mixed coordinate systems.
+    if ( overlaySource->sourceCrs().isValid() != source->sourceCrs().isValid() )
+        throw QgsProcessingException(
+            QObject::tr( "Cannot reproject: one layer has no CRS (assign one first)" ) );
     const bool needsTransform = overlaySource->sourceCrs().isValid() && source->sourceCrs().isValid() &&
                                 overlaySource->sourceCrs() != source->sourceCrs();
     QgsCoordinateTransform ct;

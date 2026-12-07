@@ -2,6 +2,9 @@
 
 #include <gdal.h>
 #include <processing/qgsprocessingparameters.h>
+#include <qgscoordinatereferencesystem.h>
+#include <qgsexception.h>
+#include <qgsrectangle.h>
 #include <qgsvectorlayer.h>
 #include <algorithm>
 
@@ -80,16 +83,52 @@ QStringList GdalRasterizeAlgorithm::buildArgs(const QVariantMap &parameters,
                      << QString::number(maxY, 'g', 15);
             }
             args << "-ts" << QString::number(tw) << QString::number(th);
+            // The template defines the output grid AND its CRS: without
+            // -a_srs, gdal_rasterize leaves the output in the vector layer's
+            // CRS while the template's -te/-ts describe a different grid.
+            const char *templateWkt = GDALGetProjectionRef(hTmpl);
+            if (templateWkt && templateWkt[0])
+                args << "-a_srs" << QString::fromUtf8(templateWkt);
             GDALClose(hTmpl);
         }
     } else {
-        // Use extent and size — extent string is "xmin,xmax,ymin,ymax", -te expects xmin ymin xmax ymax
+        // Use extent and size. A QgsProcessingParameterExtent value can carry
+        // a CRS suffix; the raw string split silently dropped such extents.
         if (parameters.contains("EXTENT") && !parameters.value("EXTENT").toString().isEmpty()) {
-            QString extentStr = parameters.value("EXTENT").toString();
-            QStringList parts = extentStr.split(",");
-            if (parts.size() == 4) {
+            const QVariant extentValue = parameters.value("EXTENT");
+            QgsVectorLayer *inputLayer = QgsProcessingParameters::parameterAsVectorLayer(
+              parameterDefinition("INPUT"), parameters.value("INPUT"), context);
+            const QgsCoordinateReferenceSystem destCrs =
+              inputLayer ? inputLayer->crs() : QgsCoordinateReferenceSystem();
+            QgsRectangle rect;
+            if (destCrs.isValid()) {
+                rect = QgsProcessingParameters::parameterAsExtent(
+                  parameterDefinition("EXTENT"), extentValue, context, destCrs);
+            }
+            if (rect.isNull() || !rect.isFinite()) {
+                // No usable destination CRS: only a bare numeric extent is
+                // acceptable; a CRS-carrying value cannot be transformed and
+                // must refuse rather than silently clip in the wrong CRS.
+                const QStringList parts = extentValue.toString().split(",");
+                bool numeric = parts.size() == 4;
+                if (numeric) {
+                    for (const QString &part : parts) {
+                        bool ok = false;
+                        part.trimmed().toDouble(&ok);
+                        if (!ok) { numeric = false; break; }
+                    }
+                }
+                if (!numeric)
+                    throw QgsProcessingException(
+                      QStringLiteral("EXTENT could not be transformed to the output CRS "
+                                     "(got '%1')").arg(extentValue.toString()));
                 args << "-te" << parts[0].trimmed() << parts[2].trimmed()
                      << parts[1].trimmed() << parts[3].trimmed();
+            } else {
+                args << "-te" << QString::number(rect.xMinimum(), 'g', 15)
+                     << QString::number(rect.yMinimum(), 'g', 15)
+                     << QString::number(rect.xMaximum(), 'g', 15)
+                     << QString::number(rect.yMaximum(), 'g', 15);
             }
         }
 

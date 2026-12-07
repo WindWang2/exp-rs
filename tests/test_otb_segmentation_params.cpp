@@ -13,6 +13,7 @@ using Catch::Approx;
 #include <processing/qgsprocessingparameters.h>
 #include <processing/qgsprocessingcontext.h>
 #include <processing/qgsprocessingfeedback.h>
+#include <qgsexception.h>
 
 #include "processing/providers/otb_tools/algorithms/otb_extract_roi.h"
 #include "processing/providers/otb_tools/algorithms/otb_concatenate_images.h"
@@ -132,8 +133,13 @@ TEST_CASE( "OTB Segmentation: buildArgs MeanShift with label raster", "[otb][seg
     params["OUTPUT"] = "/tmp/segments.shp";
     params["OUTPUT_RASTER"] = "/tmp/labels.tif";
 
-    const QStringList args = algo.testBuildArgs( params );
+    // OTB is single-mode: asking for both outputs used to build a vector-mode
+    // command that never wrote the raster, failing only after the whole run.
+    CHECK_THROWS_AS( algo.testBuildArgs( params ), QgsProcessingException );
 
+    // Raster-only is a lawful raster-mode run.
+    params.remove( "OUTPUT" );
+    const QStringList args = algo.testBuildArgs( params );
     REQUIRE( args.indexOf( "-in" ) >= 0 );
     REQUIRE( args[args.indexOf( "-in" ) + 1] == "/data/input.tif" );
     REQUIRE( args.indexOf( "-filter" ) >= 0 );
@@ -147,9 +153,7 @@ TEST_CASE( "OTB Segmentation: buildArgs MeanShift with label raster", "[otb][seg
     REQUIRE( args.indexOf( "-filter.meanshift.maxiter" ) >= 0 );
     REQUIRE( args[args.indexOf( "-filter.meanshift.maxiter" ) + 1] == "200" );
     REQUIRE( args.indexOf( "-mode" ) >= 0 );
-    REQUIRE( args[args.indexOf( "-mode" ) + 1] == "vector" );
-    REQUIRE( args.indexOf( "-mode.vector.out" ) >= 0 );
-    REQUIRE( args[args.indexOf( "-mode.vector.out" ) + 1] == "/tmp/segments.shp" );
+    REQUIRE( args[args.indexOf( "-mode" ) + 1] == "raster" );
     REQUIRE( args.indexOf( "-mode.raster.out" ) >= 0 );
     REQUIRE( args[args.indexOf( "-mode.raster.out" ) + 1] == "/tmp/labels.tif" );
     REQUIRE( !args.contains( "-filter.meanshift.threshold" ) );

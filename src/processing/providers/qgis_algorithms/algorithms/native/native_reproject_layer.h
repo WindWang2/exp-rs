@@ -52,7 +52,18 @@ protected:
             throw QgsProcessingException( invalidSourceError( parameters, QStringLiteral( "INPUT" ) ) );
 
         QgsCoordinateReferenceSystem targetCrs = parameterAsCrs( parameters, QStringLiteral( "TARGET_CRS" ), context );
+        // A missing/invalid source CRS made QgsCoordinateTransform a silent
+        // identity: the output was then labelled with the target CRS while
+        // every coordinate was unchanged.
+        if ( !source->sourceCrs().isValid() || !targetCrs.isValid() )
+            throw QgsProcessingException(
+                QObject::tr( "Input layer has no valid CRS (or the target CRS is invalid); "
+                             "assign a projection before reprojecting" ) );
         QgsCoordinateTransform transform( source->sourceCrs(), targetCrs, context.transformContext() );
+        if ( !transform.isValid() )
+            throw QgsProcessingException(
+                QObject::tr( "Could not build a transform from %1 to %2" )
+                    .arg( source->sourceCrs().authid(), targetCrs.authid() ) );
 
         QString dest;
         std::unique_ptr<QgsFeatureSink> sink( parameterAsSink( parameters, QStringLiteral( "OUTPUT" ), context, dest,

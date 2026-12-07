@@ -903,6 +903,10 @@ sicnu_link_jsoncpp(test_processing_swarm_w1_31)
 sicnu_add_test(test_processing_swarm_w1_33)
 sicnu_link_jsoncpp(test_processing_swarm_w1_33)
 
+# Issue sweep 2026-12-07: provider-wrapper argument honesty (cluster W1-35).
+sicnu_add_test(test_processing_swarm_w1_35)
+target_link_libraries(test_processing_swarm_w1_35 PRIVATE GDAL::GDAL)
+
 # R35-T03: catalog query admission, instrument parity, bounded JSON reads and
 # directory walks, checked tile math, single-open reader metadata.
 sicnu_add_io_test(test_r35_t03_data_io_catalog)

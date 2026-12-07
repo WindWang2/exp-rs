@@ -19,7 +19,10 @@
 
 #include <QFile>
 
+#include "processing/gdal/staged_raster_output.h"
+
 #include <cmath>
+#include <limits>
 #include <algorithm>
 
 class QgsHillshadeAlgorithm : public QgsProcessingAlgorithm
@@ -125,8 +128,11 @@ protected:
                 blockExtent = QgsRectangle( xMin, yMin, xMax, yMax );
 
                 std::unique_ptr<QgsRasterBlock> block( dp->block( 1, blockExtent, bw, bh ) );
-                if ( !block )
-                    continue;
+                // A failed read used to be filled with the NoData sentinel (or
+                // 0) and silently produced a hillshade of fabricated heights.
+                if ( !block || !block->isValid() )
+                    throw QgsProcessingException(
+                        QObject::tr( "Could not read DEM block at (%1, %2)" ).arg( col ).arg( row ) );
 
                 for ( int r = 0; r < bh; ++r )
                 {
@@ -164,8 +170,14 @@ protected:
 
         feedback->setProgress( 60 );
 
-        // Write output raster
-        QgsRasterFileWriter writer( dest );
+        // Write output raster through staging: a failed/cancelled run must
+        // not leave a partial file at the target nor destroy the old result.
+        QString stageError;
+        auto staged = sicnu::processing::makeStagedRasterOutput( dest, &stageError );
+        if ( !staged )
+            throw QgsProcessingException(
+                QObject::tr( "Could not stage the hillshade output: %1" ).arg( stageError ) );
+        QgsRasterFileWriter writer( staged->stagedPath() );
         writer.setOutputFormat( "GTiff" );
 
         QgsRasterDataProvider *outDp = writer.createOneBandRaster(
@@ -174,6 +186,9 @@ protected:
         {
             throw QgsProcessingException( QObject::tr( "Could not create output raster" ) );
         }
+        // NoData pixels must be declared NaN, not left as the source sentinel
+        // (−9999/0) in an otherwise 0..255 product.
+        outDp->setNoDataValue( 1, std::numeric_limits<double>::quiet_NaN() );
 
         // Write hillshade data block-by-block
         for ( int row = 0; row < nRows; row += blockSize )
@@ -183,9 +198,8 @@ protected:
                 if ( feedback->isCanceled() )
                 {
                     delete outDp;
-                    // The destination was created eagerly by the writer; a
-                    // cancelled run must not leave it behind (#1043).
-                    QFile::remove( dest );
+                    // The stage guard discards the partial file; the target
+                    // is untouched (#1043).
                     return {};
                 }
                 const int bw = std::min( blockSize, nCols - col );
@@ -196,19 +210,26 @@ protected:
                 {
                     for ( int c = 0; c < bw; ++c )
                     {
-                        outBlock.setValue( r, c, static_cast<double>( hsData[static_cast<size_t>( row + r ) * nCols + ( col + c )] ) );
+                        const float value =
+                            hsData[static_cast<size_t>( row + r ) * nCols + ( col + c )];
+                        outBlock.setValue(
+                            r, c, ( value == nodata || !std::isfinite( value ) )
+                                     ? std::numeric_limits<double>::quiet_NaN()
+                                     : static_cast<double>( value ) );
                     }
                 }
                 if ( !outDp->writeBlock( &outBlock, 1, col, row ) )
                 {
                     delete outDp;
-                    QFile::remove( dest );
                     throw QgsProcessingException( QObject::tr( "Failed to write hillshade block at (%1, %2)" ).arg( col ).arg( row ) );
                 }
             }
             feedback->setProgress( 60 + 40.0 * row / nRows );
         }
         delete outDp;
+        if ( !staged->publish( &stageError ) )
+            throw QgsProcessingException(
+                QObject::tr( "Could not publish the hillshade output: %1" ).arg( stageError ) );
 
         feedback->setProgress( 100 );
         return QVariantMap{{QStringLiteral( "OUTPUT" ), dest}};

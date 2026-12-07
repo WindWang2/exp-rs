@@ -16,6 +16,8 @@
 #include <qgscoordinatetransform.h>
 #include <qgscoordinatereferencesystem.h>
 
+#include "processing/gdal/staged_raster_output.h"
+
 void RasterClipAlgorithm::initAlgorithm( const QVariantMap & )
 {
     addParameter( new QgsProcessingParameterRasterLayer( QStringLiteral( "INPUT" ), QObject::tr( "Input layer" ) ) );
@@ -44,7 +46,14 @@ QVariantMap RasterClipAlgorithm::processAlgorithm( const QVariantMap &parameters
     if ( nCols <= 0 || nRows <= 0 )
         throw QgsProcessingException( QObject::tr( "Invalid extent for clipping" ) );
 
-    QgsRasterFileWriter writer( dest );
+    // Staged publication: a failed clip must not leave a partial product at
+    // the target nor destroy the previous result there.
+    QString stageError;
+    auto staged = sicnu::processing::makeStagedRasterOutput( dest, &stageError );
+    if ( !staged )
+        throw QgsProcessingException(
+          QObject::tr( "Could not stage clipped raster: %1" ).arg( stageError ) );
+    QgsRasterFileWriter writer( staged->stagedPath() );
     writer.setOutputFormat( QStringLiteral( "GTiff" ) );
 
     auto pipe = std::make_unique<QgsRasterPipe>();
@@ -61,6 +70,9 @@ QVariantMap RasterClipAlgorithm::processAlgorithm( const QVariantMap &parameters
 
     if ( err != Qgis::RasterFileWriterResult::Success )
         throw QgsProcessingException( QObject::tr( "Error writing clipped raster" ) );
+    if ( !staged->publish( &stageError ) )
+        throw QgsProcessingException(
+          QObject::tr( "Could not publish clipped raster: %1" ).arg( stageError ) );
 
     feedback->setProgress( 100 );
 

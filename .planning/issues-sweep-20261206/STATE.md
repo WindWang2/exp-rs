@@ -246,6 +246,27 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   one producer reference per placeholder occurrence. New suite:
   `tests/test_processing_swarm_w1_33.cpp` (5 cases).
 
+- **W1-35 complete (GDAL/OTB/QGIS provider wrappers, same stacked
+  branch)**: 18 findings — 14 fixed, 1 already fixed upstream, 1 duplicate,
+  2 unverifiable (truncated R1 titles). gdaldem exposes -s/-z; rasterize
+  stamps the template CRS with -a_srs; warp/rasterize transform
+  CRS-suffixed extents into the destination CRS and refuse untransformable
+  values (bare numeric extents keep the legacy mapping without a CRS);
+  gdal wrapper FileDestinations are always rewritten (stale outputs cannot
+  pass); generic-CLI failures carry a bounded captured stdout/stderr tail;
+  OTB ExtractROI transforms its extent to the image CRS and refuses an
+  unparseable one; Haralick emits the required -texture; segmentation
+  refuses the mutually-exclusive vector+raster request; hillshade declares
+  NaN NoData, fails on invalid DEM blocks and publishes through staging
+  (raster_clip too); reproject refuses a missing CRS instead of silently
+  copying coordinates; merge_bands checks CRS and grid; difference and
+  distance-matrix guard one-sided CRS; distance-matrix ID fields resolve
+  once and refuse a missing name. New suite:
+  `tests/test_processing_swarm_w1_35.cpp` (5 cases). Remaining read-only
+  wrappers (native_clip_raster, raster_resample, atmospheric correction,
+  six vector algorithms, otb_tool_wrapper, gdal_grid) still need the same
+  guards cross-file.
+
 ## Resuming on another machine
 
 1. Fetch `WindWang2/exp-rs`, check out the PR branch (see the open PR).
@@ -271,8 +292,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
 
 ## Remaining queue
 
-- W1 (P2 self-developed): 35, 37–42
-  (01–34, 36 have complete ledgers and `.done` markers).
+- W1 (P2 self-developed): 37–42
+  (01–36 have complete ledgers and `.done` markers).
 - W2: vendored QGIS core/gui P2 (23 clusters).
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
