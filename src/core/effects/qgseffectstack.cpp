@@ -119,8 +119,10 @@ void QgsEffectStack::draw( QgsRenderContext &context )
     {
       //just draw unmodified source, we can't render this effect stack when forcing vectors
       drawSource( *context.painter() );
+      // Only a stack that actually needs rasterization must stop here; the
+      // unconditional return used to skip every vector-safe effect stack.
+      return;
     }
-    return;
   }
 
   //first, we build up a list of rendered effects

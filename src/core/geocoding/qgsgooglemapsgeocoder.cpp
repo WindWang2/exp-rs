@@ -167,7 +167,9 @@ QUrl QgsGoogleMapsGeocoder::requestUrl( const QString &address, const QgsRectang
   QUrlQuery query;
   if ( !bounds.isNull() )
   {
-    query.addQueryItem( u"bounds"_s, u"%1,%2|%3,%4"_s.arg( bounds.yMinimum() ).arg( bounds.xMinimum() ).arg( bounds.yMaximum() ).arg( bounds.yMinimum() ) );
+    // Bounds are (south,west|north,east): the fourth component is the
+    // eastern longitude (xMaximum), not yMinimum.
+    query.addQueryItem( u"bounds"_s, u"%1,%2|%3,%4"_s.arg( bounds.yMinimum() ).arg( bounds.xMinimum() ).arg( bounds.yMaximum() ).arg( bounds.xMaximum() ) );
   }
   if ( !mRegion.isEmpty() )
   {

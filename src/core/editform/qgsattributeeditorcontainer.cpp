@@ -139,6 +139,7 @@ QgsAttributeEditorElement *QgsAttributeEditorContainer::clone( QgsAttributeEdito
   element->mCollapsed = mCollapsed;
   element->mCollapsedExpression = mCollapsedExpression;
   element->mLabelStyle = mLabelStyle;
+  element->mBackgroundColor = mBackgroundColor;
 
   return element;
 }

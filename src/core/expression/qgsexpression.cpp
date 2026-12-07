@@ -530,11 +530,15 @@ QSet<QString> QgsExpression::referencedVariables( const QString &text )
   while ( index < text.size() )
   {
     const thread_local QRegularExpression rx( "\\[%([^\\]]+)%\\]" );
-    const QRegularExpressionMatch match = rx.match( text );
+    // Matching from index is what makes progress; rx.match(text) always
+    // returned the FIRST variable and looped forever on a second one.
+    const QRegularExpressionMatch match = rx.match( text, index );
     if ( !match.hasMatch() )
       break;
 
     index = match.capturedStart() + match.capturedLength();
+    if ( match.capturedLength() == 0 )
+      break;
     QString to_replace = match.captured( 1 ).trimmed();
 
     QgsExpression exp( to_replace );
@@ -1102,6 +1106,9 @@ QString QgsExpression::formatPreviewString( const QVariant &value, const bool ht
     return startToken + tr( "time zone: %1" ).arg( tz.isValid() ? tz.displayName( QTimeZone::GenericTime, QTimeZone::ShortName ) : tr( "invalid" ) ) + endToken;
 #else
     QgsDebugError( u"Qt is built without Qt timezone support, timezone preview not available"_s );
+    // This function must return a value on every path; the old #else fell
+    // through with no return (undefined behaviour in a non-void function).
+    return startToken + tr( "time zone: %1" ).arg( tr( "unsupported" ) ) + endToken;
 #endif
   }
   else if ( value.userType() == qMetaTypeId< QgsInterval>() )

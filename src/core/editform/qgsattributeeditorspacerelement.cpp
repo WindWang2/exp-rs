@@ -22,7 +22,11 @@ using namespace Qt::StringLiterals;
 
 QgsAttributeEditorElement *QgsAttributeEditorSpacerElement::clone( QgsAttributeEditorElement *parent ) const
 {
-  return new QgsAttributeEditorSpacerElement( name(), parent );
+  auto *element = new QgsAttributeEditorSpacerElement( name(), parent );
+  // The constructor does not take the separator flag; without this a cloned
+  // form silently lost its drawLine setting.
+  element->mDrawLine = mDrawLine;
+  return element;
 }
 
 void QgsAttributeEditorSpacerElement::saveConfiguration( QDomElement &elem, QDomDocument &doc ) const

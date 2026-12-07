@@ -286,6 +286,16 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   cover the changes.
 
 
+- **W2-04 complete (vendored QGIS core P2, same stacked branch)**: 12
+  findings fixed. Container/spacer clones keep the background colour and
+  drawLine flag; the effect stack only short-circuits ForceVector when an
+  effect really needs rasterization; profile export skips failed curve
+  interpolations and the plot renderer copies job->context under its mutex;
+  referencedVariables advances past each placeholder and the no-timezone
+  preview returns a value; overlay internals append the scalar radius, clamp
+  the whole result tail, serialize the counter cache and free an uncached
+  materialized layer; the Google geocoder's bounds use east longitude. New
+  suite: `tests/test_core_swarm_w2_04.cpp` (4 cases).
 - **W2-03 complete (vendored QGIS core P2, same stacked branch)**: 21
   findings fixed. Profile create/delete validate the name before touching the
   root; ZIP extraction closes directory/traversal handles, validates stat and
@@ -412,8 +422,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   `.done` markers (01–42); W1-42 recorded the cross-wave follow-ups
   (vendored QGIS mesh dataset/setMinimumNumberInputs -> W2, remaining
   otb_binary_morphological CHANNEL, windowed raster streaming).
-- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-03 complete,
-  W2-04..23 pending.
+- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-04 complete,
+  W2-05..23 pending.
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and
