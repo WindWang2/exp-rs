@@ -395,15 +395,28 @@ DetectionPublishGuard::DetectionPublishGuard( const QString &finalPath,
       const QString backupCompanion = companion + m_backupSuffix;
       if ( QFile::exists( backupCompanion ) )
       {
-        QFile::remove( companion );
-        QFile::rename( backupCompanion, companion );
+        if ( QFile::exists( companion ) && !QFile::remove( companion ) )
+          throw RSOperatorError( ErrorCode::FileNotWritable,
+                                 "detection publish could not clear a stale companion "
+                                 "during orphan recovery: " + companion.toStdString() );
+        if ( !QFile::rename( backupCompanion, companion ) )
+          throw RSOperatorError( ErrorCode::FileNotWritable,
+                                 "detection publish could not restore a parked companion: "
+                                   + companion.toStdString() );
       }
     }
     const QString backupProv = m_backup + QStringLiteral( ".prov.json" );
     if ( QFile::exists( backupProv ) )
     {
-      QFile::remove( m_final + QStringLiteral( ".prov.json" ) );
-      QFile::rename( backupProv, m_final + QStringLiteral( ".prov.json" ) );
+      const QString provPath = m_final + QStringLiteral( ".prov.json" );
+      if ( QFile::exists( provPath ) && !QFile::remove( provPath ) )
+        throw RSOperatorError( ErrorCode::FileNotWritable,
+                               "detection publish could not clear a stale provenance "
+                               "sidecar during orphan recovery: " + provPath.toStdString() );
+      if ( !QFile::rename( backupProv, provPath ) )
+        throw RSOperatorError( ErrorCode::FileNotWritable,
+                               "detection publish could not restore the parked provenance "
+                               "sidecar: " + provPath.toStdString() );
     }
     if ( !QFile::rename( m_backup, m_final ) )
       throw RSOperatorError( ErrorCode::FileNotWritable,
@@ -609,9 +622,14 @@ ProductPublishGuard::ProductPublishGuard( const QString &finalPath, const QStrin
     {
       // Qt6 QFile::rename refuses to overwrite (measured on this platform,
       // not a Windows-only quirk): the stray prov MUST be cleared first or
-      // the parked pair's own sidecar silently never restores.
-      QFile::remove( provPath );
-      QFile::rename( backupProv, provPath );
+      // the parked pair's own sidecar silently never restores. Every step is
+      // checked so a failed clear/rename never staples the wrong sidecar onto
+      // a recovered product (#2159).
+      if ( QFile::exists( provPath ) && !QFile::remove( provPath ) )
+        fail( "publish could not clear the unpublished provenance sidecar during "
+              "orphan recovery: " );
+      if ( !QFile::rename( backupProv, provPath ) )
+        fail( "publish could not restore the parked provenance sidecar: " );
     }
     if ( !QFile::rename( m_backup, m_final ) )
       fail( "publish could not recover the previously parked product: " );
@@ -621,9 +639,14 @@ ProductPublishGuard::ProductPublishGuard( const QString &finalPath, const QStrin
   {
     // Window B: crash between the swap and the sidecar publish — the file on
     // the final path never completed publication (no sidecar), while the
-    // parked pair is the last complete one. Adopt the parked pair.
-    QFile::remove( m_final );
-    QFile::rename( backupProv, provPath );
+    // parked pair is the last complete one. Adopt the parked pair. The
+    // unpublished main must be GONE before its sidecar is restored, or the
+    // stale sidecar is stapled onto a product that was never published (the
+    // next publish then deletes the last published main).
+    if ( QFile::exists( m_final ) && !QFile::remove( m_final ) )
+      fail( "publish could not clear the unpublished product during orphan recovery: " );
+    if ( !QFile::rename( backupProv, provPath ) )
+      fail( "publish could not restore the parked provenance sidecar: " );
     if ( !QFile::rename( m_backup, m_final ) )
       fail( "publish could not recover the previously parked product: " );
   }
@@ -644,7 +667,8 @@ ProductPublishGuard::ProductPublishGuard( const QString &finalPath, const QStrin
     // belongs to a published (new) product, and the parked one is disarm-time
     // litter — folding it back would staple a stale sidecar onto the new
     // product.
-    QFile::rename( backupProv, provPath );
+    if ( !QFile::rename( backupProv, provPath ) )
+      fail( "publish could not fold the parked provenance sidecar back: " );
   }
 
   m_hadExisting = QFile::exists( m_final );

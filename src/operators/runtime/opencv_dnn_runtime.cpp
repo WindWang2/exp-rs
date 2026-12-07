@@ -211,6 +211,112 @@ std::vector<cv::Mat> OpenCvDnnRuntime::inferMulti( const std::vector<NamedBlob> 
   return outputs;
 }
 
+std::vector<NamedTensor> OpenCvDnnRuntime::inferNamed(
+  const std::vector<NamedTensor> &inputs, const std::vector<std::string> &outputNames )
+{
+  if ( !m_loaded.load( std::memory_order_acquire ) )
+    throw std::runtime_error( "runtime session is not loaded" );
+  if ( inputs.empty() )
+    throw std::runtime_error( "inferNamed needs at least one input tensor" );
+
+  auto toBlob = []( const NamedTensor &nt ) {
+    cv::Mat mat;
+    try
+    {
+      mat = nt.second.toMat();
+    }
+    catch ( const std::exception &e )
+    {
+      throw std::runtime_error( std::string( "input '" )
+                                + ( nt.first.empty() ? "<default>" : nt.first )
+                                + "' cannot cross the cv::dnn bridge: " + e.what() );
+    }
+    if ( mat.dims != 4 || mat.type() != CV_32F )
+      throw std::runtime_error( "input '" + ( nt.first.empty() ? std::string( "<default>" )
+                                                               : nt.first )
+                                + "' must be a rank-4 float32 NCHW tensor" );
+    return mat;
+  };
+
+  // No requested heads: keep the historical graph-order contract.
+  if ( outputNames.empty() )
+  {
+    std::vector<NamedBlob> blobs;
+    blobs.reserve( inputs.size() );
+    for ( const NamedTensor &nt : inputs )
+      blobs.push_back( NamedBlob{ nt.first, toBlob( nt ) } );
+    std::vector<NamedTensor> named;
+    for ( const cv::Mat &m : inferMulti( blobs ) )
+      named.push_back( NamedTensor{ std::string(), TensorBlob::fromMat( m ) } );
+    return named;
+  }
+
+  std::vector<cv::Mat> mats;
+  mats.reserve( inputs.size() );
+  for ( const NamedTensor &nt : inputs )
+    mats.push_back( toBlob( nt ) );
+
+  const auto started = std::chrono::steady_clock::now();
+  std::lock_guard<std::mutex> lock( m_inferMutex );
+  if ( m_cancelRequested.load( std::memory_order_relaxed ) )
+    throw std::runtime_error( "inference canceled before the forward pass" );
+  std::vector<cv::Mat> outputs;
+  try
+  {
+    for ( std::size_t i = 0; i < inputs.size(); ++i )
+    {
+      if ( inputs[i].first.empty() )
+        m_net.setInput( mats[i] );
+      else
+        m_net.setInput( mats[i], inputs[i].first );
+    }
+    std::vector<cv::String> requested;
+    requested.reserve( outputNames.size() );
+    for ( const std::string &name : outputNames )
+      requested.emplace_back( name );
+    m_net.forward( outputs, requested );
+  }
+  catch ( const cv::Exception &e )
+  {
+    {
+      std::lock_guard<std::mutex> healthLock( m_healthMutex );
+      m_lastError = e.what();
+    }
+    m_failures.fetch_add( 1, std::memory_order_relaxed );
+    throw std::runtime_error( std::string( "named forward pass failed: " ) + e.what() );
+  }
+  // The requested head list IS the output contract: a short or empty answer
+  // must not silently shift head positions.
+  if ( outputs.size() != outputNames.size() )
+  {
+    m_failures.fetch_add( 1, std::memory_order_relaxed );
+    throw std::runtime_error( "named forward returned " + std::to_string( outputs.size() )
+                              + " tensors for " + std::to_string( outputNames.size() )
+                              + " requested heads" );
+  }
+  std::vector<NamedTensor> named;
+  named.reserve( outputs.size() );
+  for ( std::size_t i = 0; i < outputs.size(); ++i )
+  {
+    if ( outputs[i].empty() )
+      throw std::runtime_error( "requested head '" + outputNames[i]
+                                + "' produced an empty tensor" );
+    // forward() returns headers onto the net's internal blobs; detach while
+    // the lock is still held (same discipline as inferMulti).
+    named.push_back(
+      NamedTensor{ outputNames[i], TensorBlob::fromMat( outputs[i].clone() ) } );
+  }
+  {
+    std::lock_guard<std::mutex> healthLock( m_healthMutex );
+    m_lastForwardMs = std::chrono::duration<double, std::milli>(
+                        std::chrono::steady_clock::now() - started )
+                        .count();
+    m_lastError.clear();
+  }
+  m_forwards.fetch_add( 1, std::memory_order_relaxed );
+  return named;
+}
+
 std::vector<std::string> OpenCvDnnRuntime::outputTensorNames() const
 {
   // cv::dnn::Net is not thread-safe: serialize against concurrent forward

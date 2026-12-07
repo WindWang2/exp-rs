@@ -57,8 +57,11 @@ std::string provenanceSidecarPath( const std::string &outputPath );
 /// Platform 10.0 MLOps seam (the 9.0 track's "stable accessor"): verify a
 /// published product against a MODEL REFERENCE (catalog stable id or weight
 /// path) instead of hand-built expectations. Resolves the model exactly like
-/// inference does (catalog readiness pipeline), then checks identity tag,
-/// content digest and backend. This is the entry point for benchmark sets,
+/// inference does (catalog readiness pipeline), then checks identity tag and
+/// content digest. BACKEND is NOT checked here: a manifest's framework is not
+/// the execution backend a sidecar records — callers that need the backend
+/// verification pass ProvenanceExpectation::backend to
+/// verifyProductProvenance(). This is the entry point for benchmark sets,
 /// promotion evidence and replay-deviation checks — they call THIS, never
 /// re-derive expectations from manifest fields.
 /// Never throws: an unresolvable reference is a typed ModelMismatch verdict

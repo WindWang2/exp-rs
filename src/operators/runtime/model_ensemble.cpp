@@ -5,6 +5,7 @@
 #include "runtime/observability/fault_point.h"
 
 #include "operators/runtime/detection_fusion.h"
+#include "operators/runtime/eo_preflight.h"
 #include "operators/runtime/detection_tile_engine.h"
 #include "operators/runtime/model_publish.h"
 #include "operators/runtime/model_runtime.h"
@@ -593,6 +594,18 @@ void runRasterMember( std::size_t index, MemberRun &run, RSOperatorContext &cont
 void runDetectionMember( MemberRun &run, RSOperatorContext &context,
                          const ModelExecutionRequest &request, const std::vector<int> &bands )
 {
+  // The single-model detection seam validates these overrides before decoding;
+  // the ensemble path used to accept conf=2.5 greedily (empty product reported
+  // as success). Mirror the same bounds here, before any member runs (#2159).
+  if ( request.confOverride >= 0.0 && request.confOverride > 1.0 )
+    throw RSOperatorError( ErrorCode::InvalidParameter,
+                           "conf must be in [0, 1] (declared "
+                             + std::to_string( request.confOverride ) + ")" );
+  if ( request.nmsIouOverride >= 0.0
+       && ( request.nmsIouOverride <= 0.0 || request.nmsIouOverride > 1.0 ) )
+    throw RSOperatorError( ErrorCode::InvalidParameter,
+                           "nms_iou must be in (0, 1] (declared "
+                             + std::to_string( request.nmsIouOverride ) + ")" );
   ModelInfo effective = run.model;
   if ( request.confOverride >= 0.0 )
     effective.output.detection.confThreshold = request.confOverride;
@@ -683,6 +696,13 @@ ModelExecutionResult runEnsembleInference( const ModelInfo &ensembleModel,
                                "a raster/scene combination" );
   // Resolve + gate every member BEFORE acquiring anything.
   const std::vector<ModelInfo> members = resolveEnsembleMembers( ensembleModel, request );
+  // The ensemble manifest's own EO contract is a RUNTIME gate too: plan gate
+  // 11 enforces it for the raster lanes, and the member runs only check each
+  // member's eo — an input violating the ENSEMBLE calibration/wavelength
+  // contract used to execute silently (#2159).
+  if ( ensembleModel.eo.declared && !request.asDetection )
+    static_cast<void>(
+      enforceEoPreflight( ensembleModel, request.inputPath, request.bands, nullptr ) );
 
   // Hardening 15/20: the all-zero-weight refusal is a STATIC manifest
   // property — evaluate it before any member session is acquired or run.
@@ -1473,11 +1493,17 @@ ModelExecutionResult runEnsembleInference( const ModelInfo &ensembleModel,
   std::vector<double> voteScratch( static_cast<std::size_t>( channels ), 0.0 );
   std::vector<float> labelScratch( planeSize, 0.0f );
   std::vector<float> agreementScratch( planeSize, 0.0f );
-  // Derived-mode product tally (parity with the single-model payload).
+  // Derived-mode product tally (parity with the single-model payload). The
+  // vote product IS a label raster, so it needs the per-class tally too —
+  // previously it was sized from labelDomain (=0 outside Labels) and the vote
+  // branch never counted, publishing fabricated counts that the quality
+  // summary read as "all NoData" (#2159).
   std::vector<long long> classPixelCounts;
-  if ( mode == RasterOutputMode::Labels )
+  if ( vote )
+    classPixelCounts.assign( static_cast<std::size_t>( std::max( 1, channels ) ), 0 );
+  else if ( mode == RasterOutputMode::Labels )
     classPixelCounts.assign( static_cast<std::size_t>( std::max( 1, labelDomain ) ), 0 );
-  if ( mode == RasterOutputMode::Mask )
+  else if ( mode == RasterOutputMode::Mask )
     classPixelCounts.assign( 2, 0 );
 
   // Typed loop failure: cleanup is delegated to the RAII guards below (the
@@ -1692,6 +1718,8 @@ ModelExecutionResult runEnsembleInference( const ModelInfo &ensembleModel,
           if ( votes[static_cast<std::size_t>( c )] > votes[static_cast<std::size_t>( winner )] )
             winner = c; // strict > keeps the LOWEST index on ties
         labels[p] = static_cast<float>( winner );
+        if ( static_cast<std::size_t>( winner ) < classPixelCounts.size() )
+          classPixelCounts[static_cast<std::size_t>( winner )]++;
         agreement[p] = static_cast<float>( votes[static_cast<std::size_t>( winner )] / weightSum );
       }
       if ( GDALRasterIO( GDALGetRasterBand( dst, 1 ), GF_Write, 0, y, width, rows, labels.data(),

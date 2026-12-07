@@ -140,9 +140,17 @@ bool inspectInputRaster( InferencePlan &plan, const std::string &path,
                   label + ": manifest declares unsupported input dtype '" + dtype + "'" );
       return false;
     }
-    const int first = bandSelection.empty() ? 1 : bandSelection.front();
-    const int last = bandSelection.empty() ? input.bandCount : bandSelection.back();
-    for ( int band = first; band <= last; ++band )
+    // Check exactly the bands that will be FED (the engine's authority):
+    // a [front,back] interval skipped an out-of-order selection and inspected
+    // bands that were never fed (#2159 / #1944).
+    std::vector<int> fedBands = bandSelection;
+    if ( fedBands.empty() )
+    {
+      fedBands.resize( static_cast<std::size_t>( input.bandCount ) );
+      for ( int b = 0; b < input.bandCount; ++b )
+        fedBands[static_cast<std::size_t>( b )] = b + 1;
+    }
+    for ( int band : fedBands )
     {
       if ( ds.bandDataType( band ) != accepted->second )
       {
@@ -457,6 +465,13 @@ InferencePlan planModelInference( const ModelExecutionRequest &request, const Mo
   bool gridsOk = true;
   if ( !request.namedInputs.empty() )
   {
+    // Multi-input feed arity: the engine refuses a feed count different from
+    // the model's declared input count; the plan must say the same up front.
+    if ( request.namedInputs.size() != model.inputs.size() )
+      addFinding( plan, "plan.contract_unwired", "error",
+                  "multi-input model declares " + std::to_string( model.inputs.size() )
+                    + " inputs but the request provides "
+                    + std::to_string( request.namedInputs.size() ) + " feeds" );
     std::vector<std::size_t> boundContracts( request.namedInputs.size(), 0 );
     const auto bindContract = [ &model, &plan, &boundContracts ]( std::size_t feedIndex,
                                                  const std::string &feedName,
@@ -513,7 +528,17 @@ InferencePlan planModelInference( const ModelExecutionRequest &request, const Mo
       const int declaredFrames =
         dynamicT ? static_cast<int>( feed.paths.size() )
                  : ( contract && contract->temporalLength > 0 ? contract->temporalLength : 1 );
-      // Frame arity gates the engine enforces before any read.
+      // Frame arity gates the engine enforces before any read — including the
+      // DYNAMIC sequence lane (>=2 frames, and the same hard frame bound).
+      if ( dynamicT && feed.paths.size() < 2 )
+        addFinding( plan, "plan.feed_frame_arity", "error",
+                    "feed '" + feed.name + "' declares a dynamic sequence input but "
+                      "provides fewer than 2 frames" );
+      if ( declaredFrames > kMaxTemporalFrames )
+        addFinding( plan, "plan.feed_frame_arity", "error",
+                    "feed '" + feed.name + "': " + std::to_string( declaredFrames )
+                      + " temporal frames exceed the temporal lane bound of "
+                      + std::to_string( kMaxTemporalFrames ) );
       if ( contract && !dynamicT )
       {
         const int temporalLength = contract->temporalLength;
@@ -532,11 +557,6 @@ InferencePlan planModelInference( const ModelExecutionRequest &request, const Mo
                         "declares temporal_length " + std::to_string( temporalLength )
                         + " and missing_timestep=refuse (declare missing_timestep=zero to "
                           "fill missing frames explicitly)" );
-        if ( declaredFrames > kMaxTemporalFrames )
-          addFinding( plan, "plan.feed_frame_arity", "error",
-                      "feed '" + feed.name + "': " + std::to_string( declaredFrames )
-                        + " temporal frames exceed the temporal lane bound of "
-                        + std::to_string( kMaxTemporalFrames ) );
       }
       const std::string &firstPath = feed.paths.front();
       InferencePlanInput input;

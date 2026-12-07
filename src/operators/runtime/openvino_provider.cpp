@@ -96,8 +96,13 @@ class OpenVinoRuntime final : public IModelRuntime
       // platform spelling of "the GPU plugin ran on the first device".
       if ( mDevice == "CPU" )
         return std::string( "cpu" );
-      if ( mResolvedCudaIndex >= 0 )
-        return "cuda:" + std::to_string( mResolvedCudaIndex );
+      // The OpenVINO GPU plugin is NOT necessarily a CUDA device: reporting
+      // "cuda:N" fabricated a CUDA provenance for Intel-GPU execution. Name
+      // the plugin honestly (with the selected device index when known).
+      if ( mDevice.rfind( "GPU", 0 ) == 0 )
+        return mResolvedCudaIndex >= 0
+                 ? "openvino-gpu:" + std::to_string( mResolvedCudaIndex )
+                 : std::string( "openvino-gpu" );
       return mDevice;
     }
     std::string artifactPath() const override { return mArtifact; }

@@ -129,6 +129,19 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   CSV ids; regularize enforces ascending times; SAR fusion applies band
   scale/offset; seasonal-breaks bootstrap uses the same estimator as
   break_mag. New suite: `tests/test_operators_swarm_w1_24.cpp` (7 cases).
+- **W1-26 complete (model runtime, same stacked branch)**: 18 findings — 13
+  fixed, 2 already fixed upstream, 2 duplicates, 1 unverifiable (truncated
+  catalog claim outside owned files). Detection accumulation is bounded per
+  batch; the plan dtype gate checks exactly the fed bands and mirrors the
+  multi-input feed-count/dynamic-frame refusals; the ensemble enforces its
+  own EO contract and detection override bounds and tallies vote classes;
+  publish orphan-recovery checks every remove/rename; FlightGuard unlocks
+  before finishing an aborted flight (no self-deadlock); cv::dnn named
+  inference forwards only the requested heads in order; OpenVINO GPU reports
+  an honest plugin device; provenance docs match the identity/digest
+  contract; a python-worker replay crash marks the session permanently dead;
+  TensorRT refuses CPU resolutions. New suite:
+  `tests/test_operators_swarm_w1_26.cpp` (4 cases).
 
 ## Resuming on another machine
 

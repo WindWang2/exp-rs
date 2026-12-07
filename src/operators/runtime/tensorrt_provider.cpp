@@ -350,6 +350,15 @@ ModelRuntimePtr makeTensorRtRuntime( const ModelInfo &model,
                                      const ModelHardwareCapabilities &hw,
                                      std::string *errorMessage )
 {
+  // TensorRT is CUDA-only: a CPU resolution must refuse instead of silently
+  // executing on cuda:0 and bypassing the VRAM ledger (#2159).
+  if ( !model.runtime.gpu || model.runtime.device == "cpu" )
+  {
+    if ( errorMessage )
+      *errorMessage = "tensorrt requires a CUDA device request "
+                      "(manifest runtime.gpu=true and runtime.device != cpu)";
+    return nullptr;
+  }
   if ( model.resolvedArtifactPath.empty() )
   {
     if ( errorMessage )

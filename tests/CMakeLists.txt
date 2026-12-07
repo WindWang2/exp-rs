@@ -823,6 +823,28 @@ target_compile_definitions(test_operators_swarm_w1_24 PRIVATE
 )
 sicnu_discover_tests(test_operators_swarm_w1_24)
 
+# Issue sweep 2026-12-07: runtime-plane honesty cases (cluster W1-26).
+# OpenCV-gated like test_r25_b_inference_plan: the runtime headers pull cv.
+if(SICNU_HAS_OPENCV AND OpenCV_FOUND AND OpenCV_imgproc_FOUND)
+  add_executable(test_operators_swarm_w1_26 test_operators_swarm_w1_26.cpp)
+  target_link_libraries(test_operators_swarm_w1_26 PRIVATE
+    Catch2::Catch2WithMain
+    Qt6::Core
+    qgis_core
+    sicnu_processing
+    sicnu_task_center
+    sicnu_operators
+    ${OpenCV_LIBS}
+  )
+  sicnu_link_jsoncpp(test_operators_swarm_w1_26)
+  target_include_directories(test_operators_swarm_w1_26 PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_BINARY_DIR}
+  )
+  sicnu_discover_tests(test_operators_swarm_w1_26)
+endif()
+
 # R35-T03: catalog query admission, instrument parity, bounded JSON reads and
 # directory walks, checked tile math, single-open reader metadata.
 sicnu_add_io_test(test_r35_t03_data_io_catalog)
