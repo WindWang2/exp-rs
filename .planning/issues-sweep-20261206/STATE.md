@@ -286,6 +286,10 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   cover the changes.
 
 
+- **W1-40 complete (scripts, same stacked branch)**: 1/1 already fixed —
+  overlap_scan.py imports EXIT_FAILURE from dev_common, so an unresolvable
+  --base returns its typed failure instead of a NameError. New case:
+  `tests/test_scripts_swarm_w1_40.cpp` (runs the script with a bogus ref).
 - **W1-39 complete (verify adapters/workflow, same stacked branch)**: 4/4
   fixed. The GDAL grid probe consults bandSentinelMatches before counting
   non-finite samples (a NaN-NoData raster reports its real nodata fraction);
@@ -340,8 +344,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
 
 ## Remaining queue
 
-- W1 (P2 self-developed): 40–42
-  (01–39 have complete ledgers and `.done` markers).
+- W1 (P2 self-developed): 41–42
+  (01–40 have complete ledgers and `.done` markers).
 - W2: vendored QGIS core/gui P2 (23 clusters).
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
