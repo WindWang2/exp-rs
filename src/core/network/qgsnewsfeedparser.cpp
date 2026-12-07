@@ -375,6 +375,9 @@ void QgsNewsFeedParser::fetchImageForEntry( const QgsNewsFeedParser::Entry &entr
 {
   // start fetching image
   QgsNetworkContentFetcher *fetcher = new QgsNetworkContentFetcher();
+  // The fetcher has no parent. If the parser is destroyed first its finish
+  // connection is dropped and nobody would ever delete the fetcher.
+  connect( this, &QObject::destroyed, fetcher, [fetcher] { fetcher->deleteLater(); } );
   connect( fetcher, &QgsNetworkContentFetcher::finished, this, [this, fetcher, entry] {
     const auto findIter = std::find_if( mEntries.begin(), mEntries.end(), [entry]( const QgsNewsFeedParser::Entry &candidate ) { return candidate.key == entry.key; } );
     if ( findIter != mEntries.end() )

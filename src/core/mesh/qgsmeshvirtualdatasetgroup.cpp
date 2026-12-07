@@ -116,7 +116,7 @@ QgsMeshDataset *QgsMeshVirtualDatasetGroup::dataset( int index ) const
 
 QgsMeshDatasetMetadata QgsMeshVirtualDatasetGroup::datasetMetadata( int datasetIndex ) const
 {
-  if ( datasetIndex < 0 && datasetIndex >= mDatasetMetaData.count() )
+  if ( datasetIndex < 0 || datasetIndex >= mDatasetMetaData.count() )
     return QgsMeshDatasetMetadata();
 
   return mDatasetMetaData.at( datasetIndex );

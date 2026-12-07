@@ -221,7 +221,10 @@ QgsNetworkAccessManager *QgsNetworkAccessManager::instance( Qt::ConnectionType c
   {
     QgsDebugMsgLevel( u"Initializing new network access manager for %1thread: %2"_s.arg( QThread::currentThread() == qApp->thread() ? u"MAIN "_s : QString() ).arg( reinterpret_cast< qint64 >( QThread::currentThread() ), 0, 16 ), 2 );
     nam->setupDefaultProxyAndCache( connectionType );
-    nam->setCacheDisabled( sMainNAM->cacheDisabled() );
+    // A worker thread can win the race to create the first NAM; sMainNAM is
+    // only set when the current thread is the app thread.
+    if ( sMainNAM )
+      nam->setCacheDisabled( sMainNAM->cacheDisabled() );
   }
   else
   {

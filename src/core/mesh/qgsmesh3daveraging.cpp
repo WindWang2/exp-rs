@@ -54,6 +54,8 @@ QgsMesh3DAveragingMethod *QgsMesh3DAveragingMethod::createFromXml( const QDomEle
       ret = std::make_unique<QgsMeshElevationAveragingMethod>();
       break;
   }
+  if ( !ret )
+    return nullptr; // unknown/absent method attribute
   ret->readXml( elem );
   return ret.release();
 }

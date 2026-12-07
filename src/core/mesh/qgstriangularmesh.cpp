@@ -354,7 +354,7 @@ QgsPointXY QgsTriangularMesh::transformFromLayerToTrianglesCoordinates( const Qg
   else
     mapPoint = point;
 
-  return point;
+  return mapPoint; // the transformed point, not the original map-unit point
 }
 
 int QgsTriangularMesh::faceIndexForPoint( const QgsPointXY &point ) const

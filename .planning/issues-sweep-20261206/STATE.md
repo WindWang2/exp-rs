@@ -286,6 +286,18 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   cover the changes.
 
 
+- **W2-08 complete (vendored QGIS core mesh/network P2, same stacked
+  branch)**: 20 findings fixed. Unknown averaging methods deserialise to
+  null; advanced/topological mesh triangulation failures free their p2t
+  points and log; temporal capabilities keep the earliest start; mesh layer
+  guards the native-face bounds, a failed provider, a null triangular mesh
+  and reports the save result; per-group Z ranges keep negative upper bounds;
+  trace tail length is read as double; wind-barb min/max are no longer
+  swapped; virtual dataset bounds use `||`; triangle conversion returns the
+  converted point; the NAM main-thread guard, redirect custom headers, the
+  fetcher registry temp path and fetched() notification, the task's fetcher
+  mutex, the news fetcher lifetime and numeric-format replacement deletion
+  are all fixed. New suite: `tests/test_core_swarm_w2_08.cpp` (4 cases).
 - **W2-07 complete (vendored QGIS core layout/maprenderer P2, same stacked
   branch)**: 17 findings fixed. Composition conversion reads the SVG start
   marker and per-frame section attributes from the right elements and guards
@@ -461,8 +473,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   `.done` markers (01–42); W1-42 recorded the cross-wave follow-ups
   (vendored QGIS mesh dataset/setMinimumNumberInputs -> W2, remaining
   otb_binary_morphological CHANNEL, windowed raster streaming).
-- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-07 complete,
-  W2-08..23 pending.
+- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-08 complete,
+  W2-09..23 pending.
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and

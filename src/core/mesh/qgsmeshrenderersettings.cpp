@@ -790,7 +790,7 @@ void QgsMeshRendererVectorSettings::setTracesSettings( const QgsMeshRendererVect
 
 void QgsMeshRendererVectorTracesSettings::readXml( const QDomElement &elem )
 {
-  mMaximumTailLength = elem.attribute( u"maximum-tail-length"_s ).toInt();
+  mMaximumTailLength = elem.attribute( u"maximum-tail-length"_s ).toDouble();
   mMaximumTailLengthUnit = static_cast<Qgis::RenderUnit>( elem.attribute( u"maximum-tail-length-unit"_s ).toInt() );
   mParticlesCount = elem.attribute( u"particles-count"_s ).toInt();
 }

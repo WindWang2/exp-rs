@@ -183,18 +183,27 @@ void QgsFetchedContent::taskCompleted()
         }
       }
 
-      mFile = std::make_unique<QTemporaryFile>( extension.isEmpty() ? QString( "XXXXXX" ) : QString( "%1/XXXXXX.%2" ).arg( QDir::tempPath(), extension ) );
+      // Always create the temporary file under the system temp directory; a
+      // bare "XXXXXX" template used the process CWD when no extension was
+      // known.
+      const QString templatePath = extension.isEmpty() ? QStringLiteral( "%1/XXXXXX" ).arg( QDir::tempPath() )
+                                  : QStringLiteral( "%1/XXXXXX.%2" ).arg( QDir::tempPath(), extension );
+      mFile = std::make_unique<QTemporaryFile>( templatePath );
       if ( !mFile->open() )
       {
         QgsDebugError( u"Can't open temporary file %1"_s.arg( mFile->fileName() ) );
         mStatus = QgsFetchedContent::Failed;
-        return;
+        mError = QNetworkReply::UnknownNetworkError;
+        mFilePath = QString();
       }
-      mFile->write( reply->readAll() );
-      // Qt docs notes that on some system if fileName is not called before close, file might get deleted
-      mFilePath = mFile->fileName();
-      mFile->close();
-      mStatus = QgsFetchedContent::Finished;
+      else
+      {
+        mFile->write( reply->readAll() );
+        // Qt docs notes that on some system if fileName is not called before close, file might get deleted
+        mFilePath = mFile->fileName();
+        mFile->close();
+        mStatus = QgsFetchedContent::Finished;
+      }
     }
     else
     {

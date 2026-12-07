@@ -20,6 +20,7 @@
 #include "qgis.h"
 #include "qgscircle.h"
 #include "qgsgeometryutils.h"
+#include "qgslogger.h"
 #include "qgsmesheditor.h"
 #include "qgsmessagelog.h"
 
@@ -2285,10 +2286,11 @@ QgsTopologicalMesh::Changes QgsTopologicalMesh::insertVertexInFacesEdge( int fac
     QVector<int> newBoundary = initialFace;
     newBoundary.insert( newVertexPosition, addedVertexIndex );
 
+    std::vector<p2t::Point *> faceToFill;
     try
     {
       QHash<p2t::Point *, int> mapPoly2TriPointToVertex;
-      std::vector<p2t::Point *> faceToFill( newBoundary.count() );
+      faceToFill.resize( newBoundary.count() );
       for ( int i = 0; i < newBoundary.count(); ++i )
       {
         QgsMeshVertex vert;
@@ -2388,6 +2390,10 @@ QgsTopologicalMesh::Changes QgsTopologicalMesh::insertVertexInFacesEdge( int fac
     }
     catch ( ... )
     {
+      // faceToFill is owned here and the success path's qDeleteAll was skipped.
+      for ( p2t::Point *pt : faceToFill )
+        delete pt;
+      QgsDebugError( QStringLiteral( "Mesh triangulation failed while filling a face boundary" ) );
       return false;
     }
 

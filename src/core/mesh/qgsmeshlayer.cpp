@@ -914,6 +914,8 @@ int QgsMeshLayer::closestEdge( const QgsPointXY &point, double searchRadius, Qgs
 
   const QgsRectangle searchRectangle( point.x() - searchRadius, point.y() - searchRadius, point.x() + searchRadius, point.y() + searchRadius );
   const QgsTriangularMesh *mesh = triangularMesh();
+  if ( !mesh )
+    return -1;
   // search for the closest edge in search area from point
   const QList<int> edgeIndexes = mesh->edgeIndexesForRectangle( searchRectangle );
   int selectedIndex = -1;
@@ -1013,7 +1015,7 @@ int QgsMeshLayer::closestFace( const QgsPointXY &point, double searchRadius, Qgs
   for ( const int faceIndex : faceIndexes )
   {
     const int nativefaceIndex = mesh->trianglesToNativeFaces().at( faceIndex );
-    if ( nativefaceIndex < 0 && nativefaceIndex >= mesh->faceCentroids().count() )
+    if ( nativefaceIndex < 0 || nativefaceIndex >= mesh->faceCentroids().count() )
       continue;
     const QgsPointXY centroid = mesh->faceCentroids()[nativefaceIndex];
     const double dist = point.distance( centroid );
@@ -1215,7 +1217,7 @@ bool QgsMeshLayer::commitFrameEditing( const QgsCoordinateTransform &transform, 
   mDatasetGroupStore = std::make_unique<QgsMeshDatasetGroupStore>( this );
   mDatasetGroupStore->setPersistentProvider( mDataProvider, QStringList() );
   resetDatasetGroupTreeItem();
-  return true;
+  return res; // report the saveMeshFrame result instead of always succeeding
 }
 
 bool QgsMeshLayer::rollBackFrameEditing( const QgsCoordinateTransform &transform, bool continueEditing )
@@ -2017,7 +2019,8 @@ bool QgsMeshLayer::readXml( const QDomNode &layer_node, QgsReadWriteContext &con
   QString errorMsg;
   readSymbology( layer_node, errorMsg, context );
 
-  if ( !mTemporalProperties->timeExtent().begin().isValid() || mTemporalProperties->alwaysLoadReferenceTimeFromSource() )
+  if ( dataProvider()
+       && ( !mTemporalProperties->timeExtent().begin().isValid() || mTemporalProperties->alwaysLoadReferenceTimeFromSource() ) )
     temporalProperties()->setDefaultsFromDataProviderTemporalCapabilities( dataProvider()->temporalCapabilities() );
 
   // read static dataset

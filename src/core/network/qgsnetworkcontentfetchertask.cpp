@@ -38,21 +38,31 @@ QgsNetworkContentFetcherTask::QgsNetworkContentFetcherTask( const QNetworkReques
 
 QgsNetworkContentFetcherTask::~QgsNetworkContentFetcherTask()
 {
-  if ( mFetcher )
-    mFetcher->deleteLater();
+  QgsNetworkContentFetcher *fetcher = nullptr;
+  {
+    const QMutexLocker locker( &mFetcherMutex );
+    fetcher = mFetcher;
+    mFetcher = nullptr;
+  }
+  if ( fetcher )
+    fetcher->deleteLater();
 }
 
 bool QgsNetworkContentFetcherTask::run()
 {
-  mFetcher = new QgsNetworkContentFetcher();
+  QgsNetworkContentFetcher *fetcher = new QgsNetworkContentFetcher();
+  {
+    const QMutexLocker locker( &mFetcherMutex );
+    mFetcher = fetcher;
+  }
   QEventLoop loop;
 
   // We need to set the event loop (and not 'this') as receiver for all signal to ensure execution
   // in the same thread and in the same order of emission. Indeed 'this' and 'loop' lives in
   // different thread because they have been created in different thread.
 
-  connect( mFetcher, &QgsNetworkContentFetcher::finished, &loop, &QEventLoop::quit );
-  connect( mFetcher, &QgsNetworkContentFetcher::downloadProgress, &loop, [this]( qint64 bytesReceived, qint64 bytesTotal ) {
+  connect( fetcher, &QgsNetworkContentFetcher::finished, &loop, &QEventLoop::quit );
+  connect( fetcher, &QgsNetworkContentFetcher::downloadProgress, &loop, [this]( qint64 bytesReceived, qint64 bytesTotal ) {
     if ( !isCanceled() && bytesTotal > 0 )
     {
       const int progress = ( bytesReceived * 100 ) / bytesTotal;
@@ -65,7 +75,7 @@ bool QgsNetworkContentFetcherTask::run()
 
 
   bool hasErrorOccurred = false;
-  connect( mFetcher, &QgsNetworkContentFetcher::errorOccurred, &loop, [&hasErrorOccurred, this]( QNetworkReply::NetworkError code, const QString &errorMsg ) {
+  connect( fetcher, &QgsNetworkContentFetcher::errorOccurred, &loop, [&hasErrorOccurred, this]( QNetworkReply::NetworkError code, const QString &errorMsg ) {
     hasErrorOccurred = true;
     emit errorOccurred( code, errorMsg );
   } );
@@ -74,7 +84,7 @@ bool QgsNetworkContentFetcherTask::run()
   QNetworkRequest request = mRequest;
   mHeaders.updateNetworkRequest( request );
 
-  mFetcher->fetchContent( request, mAuthcfg );
+  fetcher->fetchContent( request, mAuthcfg );
   loop.exec();
   if ( !isCanceled() )
     setProgress( 100 );
@@ -85,23 +95,31 @@ bool QgsNetworkContentFetcherTask::run()
 
 void QgsNetworkContentFetcherTask::cancel()
 {
+  const QMutexLocker locker( &mFetcherMutex );
   if ( mFetcher )
-    mFetcher->cancel();
+  {
+    // The fetcher lives in the worker thread; queue the cancel there rather
+    // than touching its reply from the caller's thread.
+    QMetaObject::invokeMethod( mFetcher, &QgsNetworkContentFetcher::cancel, Qt::QueuedConnection );
+  }
 
   QgsTask::cancel();
 }
 
 QNetworkReply *QgsNetworkContentFetcherTask::reply()
 {
+  const QMutexLocker locker( &mFetcherMutex );
   return mFetcher ? mFetcher->reply() : nullptr;
 }
 
 QString QgsNetworkContentFetcherTask::contentDispositionFilename() const
 {
+  const QMutexLocker locker( &mFetcherMutex );
   return mFetcher ? mFetcher->contentDispositionFilename() : QString();
 }
 
 QString QgsNetworkContentFetcherTask::contentAsString() const
 {
+  const QMutexLocker locker( &mFetcherMutex );
   return mFetcher ? mFetcher->contentAsString() : QString();
 }

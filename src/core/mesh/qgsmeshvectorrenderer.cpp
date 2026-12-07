@@ -467,7 +467,10 @@ QgsMeshVectorWindBarbRenderer::QgsMeshVectorWindBarbRenderer(
   QgsRenderContext &context,
   QSize size
 )
-  : QgsMeshVectorArrowRenderer( m, datasetValues, datasetValuesMag, datasetMagMinimumValue, datasetMagMaximumValue, dataType, settings, context, size )
+  // QgsMeshVectorArrowRenderer's parameters are (maximum, minimum); the wind
+  // barb constructor previously passed its own (minimum, maximum) straight
+  // through, so mMaxMag held the smallest magnitude.
+  : QgsMeshVectorArrowRenderer( m, datasetValues, datasetValuesMag, datasetMagMaximumValue, datasetMagMinimumValue, dataType, settings, context, size )
 {
   const QgsCoordinateReferenceSystem mapCrs = mContext.coordinateTransform().destinationCrs();
   mGeographicTransform = QgsCoordinateTransform( mapCrs, mapCrs.toGeographicCrs(), mContext.coordinateTransform().context() );

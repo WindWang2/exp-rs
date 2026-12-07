@@ -25,7 +25,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #1934 | app | 165 (32/133) | 32 | 10 | 21 | 1 | 133 |
 | #1935 | build-ci-tests | 28 (8/20) | 0 | 0 | 0 | 0 | 28 |
 | #1936 | cli | 18 (4/14) | 4 | 1 | 3 | 0 | 14 |
-| #1937 | core | 939 (273/666) | 130 | 129 | 1 | 0 | 809 |
+| #1937 | core | 939 (273/666) | 150 | 149 | 1 | 0 | 789 |
 | #1938 | data | 40 (4/36) | 4 | 1 | 2 | 1 | 36 |
 | #1940 | experiment | 26 (3/23) | 3 | 0 | 3 | 0 | 23 |
 | #1941 | geospatial | 53 (12/41) | 12 | 3 | 9 | 0 | 41 |
@@ -51,7 +51,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #2170 | tests | 878 (273/605) | 0 | 0 | 0 | 0 | 878 |
 | #2171 | build-ci | 233 (86/147) | 0 | 0 | 0 | 0 | 233 |
 | #2172 | vendored | 29 (5/24) | 0 | 0 | 0 | 0 | 29 |
-| **total** | | **5478** | **668** | **522** | **96** | **40** | **4810** |
+| **total** | | **5478** | **688** | **542** | **96** | **40** | **4790** |
 
 `remaining` counts every finding not dispositioned in this PR; the issue stays
 open with that count. The resumable work packets are the 311 file-disjoint
@@ -412,6 +412,8 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-core-P2-08` | #1937 | P2 | confirmed | fixed | — | The upgrade is now `mIsReadOnly \|\| !fileInfo.isWritable()`. The capability-change signal logic below is unchanged; auth storage suites pass. |
 | `R1-core-P2-09` | #1937 | P2 | confirmed | fixed | `auth expansion flags do not overlap [R1-core-P2-09]` | NetworkProxy is now 0x10, the next free bit. The case asserts the value and that its intersection with NetworkReply/DataSourceUri is empty while All still includes it. |
 | `R1-core-P2-10` | #1937 | P2 | confirmed | fixed | — | The regex is now an anchored RFC 3986 scheme (^[A-Za-z][A-Za-z0-9+.\-]*://). Browser data-collection suites cover the item lifecycle. |
+| `R1-core-P2-100` | #1937 | P2 | confirmed | fixed | — | A QMutex guards the pointer; cancel queues the cancellation onto the fetcher's thread with invokeMethod, and the destructor takes the pointer under the lock. Network probe suite passes. |
+| `R1-core-P2-101` | #1937 | P2 | confirmed | fixed | — | The cache-disabled copy is conditional on sMainNAM. Network probe suite passes. |
 | `R1-core-P2-109` | #1937 | P2 | confirmed | fixed | — | After a successful load every failure path now drops the root component (delete plugin) and calls loader->unload() before deleting the loader; unload() only succeeds once the instance is gone, so the library is actually released. The already-loaded-name branch had the same shape (unload with a live instance) and was fixed with it. A test needs a real failing plugin .so; the plugin_host fixture suites cover the success paths. |
 | `R1-core-P2-11` | #1937 | P2 | confirmed | fixed | — | The throttle now only applies when mLastScan.isValid(). The watcher path is exercised by the browser suites. |
 | `R1-core-P2-12` | #1937 | P2 | confirmed | fixed | — | The early returns were restructured into failure guards; the success path now falls through to cache initialisation and the authDatabaseChanged signal. Exercising it needs a configured auth database; the auth suites pass. |
@@ -531,6 +533,24 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-core-P2-79` | #1937 | P2 | confirmed | fixed | — | The predecessor lookup now requires beginRow > 0; beginRow 0 starts at destPos 0. Layout model suites pass. |
 | `R1-core-P2-80` | #1937 | P2 | confirmed | fixed | `map renderer cache queries use the cache and stay consistent [R1-core-P2-80]` | Both readers now take QMutexLocker(&mMutex). The case exercises both calls and the clear path (a deadlock or stale read fails it). |
 | `R1-core-P2-81` | #1937 | P2 | confirmed | fixed | `erasing layer results also drops its annotation index entries [R1-core-P2-81]` | The index wrapper gained remove(), and eraseResultsFromLayers removes every annotation detail from the R-tree before freeing the vector. The case appends one annotation, erases its layer and asserts the bounds query is empty. |
+| `R1-core-P2-82` | #1937 | P2 | confirmed | fixed | — | The comparison is now `< begin` (earliest start). Temporal-capability suites pass. |
+| `R1-core-P2-83` | #1937 | P2 | confirmed | fixed | `an unknown mesh averaging method deserialises to null [R1-core-P2-83]` | A null ret now returns nullptr before readXml. The case deserialises method=999 and asserts null. |
+| `R1-core-P2-84` | #1937 | P2 | confirmed | fixed | — | The catch deletes the still-owned points and logs the failure. Mesh editing suites cover the success path. |
+| `R1-core-P2-85` | #1937 | P2 | confirmed | fixed | — | The guard uses \|\|. Mesh layer suite paths pass. |
+| `R1-core-P2-86` | #1937 | P2 | confirmed | fixed | — | The defaults are only applied when dataProvider() is non-null. Mesh layer suites pass. |
+| `R1-core-P2-87` | #1937 | P2 | confirmed | fixed | — | A null triangular mesh now returns -1. Mesh layer suites pass. |
+| `R1-core-P2-88` | #1937 | P2 | confirmed | fixed | — | The final return reports res; the continue-editing branch already returned it. Mesh editing suites pass. |
+| `R1-core-P2-89` | #1937 | P2 | confirmed | fixed | `an all-negative per-group Z range has the correct upper bound [R1-core-P2-89]` | The initial upper is -max(). The case aggregates one (-100,-10) group and pins both bounds. |
+| `R1-core-P2-90` | #1937 | P2 | confirmed | fixed | `vector trace tail length keeps its fractional value [R1-core-P2-90]` | readXml uses toDouble. The case round-trips 1.5. |
+| `R1-core-P2-91` | #1937 | P2 | confirmed | fixed | — | The guard uses \|\|. Virtual dataset group suites pass. |
+| `R1-core-P2-92` | #1937 | P2 | confirmed | fixed | — | faceToFill is declared outside the try and the catch deletes its points and logs the failure. Mesh editing suites pass. |
+| `R1-core-P2-93` | #1937 | P2 | confirmed | fixed | — | The function returns mapPoint. Mesh triangulation suites pass. |
+| `R1-core-P2-94` | #1937 | P2 | confirmed | fixed | — | The arguments are now in (max, min) order. Vector renderer suites pass. |
+| `R1-core-P2-95` | #1937 | P2 | confirmed | fixed | — | The success write moved into an else branch so the function always reaches emit fetched(); the failure also sets an error code and clears the path. |
+| `R1-core-P2-96` | #1937 | P2 | confirmed | fixed | — | Both template branches are now absolute paths under QDir::tempPath(). |
+| `R1-core-P2-97` | #1937 | P2 | confirmed | fixed | — | A parser-destroyed connection now schedules deleteLater on the fetcher, independent of the parser's lifetime. |
+| `R1-core-P2-98` | #1937 | P2 | confirmed | fixed | `replacing a numeric format with the same id keeps one live entry [R1-core-P2-98]` | The old instance is deleted after the insert (same-pointer registration is a no-op). The case registers two basic formats and asserts the registry's format list is unchanged with one basic entry; the delete is visible under ASan. |
+| `R1-core-P2-99` | #1937 | P2 | confirmed | fixed | — | The redirect reuses mReply->request() (which carries the headers) and only replaces the URL. Network probe suite passes. |
 | `R1-data-P2-02` | #1938 | P2 | confirmed | fixed | `Smart collections reject predicates the query vocabulary cannot express [F-S-data-05-02]` | Duplicate of F-S-data-05-02 (R1 wrote the same SmartPredicate.op defect); fixed once in workspace_service.cpp and pinned by the same case. |
 | `R1-geospatial-P2-07` | #1941 | P2 | confirmed | fixed | `stage sweep keeps a live transaction's sidecars [R1-geospatial-P2-07]` | After reading the ledgers the sweep expands liveStagedPaths through atomic_fs::sidecarsFor() into liveSidecarPaths and exempts those paths whether pass 1 called them staged_file or pass 2 called them staged_sidecar. The regression creates a live staged GTiff plus its .aux.xml and asserts both survive remove=true. |
 | `R1-geospatial-P2-08` | #1941 | P2 | confirmed | fixed | — | Same defect as F-S-geospatial-07-01 (fallback reset HTTP timeouts to nullptr and dropped #809 for the rest of the probe); fixed once in probe.cpp by saving/restoring the scope values around the fallback open. |
