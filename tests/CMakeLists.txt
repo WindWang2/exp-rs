@@ -22019,3 +22019,20 @@ target_include_directories(test_app_swarm_w1_12 PRIVATE
 )
 sicnu_link_jsoncpp(test_app_swarm_w1_12)
 sicnu_discover_tests(test_app_swarm_w1_12)
+
+# Issue sweep 2026-12-07: data-governance/cache cases (cluster W1-14).
+# Registration mirrors test_governance_store/test_execution_fingerprint.
+sicnu_add_test(test_data_swarm_w1_14 TIMEOUT 300)
+target_link_libraries(test_data_swarm_w1_14 PRIVATE
+  SQLite::SQLite3
+  GDAL::GDAL
+)
+
+# Issue sweep 2026-12-07: dataset/foundry/leakage/patch cases (cluster W1-15).
+# Registration mirrors test_split_leakage plus SQLite (DatasetStore cases).
+sicnu_add_test(test_data_swarm_w1_15 TIMEOUT 300)
+target_link_libraries(test_data_swarm_w1_15 PRIVATE
+  Sicnu::dataset
+  SQLite::SQLite3
+  GDAL::GDAL
+)

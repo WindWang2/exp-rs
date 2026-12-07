@@ -470,7 +470,8 @@ TEST_CASE( "workflow_analysis: band-role demands are satisfied across a node's i
         "nodes": [
           { "id": "fuse", "operator": "rs:fusion_gram_schmidt",
             "params": { "output": "fused.tif" },
-            "inputs": [ { "input": "ms" }, { "input": "pan" } ],
+            "inputs": [ { "input": "ms", "as": "ms" },
+                        { "input": "pan", "as": "pan" } ],
             "outputs": [ { "name": "output", "artifact": { "kind": "raster" } } ] }
         ],
         "expectations": { "output_dir": "/tmp/out" }

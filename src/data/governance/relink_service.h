@@ -56,11 +56,11 @@ class RelinkService
 
     /// Relinks one asset to a new locator. Fails with a diagnostic when the
     /// DataManager rejects the replacement (structure incompatibility). When
-    /// @p verifyFingerprint is set and the stored digest is non-empty, a
-    /// target whose digest cannot be computed fails
-    /// (`relink.fingerprint_unreadable`) and is not relocated; a computed
-    /// digest that differs fails (`relink.fingerprint_mismatch`). An empty
-    /// stored fingerprint does not block.
+    /// @p verifyFingerprint is set, the comparison is fail-closed: a missing
+    /// stored digest fails (`relink.fingerprint_unavailable`), a target whose
+    /// digest cannot be computed fails (`relink.fingerprint_unreadable`), and
+    /// a computed digest that differs fails (`relink.fingerprint_mismatch`);
+    /// none of them relocates the asset.
     bool relinkAsset( const QString &assetId, const QString &newPath,
                       QVector<Diagnostic> *diagnostics = nullptr,
                       bool verifyFingerprint = false );

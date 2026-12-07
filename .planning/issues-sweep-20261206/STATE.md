@@ -9,13 +9,19 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   dispositions, plus repairs of three pre-existing master reds (surface
   snapshot, D8 capability sidecar, cli_outputs partial export) and the
   i18n translations.
-- **Phase 2 (branch `track/issues-all-20261207`)**: 8 clusters complete and
+- **Phase 2 (branch `track/issues-all-20261207`)**: 10 clusters complete and
   committed — W1-04, W1-05, W1-07, W1-08, W1-09, W1-10, W1-11, W1-12
-  (127 findings dispositioned; every cluster has a ledger in `ledgers/`).
-- **Interrupted (partial, no ledger lines)**: W1-14 (data, 17 findings) and
-  W1-15 (dataset, 14 findings) were stopped mid-run. Their edits are in the
-  WIP commit on this branch — they must be re-verified from scratch before
-  trusting any of them.
+  (127 findings) plus W1-14 (data, 17) and W1-15 (dataset, 14) resumed from
+  the WIP handoff and re-verified (158 findings dispositioned; every cluster
+  has a ledger in `ledgers/` with a `.done` marker).
+- **W1-14/15 handoff resolved**: the interrupted edits were re-read against
+  the regenerated briefs, the missing findings were implemented (relink
+  fail-closed, remote-locator cleanup, annotation tip, leakage pair dedupe/
+  budget, patch NoData modes + random cap, promotePair source guard), and
+  regression suites `tests/test_data_swarm_w1_14.cpp` /
+  `tests/test_data_swarm_w1_15.cpp` were added (plus cases in
+  `test_workspace_services`, `test_virtual_raster_preflight`,
+  `test_split_leakage`).
 
 ## Resuming on another machine
 
@@ -42,7 +48,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
 
 ## Remaining queue
 
-- W1 (P2 self-developed): 13, 16–42 (W1-14/15 need a fresh pass).
+- W1 (P2 self-developed): 01, 02, 16–20, 22–28, 30–35, 37–42
+  (03–15, 21, 29, 36 have complete ledgers and `.done` markers).
 - W2: vendored QGIS core/gui P2 (23 clusters).
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
@@ -54,3 +61,16 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
 - `test_agent_swarm_w1_04`, `test_agent_swarm_w1_05`,
   `test_analysis_swarm_w1_07` build and pass locally (MSVC debug build).
 - The phase-1 batch has full local runtime evidence in `LEDGER.md`.
+- Local Linux GCC debug verification of this branch: the 10 in-scope binaries
+  (`test_agent_swarm_w1_04/05`, `test_analysis_swarm_w1_07`,
+  `test_app_swarm_w1_08/09/10/11/12`, `test_data_swarm_w1_14/15`) all pass,
+  along with the affected existing suites (`test_dataset_version_migration`,
+  `test_workspace_services`, `test_virtual_raster_preflight`,
+  `test_split_leakage`, `test_leakage_audit_coverage`, `test_governance_store`,
+  `test_sample_label_annotation`, `test_platform7_library`,
+  `test_r33_t03_patch_budget`, `test_execution_fingerprint`,
+  `test_harness9_contracts`). This pass also repaired four latent test defects
+  (W1-04 no QgsApplication harness, W1-05 ports/IR, W1-09 accuracy panel had
+  zero columns, W1-12 ROI feature insert) and one production defect the tests
+  exposed (per-class accuracy table column count). CI remains the
+  cross-platform authority.

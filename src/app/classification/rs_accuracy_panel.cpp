@@ -98,6 +98,11 @@ RsAccuracyPanel::RsAccuracyPanel( QWidget *parent )
 
   mPerClass = new QTableWidget( this );
   mPerClass->setObjectName( QStringLiteral( "rsAccuracyPerClass" ) );
+  // Qt's setHorizontalHeaderLabels() only labels existing columns; with a
+  // fresh 0x0 table it leaves columnCount()==0, so every setItem(i, 1..3)
+  // below was out of range and the whole per-class table rendered empty
+  // (F-S-app-classification-03-01 regression test caught it).
+  mPerClass->setColumnCount( 4 );
   mPerClass->setHorizontalHeaderLabels(
     QStringList{ tr( "Class" ), tr( "Producer's Accuracy" ),
                  tr( "User's Accuracy" ), tr( "F1" ) } );

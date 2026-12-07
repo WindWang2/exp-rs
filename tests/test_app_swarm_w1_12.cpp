@@ -133,7 +133,11 @@ QgsVectorLayer *makeRoiLayer( const QString &crs, const QString &wkt )
   }
   QgsFeature feature;
   feature.setGeometry( QgsGeometry::fromWkt( wkt ) );
-  if ( !roi->addFeature( feature ) )
+  // QgsVectorLayer::addFeature() needs an edit buffer; the memory provider's
+  // addFeatures() is the pattern the sibling ROI suites use.
+  QgsFeatureList features{ feature };
+  if ( !roi->dataProvider()
+       || !roi->dataProvider()->addFeatures( features ) )
   {
     delete roi;
     return nullptr;
@@ -202,7 +206,7 @@ TEST_CASE( "LabSpec loader: v3 documents validate the v2 structured fields [F-S-
   ensureApp();
   QTemporaryDir dir;
   REQUIRE( dir.isValid() );
-  const QString path = writeLabSpec( dir, QStringLiteral( "lab99_v3fields" ), R"({
+  const QString path = writeLabSpec( QDir( dir.path() ), QStringLiteral( "lab99_v3fields" ), R"({
   "spec_version": 3,
   "id": "lab99_v3fields",
   "title": "V3 fields",
@@ -227,7 +231,7 @@ TEST_CASE( "LabSpec loader: non-string operator_id/action fail typed instead of 
   QTemporaryDir dir;
   REQUIRE( dir.isValid() );
 
-  const QString opPath = writeLabSpec( dir, QStringLiteral( "lab99_opguard" ), R"({
+  const QString opPath = writeLabSpec( QDir( dir.path() ), QStringLiteral( "lab99_opguard" ), R"({
   "spec_version": 1,
   "id": "lab99_opguard",
   "title": "Op guard",
@@ -244,7 +248,7 @@ TEST_CASE( "LabSpec loader: non-string operator_id/action fail typed instead of 
   INFO( opError.reason.toStdString() );
   CHECK( opError.reason.contains( QStringLiteral( "operator_id must be a string" ) ) );
 
-  const QString actionPath = writeLabSpec( dir, QStringLiteral( "lab99_actionguard" ), R"({
+  const QString actionPath = writeLabSpec( QDir( dir.path() ), QStringLiteral( "lab99_actionguard" ), R"({
   "spec_version": 1,
   "id": "lab99_actionguard",
   "title": "Action guard",

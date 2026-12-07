@@ -21,6 +21,7 @@
 #include "agent/layout_tools/layout_service.h"
 #include "agent/spatial_tools/spatial_tool.h"
 
+#include <qgsapplication.h>
 #include <qgslayoutitemchart.h>
 #include <qgsmultibandcolorrenderer.h>
 #include <qgsprintlayout.h>
@@ -70,6 +71,28 @@ void w104WriteFile( const QString &path, const std::string &contents )
   file.close();
 }
 
+/// This binary uses Catch2WithMain, so unlike test_mapspec it has no
+/// QgsApplication harness. LayoutService/QgsProject/renderer cases need one;
+/// create it once and keep it alive for the process (same pattern as the app
+/// swarm binaries).
+QgsApplication *w104EnsureApp()
+{
+  if ( QCoreApplication::instance() )
+    return qobject_cast<QgsApplication *>( QCoreApplication::instance() );
+
+  qputenv( "QT_QPA_PLATFORM", "offscreen" );
+  QCoreApplication::setOrganizationName( QStringLiteral( "sicnu-selftest" ) );
+  QCoreApplication::setApplicationName( QStringLiteral( "agent-swarm-w1-04" ) );
+
+  static int argc = 1;
+  static char arg0[] = "test_agent_swarm_w1_04";
+  static char *argv[] = { arg0, nullptr };
+  auto *app = new QgsApplication( argc, argv, true );
+  QgsApplication::initQgis();
+  QgsProject::instance()->clear();
+  return app;
+}
+
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -79,6 +102,7 @@ TEST_CASE( "export tool: a non-integer pages entry is refused, not dropped "
            "[F-S-agent-cartography-01-02]",
            "[w1-04][cartography][export]" )
 {
+  w104EnsureApp();
   auto &registry = sicnu::agent::spatial_tools::SpatialToolRegistry::instance();
   registry.registerBuiltinTools();
   const auto tool = registry.find( "cartography:export" );
@@ -207,6 +231,7 @@ TEST_CASE( "charts: inline points need finite values [F-S-agent-cartography-02-0
 TEST_CASE( "bindNativeChart: non-native kinds are refused [F-S-agent-cartography-02-04]",
            "[w1-04][cartography][chart]" )
 {
+  w104EnsureApp();
   LayoutService &layouts = LayoutService::instance();
   const QString name = QStringLiteral( "w1-04-chart-binding" );
   layouts.deleteLayout( name );
@@ -414,6 +439,7 @@ TEST_CASE( "style compiler: multiband bands are declared and range-checked "
            "[R1-agent-P2-09]",
            "[w1-04][cartography][style]" )
 {
+  w104EnsureApp();
   Json::Value block( Json::objectValue );
   block["renderertype"] = "multiband_color";
   block["bands"]["red"] = 2;

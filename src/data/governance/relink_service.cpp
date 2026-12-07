@@ -99,27 +99,36 @@ bool RelinkService::relinkAsset( const QString &assetId, const QString &newPath,
     if ( verifyFingerprint && !assetId.isEmpty() )
     {
         const std::optional<GovernedAsset> row = m_service.store().assetById( assetId );
-        if ( row && !row->contentFingerprint.isEmpty() )
+        if ( !row || row->contentFingerprint.isEmpty() )
         {
-            const QString digest = WorkspaceService::contentFingerprint( newPath );
-            if ( digest.isEmpty() )
-            {
-                if ( diagnostics )
-                    diagnostics->append( diag(
-                        QStringLiteral( "relink.fingerprint_unreadable" ),
-                        QStringLiteral( "cannot read a content fingerprint for %1 (stored fingerprint of %2)" )
-                            .arg( newPath, assetId ) ) );
-                return false;
-            }
-            if ( digest != row->contentFingerprint )
-            {
-                if ( diagnostics )
-                    diagnostics->append( diag(
-                        QStringLiteral( "relink.fingerprint_mismatch" ),
-                        QStringLiteral( "%1 does not match the stored fingerprint of %2" )
-                            .arg( newPath, assetId ) ) );
-                return false;
-            }
+            // Fail-closed (#2165): "verify" with no baseline used to skip the
+            // whole check and relocate anyway, so a corrupt/rewritten source
+            // was reported as verified without comparing anything.
+            if ( diagnostics )
+                diagnostics->append( diag(
+                    QStringLiteral( "relink.fingerprint_unavailable" ),
+                    QStringLiteral( "asset %1 has no stored content fingerprint; cannot verify %2" )
+                        .arg( assetId, newPath ) ) );
+            return false;
+        }
+        const QString digest = WorkspaceService::contentFingerprint( newPath );
+        if ( digest.isEmpty() )
+        {
+            if ( diagnostics )
+                diagnostics->append( diag(
+                    QStringLiteral( "relink.fingerprint_unreadable" ),
+                    QStringLiteral( "cannot read a content fingerprint for %1 (stored fingerprint of %2)" )
+                        .arg( newPath, assetId ) ) );
+            return false;
+        }
+        if ( digest != row->contentFingerprint )
+        {
+            if ( diagnostics )
+                diagnostics->append( diag(
+                    QStringLiteral( "relink.fingerprint_mismatch" ),
+                    QStringLiteral( "%1 does not match the stored fingerprint of %2" )
+                        .arg( newPath, assetId ) ) );
+            return false;
         }
     }
     const std::optional<AssetSnapshot> snapshot = m_dataManager.asset( AssetId::fromString( assetId ).value_or( AssetId() ) );

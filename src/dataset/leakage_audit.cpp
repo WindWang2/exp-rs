@@ -46,6 +46,13 @@ constexpr double kMaxBucketIndex = 4611686018427387904.0; // 2^62
 /// of returning a truncated report that can still read as clean.
 constexpr int kMaxLeakagePairFindings = 10000;
 
+/// Hard cap on pair COMPARISONS in the quadratic temporal/spatial scans.
+/// The findings cap alone bounds the report, not the work: a group whose
+/// pairs mostly fail the role/evidence gates still costs n² comparisons and
+/// can stall the audit on a dense bucket. Past this the audit refuses
+/// (fail-closed) instead of silently scanning a subset.
+constexpr qint64 kMaxLeakagePairComparisons = 20'000'000;
+
 bool bucketOf( double x, double cell, qint64 &bucket )
 {
     const double quotient = x / cell;
@@ -339,6 +346,8 @@ sicnu::data::Result<LeakageReport> LeakageAuditor::audit( const QString &dataset
     const auto countSamplesWith = [ &samples ]( const std::function<bool( const AuditSample & )> &pred ) {
         return std::count_if( samples.cbegin(), samples.cend(), pred );
     };
+    if ( !anySampleWith( []( const AuditSample &s ) { return !s.contentDigest.isEmpty(); } ) )
+        supported.removeAll( QStringLiteral( "exact_duplicate" ) );
     if ( !anySampleWith( []( const AuditSample &s ) { return !s.parentPolygonId.isEmpty(); } ) )
         supported.removeAll( QStringLiteral( "same_parent_polygon" ) );
     if ( !anySampleWith( []( const AuditSample &s ) { return !s.sourceObjectId.isEmpty(); } ) )
@@ -405,6 +414,34 @@ sicnu::data::Result<LeakageReport> LeakageAuditor::audit( const QString &dataset
         }
         addFinding( report, kind, left, right, evidence, foldBased );
         return true;
+    };
+    // Work budget for the quadratic sections (temporal groups and spatial
+    // bucket unions). Findings-based bounding alone does not stop an n² scan
+    // whose pairs are all gated out (F-S-dataset-03-02, #2165).
+    qint64 pairComparisons = 0;
+    bool pairScanExceeded = false;
+    const auto consumePairBudget = [&]() -> bool {
+        if ( pairScanExceeded )
+            return false;
+        if ( ++pairComparisons > kMaxLeakagePairComparisons )
+        {
+            pairScanExceeded = true;
+            return false;
+        }
+        return true;
+    };
+    const auto pairScanFailure = [&]( bool findingsCap ) {
+        return Result::failure( Diagnostic{
+            findingsCap ? QStringLiteral( "dataset.leakage_pair_cap" )
+                        : QStringLiteral( "dataset.leakage_pair_scan_cap" ),
+            findingsCap
+                ? QStringLiteral( "pairwise leakage findings exceeded the hard cap of %1; "
+                                  "audit refused instead of returning a truncated report" )
+                      .arg( kMaxLeakagePairFindings )
+                : QStringLiteral( "pairwise leakage scan exceeded the hard cap of %1 comparisons; "
+                                  "audit refused instead of scanning a subset" )
+                      .arg( kMaxLeakagePairComparisons ),
+            DiagnosticSeverity::Error } );
     };
 
     // --- exact duplicates (hash map) ---------------------------------------
@@ -582,8 +619,12 @@ sicnu::data::Result<LeakageReport> LeakageAuditor::audit( const QString &dataset
             const QVector<int> &indices = it.value();
             for ( int a = 0; a < indices.size(); ++a )
             {
+                if ( pairScanExceeded || pairCapExceeded )
+                    break;
                 for ( int b = a + 1; b < indices.size(); ++b )
                 {
+                    if ( !consumePairBudget() )
+                        break;
                     const AuditSample &left = samples.at( indices.at( a ) );
                     const AuditSample &right = samples.at( indices.at( b ) );
                     // Strictly Train-vs-Test: Validation pairs carry no
@@ -601,11 +642,14 @@ sicnu::data::Result<LeakageReport> LeakageAuditor::audit( const QString &dataset
                     evidence.insert( QStringLiteral( "train_time_ms" ),
                                      trainSample.input.timeMs );
                     evidence.insert( QStringLiteral( "test_time_ms" ), testSample.input.timeMs );
-                    addFinding( report, LeakageKind::TemporalFutureLeakage, left, right,
-                                evidence, foldBased );
+                    if ( !addBoundedFinding( LeakageKind::TemporalFutureLeakage, left, right,
+                                             evidence ) )
+                        break;
                 }
             }
         }
+        if ( pairScanExceeded || pairCapExceeded )
+            return pairScanFailure( pairCapExceeded );
     }
 
     // --- spatial pair checks (bucketed) --------------------------------------
@@ -678,10 +722,13 @@ sicnu::data::Result<LeakageReport> LeakageAuditor::audit( const QString &dataset
         }
         for ( auto it = buckets.constBegin(); it != buckets.constEnd(); ++it )
         {
+            if ( pairScanExceeded || pairCapExceeded )
+                break;
             const qint64 cx = it.key().first;
             const qint64 cy = it.key().second;
             QVector<int> bucketIndices = it.value();
-            // Self-cell + right/lower neighbors (each unordered pair once).
+            const int selfCount = bucketIndices.size();
+            // Self-cell + right/lower neighbors.
             for ( qint64 dy = 0; dy <= 1; ++dy )
             {
                 for ( qint64 dx = ( dy == 0 ? 0 : -1 ); dx <= 1; ++dx )
@@ -695,8 +742,21 @@ sicnu::data::Result<LeakageReport> LeakageAuditor::audit( const QString &dataset
             }
             for ( int a = 0; a < bucketIndices.size(); ++a )
             {
+                if ( pairScanExceeded || pairCapExceeded )
+                    break;
                 for ( int b = a + 1; b < bucketIndices.size(); ++b )
                 {
+                    if ( !consumePairBudget() )
+                        break;
+                    // Every unordered pair is compared by the bucket that
+                    // owns the lower cell of the two. Pairs made ENTIRELY of
+                    // neighbors are seen by several unions (e.g. (1,0)+(1,1)
+                    // in both A's NE/E union and (1,0)'s self+N union), which
+                    // double-counted findings and inflated by_kind
+                    // (F-S-dataset-03-01, #2165). Require at least one end in
+                    // the current self cell.
+                    if ( a >= selfCount && b >= selfCount )
+                        continue;
                     const AuditSample &left = samples.at( bucketIndices.at( a ) );
                     const AuditSample &right = samples.at( bucketIndices.at( b ) );
                     if ( left.input.sampleId == right.input.sampleId )
@@ -714,16 +774,18 @@ sicnu::data::Result<LeakageReport> LeakageAuditor::audit( const QString &dataset
                     {
                         QJsonObject evidence;
                         evidence.insert( QStringLiteral( "distance" ), distance );
-                        addFinding( report, LeakageKind::DistanceBelowThreshold, left, right,
-                                    evidence, foldBased );
+                        if ( !addBoundedFinding( LeakageKind::DistanceBelowThreshold, left, right,
+                                                 evidence ) )
+                            break;
                     }
                     if ( bufferCheck && distance < config.bufferDistance )
                     {
                         QJsonObject evidence;
                         evidence.insert( QStringLiteral( "buffer_distance" ),
                                          config.bufferDistance );
-                        addFinding( report, LeakageKind::BufferOverlap, left, right, evidence,
-                                    foldBased );
+                        if ( !addBoundedFinding( LeakageKind::BufferOverlap, left, right,
+                                                 evidence ) )
+                            break;
                     }
                     // Patch overlap needs window evidence on BOTH sides:
                     // left/right follow bucket enumeration order (self cell
@@ -757,14 +819,17 @@ sicnu::data::Result<LeakageReport> LeakageAuditor::audit( const QString &dataset
                             {
                                 QJsonObject evidence;
                                 evidence.insert( QStringLiteral( "overlap_fraction" ), fraction );
-                                addFinding( report, LeakageKind::OverlappingPatch, left, right,
-                                            evidence, foldBased );
+                                if ( !addBoundedFinding( LeakageKind::OverlappingPatch, left,
+                                                         right, evidence ) )
+                                    break;
                             }
                         }
                     }
                 }
             }
         }
+        if ( pairScanExceeded || pairCapExceeded )
+            return pairScanFailure( pairCapExceeded );
     }
 
     // Stable order: findings sorted by (sampleA, sampleB, kind) so identical

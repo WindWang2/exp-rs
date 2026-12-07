@@ -341,6 +341,36 @@ TEST_CASE( "Differing CRSs require reprojection, creatable only with a target CR
   }
 }
 
+TEST_CASE( "A first input outside the target CRS needs an explicit resolution "
+           "[F-S-data-08-01]",
+           "[virtual_raster_preflight]" )
+{
+  QTemporaryDir dir;
+  DataManager manager;
+
+  // First input is 32633 and the target is 32648: the provider's fallback
+  // (first input pixel size in ITS units) cannot pin the target grid, so
+  // creation must be refused unless the recipe supplies the resolution.
+  const AssetId a = registerRaster(
+    manager, writeGrid( dir.filePath( QStringLiteral( "a.tif" ) ),
+                        500000, 4500000, 30, QStringLiteral( "EPSG:32633" ) ) );
+  const AssetId b = registerRaster(
+    manager, writeGrid( dir.filePath( QStringLiteral( "b.tif" ) ),
+                        500000, 4500000, 30, QStringLiteral( "EPSG:32648" ) ) );
+
+  VirtualRasterRecipe recipe = recipeFor( { BandRef{ a, 1 }, BandRef{ b, 1 } } );
+  recipe.targetCrs = QStringLiteral( "EPSG:32648" );
+  const PreflightResult refused = preflightVirtualRaster( recipe, manager );
+  CHECK( refused.verdict == PreflightVerdict::RequiresReprojection );
+  CHECK_FALSE( refused.canCreate );
+
+  recipe.targetResolutionX = 30.0;
+  recipe.targetResolutionY = 30.0;
+  const PreflightResult allowed = preflightVirtualRaster( recipe, manager );
+  CHECK( allowed.verdict == PreflightVerdict::RequiresReprojection );
+  CHECK( allowed.canCreate );
+}
+
 TEST_CASE( "Differing grids require resampling, creatable only with a target grid",
            "[virtual_raster_preflight]" )
 {

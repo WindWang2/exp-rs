@@ -267,6 +267,10 @@ TEST_CASE( "RsAccuracyPanel: unsaved confusion metrics render as missing, not ze
   auto *perClass =
     panel.findChild<QTableWidget *>( QStringLiteral( "rsAccuracyPerClass" ) );
   REQUIRE( perClass );
+  INFO( "per-class rows=" << perClass->rowCount() << " cols=" << perClass->columnCount() );
+  REQUIRE( perClass->columnCount() == 4 );
+  REQUIRE( perClass->item( 0, 0 ) != nullptr );
+  REQUIRE( perClass->item( 0, 1 ) != nullptr );
   CHECK( perClass->item( 0, 1 )->text() == QStringLiteral( "—" ) );
   CHECK( perClass->item( 0, 2 )->text() == QStringLiteral( "—" ) );
   CHECK( perClass->item( 0, 3 )->text() == QStringLiteral( "—" ) );

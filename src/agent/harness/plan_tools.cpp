@@ -752,11 +752,13 @@ class PreflightTool final : public SpatialTool
 
     SpatialToolResult execute( const Json::Value &input ) override
     {
-      // R1-agent-P2-13: non-string intent reads as absent and fails the
-      // existing unknown-intent validation instead of throwing.
+      // R1-agent-P2-13: a present-but-non-string intent is a typed refusal,
+      // not a silent "absent" that happens to pass the empty-intent check.
       const Json::Value intentValue = input.get( "intent", Json::Value() );
-      const std::string intent =
-        intentValue.isString() ? intentValue.asString() : std::string();
+      if ( input.isMember( "intent" ) && !intentValue.isString() )
+        return SpatialToolResult::failure( "parameter 'intent' must be a string",
+                                           error_codes::kInvalidParameter, "validation" );
+      const std::string intent = intentValue.isString() ? intentValue.asString() : std::string();
       if ( !isKnownIntent( intent ) )
         return SpatialToolResult::failure( "Unknown intent: " + intent,
                                            error_codes::kInvalidParameter, "validation" );
