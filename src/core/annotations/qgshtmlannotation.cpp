@@ -60,6 +60,14 @@ QgsHtmlAnnotation::QgsHtmlAnnotation( QObject *parent )
   connect( mWebPage->mainFrame(), &QWebFrame::javaScriptWindowObjectCleared, this, &QgsHtmlAnnotation::javascript );
 }
 
+QgsHtmlAnnotation::~QgsHtmlAnnotation()
+{
+  // mWebPage is created parentless; without this it leaks with every
+  // annotation instance (and every clone()).
+  delete mWebPage;
+  mWebPage = nullptr;
+}
+
 QgsHtmlAnnotation *QgsHtmlAnnotation::clone() const
 {
   auto c = std::make_unique<QgsHtmlAnnotation>();

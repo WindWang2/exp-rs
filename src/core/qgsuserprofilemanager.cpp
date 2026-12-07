@@ -24,6 +24,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QProcess>
 #include <QStandardPaths>
 #include <QString>
@@ -32,6 +33,25 @@
 #include "moc_qgsuserprofilemanager.cpp"
 
 using namespace Qt::StringLiterals;
+
+namespace
+{
+
+/// A profile name is one directory component under the profile root. Anything
+/// with a separator, a drive/prefix or a dot-dot segment would let profile
+/// creation/deletion escape that root.
+bool isValidProfileName( const QString &name )
+{
+  if ( name.isEmpty() || name == "."_L1 || name == ".."_L1 )
+    return false;
+  if ( name.contains( '/' ) || name.contains( '\\' ) )
+    return false;
+  if ( name != QFileInfo( name ).fileName() )
+    return false;
+  return true;
+}
+
+} // namespace
 
 QgsUserProfileManager::QgsUserProfileManager( const QString &rootLocation, QObject *parent )
   : QObject( parent )
@@ -163,7 +183,11 @@ QgsError QgsUserProfileManager::createUserProfile( const QString &name )
 {
   QgsError error;
 
-  // TODO Replace with safe folder name
+  if ( !isValidProfileName( name ) )
+  {
+    error.append( tr( "Invalid user profile name: '%1'" ).arg( name ) );
+    return error;
+  }
 
   const QDir folder( mRootProfilePath + QDir::separator() + name );
   if ( !folder.exists() )
@@ -215,6 +239,12 @@ QgsError QgsUserProfileManager::createUserProfile( const QString &name )
 QgsError QgsUserProfileManager::deleteProfile( const QString &name )
 {
   QgsError error;
+  if ( !isValidProfileName( name ) )
+  {
+    error.append( tr( "Invalid user profile name: '%1'" ).arg( name ) );
+    return error;
+  }
+
   QDir folder( mRootProfilePath + QDir::separator() + name );
 
   // This might have to be changed to something better.

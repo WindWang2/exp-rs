@@ -151,7 +151,9 @@ void QgsAuthConfigurationStorageSqlite::checkCapabilities()
 
   const bool readOnly { isReadOnly() };
 
-  mIsReadOnly = mIsReadOnly && fileInfo.isWritable();
+  // A file that is not writable makes the storage read-only: OR, not AND
+  // (&& kept the previous false value, so read-only never upgraded).
+  mIsReadOnly = mIsReadOnly || !fileInfo.isWritable();
   QgsAuthConfigurationStorageDb::checkCapabilities();
 
   if ( !fileInfo.isReadable() )

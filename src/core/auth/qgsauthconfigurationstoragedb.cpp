@@ -2254,32 +2254,34 @@ bool QgsAuthConfigurationStorageDb::clearTables( const QStringList &tables )
       continue;
     }
 
-    // Check whether the table supports deletion
-    if ( table.compare( methodConfigTableName(), Qt::CaseSensitivity::CaseInsensitive ) )
+    // Check whether the table supports deletion. QString::compare returns 0
+    // on a match; the old truthiness test ran the wrong branch for every
+    // known table (and threw for known ones).
+    if ( table.compare( methodConfigTableName(), Qt::CaseSensitivity::CaseInsensitive ) == 0 )
     {
       checkCapability( Qgis::AuthConfigurationStorageCapability::DeleteConfiguration );
     }
-    else if ( table.compare( authSettingsTableName(), Qt::CaseSensitivity::CaseInsensitive ) )
+    else if ( table.compare( authSettingsTableName(), Qt::CaseSensitivity::CaseInsensitive ) == 0 )
     {
       checkCapability( Qgis::AuthConfigurationStorageCapability::DeleteSetting );
     }
-    else if ( table.compare( certIdentityTableName(), Qt::CaseSensitivity::CaseInsensitive ) )
+    else if ( table.compare( certIdentityTableName(), Qt::CaseSensitivity::CaseInsensitive ) == 0 )
     {
       checkCapability( Qgis::AuthConfigurationStorageCapability::DeleteCertificateIdentity );
     }
-    else if ( table.compare( sslCertCustomConfigTableName(), Qt::CaseSensitivity::CaseInsensitive ) )
+    else if ( table.compare( sslCertCustomConfigTableName(), Qt::CaseSensitivity::CaseInsensitive ) == 0 )
     {
       checkCapability( Qgis::AuthConfigurationStorageCapability::DeleteSslCertificateCustomConfig );
     }
-    else if ( table.compare( certAuthorityTableName(), Qt::CaseSensitivity::CaseInsensitive ) )
+    else if ( table.compare( certAuthorityTableName(), Qt::CaseSensitivity::CaseInsensitive ) == 0 )
     {
       checkCapability( Qgis::AuthConfigurationStorageCapability::DeleteCertificateAuthority );
     }
-    else if ( table.compare( certTrustPolicyTableName(), Qt::CaseSensitivity::CaseInsensitive ) )
+    else if ( table.compare( certTrustPolicyTableName(), Qt::CaseSensitivity::CaseInsensitive ) == 0 )
     {
       checkCapability( Qgis::AuthConfigurationStorageCapability::DeleteCertificateTrustPolicy );
     }
-    else if ( table.compare( masterPasswordTableName(), Qt::CaseSensitivity::CaseInsensitive ) )
+    else if ( table.compare( masterPasswordTableName(), Qt::CaseSensitivity::CaseInsensitive ) == 0 )
     {
       checkCapability( Qgis::AuthConfigurationStorageCapability::DeleteMasterPassword );
     }

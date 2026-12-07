@@ -384,6 +384,20 @@ void QgsAuthConfigSslServer::loadConfigString( const QString &config )
     return;
   }
   const QStringList configlist( config.split( CONF_SEP ) );
+  // Older/corrupt rows stored only four sections; at(4) was out of bounds.
+  if ( configlist.size() < 5 )
+  {
+    QgsDebugError( u"Invalid auth config string: expected 5 sections, got %1"_s.arg( configlist.size() ) );
+    return;
+  }
+
+  const QStringList peerverify( configlist.at( 4 ).split( u"~~"_s ) );
+  // The peer-verify section carries exactly (mode, depth).
+  if ( peerverify.size() < 2 )
+  {
+    QgsDebugError( u"Invalid auth config peer verify section: '%1'"_s.arg( configlist.at( 4 ) ) );
+    return;
+  }
 
   mVersion = configlist.at( 0 ).toInt();
   mQtVersion = configlist.at( 1 ).toInt();
@@ -396,7 +410,6 @@ void QgsAuthConfigSslServer::loadConfigString( const QString &config )
     mSslIgnoredErrors.append( static_cast< QSslError::SslError >( err.toInt() ) );
   }
 
-  const QStringList peerverify( configlist.at( 4 ).split( u"~~"_s ) );
   mSslPeerVerifyMode = static_cast< QSslSocket::PeerVerifyMode >( peerverify.at( 0 ).toInt() );
   mSslPeerVerifyDepth = peerverify.at( 1 ).toInt();
 }

@@ -105,7 +105,15 @@ void QgsAnnotationRectItem::render( QgsRenderContext &context, QgsFeedback *feed
           double x = anchorPoint.x();
           double y = anchorPoint.y();
           double z = 0.0;
-          context.coordinateTransform().transformInPlace( x, y, z );
+          try
+          {
+            context.coordinateTransform().transformInPlace( x, y, z );
+          }
+          catch ( const QgsCsException & )
+          {
+            // Same policy as the bounds transform above: skip the item.
+            return;
+          }
           anchorPoint = QPointF( x, y );
         }
 
@@ -420,7 +428,16 @@ QgsAnnotationItemEditOperationTransientResults *QgsAnnotationRectItem::transient
               double x = anchorPoint.x();
               double y = anchorPoint.y();
               double z = 0.0;
-              context.renderContext().coordinateTransform().transformInPlace( x, y, z );
+              try
+              {
+                context.renderContext().coordinateTransform().transformInPlace( x, y, z );
+              }
+              catch ( const QgsCsException & )
+              {
+                // No transient preview can be produced for an unprojectable
+                // anchor; report that instead of propagating out of the edit.
+                return nullptr;
+              }
               anchorPoint = QPointF( x, y );
             }
 
@@ -536,7 +553,14 @@ QgsRectangle QgsAnnotationRectItem::boundingBox( QgsRenderContext &context ) con
           double x = anchorPoint.x();
           double y = anchorPoint.y();
           double z = 0.0;
-          context.coordinateTransform().transformInPlace( x, y, z );
+          try
+          {
+            context.coordinateTransform().transformInPlace( x, y, z );
+          }
+          catch ( const QgsCsException & )
+          {
+            return QgsRectangle();
+          }
           anchorPoint = QPointF( x, y );
         }
 
@@ -557,7 +581,14 @@ QgsRectangle QgsAnnotationRectItem::boundingBox( QgsRenderContext &context ) con
           double x = center.x();
           double y = center.y();
           double z = 0.0;
-          context.coordinateTransform().transformInPlace( x, y, z );
+          try
+          {
+            context.coordinateTransform().transformInPlace( x, y, z );
+          }
+          catch ( const QgsCsException & )
+          {
+            return QgsRectangle();
+          }
           center = QPointF( x, y );
         }
 
@@ -589,7 +620,14 @@ QgsRectangle QgsAnnotationRectItem::boundingBox( QgsRenderContext &context ) con
         double x = centerMapX;
         double y = centerMapY;
         double z = 0.0;
-        context.coordinateTransform().transformInPlace( x, y, z );
+        try
+        {
+          context.coordinateTransform().transformInPlace( x, y, z );
+        }
+        catch ( const QgsCsException & )
+        {
+          return QgsRectangle();
+        }
         center = QPointF( x, y );
       }
 

@@ -388,8 +388,10 @@ void QgsDirectoryItem::setState( Qgis::BrowserItemState state )
 
 void QgsDirectoryItem::directoryChanged()
 {
-  // If the last scan was less than 10 seconds ago, skip this
-  if ( mLastScan.msecsTo( QDateTime::currentDateTime() ) < QgsSettings().value( u"browser/minscaninterval"_s, 10000 ).toInt() )
+  // If the last scan was less than 10 seconds ago, skip this. An invalid
+  // (never scanned) stamp has no throttling information: msecsTo() on an
+  // invalid QDateTime returns 0, which used to suppress every first refresh.
+  if ( mLastScan.isValid() && mLastScan.msecsTo( QDateTime::currentDateTime() ) < QgsSettings().value( u"browser/minscaninterval"_s, 10000 ).toInt() )
   {
     return;
   }

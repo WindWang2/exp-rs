@@ -235,7 +235,8 @@ class TemporalCubeImpl final : public TemporalCube
         bool hasCloud = false;
         bool hasNoData = false;
         double noDataValue = 0.0;
-        QString path;                 ///< for diagnostics when a read fails
+        sicnu::geo::BandInfo band; ///< storage-precision NoData authority (#874)
+        QString path;              ///< for diagnostics when a read fails
         mutable bool readFailureLogged = false;
     };
     std::vector<SceneSource> mScenes;
@@ -459,7 +460,7 @@ class TemporalCubeImpl final : public TemporalCube
             const double v = values[i];
             if ( !std::isfinite( v ) )
                 continue;
-            if ( scene.hasNoData && v == scene.noDataValue )
+            if ( scene.hasNoData && sicnu::geo::bandSentinelMatches( scene.band, v ) )
                 continue;
             double c = 0.0;
             if ( cloud )
@@ -608,6 +609,7 @@ std::shared_ptr<TemporalCubeImpl> TemporalCubeImpl::open( const std::vector<QStr
                                .arg( path ) );
         source.hasNoData = meta.bands.front().hasNoData;
         source.noDataValue = meta.bands.front().noDataValue;
+        source.band = meta.bands.front();
         const double sceneDays = source.tDays;
         impl->mScenes.push_back( std::move( source ) );
 

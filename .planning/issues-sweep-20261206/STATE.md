@@ -286,6 +286,20 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   cover the changes.
 
 
+- **W2-03 complete (vendored QGIS core P2, same stacked branch)**: 21
+  findings fixed. Profile create/delete validate the name before touching the
+  root; ZIP extraction closes directory/traversal handles, validates stat and
+  rejects short reads, and files() initialises its stat; the temporal cube
+  filters NoData through bandSentinelMatches; action downloads keep only the
+  header basename; annotation line symbols keep the default on a failed load
+  and the rect item catches all five CRS transforms; QgsHtmlAnnotation owns
+  its web page; PEM temp files are unique/restricted/traversal-safe; auth
+  config parsing validates section counts, clearTables compares correctly,
+  SQLite read-only upgrades with OR, erase/import paths reach their tails and
+  fail closed, and NetworkProxy is its own 0x10 flag; the browser scheme regex
+  and first-scan throttle are fixed; Jenks truncates its sample to what was
+  filled and handles empty input; Up/Down histograms scale by height. New
+  suite: `tests/test_core_swarm_w2_03.cpp` (8 cases).
 - **W2-02 complete (vendored QGIS core P2, same stacked branch)**: 22
   findings fixed. Magnetic-model evaluation catches GeographicErr under the
   bool contract; map-layer models watch willBeDeleted for every tracked
@@ -398,8 +412,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   `.done` markers (01–42); W1-42 recorded the cross-wave follow-ups
   (vendored QGIS mesh dataset/setMinimumNumberInputs -> W2, remaining
   otb_binary_morphological CHANNEL, windowed raster streaming).
-- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01 and W2-02 complete,
-  W2-03..23 pending.
+- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-03 complete,
+  W2-04..23 pending.
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and

@@ -1688,7 +1688,9 @@ bool QgsAuthManager::importAuthenticationConfigsFromXml( const QString &filename
     if ( !QgsAuthCrypto::verifyPasswordKeyHash( password, salt, hash ) )
       return false;
 
-    document.setContent( QgsAuthCrypto::decrypt( password, civ, root.text() ) );
+    // A failed decrypt/parse must not be reported as a successful import.
+    if ( !document.setContent( QgsAuthCrypto::decrypt( password, civ, root.text() ) ) )
+      return false;
     configurations = document.firstChild().toElement();
   }
   else
@@ -1696,12 +1698,17 @@ bool QgsAuthManager::importAuthenticationConfigsFromXml( const QString &filename
     configurations = root.firstChildElement( u"configurations"_s );
   }
 
+  if ( configurations.isNull() )
+    return false;
+
   QDomElement configuration = configurations.firstChildElement();
   while ( !configuration.isNull() )
   {
     QgsAuthMethodConfig authMethodConfig;
-    ( void ) authMethodConfig.readXml( configuration );
-    storeAuthenticationConfig( authMethodConfig, overwrite );
+    if ( !authMethodConfig.readXml( configuration ) )
+      return false;
+    if ( !storeAuthenticationConfig( authMethodConfig, overwrite ) )
+      return false;
 
     configuration = configuration.nextSiblingElement();
   }
@@ -1822,27 +1829,23 @@ bool QgsAuthManager::eraseAuthenticationDatabase( bool backup, QString *backuppa
   if ( backuppath && !dbbackup.isEmpty() )
     *backuppath = dbbackup;
 
-  if ( QgsAuthConfigurationStorage *defaultStorage = firstStorageWithCapability( Qgis::AuthConfigurationStorageCapability::ClearStorage ) )
-  {
-    if ( defaultStorage->erase() )
-    {
-      mMasterPass = QString();
-      clearAllCachedConfigs();
-      updateConfigAuthMethods();
-      QgsDebugMsgLevel( u"ERASED all configs"_s, 2 );
-      return true;
-    }
-    else
-    {
-      QgsDebugMsgLevel( u"FAILED to erase all configs"_s, 2 );
-      return false;
-    }
-  }
-  else
+  QgsAuthConfigurationStorage *defaultStorage = firstStorageWithCapability( Qgis::AuthConfigurationStorageCapability::ClearStorage );
+  if ( !defaultStorage )
   {
     emit messageLog( tr( "Could not connect to the default storage." ), authManTag(), Qgis::MessageLevel::Critical );
     return false;
   }
+
+  if ( !defaultStorage->erase() )
+  {
+    QgsDebugMsgLevel( u"FAILED to erase all configs"_s, 2 );
+    return false;
+  }
+
+  mMasterPass = QString();
+  clearAllCachedConfigs();
+  updateConfigAuthMethods();
+  QgsDebugMsgLevel( u"ERASED all configs"_s, 2 );
 
 #ifndef QT_NO_SSL
   initSslCaches();

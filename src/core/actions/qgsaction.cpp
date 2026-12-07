@@ -240,7 +240,15 @@ void QgsAction::handleFormSubmitAction( const QString &expandedAction ) const
         QTemporaryDir tempDir;
         tempDir.setAutoRemove( false );
         tempDir.path();
-        const QString tempFilePath { tempDir.path() + QDir::separator() + filename };
+        // The Content-Disposition filename is attacker-controlled. Use only
+        // its last component (and drop both separator styles) so the temp
+        // file cannot be written outside tempDir.
+        QString safeFilename = filename;
+        safeFilename.replace( '\\', '/' );
+        safeFilename = safeFilename.section( '/', -1 );
+        if ( safeFilename.isEmpty() || safeFilename == "."_L1 || safeFilename == ".."_L1 )
+          safeFilename = u"download"_s;
+        const QString tempFilePath { tempDir.path() + QDir::separator() + safeFilename };
         QFile tempFile { tempFilePath };
         if ( tempFile.open( QIODevice::WriteOnly ) )
         {

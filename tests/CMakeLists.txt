@@ -937,6 +937,9 @@ sicnu_add_test(test_core_swarm_w2_01)
 # Issue sweep 2026-12-07: vendored QGIS core P2 cases (cluster W2-02).
 sicnu_add_test(test_core_swarm_w2_02)
 
+# Issue sweep 2026-12-07: vendored QGIS core P2 cases (cluster W2-03).
+sicnu_add_test(test_core_swarm_w2_03)
+
 # R35-T03: catalog query admission, instrument parity, bounded JSON reads and
 # directory walks, checked tile math, single-open reader metadata.
 sicnu_add_io_test(test_r35_t03_data_io_catalog)

@@ -23,9 +23,11 @@
 #include <QColor>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QObject>
 #include <QSslCertificate>
 #include <QString>
+#include <QTemporaryFile>
 #include <QUuid>
 
 using namespace Qt::StringLiterals;
@@ -551,31 +553,37 @@ QByteArray QgsAuthCertUtils::certsToPemText( const QList<QSslCertificate> &certs
 
 QString QgsAuthCertUtils::pemTextToTempFile( const QString &name, const QByteArray &pemtext )
 {
-  QFile pemFile( QDir::tempPath() + QDir::separator() + name );
-  QString pemFilePath( pemFile.fileName() );
+  // Never write private key material to a predictable path: QTemporaryFile
+  // creates a unique 0600 file, and the permission change happens BEFORE the
+  // bytes are written. The file intentionally survives the call (the caller
+  // hands the path to an external tool) and remains the caller's to remove.
+  const QString baseName = QFileInfo( name ).fileName();
+  QTemporaryFile pemFile( QDir::tempPath() + QDir::separator()
+                          + ( baseName.isEmpty() ? u"auth-cert"_s : baseName )
+                          + u"-XXXXXX"_s );
+  pemFile.setAutoRemove( false );
 
-  if ( pemFile.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
+  if ( !pemFile.open() )
   {
-    const qint64 bytesWritten = pemFile.write( pemtext );
-    if ( bytesWritten == -1 )
-    {
-      QgsDebugError( u"FAILED to write to temp PEM file: %1"_s.arg( pemFilePath ) );
-      pemFilePath.clear();
-    }
-  }
-  else
-  {
-    QgsDebugError( u"FAILED to open writing for temp PEM file: %1"_s.arg( pemFilePath ) );
-    pemFilePath.clear();
+    QgsDebugError( u"FAILED to open writing for temp PEM file: %1"_s.arg( pemFile.fileName() ) );
+    return QString();
   }
 
   if ( !pemFile.setPermissions( QFile::ReadUser ) )
   {
-    QgsDebugError( u"FAILED to set permissions on temp PEM file: %1"_s.arg( pemFilePath ) );
-    pemFilePath.clear();
+    QgsDebugError( u"FAILED to set permissions on temp PEM file: %1"_s.arg( pemFile.fileName() ) );
+    pemFile.remove();
+    return QString();
   }
 
-  return pemFilePath;
+  if ( pemFile.write( pemtext ) == -1 )
+  {
+    QgsDebugError( u"FAILED to write to temp PEM file: %1"_s.arg( pemFile.fileName() ) );
+    pemFile.remove();
+    return QString();
+  }
+
+  return pemFile.fileName();
 }
 
 QString QgsAuthCertUtils::getCaSourceName( QgsAuthCertUtils::CaCertSource source, bool single )
