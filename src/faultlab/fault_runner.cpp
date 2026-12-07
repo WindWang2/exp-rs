@@ -115,11 +115,20 @@ FaultResult<FaultRunReport> runFaultScenario( const FaultScenario &scenario,
 
     FaultGrid faulted = copy.value;
     const FaultOutcome injected = applyFault( faulted, scenario.fault );
-    report.faultApplied = injected.ok;
+    // Defense in depth (F-S-faultlab-01-01): a transform that claims ok but
+    // changed nothing is a non-injection, not an applied fault.
+    report.faultApplied = injected.ok && injected.mutations > 0;
     report.faultMutations = injected.mutations;
     if ( !injected.ok )
     {
         report.diagnostics = injected.diagnostics;
+    }
+    else if ( !report.faultApplied )
+    {
+        report.diagnostics.push_back(
+            FaultDiagnostic{ "faultlab.fault_no_mutation",
+                             "fault transform reported success but changed nothing",
+                             FaultSeverity::Error } );
     }
 
     // --- measure, check expectations, diagnose ---

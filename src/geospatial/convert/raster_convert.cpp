@@ -15,7 +15,9 @@
 #include "geospatial/convert/raster_convert.h"
 
 #include "geospatial/cog/cog_validator.h"
+#include "geospatial/crs/grid_descriptor.h"
 #include "geospatial/gdal_guard.h"
+#include "geospatial/metadata/canonical_metadata.h"
 #include "geospatial/util/atomic_fs.h"
 #include "geospatial/util/resource_uri.h"
 #include "geospatial/vector/vector_reader.h"
@@ -137,6 +139,10 @@ TranslateResult translateRaster( const std::string &inputPath, const std::string
     throw GeoError( ErrorCode::InvalidArgument, "translateRaster: empty input or target path" );
 
   GdalDatasetGuard source( openRasterReadOnly( inputPath ) );
+  // Resampling policy (F-S-geospatial-02-09): a categorical source may never
+  // be averaged with an interpolating kernel.
+  if ( !options.resampling.empty() )
+    checkResamplingPolicy( inspectOpenRaster( source.get(), inputPath ), options.resampling );
 
   std::vector<std::string> args;
   args.emplace_back( "-of" );
@@ -192,7 +198,11 @@ TranslateResult translateRaster( const std::string &inputPath, const std::string
     }
     GdalDatasetGuard stagedGuard( stagedDataset );
     TranslateResult result = describeStaged( stagedDataset );
-    stagedGuard.reset();
+    // A failed close leaves buffered writes unflushed: publishing that file
+    // as the result would ship a truncated raster (F-S-geospatial-01-01).
+    if ( !stagedGuard.reset() )
+      throwGdalFailure( ErrorCode::WriteFailed,
+                        "translateRaster: closing the staged dataset failed" );
     source.reset();
     finishStaged( stagedPath, targetPath, result );
     return result;
@@ -215,6 +225,9 @@ TranslateResult warpRaster( const std::string &inputPath, const std::string &tar
                     "warpRaster: no target CRS declared; refusing to guess (declare target_crs explicitly)" );
 
   GdalDatasetGuard source( openRasterReadOnly( inputPath ) );
+  // Resampling policy (F-S-geospatial-02-09): warp interpolates by default;
+  // categorical classes must use near/nearest/mode.
+  checkResamplingPolicy( inspectOpenRaster( source.get(), inputPath ), options.resampling );
 
   // CRS policy (F-S-geospatial-02-01): a source that carries no CRS and no
   // declared source CRS is refused, never silently re-tagged. Without -s_srs
@@ -340,7 +353,9 @@ TranslateResult warpRaster( const std::string &inputPath, const std::string &tar
     }
     GdalDatasetGuard stagedGuard( stagedDataset );
     TranslateResult result = describeStaged( stagedDataset );
-    stagedGuard.reset();
+    if ( !stagedGuard.reset() )
+      throwGdalFailure( ErrorCode::WriteFailed,
+                        "warpRaster: closing the staged dataset failed" );
     source.reset();
     finishStaged( stagedPath, targetPath, result );
     return result;
@@ -369,6 +384,9 @@ int buildOverviews( const std::string &path, const std::vector<int> &levels,
   if ( !handle )
     throwGdalFailure( ErrorCode::OpenFailed, "buildOverviews: cannot open for update: " + path );
   GdalDatasetGuard guard( handle );
+  // Overview kernels average pixels: categorical sources are refused unless
+  // the requested kernel is class-safe (F-S-geospatial-02-09).
+  checkResamplingPolicy( inspectOpenRaster( handle, path ), resampling );
 
   std::vector<int> effectiveLevels = levels;
   std::sort( effectiveLevels.begin(), effectiveLevels.end() );
@@ -430,7 +448,9 @@ TranslateResult cogStagedPublish( const std::string &inputPath, const std::strin
     }
     GdalDatasetGuard stagedGuard( stagedDataset );
     TranslateResult result = describeStaged( stagedDataset );
-    stagedGuard.reset();
+    if ( !stagedGuard.reset() )
+      throwGdalFailure( ErrorCode::WriteFailed,
+                        "makeCog: closing the staged dataset failed" );
     source.reset();
 
     // Validate BEFORE publishing: a file that is not COG-conformant never

@@ -63,11 +63,18 @@ class GdalDatasetGuard
     GDALDatasetH get() const { return mHandle; }
     explicit operator bool() const { return mHandle != nullptr; }
     GDALDatasetH release() { return std::exchange( mHandle, nullptr ); }
-    void reset( GDALDatasetH handle = nullptr )
+    /// Closes the current handle and adopts @p handle. Returns false when
+    /// GDALClose() failed (a writable dataset's buffered writes were not
+    /// flushed); callers that publish the file must treat that as a write
+    /// failure (F-S-geospatial-01-01). A destructor/move call ignores the
+    /// result by design — there is no caller to report to.
+    bool reset( GDALDatasetH handle = nullptr )
     {
+      bool closed = true;
       if ( mHandle )
-        GDALClose( mHandle );
+        closed = GDALClose( mHandle ) == CE_None;
       mHandle = handle;
+      return closed;
     }
 
   private:

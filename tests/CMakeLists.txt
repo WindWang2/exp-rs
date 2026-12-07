@@ -22046,3 +22046,10 @@ target_link_libraries(test_mixed_swarm_w1_16 PRIVATE
   Sicnu::dataset
   SQLite::SQLite3
 )
+
+# Issue sweep 2026-12-07: faultlab/geospatial cases (cluster W1-17).
+sicnu_add_test(test_mixed_swarm_w1_17 TIMEOUT 300)
+target_link_libraries(test_mixed_swarm_w1_17 PRIVATE
+  Sicnu::faultlab
+  Sicnu::Geospatial
+)

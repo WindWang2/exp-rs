@@ -40,18 +40,18 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #2159 | operators | 189 (67/122) | 9 | 5 | 0 | 4 | 180 |
 | #2160 | processing | 184 (66/118) | 18 | 9 | 0 | 9 | 166 |
 | #2161 | analysis | 32 (10/22) | 10 | 9 | 0 | 1 | 22 |
-| #2162 | geospatial | 112 (38/74) | 0 | 0 | 0 | 0 | 112 |
+| #2162 | geospatial | 112 (38/74) | 2 | 2 | 0 | 0 | 110 |
 | #2163 | agent | 180 (26/154) | 26 | 19 | 3 | 4 | 154 |
 | #2164 | app | 252 (46/206) | 46 | 41 | 0 | 5 | 206 |
 | #2165 | data | 80 (27/53) | 27 | 27 | 0 | 0 | 53 |
 | #2166 | experiment | 60 (12/48) | 11 | 11 | 0 | 0 | 49 |
 | #2167 | sdk | 76 (18/58) | 1 | 0 | 0 | 1 | 75 |
 | #2168 | workflow | 85 (19/66) | 11 | 7 | 3 | 1 | 74 |
-| #2169 | longtail | 91 (11/80) | 2 | 2 | 0 | 0 | 89 |
+| #2169 | longtail | 91 (11/80) | 3 | 3 | 0 | 0 | 88 |
 | #2170 | tests | 878 (273/605) | 0 | 0 | 0 | 0 | 878 |
 | #2171 | build-ci | 233 (86/147) | 0 | 0 | 0 | 0 | 233 |
 | #2172 | vendored | 29 (5/24) | 0 | 0 | 0 | 0 | 29 |
-| **total** | | **5414** | **251** | **165** | **53** | **31** | **5163** |
+| **total** | | **5414** | **254** | **168** | **53** | **31** | **5160** |
 
 `remaining` counts every finding not dispositioned in this PR; the issue stays
 open with that count. The resumable work packets are the 311 file-disjoint
@@ -177,6 +177,9 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `F-S-experiment-07-05` | #2166 | P2 | confirmed | fixed | `Lineage reports declare an unverified existence check [F-S-experiment-07-05]` | LineageQueryResult carries existenceChecked, set from whether a resolver was wired; toJson emits existence_checked=false plus existence_note when it was not. Wiring a store-backed resolver remains an integration-layer option, but the report can no longer claim verification it did not perform. |
 | `F-S-experiment-studio-01-01` | #2166 | P2 | confirmed | fixed | `Studio CSV export neutralises formulas and structural control characters [F-S-experiment-studio-01-01]` | The negative-number exemption now requires the whole cell to match a plain numeric grammar; CR and TAB additionally force quoting. The regression keeps -12.5e3 verbatim and prefixes -1+cmd. |
 | `F-S-explain-01-01` | #2169 | P2 | confirmed | fixed | — | loadFromDirectory constructs and increments std::filesystem::directory_iterator with an error_code, recording directory_unlistable / directory_entry_unreadable in problems instead of silently returning zero entries or throwing through the Never-throws contract; is_regular_file() uses its error_code overload. No new unit test: existing guidance-store load suites exercise the happy/missing-directory paths; forcing a mid-iteration error portably needs fault injection. |
+| `F-S-faultlab-01-01` | #2169 | P2 | confirmed | fixed | `Fault transforms refuse identity and empty-target no-ops [F-S-faultlab-01-01]` | applyWrongScaleOffset refuses the identity transform (faultlab.fault_unsupported_params); applyNoDataAsData refuses a fixture with zero NaN samples (faultlab.fault_unsafe_target), matching the existing zero-effect refusals in grid_shift/permutation/threshold. The runner additionally treats ok(0 mutations) as a non-injection with faultlab.fault_no_mutation. |
+| `F-S-geospatial-01-01` | #2162 | P2 | confirmed | fixed | — | GdalDatasetGuard::reset() now returns whether GDALClose() succeeded; translateRaster, warpRaster and makeCog throw WriteFailed (and the existing catch discards the staged file) when the writable staged dataset fails to close. No unit test: forcing GDALClose to fail needs a fault-injected driver; the happy paths are covered by the convert suites. |
+| `F-S-geospatial-02-09` | #2162 | P2 | confirmed | fixed | `Resampling policy refuses interpolation for categorical rasters [F-S-geospatial-02-09]` | translateRaster (when -r is set), warpRaster (always; default near) and buildOverviews now inspect the already-open source and call checkResamplingPolicy before the kernel runs. The regression pins the policy itself (categorical + bilinear -> fidelity_loss; near/continuous pass); the three call sites are wired in the same diff. |
 | `F-S-operators-framework-02-05` | #2159 | P2 | confirmed | fixed | — | modelsByTask and rankModels compared raw task strings while the execution layer normalizes through canonicalEoTask, so an alias/differently-cased manifest task was judged incompatible. Both now compare canonical tasks (falling back to the raw equality) exactly like inference_plan.cpp. |
 | `F-S-operators-gdal-01-01` | #2159 | P2 | confirmed | fixed | — | gdal:polygonize publishes through atomic_fs::publishStagedGroup, whose POSIX renameReplaceQuiet used bare rename(2): staged output in the work directory could not be published onto another mount (EXDEV). renameReplaceQuiet now falls back to copy-into-target-dir + rename, the same discipline publish() already uses (#807). |
 | `F-S-operators-io-01-01` | #2159 | P2 | confirmed | fixed | `io:reproject refuses srcCrsOverride on an input that already has a CRS [F-S-operators-io-01-01]` | io:reproject only refused a CRS-less input without an override; on a CRS-bearing input it silently passed srcCrsOverride into the warp, reinterpreting georeferenced pixels — the exact contradiction io:clip refuses (#1001). It now refuses with the same typed details before any output. |
