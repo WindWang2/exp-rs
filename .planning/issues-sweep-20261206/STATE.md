@@ -286,6 +286,11 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   cover the changes.
 
 
+- **W1-41 complete (scripts, same stacked branch)**: 1/1 already fixed —
+  verify_bundle_manifest.py snapshots os.walk's dirs (list(dirs)) before
+  pruning, so two adjacent symlinked directories are both flagged instead of
+  one being skipped. New case: `tests/test_scripts_swarm_w1_41.cpp`
+  (a_link + b_link both reported as escaping the bundle).
 - **W1-40 complete (scripts, same stacked branch)**: 1/1 already fixed —
   overlap_scan.py imports EXIT_FAILURE from dev_common, so an unresolvable
   --base returns its typed failure instead of a NameError. New case:
@@ -344,8 +349,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
 
 ## Remaining queue
 
-- W1 (P2 self-developed): 41–42
-  (01–40 have complete ledgers and `.done` markers).
+- W1 (P2 self-developed): 42
+  (01–41 have complete ledgers and `.done` markers).
 - W2: vendored QGIS core/gui P2 (23 clusters).
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).

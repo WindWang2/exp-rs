@@ -924,6 +924,9 @@ sicnu_link_jsoncpp(test_mixed_swarm_w1_39)
 # Issue sweep 2026-12-07: overlap_scan.py typed-failure case (cluster W1-40).
 sicnu_add_test(test_scripts_swarm_w1_40)
 
+# Issue sweep 2026-12-07: bundle symlink-walk containment case (cluster W1-41).
+sicnu_add_test(test_scripts_swarm_w1_41)
+
 # R35-T03: catalog query admission, instrument parity, bounded JSON reads and
 # directory walks, checked tile math, single-open reader metadata.
 sicnu_add_io_test(test_r35_t03_data_io_catalog)

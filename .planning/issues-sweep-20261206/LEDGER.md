@@ -34,7 +34,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #1945 | plugins | 16 (6/10) | 6 | 4 | 1 | 0 | 10 |
 | #1946 | processing | 200 (48/152) | 42 | 20 | 16 | 3 | 158 |
 | #1947 | python | 31 (8/23) | 8 | 2 | 3 | 3 | 23 |
-| #1951 | scripts | 35 (3/32) | 2 | 1 | 1 | 0 | 33 |
+| #1951 | scripts | 35 (3/32) | 3 | 1 | 2 | 0 | 32 |
 | #1952 | sdk | 23 (4/19) | 4 | 0 | 3 | 1 | 19 |
 | #1954 | tests | 485 (85/400) | 0 | 0 | 0 | 0 | 485 |
 | #2159 | operators | 201 (79/122) | 67 | 62 | 1 | 4 | 134 |
@@ -51,7 +51,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #2170 | tests | 878 (273/605) | 0 | 0 | 0 | 0 | 878 |
 | #2171 | build-ci | 233 (86/147) | 0 | 0 | 0 | 0 | 233 |
 | #2172 | vendored | 29 (5/24) | 0 | 0 | 0 | 0 | 29 |
-| **total** | | **5478** | **531** | **393** | **92** | **36** | **4947** |
+| **total** | | **5478** | **532** | **393** | **93** | **36** | **4946** |
 
 `remaining` counts every finding not dispositioned in this PR; the issue stays
 open with that count. The resumable work packets are the 311 file-disjoint
@@ -589,6 +589,7 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-python-P2-04` | #1947 | P2 | already-fixed | none | — | The buffer-overflow branch already snapshots every callback, clears the maps, detaches the socket and invokes each callback with a typed -32001 'buffer exceeded' error before emitting clientDisconnected — callers no longer wait out the 300 s timeout. The comment at the cited location describes exactly this repair. |
 | `R1-python-P2-06` | #1947 | P2 | already-fixed | none | — | workflow.py's NamedTemporaryFile calls already pass encoding='utf-8' in both _validate_via_file and run(); the locale-encoded temporary file described by the R1 report is gone (lines-gone). |
 | `R1-scripts-P2-02` | #1951 | P2 | already-fixed | none | `overlap_scan reports an unresolvable base instead of a NameError [R1-scripts-P2-02]` | EXIT_FAILURE is imported from dev_common (line 29) before the --base failure path uses it, so an unresolvable ref takes the typed ToolError path (exit 1, 'overlap scan failed') instead of a NameError. The new case runs the script with a bogus --base and asserts the typed message with no NameError/EXIT_FAILURE text. |
+| `R1-scripts-P2-03` | #1951 | P2 | already-fixed | none | `two adjacent symlinked directories are both reported [R1-scripts-P2-03]` | The walk already snapshots dirs with `for name in list(dirs)` before dirs.remove(name), so two adjacent symlinked/reparse directories are both flagged and pruned; the comment names the skip bug. The new case builds a bundle with a_link and b_link pointing outside it and asserts BOTH appear as 'escapes bundle' with exit 1. |
 | `R1-sdk-P2-02` | #1952 | P2 | already-fixed | none | — | workflowSchemaVersion already uses isInt() (not isIntegral()) with a comment naming the INT_MAX/truncation hazard; values outside int range are refused typed. The cited line is gone. |
 | `R1-sdk-P2-03` | #1952 | P2 | already-fixed | none | — | The destructor already shuts the live instance down and then deletes it while the library is still mapped (unload()/take() clear mLoaded first, so no double delete). The cited leak is gone. |
 | `R1-sdk-P2-04` | #1952 | P2 | already-fixed | none | — | The cited line numbers are gone: the optional boolean fields are read through type-checked accessors that attribute an error to the field. The manifest suite is green. |
