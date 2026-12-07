@@ -286,6 +286,20 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   cover the changes.
 
 
+- **W2-05 complete (vendored QGIS core geometry P2, same stacked branch)**:
+  22 findings fixed. Three-tangent circles pass the correct second point of
+  the crossing line; compound/curve-polygon/polyhedral assignment replaces
+  (and frees) their old parts; polyhedral/TIN supports deletePart/deleteRing;
+  empty curve polygons are guarded in vertexIndexInfo and JSON export;
+  asMultiPolygon owns its toPolygon result; closestPoint guards M division;
+  distToInfiniteLine handles coincident points; GEOS centroid/pointOnSurface
+  validate coordinates, lineLocatePoint returns -1, polygon/reshape/isValid
+  error paths release their GEOS objects, and MultiCurve extrusion uses
+  curveToLine; the 2D line bbox caches NaN Z; zero-length measuredLine stays
+  finite; NURBS generates default knots/weights, clamps the segmentation
+  tolerance and guards the weight rotate. Cross-file note: qgsmultisurface's
+  JSON writer needs the same empty-shell guard (READ-ONLY here). New suite:
+  `tests/test_core_swarm_w2_05.cpp` (10 cases).
 - **W2-04 complete (vendored QGIS core P2, same stacked branch)**: 12
   findings fixed. Container/spacer clones keep the background colour and
   drawLine flag; the effect stack only short-circuits ForceVector when an
@@ -422,8 +436,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   `.done` markers (01–42); W1-42 recorded the cross-wave follow-ups
   (vendored QGIS mesh dataset/setMinimumNumberInputs -> W2, remaining
   otb_binary_morphological CHANNEL, windowed raster streaming).
-- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-04 complete,
-  W2-05..23 pending.
+- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-05 complete,
+  W2-06..23 pending.
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and

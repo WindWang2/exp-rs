@@ -106,6 +106,10 @@ QgsPolyhedralSurface &QgsPolyhedralSurface::operator=( const QgsPolyhedralSurfac
   if ( &p != this )
   {
     QgsSurface::operator=( p );
+    // Assignment replaces the patch set; the old patches were leaked and
+    // concatenated with the new ones.
+    qDeleteAll( mPatches );
+    mPatches.clear();
     mPatches.reserve( p.mPatches.size() );
 
     for ( const QgsPolygon *patch : p.mPatches )

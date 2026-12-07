@@ -25,7 +25,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #1934 | app | 165 (32/133) | 32 | 10 | 21 | 1 | 133 |
 | #1935 | build-ci-tests | 28 (8/20) | 0 | 0 | 0 | 0 | 28 |
 | #1936 | cli | 18 (4/14) | 4 | 1 | 3 | 0 | 14 |
-| #1937 | core | 939 (273/666) | 77 | 76 | 1 | 0 | 862 |
+| #1937 | core | 939 (273/666) | 99 | 98 | 1 | 0 | 840 |
 | #1938 | data | 40 (4/36) | 4 | 1 | 2 | 1 | 36 |
 | #1940 | experiment | 26 (3/23) | 3 | 0 | 3 | 0 | 23 |
 | #1941 | geospatial | 53 (12/41) | 12 | 3 | 9 | 0 | 41 |
@@ -51,7 +51,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #2170 | tests | 878 (273/605) | 0 | 0 | 0 | 0 | 878 |
 | #2171 | build-ci | 233 (86/147) | 0 | 0 | 0 | 0 | 233 |
 | #2172 | vendored | 29 (5/24) | 0 | 0 | 0 | 0 | 29 |
-| **total** | | **5478** | **615** | **469** | **96** | **40** | **4863** |
+| **total** | | **5478** | **637** | **491** | **96** | **40** | **4841** |
 
 `remaining` counts every finding not dispositioned in this PR; the issue stays
 open with that count. The resumable work packets are the 311 file-disjoint
@@ -477,7 +477,29 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-core-P2-25` | #1937 | P2 | confirmed | fixed | — | The erase now removes the whole [limit, end) tail. The overlay functions that use it need live layers; expression suites pass. |
 | `R1-core-P2-26` | #1937 | P2 | confirmed | fixed | — | The cache and a QMutex are now file-scope statics; the transaction-mode lookup/update, the insert and the destroyed-lambda erase all hold the mutex. The path needs a transactional SQLite layer; expression suites pass. |
 | `R1-core-P2-27` | #1937 | P2 | confirmed | fixed | — | The materialized layer is held in a unique_ptr for the duration of the evaluation and released only when the context declined to cache it; the cached path keeps its existing ownership. Overlay expression suites pass. |
+| `R1-core-P2-28` | #1937 | P2 | confirmed | fixed | `three-tangent circles handle a parallel tangent pair [R1-core-P2-28]` | The sixth argument is now pt2_tg1. The case builds a vertical tangent crossing two horizontal parallels and asserts the two inscribed circles (radius 5, centres at x=0 and x=10). |
 | `R1-core-P2-29` | #1937 | P2 | confirmed | fixed | `Google geocoder bounds use the east longitude [R1-core-P2-29]` | The fourth component is now bounds.xMaximum(). The case requests a URL for QgsRectangle(1,2,3,4) and asserts bounds=2,1\|4,3. |
+| `R1-core-P2-30` | #1937 | P2 | confirmed | fixed | — | scroll() now qDeleteAll's the vector before reusing it (the split pieces are independent clones). Leak-only path; curve suites pass. |
+| `R1-core-P2-31` | #1937 | P2 | confirmed | fixed | `compound curve assignment replaces the existing parts [R1-core-P2-31]` | The assignment deletes and clears the old list, reserves, then clones. The case assigns a one-part curve over a one-part curve and asserts the result has one part starting at the source start. |
+| `R1-core-P2-32` | #1937 | P2 | confirmed | fixed | `curve polygon assignment clears old interior rings [R1-core-P2-32]` | The assignment now resets the exterior (including to null) and deletes/clears the interior list before cloning. The case assigns a hole-less polygon over one with a hole and asserts zero interiors and the new exterior. |
+| `R1-core-P2-33` | #1937 | P2 | confirmed | fixed | — | A null exterior ring now returns false (there are no vertices to identify). Exercised indirectly by empty-geometry editing; geometry suites pass. |
+| `R1-core-P2-34` | #1937 | P2 | confirmed | fixed | — | The factory result is owned by a local unique_ptr for the conversion. Leak-only; geometry suites pass. |
+| `R1-core-P2-35` | #1937 | P2 | confirmed | fixed | — | The M branch now requires non-zero length, matching Z. Reaching the branch with zero length requires a degenerate segment; the guard mirrors the adjacent proven one. |
+| `R1-core-P2-36` | #1937 | P2 | confirmed | fixed | `distance to a degenerate infinite line is the point distance [R1-core-P2-36]` | A near-zero length now returns point.distance(linePoint1) (the degenerate line is one point). The case asks the distance from (3,4) to the coincident line (0,0)-(0,0) and pins 5. |
+| `R1-core-P2-37` | #1937 | P2 | confirmed | fixed | `polyhedral surfaces support part and ring deletion [R1-core-P2-37]` | deletePart now falls back to QgsPolyhedralSurface::removePatch (TIN derives from it) and deleteRing removes a ring from patchN(partNum). The case deletes a patch and an interior ring of a two-patch surface. |
+| `R1-core-P2-38` | #1937 | P2 | confirmed | fixed | — | Both functions initialise x/y to NaN and return nullptr when either coordinate read fails. GEOS-backed suites pass. |
+| `R1-core-P2-39` | #1937 | P2 | confirmed | fixed | — | The failure now returns -1, matching the function's documented error convention. GEOS suites pass. |
+| `R1-core-P2-40` | #1937 | P2 | confirmed | fixed | — | The holes and exterior ring are held in geos::unique_ptr containers while building and released only after createPolygon succeeds; there is no raw new[] left. GEOS creation suites pass. |
+| `R1-core-P2-41` | #1937 | P2 | confirmed | fixed | — | The parts are now a vector of geos::unique_ptr, released only after createCollection succeeds; a failure or throw cleans up automatically. GEOS reshape suites pass. |
+| `R1-core-P2-42` | #1937 | P2 | confirmed | fixed | — | g1 is owned by a geos::unique_ptr for the whole call; the errorLoc copy clones it and the unique_ptr releases it on every path. GEOS validity suites pass. |
+| `R1-core-P2-43` | #1937 | P2 | confirmed | fixed | — | Parts now go through QgsCurve::curveToLine(), which always returns a QgsLineString. Extrusion suites pass. |
+| `R1-core-P2-44` | #1937 | P2 | confirmed | fixed | `a cached 2D line bounding box has no fake Z extent [R1-core-P2-44]` | Both cache sites now store NaN Z extents when the line has no Z. The case forces the cache with a far-away rectangle and asserts NaN zMinimum/zMaximum. |
+| `R1-core-P2-45` | #1937 | P2 | confirmed | fixed | `default NURBS knots and weights produce real evaluations [R1-core-P2-45]` | A non-positive tolerance falls back to 0.001 and the raw step count is capped at 100000 before the int conversion. The case calls curveToLine(0.0) and bounds the point count. |
+| `R1-core-P2-46` | #1937 | P2 | confirmed | fixed | `polyhedral surface assignment replaces the patch list [R1-core-P2-46]` | The assignment deletes and clears mPatches before cloning. The case assigns a one-patch surface over a two-patch surface and asserts a single patch. |
+| `R1-core-P2-50` | #1937 | P2 | confirmed | fixed | `NURBS scroll tolerates an empty weight vector [R1-core-P2-50]` | The weights rotate only when their count matches the control points. The case clears the weights of a closed NURBS curve and scrolls it. |
+| `R1-core-P2-51` | #1937 | P2 | confirmed | fixed | `default NURBS knots and weights produce real evaluations [R1-core-P2-51]` | The constructor now generates a clamped uniform knot vector and unit weights when they are omitted. The case evaluates the midpoint and asserts finite coordinates plus validity. |
+| `R1-core-P2-52` | #1937 | P2 | confirmed | fixed | `zero-length multilinestring measured lines stay finite [R1-core-P2-52]` | When the total length is zero the M range is allocated across the vertex count (the same fallback a single zero-length line uses) instead of dividing by zero. The case measures two zero-length parts and asserts every M is finite. |
+| `R1-core-P2-53` | #1937 | P2 | confirmed | fixed | — | An empty component is skipped before curveToLine. The same defect exists in the READ-ONLY src/core/geometry/qgsmultisurface.cpp:134 (owned by another cluster) — reported cross-file rather than edited: its JSON writer needs the same null-shell guard. |
 | `R1-data-P2-02` | #1938 | P2 | confirmed | fixed | `Smart collections reject predicates the query vocabulary cannot express [F-S-data-05-02]` | Duplicate of F-S-data-05-02 (R1 wrote the same SmartPredicate.op defect); fixed once in workspace_service.cpp and pinned by the same case. |
 | `R1-geospatial-P2-07` | #1941 | P2 | confirmed | fixed | `stage sweep keeps a live transaction's sidecars [R1-geospatial-P2-07]` | After reading the ledgers the sweep expands liveStagedPaths through atomic_fs::sidecarsFor() into liveSidecarPaths and exempts those paths whether pass 1 called them staged_file or pass 2 called them staged_sidecar. The regression creates a live staged GTiff plus its .aux.xml and asserts both survive remove=true. |
 | `R1-geospatial-P2-08` | #1941 | P2 | confirmed | fixed | — | Same defect as F-S-geospatial-07-01 (fallback reset HTTP timeouts to nullptr and dropped #809 for the rest of the probe); fixed once in probe.cpp by saving/restoring the scope values around the fallback open. |

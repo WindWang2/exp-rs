@@ -264,17 +264,46 @@ QgsMultiLineString *QgsMultiLineString::measuredLine( double start, double end )
   double lengthSoFar { 0.0 };
 
   result->reserve( numGeometries() );
+  int totalPoints = 0;
+  if ( length <= 0.0 )
+  {
+    // Zero total length: allocate the M range across the vertices themselves
+    // (the same fallback single lines use) instead of dividing by zero.
+    for ( int i = 0; i < numGeometries(); i++ )
+    {
+      const QgsLineString *line = qgsgeometry_cast<const QgsLineString *>( geometryN( i ) );
+      if ( line )
+        totalPoints += line->numPoints();
+    }
+  }
+  int pointsSoFar = 0;
+
   for ( int i = 0; i < numGeometries(); i++ )
   {
-    const double subLength { geometryN( i )->length() };
+    const QgsLineString *line = qgsgeometry_cast<const QgsLineString *>( geometryN( i ) );
+    if ( !line )
+      continue;
+    const double subLength { line->length() };
 
-    const double subStart { ( start + range * lengthSoFar / length ) };
-    const double subEnd { ( start + range * ( lengthSoFar + subLength ) / length ) };
+    double subStart = 0.0;
+    double subEnd = 0.0;
+    if ( length > 0.0 )
+    {
+      subStart = start + range * lengthSoFar / length;
+      subEnd = start + range * ( lengthSoFar + subLength ) / length;
+    }
+    else
+    {
+      const int denominator = std::max( 1, totalPoints - 1 );
+      subStart = start + range * pointsSoFar / denominator;
+      subEnd = start + range * ( pointsSoFar + std::max( 1, line->numPoints() ) - 1 ) / denominator;
+    }
 
-    std::unique_ptr< QgsLineString > measuredLine = qgsgeometry_cast<const QgsLineString *>( geometryN( i ) )->measuredLine( subStart, subEnd );
+    std::unique_ptr< QgsLineString > measuredLine = line->measuredLine( subStart, subEnd );
     result->addGeometry( measuredLine.release() );
 
     lengthSoFar += subLength;
+    pointsSoFar += line->numPoints();
   }
 
   return result.release();

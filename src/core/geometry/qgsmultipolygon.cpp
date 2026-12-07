@@ -150,7 +150,10 @@ json QgsMultiPolygon::asJsonObject( int precision ) const
       json coordinates( json::array() );
       const QgsPolygon *polygon = static_cast<const QgsPolygon *>( geom );
 
-      std::unique_ptr< QgsLineString > exteriorLineString( polygon->exteriorRing()->curveToLine() );
+      const QgsCurve *exteriorRing = polygon->exteriorRing();
+      if ( !exteriorRing )
+        continue; // empty polygon component: no shell to serialise
+      std::unique_ptr< QgsLineString > exteriorLineString( exteriorRing->curveToLine() );
       QgsPointSequence exteriorPts;
       exteriorLineString->points( exteriorPts );
       coordinates.push_back( QgsGeometryUtils::pointsToJson( exteriorPts, precision ) );
