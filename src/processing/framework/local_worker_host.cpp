@@ -144,6 +144,20 @@ Json::Value runInLocalWorker( const QString &workerProgram,
             guard.terminateTree( process, 0, 3000 );
             throw std::runtime_error( "worker timeout: no reply within the deadline" );
         }
+        // Typed per-op admission BEFORE any member is read (same gate as
+        // local_worker_pool.cpp): a mistyped frame used to reach the bare
+        // asString()/asDouble() calls below as Json::LogicError, breaking the
+        // std::runtime_error contract of this function.
+        {
+            std::string shapeError;
+            if ( !sicnu::runtime::worker::frameMatchesOpShape( frame, shapeError ) )
+            {
+                guard.terminateTree( process, 0, 3000 );
+                if ( report )
+                    report->stderrTail = diagnostics.tail();
+                throw std::runtime_error( "worker protocol: frame rejected: " + shapeError );
+            }
+        }
         const std::string op = frame["op"].asString();
         if ( op == "progress" )
         {

@@ -108,8 +108,12 @@ Json::Value probeRasterDataset( const std::string &path )
       return info;
 
     GdalDatasetWrapper ds;
+    info["open_attempted"] = true;
     if ( !ds.open( qlocalPath ) )
     {
+      // The file EXISTS but is unreadable/corrupt: still a hard blocker.
+      // Leaving only openError here made the blocker loop (which keyed on
+      // exists=false) report a valid preflight for unreadable evidence.
       info["openError"] = ds.lastError().toStdString();
       return info;
     }
@@ -338,9 +342,34 @@ Json::Value preflightAdapter( const AtomicAlgorithmAdapter &adapter, const Json:
       const QString qpath = QString::fromStdString( path );
       if ( QgsDataSourceResolver::requiresLocalExistenceCheck( qpath ) )
       {
+        const QString localPath = QgsDataSourceResolver::localPath( qpath );
         std::error_code ec;
-        info["exists"] = std::filesystem::exists(
-          QgsDataSourceResolver::localPath( qpath ).toStdString(), ec ) && !ec;
+        info["exists"] =
+          std::filesystem::exists( localPath.toStdString(), ec ) && !ec;
+        if ( info["exists"].asBool() )
+        {
+          // Filesystem existence is not evidence: probe the vector source
+          // once (the local branch used to skip GDALOpenEx entirely, so a
+          // corrupt/unreadable layer passed preflight).
+          ensureGdalInit();
+          CPLErrorReset();
+          info["open_attempted"] = true;
+          GDALDatasetH hDS = GDALOpenEx( localPath.toUtf8().constData(),
+                                         GDAL_OF_VECTOR | GDAL_OF_READONLY
+                                           | GDAL_OF_VERBOSE_ERROR,
+                                         nullptr, nullptr, nullptr );
+          if ( hDS )
+          {
+            GDALClose( hDS );
+          }
+          else
+          {
+            const char *msg = CPLGetLastErrorMsg();
+            if ( msg && msg[0] )
+              info["openError"] = msg;
+          }
+          CPLErrorReset();
+        }
       }
       else
       {
@@ -511,6 +540,18 @@ Json::Value preflightAdapter( const AtomicAlgorithmAdapter &adapter, const Json:
   for ( auto it = datasets.begin(); it != datasets.end(); ++it )
   {
     const Json::Value &info = *it;
+    // An OPEN FAILURE is a blocker whether or not the path exists: a local
+    // file that exists but GDAL cannot read (corrupt/truncated/permission)
+    // is unreadable evidence, not a valid input.
+    const bool openFailed = info.isMember( "openError" ) && info["openError"].isString()
+                            && !info["openError"].asString().empty();
+    if ( openFailed )
+    {
+      addIssue( compatIssues, "gdal_open_failed",
+                "GDAL/OGR could not open datasource: " + info["path"].asString() + " ("
+                  + info["openError"].asString() + ")" );
+      continue;
+    }
     if ( info.isMember( "exists" ) && !info["exists"].asBool() )
     {
       const bool isGdalProbe = info.isMember( "open_attempted" ) && info["open_attempted"].asBool();

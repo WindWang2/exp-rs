@@ -657,6 +657,13 @@ private:
     QList<AlgorithmTaskInfo> m_pendingTaskUpdated;
     QList<PendingLog> m_pendingLogs;
     QMap<std::string, long> m_taskByJobId; ///< jobId → taskId, listener dispatch (ADR 0051)
+    /// Jobs retired by an auto-retry: late/duplicate engine records (including
+    /// clientTag recovery) for these ids must never reach the resurrected task.
+    QSet<QString> m_retiredJobIds;
+    /// Terminal failures deferred out of processNextQueuedTasks (which runs
+    /// under m_mutex and cannot call markTaskFailed, a re-locking public API).
+    /// Drained by flushPendingLaunches() outside the scheduler lock.
+    QList<QPair<long, QString>> m_deferredTaskFailures;
     QMap<long, FusedChainBinding> m_fusedChains; ///< head taskId → members (Phase C)
     QMap<long, std::size_t> m_forwardedLogCounts; ///< per-task log dedup key: count of ABSOLUTE engine log lines already forwarded (delta offsets and cumulative droppedLogLines+size share this space)
     QMap<long, double> m_lastForwardedProgress; ///< per-task progress dedup
@@ -963,7 +970,16 @@ private:
         QJsonObject hashedParams;              // output-vocabulary keys excluded (identity)
         QVariantMap resolvedAll;               // full statically-resolved map (dispatch verification)
         QVariantMap parameterMap;              // task parameter map at prepare time (staleness gate)
-        QMap<QString, long> chainedProducers;  // param key → upstream producer task
+        /// One placeholder occurrence: several producers may feed the SAME
+        /// parameter key (a list/array of upstream outputs). A QMap keyed by
+        /// param name silently kept only the last one.
+        struct ChainedProducerRef
+        {
+            QString paramKey;
+            long producerTaskId = -1;
+            QString declaredOutputPath;
+        };
+        QVector<ChainedProducerRef> chainedProducers;
         QStringList chainedKeys;               // chained param keys (excluded from the input scan)
     };
 

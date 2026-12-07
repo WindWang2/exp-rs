@@ -511,7 +511,28 @@ Json::Value ProviderAlgorithmAdapter::execute( const Json::Value &params, Progre
   }
   catch ( const QgsProcessingException &e )
   {
+    // A cancel that surfaces from postProcess (e.g. the wrapper aborts its
+    // final write) is still a cancellation, not a generic failure, and the
+    // algorithm must get the postProcess(false) cleanup hook (#1043).
+    if ( ( isCancelledFn && isCancelledFn() ) || feedback.isCanceled() )
+    {
+      try { algorithm->postProcess( context, &feedback, false ); } catch ( ... ) {}
+      throw sicnu::operators::RSOperatorError(
+        sicnu::operators::ErrorCode::Cancelled,
+        "Processing algorithm cancelled during post-process: " + mDesc.id );
+    }
     throw std::runtime_error( e.what().toStdString() );
+  }
+  catch ( const std::exception &e )
+  {
+    if ( ( isCancelledFn && isCancelledFn() ) || feedback.isCanceled() )
+    {
+      try { algorithm->postProcess( context, &feedback, false ); } catch ( ... ) {}
+      throw sicnu::operators::RSOperatorError(
+        sicnu::operators::ErrorCode::Cancelled,
+        "Processing algorithm cancelled during post-process: " + mDesc.id );
+    }
+    throw std::runtime_error( e.what() );
   }
   if ( results.isEmpty() )
     results = runResults;

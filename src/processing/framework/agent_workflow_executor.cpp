@@ -238,6 +238,13 @@ Json::Value AgentWorkflowExecutor::executeAgentPlan( const Json::Value &planJson
   const auto pipeInfo = TaskCenter::instance().waitForPipeline( pipelineId, std::chrono::minutes( 60 ) );
   if ( pipeInfo.pipelineId < 0 )
     return makePlanErrorResult( static_cast<int>( def.steps.size() ), pipelineId, "TaskCenter pipeline execution failed" );
+  // waitForPipeline returns the LAST snapshot on timeout, which is neither
+  // completed nor failed: the blocking path used to assemble that in-flight
+  // snapshot as status="success". A timed-out plan is a failure, never a
+  // success with partial steps.
+  if ( !pipeInfo.isCompleted && !pipeInfo.isFailed )
+    return makePlanErrorResult( static_cast<int>( def.steps.size() ), pipelineId,
+                                "pipeline timed out after 60 minutes" );
 
   Json::Value planResult = assemblePlanResult( static_cast<int>( def.steps.size() ), pipelineId, pipeInfo );
   // P1-E1 (7.0): step outputs land in the governed catalog with derivation
@@ -269,6 +276,7 @@ long AgentWorkflowExecutor::executeAgentPlanAsync( const Json::Value &planJson, 
   PendingPlan pending;
   pending.callback = std::move( callback );
   pending.context = context;
+  pending.contextExpected = ( context != nullptr );
   pending.totalSteps = static_cast<int>( def.steps.size() );
   m_pendingPlans.insert( pipelineId, pending );
 
@@ -303,6 +311,13 @@ void AgentWorkflowExecutor::checkPendingPlan( long pipelineId )
 
   PendingPlan pending = it.value();
   m_pendingPlans.erase( it );
+
+  // The owning context was destroyed while the pipeline ran: there is no
+  // safe receiver left (the callback's captures may reference it). Drop the
+  // result instead of invoking caller code from an arbitrary thread into
+  // destroyed state.
+  if ( pending.contextExpected && pending.context.isNull() )
+    return;
 
   Json::Value planResult;
   if ( info.pipelineId < 0 )

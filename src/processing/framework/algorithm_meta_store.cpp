@@ -10,6 +10,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 
+#include <cstdint>
 #include <mutex>
 
 namespace sicnu::processing {
@@ -20,6 +21,26 @@ std::mutex &storeMutex()
 {
   static std::mutex mutex;
   return mutex;
+}
+
+/// FNV-1a over the full id: deterministic, stable across runs/platforms and
+/// used only to disambiguate a canonical-filename collision.
+std::string idSuffix( const std::string &id )
+{
+  std::uint64_t hash = 1469598103934665603ULL;
+  for ( const unsigned char c : id )
+  {
+    hash ^= c;
+    hash *= 1099511628211ULL;
+  }
+  static const char digits[] = "0123456789abcdef";
+  std::string hex( 16, '0' );
+  for ( int i = 15; i >= 0; --i )
+  {
+    hex[static_cast<std::size_t>( i )] = digits[hash & 0xF];
+    hash >>= 4;
+  }
+  return hex;
 }
 
 } // namespace
@@ -195,12 +216,20 @@ std::optional<AlgorithmMetaEntry> AlgorithmMetaStore::resolveAgainstDescriptor(
 
 std::string AlgorithmMetaStore::idToFileName( const std::string &id )
 {
-    std::string name = id;
-    for ( char &c : name )
+    // Sanitize EVERY character outside the portable filename set, not just
+    // ':'/'_': an id containing '/' or ".." used to escape the sidecar
+    // directory when exportCatalog joined it to outDir. The replacements keep
+    // the historical "rs:spectral_index" -> "rs-spectral-index.json" form.
+    std::string name;
+    name.reserve( id.size() );
+    for ( const char c : id )
     {
-        if ( c == ':' || c == '_' )
-            c = '-';
+        const bool portable = ( c >= 'A' && c <= 'Z' ) || ( c >= 'a' && c <= 'z' )
+                              || ( c >= '0' && c <= '9' ) || c == '-' || c == '.';
+        name.push_back( portable ? c : '-' );
     }
+    if ( name.empty() || name == "." || name == ".." )
+        name = "algorithm";
     return name + ".json";
 }
 
@@ -249,12 +278,26 @@ std::map<std::string, std::string> AlgorithmMetaStore::generateCatalog(
     const std::vector<AlgorithmDescriptor> &descriptors )
 {
     std::map<std::string, std::string> catalog;
+    // The canonical filename is not injective ("rs:foo_bar" and
+    // "rs:foo-bar" both map to rs-foo-bar.json) and case-insensitive
+    // filesystems collapse ids that differ only by case. Detect either
+    // collision and give the later id a deterministic hash-suffixed name
+    // instead of silently overwriting its sidecar.
+    std::map<std::string, std::string> ownerByFoldedName;
     for ( const auto &desc : descriptors )
     {
         if ( desc.agentMetadata.taskFamily.empty() )
             continue;
         const AlgorithmMetaEntry entry = entryFromDescriptor( desc );
-        const std::string filename = idToFileName( desc.id );
+        std::string filename = idToFileName( desc.id );
+        const std::string folded = QString::fromStdString( filename ).toLower().toStdString();
+        const auto owner = ownerByFoldedName.find( folded );
+        if ( owner != ownerByFoldedName.end() && owner->second != desc.id )
+        {
+            const std::string stem = filename.substr( 0, filename.size() - 5 ); // strip .json
+            filename = stem + "-" + idSuffix( desc.id ) + ".json";
+        }
+        ownerByFoldedName[folded] = desc.id;
         catalog[filename] = serializeEntry( entry );
     }
     return catalog;

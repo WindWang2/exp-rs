@@ -899,6 +899,10 @@ sicnu_discover_tests(test_processing_swarm_w1_30)
 sicnu_add_test(test_processing_swarm_w1_31)
 sicnu_link_jsoncpp(test_processing_swarm_w1_31)
 
+# Issue sweep 2026-12-07: processing-framework honesty cases (cluster W1-33).
+sicnu_add_test(test_processing_swarm_w1_33)
+sicnu_link_jsoncpp(test_processing_swarm_w1_33)
+
 # R35-T03: catalog query admission, instrument parity, bounded JSON reads and
 # directory walks, checked tile math, single-open reader metadata.
 sicnu_add_io_test(test_r35_t03_data_io_catalog)

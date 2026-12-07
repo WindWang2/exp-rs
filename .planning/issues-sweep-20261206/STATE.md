@@ -229,6 +229,23 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   assetKey — cross-file follow-ups. New suite:
   `tests/test_processing_swarm_w1_31.cpp` (9 cases).
 
+- **W1-33 complete (processing framework, same stacked branch)**: 18
+  findings — 15 fixed, 3 already fixed upstream. The blocking agent-plan path
+  reports a waitForPipeline timeout as a typed failure (never success) and
+  drops async results whose context object died; AlgorithmEngine provider
+  registration is first-wins; sidecar filenames sanitize path characters and
+  disambiguate non-injective/case-folded collisions; local inputs that exist
+  but cannot be opened are preflight blockers; an explicit property
+  required:false overrides the root list; fused NDVI subtracts the declared
+  numeric offset; the local worker applies the shared frame-shape gate;
+  postProcess cancellations keep their typed cancelled classification; the
+  P1 unresolved-placeholder failure defers to markTaskFailed (descendants
+  cascade, callbacks fire); submitPipeline re-checks shutdown under the
+  lock; auto-retry retires the dead job id and drops its staged launch; the
+  cancel watchdog/stranded paths rerun admission; chained fingerprints keep
+  one producer reference per placeholder occurrence. New suite:
+  `tests/test_processing_swarm_w1_33.cpp` (5 cases).
+
 ## Resuming on another machine
 
 1. Fetch `WindWang2/exp-rs`, check out the PR branch (see the open PR).
@@ -254,8 +271,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
 
 ## Remaining queue
 
-- W1 (P2 self-developed): 33, 35, 37–42
-  (01–32, 34, 36 have complete ledgers and `.done` markers).
+- W1 (P2 self-developed): 35, 37–42
+  (01–34, 36 have complete ledgers and `.done` markers).
 - W2: vendored QGIS core/gui P2 (23 clusters).
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).

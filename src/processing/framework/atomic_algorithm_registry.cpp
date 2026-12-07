@@ -125,7 +125,7 @@ AtomicAlgorithmAdapterPtr AtomicAlgorithmRegistry::findAdapter( const std::strin
     if ( const QgsProcessingAlgorithm *alg = QgsApplication::processingRegistry()->algorithmById( qid ) )
     {
       auto adapter = std::make_shared<ProviderAlgorithmAdapter>( *alg );
-      const_cast<AtomicAlgorithmRegistry*>(this)->mAdapters[algorithmId] = adapter;
+      mAdapters[algorithmId] = adapter;
       return adapter;
     }
   }

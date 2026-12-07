@@ -83,7 +83,10 @@ private:
   AtomicAlgorithmRegistry& operator=( const AtomicAlgorithmRegistry& ) = delete;
 
   mutable std::mutex mMutex;
-  std::unordered_map<std::string, AtomicAlgorithmAdapterPtr> mAdapters;
+  /// mutable: findAdapter() is const but caches a lazily built
+  /// ProviderAlgorithmAdapter under mMutex; an explicit mutable member is
+  /// the defined way to express that (no const_cast on the singleton).
+  mutable std::unordered_map<std::string, AtomicAlgorithmAdapterPtr> mAdapters;
 };
 
 } // namespace sicnu::processing
