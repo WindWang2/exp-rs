@@ -164,6 +164,16 @@ void ProductImportDialog::setupUi()
   buttonRow->addWidget( m_cancelButton );
   layout->addLayout( buttonRow );
 
+  // A path edit invalidates the probe: drop the stale preview and disable
+  // Import until the new path has been detected (otherwise Import would
+  // commit the previous directory's product under the new path).
+  connect( m_pathEdit, &QLineEdit::textChanged, this, [this]( const QString &text ) {
+    if ( text.trimmed() == m_previewSource )
+      return;
+    m_preview = sicnu::ImportPreview();
+    m_previewSource.clear();
+    populatePreview();
+  } );
   connect( m_browseButton, &QPushButton::clicked, this,
            &ProductImportDialog::onBrowse );
   connect( m_probeButton, &QPushButton::clicked, this,
@@ -210,6 +220,7 @@ bool ProductImportDialog::probe()
   m_lastError.clear();
   m_committedCollectionId = CollectionId();
   m_preview = sicnu::ImportPreview();
+  m_previewSource.clear();
 
   if ( !m_dataManager )
   {
@@ -240,6 +251,7 @@ bool ProductImportDialog::probe()
   }
 
   m_preview = result.value();
+  m_previewSource = source;
   populatePreview();
   QString status = tr( "Found %1 bands / grid groups; tick the bands to import." )
                      .arg( m_preview.children.size() );
@@ -354,6 +366,13 @@ CollectionId ProductImportDialog::commitSelection()
     m_lastError = tr( "The data manager is unavailable; cannot import." );
     return CollectionId();
   }
+
+  // Probe a path that has not been detected (an edited line edit, or a
+  // programmatic setSourcePath without autoProbe) instead of committing the
+  // preview of whatever directory happened to be probed last.
+  const QString source = m_pathEdit->text().trimmed();
+  if ( source != m_previewSource && !probe() )
+    return CollectionId();
 
   const QVector<int> selection = checkedChildIndices();
   if ( selection.isEmpty() )

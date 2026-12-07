@@ -185,10 +185,12 @@ void RsAccuracyPanel::rebuildTables()
 
   if ( mHeaderLabel )
   {
-    mHeaderLabel->setText(
-      tr( "Overall accuracy: %1%   Kappa: %2" )
-        .arg( mResult.overallAccuracy * 100.0, 0, 'f', 1 )
-        .arg( mResult.kappa, 0, 'f', 3 ) );
+    QString header = tr( "Overall accuracy: %1%   Kappa: %2" )
+                       .arg( mResult.overallAccuracy * 100.0, 0, 'f', 1 )
+                       .arg( mResult.kappa, 0, 'f', 3 );
+    if ( mResult.confusion.empty() )
+      header += tr( "   (confusion matrix not saved)" );
+    mHeaderLabel->setText( header );
     mHeaderLabel->setVisible( true );
   }
 
@@ -210,20 +212,25 @@ void RsAccuracyPanel::rebuildTables()
     {
       for ( int cIdx = 0; cIdx < n; ++cIdx )
       {
-        const int v = ( !mResult.confusion.empty()
-                        && rIdx < mResult.confusion.rows
-                        && cIdx < mResult.confusion.cols )
-                        ? mResult.confusion.at<int>( rIdx, cIdx )
-                        : 0;
-        auto *item = new QTableWidgetItem( QString::number( v ) );
+        // A project or model sidecar persists OA / Kappa (and sometimes the
+        // per-class metrics) but not the confusion matrix: render those cells
+        // as "not available" instead of a fabricated 0 that reads as a real
+        // count in the table and in the CSV report.
+        const bool hasValue = !mResult.confusion.empty()
+                              && rIdx < mResult.confusion.rows
+                              && cIdx < mResult.confusion.cols;
+        const int v = hasValue ? mResult.confusion.at<int>( rIdx, cIdx ) : 0;
+        auto *item = hasValue
+                       ? new QTableWidgetItem( QString::number( v ) )
+                       : new QTableWidgetItem( QStringLiteral( "—" ) );
         item->setTextAlignment( Qt::AlignCenter );
         item->setFlags( item->flags() & ~Qt::ItemIsEditable );
-        if ( rIdx == cIdx )
+        if ( hasValue && rIdx == cIdx )
         {
           item->setBackground( QColor( QStringLiteral( "#208830" ) ) );
           item->setForeground( Qt::white );
         }
-        else if ( v >= 10 )
+        else if ( hasValue && v >= 10 )
         {
           item->setForeground( QColor( QStringLiteral( "#cf222e" ) ) );
         }
@@ -242,9 +249,17 @@ void RsAccuracyPanel::rebuildTables()
       nameItem->setFlags( nameItem->flags() & ~Qt::ItemIsEditable );
       mPerClass->setItem( i, 0, nameItem );
 
-      auto *pItem = new QTableWidgetItem( fmt3( mResult.producerAcc.value( id ) ) );
-      auto *uItem = new QTableWidgetItem( fmt3( mResult.userAcc.value( id ) ) );
-      auto *fItem = new QTableWidgetItem( fmt3( mResult.f1.value( id ) ) );
+      // Same missing-vs-zero discipline as the confusion matrix above: a
+      // class whose metrics were not persisted shows "—", not 0.000.
+      auto *pItem = new QTableWidgetItem( mResult.producerAcc.contains( id )
+                                            ? fmt3( mResult.producerAcc.value( id ) )
+                                            : QStringLiteral( "—" ) );
+      auto *uItem = new QTableWidgetItem( mResult.userAcc.contains( id )
+                                            ? fmt3( mResult.userAcc.value( id ) )
+                                            : QStringLiteral( "—" ) );
+      auto *fItem = new QTableWidgetItem( mResult.f1.contains( id )
+                                            ? fmt3( mResult.f1.value( id ) )
+                                            : QStringLiteral( "—" ) );
       pItem->setTextAlignment( Qt::AlignCenter );
       uItem->setTextAlignment( Qt::AlignCenter );
       fItem->setTextAlignment( Qt::AlignCenter );
@@ -281,33 +296,52 @@ bool RsAccuracyPanel::exportCsv()
   out << "Overall Accuracy," << mResult.overallAccuracy << "\n";
   out << "Kappa," << mResult.kappa << "\n\n";
 
+  // A reloaded project persists OA / Kappa but not the confusion matrix or
+  // the per-class metrics (see saveClassificationProject / the model sidecar).
+  // Export "not available" rows rather than an all-zero matrix that the
+  // recipient would read as real accuracy counts.
   out << "Confusion Matrix\n";
-  out << ",";
-  for ( int id : mResult.classIds )
-    out << csvField( QStringLiteral( "Pred %1" ).arg( classLabel( id ) ) ) << ",";
-  out << "\n";
-  for ( int rIdx = 0; rIdx < mResult.classIds.size(); ++rIdx )
+  if ( mResult.confusion.empty() )
   {
-    out << csvField( QStringLiteral( "True %1" ).arg( classLabel( mResult.classIds[rIdx] ) ) ) << ",";
-    for ( int cIdx = 0; cIdx < mResult.classIds.size(); ++cIdx )
+    out << "not available (not saved with this project)\n\n";
+  }
+  else
+  {
+    out << ",";
+    for ( int id : mResult.classIds )
+      out << csvField( QStringLiteral( "Pred %1" ).arg( classLabel( id ) ) ) << ",";
+    out << "\n";
+    for ( int rIdx = 0; rIdx < mResult.classIds.size(); ++rIdx )
     {
-      const int v = ( !mResult.confusion.empty()
-                      && rIdx < mResult.confusion.rows
-                      && cIdx < mResult.confusion.cols )
-                      ? mResult.confusion.at<int>( rIdx, cIdx )
-                      : 0;
-      out << v << ",";
+      out << csvField( QStringLiteral( "True %1" ).arg( classLabel( mResult.classIds[rIdx] ) ) ) << ",";
+      for ( int cIdx = 0; cIdx < mResult.classIds.size(); ++cIdx )
+      {
+        const bool hasValue = rIdx < mResult.confusion.rows
+                              && cIdx < mResult.confusion.cols;
+        if ( hasValue )
+          out << mResult.confusion.at<int>( rIdx, cIdx );
+        else
+          out << "n/a";
+        out << ",";
+      }
+      out << "\n";
     }
     out << "\n";
   }
-  out << "\nPer-class Metrics\n";
+  out << "Per-class Metrics\n";
   out << "Class,ProducerAcc,UserAcc,F1\n";
   for ( int id : mResult.classIds )
   {
-    out << csvField( classLabel( id ) ) << ","
-        << mResult.producerAcc.value( id ) << ","
-        << mResult.userAcc.value( id ) << ","
-        << mResult.f1.value( id ) << "\n";
+    const QString p = mResult.producerAcc.contains( id )
+                        ? QString::number( mResult.producerAcc.value( id ) )
+                        : QStringLiteral( "n/a" );
+    const QString u = mResult.userAcc.contains( id )
+                        ? QString::number( mResult.userAcc.value( id ) )
+                        : QStringLiteral( "n/a" );
+    const QString f = mResult.f1.contains( id )
+                        ? QString::number( mResult.f1.value( id ) )
+                        : QStringLiteral( "n/a" );
+    out << csvField( classLabel( id ) ) << "," << p << "," << u << "," << f << "\n";
   }
   out.flush();
 #if defined( Q_OS_WIN )

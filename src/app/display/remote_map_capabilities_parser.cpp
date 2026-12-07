@@ -75,8 +75,51 @@ QStringList collectLayerNames( const QDomElement &root, const QString &childTag 
   return result;
 }
 
-/// Parses a space-separated numeric extent text (WMS 1.3.0
-/// EX_GeographicBoundingBox: west south east north).
+/// Reads the WMS 1.3.0 schema form of EX_GeographicBoundingBox: four child
+/// elements (westBoundLongitude, eastBoundLongitude, southBoundLatitude,
+/// northBoundLatitude). Returns nullopt when any of them is missing or not a
+/// number, so the caller can fall back to the legacy text form.
+std::optional<sicnu::data::SpatialExtent>
+parseExtentChildren( const QDomElement &element )
+{
+  const auto childValue = [&element]( const QString &local ) -> std::optional<double> {
+    for ( QDomElement child = element.firstChildElement();
+          !child.isNull();
+          child = child.nextSiblingElement() )
+    {
+      if ( localName( child.tagName() ) != local )
+        continue;
+      bool ok = false;
+      const double value = child.text().trimmed().toDouble( &ok );
+      if ( ok )
+        return value;
+    }
+    return std::nullopt;
+  };
+
+  const std::optional<double> west =
+    childValue( QStringLiteral( "westBoundLongitude" ) );
+  const std::optional<double> east =
+    childValue( QStringLiteral( "eastBoundLongitude" ) );
+  const std::optional<double> south =
+    childValue( QStringLiteral( "southBoundLatitude" ) );
+  const std::optional<double> north =
+    childValue( QStringLiteral( "northBoundLatitude" ) );
+  if ( !west || !east || !south || !north )
+    return std::nullopt;
+
+  sicnu::data::SpatialExtent extent;
+  extent.minimumX = *west;
+  extent.minimumY = *south;
+  extent.maximumX = *east;
+  extent.maximumY = *north;
+  extent.valid = true;
+  return extent;
+}
+
+/// Parses a space-separated numeric extent text (non-conforming servers emit
+/// the WMS 1.1.1-style "west south east north" text inside
+/// EX_GeographicBoundingBox).
 std::optional<sicnu::data::SpatialExtent>
 parseExtentText( const QString &text )
 {
@@ -144,13 +187,17 @@ data::RemoteMapStructure parseWmsCapabilities( const QByteArray &xml )
   if ( !formats.isEmpty() )
     structure.imageFormat = formats.first();
 
-  // EX_GeographicBoundingBox (1.3.0 text) or LatLonBoundingBox (1.1.1 attrs).
+  // EX_GeographicBoundingBox (1.3.0: four child elements; a few servers emit
+  // the legacy space-separated text instead) or LatLonBoundingBox (1.1.1
+  // attributes).
   const QDomNodeList exGeo =
       root.elementsByTagName( QStringLiteral( "EX_GeographicBoundingBox" ) );
   if ( !exGeo.isEmpty() )
   {
+    const QDomElement extentElement = exGeo.at( 0 ).toElement();
     structure.extent =
-        parseExtentText( exGeo.at( 0 ).toElement().text() ).value_or( structure.extent );
+        parseExtentChildren( extentElement ).value_or(
+          parseExtentText( extentElement.text() ).value_or( structure.extent ) );
   }
   else
   {

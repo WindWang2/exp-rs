@@ -4,7 +4,11 @@
 #include "exprs/plugin_diagnostics.h"
 #include "exprs/plugin_registry.h"
 #include "exprs/plugin_ui.h"
+#include "plugins/framework/plugin_runtime_host.h"
 #include "plugins/framework/plugin_ui_host.h"
+#include "plugins/framework/plugin_ui_schema_host.h"
+#include "app/main_window.h"
+#include "app/plugin_ui_invoke_delegate.h"
 
 #include <QDialogButtonBox>
 #include <QHBoxLayout>
@@ -15,6 +19,8 @@
 #include <QSplitter>
 #include <QTextEdit>
 #include <QVBoxLayout>
+
+#include <memory>
 
 namespace {
 QString stateLabel( const char *state )
@@ -158,6 +164,29 @@ void PluginManagerDialog::applyEnabled( bool enable )
                 uiHost->attachCollectedUi(
                     pluginId,
                     static_cast<exprs::UiContributionV1 *>( loaded->uiContribution ) );
+
+            // Declarative out-of-process UI (protocol 1.1) is not part of the
+            // v1 contribution above: the startup shell runs describe →
+            // attachPluginSchema → registerPluginCommands (main_window.cpp
+            // loadAllValidated loop). Repeat that sequence here, otherwise
+            // enabling such a plugin at runtime loads it but its UI and
+            // registry commands stay absent until the next launch.
+            const Json::Value described =
+                sicnu::plugins::PluginRuntimeHost::instance().describePluginUiSchema( id );
+            if ( described.get( "ok", false ).asBool() && described.isMember( "schema" ) )
+            {
+                QString renderError;
+                const bool attached =
+                    sicnu::plugins::PluginUiSchemaRenderer::instance()->attachPluginSchema(
+                        pluginId, described["schema"],
+                        std::make_unique<sicnu::app::PluginUiInvokeDelegate>( pluginId ),
+                        renderError );
+                if ( attached )
+                {
+                    if ( auto *window = qobject_cast<QgisDesktopWindow *>( parentWidget() ) )
+                        window->registerPluginCommands( pluginId );
+                }
+            }
         }
         else
         {

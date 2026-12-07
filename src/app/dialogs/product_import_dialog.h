@@ -99,6 +99,10 @@ class ProductImportDialog : public QDialog
 
     sicnu::data::DataManager *m_dataManager = nullptr; // not owned
     sicnu::ImportPreview m_preview;
+    /// Source path m_preview was probed from; empty when no live preview.
+    /// commitSelection() compares it with the current path so an edited path
+    /// can never commit the previous directory's preview.
+    QString m_previewSource;
     QString m_productFamily = QStringLiteral( "auto" );
     QString m_lastError;
     sicnu::data::CollectionId m_committedCollectionId;

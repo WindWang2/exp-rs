@@ -234,35 +234,43 @@ RsRoiStatsResult RsRoiSemantics::bandStatsPreview(
             ++valid;
         }
 
+        // No valid pixel in this band (whole ROI NoData / outside coverage):
+        // a zero mean/min/max would be indistinguishable from a real constant
+        // zero read, so the preview fails closed instead of appending it.
+        if ( valid == 0 )
+        {
+            result = RsRoiStatsResult();
+            result.error = QStringLiteral( "band %1 has no valid pixels" ).arg( band );
+            return result;
+        }
+
         RsRoiBandStats stats;
         stats.band = band;
-        if ( valid > 0 )
-        {
-            stats.min = minV;
-            stats.max = maxV;
-            const double mean = sum / valid;
+        stats.validPixelCount = valid;
+        stats.min = minV;
+        stats.max = maxV;
+        const double mean = sum / valid;
 
-            // Pass 2: central moments. The naive sumSq/n - mean^2 shortcut
-            // catastrophically cancels on satellite DN grids (mean ~1e4-1e5,
-            // spread ~1) — the block is already in memory, so a second pass
-            // over the same index set is the numerically honest choice.
-            double centralSumSq = 0.0;
-            for ( auto it = windowIndices.constBegin(); it != windowIndices.constEnd(); ++it )
-            {
-                const quint64 idx = *it;
-                const int localRow = static_cast<int>( idx / win.width );
-                const int localCol = static_cast<int>( idx % win.width );
-                if ( block->isNoData( localRow, localCol ) )
-                    continue;
-                const double v = block->value( localRow, localCol );
-                if ( std::isnan( v ) )
-                    continue;
-                const double d = v - mean;
-                centralSumSq += d * d;
-            }
-            stats.mean = mean;
-            stats.stddev = std::sqrt( std::max( 0.0, centralSumSq / valid ) );
+        // Pass 2: central moments. The naive sumSq/n - mean^2 shortcut
+        // catastrophically cancels on satellite DN grids (mean ~1e4-1e5,
+        // spread ~1) — the block is already in memory, so a second pass
+        // over the same index set is the numerically honest choice.
+        double centralSumSq = 0.0;
+        for ( auto it = windowIndices.constBegin(); it != windowIndices.constEnd(); ++it )
+        {
+            const quint64 idx = *it;
+            const int localRow = static_cast<int>( idx / win.width );
+            const int localCol = static_cast<int>( idx % win.width );
+            if ( block->isNoData( localRow, localCol ) )
+                continue;
+            const double v = block->value( localRow, localCol );
+            if ( std::isnan( v ) )
+                continue;
+            const double d = v - mean;
+            centralSumSq += d * d;
         }
+        stats.mean = mean;
+        stats.stddev = std::sqrt( std::max( 0.0, centralSumSq / valid ) );
         result.validPixelCount = validMaskCount < 0 ? valid : std::min( result.validPixelCount, valid );
         validMaskCount = result.validPixelCount;
         result.bands.append( stats );

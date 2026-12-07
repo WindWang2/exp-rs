@@ -21947,3 +21947,26 @@ target_include_directories(test_app_swarm_w1_10 PRIVATE
 )
 sicnu_link_jsoncpp(test_app_swarm_w1_10)
 sicnu_discover_tests(test_app_swarm_w1_10)
+
+# Issue sweep 2026-12-07: app/classification+display regression cases (W1-09).
+# Registration cloned from test_r14_D_durable_writes.
+add_executable(test_app_swarm_w1_09 test_app_swarm_w1_09.cpp)
+target_link_libraries(test_app_swarm_w1_09 PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  Qt6::Test
+  qgis_core
+  qgis_gui
+  sicnu_geo_rs_shell
+  $<LINK_LIBRARY:WHOLE_ARCHIVE,sicnu_agent_loop>
+  Sicnu::agent_ops
+)
+target_include_directories(test_app_swarm_w1_09 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_link_jsoncpp(test_app_swarm_w1_09)
+sicnu_discover_tests(test_app_swarm_w1_09)

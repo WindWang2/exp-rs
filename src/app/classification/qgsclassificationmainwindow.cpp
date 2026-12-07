@@ -3480,6 +3480,10 @@ void QgsClassificationMainWindow::recomputeSpectralCurves()
     classList.append( { it.key(), it.value().color(), it.value().name() } );
 
   const QString rasterPath = m_sourceRasterPath;
+  // Snapshot the NoData / user-ignore rules on the GUI thread (#1794): the
+  // worker used to accumulate raw DN, so a -9999 border or a declared ignore
+  // value polluted every class mean and sigma.
+  const RsPixelIgnoreOptions ignore = currentIgnoreOptions();
   const quint64 requestEpoch = ++m_spectralRecomputeEpoch;
   const quint64 scanGeneration =
     sicnu::app::RsScanPool::instance().nextGeneration( this );
@@ -3491,7 +3495,7 @@ void QgsClassificationMainWindow::recomputeSpectralCurves()
   const void *ownerKey = static_cast<const void *>( this );
 
   sicnu::app::RsScanPool::instance().pool().start(
-    [self, ownerKey, rasterPath, bands, idxByClass, classList, W, H, requestEpoch, scanGeneration]() {
+    [self, ownerKey, rasterPath, bands, idxByClass, classList, ignore, W, H, requestEpoch, scanGeneration]() {
       QVector<RsSpectralCurveWidget::Curve> curves;
       if ( sicnu::app::RsScanPool::instance().isStale( scanGeneration, ownerKey ) )
         return;
@@ -3521,14 +3525,21 @@ void QgsClassificationMainWindow::recomputeSpectralCurves()
       // Read only ROI pixel values per band (much less memory than full raster)
       QHash<int, std::vector<double>> bandSums;   // classId -> per-band sum
       QHash<int, std::vector<double>> bandSumSq;  // classId -> per-band sum of squares
-      QHash<int, int> classPixelCount;            // classId -> pixel count
+      // classId -> per-band count of valid (non-NoData / non-ignored) pixels.
+      // A pixel can be valid in one band and ignored in another, so the mean
+      // and sigma of each band divide by their own count.
+      QHash<int, std::vector<int>> bandPixelCount;
 
       for ( const auto &meta : classList )
       {
         bandSums[meta.classId].resize( bands.size(), 0.0 );
         bandSumSq[meta.classId].resize( bands.size(), 0.0 );
-        classPixelCount[meta.classId] = 0;
+        bandPixelCount[meta.classId].assign( bands.size(), 0 );
       }
+
+      std::vector<bool> bandHasNodata;
+      std::vector<float> bandNodata;
+      rsCollectBandNodata( ds, bands, ignore, bandHasNodata, bandNodata );
 
       // Group sample pixels by row so each unique row is read once per band (scanline)
       QHash<int, QVector<QPair<int, int>>> pixelsByRow;
@@ -3536,10 +3547,6 @@ void QgsClassificationMainWindow::recomputeSpectralCurves()
       {
         const int classId = it.key();
         const QVector<quint64> &px = it.value();
-        // Count only pixels the bounds filter keeps, so the mean divides by
-        // what was actually accumulated (member-vs-dataset divergence used
-        // to bias the mean low).
-        int kept = 0;
         for ( quint64 i : px )
         {
           const int row = static_cast<int>( i / static_cast<quint64>( W ) );
@@ -3547,9 +3554,7 @@ void QgsClassificationMainWindow::recomputeSpectralCurves()
           if ( row < 0 || row >= dsH || col < 0 || col >= dsW )
             continue;
           pixelsByRow[row].push_back( qMakePair( classId, col ) );
-          ++kept;
         }
-        classPixelCount[classId] = kept;
       }
 
       std::vector<float> rowBuf( static_cast<size_t>( dsW ) );
@@ -3565,6 +3570,14 @@ void QgsClassificationMainWindow::recomputeSpectralCurves()
           if ( err != CE_None )
             continue;
 
+          const bool hasNodata =
+            bi < static_cast<int>( bandHasNodata.size() )
+            && bandHasNodata[static_cast<size_t>( bi )];
+          const float nodata =
+            bi < static_cast<int>( bandNodata.size() )
+              ? bandNodata[static_cast<size_t>( bi )]
+              : 0.f;
+
           const auto &pxList = it.value();
           for ( const auto &pair : pxList )
           {
@@ -3576,8 +3589,13 @@ void QgsClassificationMainWindow::recomputeSpectralCurves()
             if ( !bandSums.contains( classId ) )
               continue;
             const float val = rowBuf[static_cast<size_t>( col )];
+            // Honor the same NoData / user-ignore rules as the classify
+            // and JM paths; an ignored sample contributes to no statistic.
+            if ( ignore.isIgnoreScalar( val, hasNodata, nodata ) )
+              continue;
             bandSums[classId][bi] += val;
             bandSumSq[classId][bi] += static_cast<double>( val ) * val;
+            ++bandPixelCount[classId][static_cast<size_t>( bi )];
           }
           // Cooperative cancellation between scanlines: a newer recompute
           // or window death stops the read instead of finishing stale work.
@@ -3595,8 +3613,13 @@ void QgsClassificationMainWindow::recomputeSpectralCurves()
       for ( const auto &meta : classList )
       {
         const int classId = meta.classId;
-        const int n = classPixelCount.value( classId, 0 );
-        if ( n == 0 ) continue;
+        const std::vector<int> bandCounts = bandPixelCount.value( classId );
+        int totalValid = 0;
+        for ( int c : bandCounts )
+          totalValid += c;
+        // Every sample pixel was NoData in every band: drawing a flat zero
+        // curve would claim a real spectrum, so drop the class instead.
+        if ( totalValid == 0 ) continue;
 
         RsSpectralCurveWidget::Curve curve;
         curve.classId = classId;
@@ -3607,6 +3630,17 @@ void QgsClassificationMainWindow::recomputeSpectralCurves()
 
         for ( int bi = 0; bi < bands.size(); ++bi )
         {
+          const int n = bi < static_cast<int>( bandCounts.size() )
+                          ? bandCounts[static_cast<size_t>( bi )]
+                          : 0;
+          if ( n <= 0 )
+          {
+            // No valid sample in this band only: keep the curve but leave the
+            // band blank rather than folding an ignored value into the mean.
+            curve.bandMeans[bi] = 0.0;
+            curve.bandStds[bi] = 0.0;
+            continue;
+          }
           MathUtils::AccumulatorStats accStats;
           accStats.count = n;
           accStats.sum = bandSums[classId][bi];
@@ -4304,7 +4338,13 @@ bool QgsClassificationMainWindow::loadProjectFromFile( QString path )
       {
         m_accuracyPanel->setResult( res, {} );
       }
-      m_workflow->setHasAccuracyMetrics( true );
+      // The .rscproj format persists OA / Kappa only — no confusion matrix
+      // and no per-class metrics. The panel renders those parts as "not
+      // saved", so do not certify the accuracy step complete: doing so used
+      // to let the workflow carry a full-looking result whose matrix and
+      // P/U/F1 were fabricated zeros (and exportable as such).
+      m_workflow->setHasAccuracyMetrics(
+        !res.confusion.empty() || !res.producerAcc.isEmpty() );
     }
   }
   if ( m_workflowBridge && !m_sourceRasterPath.isEmpty() )
