@@ -31,6 +31,12 @@ class RsScanPool : public QObject
   public:
     static RsScanPool &instance();
 
+    /// Waits for in-flight scan runnables BEFORE the cancel state members are
+    /// destroyed. Members die in reverse declaration order, so without this
+    /// the mutex/sets would be gone while QThreadPool's own destructor is
+    /// still waiting for a worker that polls isStale() (#1474 review).
+    ~RsScanPool() override;
+
     /// The bounded scan pool — never QThreadPool::globalInstance().
     QThreadPool &pool() { return m_pool; }
 
