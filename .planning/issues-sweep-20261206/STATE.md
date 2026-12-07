@@ -286,6 +286,15 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   cover the changes.
 
 
+- **W2-10 complete (vendored QGIS core PROJ P2, same stacked branch)**: 11
+  findings fixed. createFromUserInput destroys its OSR handle on both paths;
+  WKT-cache writes use sCRSWktLock; the ellipsoid is parsed with its own
+  +ellps regex; derived projected CRS are accepted; recent CRS fall back to
+  their proj string; addUserCrs returns -1 on database failure; crsDbRecords
+  re-checks its populated flag after the lock upgrade; remove/write of
+  coordinate operations detach and lock; malformed custom ellipsoid strings
+  keep defaults; and isDynamic checks the horizontal candidate. New suite:
+  `tests/test_core_swarm_w2_10.cpp` (3 cases).
 - **W2-09 complete (vendored QGIS core pal/pointcloud/processing P2, same
   stacked branch)**: 18 findings fixed. PAL empty geoms skip minmax, a zero
   search step ends line candidate generation, nearest-point distance is not
@@ -485,8 +494,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   `.done` markers (01–42); W1-42 recorded the cross-wave follow-ups
   (vendored QGIS mesh dataset/setMinimumNumberInputs -> W2, remaining
   otb_binary_morphological CHANNEL, windowed raster streaming).
-- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-09 complete,
-  W2-10..23 pending.
+- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-10 complete,
+  W2-11..23 pending.
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and

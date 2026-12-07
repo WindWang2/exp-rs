@@ -25,7 +25,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #1934 | app | 165 (32/133) | 32 | 10 | 21 | 1 | 133 |
 | #1935 | build-ci-tests | 28 (8/20) | 0 | 0 | 0 | 0 | 28 |
 | #1936 | cli | 18 (4/14) | 4 | 1 | 3 | 0 | 14 |
-| #1937 | core | 939 (273/666) | 168 | 167 | 1 | 0 | 771 |
+| #1937 | core | 939 (273/666) | 179 | 178 | 1 | 0 | 760 |
 | #1938 | data | 40 (4/36) | 4 | 1 | 2 | 1 | 36 |
 | #1940 | experiment | 26 (3/23) | 3 | 0 | 3 | 0 | 23 |
 | #1941 | geospatial | 53 (12/41) | 12 | 3 | 9 | 0 | 41 |
@@ -51,7 +51,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #2170 | tests | 878 (273/605) | 0 | 0 | 0 | 0 | 878 |
 | #2171 | build-ci | 233 (86/147) | 0 | 0 | 0 | 0 | 233 |
 | #2172 | vendored | 29 (5/24) | 0 | 0 | 0 | 0 | 29 |
-| **total** | | **5478** | **706** | **560** | **96** | **40** | **4772** |
+| **total** | | **5478** | **717** | **571** | **96** | **40** | **4761** |
 
 `remaining` counts every finding not dispositioned in this PR; the issue stays
 open with that count. The resumable work packets are the 311 file-disjoint
@@ -435,7 +435,18 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-core-P2-119` | #1937 | P2 | confirmed | fixed | `JSON schema omits hidden parameters and maps enum defaults` | Hidden parameters are skipped, enum defaults are mapped to their option strings (including allowMultiple lists), defaults pass through a JSON-safe converter and the incorrect description is gone. The case defines an algorithm with a hidden string, an enum default index and a CRS and asserts the resulting schema. |
 | `R1-core-P2-12` | #1937 | P2 | confirmed | fixed | — | The early returns were restructured into failure guards; the success path now falls through to cache initialisation and the authDatabaseChanged signal. Exercising it needs a configured auth database; the auth suites pass. |
 | `R1-core-P2-120` | #1937 | P2 | confirmed | fixed | — | The loop reads variantLayer.value<QgsVectorLayer*>(). Processing parameter suites pass. |
+| `R1-core-P2-121` | #1937 | P2 | confirmed | fixed | `invalid createFromUserInput definitions are refused [R1-core-P2-121]` | The handle is destroyed after the if, covering both paths. The case feeds an invalid definition and asserts the CRS stays invalid (the leak is visible under ASan). |
+| `R1-core-P2-122` | #1937 | P2 | confirmed | fixed | — | Both writes now take QgsReadWriteLocker on sCRSWktLock; the stale proj4 locker was removed. PROJ suites pass. |
+| `R1-core-P2-123` | #1937 | P2 | confirmed | fixed | — | A dedicated +ellps=(\S+) expression extracts the ellipsoid acronym. PROJ/CRS suites pass. |
+| `R1-core-P2-124` | #1937 | P2 | confirmed | fixed | — | The type was added to the accepted cases. CRS suites pass. |
+| `R1-core-P2-125` | #1937 | P2 | confirmed | fixed | — | The fallback now feeds the proj string. Registry suites pass. |
+| `R1-core-P2-126` | #1937 | P2 | confirmed | fixed | — | The branch returns -1. Registry suites pass. |
+| `R1-core-P2-127` | #1937 | P2 | confirmed | fixed | — | The populated flag is re-checked after the lock upgrade and the existing list is returned immediately. Registry suites pass. |
+| `R1-core-P2-128` | #1937 | P2 | confirmed | fixed | — | The condition now checks candidate. PROJ suites pass. |
+| `R1-core-P2-129` | #1937 | P2 | confirmed | fixed | `a malformed custom ellipsoid returns defaults [R1-core-P2-129]` | Fewer than three components return the default parameters. The case parses PARAMETER:6378137 and asserts the -1 defaults. |
 | `R1-core-P2-13` | #1937 | P2 | confirmed | fixed | — | A failed decrypt/parse, a null configurations element, an unreadable config and a failed store now each return false. The import path needs a master password and storage; the auth suites pass. |
+| `R1-core-P2-130` | #1937 | P2 | confirmed | fixed | `coordinate operations can be added and removed [R1-core-P2-130]` | The method now detaches and removes under mLock write. The case adds an operation, confirms it is visible, removes it and confirms it is gone. |
+| `R1-core-P2-131` | #1937 | P2 | confirmed | fixed | — | The iteration holds mLock read for the whole loop. Context suites pass. |
 | `R1-core-P2-14` | #1937 | P2 | confirmed | fixed | `Jenks sampling never mixes uninitialised zeros into a large sample [R1-core-P2-14]` | An empty list now returns an empty range list before minmax_element. The same case calls classes(QList<double>(), 5) and asserts emptiness. |
 | `R1-core-P2-15` | #1937 | P2 | confirmed | fixed | `Jenks sampling never mixes uninitialised zeros into a large sample [R1-core-P2-15]` | The stride product is computed in qint64 and the sample is truncated to j+3 (the number of entries actually written), with a minimum capacity of two. The case classifies 40000 values in [1000, 1400) with the default 3000 cap and asserts every range's lower bound stays at or above the real minimum. |
 | `R1-core-P2-150` | #1937 | P2 | confirmed | fixed | — | sqlite3_free( errmsg ) added after the debug message; the CREATE VIEW call that follows reuses the errmsg pointer. The failure is a log-only path, so the leak is not observable behaviourally. |

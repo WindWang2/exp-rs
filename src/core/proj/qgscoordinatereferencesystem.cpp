@@ -408,8 +408,10 @@ bool QgsCoordinateReferenceSystem::createFromUserInput( const QString &definitio
   if ( OSRSetFromUserInput( crs, definition.toLocal8Bit().constData() ) == OGRERR_NONE )
   {
     userWkt = QgsOgrUtils::OGRSpatialReferenceToWkt( crs );
-    OSRDestroySpatialReference( crs );
   }
+  // Destroy on BOTH paths; the failed OSRSetFromUserInput branch used to leak
+  // the handle on every invalid definition.
+  OSRDestroySpatialReference( crs );
   //QgsDebugMsgLevel( "definition: " + definition + " wkt = " + wkt, 2 );
   return createFromWkt( userWkt );
 }
@@ -1753,10 +1755,10 @@ bool QgsCoordinateReferenceSystem::setWktString( const QString &wkt )
   proj_string_list_destroy( warnings );
   proj_string_list_destroy( grammarErrors );
 
-  QgsReadWriteLocker locker( *sProj4CacheLock(), QgsReadWriteLocker::Unlocked );
   if ( !res )
   {
-    locker.changeMode( QgsReadWriteLocker::Write );
+    // sWktCache is guarded by sCRSWktLock everywhere else.
+    QgsReadWriteLocker wktLocker( *sCRSWktLock(), QgsReadWriteLocker::Write );
     if ( !sDisableWktCache )
       sWktCache()->insert( wkt, *this );
     return d->mIsValid;
@@ -1781,7 +1783,7 @@ bool QgsCoordinateReferenceSystem::setWktString( const QString &wkt )
       if ( fromAuthCode.loadFromAuthCode( authName, authCode ) )
       {
         *this = fromAuthCode;
-        locker.changeMode( QgsReadWriteLocker::Write );
+        QgsReadWriteLocker wktLocker( *sCRSWktLock(), QgsReadWriteLocker::Write );
         if ( !sDisableWktCache )
           sWktCache()->insert( wkt, *this );
         return d->mIsValid;
@@ -2502,7 +2504,8 @@ void getOperationAndEllipsoidFromProjString( const QString &proj, QString &opera
   }
   operation = projMatch.captured( 1 );
 
-  const QRegularExpressionMatch ellipseMatch = projRegExp.match( proj );
+  thread_local const QRegularExpression ellipseRegExp( u"\\+ellps=(\\S+)"_s );
+  const QRegularExpressionMatch ellipseMatch = ellipseRegExp.match( proj );
   if ( ellipseMatch.hasMatch() )
   {
     ellipsoid = ellipseMatch.captured( 1 );
@@ -3256,6 +3259,7 @@ bool QgsCoordinateReferenceSystem::createFromProjObject( PJ *object )
     case PJ_TYPE_TEMPORAL_CRS:
     case PJ_TYPE_ENGINEERING_CRS:
     case PJ_TYPE_BOUND_CRS:
+    case PJ_TYPE_DERIVED_PROJECTED_CRS:
     case PJ_TYPE_OTHER_CRS:
       break;
 

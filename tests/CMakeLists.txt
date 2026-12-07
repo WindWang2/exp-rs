@@ -958,6 +958,9 @@ sicnu_add_test(test_core_swarm_w2_08)
 # Issue sweep 2026-12-07: vendored QGIS core pal/pointcloud/processing (W2-09).
 sicnu_add_test(test_core_swarm_w2_09)
 
+# Issue sweep 2026-12-07: vendored QGIS core PROJ cases (cluster W2-10).
+sicnu_add_test(test_core_swarm_w2_10)
+
 # R35-T03: catalog query admission, instrument parity, bounded JSON reads and
 # directory walks, checked tile math, single-open reader metadata.
 sicnu_add_io_test(test_r35_t03_data_io_catalog)
