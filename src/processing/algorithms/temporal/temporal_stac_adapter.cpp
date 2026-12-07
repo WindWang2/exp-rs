@@ -10,7 +10,9 @@
 
 #include <algorithm>
 #include <functional>
+#include <limits>
 #include <map>
+#include <utility>
 
 namespace sicnu::temporal
 {
@@ -31,58 +33,146 @@ struct AssetPick
     QStringList bands;
 };
 
-AssetPick pickRasterAsset( const Json::Value &assets )
+/// Token match on alphanumeric runs: "dem" matches "DEM"/"dem_10m" but not
+/// "recommended" or "undefined" (a bare substring check misclassified those).
+bool containsToken( const QString &text, const QString &token )
+{
+  const QString lower = text.toLower();
+  int index = 0;
+  while ( index < lower.size() )
+  {
+    while ( index < lower.size() && !lower.at( index ).isLetterOrNumber() )
+      ++index;
+    const int start = index;
+    while ( index < lower.size() && lower.at( index ).isLetterOrNumber() )
+      ++index;
+    if ( index > start && lower.mid( start, index - start ) == token )
+      return true;
+  }
+  return false;
+}
+
+bool isExcludedRasterAsset( const QString &key )
+{
+  static const char *kExcluded[] = { "qa", "scl", "aot", "wvp", "visual", "tci",
+                                     "msk", "cldprb", "preview", "thumbnail",
+                                     "metadata", "aux" };
+  for ( const char *token : kExcluded )
+  {
+    if ( containsToken( key, QString::fromLatin1( token ) ) )
+      return true;
+  }
+  return false;
+}
+
+bool looksLikeAnalysisBandKey( const QString &key )
+{
+  const QString lower = key.toLower();
+  if ( lower.startsWith( QLatin1String( "sr_b" ) )
+       || lower.startsWith( QLatin1String( "st_b" ) )
+       || lower.startsWith( QLatin1String( "sur_refl" ) ) )
+    return true;
+  // B1..B12 / B8A style keys.
+  if ( lower.size() < 2 || lower.at( 0 ) != QLatin1Char( 'b' ) )
+    return false;
+  int digits = 0;
+  for ( int i = 1; i < lower.size(); ++i )
+  {
+    if ( lower.at( i ).isDigit() )
+    {
+      ++digits;
+      continue;
+    }
+    return digits > 0 && digits <= 2
+           && ( i == lower.size() - 1 ) && lower.at( i ) == QLatin1Char( 'a' );
+  }
+  return digits > 0 && digits <= 2;
+}
+
+void fillAssetPick( const Json::Value &asset, const std::string &key, AssetPick *pick )
+{
+  pick->key = QString::fromStdString( key );
+  pick->href = QString::fromStdString( asset["href"].asString() );
+  pick->type = asset.isMember( "type" ) && asset["type"].isString()
+                 ? QString::fromStdString( asset["type"].asString() )
+                 : QString();
+  if ( asset.isMember( "title" ) && asset["title"].isString() )
+    pick->title = QString::fromStdString( asset["title"].asString() );
+  const Json::Value &roles = asset["roles"];
+  if ( roles.isArray() )
+  {
+    for ( const Json::Value &r : roles )
+    {
+      if ( r.isString() )
+        pick->roles << QString::fromStdString( r.asString() );
+    }
+  }
+  const Json::Value &bands = asset["eo:bands"];
+  if ( bands.isArray() )
+  {
+    for ( const Json::Value &b : bands )
+    {
+      if ( b.isObject() && b.isMember( "name" ) && b["name"].isString() )
+        pick->bands << QString::fromStdString( b["name"].asString() );
+      else if ( b.isString() )
+        pick->bands << QString::fromStdString( b.asString() );
+    }
+  }
+}
+
+AssetPick pickRasterAsset( const Json::Value &assets, const QString &requestedKey = QString() )
 {
   AssetPick pick;
   if ( !assets.isObject() )
     return pick;
 
-  // Pass 1: explicit TIFF/COG media type (in asset-key order).
-  // Pass 2: raster-ish href extension (in asset-key order).
-  for ( int pass = 0; pass < 2 && pick.href.isEmpty(); ++pass )
+  if ( !requestedKey.isEmpty() )
   {
-    for ( const std::string &key : assets.getMemberNames() )
+    const std::string key = requestedKey.toStdString();
+    if ( assets.isMember( key ) && assets[key].isObject()
+         && assets[key].isMember( "href" ) && assets[key]["href"].isString() )
+      fillAssetPick( assets[key], key, &pick );
+    return pick;
+  }
+
+  // Score every raster-shaped asset instead of taking the alphabetically
+  // first TIFF (Sentinel-2 L2A's "aot" single-band asset won over the
+  // reflectance bands). Excluded auxiliary/quality assets are heavily
+  // penalized, analysis band keys and data/reflectance roles preferred.
+  int bestScore = std::numeric_limits<int>::min();
+  for ( const std::string &key : assets.getMemberNames() )
+  {
+    const Json::Value &asset = assets[key];
+    if ( !asset.isObject() || !asset.isMember( "href" ) || !asset["href"].isString() )
+      continue;
+    const QString href = QString::fromStdString( asset["href"].asString() );
+    const QString type = asset.isMember( "type" ) && asset["type"].isString()
+                           ? QString::fromStdString( asset["type"].asString() )
+                           : QString();
+    const bool tiffType = type.contains( QLatin1String( "tiff" ), Qt::CaseInsensitive );
+    const bool rasterExt = href.endsWith( QLatin1String( ".tif" ), Qt::CaseInsensitive )
+                           || href.endsWith( QLatin1String( ".tiff" ), Qt::CaseInsensitive )
+                           || href.endsWith( QLatin1String( ".jp2" ), Qt::CaseInsensitive );
+    if ( !tiffType && !rasterExt )
+      continue;
+
+    AssetPick candidate;
+    fillAssetPick( asset, key, &candidate );
+    const QString keyQ = candidate.key;
+    int score = tiffType ? 2 : 1;
+    if ( candidate.roles.contains( QLatin1String( "data" ), Qt::CaseInsensitive )
+         || candidate.roles.contains( QLatin1String( "reflectance" ), Qt::CaseInsensitive ) )
+      score += 4;
+    if ( looksLikeAnalysisBandKey( keyQ ) )
+      score += 3;
+    if ( !candidate.bands.isEmpty() )
+      score += 1;
+    if ( isExcludedRasterAsset( keyQ ) )
+      score -= 100;
+    if ( score > bestScore )
     {
-      const Json::Value &asset = assets[key];
-      if ( !asset.isObject() || !asset.isMember( "href" ) || !asset["href"].isString() )
-        continue;
-      const QString href = QString::fromStdString( asset["href"].asString() );
-      const QString type = asset.isMember( "type" ) && asset["type"].isString()
-                             ? QString::fromStdString( asset["type"].asString() )
-                             : QString();
-      const bool tiffType = type.contains( QLatin1String( "tiff" ), Qt::CaseInsensitive );
-      const bool rasterExt = href.endsWith( QLatin1String( ".tif" ), Qt::CaseInsensitive ) ||
-                             href.endsWith( QLatin1String( ".tiff" ), Qt::CaseInsensitive ) ||
-                             href.endsWith( QLatin1String( ".jp2" ), Qt::CaseInsensitive );
-      if ( ( pass == 0 && tiffType ) || ( pass == 1 && rasterExt ) )
-      {
-        pick.key = QString::fromStdString( key );
-        pick.href = href;
-        pick.type = type;
-        if ( asset.isMember( "title" ) && asset["title"].isString() )
-          pick.title = QString::fromStdString( asset["title"].asString() );
-        const Json::Value &roles = asset["roles"];
-        if ( roles.isArray() )
-        {
-          for ( const Json::Value &r : roles )
-          {
-            if ( r.isString() )
-              pick.roles << QString::fromStdString( r.asString() );
-          }
-        }
-        const Json::Value &bands = asset["eo:bands"];
-        if ( bands.isArray() )
-        {
-          for ( const Json::Value &b : bands )
-          {
-            if ( b.isObject() && b.isMember( "name" ) && b["name"].isString() )
-              pick.bands << QString::fromStdString( b["name"].asString() );
-            else if ( b.isString() )
-              pick.bands << QString::fromStdString( b.asString() );
-          }
-        }
-        return pick;
-      }
+      bestScore = score;
+      pick = std::move( candidate );
     }
   }
   return pick;
@@ -143,8 +233,10 @@ QString inferStacModality( const StacItem &item, const AssetPick &pick,
     return QStringLiteral( "sar" );
   const QString assetText = QStringLiteral( "%1 %2 %3 %4" )
                               .arg( pick.key, pick.title, pick.type, pick.roles.join( QLatin1Char( ' ' ) ) );
-  const bool demAsset = assetText.contains( QLatin1String( "dem" ), Qt::CaseInsensitive ) ||
-                        assetText.contains( QLatin1String( "elevation" ), Qt::CaseInsensitive );
+  // Token boundaries, not bare substrings: "recommended"/"undefined" contain
+  // "dem" but describe no elevation product.
+  const bool demAsset = containsToken( assetText, QStringLiteral( "dem" ) )
+                        || containsToken( assetText, QStringLiteral( "elevation" ) );
   const bool demProperties =
     ( properties.isMember( "data_type" ) && properties["data_type"].isString() &&
       QString::fromStdString( properties["data_type"].asString() ).compare( QLatin1String( "dem" ),
@@ -174,7 +266,8 @@ QString inferStacModality( const StacItem &item, const AssetPick &pick,
 
 } // namespace
 
-bool parseStacItem( const Json::Value &feature, StacItem *out, QString *error )
+bool parseStacItem( const Json::Value &feature, StacItem *out, QString *error,
+                    const QString &assetKey )
 {
   if ( !feature.isObject() )
   {
@@ -182,11 +275,14 @@ bool parseStacItem( const Json::Value &feature, StacItem *out, QString *error )
       *error = QStringLiteral( "STAC item is not a JSON object" );
     return false;
   }
-  const AssetPick pick = pickRasterAsset( feature["assets"] );
+  const AssetPick pick = pickRasterAsset( feature["assets"], assetKey );
   if ( pick.href.isEmpty() )
   {
     if ( error )
-      *error = QStringLiteral( "STAC item has no raster asset (tif/tiff/jp2 href or TIFF type)" );
+      *error = assetKey.isEmpty()
+                 ? QStringLiteral( "STAC item has no raster asset (tif/tiff/jp2 href or TIFF "
+                                   "type)" )
+                 : QStringLiteral( "STAC item has no asset named '%1' with an href" ).arg( assetKey );
     return false;
   }
   StacItem item;
@@ -526,7 +622,8 @@ bool temporalCollectionFromStacItems( const QVector<StacItem> &items,
 
 bool temporalCollectionFromStacSearch( const Json::Value &searchResponse,
                                        const QString &name, TemporalCollection *out,
-                                       QString *error, QStringList *warnings )
+                                       QString *error, QStringList *warnings,
+                                       const QString &assetKey )
 {
   Json::Value features = searchResponse["features"];
   if ( !features.isArray() )
@@ -547,7 +644,7 @@ bool temporalCollectionFromStacSearch( const Json::Value &searchResponse,
   {
     StacItem item;
     QString itemError;
-    if ( !parseStacItem( feature, &item, &itemError ) )
+    if ( !parseStacItem( feature, &item, &itemError, assetKey ) )
     {
       if ( warnings )
         *warnings << itemError;

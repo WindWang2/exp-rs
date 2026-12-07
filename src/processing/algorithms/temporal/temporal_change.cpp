@@ -239,7 +239,9 @@ SeasonalTrendBreaksResult fitSeasonalTrendBreaks( const std::vector<float> &y,
   // than model terms) is treated as unacceptable (+infinity), so pruning
   // never favors a layout that hides unfittable segments.
   {
-    constexpr double kUnfittable = std::numeric_limits<double>::infinity();
+    // A FINITE sentinel: +inf makes inf-inf = NaN, so an unfittable layout
+    // was neither selected nor rejected deterministically.
+    constexpr double kUnfittable = std::numeric_limits<double>::max() / 4.0;
     auto totalSseFor = [&]( const std::vector<int> &cuts ) {
       double sse = 0.0;
       int prev = 0;
@@ -262,13 +264,20 @@ SeasonalTrendBreaksResult fitSeasonalTrendBreaks( const std::vector<float> &y,
     while ( !cuts.empty() )
     {
       const double sseWith = totalSseFor( cuts );
+      if ( sseWith >= kUnfittable )
+        break; // the kept layout itself cannot be evaluated: prune nothing
       double bestIncrease = 0.0;
       size_t bestIdx = cuts.size();
       for ( size_t k = 0; k < cuts.size(); ++k )
       {
         std::vector<int> without( cuts );
         without.erase( without.begin() + static_cast<std::ptrdiff_t>( k ) );
-        const double increase = totalSseFor( without ) - sseWith;
+        const double sseWithout = totalSseFor( without );
+        // Never trade a fittable layout for an unfittable one; the finite
+        // sentinel keeps the subtraction meaningful for valid candidates.
+        if ( sseWithout >= kUnfittable )
+          continue;
+        const double increase = sseWithout - sseWith;
         if ( bestIdx == cuts.size() || increase < bestIncrease )
         {
           bestIncrease = increase;

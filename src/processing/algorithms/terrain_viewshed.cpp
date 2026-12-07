@@ -69,7 +69,6 @@ bool viewshedR3( const float *dem, int width, int height, float nodata,
     // entire frame) into permanent false invisibility (#1722 R23-A fix 2;
     // R24-A had quantised by minCell, which still collided on sub-metre
     // grids).
-    const double minCell = std::min( cellSizeX, cellSizeY );
     const double radius = params.radius > 0.0 ? params.radius : 0.0;
     // Ring quantum: HALF the smallest cell step. The sweep requires every
     // cell to have an in-grid 8-neighbour with a strictly smaller ring, and
@@ -265,8 +264,14 @@ bool horizonProfile( const float *dem, int width, int height, float nodata,
         return false;
     const double zaObs = dem[oi] + observerHeight;
 
-    const double stepDeg = azimuthStepDeg;
-    const int sectors = static_cast<int>( std::lround( 360.0 / stepDeg ) );
+    // The requested step is a target, not a divisor of 360: rounding
+    // 360/step and then advancing by the RAW step left an uneven final
+    // sector (or overran 360). Use the exact effective width so the sectors
+    // cover the circle evenly, and report each sector CENTRE (the documented
+    // contract) instead of its edge.
+    const int sectors =
+        std::max( 1, static_cast<int>( std::lround( 360.0 / azimuthStepDeg ) ) );
+    const double stepDeg = 360.0 / static_cast<double>( sectors );
     out->azimuthStepDeg = stepDeg;
     out->azimuths.assign( static_cast<std::size_t>( sectors ), 0.0 );
     out->angles.assign( static_cast<std::size_t>( sectors ), -90.0 );
@@ -277,7 +282,7 @@ bool horizonProfile( const float *dem, int width, int height, float nodata,
 
     for ( int s = 0; s < sectors; ++s )
     {
-        const double azDeg = s * stepDeg;
+        const double azDeg = ( static_cast<double>( s ) + 0.5 ) * stepDeg;
         const double azRad = azDeg * ( M_PI / 180.0 );
         const double ux = std::sin( azRad );  // +col component
         const double uy = -std::cos( azRad ); // +row component (south)

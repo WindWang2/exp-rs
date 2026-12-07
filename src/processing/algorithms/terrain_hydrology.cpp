@@ -379,6 +379,12 @@ std::pair<int, int> dInfReceiver( const float *angles,
                                   int width, int height, float nodata,
                                   int col, int row )
 {
+    // The helper is part of the public kernel surface: an out-of-grid query
+    // must not index the angle plane. Self-loop = "no receiver" (the same
+    // convention as a pit), never an out-of-bounds cell.
+    if ( !angles || width <= 0 || height <= 0 || col < 0 || row < 0 || col >= width
+         || row >= height )
+        return { col, row };
     const std::size_t i = static_cast<std::size_t>( row ) * width + col;
     float a = angles[i];
     // Guard the 359.99…°→360.0f float round-up: azimuth 360 ≡ 0 (north).
@@ -408,6 +414,18 @@ std::pair<int, int> dInfReceiver( const float *angles,
     const int y1 = row + kCompass[k1].dy;
     const int x2 = col + kCompass[k2].dx;
     const int y2 = row + kCompass[k2].dy;
+    // An edge cell's facet can have ONE base node outside the grid (the
+    // other is the in-grid neighbour along the facet). Route to the in-grid
+    // base; self-loop only when both bases are outside. Refusing on ANY
+    // outside base used to strand every edge cell (the west-edge cells of a
+    // west-facing plane stopped contributing at all).
+    const auto inGrid = [width, height]( int x, int y ) {
+        return x >= 0 && y >= 0 && x < width && y < height;
+    };
+    const bool base1Valid = inGrid( x1, y1 );
+    const bool base2Valid = inGrid( x2, y2 );
+    if ( !base1Valid && !base2Valid )
+        return { col, row };
 
     // Exit point of the ray at angle (α1+θ) across the base segment n1–n2 in
     // compass coordinates (dx = sin α, dy = −cos α; y grows southward).
@@ -423,15 +441,18 @@ std::pair<int, int> dInfReceiver( const float *angles,
     const double wy = -std::cos( alpha1 + theta );
     const double cross = wx * ( n2y - n1y ) - wy * ( n2x - n1x );
     if ( std::fabs( cross ) < 1e-300 )
-        return { x1, y1 }; // degenerate ray along the base: tie → first node
+        return base1Valid ? std::make_pair( x1, y1 ) : std::make_pair( x2, y2 );
     const double t = ( n1x * n2y - n1y * n2x ) / cross;
     const double px = t * wx;
     const double py = t * wy;
     const double dist1 = std::hypot( px - n1x, py - n1y );
     const double dist2 = std::hypot( px - n2x, py - n2y );
-    if ( dist1 <= dist2 )
+    const bool first = dist1 <= dist2;
+    if ( first && base1Valid )
         return { x1, y1 };
-    return { x2, y2 };
+    if ( !first && base2Valid )
+        return { x2, y2 };
+    return base1Valid ? std::make_pair( x1, y1 ) : std::make_pair( x2, y2 );
 }
 
 bool dInfAccumulation( const float *angles, float *acc, int width, int height,

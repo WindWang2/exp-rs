@@ -212,7 +212,11 @@ bool collectionFingerprintInputs( sicnu::data::DataManager &dataManager, const s
     inputs.append( sceneInput );
   }
 
-  *out = std::move( inputs );
+  // APPEND, never replace: callers pass a shared output list that already
+  // holds the step's other raster inputs; overwriting it dropped their cache
+  // fingerprints (a stale cached result could then match).
+  for ( auto &input : inputs )
+    out->append( std::move( input ) );
   return true;
 }
 

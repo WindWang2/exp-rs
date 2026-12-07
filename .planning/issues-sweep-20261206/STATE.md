@@ -209,6 +209,26 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   `tests/test_processing_swarm_w1_30.cpp` (9 cases); the pre-existing
   registration and pair-truth expectations were updated.
 
+- **W1-31 complete (temporal/terrain/TPS, same stacked branch)**: 16
+  findings — 11 fixed, 3 already fixed upstream, 1 unverifiable (truncated
+  performance claim with no report chunk). Unmixing normalizes the normal
+  equations by the mean Gram diagonal with a relative ridge (small-scale
+  endmembers recover their true abundances) and reuses the VCA projection
+  buffer; positional band fallback returns 0 when a role has no in-range
+  slot (swir2 no longer collides with swir1 on 5-band stacks); seasonal-break
+  pruning uses a finite unfittable sentinel and never trades a fittable
+  layout for an unfit one; STAC asset selection scores analysis bands and
+  excludes qa/scl/aot/wvp/visual with an optional explicit assetKey, and
+  "dem" matches tokens not substrings; collection fingerprints append
+  instead of overwriting other raster inputs; dInfReceiver bounds its input
+  and routes edge facets to the in-grid base; a direction-less geomorphon
+  cell is NoData, not flat; horizon sectors use the effective 360/sectors
+  width and report centres; the TPS bending energy is 8π·WᵀKW and fit() is
+  capped at 2048 control points. tps_interpolator.h (read-only) still
+  documents the old 16π formula and the MCP STAC tool does not yet expose
+  assetKey — cross-file follow-ups. New suite:
+  `tests/test_processing_swarm_w1_31.cpp` (9 cases).
+
 ## Resuming on another machine
 
 1. Fetch `WindWang2/exp-rs`, check out the PR branch (see the open PR).
@@ -234,8 +254,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
 
 ## Remaining queue
 
-- W1 (P2 self-developed): 31, 33, 35, 37–42
-  (01–30, 32, 34, 36 have complete ledgers and `.done` markers).
+- W1 (P2 self-developed): 33, 35, 37–42
+  (01–32, 34, 36 have complete ledgers and `.done` markers).
 - W2: vendored QGIS core/gui P2 (23 clusters).
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
