@@ -155,6 +155,13 @@ struct CatalogPage
     std::uint64_t unresolvable = 0;     ///< dropped: qualifying asset href
                                         ///< resolved to nothing fetchable
                                         ///< (containment refusal, no provenance)
+    /// Local walk health for this page: candidates the walk refused
+    /// (out-of-root links, depth/file caps, dangling entries) versus entries
+    /// it could not read at all, plus whether a declared walk bound stopped
+    /// it. An empty page with unreadable entries is never a silent success.
+    std::uint64_t skippedFiles = 0;
+    std::uint64_t unreadableFiles = 0;
+    bool walkTruncated = false;
     Json::Value statsJson() const;
 };
 

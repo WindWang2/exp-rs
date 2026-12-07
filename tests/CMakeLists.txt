@@ -719,6 +719,12 @@ if(WIN32)
 endif()
 add_custom_target(test_fabric_catalog DEPENDS test_io_fabric_catalog)
 
+# Issue sweep 2026-12-07: geospatial fabric honesty cases (cluster W1-18) —
+# catalog paging/walk bounds, intent shape refusals, chunk-plan degenerate
+# grids, cross-CRS negotiation, window byte accounting, mirror manifest and
+# geotransform correctness.
+sicnu_add_io_test(test_geospatial_swarm_w1_18)
+
 # R35-T03: catalog query admission, instrument parity, bounded JSON reads and
 # directory walks, checked tile math, single-open reader metadata.
 sicnu_add_io_test(test_r35_t03_data_io_catalog)

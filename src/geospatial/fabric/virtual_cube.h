@@ -149,6 +149,11 @@ struct VirtualCubeWindowResult
     std::vector<double> values;
     double gridNoData = 0.0;
     bool noDataIsNaN = false;
+    /// Source bytes actually read to build this window (sum over assets of
+    /// the origin window area, doubles in memory). executeWindow/executeChunks
+    /// price the budget and report.bytesRead on THIS number: the output
+    /// window alone undercounts multi-asset mosaics by the overlap factor.
+    std::uint64_t sourceBytes = 0;
     /// Every asset consulted for this window (contributing, skipped-empty,
     /// or failed) in selection order.
     std::vector<VirtualCubeProvenance> provenance;

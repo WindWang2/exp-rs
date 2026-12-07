@@ -132,6 +132,17 @@ Json::Value readManifest( const std::string &mirrorDirectory )
   return parsed;
 }
 
+/// Serialize for publication under the same 64 MiB bound the reader enforces:
+/// a manifest this writer produces must never be unreadable by this reader.
+std::string serializeManifestOrThrow( const Json::Value &manifest )
+{
+  const std::string text = Json::writeString( Json::StreamWriterBuilder(), manifest );
+  if ( static_cast<std::uintmax_t>( text.size() ) > kMaxMirrorManifestBytes )
+    throw GeoError( ErrorCode::ResourceExhausted,
+                    "mirror manifest would exceed the 64 MiB read contract — refusing to publish" );
+  return text;
+}
+
 /// Manifest snapshot cache (11.0): replay reads consult the manifest per
 /// window; re-parsing the whole JSON per (token, key) lookup is O(manifest)
 /// per chunk. Keyed by (directory, size, mtime) — a manifest REWRITE by a
@@ -980,7 +991,7 @@ RepairCleanupResult repairCleanup( const std::string &mirrorDirectory )
   {
     atomic_fs::writeFileAtomic( mirrorDirectory + "/" + kMirrorManifest,
                                 [ & ]( const std::string &staged ) {
-      const std::string text = Json::writeString( Json::StreamWriterBuilder(), manifest );
+      const std::string text = serializeManifestOrThrow( manifest );
       // The staged path is UTF-8 — open it as such, not through the
       // Windows ANSI code page (a non-ASCII mirror root would fail here).
       std::ofstream out( sicnu::portable::pathFromUtf8( staged ), std::ios::binary | std::ios::trunc );
@@ -1058,13 +1069,37 @@ MirrorReport mirrorChunksImpl( const VirtualCube &cube, const CubeChunkPlan &pla
                     "another writer holds this mirror directory (single-writer contract); a leftover 'writer.lock' from a crashed writer is broken automatically by pid liveness or age" );
 
   Json::Value manifest = readManifest( mirrorDirectory );
+  if ( manifest.isNull() )
+    // readManifest distinguishes "missing" (empty object) from corrupt /
+    // oversized / unreadable (null). Treating the null as empty used to
+    // overwrite the corrupt inventory and let prune delete every chunk (#2162).
+    throw GeoError( ErrorCode::IoError,
+                    "mirror manifest is corrupt or unreadable — refusing to overwrite" );
   if ( !manifest.isObject() )
-    manifest = Json::Value( Json::objectValue );
+    throw GeoError( ErrorCode::InvalidArgument,
+                    "mirror manifest is not a JSON object — refusing to overwrite" );
   // A foreign-typed "index" member would make every later manifest[token]
   // write land on a non-object (jsoncpp's operator[] on an array is UB):
   // repair it to the empty object it must be.
   if ( !manifest["index"].isObject() )
     manifest["index"] = Json::Value( Json::objectValue );
+  // The writer honors the same inventory bound the reader declares (64 MiB):
+  // a pass that would publish an unreadable manifest refuses up front.
+  constexpr std::uint64_t kMaxMirrorManifestEntries = 200000;
+  std::uint64_t manifestEntries = 0;
+  for ( const auto &member : manifest.getMemberNames() )
+  {
+    if ( member == "index" )
+      continue;
+    const Json::Value &chunks = manifest[member];
+    if ( chunks.isObject() )
+      manifestEntries += chunks.size();
+  }
+  if ( manifestEntries >= kMaxMirrorManifestEntries )
+    throw GeoError( ErrorCode::ResourceExhausted,
+                    "mirror manifest is at its entry ceiling (" +
+                      std::to_string( kMaxMirrorManifestEntries ) +
+                      " chunks) — refusing to publish an unreadable manifest" );
 
   const std::uint64_t total = plan.chunkCountTotal();
   // maxBytes==0 means the DECLARED default bound: the chunk plan's own byte
@@ -1104,7 +1139,7 @@ MirrorReport mirrorChunksImpl( const VirtualCube &cube, const CubeChunkPlan &pla
       return;
     atomic_fs::writeFileAtomic( mirrorDirectory + "/" + kMirrorManifest,
                                 [ & ]( const std::string &staged ) {
-      const std::string text = Json::writeString( Json::StreamWriterBuilder(), manifest );
+      const std::string text = serializeManifestOrThrow( manifest );
       // The staged path is UTF-8 — open it as such, not through the
       // Windows ANSI code page (a non-ASCII mirror root would fail here).
       std::ofstream out( sicnu::portable::pathFromUtf8( staged ), std::ios::binary | std::ios::trunc );
@@ -1356,11 +1391,15 @@ MirrorReport mirrorChunksImpl( const VirtualCube &cube, const CubeChunkPlan &pla
             stagedPath, sourceWindow.width, sourceWindow.height, { chunkBand },
             { "GTiff", { "TILED=YES", "BLOCKXSIZE=" + std::to_string( blockSize ),
                          "BLOCKYSIZE=" + std::to_string( blockSize ) }, true } );
-          // Real georeferencing: the chunk sits at its source extent in the
-          // asset's own grid (a plain pixel grid would make mirrored chunks
-          // un-geolocatable to direct consumers).
+          // Real georeferencing: the chunk's own pixel (0,0) is the SOURCE
+          // WINDOW's origin in the asset's grid, not the requested extent's
+          // corner. Using request.minX/minY shifted edge/unaligned windows
+          // by up to one block. The full affine term includes the rotation
+          // columns so a rotated source lands correctly too.
           const std::array<double, 6> &gt = metadata.geotransform;
-          writer.setGeotransform( { request.minX, gt[1], 0.0, request.maxY, 0.0, gt[5] } );
+          writer.setGeotransform( {
+            gt[0] + sourceWindow.xOff * gt[1] + sourceWindow.yOff * gt[2], gt[1], gt[2],
+            gt[3] + sourceWindow.xOff * gt[4] + sourceWindow.yOff * gt[5], gt[4], gt[5] } );
           writer.writeWindow( 1, { 0, 0, sourceWindow.width, sourceWindow.height }, values.data() );
           writer.finalize();
           std::error_code ec;
@@ -1410,10 +1449,16 @@ MirrorReport mirrorChunksImpl( const VirtualCube &cube, const CubeChunkPlan &pla
         // 12.0 materialization stamp (additive): prune's age basis. Entries
         // written before 12.0 lack it and simply never age-expire.
         chunk["writtenUtc"] = nowIso8601Utc();
+        if ( manifestEntries >= kMaxMirrorManifestEntries )
+          throw GeoError( ErrorCode::ResourceExhausted,
+                          "mirror manifest reached its entry ceiling (" +
+                            std::to_string( kMaxMirrorManifestEntries ) +
+                            " chunks) — refusing to publish an unreadable manifest" );
         Json::Value &entry = manifest[token];   // attach in place — never copy
         // the token's whole chunk map out and back in per chunk (that was
         // O(chunks²) of JSON node copies on one-asset mirrors).
         entry[key] = std::move( chunk );
+        ++manifestEntries;
 
         // Throttled flush (11.0): the manifest publishes after every 32nd
         // mirrored chunk and unconditionally at the end of the walk.

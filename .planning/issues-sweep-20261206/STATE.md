@@ -50,6 +50,19 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   covered rows (a missing family now moves the number), and the Pi MCP
   bridge forwards the non-secret Windows system variables (SYSTEMROOT,
   WINDIR, COMSPEC, PATHEXT, …).
+- **W1-18 complete (geospatial fabric, stacked branch
+  `track/issues-w1-18-20261207`)**: 18 findings — 12 fixed, 6 already fixed
+  upstream. Catalog pages honor maxRecordsPerPage and surface
+  skipped/unreadable/truncated walk health; the link-following walk carries
+  depth and marks the visited cap; malformed intent arrays refuse instead of
+  degrading to unfiltered queries; EO/multidim spatial slices refuse
+  zero-scale and out-of-grid maths; cross-CRS negotiation refuses mixed
+  authids (and the refusal is no longer swallowed as an unreadable-asset
+  probe error); cube window bounds use overflow-safe subtraction; window
+  execution prices/reports origin source bytes; the mirror refuses corrupt
+  manifests, caps its manifest at the reader's 64 MiB/200k-entry contract,
+  and georeferences chunks at the clamped source-window origin. New suite:
+  `tests/test_geospatial_swarm_w1_18.cpp` (13 cases).
 
 ## Resuming on another machine
 

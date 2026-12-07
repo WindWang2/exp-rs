@@ -376,8 +376,22 @@ VirtualCube VirtualCube::build( const std::vector<AssetRecord> &assets, const Vi
   int probed = 0;
   VirtualCubeAssetIndexEntry *winner = nullptr;
   AssetNativeGrid winnerGrid;
-  auto considerCandidate = [ &winner, &winnerGrid ]( VirtualCubeAssetIndexEntry &entry,
-                                                     const AssetNativeGrid &native ) {
+  // Resolution numbers are only comparable inside one CRS, and the coverage
+  // union mixes units otherwise. Two declared, differing authids make the
+  // cube unbuildable — typed refusal, never a silently wrong grid (#2162).
+  // An asset without a declared CRS is compatible but contributes no claim.
+  std::string negotiatedAuthid;
+  auto considerCandidate = [ &winner, &winnerGrid, &negotiatedAuthid ](
+                             VirtualCubeAssetIndexEntry &entry,
+                             const AssetNativeGrid &native ) {
+    if ( !native.authid.empty() )
+    {
+      if ( !negotiatedAuthid.empty() && native.authid != negotiatedAuthid )
+        throw GeoError( ErrorCode::Unsupported,
+                        "cross-CRS cube: assets disagree on CRS (" + negotiatedAuthid +
+                          " vs " + native.authid + ")" );
+      negotiatedAuthid = native.authid;
+    }
     const bool better = winner == nullptr || native.resX < winnerGrid.resX ||
                         ( native.resX == winnerGrid.resX && native.resY < winnerGrid.resY ) ||
                         ( native.resX == winnerGrid.resX && native.resY == winnerGrid.resY &&
@@ -416,10 +430,12 @@ VirtualCube VirtualCube::build( const std::vector<AssetRecord> &assets, const Vi
       throw GeoError( ErrorCode::Cancelled, "virtual cube build cancelled during grid probe" );
     ++probed;
     entry.probed = true;
+    AssetNativeGrid native;
+    bool nativeReady = false;
     try
     {
       const RasterReader reader = RasterReader::open( fabricCachedPath( entry.record.path ) );
-      const AssetNativeGrid native = nativeGridOf( reader.metadata() );
+      native = nativeGridOf( reader.metadata() );
       entry.readable = true;
       entry.rasterWidth = reader.metadata().width;
       entry.rasterHeight = reader.metadata().height;
@@ -436,9 +452,7 @@ VirtualCube VirtualCube::build( const std::vector<AssetRecord> &assets, const Vi
         entry.assetMaxX = native.maxX;
         entry.assetMaxY = native.maxY;
         entry.epsgAuthid = native.authid;
-        // Highest resolution wins; ties break by (authid, scale sum, id) —
-        // all declared facts, no network (D-1007 family).
-        considerCandidate( entry, native );
+        nativeReady = true;
       }
     }
     catch ( const GeoError &error )
@@ -446,6 +460,11 @@ VirtualCube VirtualCube::build( const std::vector<AssetRecord> &assets, const Vi
       entry.readable = false;
       entry.probeError = error.what();
     }
+    // Negotiation runs OUTSIDE the probe catch: a cross-CRS refusal is a
+    // whole-cube contract violation, not "this one asset was unreadable"
+    // (it used to be swallowed as a probe error and negotiation continued).
+    if ( nativeReady )
+      considerCandidate( entry, native );
   }
 
   if ( winner == nullptr )
@@ -453,8 +472,8 @@ VirtualCube VirtualCube::build( const std::vector<AssetRecord> &assets, const Vi
                     "cube grid could not be derived: no probed asset carries resolution facts "
                     "(declare an explicit grid)" );
   cube.mGrid.explicitGrid = false;
-  cube.mGrid.crs.valid = !winnerGrid.authid.empty();
-  cube.mGrid.crs.authid = winnerGrid.authid;
+  cube.mGrid.crs.valid = !negotiatedAuthid.empty();
+  cube.mGrid.crs.authid = negotiatedAuthid;
   cube.mGrid.scaleX = winnerGrid.resX;
   cube.mGrid.scaleY = winnerGrid.resY;
   // Coverage = union of PROBED asset extents (declared facts only).
@@ -524,7 +543,10 @@ VirtualCubeWindowResult VirtualCube::readWindow( int xOff, int yOff, int width, 
 {
   if ( width <= 0 || height <= 0 )
     throw GeoError( ErrorCode::InvalidArgument, "cube window size must be positive" );
-  if ( xOff < 0 || yOff < 0 || xOff + width > mGrid.width() || yOff + height > mGrid.height() )
+  // Subtraction form: xOff + width can overflow int (UB) before the
+  // comparison ever runs; these four comparisons cannot.
+  if ( xOff < 0 || yOff < 0 || xOff > mGrid.width() || width > mGrid.width() - xOff ||
+       yOff > mGrid.height() || height > mGrid.height() - yOff )
     throw GeoError( ErrorCode::InvalidArgument,
                     "cube window escapes the grid extent (clamp explicitly if intended)" );
 
@@ -895,6 +917,12 @@ VirtualCubeWindowResult VirtualCube::readWindow( int xOff, int yOff, int width, 
         readWindow = RasterWindow { sourceWindow.xOff, sourceWindow.yOff,
                                     readWindow.width, readWindow.height };
       }
+
+      // Both branches materialize `values` for exactly this read: count the
+      // source bytes once, after the branch, so the budget report sees the
+      // real origin traffic (not the output window area).
+      result.sourceBytes +=
+        static_cast<std::uint64_t>( values.size() ) * static_cast<std::uint64_t>( sizeof( double ) );
 
       if ( !noDataSet )
       {
