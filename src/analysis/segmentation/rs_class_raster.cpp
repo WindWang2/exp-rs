@@ -120,29 +120,35 @@ RsClassRasterResult RsClassRaster::paint(
     if ( !referenceRasterPath.isEmpty() )
     {
         GDALDatasetH srcDs = GDALOpen( referenceRasterPath.toUtf8().constData(), GA_ReadOnly );
-        if ( srcDs )
+        if ( !srcDs )
         {
-            const int refW = GDALGetRasterXSize( srcDs );
-            const int refH = GDALGetRasterYSize( srcDs );
-            if ( refW != w || refH != h )
-            {
-                result.errorMessage = QStringLiteral(
-                                         "paint: reference raster size %1x%2 != segment map %3x%4" )
-                                       .arg( refW )
-                                       .arg( refH )
-                                       .arg( w )
-                                       .arg( h );
-                GDALClose( srcDs );
-                return result;
-            }
-
-            if ( GDALGetGeoTransform( srcDs, geoTransform ) == CE_None )
-                hasGeoTransform = true;
-            const char *proj = GDALGetProjectionRef( srcDs );
-            if ( proj && proj[0] )
-                projStr = QString::fromUtf8( proj );
-            GDALClose( srcDs );
+            // The reference defines the output's CRS and affine grid; carrying
+            // on would publish an un-georeferenced class raster under ok=true.
+            result.errorMessage = QStringLiteral(
+                                     "paint: cannot open reference raster: %1" )
+                                   .arg( referenceRasterPath );
+            return result;
         }
+        const int refW = GDALGetRasterXSize( srcDs );
+        const int refH = GDALGetRasterYSize( srcDs );
+        if ( refW != w || refH != h )
+        {
+            result.errorMessage = QStringLiteral(
+                                     "paint: reference raster size %1x%2 != segment map %3x%4" )
+                                   .arg( refW )
+                                   .arg( refH )
+                                   .arg( w )
+                                   .arg( h );
+            GDALClose( srcDs );
+            return result;
+        }
+
+        if ( GDALGetGeoTransform( srcDs, geoTransform ) == CE_None )
+            hasGeoTransform = true;
+        const char *proj = GDALGetProjectionRef( srcDs );
+        if ( proj && proj[0] )
+            projStr = QString::fromUtf8( proj );
+        GDALClose( srcDs );
     }
 
     GDALDriverH driver = GDALGetDriverByName( "GTiff" );

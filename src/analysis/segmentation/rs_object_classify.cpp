@@ -5,6 +5,9 @@
 #include <QHash>
 #include <QSet>
 
+#include <cmath>
+#include <limits>
+
 #ifdef SICNU_HAS_OPENCV
 
 RsObjectClassifyResult RsObjectClassify::classify(
@@ -169,7 +172,8 @@ RsObjectClassifyResult RsObjectClassify::classify(
     result.segmentClasses[segmentIds[i]] = predictions.at<int>( i, 0 );
 
     double entropy = 0.0;
-    if ( !probs.empty() && probs.rows == segmentIds.size() )
+    bool haveRowProbs = false;
+    if ( !probs.empty() && probs.rows == segmentIds.size() && probs.cols > 0 )
     {
       double sumP = 0.0;
       for ( int k = 0; k < probs.cols; ++k )
@@ -179,6 +183,7 @@ RsObjectClassifyResult RsObjectClassify::classify(
       }
       if ( sumP > 1e-6 )
       {
+        haveRowProbs = true;
         for ( int k = 0; k < probs.cols; ++k )
         {
           double p = std::max( 0.0, static_cast<double>( probs.at<float>( i, k ) ) ) / sumP;
@@ -187,7 +192,12 @@ RsObjectClassifyResult RsObjectClassify::classify(
         }
       }
     }
-    result.segmentUncertainties[segmentIds[i]] = entropy;
+    // F-S-analysis-06-01: a backend without probability output (SVM, KMeans)
+    // or a row with no probability mass is NOT perfect confidence — 0 bits of
+    // entropy would claim exactly that in the uncertainty CSV. Report the
+    // entropy as unknown (NaN) instead.
+    result.segmentUncertainties[segmentIds[i]] =
+      haveRowProbs ? entropy : std::numeric_limits<double>::quiet_NaN();
   }
 
   result.predictedCount = segmentIds.size();

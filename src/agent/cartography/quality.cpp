@@ -1783,7 +1783,12 @@ int repairMapSpecInternal( Json::Value &spec, const Json::Value &report )
       ItemRef found = findItemMutable( spec, id );
       if ( !found.item )
         continue;
-      if ( repairTextOverflow( *found.item, pageW, pageH, found.collection ) )
+      // R1-agent-P2-05 (#1931): judge the text repair against the item's own
+      // sheet, like every other rect repair (R18-D). With the page-0 envelope
+      // a label on a smaller declared page was widened past that sheet, then
+      // clamped back on re-preflight — widen/clamp oscillated to the cap.
+      const auto [sheetW, sheetH] = itemSheet( *found.item );
+      if ( repairTextOverflow( *found.item, sheetW, sheetH, found.collection ) )
         ++applied;
     }
     else if ( code == "MAP_NODATA_LEGEND" )
@@ -2280,8 +2285,12 @@ std::string structuralDigest( const Json::Value &spec )
   double pageH = 0.0;
   if ( spec.isObject() && spec.isMember( "page" ) && spec["page"].isObject() )
   {
-    pageW = spec["page"].get( "width_mm", 0.0 ).asDouble();
-    pageH = spec["page"].get( "height_mm", 0.0 ).asDouble();
+    // R1-agent-P2-02 (#1931): asDouble() throws on a non-numeric member; a
+    // malformed page must degrade to the 0 envelope, never escape as a throw.
+    const Json::Value &width = spec["page"].get( "width_mm", Json::Value( 0.0 ) );
+    const Json::Value &height = spec["page"].get( "height_mm", Json::Value( 0.0 ) );
+    pageW = width.isNumeric() ? width.asDouble() : 0.0;
+    pageH = height.isNumeric() ? height.asDouble() : 0.0;
   }
   entries.push_back( "page:" +
                      std::to_string( static_cast<long long>( std::llround( pageW * 100.0 ) ) ) +
@@ -2297,8 +2306,12 @@ std::string structuralDigest( const Json::Value &spec )
     for ( Json::Value::ArrayIndex i = 0; i < spec["pages"].size(); ++i )
     {
       const Json::Value &sheet = spec["pages"][i];
-      const double sheetW = sheet.isObject() ? sheet.get( "width_mm", 0.0 ).asDouble() : 0.0;
-      const double sheetH = sheet.isObject() ? sheet.get( "height_mm", 0.0 ).asDouble() : 0.0;
+      const Json::Value &sheetWidth =
+        sheet.isObject() ? sheet.get( "width_mm", Json::Value( 0.0 ) ) : Json::Value( 0.0 );
+      const Json::Value &sheetHeight =
+        sheet.isObject() ? sheet.get( "height_mm", Json::Value( 0.0 ) ) : Json::Value( 0.0 );
+      const double sheetW = sheetWidth.isNumeric() ? sheetWidth.asDouble() : 0.0;
+      const double sheetH = sheetHeight.isNumeric() ? sheetHeight.asDouble() : 0.0;
       entries.push_back( "pages[" + std::to_string( i ) + "]:" +
                          std::to_string(
                            static_cast<long long>( std::llround( sheetW * 100.0 ) ) ) +
@@ -2321,14 +2334,24 @@ std::string structuralDigest( const Json::Value &spec )
            item["rect_mm"].size() != 4 )
         continue;
       std::string entry = std::string( collection ) + "/" + item["id"].asString() + ":";
+      bool usable = true;
       for ( Json::Value::ArrayIndex i = 0; i < 4; ++i )
       {
+        // A non-numeric rect component makes the item's geometry unusable
+        // (asDouble() throws) — skip the whole entry, like a missing rect.
+        if ( !item["rect_mm"][i].isNumeric() )
+        {
+          usable = false;
+          break;
+        }
         // Hundredths as integers: locale-independent and unambiguous
         // (-0.0 and 0.00 collide deterministically).
         entry += std::to_string(
           static_cast<long long>( std::llround( round2( item["rect_mm"][i].asDouble() ) *
                                                  100.0 ) ) ) + ",";
       }
+      if ( !usable )
+        continue;
       if ( item.isMember( "page" ) && item["page"].isInt() )
         entry += "p" + std::to_string( item["page"].asInt() ) + ",";
       if ( item.isMember( "z_index" ) && item["z_index"].isInt() )

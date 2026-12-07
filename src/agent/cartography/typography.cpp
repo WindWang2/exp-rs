@@ -180,8 +180,11 @@ double measureLineMmPolicy( const std::string &text, double sizePt,
 
 namespace {
 
-/// Split on hard \n (bounded by kMaxWrappedLines paragraphs).
-std::vector<std::string> splitHardLines( const std::string &text )
+/// Split on hard \n (bounded by kMaxWrappedLines paragraphs). F17/F18 (#2163):
+/// past the budget the remaining paragraphs used to be dropped without a
+/// trace, so fitTextIntoBox reported truncated=false on text that lost lines.
+/// `hitBudget` (when given) records that the drop happened.
+std::vector<std::string> splitHardLines( const std::string &text, bool *hitBudget = nullptr )
 {
   std::vector<std::string> paragraphs;
   std::string current;
@@ -192,7 +195,11 @@ std::vector<std::string> splitHardLines( const std::string &text )
       paragraphs.push_back( current );
       current.clear();
       if ( static_cast<int>( paragraphs.size() ) >= kMaxWrappedLines )
+      {
+        if ( hitBudget )
+          *hitBudget = true;
         return paragraphs;
+      }
     }
     else
     {
@@ -386,9 +393,11 @@ std::vector<std::string> wrapTextMmBudgeted( const std::string &text, double max
                                              const std::string &breakPolicy )
 {
   std::vector<std::string> lines;
-  bool hitBudget = false;
+  bool splitTruncated = false;
+  const std::vector<std::string> paragraphs = splitHardLines( text, &splitTruncated );
+  bool hitBudget = splitTruncated;
   const std::string resolved = isTextBreakPolicy( breakPolicy ) ? breakPolicy : "none";
-  for ( const std::string &paragraph : splitHardLines( text ) )
+  for ( const std::string &paragraph : paragraphs )
   {
     if ( static_cast<int>( lines.size() ) >= kMaxWrappedLines )
     {

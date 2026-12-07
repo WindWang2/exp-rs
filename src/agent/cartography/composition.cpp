@@ -470,8 +470,12 @@ void Solver::buildRuntimes()
     runtime.gap = mMargin;
     if ( constraint.isMember( "gap_mm" ) && constraint["gap_mm"].isNumeric() )
       runtime.gap = constraint["gap_mm"].asDouble();
-    runtime.edge = constraint.get( "edge", "" ).asString();
-    runtime.direction = constraint.get( "direction", "" ).asString();
+    // R1-agent-P2-02 (#1931): jsoncpp's asString() throws on a non-string
+    // member; a numeric "edge"/"direction" used to escape the tool boundary.
+    const Json::Value &edgeValue = constraint.get( "edge", Json::Value( "" ) );
+    const Json::Value &directionValue = constraint.get( "direction", Json::Value( "" ) );
+    runtime.edge = edgeValue.isString() ? edgeValue.asString() : std::string();
+    runtime.direction = directionValue.isString() ? directionValue.asString() : std::string();
     mConstraints.push_back( std::move( runtime ) );
   }
 }
@@ -880,8 +884,18 @@ Apply Solver::computeTargets( const ConstraintRuntime &c, std::vector<TargetWrit
         if ( rectOf( c.items[i], rect ) )
           intermediateWidth += rect.w;
       }
-      const double gap = std::max( 0.0, ( last.x - ( first.x + first.w ) - intermediateWidth ) /
-                                             std::max( 1, count - 1 ) );
+      // R1-agent-P2-02 / F-S-agent-cartography-02-02 (#2163): when the span
+      // cannot hold the intermediate items, clamping the gap to 0 stacked them
+      // on the last item while the constraint still reported Satisfied. A
+      // distribution that does not fit is a failed constraint.
+      const double span = last.x - ( first.x + first.w ) - intermediateWidth;
+      if ( span < 0.0 )
+      {
+        if ( failReason )
+          *failReason = "distribute span is too small for the intermediate items";
+        return Apply::Failed;
+      }
+      const double gap = span / std::max( 1, count - 1 );
       double cursor = first.x + first.w + gap;
       for ( int i = 1; i < count - 1; ++i )
       {
@@ -904,8 +918,15 @@ Apply Solver::computeTargets( const ConstraintRuntime &c, std::vector<TargetWrit
         if ( rectOf( c.items[i], rect ) )
           intermediateHeight += rect.h;
       }
-      const double gap = std::max( 0.0, ( last.y - ( first.y + first.h ) - intermediateHeight ) /
-                                             std::max( 1, count - 1 ) );
+      // Same fit requirement as the horizontal branch above.
+      const double span = last.y - ( first.y + first.h ) - intermediateHeight;
+      if ( span < 0.0 )
+      {
+        if ( failReason )
+          *failReason = "distribute span is too small for the intermediate items";
+        return Apply::Failed;
+      }
+      const double gap = span / std::max( 1, count - 1 );
       double cursor = first.y + first.h + gap;
       for ( int i = 1; i < count - 1; ++i )
       {
@@ -1705,7 +1726,16 @@ void Solver::applySofts()
         const bool higherRanked = !other.isSoft || other.rank < c.rank;
         if ( !higherRanked )
           continue;
-        if ( !holds( other ) )
+        // R1-agent-P2-04 (#1931): a constraint whose inputs are missing
+        // (Blocked) is never Satisfied, so treating its false verdict as a
+        // conflict rejected EVERY soft write and blamed the unrelated hard
+        // constraint. Such a constraint cannot be broken by this write either
+        // (it writes nothing), so it must not veto one.
+        std::vector<TargetWrite> otherTargets;
+        const Apply otherOutcome = computeTargets( other, otherTargets );
+        if ( otherOutcome == Apply::Blocked )
+          continue;
+        if ( otherOutcome != Apply::Satisfied )
         {
           conflict = other.cid;
           break;
@@ -1922,8 +1952,20 @@ CompositionResult resolveComposition( Json::Value &spec, double marginDefaultMm 
   CompositionResult result;
   if ( !spec.isObject() || !spec.isMember( "page" ) || !spec["page"].isObject() )
     return result;
-  const double pageW = spec["page"].get( "width_mm", 297.0 ).asDouble();
-  const double pageH = spec["page"].get( "height_mm", 210.0 ).asDouble();
+  // R1-agent-P2-02 (#1931): jsoncpp's asDouble() throws Json::RuntimeError on
+  // a non-numeric member, and resolveCompositionPass runs before
+  // validateMapSpec in compose/preflight/repair — {"width_mm": "297"} used to
+  // escape the tool boundary as an exception. Guard the type and the value.
+  const Json::Value &pageWidth = spec["page"].get( "width_mm", Json::Value( 297.0 ) );
+  const Json::Value &pageHeight = spec["page"].get( "height_mm", Json::Value( 210.0 ) );
+  if ( !pageWidth.isNumeric() || !pageHeight.isNumeric() ||
+       !std::isfinite( pageWidth.asDouble() ) || !std::isfinite( pageHeight.asDouble() ) )
+  {
+    result.unsatisfied.push_back( "page width_mm/height_mm must be finite numbers" );
+    return result;
+  }
+  const double pageW = pageWidth.asDouble();
+  const double pageH = pageHeight.asDouble();
   if ( !( pageW > 0 ) || !( pageH > 0 ) )
   {
     result.unsatisfied.push_back( "page geometry must be positive before composition resolves" );
@@ -1950,8 +1992,18 @@ CompositionResult resolveCompositionScoped( Json::Value &spec, double marginDefa
   CompositionResult result;
   if ( !spec.isObject() || !spec.isMember( "page" ) || !spec["page"].isObject() )
     return result;
-  const double pageW = spec["page"].get( "width_mm", 297.0 ).asDouble();
-  const double pageH = spec["page"].get( "height_mm", 210.0 ).asDouble();
+  // Same guard as resolveComposition (R1-agent-P2-02, #1931): a non-numeric
+  // page dimension must be a reported unsatisfied constraint, not a throw.
+  const Json::Value &pageWidth = spec["page"].get( "width_mm", Json::Value( 297.0 ) );
+  const Json::Value &pageHeight = spec["page"].get( "height_mm", Json::Value( 210.0 ) );
+  if ( !pageWidth.isNumeric() || !pageHeight.isNumeric() ||
+       !std::isfinite( pageWidth.asDouble() ) || !std::isfinite( pageHeight.asDouble() ) )
+  {
+    result.unsatisfied.push_back( "page width_mm/height_mm must be finite numbers" );
+    return result;
+  }
+  const double pageW = pageWidth.asDouble();
+  const double pageH = pageHeight.asDouble();
   if ( !( pageW > 0 ) || !( pageH > 0 ) )
   {
     result.unsatisfied.push_back( "page geometry must be positive before composition resolves" );

@@ -421,10 +421,24 @@ class ExportOperator final : public sicnu::operators::RSOperator
             request.file_name = params["file_name"].asString();
         if ( params.isMember( "dpi" ) && params["dpi"].isNumeric() )
             request.dpi = params["dpi"].asDouble();
-        if ( params.isMember( "pages" ) && params["pages"].isArray() )
+        // F-S-agent-cartography-01-02 (#2163): silently dropping a non-integer
+        // entry delivered the wrong page set (or all pages when every entry
+        // was dropped). The declared selection is all-or-nothing.
+        if ( params.isMember( "pages" ) )
+        {
+            if ( !params["pages"].isArray() )
+                throw RSOperatorError( ErrorCode::InvalidParameter,
+                                       "pages must be an array of page indexes" );
             for ( const auto &page : params["pages"] )
-                if ( page.isInt() )
-                    request.pages.push_back( page.asInt() );
+            {
+                if ( !page.isInt() )
+                    throw RSOperatorError(
+                        ErrorCode::InvalidParameter,
+                        "pages entries must be integers; a non-integer entry would be "
+                        "silently dropped and the export would deliver the wrong page set" );
+                request.pages.push_back( page.asInt() );
+            }
+        }
 
         context.reportProgress( 0.6, "exporting" );
         // R21-D: pass the cooperative cancel flag into the export so a Stop

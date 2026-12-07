@@ -212,6 +212,34 @@ bool rampShaderItems( const Json::Value &rasterBlock, const Json::Value &tokenSe
   return true;
 }
 
+/// The declared multiband_color assignments (defaults 3/2/1), gated on the
+/// real band count. Both the live path (applyRasterBlock) and the knowledge
+/// path (buildRasterRendererImpl) read the same declaration through this
+/// helper so the two renders agree (R1-agent-P2-09, #1931).
+bool declaredMultibandBands( const Json::Value &rasterBlock, int bandCount, int *red, int *green,
+                             int *blue, QString *error )
+{
+  const Json::Value bands = rasterBlock.get( "bands", Json::Value() );
+  *red = bands.isMember( "red" ) && bands["red"].isInt() ? bands["red"].asInt() : 3;
+  *green = bands.isMember( "green" ) && bands["green"].isInt() ? bands["green"].asInt() : 2;
+  *blue = bands.isMember( "blue" ) && bands["blue"].isInt() ? bands["blue"].asInt() : 1;
+  // Platform 6.0 (Milestone E): refuse band assignments beyond the real
+  // band count — a silently clamped/empty multiband composite is a
+  // semantically wrong render.
+  if ( *red < 1 || *red > bandCount || *green < 1 || *green > bandCount || *blue < 1 ||
+       *blue > bandCount )
+  {
+    if ( error )
+      *error = QStringLiteral( "multiband_color bands (%1,%2,%3) out of range (1-%4)" )
+                 .arg( *red )
+                 .arg( *green )
+                 .arg( *blue )
+                 .arg( bandCount );
+    return false;
+  }
+  return true;
+}
+
 bool applyRasterBlock( QgsRasterLayer *raster, const Json::Value &rasterBlock,
                        const Json::Value &tokenSet, QStringList &applied, QStringList &problems )
 {
@@ -310,23 +338,14 @@ bool applyRasterBlock( QgsRasterLayer *raster, const Json::Value &rasterBlock,
   }
   if ( renderertype == "multiband_color" )
   {
-    const Json::Value bands = rasterBlock.get( "bands", Json::Value() );
-    const int red = bands.isMember( "red" ) && bands["red"].isInt() ? bands["red"].asInt() : 3;
-    const int green =
-      bands.isMember( "green" ) && bands["green"].isInt() ? bands["green"].asInt() : 2;
-    const int blue = bands.isMember( "blue" ) && bands["blue"].isInt() ? bands["blue"].asInt() : 1;
-    // Platform 6.0 (Milestone E): refuse band assignments beyond the real
-    // band count — a silently clamped/empty multiband composite is a
-    // semantically wrong render.
-    const int bandCount = raster->bandCount();
-    if ( red < 1 || red > bandCount || green < 1 || green > bandCount || blue < 1 ||
-         blue > bandCount )
+    int red = 3;
+    int green = 2;
+    int blue = 1;
+    QString bandProblem;
+    if ( !declaredMultibandBands( rasterBlock, raster->bandCount(), &red, &green, &blue,
+                                  &bandProblem ) )
     {
-      problems << QStringLiteral( "multiband_color bands (%1,%2,%3) out of range (1-%4)" )
-                    .arg( red )
-                    .arg( green )
-                    .arg( blue )
-                    .arg( bandCount );
+      problems << bandProblem;
       return false;
     }
     raster->setRenderer( new QgsMultiBandColorRenderer( raster->dataProvider(), red, green, blue ) );
@@ -720,7 +739,22 @@ QgsRasterRenderer *buildRasterRendererImpl( const Json::Value &rasterBlock, int 
   if ( renderertype == "singleband_gray" )
     return new QgsSingleBandGrayRenderer( nullptr, band );
   if ( renderertype == "multiband_color" )
-    return new QgsMultiBandColorRenderer( nullptr, 3, 2, 1 );
+  {
+    // Knowledge path: read the DECLARED bands and gate them on bandCount like
+    // the live path — the old hardcoded 3,2,1 both ignored the declaration
+    // and lied about band counts below 3.
+    int red = 3;
+    int green = 2;
+    int blue = 1;
+    QString bandProblem;
+    if ( !declaredMultibandBands( rasterBlock, bandCount, &red, &green, &blue, &bandProblem ) )
+    {
+      if ( error )
+        *error = bandProblem;
+      return nullptr;
+    }
+    return new QgsMultiBandColorRenderer( nullptr, red, green, blue );
+  }
   if ( renderertype == "singleband_pseudocolor" || renderertype == "paletted" )
   {
     // No layer here, so no band statistics: the domain must be declared.

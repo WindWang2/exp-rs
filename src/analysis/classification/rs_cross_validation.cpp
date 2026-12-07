@@ -78,14 +78,37 @@ RsCrossValidation::Result RsCrossValidation::kFold(
     }
   }
 
-  // Round-robin assign indices to folds (stratified).
-  // Distribute all samples so that even classes with < k samples are tested across folds.
+  // Round-robin assign indices to folds (stratified). A class with fewer
+  // than k samples cannot supply a test sample without guaranteeing a wrong
+  // answer — the fold's train half has never seen that class — so it stays
+  // out of the test halves and joins every fold's train half, as
+  // rs_cross_validation.h promises (F-S-analysis-03-01).
   QVector<QVector<int>> foldTest( k );
+  QVector<int> trainOnlyIdx;
   for ( const int cls : classIdsSorted )
   {
     const QVector<int> &bucket = byClass.value( cls );
+    if ( bucket.size() < k )
+    {
+      trainOnlyIdx += bucket;
+      continue;
+    }
     for ( int i = 0; i < bucket.size(); ++i )
       foldTest[i % k].append( bucket[i] );
+  }
+  bool anyTestSample = false;
+  for ( const QVector<int> &fold : foldTest )
+  {
+    if ( !fold.isEmpty() )
+    {
+      anyTestSample = true;
+      break;
+    }
+  }
+  if ( !anyTestSample )
+  {
+    r.errorMessage = QStringLiteral( "No class has at least %1 samples; cannot form a test fold" ).arg( k );
+    return r;
   }
 
   QVector<double> accs;
@@ -109,11 +132,14 @@ RsCrossValidation::Result RsCrossValidation::kFold(
         continue;
       trainIdx += foldTest[fj];
     }
+    trainIdx += trainOnlyIdx;
 
     if ( trainIdx.isEmpty() || testIdx.isEmpty() )
     {
-      // Degenerate fold; skip.
-      continue;
+      SICNU_LOG_WARN( SicnuLogTags::Classification,
+                      QStringLiteral( "CV fold %1 has an empty train or test side; aborting" ).arg( fi + 1 ) );
+      r.errorMessage = QStringLiteral( "Fold %1 is degenerate (empty train or test side)" ).arg( fi + 1 );
+      return r;
     }
 
     cv::Mat trainX( trainIdx.size(), X.cols, X.type() );
@@ -136,11 +162,21 @@ RsCrossValidation::Result RsCrossValidation::kFold(
     {
       RsFeatureScaler scaler;
       if ( !scaler.fit( trainX ) )
-        continue;
+      {
+        SICNU_LOG_WARN( SicnuLogTags::Classification,
+                        QStringLiteral( "CV fold %1: feature scaler fit failed; aborting" ).arg( fi + 1 ) );
+        r.errorMessage = QStringLiteral( "Fold %1: feature scaler fit failed" ).arg( fi + 1 );
+        return r;
+      }
       trainX = scaler.transform( trainX );
       testX = scaler.transform( testX );
       if ( trainX.empty() || testX.empty() )
-        continue;
+      {
+        SICNU_LOG_WARN( SicnuLogTags::Classification,
+                        QStringLiteral( "CV fold %1: feature scaling produced an empty matrix; aborting" ).arg( fi + 1 ) );
+        r.errorMessage = QStringLiteral( "Fold %1: feature scaling produced an empty matrix" ).arg( fi + 1 );
+        return r;
+      }
     }
 
     auto backend = factory();
@@ -150,7 +186,12 @@ RsCrossValidation::Result RsCrossValidation::kFold(
       return r;
     }
     if ( !backend->fit( trainX, trainY ) )
-      continue;
+    {
+      SICNU_LOG_WARN( SicnuLogTags::Classification,
+                      QStringLiteral( "CV fold %1: backend fit failed; aborting" ).arg( fi + 1 ) );
+      r.errorMessage = QStringLiteral( "Fold %1: backend fit failed" ).arg( fi + 1 );
+      return r;
+    }
 
     // For clustering backends (e.g. KMeans), remap cluster IDs to true class IDs via Hungarian assignment
     QHash<int, int> clusterRemap;
@@ -218,10 +259,19 @@ RsCrossValidation::Result RsCrossValidation::kFold(
     }
     catch ( ... )
     {
-      continue;
+      SICNU_LOG_WARN( SicnuLogTags::Classification,
+                      QStringLiteral( "CV fold %1: predict threw; aborting" ).arg( fi + 1 ) );
+      r.errorMessage = QStringLiteral( "Fold %1: predict threw" ).arg( fi + 1 );
+      return r;
     }
     if ( pred.empty() || pred.rows != testY.rows )
-      continue;
+    {
+      SICNU_LOG_WARN( SicnuLogTags::Classification,
+                      QStringLiteral( "CV fold %1: predict produced %2 rows for %3 test samples; aborting" )
+                        .arg( fi + 1 ).arg( pred.rows ).arg( testY.rows ) );
+      r.errorMessage = QStringLiteral( "Fold %1: prediction failed" ).arg( fi + 1 );
+      return r;
+    }
 
     int correct = 0;
     for ( int i = 0; i < pred.rows; ++i )

@@ -22,6 +22,7 @@
 #include <QVector>
 
 #include <functional>
+#include <limits>
 
 #include <opencv2/core.hpp>
 
@@ -32,10 +33,15 @@ class QGIS_ANALYSIS_EXPORT RsPostProcess
      * Remove connected components whose area (pixel count) is strictly less
      * than \a threshold. \a connectedness is 4 or 8. Small components are
      * replaced with the majority label among border neighbors, or original class if none.
+     * \a nodataValue is the input raster's declared NoData sentinel (pass
+     * loadLabelRaster()'s \c nodataValue; NaN = none). Besides the label-0
+     * convention, that sentinel never votes and its components are never
+     * rewritten (#700).
      */
     static bool sieve( const cv::Mat &src, cv::Mat &dst, int threshold, int connectedness,
                        QString *err = nullptr,
-                       const std::function<bool()> &isCanceled = nullptr );
+                       const std::function<bool()> &isCanceled = nullptr,
+                       double nodataValue = std::numeric_limits<double>::quiet_NaN() );
 
     /**
      * Sliding-window mode filter. \a kernelOdd must be odd and ≥ 3 (3/5/7).
@@ -43,10 +49,15 @@ class QGIS_ANALYSIS_EXPORT RsPostProcess
      * Optional \a isCanceled is polled every few rows; returns false with
      * err="Cancelled" when it reports true. Full-image in-memory path
      * (see file note above).
+     * \a nodataValue is the input raster's declared NoData sentinel (pass
+     * loadLabelRaster()'s \c nodataValue; NaN = none). Besides the label-0
+     * convention, that sentinel neither votes nor lets the filter grow
+     * classes into it (#700).
      */
     static bool majorityFilter( const cv::Mat &src, cv::Mat &dst, int kernelOdd,
                                 QString *err = nullptr,
-                                const std::function<bool()> &isCanceled = nullptr );
+                                const std::function<bool()> &isCanceled = nullptr,
+                                double nodataValue = std::numeric_limits<double>::quiet_NaN() );
 
     /**
      * Multi-label connected-component labeling (equal class values, 4 or 8

@@ -135,8 +135,16 @@ RsSegmentFeatures::extract( const QString &rasterPath,
     for ( size_t i = 0; i < nPixels; ++i )
         maxLabel = std::max( maxLabel, labels[static_cast<qsizetype>(i)] );
 
-    const bool useVector = maxLabel > 0
-                           && static_cast<size_t>( maxLabel ) <= nPixels * 10;
+    // C012-F01 / F-S-analysis-06-02: the dense path is indexed by label ID,
+    // not by segment count, and costs ~100 B per id (Acc + bbox + perimeter).
+    // A hand-made sparse label raster with one id near 10 × nPixels therefore
+    // allocates up to ~1 kB/pixel (tens of GB for a 16 Mpx scene). Only use
+    // it when the id space is commensurate with the real segment count;
+    // otherwise the existing sparse maps carry the work at O(segments).
+    const size_t distinctCount = static_cast<size_t>( std::max( 0, segMap.segmentCount() ) );
+    const bool useVector = maxLabel > 0 && distinctCount > 0
+                           && static_cast<size_t>( maxLabel ) <= nPixels * 10
+                           && static_cast<size_t>( maxLabel ) <= distinctCount * 4;
     struct Acc
     {
         QVector<double> sum;

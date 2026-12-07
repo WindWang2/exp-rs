@@ -58,7 +58,16 @@ namespace
       qWarning() << "RsRoiIO: sidecar write failed for" << sidecarPath( shp );
       return false;
     }
-    f.write( QJsonDocument( root ).toJson() );
+    // F-S-analysis-04-03: a short write / failed flush truncates the class
+    // definitions; report it instead of letting save() claim success, and do
+    // not leave a partial sidecar behind.
+    const QByteArray bytes = QJsonDocument( root ).toJson();
+    if ( f.write( bytes ) != bytes.size() || !f.flush() ) {
+      qWarning() << "RsRoiIO: sidecar write failed for" << sidecarPath( shp );
+      f.close();
+      QFile::remove( sidecarPath( shp ) );
+      return false;
+    }
     return true;
   }
 

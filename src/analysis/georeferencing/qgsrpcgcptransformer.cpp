@@ -168,8 +168,19 @@ bool QgsRpcGcpTransformer::updateParametersFromGcps( const QVector<QgsPointXY> &
     const QByteArray h = QString::number( mZOffset, 'f', 4 ).toUtf8();
     opts = CSLSetNameValue( opts, "RPC_HEIGHT", h.constData() );
   }
-  if ( !mDem.isEmpty() && QFileInfo::exists( mDem ) )
+  if ( !mDem.isEmpty() )
   {
+    // A configured DEM that cannot be opened must not be dropped silently:
+    // the caller asked for terrain correction and would otherwise get a
+    // success report for a height-free (mis-registered) model.
+    if ( !QFileInfo::exists( mDem ) )
+    {
+      SICNU_LOG_ERROR( SicnuLogTags::Georeferencing,
+                       QString( "RPC transformer: DEM raster not found: %1" ).arg( mDem ) );
+      CSLDestroy( opts );
+      GDALClose( ds );
+      return false;
+    }
     opts = CSLSetNameValue( opts, "RPC_DEM", mDem.toUtf8().constData() );
     opts = CSLSetNameValue( opts, "RPC_DEMINTERPOLATION", "bilinear" );
   }

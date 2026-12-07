@@ -1,7 +1,11 @@
 // rs_pixel_ignore_options.cpp
 #include "rs_pixel_ignore_options.h"
 
+#include "sicnu_logging.h"
+
 #include <QStringList>
+
+#include <cmath>
 
 #include <gdal_priv.h>
 
@@ -19,11 +23,26 @@ void rsCollectBandNodata( GDALDataset *ds, const QVector<int> &bandIndices,
   {
     int success = 0;
     const double nd = ds->GetRasterBand( bandIndices[bi] )->GetNoDataValue( &success );
-    if ( success )
+    if ( !success )
+      continue;
+    // F-S-analysis-03-04: bandNodata is float-typed (see the header). A
+    // double sentinel outside the float range narrows to ±Inf, and
+    // nearlyEqual() would then match every finite pixel (|v - Inf| <= Inf),
+    // silently treating the whole raster as NoData. A non-finite sentinel is
+    // already covered by the ignoreNaN gate — a float pixel can only equal it
+    // when it is itself non-finite — so never record it as a comparable
+    // sentinel.
+    const float narrowed = static_cast<float>( nd );
+    if ( !std::isfinite( nd ) || !std::isfinite( narrowed ) )
     {
-      bandHasNodata[static_cast<size_t>( bi )] = true;
-      bandNodata[static_cast<size_t>( bi )] = static_cast<float>( nd );
+      SICNU_LOG_WARN( SicnuLogTags::Classification,
+                      QStringLiteral( "Band %1 NoData %2 cannot be represented as float; "
+                                      "source-NoData comparison skipped for this band" )
+                        .arg( bandIndices[bi] ).arg( nd ) );
+      continue;
     }
+    bandHasNodata[static_cast<size_t>( bi )] = true;
+    bandNodata[static_cast<size_t>( bi )] = narrowed;
   }
 }
 

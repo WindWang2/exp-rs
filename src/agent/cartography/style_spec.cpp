@@ -160,7 +160,9 @@ void checkRaster( const Json::Value &raster, std::vector<std::string> &problems 
     problems.push_back( "raster.opacity must be within [0, 1]" );
   if ( raster.isMember( "resampling" ) )
   {
-    const std::string resampling = raster["resampling"].asString();
+    const std::string resampling = raster["resampling"].isString()
+                                     ? raster["resampling"].asString()
+                                     : std::string( "?" );
     if ( resampling != "nearest" && resampling != "bilinear" && resampling != "cubic" )
       problems.push_back( "raster.resampling must be nearest|bilinear|cubic" );
   }
@@ -251,7 +253,9 @@ void checkVector( const Json::Value &vector, std::vector<std::string> &problems 
     problems.push_back( "vector.opacity must be within [0, 1]" );
   if ( vector.isMember( "blend_mode" ) )
   {
-    const std::string blend = vector["blend_mode"].asString();
+    const std::string blend = vector["blend_mode"].isString()
+                                ? vector["blend_mode"].asString()
+                                : std::string( "?" );
     static const std::set<std::string> kBlendModes = {
       "normal", "multiply", "screen", "overlay", "darken", "lighten",
     };
@@ -302,9 +306,26 @@ void checkVector( const Json::Value &vector, std::vector<std::string> &problems 
 }
 
 // Token resolution: walks the document replacing reference strings.
-Json::Value resolveTokensRecursive( const Json::Value &node, const Json::Value &tokens,
-                                    std::vector<std::string> &problems )
+// F-S-agent-cartography-06-03 (#2163): a container-valued token may reference
+// itself ({a: {x: "token:a"}), which the string-chain resolver cannot see —
+// the recursion used to run until the stack overflowed. `depth` bounds the
+// container descent; the original node is returned past the budget.
+constexpr int kMaxTokenResolveDepth = 16;
+
+Json::Value resolveTokensRecursiveImpl( const Json::Value &node, const Json::Value &tokens,
+                                        std::vector<std::string> &problems, int depth,
+                                        bool &depthReported )
 {
+  if ( depth > kMaxTokenResolveDepth )
+  {
+    if ( !depthReported )
+    {
+      depthReported = true;
+      problems.push_back( "token resolution exceeds " + std::to_string( kMaxTokenResolveDepth ) +
+                          " nested container levels; value left unresolved" );
+    }
+    return node;
+  }
   if ( node.isString() )
   {
     if ( !isTokenReference( node.asString() ) )
@@ -314,24 +335,32 @@ Json::Value resolveTokensRecursive( const Json::Value &node, const Json::Value &
     // chain resolver, which returns the original value on failure.
     const Json::Value resolved = resolveTokenReferenceChain( tokens, node, problems );
     if ( resolved.isArray() || resolved.isObject() )
-      return resolveTokensRecursive( resolved, tokens, problems );
+      return resolveTokensRecursiveImpl( resolved, tokens, problems, depth + 1, depthReported );
     return resolved;
   }
   if ( node.isArray() )
   {
     Json::Value out( Json::arrayValue );
     for ( const auto &entry : node )
-      out.append( resolveTokensRecursive( entry, tokens, problems ) );
+      out.append( resolveTokensRecursiveImpl( entry, tokens, problems, depth + 1, depthReported ) );
     return out;
   }
   if ( node.isObject() )
   {
     Json::Value out( Json::objectValue );
     for ( const auto &key : node.getMemberNames() )
-      out[key] = resolveTokensRecursive( node[key], tokens, problems );
+      out[key] = resolveTokensRecursiveImpl( node[key], tokens, problems, depth + 1,
+                                             depthReported );
     return out;
   }
   return node;
+}
+
+Json::Value resolveTokensRecursive( const Json::Value &node, const Json::Value &tokens,
+                                    std::vector<std::string> &problems )
+{
+  bool depthReported = false;
+  return resolveTokensRecursiveImpl( node, tokens, problems, 0, depthReported );
 }
 
 } // namespace
@@ -997,7 +1026,11 @@ std::vector<std::string> validateStyleSpec( const Json::Value &doc )
     problems.push_back( "style spec needs a string id" );
   if ( !doc.isMember( "version" ) || !doc["version"].isIntegral() )
     problems.push_back( id + ": needs an integer version" );
-  if ( !doc.isMember( "kind" ) || doc["kind"].asString() != "style_spec" )
+  // F-S-agent-cartography-06-02 (#2163): asString() throws on a non-string
+  // member, so a malformed style file escaped the loader as an exception
+  // instead of returning a problem.
+  if ( !doc.isMember( "kind" ) || !doc["kind"].isString() ||
+       doc["kind"].asString() != "style_spec" )
     problems.push_back( id + ": kind must be \"style_spec\"" );
 
   const std::string applies = doc.isMember( "applies_to" ) && doc["applies_to"].isString()
