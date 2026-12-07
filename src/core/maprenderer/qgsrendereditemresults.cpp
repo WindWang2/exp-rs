@@ -46,6 +46,11 @@ class QgsRenderedItemResultsSpatialIndex : public RTree<const QgsRenderedItemDet
       this->Insert( aMin, aMax, details );
     }
 
+    void remove( const QgsRenderedItemDetails *details )
+    {
+      this->Remove( details );
+    }
+
     /**
      * Performs an intersection check against the index, for data intersecting the specified \a bounds.
      *
@@ -180,6 +185,16 @@ void QgsRenderedItemResults::eraseResultsFromLayers( const QStringList &layerIds
   {
     auto it = mDetails.find( layerId );
     if ( it != mDetails.end() )
+    {
+      // The annotation R-tree stores raw pointers to these detail objects;
+      // erasing the owning vector first left dangling entries that a later
+      // query dereferenced (use-after-free).
+      for ( const std::unique_ptr< QgsRenderedItemDetails > &detail : it->second )
+      {
+        if ( const QgsRenderedAnnotationItemDetails *annotation = dynamic_cast< const QgsRenderedAnnotationItemDetails * >( detail.get() ) )
+          mAnnotationItemsIndex->remove( annotation );
+      }
       mDetails.erase( it );
+    }
   }
 }

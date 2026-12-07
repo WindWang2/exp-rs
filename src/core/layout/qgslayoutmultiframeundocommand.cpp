@@ -72,6 +72,11 @@ void QgsLayoutMultiFrameUndoCommand::restoreState( QDomDocument &stateDoc )
   {
     // uh oh - it's been deleted! we need to create a new instance
     item = recreateItem( mItemType, mLayout );
+    if ( !item )
+    {
+      // Unregistered multiframe type: restore is impossible, do not crash.
+      return;
+    }
   }
 
   item->readXml( stateDoc.documentElement().firstChild().toElement(), stateDoc, QgsReadWriteContext(), true );

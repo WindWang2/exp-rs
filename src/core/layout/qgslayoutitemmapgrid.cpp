@@ -2966,7 +2966,7 @@ void QgsLayoutItemMapGrid::copyProperties( const QgsLayoutItemMapGrid *other )
   setIntervalX( other->intervalX() );
   setIntervalY( other->intervalY() );
   setOffsetX( other->offsetX() );
-  setOffsetY( other->offsetX() );
+  setOffsetY( other->offsetY() );
   setCrossLength( other->crossLength() );
   setFrameStyle( other->frameStyle() );
   setFrameSideFlags( other->frameSideFlags() );

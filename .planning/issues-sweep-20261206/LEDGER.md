@@ -25,7 +25,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #1934 | app | 165 (32/133) | 32 | 10 | 21 | 1 | 133 |
 | #1935 | build-ci-tests | 28 (8/20) | 0 | 0 | 0 | 0 | 28 |
 | #1936 | cli | 18 (4/14) | 4 | 1 | 3 | 0 | 14 |
-| #1937 | core | 939 (273/666) | 113 | 112 | 1 | 0 | 826 |
+| #1937 | core | 939 (273/666) | 130 | 129 | 1 | 0 | 809 |
 | #1938 | data | 40 (4/36) | 4 | 1 | 2 | 1 | 36 |
 | #1940 | experiment | 26 (3/23) | 3 | 0 | 3 | 0 | 23 |
 | #1941 | geospatial | 53 (12/41) | 12 | 3 | 9 | 0 | 41 |
@@ -51,7 +51,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #2170 | tests | 878 (273/605) | 0 | 0 | 0 | 0 | 878 |
 | #2171 | build-ci | 233 (86/147) | 0 | 0 | 0 | 0 | 233 |
 | #2172 | vendored | 29 (5/24) | 0 | 0 | 0 | 0 | 29 |
-| **total** | | **5478** | **651** | **505** | **96** | **40** | **4827** |
+| **total** | | **5478** | **668** | **522** | **96** | **40** | **4810** |
 
 `remaining` counts every finding not dispositioned in this PR; the issue stays
 open with that count. The resumable work packets are the 311 file-disjoint
@@ -513,7 +513,24 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-core-P2-61` | #1937 | P2 | confirmed | fixed | — | The recursive call now forwards symbol. Labeling suites pass. |
 | `R1-core-P2-62` | #1937 | P2 | confirmed | fixed | — | The layer branch is now explicitly NodeLayer and custom nodes fall through to false. Layer-tree suites pass. |
 | `R1-core-P2-63` | #1937 | P2 | confirmed | fixed | `rejected custom nodes do not leak` | Both rejection paths delete the node. The case inserts one node, then duplicate-id and empty-id nodes and checks they are refused (the deletes are visible under ASan). |
+| `R1-core-P2-64` | #1937 | P2 | confirmed | fixed | — | The attribute is now startMarkerFile. Covered by the composition-converter suites. |
+| `R1-core-P2-65` | #1937 | P2 | confirmed | fixed | — | The four section attributes and both hide flags now come from frameElem in both frame-restore loops. Multiframe layout suites pass. |
+| `R1-core-P2-66` | #1937 | P2 | confirmed | fixed | — | Each multiframe now iterates its own complete childFrame list. Layout load/save suites pass. |
 | `R1-core-P2-67` | #1937 | P2 | confirmed | fixed | `legend patch scale-to-output-size survives XML` | A scaleToTargetSize attribute (default 1) is written and read. The case round-trips a patch with the flag disabled and asserts it stays false. |
+| `R1-core-P2-68` | #1937 | P2 | confirmed | fixed | — | The condition now requires page > 0. Converter suites pass. |
+| `R1-core-P2-69` | #1937 | P2 | confirmed | fixed | — | The writer now serialises row.count() cells. Table layout suites pass. |
+| `R1-core-P2-70` | #1937 | P2 | confirmed | fixed | — | Both branches now divide the difference by two. Label layout suites pass. |
+| `R1-core-P2-71` | #1937 | P2 | confirmed | fixed | — | The early return now retracts the count it added. Elevation-profile layout tests cover the normal path. |
+| `R1-core-P2-72` | #1937 | P2 | confirmed | fixed | — | The old job is its own receiver now and a QPointer guards the item for the counter decrement; cleanup runs even if the item died. Covered by the elevation-profile suite. |
+| `R1-core-P2-73` | #1937 | P2 | confirmed | fixed | — | The function first collects non-null children; an empty filtered list clears the rect. Group layout suites pass. |
+| `R1-core-P2-74` | #1937 | P2 | confirmed | fixed | — | Empty geometry is now seeded from the atlas context; otherwise the two are intersected. Legend/atlas suites pass. |
+| `R1-core-P2-75` | #1937 | P2 | confirmed | fixed | — | The Y offset is copied from other->offsetY(). Grid suites pass. |
+| `R1-core-P2-76` | #1937 | P2 | confirmed | fixed | — | The guard is inverted: the extent is scaled only when newScale is safely non-zero. Atlas/map suites pass. |
+| `R1-core-P2-77` | #1937 | P2 | confirmed | fixed | — | A null recreated item now aborts the restore instead of dereferencing null. Layout undo suites pass. |
+| `R1-core-P2-78` | #1937 | P2 | confirmed | fixed | — | A null recreated multiframe aborts the restore. Layout undo suites pass. |
+| `R1-core-P2-79` | #1937 | P2 | confirmed | fixed | — | The predecessor lookup now requires beginRow > 0; beginRow 0 starts at destPos 0. Layout model suites pass. |
+| `R1-core-P2-80` | #1937 | P2 | confirmed | fixed | `map renderer cache queries use the cache and stay consistent [R1-core-P2-80]` | Both readers now take QMutexLocker(&mMutex). The case exercises both calls and the clear path (a deadlock or stale read fails it). |
+| `R1-core-P2-81` | #1937 | P2 | confirmed | fixed | `erasing layer results also drops its annotation index entries [R1-core-P2-81]` | The index wrapper gained remove(), and eraseResultsFromLayers removes every annotation detail from the R-tree before freeing the vector. The case appends one annotation, erases its layer and asserts the bounds query is empty. |
 | `R1-data-P2-02` | #1938 | P2 | confirmed | fixed | `Smart collections reject predicates the query vocabulary cannot express [F-S-data-05-02]` | Duplicate of F-S-data-05-02 (R1 wrote the same SmartPredicate.op defect); fixed once in workspace_service.cpp and pinned by the same case. |
 | `R1-geospatial-P2-07` | #1941 | P2 | confirmed | fixed | `stage sweep keeps a live transaction's sidecars [R1-geospatial-P2-07]` | After reading the ledgers the sweep expands liveStagedPaths through atomic_fs::sidecarsFor() into liveSidecarPaths and exempts those paths whether pass 1 called them staged_file or pass 2 called them staged_sidecar. The regression creates a live staged GTiff plus its .aux.xml and asserts both survive remove=true. |
 | `R1-geospatial-P2-08` | #1941 | P2 | confirmed | fixed | — | Same defect as F-S-geospatial-07-01 (fallback reset HTTP timeouts to nullptr and dropped #809 for the rest of the probe); fixed once in probe.cpp by saving/restoring the scope values around the fallback open. |

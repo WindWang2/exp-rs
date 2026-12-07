@@ -301,22 +301,29 @@ void QgsLayoutItemGroup::draw( QgsLayoutItemRenderContext & )
 
 void QgsLayoutItemGroup::updateBoundingRect()
 {
-  if ( mItems.isEmpty() )
+  // QPointers in mItems can be null once a child is deleted; dereferencing the
+  // first entry crashed before the loop even started.
+  QList<QgsLayoutItem *> items;
+  items.reserve( mItems.size() );
+  for ( const QPointer<QgsLayoutItem> &item : std::as_const( mItems ) )
+  {
+    if ( item )
+      items << item;
+  }
+
+  if ( items.isEmpty() )
   {
     setRect( QRectF() );
     return;
   }
 
   //check if all child items have same rotation
-  auto itemIter = mItems.constBegin();
-
-  //start with rotation of first child
-  double rotation = ( *itemIter )->rotation();
+  double rotation = items.first()->rotation();
 
   //iterate through remaining children, checking if they have same rotation
-  for ( ++itemIter; itemIter != mItems.constEnd(); ++itemIter )
+  for ( int i = 1; i < items.size(); ++i )
   {
-    if ( !qgsDoubleNear( ( *itemIter )->rotation(), rotation ) )
+    if ( !qgsDoubleNear( items.at( i )->rotation(), rotation ) )
     {
       //item has a different rotation
       rotation = 0.0;
@@ -326,17 +333,15 @@ void QgsLayoutItemGroup::updateBoundingRect()
   setScenePos( QPointF( 0, 0 ) );
   setItemRotation( rotation );
 
-  itemIter = mItems.constBegin();
-
   // start with handle bounds of first child
-  QRectF groupRect = mapFromItem( ( *itemIter ), ( *itemIter )->rect() ).boundingRect();
-  QRectF groupRectWithFrame = mapFromItem( ( *itemIter ), ( *itemIter )->rectWithFrame() ).boundingRect();
+  QRectF groupRect = mapFromItem( items.first(), items.first()->rect() ).boundingRect();
+  QRectF groupRectWithFrame = mapFromItem( items.first(), items.first()->rectWithFrame() ).boundingRect();
 
   //iterate through remaining children, expanding the bounds as required
-  for ( ++itemIter; itemIter != mItems.constEnd(); ++itemIter )
+  for ( int i = 1; i < items.size(); ++i )
   {
-    groupRect |= mapFromItem( ( *itemIter ), ( *itemIter )->rect() ).boundingRect();
-    groupRectWithFrame |= mapFromItem( ( *itemIter ), ( *itemIter )->rectWithFrame() ).boundingRect();
+    groupRect |= mapFromItem( items.at( i ), items.at( i )->rect() ).boundingRect();
+    groupRectWithFrame |= mapFromItem( items.at( i ), items.at( i )->rectWithFrame() ).boundingRect();
   }
 
   mItemSize = mLayout->convertFromLayoutUnits( groupRect.size(), sizeWithUnits().units() );

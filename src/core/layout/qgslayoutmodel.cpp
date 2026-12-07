@@ -360,7 +360,7 @@ bool QgsLayoutModel::dropMimeData( const QMimeData *data, Qt::DropAction action,
 
   //calculate position in z order list to drop items at
   int destPos = 0;
-  if ( beginRow < rowCount() )
+  if ( beginRow > 0 && beginRow < rowCount() )
   {
     QgsLayoutItem *itemBefore = mItemsInScene.at( beginRow - 1 );
     destPos = mItemZList.indexOf( itemBefore );

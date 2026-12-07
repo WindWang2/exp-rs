@@ -286,6 +286,19 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   cover the changes.
 
 
+- **W2-07 complete (vendored QGIS core layout/maprenderer P2, same stacked
+  branch)**: 17 findings fixed. Composition conversion reads the SVG start
+  marker and per-frame section attributes from the right elements and guards
+  page=0; layout uuid cleanup walks each multiframe's own frame list; the
+  elevation profile retracts its background-task count on early return and
+  its replacement cleanup no longer depends on the item's lifetime; layout
+  groups skip null children; label VCenter shifts divide the full difference;
+  legend atlas filtering seeds/intersects correctly; manual tables write
+  every cell; the map atlas scale guard is inverted correctly; grid offsetY
+  copies offsetY; item/multiframe undo restore and the layout drag-drop
+  predecessor handle null/row 0; the map renderer cache readers lock; and
+  erasing layer results removes its annotation entries from the R-tree. New
+  suite: `tests/test_core_swarm_w2_07.cpp` (2 cases).
 - **W2-06 complete (vendored QGIS core geometry/layertree P2, same stacked
   branch)**: 14 findings fixed. Empty polyhedral/TIN patches are skipped by
   snappedToGrid; SFCGAL releases validity locations and centroids, reads
@@ -448,8 +461,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   `.done` markers (01–42); W1-42 recorded the cross-wave follow-ups
   (vendored QGIS mesh dataset/setMinimumNumberInputs -> W2, remaining
   otb_binary_morphological CHANNEL, windowed raster streaming).
-- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-06 complete,
-  W2-07..23 pending.
+- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-07 complete,
+  W2-08..23 pending.
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and

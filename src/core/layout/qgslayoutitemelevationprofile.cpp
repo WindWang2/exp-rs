@@ -1043,13 +1043,20 @@ bool QgsLayoutItemElevationProfile::readPropertiesFromElement( const QDomElement
 
 void QgsLayoutItemElevationProfile::recreateCachedImageInBackground()
 {
+  bool countIncremented = false;
   if ( mRenderJob )
   {
     disconnect( mRenderJob.get(), &QgsProfilePlotRenderer::generationFinished, this, &QgsLayoutItemElevationProfile::profileGenerationFinished );
     QgsProfilePlotRenderer *oldJob = mRenderJob.release();
     QPainter *oldPainter = mPainter.release();
     QImage *oldImage = mCacheRenderingImage.release();
-    connect( oldJob, &QgsProfilePlotRenderer::generationFinished, this, [oldPainter, oldJob, oldImage] {
+    // The cleanup used `this` as the receiver, so destroying the layout item
+    // before the old job finished silently dropped the connection and leaked
+    // the job, painter and image. The job itself is the receiver now.
+    QPointer<QgsLayoutItemElevationProfile> self( this );
+    connect( oldJob, &QgsProfilePlotRenderer::generationFinished, oldJob, [self, oldPainter, oldJob, oldImage] {
+      if ( self )
+        emit self->backgroundTaskCountChanged( -1 );
       oldJob->deleteLater();
       delete oldPainter;
       delete oldImage;
@@ -1060,6 +1067,7 @@ void QgsLayoutItemElevationProfile::recreateCachedImageInBackground()
   {
     mCacheRenderingImage.reset( nullptr );
     emit backgroundTaskCountChanged( 1 );
+    countIncremented = true;
   }
 
   Q_ASSERT( !mRenderJob );
@@ -1089,7 +1097,13 @@ void QgsLayoutItemElevationProfile::recreateCachedImageInBackground()
   }
 
   if ( w <= 0 || h <= 0 )
+  {
+    // We already announced a background task; returning without retracting
+    // it made layout export wait forever for a completion that never comes.
+    if ( countIncremented )
+      emit backgroundTaskCountChanged( -1 );
     return;
+  }
 
   mCacheRenderingImage = std::make_unique<QImage>( w, h, QImage::Format_ARGB32 );
 

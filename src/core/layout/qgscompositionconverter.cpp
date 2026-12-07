@@ -293,8 +293,8 @@ QRectF QgsCompositionConverter::itemPosition( QgsLayoutItem *layoutItem, const Q
     xOk = true;
     yOk = true;
     x = pagex;
-    // position in the page (1-based)
-    if ( page <= layoutItem->layout()->pageCollection()->pageCount() )
+    // position in the page (1-based); page 0 must not index at(-1)
+    if ( page > 0 && page <= layoutItem->layout()->pageCollection()->pageCount() )
     {
       QgsLayoutItemPage *pageObject = layoutItem->layout()->pageCollection()->pages().at( page - 1 );
       y = ( page - 1 ) * ( pageObject->sizeWithUnits().height() + layoutItem->layout()->pageCollection()->spaceBetweenPages() ) + pagey;
@@ -787,7 +787,7 @@ bool QgsCompositionConverter::readArrowXml( QgsLayoutItemPolyline *layoutItem, c
   else if ( markerMode == QgsCompositionConverter::MarkerMode::SVGMarker )
   {
     QString endMarkerFile = itemElem.attribute( u"endMarkerFile"_s );
-    QString startMarkerFile = itemElem.attribute( u"endMarkerFile"_s );
+    QString startMarkerFile = itemElem.attribute( u"startMarkerFile"_s );
 
     // Fix the paths
     if ( project )
@@ -1421,14 +1421,16 @@ bool QgsCompositionConverter::readHtmlXml( QgsLayoutItemHtml *layoutItem, const 
     const QDomElement frameElem = frameList.at( i ).toElement();
     QgsLayoutFrame *newFrame = new QgsLayoutFrame( layoutItem->layout(), layoutItem );
     restoreGeneralComposeItemProperties( newFrame, frameElem );
-    // Read frame XML
-    const double x = itemElem.attribute( u"sectionX"_s ).toDouble();
-    const double y = itemElem.attribute( u"sectionY"_s ).toDouble();
-    const double width = itemElem.attribute( u"sectionWidth"_s ).toDouble();
-    const double height = itemElem.attribute( u"sectionHeight"_s ).toDouble();
+    // Read frame XML — section/visibility attributes belong to each
+    // ComposerFrame, not to the parent multiframe element (reading itemElem
+    // gave every frame the first frame's section).
+    const double x = frameElem.attribute( u"sectionX"_s ).toDouble();
+    const double y = frameElem.attribute( u"sectionY"_s ).toDouble();
+    const double width = frameElem.attribute( u"sectionWidth"_s ).toDouble();
+    const double height = frameElem.attribute( u"sectionHeight"_s ).toDouble();
     newFrame->setContentSection( QRectF( x, y, width, height ) );
-    newFrame->setHidePageIfEmpty( itemElem.attribute( u"hidePageIfEmpty"_s, u"0"_s ).toInt() );
-    newFrame->setHideBackgroundIfEmpty( itemElem.attribute( u"hideBackgroundIfEmpty"_s, u"0"_s ).toInt() );
+    newFrame->setHidePageIfEmpty( frameElem.attribute( u"hidePageIfEmpty"_s, u"0"_s ).toInt() );
+    newFrame->setHideBackgroundIfEmpty( frameElem.attribute( u"hideBackgroundIfEmpty"_s, u"0"_s ).toInt() );
     layoutItem->addFrame( newFrame, false );
   }
 
@@ -1469,14 +1471,16 @@ bool QgsCompositionConverter::readTableXml( QgsLayoutItemAttributeTable *layoutI
     const QDomElement frameElem = frameList.at( i ).toElement();
     QgsLayoutFrame *newFrame = new QgsLayoutFrame( layoutItem->layout(), layoutItem );
     restoreGeneralComposeItemProperties( newFrame, frameElem );
-    // Read frame XML
-    const double x = itemElem.attribute( u"sectionX"_s ).toDouble();
-    const double y = itemElem.attribute( u"sectionY"_s ).toDouble();
-    const double width = itemElem.attribute( u"sectionWidth"_s ).toDouble();
-    const double height = itemElem.attribute( u"sectionHeight"_s ).toDouble();
+    // Read frame XML — section/visibility attributes belong to each
+    // ComposerFrame, not to the parent multiframe element (reading itemElem
+    // gave every frame the first frame's section).
+    const double x = frameElem.attribute( u"sectionX"_s ).toDouble();
+    const double y = frameElem.attribute( u"sectionY"_s ).toDouble();
+    const double width = frameElem.attribute( u"sectionWidth"_s ).toDouble();
+    const double height = frameElem.attribute( u"sectionHeight"_s ).toDouble();
     newFrame->setContentSection( QRectF( x, y, width, height ) );
-    newFrame->setHidePageIfEmpty( itemElem.attribute( u"hidePageIfEmpty"_s, u"0"_s ).toInt() );
-    newFrame->setHideBackgroundIfEmpty( itemElem.attribute( u"hideBackgroundIfEmpty"_s, u"0"_s ).toInt() );
+    newFrame->setHidePageIfEmpty( frameElem.attribute( u"hidePageIfEmpty"_s, u"0"_s ).toInt() );
+    newFrame->setHideBackgroundIfEmpty( frameElem.attribute( u"hideBackgroundIfEmpty"_s, u"0"_s ).toInt() );
     layoutItem->addFrame( newFrame, false );
   }
 
