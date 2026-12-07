@@ -286,6 +286,20 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   cover the changes.
 
 
+- **W2-13 complete (vendored QGIS core symbology P2, same stacked branch)**:
+  22 findings fixed. Categorized renderers skip null-symbol categories; the
+  CptCity ramp collector only deletes items it still owns; ellipse width/DXF
+  height use the right properties; point-pattern height and density-area
+  expressions are wired correctly; graduated renderers fall back on unknown
+  classification methods, tolerate null symbols in sizes/addClass and use a
+  strict weak ordering; heatmap quality clamps to 1 and legend creation
+  tolerates a null ramp; interpolated ramps clamp past-the-end indices;
+  linear referencing avoids base[-1]/base[size]; SLD rotateMarker is keyed
+  correctly; animated markers handle zero frame metadata; merged polygons
+  skip empty parts; point displacement tolerates a null center symbol;
+  point-distance multiparts get unique ids; style favourites and
+  rename/tag deletion use the right maps/tables; reference parsing requires
+  a value pair. New suite: `tests/test_core_swarm_w2_13.cpp` (4 cases).
 - **W2-12 complete (vendored QGIS core raster/settings P2, same stacked
   branch)**: 19 findings fixed. The OpenCL hillshade program cache is locked;
   hue/saturation tolerates null feedback; multiband fetch failure frees every
@@ -519,8 +533,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   `.done` markers (01–42); W1-42 recorded the cross-wave follow-ups
   (vendored QGIS mesh dataset/setMinimumNumberInputs -> W2, remaining
   otb_binary_morphological CHANNEL, windowed raster streaming).
-- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-12 complete,
-  W2-13..23 pending.
+- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-13 complete,
+  W2-14..23 pending.
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and

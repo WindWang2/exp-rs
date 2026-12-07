@@ -178,7 +178,7 @@ class CORE_EXPORT QgsHeatmapRenderer : public QgsFeatureRenderer
      * value will result in faster drawing but lower quality rendering.
      * \see renderQuality
      */
-    void setRenderQuality( const int quality ) { mRenderQuality = quality; }
+    void setRenderQuality( const int quality ) { mRenderQuality = std::max( 1, quality ); }
 
     /**
      * Returns the expression used for weighting points when generating the heatmap.

@@ -967,6 +967,9 @@ sicnu_add_test(test_core_swarm_w2_11)
 # Issue sweep 2026-12-07: vendored QGIS core raster/settings cases (W2-12).
 sicnu_add_test(test_core_swarm_w2_12)
 
+# Issue sweep 2026-12-07: vendored QGIS core symbology cases (cluster W2-13).
+sicnu_add_test(test_core_swarm_w2_13)
+
 # R35-T03: catalog query admission, instrument parity, bounded JSON reads and
 # directory walks, checked tile math, single-open reader metadata.
 sicnu_add_io_test(test_r35_t03_data_io_catalog)

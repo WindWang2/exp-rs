@@ -964,6 +964,12 @@ bool QgsStyle::renameColorRamp( const QString &oldName, const QString &newName )
   mCachedTags[ColorrampEntity].remove( oldName );
   mCachedFavorites[ColorrampEntity].remove( oldName );
 
+  if ( !mCurrentDB )
+  {
+    QgsDebugError( u"Sorry! Cannot open database to tag."_s );
+    return false;
+  }
+
   int rampid = 0;
   sqlite3_statement_unique_ptr statement;
   QString query = qgs_sqlite3_mprintf( "SELECT id FROM colorramp WHERE name='%q'", oldName.toUtf8().constData() );
@@ -1035,6 +1041,12 @@ bool QgsStyle::renameTextFormat( const QString &oldName, const QString &newName 
   mTextFormats.insert( newName, format );
   mCachedTags[TextFormatEntity].remove( oldName );
   mCachedFavorites[TextFormatEntity].remove( oldName );
+
+  if ( !mCurrentDB )
+  {
+    QgsDebugError( u"Sorry! Cannot open database to tag."_s );
+    return false;
+  }
 
   int textFormatId = 0;
   sqlite3_statement_unique_ptr statement;
@@ -1108,6 +1120,12 @@ bool QgsStyle::renameLabelSettings( const QString &oldName, const QString &newNa
   mCachedTags[LabelSettingsEntity].remove( oldName );
   mCachedFavorites[LabelSettingsEntity].remove( oldName );
 
+  if ( !mCurrentDB )
+  {
+    QgsDebugError( u"Sorry! Cannot open database to tag."_s );
+    return false;
+  }
+
   int labelSettingsId = 0;
   sqlite3_statement_unique_ptr statement;
   QString query = qgs_sqlite3_mprintf( "SELECT id FROM labelsettings WHERE name='%q'", oldName.toUtf8().constData() );
@@ -1168,6 +1186,12 @@ bool QgsStyle::renameLegendPatchShape( const QString &oldName, const QString &ne
   mLegendPatchShapes.insert( newName, shape );
   mCachedTags[LegendPatchShapeEntity].remove( oldName );
   mCachedFavorites[LegendPatchShapeEntity].remove( oldName );
+
+  if ( !mCurrentDB )
+  {
+    QgsDebugError( u"Sorry! Cannot open database to tag."_s );
+    return false;
+  }
 
   int labelSettingsId = 0;
   sqlite3_statement_unique_ptr statement;
@@ -1307,6 +1331,12 @@ bool QgsStyle::renameSymbol3D( const QString &oldName, const QString &newName )
   m3dSymbols.insert( newName, symbol );
   mCachedTags[Symbol3DEntity].remove( oldName );
   mCachedFavorites[Symbol3DEntity].remove( oldName );
+
+  if ( !mCurrentDB )
+  {
+    QgsDebugError( u"Sorry! Cannot open database to tag."_s );
+    return false;
+  }
 
   int labelSettingsId = 0;
   sqlite3_statement_unique_ptr statement;
@@ -1491,7 +1521,17 @@ bool QgsStyle::remove( StyleEntity type, int id )
   switch ( type )
   {
     case TagEntity:
-      query = qgs_sqlite3_mprintf( "DELETE FROM tag WHERE id=%d; DELETE FROM tagmap WHERE tag_id=%d", id, id );
+      // A tag is referenced from every entity's tag-map table; deleting only
+      // the symbol map left dangling tag_id rows in the other five.
+      query = qgs_sqlite3_mprintf(
+        "DELETE FROM tag WHERE id=%d;"
+        "DELETE FROM tagmap WHERE tag_id=%d;"
+        "DELETE FROM ctagmap WHERE tag_id=%d;"
+        "DELETE FROM tftagmap WHERE tag_id=%d;"
+        "DELETE FROM lstagmap WHERE tag_id=%d;"
+        "DELETE FROM lpstagmap WHERE tag_id=%d;"
+        "DELETE FROM symbol3dtagmap WHERE tag_id=%d",
+        id, id, id, id, id, id, id );
       groupRemoved = true;
       break;
     case SmartgroupEntity:
@@ -2581,6 +2621,7 @@ bool QgsStyle::exportXml( const QString &filename )
   const QStringList favoriteSymbols = symbolsOfFavorite( SymbolEntity );
   const QStringList favoriteColorramps = symbolsOfFavorite( ColorrampEntity );
   const QStringList favoriteTextFormats = symbolsOfFavorite( TextFormatEntity );
+  const QStringList favoriteLabelSettings = symbolsOfFavorite( LabelSettingsEntity );
   const QStringList favoriteLegendShapes = symbolsOfFavorite( LegendPatchShapeEntity );
   const QStringList favorite3DSymbols = symbolsOfFavorite( Symbol3DEntity );
 
@@ -2653,7 +2694,7 @@ bool QgsStyle::exportXml( const QString &filename )
     {
       labelSettingsEl.setAttribute( u"tags"_s, tags.join( ',' ) );
     }
-    if ( favoriteTextFormats.contains( it.key() ) )
+    if ( favoriteLabelSettings.contains( it.key() ) )
     {
       labelSettingsEl.setAttribute( u"favorite"_s, u"1"_s );
     }

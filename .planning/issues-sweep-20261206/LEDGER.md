@@ -25,7 +25,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #1934 | app | 165 (32/133) | 32 | 10 | 21 | 1 | 133 |
 | #1935 | build-ci-tests | 28 (8/20) | 0 | 0 | 0 | 0 | 28 |
 | #1936 | cli | 18 (4/14) | 4 | 1 | 3 | 0 | 14 |
-| #1937 | core | 939 (273/666) | 216 | 214 | 2 | 0 | 723 |
+| #1937 | core | 939 (273/666) | 238 | 236 | 2 | 0 | 701 |
 | #1938 | data | 40 (4/36) | 4 | 1 | 2 | 1 | 36 |
 | #1940 | experiment | 26 (3/23) | 3 | 0 | 3 | 0 | 23 |
 | #1941 | geospatial | 53 (12/41) | 12 | 3 | 9 | 0 | 41 |
@@ -51,7 +51,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #2170 | tests | 878 (273/605) | 0 | 0 | 0 | 0 | 878 |
 | #2171 | build-ci | 233 (86/147) | 0 | 0 | 0 | 0 | 233 |
 | #2172 | vendored | 29 (5/24) | 0 | 0 | 0 | 0 | 29 |
-| **total** | | **5478** | **754** | **607** | **97** | **40** | **4724** |
+| **total** | | **5478** | **776** | **629** | **97** | **40** | **4702** |
 
 `remaining` counts every finding not dispositioned in this PR; the issue stays
 open with that count. The resumable work packets are the 311 file-disjoint
@@ -537,8 +537,30 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-core-P2-213` | #1937 | P2 | confirmed | fixed | `SLD export survives a null contrast enhancement and shader [R1-core-P2-213]` | toSld returns false, accept returns true and refresh returns early when mShader is null. The case exports SLD from a renderer built with a null shader. |
 | `R1-core-P2-214` | #1937 | P2 | confirmed | fixed | `removeSubRegistry removes a registered child [R1-core-P2-214]` | The condition is negated. The case registers and removes a child and checks the sub-registry list. |
 | `R1-core-P2-215` | #1937 | P2 | confirmed | fixed | `settings entries expose their configured minimum [R1-core-P2-215]` | Both return mMinValue. The case constructs int/int64 entries with negative minimums and checks them. |
+| `R1-core-P2-216` | #1937 | P2 | confirmed | fixed | `categorized renderers ignore categories with a null symbol [R1-core-P2-216]` | The null-symbol category is skipped with continue. The case builds a two-category list with one null symbol and asserts only the valid category is stored. |
+| `R1-core-P2-217` | #1937 | P2 | confirmed | fixed | — | Width now uses the width scale. Symbol layer suites pass. |
+| `R1-core-P2-218` | #1937 | P2 | confirmed | fixed | — | The result is assigned to symbolHeight. Symbol suites pass. |
+| `R1-core-P2-219` | #1937 | P2 | confirmed | fixed | — | The delete now only happens when this collection still owns the item (indexOf != -1). CptCity suites pass. |
 | `R1-core-P2-22` | #1937 | P2 | confirmed | fixed | — | The no-timezone path now returns a typed 'time zone: unsupported' preview. The current build enables QTimeZone, so the #else branch is compiled only in no-timezone configurations. |
+| `R1-core-P2-220` | #1937 | P2 | confirmed | fixed | — | The Y distance uses the distance scale. Fill layer suites pass. |
+| `R1-core-P2-221` | #1937 | P2 | confirmed | fixed | — | The branch evaluates DensityArea. Fill layer suites pass. |
+| `R1-core-P2-222` | #1937 | P2 | confirmed | fixed | — | An out-of-range index appends the last ramp colour and returns. Interpolated renderer suites pass. |
+| `R1-core-P2-223` | #1937 | P2 | confirmed | fixed | — | Both boundary reads are guarded (the segment length is 0 at the ends). Linear referencing suites pass. |
+| `R1-core-P2-224` | #1937 | P2 | confirmed | fixed | `heatmap render quality is never zero [R1-core-P2-224]` | The XML default is 1 and the setter clamps to >= 1. The case loads a quality=0 document and calls setRenderQuality(0). |
+| `R1-core-P2-225` | #1937 | P2 | confirmed | fixed | — | A missing method falls back to QgsClassificationEqualInterval with a log. Graduated renderer suites pass. |
+| `R1-core-P2-226` | #1937 | P2 | confirmed | fixed | `graduated renderers tolerate null symbols [R1-core-P2-226]` | Null range symbols are skipped, addClass(nullptr) is a no-op and addClass(lower,upper) guards the source symbol and falls back to a plain label without a classification method. The case builds a renderer with a null-symbol range, checks both sizes and calls addClass(nullptr). |
+| `R1-core-P2-227` | #1937 | P2 | confirmed | fixed | — | It returns valueLessThan(r2,r1). Graduated sorting suites pass. |
+| `R1-core-P2-228` | #1937 | P2 | confirmed | fixed | `heatmap legend creation tolerates a null ramp [R1-core-P2-228]` | A null ramp returns an empty legend list. The case clears the ramp and asks for legend nodes. |
+| `R1-core-P2-229` | #1937 | P2 | confirmed | fixed | — | The branch now tests the option key. Line symbol suites pass. |
 | `R1-core-P2-23` | #1937 | P2 | confirmed | fixed | — | The results check and the context copy are now taken under job->mutex; generateProfile runs on the copy and the results swap stays under the mutex. TSan would be the direct detector; profile suites pass. |
+| `R1-core-P2-230` | #1937 | P2 | confirmed | fixed | — | Such paths render frame 0 directly. Marker symbol suites pass. |
+| `R1-core-P2-231` | #1937 | P2 | confirmed | fixed | — | Empty polygon parts are skipped. Merged renderer suites pass. |
+| `R1-core-P2-232` | #1937 | P2 | confirmed | fixed | — | Both placements use a zero center diagonal when no center symbol is set. Displacement suites pass. |
+| `R1-core-P2-233` | #1937 | P2 | confirmed | fixed | — | Each synthetic point gets a distinct negative id. Distance renderer suites pass. |
+| `R1-core-P2-234` | #1937 | P2 | confirmed | fixed | — | A favoriteLabelSettings list is fetched and used for the label settings loop. Style XML suites pass. |
+| `R1-core-P2-235` | #1937 | P2 | confirmed | fixed | — | Each function now returns false with a log when mCurrentDB is null. Style suites pass. |
+| `R1-core-P2-236` | #1937 | P2 | confirmed | fixed | — | The TagEntity delete now clears all six tag map tables. Style suites pass. |
+| `R1-core-P2-238` | #1937 | P2 | confirmed | fixed | — | The loop requires i+1 < size. Reference suites pass. |
 | `R1-core-P2-24` | #1937 | P2 | confirmed | fixed | — | The append now takes the scalar radiusValue. The enclosing overlay function needs a live layer; expression suites pass. |
 | `R1-core-P2-240` | #1937 | P2 | confirmed | fixed | — | SceneSource now stores the band's BandInfo and the loop uses the existing bandSentinelMatches() authority (storage-precision narrowing + NaN-exact comparison). The case needs real rasters; the sentinel authority itself is covered by the raster-reader suites. |
 | `R1-core-P2-25` | #1937 | P2 | confirmed | fixed | — | The erase now removes the whole [limit, end) tail. The overlay functions that use it need live layers; expression suites pass. |

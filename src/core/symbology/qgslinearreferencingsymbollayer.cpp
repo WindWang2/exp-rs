@@ -910,9 +910,17 @@ void QgsLinearReferencingSymbolLayer::renderPolylineVertex(
 
     const double *xAveragingData = xPainterUnits;
     const double *yAveragingData = yPainterUnits;
-    double endAverageSegmentX = *xAveragingData;
-    double endAverageSegmentY = *yAveragingData;
-    double averagingSegmentLengthPainterUnits = QgsGeometryUtilsBase::distance2D( startAverageSegmentX, startAverageSegmentY, endAverageSegmentX, endAverageSegmentY );
+    // The pointer already points one vertex ahead; the last vertex has no
+    // next point, so base[size] must not be read.
+    double endAverageSegmentX = startAverageSegmentX;
+    double endAverageSegmentY = startAverageSegmentY;
+    double averagingSegmentLengthPainterUnits = 0;
+    if ( i < size - 1 )
+    {
+      endAverageSegmentX = *xAveragingData;
+      endAverageSegmentY = *yAveragingData;
+      averagingSegmentLengthPainterUnits = QgsGeometryUtilsBase::distance2D( startAverageSegmentX, startAverageSegmentY, endAverageSegmentX, endAverageSegmentY );
+    }
 
     int j = i;
     while ( ( j < size - 1 ) && ( painterDistRemaining > averagingSegmentLengthPainterUnits ) )
@@ -949,9 +957,19 @@ void QgsLinearReferencingSymbolLayer::renderPolylineVertex(
     xAveragingData = xPainterUnits - 2;
     yAveragingData = yPainterUnits - 2;
 
-    endAverageSegmentX = *xAveragingData;
-    endAverageSegmentY = *yAveragingData;
-    averagingSegmentLengthPainterUnits = QgsGeometryUtilsBase::distance2D( startAverageSegmentX, startAverageSegmentY, endAverageSegmentX, endAverageSegmentY );
+    // At the first vertex there is no previous point (base[-1]).
+    if ( i > 0 )
+    {
+      endAverageSegmentX = *xAveragingData;
+      endAverageSegmentY = *yAveragingData;
+      averagingSegmentLengthPainterUnits = QgsGeometryUtilsBase::distance2D( startAverageSegmentX, startAverageSegmentY, endAverageSegmentX, endAverageSegmentY );
+    }
+    else
+    {
+      endAverageSegmentX = startAverageSegmentX;
+      endAverageSegmentY = startAverageSegmentY;
+      averagingSegmentLengthPainterUnits = 0;
+    }
 
     while ( j > 0 && painterDistRemaining > averagingSegmentLengthPainterUnits )
     {

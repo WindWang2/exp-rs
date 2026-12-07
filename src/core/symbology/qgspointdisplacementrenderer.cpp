@@ -324,7 +324,7 @@ void QgsPointDisplacementRenderer::calculateSymbolAndLabelPositions(
     }
     case ConcentricRings:
     {
-      const double centerDiagonal = mCenterSymbol->size( symbolContext.renderContext() ) * M_SQRT2;
+      const double centerDiagonal = mCenterSymbol ? mCenterSymbol->size( symbolContext.renderContext() ) * M_SQRT2 : 0.0;
 
       int pointsRemaining = nPosition;
       int ringNumber = 1;
@@ -359,7 +359,7 @@ void QgsPointDisplacementRenderer::calculateSymbolAndLabelPositions(
     }
     case Grid:
     {
-      const double centerDiagonal = mCenterSymbol->size( symbolContext.renderContext() ) * M_SQRT2;
+      const double centerDiagonal = mCenterSymbol ? mCenterSymbol->size( symbolContext.renderContext() ) * M_SQRT2 : 0.0;
       int pointsRemaining = nPosition;
       gridSize = std::ceil( std::sqrt( pointsRemaining ) );
       if ( pointsRemaining - std::pow( gridSize - 1, 2 ) < gridSize )
