@@ -176,6 +176,11 @@ QgsQuantizedMeshMetadata::QgsQuantizedMeshMetadata( const QString &uri, const Qg
       }
     }
 
+    // Zoom values are uint8 and the TMS flip uses 1 << zoom; cap at 30 so the
+    // shift cannot overflow a signed int.
+    mMaxZoom = std::min<int>( mMaxZoom, 30 );
+    mMinZoom = std::min( mMinZoom, mMaxZoom );
+
     QString versionStr = QString::fromStdString( jsonGet<std::string>( replyJson, "version" ) );
     for ( auto &urlStr : jsonGet<std::vector<std::string>>( replyJson, "tiles" ) )
     {

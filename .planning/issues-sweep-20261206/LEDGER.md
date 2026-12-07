@@ -25,7 +25,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #1934 | app | 165 (32/133) | 32 | 10 | 21 | 1 | 133 |
 | #1935 | build-ci-tests | 28 (8/20) | 0 | 0 | 0 | 0 | 28 |
 | #1936 | cli | 18 (4/14) | 4 | 1 | 3 | 0 | 14 |
-| #1937 | core | 939 (273/666) | 238 | 236 | 2 | 0 | 701 |
+| #1937 | core | 939 (273/666) | 259 | 257 | 2 | 0 | 680 |
 | #1938 | data | 40 (4/36) | 4 | 1 | 2 | 1 | 36 |
 | #1940 | experiment | 26 (3/23) | 3 | 0 | 3 | 0 | 23 |
 | #1941 | geospatial | 53 (12/41) | 12 | 3 | 9 | 0 | 41 |
@@ -51,7 +51,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #2170 | tests | 878 (273/605) | 0 | 0 | 0 | 0 | 878 |
 | #2171 | build-ci | 233 (86/147) | 0 | 0 | 0 | 0 | 233 |
 | #2172 | vendored | 29 (5/24) | 0 | 0 | 0 | 0 | 29 |
-| **total** | | **5478** | **776** | **629** | **97** | **40** | **4702** |
+| **total** | | **5478** | **797** | **650** | **97** | **40** | **4681** |
 
 `remaining` counts every finding not dispositioned in this PR; the issue stays
 open with that count. The resumable work packets are the 311 file-disjoint
@@ -560,10 +560,31 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-core-P2-234` | #1937 | P2 | confirmed | fixed | — | A favoriteLabelSettings list is fetched and used for the label settings loop. Style XML suites pass. |
 | `R1-core-P2-235` | #1937 | P2 | confirmed | fixed | — | Each function now returns false with a log when mCurrentDB is null. Style suites pass. |
 | `R1-core-P2-236` | #1937 | P2 | confirmed | fixed | — | The TagEntity delete now clears all six tag map tables. Style suites pass. |
+| `R1-core-P2-237` | #1937 | P2 | confirmed | fixed | — | The parent layer is appended without a subsymbol when the load fails; the SVG upgrade only runs for a valid subSymbol. Symbol suites pass. |
 | `R1-core-P2-238` | #1937 | P2 | confirmed | fixed | — | The loop requires i+1 < size. Reference suites pass. |
+| `R1-core-P2-239` | #1937 | P2 | confirmed | fixed | `vector field symbol layers release a refused sub-symbol [R1-core-P2-239]` | Non-line symbols are deleted and null is refused safely; the case passes a marker symbol, null and a line symbol. |
 | `R1-core-P2-24` | #1937 | P2 | confirmed | fixed | — | The append now takes the scalar radiusValue. The enclosing overlay function needs a live layer; expression suites pass. |
 | `R1-core-P2-240` | #1937 | P2 | confirmed | fixed | — | SceneSource now stores the band's BandInfo and the loop uses the existing bandSentinelMatches() authority (storage-precision narrowing + NaN-exact comparison). The case needs real rasters; the sentinel authority itself is covered by the raster-reader suites. |
+| `R1-core-P2-241` | #1937 | P2 | confirmed | fixed | — | The write lock is now held across directory installation (the other caller already holds it). Font manager suites pass. |
+| `R1-core-P2-242` | #1937 | P2 | confirmed | fixed | — | Only the file-name component is used, with empty/./.. falling back to the font family. Font install suites pass. |
+| `R1-core-P2-243` | #1937 | P2 | confirmed | fixed | — | Both derivations guard a non-positive original dimension and fall back to 0. Text metrics suites pass. |
+| `R1-core-P2-244` | #1937 | P2 | confirmed | fixed | — | The call now passes the feedback and its return value gates the fetch. Cesium provider suites pass. |
+| `R1-core-P2-245` | #1937 | P2 | confirmed | fixed | — | The whole initialize body is wrapped in catch(json::exception) and records mError. Cesium suites pass. |
+| `R1-core-P2-246` | #1937 | P2 | confirmed | fixed | — | Missing/zero/non-integer values leave the index inert (nodesPerPage 1, root 0, no fetch). I3S suites pass. |
+| `R1-core-P2-247` | #1937 | P2 | confirmed | fixed | — | Both position and texture readers validate indices and the full strided span before reading. GLTF suites pass. |
+| `R1-core-P2-248` | #1937 | P2 | confirmed | fixed | — | The magic requires size >= 4 and a truncated binary header (size < 5) returns a typed error. GLTF suites pass. |
+| `R1-core-P2-249` | #1937 | P2 | confirmed | fixed | — | Triangles with any index outside the vertex array are skipped, and the per-triangle loops require i+2 in range. Quantized-mesh suites pass. |
 | `R1-core-P2-25` | #1937 | P2 | confirmed | fixed | — | The erase now removes the whole [limit, end) tail. The overlay functions that use it need live layers; expression suites pass. |
+| `R1-core-P2-250` | #1937 | P2 | confirmed | fixed | — | An extension length larger than the remaining stream stops parsing. Quantized-mesh suites pass. |
+| `R1-core-P2-251` | #1937 | P2 | confirmed | fixed | — | maxzoom is clamped to 30 and minzoom to maxzoom after both parse paths. Quantized-mesh suites pass. |
+| `R1-core-P2-252` | #1937 | P2 | confirmed | fixed | `curved placement of an empty line is refused [R1-core-P2-252]` | An empty line returns nullptr. The case calls the public overload with an empty QPolygonF and asserts null. |
+| `R1-core-P2-253` | #1937 | P2 | confirmed | fixed | — | Triangles and lines skip any index outside the vertex/texture arrays. Tiled-scene renderer suites pass. |
+| `R1-core-P2-254` | #1937 | P2 | confirmed | fixed | — | All strided index advances multiply byteStride by the three indices consumed. Renderer suites pass. |
+| `R1-core-P2-255` | #1937 | P2 | confirmed | fixed | — | Quotes are doubled before building the expression. Vector provider suites pass. |
+| `R1-core-P2-256` | #1937 | P2 | confirmed | fixed | — | The condition includes mFullCache. Vector layer cache suites pass. |
+| `R1-core-P2-257` | #1937 | P2 | confirmed | fixed | — | The message is assigned through the output pointer. Vector tools suites pass. |
+| `R1-core-P2-258` | #1937 | P2 | confirmed | fixed | — | Both the comparison and the stored value use \|delta\|; the snapped point keeps the distance/elevation. Profile suites pass. |
+| `R1-core-P2-259` | #1937 | P2 | confirmed | fixed | `tools context assignment clears an absent additional scope [R1-core-P2-259]` | The missing else branch resets the destination scope. The case primes a scope on the target then assigns from an empty context. |
 | `R1-core-P2-26` | #1937 | P2 | confirmed | fixed | — | The cache and a QMutex are now file-scope statics; the transaction-mode lookup/update, the insert and the destroyed-lambda erase all hold the mutex. The path needs a transactional SQLite layer; expression suites pass. |
 | `R1-core-P2-27` | #1937 | P2 | confirmed | fixed | — | The materialized layer is held in a unique_ptr for the duration of the evaluation and released only when the context declined to cache it; the cached path keeps its existing ownership. Overlay expression suites pass. |
 | `R1-core-P2-28` | #1937 | P2 | confirmed | fixed | `three-tangent circles handle a parallel tangent pair [R1-core-P2-28]` | The sixth argument is now pt2_tg1. The case builds a vertical tangent crossing two horizontal parallels and asserts the two inscribed circles (radius 5, centres at x=0 and x=10). |

@@ -162,6 +162,9 @@ std::unique_ptr< QgsTextRendererUtils::CurvePlacementProperties > QgsTextRendere
 )
 {
   const std::size_t numPoints = line.size();
+  if ( numPoints == 0 )
+    return nullptr;
+
   std::vector<double> pathDistances( numPoints );
 
   const QPointF *p = line.data();

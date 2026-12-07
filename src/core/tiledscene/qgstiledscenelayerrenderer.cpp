@@ -748,7 +748,7 @@ void QgsTiledSceneLayerRenderer::renderTrianglePrimitive(
       {
         const unsigned short *usPtrPrimitive = reinterpret_cast< const unsigned short * >( primitivePtr );
         if ( bvPrimitive.byteStride )
-          primitivePtr += bvPrimitive.byteStride;
+          primitivePtr += 3 * bvPrimitive.byteStride;
         else
           primitivePtr += 3 * sizeof( unsigned short );
 
@@ -760,7 +760,7 @@ void QgsTiledSceneLayerRenderer::renderTrianglePrimitive(
       {
         const unsigned char *usPtrPrimitive = reinterpret_cast< const unsigned char * >( primitivePtr );
         if ( bvPrimitive.byteStride )
-          primitivePtr += bvPrimitive.byteStride;
+          primitivePtr += 3 * bvPrimitive.byteStride;
         else
           primitivePtr += 3 * sizeof( unsigned char );
 
@@ -772,7 +772,7 @@ void QgsTiledSceneLayerRenderer::renderTrianglePrimitive(
       {
         const unsigned int *uintPtrPrimitive = reinterpret_cast< const unsigned int * >( primitivePtr );
         if ( bvPrimitive.byteStride )
-          primitivePtr += bvPrimitive.byteStride;
+          primitivePtr += 3 * bvPrimitive.byteStride;
         else
           primitivePtr += 3 * sizeof( unsigned int );
 
@@ -781,8 +781,17 @@ void QgsTiledSceneLayerRenderer::renderTrianglePrimitive(
         index3 = uintPtrPrimitive[2];
       }
 
+      // Indices come from the external glTF file; never index the vertex
+      // arrays with an unchecked value (Q_ASSERT vanishes in release builds).
+      const std::size_t vertexCount = static_cast< std::size_t >( x.size() );
+      if ( index1 >= vertexCount || index2 >= vertexCount || index3 >= vertexCount )
+        continue;
+
       if ( useTexture )
       {
+        const std::size_t textureCount = static_cast< std::size_t >( texturePointX.size() );
+        if ( index1 >= textureCount || index2 >= textureCount || index3 >= textureCount )
+          continue;
         data.textureCoords[0] = texturePointX[index1];
         data.textureCoords[1] = texturePointY[index1];
         data.textureCoords[2] = texturePointX[index2];
@@ -931,7 +940,7 @@ void QgsTiledSceneLayerRenderer::renderLinePrimitive(
       {
         const unsigned short *usPtrPrimitive = reinterpret_cast< const unsigned short * >( primitivePtr );
         if ( bvPrimitive.byteStride )
-          primitivePtr += bvPrimitive.byteStride;
+          primitivePtr += 3 * bvPrimitive.byteStride;
         else
           primitivePtr += 2 * sizeof( unsigned short );
 
@@ -942,7 +951,7 @@ void QgsTiledSceneLayerRenderer::renderLinePrimitive(
       {
         const unsigned char *usPtrPrimitive = reinterpret_cast< const unsigned char * >( primitivePtr );
         if ( bvPrimitive.byteStride )
-          primitivePtr += bvPrimitive.byteStride;
+          primitivePtr += 3 * bvPrimitive.byteStride;
         else
           primitivePtr += 2 * sizeof( unsigned char );
 
@@ -953,13 +962,17 @@ void QgsTiledSceneLayerRenderer::renderLinePrimitive(
       {
         const unsigned int *uintPtrPrimitive = reinterpret_cast< const unsigned int * >( primitivePtr );
         if ( bvPrimitive.byteStride )
-          primitivePtr += bvPrimitive.byteStride;
+          primitivePtr += 3 * bvPrimitive.byteStride;
         else
           primitivePtr += 2 * sizeof( unsigned int );
 
         index1 = uintPtrPrimitive[0];
         index2 = uintPtrPrimitive[1];
       }
+
+      const std::size_t lineVertexCount = static_cast< std::size_t >( x.size() );
+      if ( index1 >= lineVertexCount || index2 >= lineVertexCount )
+        continue;
 
       data.coordinates = { QVector<QPointF> { QPointF( x[index1], y[index1] ), QPointF( x[index2], y[index2] ) } };
       // note -- we take the maximum z here, as we'd ideally like lines to be placed over similarish z valued triangles

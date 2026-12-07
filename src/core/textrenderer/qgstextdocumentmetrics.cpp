@@ -433,14 +433,20 @@ void QgsTextDocumentMetrics::processFragment(
         // height specified, calculate width
         const QSize originalImageSize = QgsApplication::imageCache()->originalSize( fragmentFormat.imagePath(), context.flags() & Qgis::RenderContextFlag::RenderBlocking );
         imageHeight = context.convertToPainterUnits( fragmentFormat.imageSize().height(), Qgis::RenderUnit::Points );
-        imageWidth = originalImageSize.width() * imageHeight / originalImageSize.height();
+        // A missing image reports a zero original size; dividing by it
+        // produced NaN and poisoned the layout.
+        imageWidth = originalImageSize.height() > 0
+                     ? originalImageSize.width() * imageHeight / originalImageSize.height()
+                     : 0.0;
       }
       else if ( ( qgsDoubleNear( fragmentFormat.imageSize().height(), 0 ) || fragmentFormat.imageSize().height() < 0 ) )
       {
         // width specified, calculate height
         const QSize originalImageSize = QgsApplication::imageCache()->originalSize( fragmentFormat.imagePath(), context.flags() & Qgis::RenderContextFlag::RenderBlocking );
         imageWidth = context.convertToPainterUnits( fragmentFormat.imageSize().width(), Qgis::RenderUnit::Points );
-        imageHeight = originalImageSize.height() * imageWidth / originalImageSize.width();
+        imageHeight = originalImageSize.width() > 0
+                      ? originalImageSize.height() * imageWidth / originalImageSize.width()
+                      : 0.0;
       }
       else
       {

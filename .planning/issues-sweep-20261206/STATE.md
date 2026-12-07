@@ -286,6 +286,23 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   cover the changes.
 
 
+- **W2-14 complete (vendored QGIS core text/tiledscene/vector/symbology
+  P2, same stacked branch)**: 21 findings fixed. A failed SVG subsymbol
+  load upgrades without a subsymbol; vector-field layers delete a refused
+  non-line symbol; the font manager keeps its write lock across directory
+  installation and sanitizes the Content-Disposition file name; text
+  metrics guard zero original image dimensions; curved placement refuses
+  an empty line; Cesium fixes the fetch comma operator and catches JSON
+  exceptions; I3S refuses a missing/zero nodesPerPage and leaves the index
+  inert; glTF validates bufferView/buffer indices, strided spans and the
+  truncated magic; quantized-mesh clamps zoom to 30 and rejects
+  out-of-range indices/extension lengths; the tiled-scene renderer bounds
+  checks vertex/texture indices and advances strided indices by three
+  strides; the vector provider escapes ILIKE quotes; layer cache
+  invalidation includes mFullCache; profile snap compares |delta|; vector
+  tools writes errorMsg through the pointer; tools-context assignment
+  clears an absent additional scope. New suite:
+  `tests/test_core_swarm_w2_14.cpp` (3 cases).
 - **W2-13 complete (vendored QGIS core symbology P2, same stacked branch)**:
   22 findings fixed. Categorized renderers skip null-symbol categories; the
   CptCity ramp collector only deletes items it still owns; ellipse width/DXF
@@ -533,8 +550,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   `.done` markers (01–42); W1-42 recorded the cross-wave follow-ups
   (vendored QGIS mesh dataset/setMinimumNumberInputs -> W2, remaining
   otb_binary_morphological CHANNEL, windowed raster streaming).
-- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-13 complete,
-  W2-14..23 pending.
+- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-14 complete,
+  W2-15..23 pending.
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and

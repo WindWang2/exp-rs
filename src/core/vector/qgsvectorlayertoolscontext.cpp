@@ -46,6 +46,11 @@ QgsVectorLayerToolsContext &QgsVectorLayerToolsContext::operator=( const QgsVect
   {
     mAdditionalExpressionContextScope = std::make_unique<QgsExpressionContextScope>( *other.mAdditionalExpressionContextScope );
   }
+  else
+  {
+    // Assignment must also clear a scope the destination previously held.
+    mAdditionalExpressionContextScope.reset();
+  }
   if ( other.mExpressionContext )
   {
     mExpressionContext = std::make_unique<QgsExpressionContext>( *other.mExpressionContext );

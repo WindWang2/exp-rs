@@ -179,9 +179,23 @@ QgsEsriI3STiledSceneIndex::QgsEsriI3STiledSceneIndex( const json &layerJson, con
     }
   }
 
+  if ( !layerJson.contains( "nodePages" ) || !layerJson["nodePages"].is_object()
+       || !layerJson["nodePages"].contains( "nodesPerPage" )
+       || !layerJson["nodePages"]["nodesPerPage"].is_number_integer()
+       || layerJson["nodePages"]["nodesPerPage"].get<int>() <= 0 )
+  {
+    // Missing/zero nodesPerPage used to throw an uncaught type_error or
+    // divide by zero. Keep the index inert instead.
+    mNodesPerPage = 1;
+    mRootNodeIndex = 0;
+    return;
+  }
+
   json nodePagesJson = layerJson["nodePages"];
   mNodesPerPage = nodePagesJson["nodesPerPage"].get<int>();
-  mRootNodeIndex = nodePagesJson.contains( "rootIndex" ) ? nodePagesJson["rootIndex"].get<long long>() : 0;
+  mRootNodeIndex = nodePagesJson.contains( "rootIndex" ) && nodePagesJson["rootIndex"].is_number_integer()
+                    ? nodePagesJson["rootIndex"].get<long long>()
+                    : 0;
 
   int rootNodePage = static_cast<int>( mRootNodeIndex / mNodesPerPage );
   fetchNodePage( rootNodePage );

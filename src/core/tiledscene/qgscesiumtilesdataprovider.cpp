@@ -488,7 +488,7 @@ QVector< long long > QgsCesiumTiledSceneIndex::getTiles( const QgsTiledSceneRequ
             if ( !( request.flags() & Qgis::TiledSceneRequestFlag::NoHierarchyFetch ) )
             {
               // do a blocking fetch of children
-              if ( fetchHierarchy( tile->id() ), request.feedback() )
+              if ( fetchHierarchy( tile->id(), request.feedback() ) )
               {
                 children = node->children();
               }
@@ -719,6 +719,8 @@ QgsCesiumTilesDataProviderSharedData::QgsCesiumTilesDataProviderSharedData()
 
 void QgsCesiumTilesDataProviderSharedData::initialize( const QString &tileset, const QUrl &rootUrl, const QgsCoordinateTransformContext &transformContext, const QString &authCfg, const QgsHttpHeaders &headers )
 {
+  try
+  {
   mTileset = json::parse( tileset.toStdString() );
   if ( !mTileset.contains( "root" ) )
   {
@@ -880,6 +882,13 @@ void QgsCesiumTilesDataProviderSharedData::initialize( const QString &tileset, c
       layerExtent.setSpatialExtents( { spatialExtent } );
       mLayerMetadata.setExtent( layerExtent );
     }
+  }
+  }
+  catch ( const json::exception &e )
+  {
+    // Malformed tileset JSON (including transform/asset type mismatches)
+    // must become a provider error, not std::terminate.
+    mError = QObject::tr( "Error parsing Cesium 3D Tiles source: %1" ).arg( QString::fromUtf8( e.what() ) );
   }
 }
 

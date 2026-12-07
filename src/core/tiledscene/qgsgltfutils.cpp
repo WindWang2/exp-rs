@@ -63,13 +63,29 @@ bool QgsGltfUtils::accessorToMapCoordinates(
   QVector<double> &vz
 )
 {
+  if ( accessorIndex < 0 || accessorIndex >= static_cast<int>( model.accessors.size() ) )
+    return false;
   const tinygltf::Accessor &accessor = model.accessors[accessorIndex];
+  if ( accessor.bufferView < 0 || accessor.bufferView >= static_cast<int>( model.bufferViews.size() ) )
+    return false;
   const tinygltf::BufferView &bv = model.bufferViews[accessor.bufferView];
+  if ( bv.buffer < 0 || bv.buffer >= static_cast<int>( model.buffers.size() ) )
+    return false;
   const tinygltf::Buffer &b = model.buffers[bv.buffer];
 
   if ( accessor.componentType != TINYGLTF_PARAMETER_TYPE_FLOAT || accessor.type != TINYGLTF_TYPE_VEC3 )
   {
     // we may support more input types in the future if needed
+    return false;
+  }
+
+  const std::size_t elementSize = 3 * sizeof( float );
+  const std::size_t stride = bv.byteStride ? bv.byteStride : elementSize;
+  if ( bv.byteOffset > b.data.size() || accessor.byteOffset > b.data.size() - bv.byteOffset
+       || ( accessor.count > 0
+            && ( accessor.count - 1 ) * stride + elementSize > b.data.size() - bv.byteOffset - accessor.byteOffset ) )
+  {
+    // A malformed buffer view must not be read past its buffer.
     return false;
   }
 
@@ -141,11 +157,26 @@ bool QgsGltfUtils::accessorToMapCoordinates(
 
 bool QgsGltfUtils::extractTextureCoordinates( const tinygltf::Model &model, int accessorIndex, QVector<float> &x, QVector<float> &y )
 {
+  if ( accessorIndex < 0 || accessorIndex >= static_cast<int>( model.accessors.size() ) )
+    return false;
   const tinygltf::Accessor &accessor = model.accessors[accessorIndex];
+  if ( accessor.bufferView < 0 || accessor.bufferView >= static_cast<int>( model.bufferViews.size() ) )
+    return false;
   const tinygltf::BufferView &bv = model.bufferViews[accessor.bufferView];
+  if ( bv.buffer < 0 || bv.buffer >= static_cast<int>( model.buffers.size() ) )
+    return false;
   const tinygltf::Buffer &b = model.buffers[bv.buffer];
 
   if ( accessor.componentType != TINYGLTF_PARAMETER_TYPE_FLOAT || accessor.type != TINYGLTF_TYPE_VEC2 )
+  {
+    return false;
+  }
+
+  const std::size_t elementSize = 2 * sizeof( float );
+  const std::size_t stride = bv.byteStride ? bv.byteStride : elementSize;
+  if ( bv.byteOffset > b.data.size() || accessor.byteOffset > b.data.size() - bv.byteOffset
+       || ( accessor.count > 0
+            && ( accessor.count - 1 ) * stride + elementSize > b.data.size() - bv.byteOffset - accessor.byteOffset ) )
   {
     return false;
   }
@@ -361,8 +392,13 @@ bool QgsGltfUtils::loadGltfModel( const QByteArray &data, tinygltf::Model &model
   std::string err, warn;
 
   bool res;
-  if ( data.startsWith( "glTF" ) ) // 4-byte magic value in binary GLTF
+  if ( data.size() >= 4 && data.startsWith( "glTF" ) ) // 4-byte magic value in binary GLTF
   {
+    if ( data.size() < 5 )
+    {
+      *errors = QObject::tr( "GLTF data is truncated" );
+      return false;
+    }
     if ( data.at( 4 ) == 1 )
     {
       *errors = QObject::tr( "GLTF version 1 tiles cannot be loaded" );

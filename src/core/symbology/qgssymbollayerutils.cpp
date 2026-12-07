@@ -1361,7 +1361,7 @@ std::unique_ptr< QgsSymbol > QgsSymbolLayerUtils::loadSymbol( const QDomElement 
             // special handling for SVG fill symbol layer -- upgrade the subsymbol which
             // was historically used for the fill stroke to be dedicated symbol layer instead
             // in order to match the behavior of all other fill symbol layer types
-            if ( dynamic_cast< QgsSVGFillSymbolLayer * >( layer.get() ) )
+            if ( subSymbol && dynamic_cast< QgsSVGFillSymbolLayer * >( layer.get() ) )
             {
               // add the SVG fill first
               layers.append( layer.release() );
@@ -1371,13 +1371,19 @@ std::unique_ptr< QgsSymbol > QgsSymbolLayerUtils::loadSymbol( const QDomElement 
                 layers.append( subSymbol->symbolLayer( i )->clone() );
               }
             }
-            else
+            else if ( subSymbol )
             {
               const bool res = layer->setSubSymbol( subSymbol.release() );
               if ( !res )
               {
                 QgsDebugError( u"symbol layer refused subsymbol: "_s + s.attribute( "name" ) );
               }
+              layers.append( layer.release() );
+            }
+            else
+            {
+              // Failed subsymbol load: keep the parent layer without a
+              // subsymbol instead of dereferencing the null symbol.
               layers.append( layer.release() );
             }
           }
