@@ -2088,7 +2088,10 @@ void SchemaFormBuilder::setValues( const Json::Value &params )
   // valuesChanged → updateValidationUi path cannot fire. Re-evaluate the
   // x-ui-visible-when dependencies explicitly, or a field whose condition
   // just became true stays hidden and excluded from values()/validate().
-  updateConditionalVisibility();
+  // updateValidationUi() re-runs the visibility pass first and then re-emits
+  // validationChanged with fresh marks, so a prefill/restore cannot leave the
+  // Run gate and inline error marks at their rebuild-time state.
+  updateValidationUi();
 }
 
 // ---------------------------------------------------------------------------

@@ -124,6 +124,9 @@ class APP_EXPORT QgsVertexTool : public QgsMapToolAdvancedDigitizing
 
     void currentLayerChanged( QgsMapLayer *layer );
 
+    //! Drop selection/locked-feature state that points at a layer leaving the project
+    void projectLayerWillBeRemoved( QgsMapLayer *layer );
+
   private:
     void buildDragBandsForVertices( const QSet<Vertex> &movingVertices, const QgsPointXY &dragVertexMapPoint );
 
@@ -139,9 +142,10 @@ class APP_EXPORT QgsVertexTool : public QgsMapToolAdvancedDigitizing
      * \param nurbs The NURBS curve being dragged.
      * \param localIdx The index of the control point being moved.
      * \param mapPoint The current map position of the mouse.
+     * \param altAnchorIndex Local anchor index when this band belongs to the Alt+dragged anchor curve, -1 otherwise.
      * \since QGIS 4.0
      */
-    void addDragNurbsBand( QgsVectorLayer *layer, const QgsNurbsCurve *nurbs, int localIdx, const QgsPointXY &mapPoint );
+    void addDragNurbsBand( QgsVectorLayer *layer, const QgsNurbsCurve *nurbs, int localIdx, const QgsPointXY &mapPoint, int altAnchorIndex = -1 );
 
     void moveDragBands( const QgsPointXY &mapPoint );
 
@@ -414,6 +418,7 @@ class APP_EXPORT QgsVertexTool : public QgsMapToolAdvancedDigitizing
         QVector<QgsPointXY> controlPoints;           //!< Control points in map coordinates
         QVector<int> movingIndices;                  //!< Indices of control points being dragged
         QVector<QgsVector> offsets;                  //!< Offset vectors from mouse cursor to each moving control point
+        int altAnchorIndex = -1;                     //!< Local anchor index for Alt+drag symmetric handles, -1 if not the anchor band \since QGIS 4.0
         int degree = 3;                              //!< NURBS curve degree
         QVector<double> knots;                       //!< Knot vector
         QVector<double> weights;                     //!< Weight vector for rational curves
@@ -453,6 +458,10 @@ class APP_EXPORT QgsVertexTool : public QgsMapToolAdvancedDigitizing
     bool mAltDragPolyBezierAnchor = false;
     //! Index of the Poly-Bézier anchor being Alt+dragged (-1 if none) \since QGIS 4.0
     int mAltDragAnchorIndex = -1;
+    //! Layer of the Alt+dragged Poly-Bézier anchor \since QGIS 4.0
+    QgsVectorLayer *mAltDragAnchorLayer = nullptr;
+    //! Feature of the Alt+dragged Poly-Bézier anchor \since QGIS 4.0
+    QgsFeatureId mAltDragAnchorFid = -1;
 
     /**
      * list of Vertex instances of further vertices that are dragged together with

@@ -332,12 +332,23 @@ void QgsVertexTool::activate()
 
   connect( mCanvas, &QgsMapCanvas::currentLayerChanged, this, &QgsVertexTool::currentLayerChanged );
 
+  // Selection and the locked feature store raw QgsVectorLayer pointers; a
+  // layer removed from the project must be dropped from both or the next
+  // operation touches a destroyed layer (use-after-free).
+  connect( QgsProject::instance(), qOverload<QgsMapLayer *>( &QgsProject::layerWillBeRemoved ),
+           this, &QgsVertexTool::projectLayerWillBeRemoved );
+
   QgsMapToolAdvancedDigitizing::activate();
 }
 
 void QgsVertexTool::deactivate()
 {
   setHighlightedVertices( QList<Vertex>() );
+  mNewVertexFromDoubleClick.reset();
+  mAltDragPolyBezierAnchor = false;
+  mAltDragAnchorIndex = -1;
+  mAltDragAnchorLayer = nullptr;
+  mAltDragAnchorFid = -1;
   removeTemporaryRubberBands();
   cleanupVertexEditor();
   if ( QgsVertexEditor *editor = vertexEditor() )
@@ -355,6 +366,9 @@ void QgsVertexTool::deactivate()
 
   disconnect( mCanvas, &QgsMapCanvas::currentLayerChanged, this, &QgsVertexTool::currentLayerChanged );
 
+  disconnect( QgsProject::instance(), qOverload<QgsMapLayer *>( &QgsProject::layerWillBeRemoved ),
+              this, &QgsVertexTool::projectLayerWillBeRemoved );
+
   QgsMapToolAdvancedDigitizing::deactivate();
 }
 
@@ -367,6 +381,31 @@ void QgsVertexTool::currentLayerChanged( QgsMapLayer *layer )
       cleanupLockedFeature();
     }
   }
+}
+
+void QgsVertexTool::projectLayerWillBeRemoved( QgsMapLayer *layer )
+{
+  QgsVectorLayer *vlayer = qobject_cast<QgsVectorLayer *>( layer );
+  if ( !vlayer )
+    return;
+
+  // The locked feature and mSelectedVertices store raw layer pointers. A
+  // layer leaving the project would leave both dangling, so drop them while
+  // the layer object is still alive.
+  if ( mLockedFeature && mLockedFeature->layer() == vlayer )
+    cleanupLockedFeature();
+
+  bool selectionChanged = false;
+  for ( int i = mSelectedVertices.size() - 1; i >= 0; --i )
+  {
+    if ( mSelectedVertices.at( i ).layer == vlayer )
+    {
+      mSelectedVertices.removeAt( i );
+      selectionChanged = true;
+    }
+  }
+  if ( selectionChanged )
+    setHighlightedVertices( mSelectedVertices );
 }
 
 void QgsVertexTool::addDragBand( const QgsPointXY &v1, const QgsPointXY &v2 )
@@ -424,7 +463,7 @@ void QgsVertexTool::addDragCircularBand( QgsVectorLayer *layer, QgsPointXY v0, Q
   mDragCircularBands << b;
 }
 
-void QgsVertexTool::addDragNurbsBand( QgsVectorLayer *layer, const QgsNurbsCurve *nurbs, int localIdx, const QgsPointXY &mapPoint )
+void QgsVertexTool::addDragNurbsBand( QgsVectorLayer *layer, const QgsNurbsCurve *nurbs, int localIdx, const QgsPointXY &mapPoint, int altAnchorIndex )
 {
   if ( !nurbs || nurbs->controlPoints().isEmpty() )
     return;
@@ -451,6 +490,8 @@ void QgsVertexTool::addDragNurbsBand( QgsVectorLayer *layer, const QgsNurbsCurve
       existingBand->offsets.append( existingBand->controlPoints[localIdx] - mapPoint );
       existingBand->updateRubberBand( mapPoint );
     }
+    if ( altAnchorIndex >= 0 )
+      existingBand->altAnchorIndex = altAnchorIndex;
   }
   else
   {
@@ -459,6 +500,7 @@ void QgsVertexTool::addDragNurbsBand( QgsVectorLayer *layer, const QgsNurbsCurve
 
     NurbsBand band;
     band.id = nurbsId;
+    band.altAnchorIndex = altAnchorIndex;
     band.curveBand.reset( createRubberBand( Qgis::GeometryType::Line, true ) );
     band.controlBand.reset( createRubberBand( Qgis::GeometryType::Line, true ) );
     applyNurbsControlPolygonStyle( band.controlBand.data() );
@@ -539,6 +581,12 @@ void QgsVertexTool::cadCanvasPressEvent( QgsMapMouseEvent *e )
       QgsPointLocator::Match m = snapToEditableLayer( e );
       if ( m.hasVertex() )
       {
+        // Same locked-feature guard as startDragging: with a feature bound to
+        // the vertex editor only its vertices may enter the selection, or the
+        // debug assertion in setHighlightedVertices fires and release builds
+        // select a wrong vertex of the locked feature.
+        if ( mLockedFeature && ( mLockedFeature->featureId() != m.featureId() || mLockedFeature->layer() != m.layer() ) )
+          return;
         Vertex vertex( m.layer(), m.featureId(), m.vertexIndex() );
 
         HighlightMode mode = ModeReset;
@@ -575,10 +623,13 @@ void QgsVertexTool::cadCanvasReleaseEvent( QgsMapMouseEvent *e )
   if ( mNewVertexFromDoubleClick )
   {
     QgsPointLocator::Match m( *mNewVertexFromDoubleClick );
+    // Consume the pending double-click match in every case: the
+    // locked-feature mismatch path below used to return with the flag still
+    // armed, so every later release event re-entered this branch and was
+    // swallowed (and a stale match could later insert a vertex).
+    mNewVertexFromDoubleClick.reset();
     if ( mLockedFeature && ( mLockedFeature->featureId() != m.featureId() || mLockedFeature->layer() != m.layer() ) )
       return; // when a feature is bound to the vector editor, only process actions on that feature
-
-    mNewVertexFromDoubleClick.reset();
 
     // dragging of edges and double-clicking on edges to add vertex are slightly overlapping
     // so we need to cancel edge moving before we start dragging new vertex
@@ -733,7 +784,19 @@ void QgsVertexTool::cadCanvasReleaseEvent( QgsMapMouseEvent *e )
         {
           mAltDragPolyBezierAnchor = true;
           mAltDragAnchorIndex = localIndex;
+          mAltDragAnchorLayer = match.layer();
+          mAltDragAnchorFid = match.featureId();
           startDragging( e );
+          if ( !mDraggingVertex || mDraggingVertex->layer != match.layer() || mDraggingVertex->fid != match.featureId() )
+          {
+            // startDragging bailed out (invalid snap / locked-feature
+            // mismatch): disarm the Alt mode, or the next ordinary drag
+            // would move handles instead of the anchor.
+            mAltDragPolyBezierAnchor = false;
+            mAltDragAnchorIndex = -1;
+            mAltDragAnchorLayer = nullptr;
+            mAltDragAnchorFid = -1;
+          }
           return;
         }
       }
@@ -857,10 +920,12 @@ void QgsVertexTool::moveDragBands( const QgsPointXY &mapPoint )
 
   for ( NurbsBand &nurbsBand : mDragNurbsBands )
   {
-    if ( mAltDragPolyBezierAnchor )
+    if ( mAltDragPolyBezierAnchor && nurbsBand.altAnchorIndex >= 0 )
     {
-      // Symmetric handle extension mode: anchor stays fixed, handles extend symmetrically
-      const int anchorIndex = mAltDragAnchorIndex;
+      // Symmetric handle extension mode: anchor stays fixed, handles extend symmetrically.
+      // Only the band that owns the Alt+dragged anchor takes this path; other
+      // selected curves keep the ordinary control-point drag.
+      const int anchorIndex = nurbsBand.altAnchorIndex;
       if ( anchorIndex >= 0 && anchorIndex < nurbsBand.controlPoints.size() )
       {
         // Build updated control points
@@ -1663,6 +1728,11 @@ void QgsVertexTool::updateVertexEditor( QgsVectorLayer *layer, QgsFeatureId fid 
       return;
     }
 
+    // Drop the previous layer's featureDeleted connection before re-binding:
+    // it was never disconnected, so every lock leaked one connection and a
+    // deletion of a same-id feature on the old layer could clear the editor.
+    if ( mLockedFeature )
+      disconnect( mLockedFeature->layer(), &QgsVectorLayer::featureDeleted, this, &QgsVertexTool::cleanEditor );
     mLockedFeature.reset( new QgsLockedFeature( fid, layer, mCanvas ) );
     connect( mLockedFeature->layer(), &QgsVectorLayer::featureDeleted, this, &QgsVertexTool::cleanEditor );
     for ( int i = 0; i < mSelectedVertices.length(); ++i )
@@ -1759,6 +1829,8 @@ void QgsVertexTool::cleanupVertexEditor()
 
 void QgsVertexTool::cleanupLockedFeature()
 {
+  if ( mLockedFeature )
+    disconnect( mLockedFeature->layer(), &QgsVectorLayer::featureDeleted, this, &QgsVertexTool::cleanEditor );
   mLockedFeature.reset();
   if ( QgsVertexEditor *editor = vertexEditor() )
   {
@@ -1997,7 +2069,11 @@ void QgsVertexTool::buildDragBandsForVertices( const QSet<Vertex> &movingVertice
       const QgsNurbsCurve *nurbs = QgsNurbsUtils::findNurbsCurveForVertex( geom.constGet(), vid, localIdx );
       if ( nurbs )
       {
-        addDragNurbsBand( v.layer, nurbs, localIdx, dragVertexMapPoint );
+        const bool isAltAnchor = mAltDragPolyBezierAnchor
+                                 && v.layer == mAltDragAnchorLayer
+                                 && v.fid == mAltDragAnchorFid
+                                 && localIdx == mAltDragAnchorIndex;
+        addDragNurbsBand( v.layer, nurbs, localIdx, dragVertexMapPoint, isAltAnchor ? localIdx : -1 );
         continue;
       }
     }
@@ -2246,6 +2322,8 @@ void QgsVertexTool::stopDragging()
   mDraggingEdge = false;
   mAltDragPolyBezierAnchor = false;
   mAltDragAnchorIndex = -1;
+  mAltDragAnchorLayer = nullptr;
+  mAltDragAnchorFid = -1;
   clearDragBands();
 
   setHighlightedVerticesVisible( true ); // highlight can be shown again
@@ -2456,6 +2534,17 @@ void QgsVertexTool::moveVertex( const QgsPointXY &mapPoint, const QgsPointLocato
           QgsVertexId handleId( vid.part, vid.ring, nurbsStartVertex + altDragAnchorIndex - 1 );
           if ( !geomTmp->moveVertex( handleId, handle ) )
             QgsDebugError( u"move handle before failed!"_s );
+        }
+      }
+      else
+      {
+        // The anchor assumption no longer holds (geometry changed since the
+        // press): fall back to a plain vertex move instead of silently
+        // committing an unchanged geometry.
+        if ( !geomTmp->moveVertex( vid, layerPoint ) )
+        {
+          QgsDebugError( u"move vertex failed!"_s );
+          return;
         }
       }
     }
@@ -3482,7 +3571,11 @@ void QgsVertexTool::stopRangeVertexSelection()
 
 void QgsVertexTool::cleanEditor( QgsFeatureId id )
 {
-  if ( mLockedFeature && mLockedFeature->featureId() == id )
+  // Compare the sender layer too: feature ids are per-layer, so a deletion
+  // of the same id on a different (previously locked) layer must not clear
+  // the editor bound to the current feature.
+  if ( mLockedFeature && mLockedFeature->featureId() == id
+       && ( !sender() || sender() == mLockedFeature->layer() ) )
   {
     cleanupVertexEditor();
   };
@@ -3490,6 +3583,7 @@ void QgsVertexTool::cleanEditor( QgsFeatureId id )
 
 void QgsVertexTool::clean()
 {
+  mNewVertexFromDoubleClick.reset();
   if ( mDraggingVertex || mDraggingEdge )
   {
     stopDragging();
