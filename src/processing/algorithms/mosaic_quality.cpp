@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace rs::mosaic {
 
@@ -74,9 +75,19 @@ std::vector<int> QualityScorer::compositeOrder( const std::vector<QualityScore> 
     std::vector<int> order( scores.size() );
     for ( size_t i = 0; i < order.size(); ++i )
         order[i] = static_cast<int>( i );
+    // F-S-processing-algorithms-07-02 (#2160): a NaN score made
+    // `score != score` true while both comparisons were false, so the
+    // comparator was not a strict weak order (paint order undefined). Rank
+    // NaN as the worst possible score, deterministically.
+    const auto rank = [&]( int i ) {
+        const double v = scores[i].score;
+        return std::isnan( v ) ? -std::numeric_limits<double>::infinity() : v;
+    };
     std::stable_sort( order.begin(), order.end(), [&]( int a, int b ) {
-        if ( scores[a].score != scores[b].score )
-            return scores[a].score > scores[b].score; // best first
+        const double ra = rank( a );
+        const double rb = rank( b );
+        if ( ra != rb )
+            return ra > rb; // best first
         const int pa = a < static_cast<int>( priorities.size() ) ? priorities[a] : 0;
         const int pb = b < static_cast<int>( priorities.size() ) ? priorities[b] : 0;
         if ( pa != pb )

@@ -298,7 +298,32 @@ bool renameReplaceQuiet( const std::string &from, const std::string &to )
   return MoveFileExW( wideFrom.c_str(), wideTo.c_str(),
                       MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED ) != 0;
 #else
-  return ::rename( from.c_str(), to.c_str() ) == 0;
+  if ( ::rename( from.c_str(), to.c_str() ) == 0 )
+    return true;
+  if ( errno != EXDEV )
+    return false;
+  // #807 sibling (F-S-operators-gdal-01-01, #2159): rename(2) cannot cross
+  // file systems, so a staged file in the work directory could never be
+  // published onto another mount (e.g. /tmp on tmpfs). Stage a copy in the
+  // DESTINATION directory and rename that over the target, which keeps the
+  // replacement atomic on the target's own device.
+  try
+  {
+    const std::string fallback = to + ".xdev.tmp";
+    copyFileOverwriting( from, fallback );
+    if ( ::rename( fallback.c_str(), to.c_str() ) != 0 )
+    {
+      removeFileQuiet( fallback );
+      return false;
+    }
+    removeFileQuiet( from );
+    return true;
+  }
+  catch ( ... )
+  {
+    removeFileQuiet( to + ".xdev.tmp" );
+    return false;
+  }
 #endif
 }
 

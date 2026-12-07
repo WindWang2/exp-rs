@@ -2517,6 +2517,16 @@ std::vector<ModelInfo> ModelCatalog::modelsByTask( const std::string &task ) con
 {
   std::lock_guard<std::mutex> lock( catalogMutex() );
   ensureLoadedLocked();
+  // F-S-operators-framework-02-05 (#2159): compare CANONICAL EO tasks — the
+  // execution layer normalizes through canonicalEoTask (inference_plan.cpp),
+  // so a raw string compare hid aliases / differently-cased manifest tasks.
+  const std::string canonicalTask = canonicalEoTask( task );
+  const auto matchesTask = [ & ]( const ModelInfo &model ) {
+    if ( model.task == task )
+      return true;
+    const std::string modelTask = canonicalEoTask( model.task );
+    return !canonicalTask.empty() && !modelTask.empty() && modelTask == canonicalTask;
+  };
   std::vector<ModelInfo> result;
   for ( const auto &model : mModels )
   {
@@ -2524,12 +2534,12 @@ std::vector<ModelInfo> ModelCatalog::modelsByTask( const std::string &task ) con
       mRegistered.begin(), mRegistered.end(), [ & ]( const ModelInfo &registered ) {
         return registered.stableId() == model.stableId();
       } );
-    if ( !shadowed && model.task == task )
+    if ( !shadowed && matchesTask( model ) )
       result.push_back( model );
   }
   for ( const auto &model : mRegistered )
   {
-    if ( model.task == task )
+    if ( matchesTask( model ) )
       result.push_back( model );
   }
   // unregister() hides entries (scanned ones reappear on reload).
@@ -2643,10 +2653,18 @@ std::vector<ModelCandidate> ModelCatalog::rankModels( const ModelQueryCriteria &
                                           : model.readinessReason ) );
     }
 
-    // 1. Task compatibility (hard requirement if requested)
+    // 1. Task compatibility (hard requirement if requested). Canonical
+    // comparison, like modelsByTask and the execution layer
+    // (F-S-operators-framework-02-05, #2159).
     if ( !criteria.task.empty() )
     {
-      if ( model.task == criteria.task )
+      const std::string modelCanonical = canonicalEoTask( model.task );
+      const std::string wantedCanonical = canonicalEoTask( criteria.task );
+      const bool taskMatch =
+        model.task == criteria.task
+        || ( !wantedCanonical.empty() && !modelCanonical.empty()
+             && modelCanonical == wantedCanonical );
+      if ( taskMatch )
       {
         cand.score += 0.3;
         cand.matchReasons.push_back( "Exact task match: " + criteria.task );

@@ -26,10 +26,14 @@ void VectorExtractByLocationAlgorithm::initAlgorithm( const QVariantMap & )
     addParameter( new QgsProcessingParameterFeatureSource( INTERSECT, QObject::tr( "By comparing to the features from" ),
         QList<int>() << static_cast<int>( Qgis::ProcessingSourceType::VectorAnyGeometry ) ) );
 
+    // F-S-processing-14-07 (#2160): the enum order must match the sibling
+    // location algorithms (select_by_location / spatial_query), where index 1
+    // is contains and 2 is within — extract had them swapped, so the same
+    // integer meant the opposite predicate on the two surfaces.
     QStringList predicates;
     predicates << QObject::tr( "intersect" )
-               << QObject::tr( "are within" )
                << QObject::tr( "contain" )
+               << QObject::tr( "are within" )
                << QObject::tr( "equal" )
                << QObject::tr( "touch" )
                << QObject::tr( "overlap" )
@@ -139,8 +143,8 @@ QVariantMap VectorExtractByLocationAlgorithm::processAlgorithm( const QVariantMa
                 switch ( predicateIdx )
                 {
                     case 0: match = feat.geometry().intersects( interGeom ); break;
-                    case 1: match = feat.geometry().within( interGeom ); break;
-                    case 2: match = feat.geometry().contains( interGeom ); break;
+                    case 1: match = feat.geometry().contains( interGeom ); break;
+                    case 2: match = feat.geometry().within( interGeom ); break;
                     case 3: match = feat.geometry().equals( interGeom ); break;
                     case 4: match = feat.geometry().touches( interGeom ); break;
                     case 5: match = feat.geometry().overlaps( interGeom ); break;

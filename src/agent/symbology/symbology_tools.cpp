@@ -445,6 +445,7 @@ class ApplyGraduatedTool final : public SpatialTool
       // Bounded min/max scan.
       double minValue = std::numeric_limits<double>::infinity();
       double maxValue = -std::numeric_limits<double>::infinity();
+      int scannedFeatures = 0;
       QgsFeatureRequest request;
       request.setLimit( kMaxScanFeatures );
       request.setFlags( Qgis::FeatureRequestFlag::NoGeometry );
@@ -453,6 +454,7 @@ class ApplyGraduatedTool final : public SpatialTool
       QgsFeature feature;
       while ( it.nextFeature( feature ) )
       {
+        ++scannedFeatures;
         const QVariant value = feature.attribute( field );
         if ( !value.isValid() || value.isNull() )
           continue;
@@ -528,6 +530,12 @@ class ApplyGraduatedTool final : public SpatialTool
       range["min"] = minValue;
       range["max"] = maxValue;
       out["value_range"] = range;
+      // F-S-agent-symbology-01-02 (#2163): the range comes from at most
+      // kMaxScanFeatures features. Values above the sampled maximum fall
+      // outside every class and QGIS does not draw them, so the bound is
+      // disclosed instead of presenting the sample as the layer's true range.
+      out["sampled"] = scannedFeatures >= kMaxScanFeatures;
+      out["sample_limit"] = kMaxScanFeatures;
       out["renderer"] = rendererSummary( vector );
       out["undoable"] = previous != nullptr;
       return SpatialToolResult::ok( out );

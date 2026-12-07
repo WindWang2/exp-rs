@@ -41,6 +41,7 @@
 #include "cli_lab_commands.h"
 #include "cli_agent_ops_commands.h"
 
+#include <array>
 #include <chrono>
 #include <future>
 
@@ -1573,7 +1574,11 @@ int commandPlugin( QStringList args, const CliIO &io )
             // to detect (the policy the bounded helpers implement 200 lines
             // up). Route the probe through executeBounded like PT_QUOTA.
             std::vector<Json::Value> results( static_cast<size_t>( kParallel ) );
-            std::vector<bool> boundedOk( static_cast<size_t>( kParallel ), false );
+            // One byte per probe: a std::vector<bool> packs the three flags
+            // into a single machine word, so the concurrent `boundedOk[i] =`
+            // below was a read-modify-write data race that could drop a
+            // success and fail PT_CONCURRENCY spuriously.
+            std::array<bool, kParallel> boundedOk {};
             std::vector<std::thread> probes;
             probes.reserve( static_cast<size_t>( kParallel ) );
             const auto start = std::chrono::steady_clock::now();
@@ -2398,6 +2403,16 @@ int commandData( QStringList args, const CliIO &io )
         out["disk"] = sicnu::geo::RemoteRangeCache::diskCacheStatsJson();
         return io.finish( true, "data", out, 0 );
     }
+    // R1-cli-P2-03 (#1936): every published document spells the product
+    // surface verb-first (`data product describe|plan <path>`, like
+    // inspect/doctor/stac/cube/mirror), while the implementation consumed the
+    // path first and the verb second — the documented spelling answered
+    // "unknown data product subcommand: <path>". Accept both orders: move a
+    // leading verb behind the path before the positional parse below.
+    if ( sub == QStringLiteral( "product" ) && args.size() >= 2 &&
+         ( args.first() == QStringLiteral( "describe" ) ||
+           args.first() == QStringLiteral( "plan" ) ) )
+        args.move( 0, 1 );
     const QString path = args.takeFirst();
 
     sicnu::geo::InspectOptions options;
@@ -2701,7 +2716,12 @@ int commandData( QStringList args, const CliIO &io )
                     sicnu::geo::RemoteRangeCache::install( cliRangeCacheConfig( allowPrivateNetwork ) );
                     sicnu::geo::FabricIntent intent = sicnu::geo::fabricIntentFromJson( spec );
             sicnu::geo::CancelToken cancel;
-            const sicnu::geo::FabricPlan plan = sicnu::geo::planFabric( intent, {}, cancel );
+            // The planner's identity probes obey the same egress policy as the
+            // cache above: a bare default let them reach loopback/private
+            // addresses even without --allow-private-network (F-S-cli-02-02).
+            sicnu::geo::FabricPlanOptions planOptions;
+            planOptions.blockPrivateNetworks = !allowPrivateNetwork;
+            const sicnu::geo::FabricPlan plan = sicnu::geo::planFabric( intent, planOptions, cancel );
             if ( sub2 == "plan" )
             {
                 // swarm-review WFC-3: cube plan takes the spec and nothing else.
@@ -2888,7 +2908,13 @@ int commandData( QStringList args, const CliIO &io )
                         cliRangeCacheConfig( mirrorAllowPrivateNetwork ) );
                     sicnu::geo::FabricIntent intent = sicnu::geo::fabricIntentFromJson( spec );
                     sicnu::geo::CancelToken cancel;
-                    const sicnu::geo::FabricPlan plan = sicnu::geo::planFabric( intent, {}, cancel );
+                    // Same egress policy as the cache above: the planner's
+                    // identity probes must block private addresses unless the
+                    // operator passed --allow-private-network
+                    // (F-S-cli-02-02).
+                    sicnu::geo::FabricPlanOptions planOptions;
+                    planOptions.blockPrivateNetworks = !mirrorAllowPrivateNetwork;
+                    const sicnu::geo::FabricPlan plan = sicnu::geo::planFabric( intent, planOptions, cancel );
                     sicnu::geo::MirrorOptions options;
                     options.mirrorDirectory = mirrorDir;
                     options.maxBytes = maxBytes;

@@ -117,7 +117,11 @@ PYBIND11_MODULE(_sicnu_operators, m) {
         RSOperatorContext context;
 
         try {
-            Json::Value result = op->run(jsonParams, context);
+            // F-S-operators-python-01-01 (#2159): run() bypasses
+            // RSOperator::execute(), i.e. the schema-declared parameter range
+            // checks AND the operation log. The Python surface must behave
+            // like every other production funnel.
+            Json::Value result = op->execute(jsonParams, context);
             return jsonToPyObject(result);
         } catch (const RSOperatorError& e) {
             throw std::runtime_error("[" + std::string(errorCodeToString(e.code())) + "] " +

@@ -50,9 +50,16 @@ QVariantMap VectorSymmetricalDifferenceAlgorithm::processAlgorithm( const QVaria
         overlayFieldMap.append( outFields.count() - 1 );
     }
 
+    // R1-processing-P2-47 (#1946): Part B writes OVERLAY geometries and the
+    // difference result is often a multi-geometry, so a sink typed exactly
+    // like the INPUT rejected the write. Refuse a mixed input/overlay type up
+    // front (the operation is undefined across geometry types) and type the
+    // sink as the multi variant of the shared type.
+    if ( QgsWkbTypes::flatType( source->wkbType() ) != QgsWkbTypes::flatType( overlaySource->wkbType() ) )
+        throw QgsProcessingException( QObject::tr( "INPUT and OVERLAY must share a geometry type" ) );
     QString dest;
     std::unique_ptr<QgsFeatureSink> sink( parameterAsSink( parameters, OUTPUT, context, dest,
-        outFields, source->wkbType(), source->sourceCrs() ) );
+        outFields, QgsWkbTypes::multiType( source->wkbType() ), source->sourceCrs() ) );
     if ( !sink )
         throw QgsProcessingException( invalidSinkError( parameters, OUTPUT ) );
 

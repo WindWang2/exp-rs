@@ -228,7 +228,9 @@ bool BandTools::processExtractBandsFile( const QString &sourcePath, const QStrin
             dst.setBandNoDataValue( ob + 1, nd );
         // Band-level affine stamps travel with the band (mixed stacks carry
         // them per band — #1740 review R2 P2-1).
-        const char *bandKeys[] = { "SICNU_BAND_ROLE", "WAVELENGTH", "FWHM",
+        // F-S-processing-algorithms-02-01 (#2160): WAVELENGTH_UNITS was
+        // dropped, so a micrometre product read back as nanometres.
+        const char *bandKeys[] = { "SICNU_BAND_ROLE", "WAVELENGTH", "WAVELENGTH_UNITS", "FWHM",
                                    SatelliteProducts::kNumericScaleKey,
                                    SatelliteProducts::kNumericOffsetKey };
         for ( const char *key : bandKeys )

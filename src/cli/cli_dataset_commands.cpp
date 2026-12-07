@@ -473,14 +473,25 @@ int datasetSubcommand( const QString &sub, QStringList args, const CliIO &io )
 
     if ( sub == QLatin1String( "stats" ) )
     {
-        const auto versionId = sicnu::dataset::DatasetVersionId::fromString( options.versionId )
-                                   .value_or( sicnu::dataset::DatasetVersionId{} );
+        // samplesPage() answers an unknown version with a legal empty page
+        // (total 0), so an unchecked id used to print sample_count 0 and exit
+        // 0 — a fabricated "empty dataset" statistic. Resolve and verify the
+        // version first, exactly as the split branch above resolves its id.
+        const auto versionId = sicnu::dataset::DatasetVersionId::fromString( options.versionId );
+        if ( !versionId )
+            return fail( io, "dataset", "invalid version id", kInvalidInput,
+                         { .expected = "a well-formed version id",
+                           .actual = options.versionId.toStdString() } );
+        if ( !store.versionById( versionId.value() ) )
+            return fail( io, "dataset", "version not found", kMissingDependency,
+                         { .expected = "an existing dataset version id",
+                           .actual = options.versionId.toStdString() } );
         qint64 offset = 0;
         qint64 count = 0;
         Json::Value byGroup( Json::objectValue );
         while ( true )
         {
-            const auto page = store.samplesPage( versionId, offset, 500 );
+            const auto page = store.samplesPage( versionId.value(), offset, 500 );
             if ( !page )
                 return fail( io, "dataset", "sample page failed", kExecutionFailure );
             if ( page.value().second.isEmpty() )
@@ -753,17 +764,21 @@ int experimentSubcommand( const QString &sub, QStringList args, const CliIO &io 
         Json::Value data = toJsonValue( experiment->toJson() );
         Json::Value runs( Json::arrayValue );
         const auto runPage = store.listRuns( options.experimentId );
-        if ( runPage )
+        // A failed run query is an error, not an empty run list: folding it
+        // into `runs: []` let a broken store report "no runs" with exit 0
+        // (same rule as the equivalent-runs query in the reproduce path,
+        // #R33-T04/WP16).
+        if ( !runPage )
+            return fail( io, "experiment", "run listing failed", kExecutionFailure, {},
+                         runPage.diagnostics() );
+        for ( const auto &run : runPage.value().second )
         {
-            for ( const auto &run : runPage.value().second )
-            {
-                Json::Value item( Json::objectValue );
-                item["run_id"] = run.runId().toStdString();
-                item["status"] =
-                    sicnu::dataset::runStatusToString( run.status() ).toStdString();
-                item["dataset_version_id"] = run.datasetVersionId().toStdString();
-                runs.append( item );
-            }
+            Json::Value item( Json::objectValue );
+            item["run_id"] = run.runId().toStdString();
+            item["status"] =
+                sicnu::dataset::runStatusToString( run.status() ).toStdString();
+            item["dataset_version_id"] = run.datasetVersionId().toStdString();
+            runs.append( item );
         }
         data["runs"] = runs;
         return io.finish( true, "experiment", data, 0 );

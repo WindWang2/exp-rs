@@ -291,6 +291,65 @@ TEST_CASE( "transient fault recovered by retry scores full recovery", "[agentben
 	CHECK( evaluation.failureClass == "none" );
 }
 
+TEST_CASE( "two same-kind faults do not share one recovery", "[agentbench][evaluator]" )
+{
+	// F-S-agentbench-01-01 (#2163): recovery_quality recomputed every marker of
+	// the kind for every FaultSpec, so two same-kind faults both claimed the
+	// single recovery. Fault 0 (retry_once) is recovered by its retry; fault 1
+	// (abort) never is: 1 of 2 observable faults handled — the old shape
+	// reported 0 of 2, and a case with one recovery shared by both reported
+	// 2 of 2.
+	Json::Value faults{Json::arrayValue};
+	{
+		Json::Value fault{Json::objectValue};
+		fault["kind"] = "transient_failure";
+		fault["at_step"] = 0;
+		faults.append( fault );
+	}
+	{
+		Json::Value fault{Json::objectValue};
+		fault["kind"] = "transient_failure";
+		fault["at_step"] = 1;
+		faults.append( fault );
+	}
+	Json::Value caseExtra{Json::objectValue};
+	caseExtra["faults"] = faults;
+
+	Json::Value steps{Json::arrayValue};
+	for ( const char *policy : { "retry_once", "abort" } )
+	{
+		Json::Value step{Json::objectValue};
+		step["tool"] = "rs:ndvi";
+		Json::Value input{Json::objectValue};
+		input["scene"] = "work://c/scene.tif";
+		step["input"] = input;
+		Json::Value payload{Json::objectValue};
+		payload["output_path"] = "work://c/ndvi.tif";
+		step["payload"] = payload;
+		step["on_failure"] = policy;
+		steps.append( step );
+	}
+	Json::Value verify{Json::objectValue};
+	verify["tool"] = "harness:verify";
+	verify["input"] = Json::Value( Json::objectValue );
+	Json::Value verifyPayload{Json::objectValue};
+	verifyPayload["verdict"] = "PASS";
+	verifyPayload["output_path"] = "work://c/ndvi.tif";
+	Json::Value fields{Json::objectValue};
+	fields["mean"] = 0.42;
+	verifyPayload["fields"] = fields;
+	verify["payload"] = verifyPayload;
+	verify["evidence"] = "ndvi";
+	steps.append( verify );
+
+	Json::Value scriptExtra{Json::objectValue};
+	scriptExtra["steps"] = steps;
+	World world = happyWorld( caseExtra, scriptExtra );
+	const CaseEvaluation evaluation = world.run();
+	REQUIRE( metric( evaluation, "recovery_quality" ).value.isNumeric() );
+	CHECK( metric( evaluation, "recovery_quality" ).value.asDouble() == 0.5 );
+}
+
 TEST_CASE( "unrecovered persistent fault fails recovery and the run", "[agentbench][evaluator]" )
 {
 	Json::Value caseExtra{Json::objectValue};

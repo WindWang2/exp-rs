@@ -774,3 +774,24 @@ TEST_CASE( "dataset vocabulary round-trips are exact and closed",
                      QStringLiteral( "draft-v2" ) )
                      .has_value() );
 }
+
+TEST_CASE( "dataset:stats counts across the keyset page boundary",
+           "[agent][mcp][data_platform]" )
+{
+    // R1-agent-P2-08 (#1931): the stats scan moved from OFFSET paging (O(n²)
+    // on a large version) to the keyset cursor. A version larger than one page
+    // must still count every sample and every group exactly once.
+    using sicnu::agent::handleDataPlatformTool;
+    const int sampleCount = DatasetStore::kMaxPageSize + 3;
+    SeededStore seeded( sampleCount );
+    QVariantMap args = baseArgs( seeded.fixture.datasetDb );
+    args.insert( QStringLiteral( "version" ), seeded.versionId );
+    const auto stats = handleDataPlatformTool( QStringLiteral( "dataset:stats" ), args );
+    CHECK( stats.value( QStringLiteral( "sample_count" ) ).toLongLong() == sampleCount );
+    CHECK( stats.value( QStringLiteral( "by_group" ) ).toMap().size() == 2 );
+    const QVariantMap groups = stats.value( QStringLiteral( "by_group" ) ).toMap();
+    // Two alternating groups: the odd count makes group-a one larger.
+    CHECK( groups.value( QStringLiteral( "group-a" ) ).toLongLong()
+           == ( sampleCount + 1 ) / 2 );
+    CHECK( groups.value( QStringLiteral( "group-b" ) ).toLongLong() == sampleCount / 2 );
+}

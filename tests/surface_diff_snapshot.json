@@ -8737,6 +8737,7 @@
           },
           "provenance" : 
           {
+            "default" : true,
             "description" : "Append a dominant-source band (0 = unfilled, i+1 = input i); default true",
             "type" : "boolean"
           },

@@ -245,7 +245,14 @@ bool writeMatsToRaster(const std::string& outputPath,
         }
     }
 
-    GDALClose(outDs);
+    // F-S-operators-opencv-01-01 (#2159): GDALClose flushes the dataset; a
+    // failure (e.g. disk full) leaves a truncated GeoTIFF that used to be
+    // reported as a successful delivery. The uncommitted cleanup guard then
+    // removes the partial output.
+    if (GDALClose(outDs) != CE_None) {
+        if (errorMessage) *errorMessage = CPLGetLastErrorMsg();
+        return false;
+    }
     cleanup.committed = true;
     return true;
 }

@@ -4,6 +4,8 @@
 #include <processing/qgsprocessingalgorithm.h>
 #include "processing/algorithm_help_catalog.h"
 
+#include <cmath>
+
 class VectorSmoothGeometryAlgorithm : public QgsProcessingAlgorithm
 {
 public:
@@ -44,6 +46,14 @@ protected:
 
         int iterations = parameterAsInt(parameters, QStringLiteral("ITERATIONS"), context);
         double offset = parameterAsDouble(parameters, QStringLiteral("OFFSET"), context);
+        // F-S-processing-14-08 (#2160): QgsGeometry::smooth takes the iteration
+        // count as unsigned; a negative value from a direct API call became
+        // ~4.3e9 iterations (memory growth until exhaustion). Validate the
+        // declared domain here, not only in the parameter widget.
+        if (iterations < 1)
+            throw QgsProcessingException(QObject::tr("ITERATIONS must be at least 1"));
+        if (!std::isfinite(offset) || offset <= 0.0)
+            throw QgsProcessingException(QObject::tr("OFFSET must be a positive number"));
 
         QString dest;
         std::unique_ptr<QgsFeatureSink> sink(parameterAsSink(parameters, QStringLiteral("OUTPUT"), context, dest,

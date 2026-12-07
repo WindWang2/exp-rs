@@ -166,7 +166,11 @@ BinnedSeamCost::BinnedSeamCost( int64_t overlapWidth, int64_t overlapHeight,
         cellsY_ = 0;
         return;
     }
-    const int64_t cap = std::max<int64_t>( 1, maxCells );
+    // F-S-processing-algorithms-07-01 (#2160): maxCells is a caller/JSON knob
+    // and the accumulators cost ~40 B per cell, so an unbounded value could
+    // allocate gigabytes (cellsX*cellsY). Bound the grid to 2048 cells per
+    // axis (<= ~4.2M cells, ~170 MB worst case).
+    const int64_t cap = std::clamp<int64_t>( maxCells, 1, 2048 );
     cellsX_ = std::max<int64_t>( 1, std::min( overlapW_, cap ) );
     cellsY_ = std::max<int64_t>( 1, std::min( overlapH_, cap ) );
     cellW_ = ( overlapW_ + cellsX_ - 1 ) / cellsX_;
