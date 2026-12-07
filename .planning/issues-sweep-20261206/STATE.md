@@ -286,6 +286,18 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   cover the changes.
 
 
+- **W1-42 complete (processing, same stacked branch)**: 6 findings with an
+  empty owned-file list — 2 already fixed (rpc_bias_model's held-out fold
+  guard and morphology's aliased scratch guards, both pinned/verified at
+  their real paths), 2 confirmed-but-unowned vendored QGIS core defects
+  deferred to the W2 wave (mesh dataset valueAsPythonString unchecked at(),
+  setMinimumNumberInputs stale-member guard), 1 cross-file (four of the five
+  OTB wrappers are wired — MIN_REGION_SIZE/SFACTOR/CHANNEL in 7751b51872 and
+  TEXTURE in W1-35; only otb_binary_morphological CHANNEL remains, file not
+  owned here), and 1 deferred (whole-raster materialization in
+  raster_ndvi/calculator/merge_bands/hillshade needs windowed streaming).
+  New case: `tests/test_processing_swarm_w1_42.cpp` pins Haralick's TEXTURE
+  declaration/-texture forwarding and the morphology alias no-ops.
 - **W1-41 complete (scripts, same stacked branch)**: 1/1 already fixed —
   verify_bundle_manifest.py snapshots os.walk's dirs (list(dirs)) before
   pruning, so two adjacent symlinked directories are both flagged instead of
@@ -349,8 +361,10 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
 
 ## Remaining queue
 
-- W1 (P2 self-developed): 42
-  (01–41 have complete ledgers and `.done` markers).
+- W1 (P2 self-developed): COMPLETE — all 42 clusters have ledgers and
+  `.done` markers (01–42); W1-42 recorded the cross-wave follow-ups
+  (vendored QGIS mesh dataset/setMinimumNumberInputs -> W2, remaining
+  otb_binary_morphological CHANNEL, windowed raster streaming).
 - W2: vendored QGIS core/gui P2 (23 clusters).
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).

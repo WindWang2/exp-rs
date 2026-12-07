@@ -927,6 +927,10 @@ sicnu_add_test(test_scripts_swarm_w1_40)
 # Issue sweep 2026-12-07: bundle symlink-walk containment case (cluster W1-41).
 sicnu_add_test(test_scripts_swarm_w1_41)
 
+# Issue sweep 2026-12-07: cross-cluster pins for W1-42 (Haralick TEXTURE
+# forwarding + morphology alias guards; the cited sources are not owned here).
+sicnu_add_test(test_processing_swarm_w1_42)
+
 # R35-T03: catalog query admission, instrument parity, bounded JSON reads and
 # directory walks, checked tile math, single-open reader metadata.
 sicnu_add_io_test(test_r35_t03_data_io_catalog)
