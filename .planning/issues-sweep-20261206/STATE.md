@@ -286,6 +286,22 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   cover the changes.
 
 
+- **W2-02 complete (vendored QGIS core P2, same stacked branch)**: 22
+  findings fixed. Magnetic-model evaluation catches GeographicErr under the
+  bool contract; map-layer models watch willBeDeleted for every tracked
+  layer; the proxy model honours HasGeometry; offline editing rolls back a
+  dangling BEGIN and refuses a null OGROpen datasource; GML treats
+  srsDimension 0/<2 as 2D and PropertyIsLike refuses non-literal operands;
+  OSRSetFromUserInput's success condition is corrected; style parsing checks
+  toolMatch; the point-locator catch deletes only unconsumed RTree data;
+  polymorphic-relation logging no longer dereferences the failed cast;
+  setTransformer deletes the old transformer; relation requests skip
+  unresolved referencing fields; rendered statistics bound mMin; snapping
+  config compares both extra flags and reset() reads the new units; index
+  init is called as init(-1, relaxed) and all extra-snap loops null-check
+  their locator; empty string statistics finalize safely; TitleCase uses
+  magic statics; animation templates require a '#'; MilNATO->Turn uses 6400.
+  New suite: `tests/test_core_swarm_w2_02.cpp` (10 cases).
 - **W2-01 complete (vendored QGIS core P2, same stacked branch)**: 22
   findings — 21 fixed, 1 already fixed. PluginHost now deletes the root
   component and unloads on every load failure; the private-qgis DROP VIEW
@@ -382,8 +398,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   `.done` markers (01–42); W1-42 recorded the cross-wave follow-ups
   (vendored QGIS mesh dataset/setMinimumNumberInputs -> W2, remaining
   otb_binary_morphological CHANNEL, windowed raster streaming).
-- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01 complete, W2-02..23
-  pending.
+- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01 and W2-02 complete,
+  W2-03..23 pending.
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and

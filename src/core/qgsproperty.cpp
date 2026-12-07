@@ -871,6 +871,8 @@ bool QgsProperty::loadVariant( const QVariant &property )
 void QgsProperty::setTransformer( QgsPropertyTransformer *transformer )
 {
   d.detach();
+  // The previous transformer is owned by the (detached) private copy.
+  delete d->transformer;
   d->transformer = transformer;
 }
 

@@ -250,7 +250,19 @@ bool QgsMagneticModel::getComponents( double years, double latitude, double long
   if ( !mModel )
     return false;
 
-  ( *mModel )( years, latitude, longitude, height, Bx, By, Bz );
+  // MagneticModel::operator() throws GeographicErr for out-of-range
+  // dates/coordinates; the declared bool contract must not leak it.
+  try
+  {
+    ( *mModel )( years, latitude, longitude, height, Bx, By, Bz );
+  }
+  catch ( const GeographicLib::GeographicErr & )
+  {
+    Bx = 0;
+    By = 0;
+    Bz = 0;
+    return false;
+  }
   return true;
 #else
   ( void ) years;
@@ -273,7 +285,20 @@ bool QgsMagneticModel::getComponentsWithTimeDerivatives( double years, double la
   if ( !mModel )
     return false;
 
-  ( *mModel )( years, latitude, longitude, height, Bx, By, Bz, Bxt, Byt, Bzt );
+  try
+  {
+    ( *mModel )( years, latitude, longitude, height, Bx, By, Bz, Bxt, Byt, Bzt );
+  }
+  catch ( const GeographicLib::GeographicErr & )
+  {
+    Bx = 0;
+    By = 0;
+    Bz = 0;
+    Bxt = 0;
+    Byt = 0;
+    Bzt = 0;
+    return false;
+  }
   return true;
 #else
   ( void ) years;

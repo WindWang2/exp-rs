@@ -204,9 +204,9 @@ void QgsMapLayerModel::setAdditionalLayers( const QList<QgsMapLayer *> &layers )
   {
     if ( layer )
     {
+      // addLayers() owns the willBeDeleted connection for every tracked
+      // layer; connecting here as well would duplicate it.
       addLayers( { layer } );
-      const QString layerId = layer->id();
-      connect( layer, &QgsMapLayer::willBeDeleted, this, [this, layerId] { removeLayers( { layerId } ); } );
     }
   }
 
@@ -253,6 +253,11 @@ void QgsMapLayerModel::addLayers( const QList<QgsMapLayer *> &layers )
     {
       mLayers.append( layer );
       mLayersChecked.insert( layer->id(), Qt::Unchecked );
+      // A layer can be destroyed without the project emitting
+      // layersWillBeRemoved (ownership moved out, direct delete). Watch the
+      // destruction signal so mLayers never keeps a dangling pointer;
+      // removeLayers() ignores ids that are already gone.
+      connect( layer, &QgsMapLayer::willBeDeleted, this, [this, layerId = layer->id()] { removeLayers( { layerId } ); } );
     }
     endInsertRows();
   }

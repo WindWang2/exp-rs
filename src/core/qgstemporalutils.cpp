@@ -77,7 +77,10 @@ bool QgsTemporalUtils::exportAnimation( const QgsMapSettings &mapSettings, const
     return false;
   }
   const int numberOfDigits = settings.fileNameTemplate.count( '#'_L1 );
-  if ( numberOfDigits < 0 )
+  // count() can never be negative; a template with no '#' (numberOfDigits 0)
+  // produced an empty token that every name "contains", so every frame was
+  // written to the same file.
+  if ( numberOfDigits == 0 )
   {
     error = QObject::tr( "Wrong filename template format (must contain #)" );
     return false;

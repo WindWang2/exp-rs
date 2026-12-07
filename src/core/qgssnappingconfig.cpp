@@ -207,7 +207,8 @@ void QgsSnappingConfig::reset()
   mMinimumScale = 0.0;
   mMaximumScale = 0.0;
   // do not allow unit to be "layer" if not in advanced configuration
-  if ( mUnits == Qgis::MapToolUnit::Layer && mMode != Qgis::SnappingMode::AdvancedConfiguration )
+  // (check the units just read from settings, not the stale member)
+  if ( units == Qgis::MapToolUnit::Layer && mode != Qgis::SnappingMode::AdvancedConfiguration )
   {
     mUnits = Qgis::MapToolUnit::Project;
   }
@@ -435,6 +436,8 @@ bool QgsSnappingConfig::operator!=( const QgsSnappingConfig &other ) const
          || mType != other.mType
          || mTolerance != other.mTolerance
          || mUnits != other.mUnits
+         || mIntersectionSnapping != other.mIntersectionSnapping
+         || mSelfSnapping != other.mSelfSnapping
          || mIndividualLayerSettings != other.mIndividualLayerSettings
          || mScaleDependencyMode != other.mScaleDependencyMode
          || mMinimumScale != other.mMinimumScale

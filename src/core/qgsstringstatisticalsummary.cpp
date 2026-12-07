@@ -79,11 +79,13 @@ void QgsStringStatisticalSummary::addValue( const QVariant &value )
 
 void QgsStringStatisticalSummary::finalize()
 {
-  mMeanLength = mSumLengths / static_cast< double >( mCount );
+  mMeanLength = mCount > 0 ? mSumLengths / static_cast< double >( mCount ) : 0.0;
 
   if ( mStatistics & Qgis::StringStatistic::Minority || mStatistics & Qgis::StringStatistic::Majority )
   {
     QList<int> valueCounts = mValues.values();
+    if ( valueCounts.isEmpty() )
+      return;
 
     if ( mStatistics & Qgis::StringStatistic::Minority )
     {

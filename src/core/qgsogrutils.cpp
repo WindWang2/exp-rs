@@ -1453,8 +1453,10 @@ QgsCoordinateReferenceSystem QgsOgrUtils::OGRSpatialReferenceToCrs( OGRSpatialRe
   {
     QString authId = QString( authorityName ) + ':' + QString( authorityCode );
     OGRSpatialReferenceH ogrSrsTmp = OSRNewSpatialReference( nullptr );
-    // Check that the CRS build from authId and the input one are the "same".
-    if ( OSRSetFromUserInput( ogrSrsTmp, authId.toUtf8().constData() ) != OGRERR_NONE && OSRIsSame( srs, ogrSrsTmp ) )
+    // Check that the CRS built from authId and the input one are the "same".
+    // OSRIsSame's first argument is const: the fast path needs the
+    // OSRSetFromUserInput call to SUCCEED (== OGRERR_NONE) before comparing.
+    if ( OSRSetFromUserInput( ogrSrsTmp, authId.toUtf8().constData() ) == OGRERR_NONE && OSRIsSame( srs, ogrSrsTmp ) )
     {
       res = QgsCoordinateReferenceSystem();
       res.createFromUserInput( authId );
@@ -1581,7 +1583,7 @@ QVariantMap QgsOgrUtils::parseStyleString( const QString &string )
     {
       const QString toolPart( papszTokens[j] );
       const QRegularExpressionMatch toolMatch = sToolParamRx.match( toolPart );
-      if ( !match.hasMatch() )
+      if ( !toolMatch.hasMatch() )
         continue;
 
       // note we always convert the keys to lowercase, just to be safe...

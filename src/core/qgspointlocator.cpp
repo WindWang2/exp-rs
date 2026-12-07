@@ -74,8 +74,16 @@ class QgsPointLocator_Stream : public IDataStream
       , mIt( mDataList )
     {}
 
-    IData *getNext() override { return mIt.next(); }
+    IData *getNext() override
+    {
+      ++mConsumed;
+      return mIt.next();
+    }
     bool hasNext() override { return mIt.hasNext(); }
+
+    //! Entries the bulk loader has not consumed yet (it deletes each one it
+    //! takes, so these are the only ones still owned by the caller).
+    QVector<RTree::Data *> remaining() const { return mDataList.mid( mConsumed ); }
 
     uint32_t size() override
     {
@@ -87,6 +95,7 @@ class QgsPointLocator_Stream : public IDataStream
   private:
     QVector<RTree::Data *> mDataList;
     QVectorIterator<RTree::Data *> mIt;
+    int mConsumed = 0;
 };
 
 
@@ -1166,6 +1175,11 @@ bool QgsPointLocator::rebuildIndex( int maxFeaturesToIndex )
   catch ( const std::exception &e )
   {
     QgsDebugError( u"An exception has occurred during the creation of RTree: %1"_s.arg( e.what() ) );
+    // The bulk loader deletes every RTree::Data it consumes (it steals the
+    // payload); only the unvisited tail still belongs to us.
+    const QVector<RTree::Data *> unconsumed = stream.remaining();
+    for ( RTree::Data *data : unconsumed )
+      delete data;
     destroyIndex();
     return false;
   }

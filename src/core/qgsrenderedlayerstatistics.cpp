@@ -66,7 +66,8 @@ void QgsRenderedLayerStatistics::setMinimum( QList<double> &minimum )
 
 bool QgsRenderedLayerStatistics::setMinimum( int index, double minimum )
 {
-  if ( index < 0 || index >= mMax.size() )
+  // Bound against the list actually written (mMin), not the sibling mMax.
+  if ( index < 0 || index >= mMin.size() )
   {
     return false;
   }
