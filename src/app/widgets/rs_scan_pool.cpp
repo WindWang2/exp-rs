@@ -24,9 +24,10 @@ RsScanPool::~RsScanPool()
     // Destructor body runs before any member is destroyed. A scan runnable
     // queued on m_pool may still be executing and polls isStale() (which
     // locks m_canceledMutex and reads the two containers). Waiting here —
-    // rather than leaving it to ~QThreadPool, which runs last because m_pool
-    // is declared first — keeps that state alive for the worker, and the
-    // worker's next isStale() check sees its (now destroyed) owner and exits.
+    // rather than leaving it to the pool's own destructor, which runs last
+    // because m_pool is declared first — keeps that state alive for the
+    // worker, and the worker's next isStale() check sees its (now destroyed)
+    // owner and exits.
     m_pool.waitForDone();
 }
 
