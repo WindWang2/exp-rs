@@ -7,6 +7,7 @@
 
 #include <cmath>
 
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <sstream>
@@ -236,9 +237,14 @@ bool writeFeatureCubeMetadata( void *datasetHandle, const FeatureCubeContract &c
     return false;
   }
 
+  // FeatureBand::band is a RASTER band index, so the valid range is the
+  // dataset's band count — not contract.bands.size() (the number of declared
+  // features), which rejected any band above the feature count
+  // (R1-processing-P2-23).
+  const int rasterBandCount = GDALGetRasterCount( ds );
   for ( const FeatureBand &b : contract.bands )
   {
-    if ( b.band < 1 || b.band > contract.bands.size() )
+    if ( b.band < 1 || b.band > rasterBandCount )
       continue;
     GDALRasterBandH band = GDALGetRasterBand( ds, b.band );
     if ( !band )
@@ -279,18 +285,59 @@ bool readFeatureCubeMetadata( const QString &rasterPath, FeatureCubeContract *ou
                  .arg( QString::fromStdString( errs ) );
     return false;
   }
-  // Sidecar indirection.
+  // Sidecar indirection. The path comes from the raster being inspected, so
+  // it is untrusted input: accept only the conventional
+  // `<raster>.features.json` (absolute, or relative to the raster's
+  // directory) and bound the read (F-S-processing-features-01-01 /
+  // R1-processing-P2-29).
   if ( parsed.isObject() && parsed.isMember( "sidecar" ) && parsed["sidecar"].isString() )
   {
-    const QString sidecarPath = QString::fromStdString( parsed["sidecar"].asString() );
-    QFile f( sidecarPath );
+    constexpr qint64 kMaxSidecarBytes = 4LL * 1024 * 1024;
+    const QString declared = QString::fromStdString( parsed["sidecar"].asString() );
+    const QFileInfo rasterInfo( rasterPath );
+    const QString resolved =
+      QFileInfo( declared ).isAbsolute()
+        ? QFileInfo( declared ).absoluteFilePath()
+        : QFileInfo( rasterInfo.absoluteDir(), declared ).absoluteFilePath();
+    // Adjacent conventional names: `<raster>.features.json` (writers append
+    // the suffix to the output path) and `<stem>.features.json` (the
+    // feature-cube suites' fixture uses the stem). Anything outside the
+    // raster's canonical directory, or with another name, is refused.
+    const QStringList allowedNames{
+      rasterInfo.fileName() + QStringLiteral( ".features.json" ),
+      rasterInfo.completeBaseName() + QStringLiteral( ".features.json" ) };
+    const QFileInfo resolvedInfo( resolved );
+    const QString resolvedCanonical = resolvedInfo.canonicalFilePath();
+    const QString rasterDirCanonical =
+      QFileInfo( rasterInfo.canonicalFilePath() ).absolutePath();
+    const bool adjacent =
+      !resolvedCanonical.isEmpty()
+      && QFileInfo( resolvedCanonical ).absolutePath() == rasterDirCanonical;
+    const bool nameOk = allowedNames.contains( QFileInfo( resolvedCanonical ).fileName() );
+    if ( !resolvedInfo.isFile() || !adjacent || !nameOk
+         || resolvedInfo.size() > kMaxSidecarBytes )
+    {
+      if ( error )
+        *error = QStringLiteral( "feature cube sidecar is not an adjacent conventional "
+                                 "sidecar or exceeds the size bound: %1" )
+                   .arg( resolved );
+      return false;
+    }
+    QFile f( resolved );
     if ( !f.open( QIODevice::ReadOnly ) )
     {
       if ( error )
-        *error = QStringLiteral( "feature cube sidecar unreadable: %1" ).arg( sidecarPath );
+        *error = QStringLiteral( "feature cube sidecar unreadable: %1" ).arg( resolved );
       return false;
     }
-    const QByteArray sidecarBytes = f.readAll();
+    const QByteArray sidecarBytes = f.read( kMaxSidecarBytes + 1 );
+    if ( sidecarBytes.size() > kMaxSidecarBytes )
+    {
+      if ( error )
+        *error = QStringLiteral( "feature cube sidecar exceeds the size bound: %1" )
+                   .arg( resolved );
+      return false;
+    }
     std::istringstream sidecarStream( sidecarBytes.toStdString() );
     if ( !Json::parseFromStream( builder, sidecarStream, &parsed, &errs ) )
     {

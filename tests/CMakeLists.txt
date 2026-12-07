@@ -22053,3 +22053,9 @@ target_link_libraries(test_mixed_swarm_w1_17 PRIVATE
   Sicnu::faultlab
   Sicnu::Geospatial
 )
+
+# Issue sweep 2026-12-07: feature-cube sidecar/band-bound cases (cluster W1-32).
+sicnu_add_test(test_processing_swarm_w1_32 TIMEOUT 300)
+target_link_libraries(test_processing_swarm_w1_32 PRIVATE
+  GDAL::GDAL
+)

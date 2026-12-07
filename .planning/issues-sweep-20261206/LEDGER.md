@@ -32,13 +32,13 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #1942 | gui | 553 (145/408) | 0 | 0 | 0 | 0 | 553 |
 | #1944 | operators | 116 (37/79) | 7 | 3 | 3 | 1 | 109 |
 | #1945 | plugins | 16 (6/10) | 0 | 0 | 0 | 0 | 16 |
-| #1946 | processing | 200 (48/152) | 10 | 2 | 5 | 3 | 190 |
+| #1946 | processing | 200 (48/152) | 12 | 4 | 5 | 3 | 188 |
 | #1947 | python | 31 (8/23) | 0 | 0 | 0 | 0 | 31 |
 | #1951 | scripts | 35 (3/32) | 1 | 1 | 0 | 0 | 34 |
 | #1952 | sdk | 23 (4/19) | 0 | 0 | 0 | 0 | 23 |
 | #1954 | tests | 485 (85/400) | 0 | 0 | 0 | 0 | 485 |
 | #2159 | operators | 189 (67/122) | 10 | 6 | 0 | 4 | 179 |
-| #2160 | processing | 184 (66/118) | 18 | 9 | 0 | 9 | 166 |
+| #2160 | processing | 184 (66/118) | 19 | 10 | 0 | 9 | 165 |
 | #2161 | analysis | 32 (10/22) | 10 | 9 | 0 | 1 | 22 |
 | #2162 | geospatial | 112 (38/74) | 2 | 2 | 0 | 0 | 110 |
 | #2163 | agent | 180 (26/154) | 26 | 19 | 3 | 4 | 154 |
@@ -51,7 +51,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #2170 | tests | 878 (273/605) | 0 | 0 | 0 | 0 | 878 |
 | #2171 | build-ci | 233 (86/147) | 0 | 0 | 0 | 0 | 233 |
 | #2172 | vendored | 29 (5/24) | 0 | 0 | 0 | 0 | 29 |
-| **total** | | **5414** | **259** | **173** | **53** | **31** | **5155** |
+| **total** | | **5414** | **262** | **176** | **53** | **31** | **5152** |
 
 `remaining` counts every finding not dispositioned in this PR; the issue stays
 open with that count. The resumable work packets are the 311 file-disjoint
@@ -195,6 +195,7 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `F-S-processing-algorithms-02-03` | #2160 | P2 | confirmed | fixed | — | samChangeAngle returned 0 (no change) when both spectra were zero-norm and pi/2 when only one was, inventing a verdict for zero-filled areas. A degenerate denominator now yields NaN. |
 | `F-S-processing-algorithms-07-01` | #2160 | P2 | confirmed | fixed | — | BinnedSeamCost's maxCells came from the caller unbounded while the accumulators cost ~40 B/cell. The grid is clamped to 2048 cells per axis (<= ~4.2M cells, ~170 MB worst case). |
 | `F-S-processing-algorithms-07-02` | #2160 | P2 | confirmed | fixed | — | A NaN quality score made the comparator's `!=` true while both `>` comparisons were false, so compositeOrder was not a strict weak order. NaN now ranks as the worst score, deterministically. |
+| `F-S-processing-features-01-01` | #2160 | P2 | confirmed | fixed | `feature cube validates the sidecar locator and size [F-S-processing-features-01-01]` | The sidecar read now requires a regular file adjacent to the raster with a conventional name (<raster>.features.json or <stem>.features.json), caps it at 4 MiB, and reads cap+1 bytes so a growing file is still refused. The regression covers /etc/passwd-style indirection, a valid conventional sidecar and the oversized case. |
 | `R1-_longtail-P2-04` | #1930 | P2 | confirmed | fixed | — | The provenance adapter repeats the same fix: explicit iterator construction/increment and is_regular_file(error_code), recording typed problems instead of throwing or silently emptying the feed (same defect class as R1-_longtail-P2-05, different call site). |
 | `R1-_longtail-P2-05` | #1930 | P2 | confirmed | fixed | — | Same call site as F-S-explain-01-01: is_regular_file() is now the error_code overload, so a throwing filesystem error cannot cross the loader contract. |
 | `R1-_longtail-P2-06` | #1930 | P2 | confirmed | fixed | — | The integral-double conversion now compares against the exact exclusive bound 2^64 instead of (double)UINT64_MAX (which rounds up to 2^64), so 2^64 is serialized as a double rather than cast to UInt64 (UB). No unit test: the conversion lives in an anonymous-namespace helper reached through scenario loading. |
@@ -231,6 +232,8 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-operators-P2-04` | #1944 | P2 | confirmed | fixed | — | The bundle PATH entry was joined with a hardcoded ':' — on Windows the list separator is ';', so the bundle bin directory never resolved. Now QDir::listSeparator(). |
 | `R1-operators-P2-27` | #1944 | P2 | confirmed | fixed | `rs:terrain_solar rejects a cadence that would explode the sample count` | The window is validated as finite with a pre-loop sample-count bound: (end-start)/step + 1 > kMaxTrackSamples is refused as InvalidParameter before any SunSample is built. |
 | `R1-operators-P2-29` | #1944 | P2 | confirmed | fixed | — | After the rows are written the code flushes the text stream, flushes the QFile and closes it, then refuses with FileNotWritable when the stream status, flush or QFile::error() reports failure. No unit test: forcing an IO error portably needs a /dev/full-style fixture and the operator currently writes directly to the caller path. |
+| `R1-processing-P2-23` | #1946 | P2 | confirmed | fixed | `feature cube band metadata is bounded by the raster band count [R1-processing-P2-23]` | The bound is now GDALGetRasterCount(ds): FeatureBand::band is a raster band index, not an index into the feature list. |
+| `R1-processing-P2-29` | #1946 | P2 | confirmed | fixed | `feature cube validates the sidecar locator and size [F-S-processing-features-01-01]` | The locator is resolved relative to the raster directory and must canonicalize to an adjacent <raster>.features.json or <stem>.features.json (a symlink escaping the directory is refused); anything else is a typed read failure. Pinned by the same locator/size regression (the /etc/passwd case). |
 | `R1-processing-P2-46` | #1946 | P2 | confirmed | fixed | — | expr.hasEvalError() was never checked; a failed formula was silently written as NULL. The loop now fails with the expression's own error text before writing the feature. |
 | `R1-processing-P2-47` | #1946 | P2 | confirmed | fixed | — | The sink was typed exactly like INPUT while Part B writes OVERLAY geometries and difference results are often multi-geometries. Mixed input/overlay types are refused up front and the sink is typed QgsWkbTypes::multiType(shared type). |
 | `R1-scripts-P2-01` | #1951 | P2 | confirmed | fixed | — | The coverage line now counts only rows with a capability family (!= "-") over the real row count; a missing family would move the number. Verification: ran the generator with R4_ROOT pointing at this worktree; the line is computed from the covered count and the run reports problems=0. No C++ test: the subject is a one-shot census script over the source tree. |

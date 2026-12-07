@@ -35,6 +35,9 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   failures and the translate/warp/makeCog publish paths treat them as write
   failures, and checkResamplingPolicy is wired into translate/warp/overviews.
   New suite: `tests/test_mixed_swarm_w1_17.cpp`.
+- **W1-32 complete**: the feature-cube sidecar locator is constrained to an
+  adjacent conventional name and a 4 MiB read bound, and FeatureBand::band is
+  validated against the raster band count (not the feature-list length).
 - **W1-25 complete**: solar cadence is bounded before track generation, the
   DEM halo reads the real 1-pixel neighbourhood (no seams at internal tile
   boundaries), and zonal CSV failures are detected via the text-stream/QFile
@@ -69,8 +72,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
 
 ## Remaining queue
 
-- W1 (P2 self-developed): 18–20, 22–24, 26–28, 30–35, 37–42
-  (01–17, 21, 25, 29, 36 have complete ledgers and `.done` markers).
+- W1 (P2 self-developed): 18–20, 22–24, 26–28, 30–31, 33–35, 37–42
+  (01–17, 21, 25, 29, 32, 36 have complete ledgers and `.done` markers).
 - W2: vendored QGIS core/gui P2 (23 clusters).
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
