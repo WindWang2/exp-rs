@@ -286,8 +286,37 @@ bool QgisApp::saveEdits( QgsVectorLayer *layer, bool leaveEditable, bool trigger
 
 void QgisApp::deleteSelected( QgsVectorLayer *layer, QWidget *parent )
 {
+  Q_UNUSED( parent )
   if ( !layer || !layer->isEditable() ) return;
-  layer->deleteFeatures( layer->selectedFeatureIds() );
+  // Copy by value: deleteFeatures() subtracts the ids from the layer's own
+  // selection set.
+  const QgsFeatureIds ids = layer->selectedFeatureIds();
+  if ( ids.isEmpty() ) return;
+  // One edit command for the whole batch: the attribute table's delete/cut
+  // used to call deleteFeatures() bare, so the deletion was not undoable and
+  // a provider refusal was indistinguishable from success (#2164). Mirrors
+  // QgisDesktopWindow::deleteSelectedFeatures(). An already-open command
+  // (e.g. an enclosing edit operation) keeps ownership of its bracket.
+  const bool ownCommand = !layer->isEditCommandActive();
+  if ( ownCommand )
+    layer->beginEditCommand( tr( "Delete features" ) );
+  if ( layer->deleteFeatures( ids ) )
+  {
+    if ( ownCommand )
+      layer->endEditCommand();
+    if ( mCanvas ) mCanvas->refresh();
+  }
+  else
+  {
+    if ( ownCommand )
+      layer->destroyEditCommand();
+    if ( mMessageBar )
+      mMessageBar->pushMessage( tr( "Delete Features" ),
+        tr( "Failed to delete the selected features from layer '%1'; the "
+            "deletion was rolled back and the features are still in the layer." )
+          .arg( layer->name() ),
+        Qgis::MessageLevel::Critical );
+  }
 }
 
 void QgisApp::cutSelectionToClipboard( QgsVectorLayer *layer )
@@ -295,8 +324,7 @@ void QgisApp::cutSelectionToClipboard( QgsVectorLayer *layer )
   if ( !layer || !mClipboard )
     return;
   mClipboard->replaceWithCopyOf( layer );
-  if ( layer->isEditable() )
-    layer->deleteSelectedFeatures();
+  deleteSelected( layer );
 }
 
 void QgisApp::copySelectionToClipboard( QgsVectorLayer *layer )

@@ -24,12 +24,14 @@
 #include "qgsmaptooledit.h"
 #include "qgstolerance.h"
 
+#include <QPointer>
 #include <QVector>
 
 class QgsRubberBand;
 class QgsMapToolSimplify;
 class QgsCoordinateTransform;
 class QgsSimplifyUserInputWidget;
+class QgsVectorLayer;
 
 
 //! Map tool to simplify line/polygon features
@@ -105,6 +107,10 @@ class APP_EXPORT QgsMapToolSimplify : public QgsMapToolEdit
     QList<QgsRubberBand *> mRubberBands;
     //! Features with which we are working
     QList<QgsFeature> mSelectedFeatures;
+    //! Layer mSelectedFeatures were selected from. The current layer may be
+    //! switched while the input widget is open; the preview and the stored
+    //! geometry must stay with the layer that owns the selected fids.
+    QPointer<QgsVectorLayer> mSelectedLayer;
 
     //! Real value of tolerance
     double mTolerance = 1.0;

@@ -603,6 +603,20 @@ void QgisDesktopWindow::onProjectWrite(QDomDocument &doc)
                     .arg( formatProjectDiagnostics(
                         written.diagnostics() ) ) );
         }
+        else if ( !written.diagnostics().isEmpty() )
+        {
+            // F-S-app-01-01 (#1934): non-fatal governance notices on a
+            // SUCCESSFUL write (e.g. workspace.stale_document_repersisted)
+            // used to be dropped while saveProject still said "Project
+            // saved". Mirror onProjectRead: surface the count, log the codes.
+            statusBar()->showMessage(
+                tr( "Project data: %1 governance notice(s) — see logs" )
+                    .arg( written.diagnostics().size() ),
+                8000 );
+            for ( const sicnu::data::Diagnostic &d : written.diagnostics() )
+                qWarning( "workspace persist notice: %s: %s",
+                          qPrintable( d.code ), qPrintable( d.message ) );
+        }
     }
 
     // Mission Runtime 13.0: one authority write — the live context plus the

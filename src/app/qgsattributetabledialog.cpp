@@ -858,7 +858,11 @@ void QgsAttributeTableDialog::mActionCopySelectedRows_triggered()
 
     featureStore.setCrs( mLayer->crs() );
 
-    QgisApp::instance()->clipboard()->replaceWithCopyOf( featureStore, fields == mLayer->fields() ? mLayer : nullptr );
+    // The facade's clipboard is null when initialize() was not handed one
+    // (secondary windows / rebind / partial test setups); the copy action
+    // must not dereference it (#1934).
+    if ( QgsClipboard *clipboard = QgisApp::instance()->clipboard() )
+      clipboard->replaceWithCopyOf( featureStore, fields == mLayer->fields() ? mLayer : nullptr );
   }
   else
   {

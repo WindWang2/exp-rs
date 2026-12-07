@@ -27,7 +27,6 @@
 #include <QString>
 
 #include <cmath>
-#include <limits>
 
 
 using namespace Qt::StringLiterals;
@@ -183,6 +182,23 @@ void QgsMapToolFeatureArray::cadCanvasReleaseEvent( QgsMapMouseEvent *e )
     // A rubberband exists: create the new features
     mEndPointMapCoords = e->mapPoint();
     const int count = featureCount();
+    if ( count == 0 && mode() == ArrayMode::FeatureSpacing )
+    {
+      // A spacing-derived count above the bound is refused, not truncated;
+      // say why instead of silently doing nothing.
+      const double implied = spacingDerivedCount();
+      if ( std::isfinite( implied )
+           && implied > static_cast<double>( MAX_DERIVED_FEATURE_COUNT ) )
+      {
+        emit messageEmitted(
+          tr( "The spacing implies %1 copies, more than the %2 supported by the interactive array tool. Increase the spacing." )
+            .arg( implied )
+            .arg( MAX_DERIVED_FEATURE_COUNT ),
+          Qgis::MessageLevel::Warning );
+        deleteRubberbands();
+        return;
+      }
+    }
     if ( count > 0 && mStartPointMapCoords != mEndPointMapCoords )
     {
       // Save features
@@ -336,26 +352,29 @@ int QgsMapToolFeatureArray::featureCount() const
     }
     case ArrayMode::FeatureSpacing:
     {
-      if ( mEndPointMapCoords.isEmpty() )
-        return 0;
-      // settingsFeatureSpacing defaults to 0. length/0 is inf, and converting
-      // a non-finite value to int is undefined.
-      const double spacing = featureSpacing();
-      if ( !( spacing > 0.0 ) )
-        return 0;
-      const QgsLineString currentLine( { mStartPointMapCoords, mEndPointMapCoords } );
-      const double length = currentLine.length();
-      if ( !std::isfinite( length ) )
-        return 0;
-      const double count = std::floor( length / spacing );
+      const double count = spacingDerivedCount();
       if ( !std::isfinite( count ) || count <= 0.0 )
         return 0;
-      if ( count >= static_cast<double>( std::numeric_limits<int>::max() ) )
-        return std::numeric_limits<int>::max();
+      // Refused at the call sites (with a message) rather than clamped: a
+      // silent truncation would create a different array than the spacing
+      // implies. The cap keeps the GUI-thread preview/copy loops bounded.
+      if ( count > static_cast<double>( MAX_DERIVED_FEATURE_COUNT ) )
+        return 0;
       return static_cast<int>( count );
     }
   }
   return 0; // should not happen
+}
+
+double QgsMapToolFeatureArray::spacingDerivedCount() const
+{
+  if ( mEndPointMapCoords.isEmpty() || !( mFeatureSpacing > 0.0 ) )
+    return 0;
+  const QgsLineString currentLine( { mStartPointMapCoords, mEndPointMapCoords } );
+  const double length = currentLine.length();
+  if ( !std::isfinite( length ) )
+    return 0;
+  return std::floor( length / mFeatureSpacing );
 }
 
 QgsFeatureArrayUserWidget::QgsFeatureArrayUserWidget( QWidget *parent )

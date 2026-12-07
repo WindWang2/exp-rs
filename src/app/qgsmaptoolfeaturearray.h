@@ -71,6 +71,15 @@ class APP_EXPORT QgsMapToolFeatureArray : public QgsMapToolAdvancedDigitizing
     static const QgsSettingsEntryDouble *settingsFeatureSpacing;
 
   private:
+    //! Upper bound for a count derived from length/spacing. The preview and
+    //! copy loops run on the GUI thread; a huge derived count (the length/
+    //! spacing formula easily reaches millions) froze the whole window.
+    static constexpr int MAX_DERIVED_FEATURE_COUNT = 10000;
+
+    //! Feature count implied by the current drag length and spacing, floored
+    //! (0 when not derivable). May exceed MAX_DERIVED_FEATURE_COUNT.
+    double spacingDerivedCount() const;
+
     //! The mode, feature count, and feature spacing
     int mFeatureCount = settingsFeatureCount->value();
     double mFeatureSpacing = settingsFeatureSpacing->value();

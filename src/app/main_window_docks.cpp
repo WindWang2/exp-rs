@@ -889,27 +889,44 @@ void QgisDesktopWindow::setupRibbonAndTaskPanel()
 
     connect( agentCopilotDock, &sicnu::agent::AgentCopilotDockWidget::viewPlanInCanvasRequested,
              this, [this]( const QJsonObject &planJson ) {
-                 if ( m_pipelineDock && m_pipelineDock->pipelineCanvas() )
+                 if ( !m_pipelineDock || !m_pipelineDock->pipelineCanvas() )
                  {
-                     // The workflow editor joins the shared right tab group.
-                     showRightWorkbenchDock( m_pipelineDock );
+                     // Silently dropping the request left the user with no
+                     // feedback at all (#2164).
+                     statusBar()->showMessage(
+                         tr( "The workflow editor is not available; the plan cannot be shown." ),
+                         8000 );
+                     return;
+                 }
 
-                     // Convert once through the shared QJson→Json::Value
-                     // helper (ADR 0048) before applying plan id/title
-                     // defaults.
-                     Json::Value cppPlan = sicnu::processing::jsonValueFromQJson( planJson );
+                 // The workflow editor joins the shared right tab group.
+                 showRightWorkbenchDock( m_pipelineDock );
 
-                     if ( !cppPlan.isMember( "id" ) )
-                         cppPlan["id"] = "agent_plan";
-                     if ( !cppPlan.isMember( "title" ) )
-                         cppPlan["title"] = "AI Agent Generated Workflow";
+                 // Convert once through the shared QJson→Json::Value
+                 // helper (ADR 0048) before applying plan id/title
+                 // defaults.
+                 Json::Value cppPlan = sicnu::processing::jsonValueFromQJson( planJson );
 
-                     sicnu::workflow::WorkflowDefinition def;
-                     std::string parseErr;
-                     if ( sicnu::workflow::workflowDefinitionFromJson( cppPlan, def, parseErr ) )
-                     {
-                         m_pipelineDock->pipelineCanvas()->loadWorkflowDefinition( def );
-                     }
+                 if ( !cppPlan.isMember( "id" ) )
+                     cppPlan["id"] = "agent_plan";
+                 if ( !cppPlan.isMember( "title" ) )
+                     cppPlan["title"] = "AI Agent Generated Workflow";
+
+                 sicnu::workflow::WorkflowDefinition def;
+                 std::string parseErr;
+                 if ( sicnu::workflow::workflowDefinitionFromJson( cppPlan, def, parseErr ) )
+                 {
+                     m_pipelineDock->pipelineCanvas()->loadWorkflowDefinition( def );
+                 }
+                 else
+                 {
+                     // A rejected plan must say why instead of appearing to
+                     // do nothing (#2164).
+                     statusBar()->showMessage(
+                         tr( "Plan rejected: %1" )
+                             .arg( QString::fromStdString( parseErr ) ),
+                         8000 );
+                     qWarning( "workflow plan rejected: %s", parseErr.c_str() );
                  }
              } );
 

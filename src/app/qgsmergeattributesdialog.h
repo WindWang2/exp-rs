@@ -104,10 +104,11 @@ class APP_EXPORT QgsMergeAttributesDialog : public QDialog, private Ui::QgsMerge
     QVariant concatenationAttribute( int col );
 
     /**
-     * Calculates a summary statistic for a column. Returns null if no valid numerical
-     * values found in column.
+     * Calculates a summary statistic for a field (indexed by field index, not
+     * by table column: Immutable fields have no column). Returns null if no
+     * valid numerical values found in the column.
      */
-    QVariant calcStatistic( int col, Qgis::Statistic stat );
+    QVariant calcStatistic( int fieldIdx, Qgis::Statistic stat );
 
     //! Sets mSelectionRubberBand to a new feature
     void createRubberBandForFeature( QgsFeatureId featureId );

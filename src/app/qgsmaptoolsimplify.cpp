@@ -181,7 +181,7 @@ void QgsMapToolSimplify::setToleranceUnits( Qgis::MapToolUnit units )
 
 void QgsMapToolSimplify::updateSimplificationPreview()
 {
-  QgsVectorLayer *vl = currentVectorLayer();
+  QgsVectorLayer *vl = mSelectedLayer.data();
   // The preview is refreshed from spin boxes after the current layer may
   // already have been switched to a raster. toleranceInMapUnits would then
   // dereference a null layer.
@@ -302,7 +302,11 @@ void QgsMapToolSimplify::setMethod( QgsMapToolSimplify::Method method )
 
 void QgsMapToolSimplify::storeSimplified()
 {
-  QgsVectorLayer *vlayer = currentVectorLayer();
+  // Write the simplification back to the layer the features were selected
+  // from, not to whatever layer happens to be current now: a layer switch
+  // while the widget was open used to write A's geometries into B's
+  // features with the same fids (#2164).
+  QgsVectorLayer *vlayer = mSelectedLayer.data();
   if ( !vlayer || !mCanvas )
     return;
   const double layerTolerance = QgsTolerance::toleranceInMapUnits( mTolerance, vlayer, mCanvas->mapSettings(), mToleranceUnits );
@@ -374,8 +378,15 @@ void QgsMapToolSimplify::canvasReleaseEvent( QgsMapMouseEvent *e )
     return;
   }
 
-  if ( e->button() != Qt::LeftButton || !currentVectorLayer() )
+  if ( e->button() != Qt::LeftButton )
     return;
+
+  QgsVectorLayer *vlayer = currentVectorLayer();
+  if ( !vlayer )
+    return;
+
+  // Pin the layer the selection is taken from (see mSelectedLayer).
+  mSelectedLayer = vlayer;
 
   delete mSelectionRubberBand;
   mSelectionRubberBand = nullptr;
@@ -480,6 +491,7 @@ void QgsMapToolSimplify::selectFeaturesInRect()
 void QgsMapToolSimplify::clearSelection()
 {
   mSelectedFeatures.clear();
+  mSelectedLayer.clear();
   delete mSimplifyUserWidget;
   mSimplifyUserWidget = nullptr;
   qDeleteAll( mRubberBands );
