@@ -434,14 +434,34 @@ QString effectiveBandRadiometricState( const GdalDatasetWrapper &ds, int band1Ba
 
 bool bandIsBackscatterState( const GdalDatasetWrapper &ds, int band1Based )
 {
-  const QString token = effectiveBandRadiometricState( ds, band1Based );
-  if ( token.isEmpty() )
+  // "Undeclared" and "declared but unrecognized" are different states: the
+  // recognized-token projection drops unknown/derived/conflicting tokens to
+  // an empty string, and reading that emptiness as the legacy undeclared
+  // case let speckle/texture consume e.g. a pair-metric band or a typo'd
+  // calibration token as if it were backscatter power. Only a genuinely
+  // absent declaration returns true here.
+  const auto isPower = []( const QString &token ) {
+    const QString canonical = normalizeCalibration( token );
+    return canonical == QLatin1String( "sigma0" ) || canonical == QLatin1String( "gamma0" )
+           || canonical == QLatin1String( "beta0" ) || canonical == QLatin1String( "dn" );
+  };
+
+  const QString map = datasetMeta( ds, kGeocodeBandStatesKey ).trimmed();
+  if ( !map.isEmpty() && band1Based >= 1 )
+  {
+    const QStringList parts = map.split( QLatin1Char( ',' ), Qt::SkipEmptyParts );
+    if ( band1Based <= parts.size() )
+    {
+      const QString token = parts[band1Based - 1].trimmed().toLower();
+      return token.isEmpty() || isPower( token );
+    }
+  }
+  const SarStateRead read = readDeclaredSarState( ds );
+  if ( read.conflict )
+    return false; // conflicting declarations: never guess a power state
+  if ( read.token.isEmpty() )
     return true; // undeclared legacy: caller decides
-  const QString canonical = normalizeCalibration( token );
-  return canonical == QLatin1String( "sigma0" ) ||
-         canonical == QLatin1String( "gamma0" ) ||
-         canonical == QLatin1String( "beta0" ) ||
-         canonical == QLatin1String( "dn" );
+  return isPower( read.token );
 }
 
 } // namespace sicnu::sar

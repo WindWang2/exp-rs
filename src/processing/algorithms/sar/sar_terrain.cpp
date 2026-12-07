@@ -2,6 +2,7 @@
 #include "sar_terrain.h"
 
 #include "processing/algorithms/sar/sar_metadata.h"
+#include "processing/algorithms/sar/sar_terrain_geometry.h"
 #include "processing/gdal/gdal_block_stream.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
 #include "processing/gdal/gdal_multiband_block_stream.h"
@@ -230,7 +231,30 @@ bool terrainFlattenRaster( const GdalDatasetWrapper &sigma0Ds, int band,
           const double thetaI =
             localIncidenceAngle( sa.slopeDeg, sa.aspectDeg, options.incidenceDeg,
                                  fromAzimuthDeg );
-          if ( options.applyShadowMask && isLayoverOrShadow( thetaI, options.flattenCosThetaMax ) )
+          // Geometric layover/shadow classes from the signed range-direction
+          // slope (sar_terrain_geometry is the shared authority): the old
+          // θi>=85° test caught only grazing/shadow facets and never marked
+          // layover at all — a facet facing the radar steeper than the look
+          // angle has |θi| = |α−θ0| and stays finite gamma0.
+          double dzdx = 0.0;
+          double dzdy = 0.0;
+          if ( sa.slopeDeg > 0.0 )
+          {
+            const double slopeRad = sa.slopeDeg * kDegToRad;
+            const double aspectRad = sa.aspectDeg * kDegToRad;
+            dzdx = -std::tan( slopeRad ) * std::sin( aspectRad );
+            dzdy = std::tan( slopeRad ) * std::cos( aspectRad );
+          }
+          const TerrainGeometryResult geometry =
+            terrainGeometry( dzdx, dzdy, options.incidenceDeg, options.lookAzimuthDeg );
+          const bool layoverOrShadow =
+            geometry.maskClass == TerrainMaskClass::Layover
+            || geometry.maskClass == TerrainMaskClass::Shadow;
+          // The NaN/validity marking ALWAYS applies; applyShadowMask only
+          // controls whether the validity band is written. Turning the option
+          // off used to leave back-facing/layover pixels as finite gamma0
+          // with no marker at all.
+          if ( layoverOrShadow )
           {
             gamma[idx] = kNan;
             validity[idx] = 0;

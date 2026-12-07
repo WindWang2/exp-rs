@@ -77,22 +77,36 @@ bool buildPairTruth( const InSarSceneTruth &master, const InSarSceneTruth &slave
 
     if ( std::isfinite( master.azimuthStartUtcSec ) && std::isfinite( slave.azimuthStartUtcSec ) )
     {
-        // Absolute windows of the two orbit segments; a common window is a
-        // necessary (not sufficient) condition for a common imaged area.
-        const double mStart = master.azimuthStartUtcSec + master.orbit.startTime();
-        const double mEnd = master.azimuthStartUtcSec + master.orbit.endTime();
-        const double sStart = slave.azimuthStartUtcSec + slave.orbit.startTime();
-        const double sEnd = slave.azimuthStartUtcSec + slave.orbit.endTime();
-        if ( std::max( mStart, sStart ) >= std::min( mEnd, sEnd ) )
+        // Each scene's acquisition must fall inside ITS OWN orbit segment's
+        // absolute window. The old cross-check required the two windows to
+        // overlap, which every repeat-pass pair violates by construction
+        // (acquisitions days apart, segment windows minutes long) — a lawful
+        // interferometric pair was refused as ORBIT_EPOCH_MISMATCH. Window
+        // overlap is not evidence of a shared imaged area anyway; the
+        // geometric kernels below never depend on it.
+        const auto windowMatchesAcquisition = []( const InSarSceneTruth &scene ) {
+            const double start = scene.azimuthStartUtcSec + scene.orbit.startTime();
+            const double end = scene.azimuthStartUtcSec + scene.orbit.endTime();
+            // Orbit states usually pad the dwell; allow 10% of the segment
+            // (at least 1 s) on either side so a boundary acquisition is not
+            // rejected for sample-grid rounding.
+            const double tolerance = std::max( 1.0, 0.1 * std::abs( end - start ) );
+            return scene.acquisitionUtcSec >= start - tolerance
+                   && scene.acquisitionUtcSec <= end + tolerance;
+        };
+        if ( !windowMatchesAcquisition( master ) || !windowMatchesAcquisition( slave ) )
         {
             failCode( error, QStringLiteral( "ORBIT_EPOCH_MISMATCH" ),
-                      QStringLiteral( "absolute orbit windows do not overlap "
-                                      "(master [%1, %2] vs slave [%3, %4] UTC) — the "
-                                      "acquisitions cannot share an imaged area" )
-                          .arg( mStart )
-                          .arg( mEnd )
-                          .arg( sStart )
-                          .arg( sEnd ) );
+                      QStringLiteral( "acquisition time falls outside its orbit segment's "
+                                      "absolute window (master acq %1, orbit [%2, %3]; slave "
+                                      "acq %4, orbit [%5, %6] UTC) — the orbit time base and "
+                                      "the acquisition anchor disagree" )
+                          .arg( master.acquisitionUtcSec )
+                          .arg( master.azimuthStartUtcSec + master.orbit.startTime() )
+                          .arg( master.azimuthStartUtcSec + master.orbit.endTime() )
+                          .arg( slave.acquisitionUtcSec )
+                          .arg( slave.azimuthStartUtcSec + slave.orbit.startTime() )
+                          .arg( slave.azimuthStartUtcSec + slave.orbit.endTime() ) );
             return false;
         }
         out->orbitsShareAbsoluteBase = true;

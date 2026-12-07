@@ -742,17 +742,18 @@ bool processFile(const QString &sourcePath, const QString &targetPath,
 
     // Build band-name map from GDAL band descriptions (e.g. "B4") so that MTL/MTD
     // coefficients can be associated with the correct stacked band. When no
-    // descriptions are set, fall back to synthetic "B<index>" names so identity
-    // band mapping still works (raster band i == MTL band i).
+    // descriptions are set the map stays EMPTY: loadMetadata() then
+    // auto-discovers the band set keyed by METADATA band number. Synthetic
+    // "B<index>" names used to force an identity raster-band -> metadata-band
+    // mapping, so a single-band or subset stack silently received whatever
+    // coefficients sat at that position (wrong physics). With an empty map a
+    // subset that cannot be matched fails closed with "No calibration
+    // coefficients for band N" instead.
     QMap<int, QString> bandNames;
     for (int b = 1; b <= bandCount; ++b) {
         const QString desc = srcDataset.bandDescription(b);
         if (!desc.isEmpty())
             bandNames.insert(b, desc);
-    }
-    if (bandNames.isEmpty()) {
-        for (int b = 1; b <= bandCount; ++b)
-            bandNames.insert(b, QStringLiteral("B%1").arg(b));
     }
 
     CalibrationMetadata meta;
@@ -761,6 +762,29 @@ bool processFile(const QString &sourcePath, const QString &targetPath,
         if (errorMessage)
             *errorMessage = QStringLiteral("Failed to load calibration metadata: %1").arg(metaErr);
         return false;
+    }
+    // Without band descriptions the only available raster-band -> metadata-band
+    // relation is positional (raster band i == metadata band i). That relation
+    // is only sound when the metadata band numbers fit the raster's own band
+    // range: a single extracted band 4 (no description) versus an MTL carrying
+    // bands 1..7 cannot be resolved, and guessing "raster 1 == band 1" applies
+    // the wrong coefficients. Refuse and ask for descriptions instead.
+    if ( bandNames.isEmpty() )
+    {
+        for ( auto it = meta.bands.constBegin(); it != meta.bands.constEnd(); ++it )
+        {
+            if ( it.key() >= 1 && it.key() <= bandCount )
+                continue;
+            if ( errorMessage )
+                *errorMessage = QStringLiteral(
+                    "Cannot map calibration coefficients: raster bands carry no "
+                    "descriptions but the metadata declares band %1 outside the raster's "
+                    "1..%2 range — set per-band descriptions (BANDNAME/B4/...) so the "
+                    "coefficients can be associated with the right band" )
+                    .arg( it.key() )
+                    .arg( bandCount );
+            return false;
+        }
     }
 
     const OutputUnit unit = static_cast<OutputUnit>(method);

@@ -878,6 +878,23 @@ target_link_libraries(test_mixed_swarm_w1_28 PRIVATE
   Qt6::Test
 )
 
+# Issue sweep 2026-12-07: processing-algorithm honesty cases (cluster W1-30).
+add_executable(test_processing_swarm_w1_30 test_processing_swarm_w1_30.cpp)
+target_link_libraries(test_processing_swarm_w1_30 PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  qgis_core
+  sicnu_processing
+  GDAL::GDAL
+)
+target_include_directories(test_processing_swarm_w1_30 PRIVATE
+  ${CMAKE_SOURCE_DIR}
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_processing_swarm_w1_30)
+
 # R35-T03: catalog query admission, instrument parity, bounded JSON reads and
 # directory walks, checked tile math, single-open reader metadata.
 sicnu_add_io_test(test_r35_t03_data_io_catalog)

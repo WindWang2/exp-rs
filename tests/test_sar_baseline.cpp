@@ -146,19 +146,23 @@ TEST_CASE( "Pair truth: temporal baseline, wavelength consistency, absolute "
                                    makeScene( OrbitSegment{}, kMasterUtc, kWavelengthUm ),
                                    &pair, &error ) );
 
-    // Absolute anchors with disjoint orbit windows: the acquisitions cannot
-    // share an imaged area — refuse.
+    // Repeat-pass absolutes: each anchor is consistent with its OWN scene,
+    // but the two windows are 12 h apart and never overlap — the normal
+    // interferometric pair shape. The old cross-window overlap requirement
+    // refused exactly this lawful input (#2160 F-S-processing-03-02).
     InSarSceneTruth m = makeScene( master, kMasterUtc, kWavelengthUm );
-    m.azimuthStartUtcSec = 0.0; // absolute window [0, 60]
-    InSarSceneTruth s = makeScene( slaveOrbit, kMasterUtc, kWavelengthUm );
-    s.azimuthStartUtcSec = 100000.0; // absolute window [100000, 100060]
-    REQUIRE_FALSE( buildPairTruth( m, s, &pair, &error ) );
-    REQUIRE( error.contains( "ORBIT_EPOCH_MISMATCH" ) );
-
-    // Overlapping absolute windows pass and declare the shared base.
-    s.azimuthStartUtcSec = 20.0; // [20, 80] overlaps [0, 60]
+    m.azimuthStartUtcSec = kMasterUtc - 30.0; // orbit [0, 60] s → [kMaster-30, kMaster+30]
+    InSarSceneTruth s = makeScene( slaveOrbit, kMasterUtc + 12.0 * 3600.0,
+                                   kWavelengthUm );
+    s.azimuthStartUtcSec = s.acquisitionUtcSec - 30.0;
     REQUIRE( buildPairTruth( m, s, &pair, &error ) );
     REQUIRE( pair.orbitsShareAbsoluteBase );
+
+    // An anchor that disagrees with its own acquisition is a real epoch
+    // mismatch and still refuses.
+    s.azimuthStartUtcSec = kMasterUtc - 30.0;
+    REQUIRE_FALSE( buildPairTruth( m, s, &pair, &error ) );
+    REQUIRE( error.contains( "ORBIT_EPOCH_MISMATCH" ) );
 }
 
 TEST_CASE( "Pair baseline at ground matches the analytic translated-orbit "

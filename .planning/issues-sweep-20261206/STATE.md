@@ -186,6 +186,29 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   remain cross-file (plugin_runtime_host.cpp / provider.h are read-only).
   New suite: `tests/test_mixed_swarm_w1_28.cpp` (8 cases).
 
+- **W1-30 complete (processing algorithms, same stacked branch)**: 18
+  findings — 13 fixed, 4 already fixed upstream, 1 false positive.
+  Registration quality reports signed post-fit residuals (H·src − dst) from
+  an inlier-refitted homography instead of the displacement-minus-median
+  trend, and local support is grid-bucketed (O(n)); calibration no longer
+  synthesises B<i> names and refuses an un-mappable metadata band range;
+  declared-but-unrecognized/derived/conflicting SAR states are not
+  backscatter power; a reflectance stamp is withheld from mixed
+  thermal/QA/SCL band selections; MODIS sinusoidal georeferencing refuses
+  in-place output and publishes through staging; spectral-library writes
+  use QSaveFile; ROI windows are capped at 4e7 pixels and self-intersecting
+  polygons count each covered pixel once; the external unwrap provider
+  catches allocation/exception failures into its status contract;
+  terrainFlattenRaster uses the shared terrainGeometry layover/shadow
+  classes and always NaN-marks them (applyShadowMask only gates the mask
+  band); InSAR pair truth checks each acquisition against its own orbit
+  window (repeat-pass pairs pass). PolSAR's 2/3 volume convention is the
+  Freeman-Durden matrix reparameterised (false positive). The pair-network
+  duplicate overlap check is a cross-file follow-up
+  (sar_pair_network.cpp is not owned here). New suite:
+  `tests/test_processing_swarm_w1_30.cpp` (9 cases); the pre-existing
+  registration and pair-truth expectations were updated.
+
 ## Resuming on another machine
 
 1. Fetch `WindWang2/exp-rs`, check out the PR branch (see the open PR).
@@ -211,8 +234,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
 
 ## Remaining queue
 
-- W1 (P2 self-developed): 30–31, 33, 35, 37–42
-  (01–29, 32, 34, 36 have complete ledgers and `.done` markers).
+- W1 (P2 self-developed): 31, 33, 35, 37–42
+  (01–30, 32, 34, 36 have complete ledgers and `.done` markers).
 - W2: vendored QGIS core/gui P2 (23 clusters).
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
