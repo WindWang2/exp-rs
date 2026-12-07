@@ -484,6 +484,7 @@ std::unique_ptr<QgsSfcgalGeometry> QgsSfcgalGeometry::translate( const QgsVector
   {
     sfcgal::shared_prim prim = QgsSfcgalEngine::primitiveClone( mSfcgalPrim.get(), &errorMsg );
     resultGeom = QgsSfcgalEngine::toSfcgalGeometry( prim, mPrimType, &errorMsg );
+    THROW_ON_ERROR( &errorMsg );
     resultGeom->setPrimitiveTranslate( translation );
   }
   else
@@ -509,6 +510,7 @@ std::unique_ptr<QgsSfcgalGeometry> QgsSfcgalGeometry::scale( const QgsVector3D &
   {
     sfcgal::shared_prim prim = QgsSfcgalEngine::primitiveClone( mSfcgalPrim.get(), &errorMsg );
     resultGeom = QgsSfcgalEngine::toSfcgalGeometry( prim, mPrimType, &errorMsg );
+    THROW_ON_ERROR( &errorMsg );
     resultGeom->setPrimitiveScale( scaleFactor, center );
   }
   else
@@ -534,6 +536,7 @@ std::unique_ptr<QgsSfcgalGeometry> QgsSfcgalGeometry::rotate2D( double angle, co
   {
     sfcgal::shared_prim prim = QgsSfcgalEngine::primitiveClone( mSfcgalPrim.get(), &errorMsg );
     resultGeom = QgsSfcgalEngine::toSfcgalGeometry( prim, mPrimType, &errorMsg );
+    THROW_ON_ERROR( &errorMsg );
     resultGeom->setPrimitiveRotation( angle, { 0.0, 0.0, 1.0 }, center );
   }
   else
@@ -580,6 +583,7 @@ std::unique_ptr<QgsSfcgalGeometry> QgsSfcgalGeometry::rotate3D( double angle, co
   {
     sfcgal::shared_prim prim = QgsSfcgalEngine::primitiveClone( mSfcgalPrim.get(), &errorMsg );
     resultGeom = QgsSfcgalEngine::toSfcgalGeometry( prim, mPrimType, &errorMsg );
+    THROW_ON_ERROR( &errorMsg );
     resultGeom->setPrimitiveRotation( angle, axisVector, center );
   }
   else
@@ -992,16 +996,20 @@ void QgsSfcgalGeometry::primitiveSetParameter( const QString &name, const QVaria
 #if SFCGAL_VERSION_NUM >= SFCGAL_MAKE_VERSION( 2, 3, 0 )
 void QgsSfcgalGeometry::setPrimitiveTranslate( const QgsVector3D &translation )
 {
-  mPrimTransform.translate( mPrimTransform.column( 3 ).toVector3D() + translation.toVector3D() );
+  // Post-multiplying by T(translation) already adds to the matrix's existing
+  // translation; adding column(3) again applied the offset twice.
+  mPrimTransform.translate( translation.toVector3D() );
 }
 
 void QgsSfcgalGeometry::setPrimitiveScale( const QgsVector3D &scaleFactor, const QgsPoint &center )
 {
   QVector3D qCenter( center.x(), center.y(), center.z() );
-  QVector3D prevTrans = mPrimTransform.column( 3 ).toVector3D();
-  mPrimTransform.translate( prevTrans - qCenter );
+  // Scale around the centre: T(-c) * S * T(+c). The previous version also
+  // re-added the matrix's current translation on both sides and used the
+  // wrong sign for the centre on the second translate.
+  mPrimTransform.translate( -qCenter );
   mPrimTransform.scale( scaleFactor.toVector3D() );
-  mPrimTransform.translate( prevTrans + qCenter );
+  mPrimTransform.translate( qCenter );
 }
 
 void QgsSfcgalGeometry::setPrimitiveRotation( double angle, const QgsVector3D &axisVector, const QgsPoint &center )

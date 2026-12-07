@@ -193,7 +193,7 @@ bool QgsLayerTreeFilterProxyModel::nodeShown( QgsLayerTreeNode *node ) const
     }
     return false;
   }
-  else
+  else if ( node->nodeType() == QgsLayerTreeNode::NodeLayer )
   {
     QgsMapLayer *layer = QgsLayerTree::toLayer( node )->layer();
     if ( !layer )
@@ -209,6 +209,9 @@ bool QgsLayerTreeFilterProxyModel::nodeShown( QgsLayerTreeNode *node ) const
 
     return layerShown( layer );
   }
+
+  // NodeCustom (and any future node type) has no filterable map layer.
+  return false;
 }
 
 QVariant QgsLayerTreeFilterProxyModel::data( const QModelIndex &idx, int role ) const

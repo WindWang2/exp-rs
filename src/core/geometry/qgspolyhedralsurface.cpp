@@ -424,7 +424,10 @@ QgsPolyhedralSurface *QgsPolyhedralSurface::snappedToGrid( double hSpacing, doub
   for ( QgsPolygon *patch : mPatches )
   {
     // exterior ring
-    std::unique_ptr<QgsCurve> exteriorRing( static_cast< QgsCurve *>( patch->exteriorRing()->snappedToGrid( hSpacing, vSpacing, dSpacing, mSpacing, removeRedundantPoints ) ) );
+    const QgsCurve *exterior = patch->exteriorRing();
+    if ( !exterior )
+      continue; // empty patch: nothing to gridify
+    std::unique_ptr<QgsCurve> exteriorRing( static_cast< QgsCurve *>( exterior->snappedToGrid( hSpacing, vSpacing, dSpacing, mSpacing, removeRedundantPoints ) ) );
     if ( !exteriorRing )
     {
       return nullptr;

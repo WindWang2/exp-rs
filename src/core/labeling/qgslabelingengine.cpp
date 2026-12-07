@@ -732,7 +732,7 @@ void QgsLabelingEngine::drawLabelMetrics( pal::LabelPosition *label, const QgsMa
   }
   if ( margins.bottom() > 0 )
   {
-    const double bottomMargin = margins.top() / context.mapToPixel().mapUnitsPerPixel();
+    const double bottomMargin = margins.bottom() / context.mapToPixel().mapUnitsPerPixel();
     painter->drawLine( QPointF( rect.left(), rect.bottom() + bottomMargin ), QPointF( rect.right(), rect.bottom() + bottomMargin ) );
   }
 

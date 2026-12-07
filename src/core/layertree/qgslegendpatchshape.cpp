@@ -130,6 +130,7 @@ void QgsLegendPatchShape::readXml( const QDomElement &element, const QgsReadWrit
 {
   mGeometry = QgsGeometry::fromWkt( element.attribute( u"wkt"_s ) );
   mPreserveAspectRatio = element.attribute( u"preserveAspect"_s ).toInt();
+  mScaleToTargetSize = element.attribute( u"scaleToTargetSize"_s, u"1"_s ).toInt();
   mSymbolType = static_cast< Qgis::SymbolType >( element.attribute( u"type"_s ).toInt() );
 }
 
@@ -137,6 +138,7 @@ void QgsLegendPatchShape::writeXml( QDomElement &element, QDomDocument &, const 
 {
   element.setAttribute( u"wkt"_s, mGeometry.isNull() ? QString() : mGeometry.asWkt() );
   element.setAttribute( u"preserveAspect"_s, mPreserveAspectRatio ? u"1"_s : u"0"_s );
+  element.setAttribute( u"scaleToTargetSize"_s, mScaleToTargetSize ? u"1"_s : u"0"_s );
   element.setAttribute( u"type"_s, QString::number( static_cast< int >( mSymbolType ) ) );
 }
 

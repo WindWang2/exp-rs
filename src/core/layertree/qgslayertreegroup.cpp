@@ -130,12 +130,19 @@ QgsLayerTreeCustomNode *QgsLayerTreeGroup::insertCustomNode( int index, const QS
 QgsLayerTreeCustomNode *QgsLayerTreeGroup::insertCustomNode( int index, QgsLayerTreeCustomNode *node SIP_TRANSFER )
 {
   if ( node->nodeId().trimmed().isEmpty() )
+  {
+    // SIP_TRANSFER hands ownership to this call; a rejected node must not leak.
+    delete node;
     return nullptr;
+  }
 
   // Avoid registering two custom nodes with the same id
   const QStringList customNodeIds = findCustomNodeIds();
   if ( customNodeIds.contains( node->nodeId() ) )
+  {
+    delete node;
     return nullptr;
+  }
 
   insertChildNode( index, node );
   return node;

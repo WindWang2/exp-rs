@@ -25,7 +25,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #1934 | app | 165 (32/133) | 32 | 10 | 21 | 1 | 133 |
 | #1935 | build-ci-tests | 28 (8/20) | 0 | 0 | 0 | 0 | 28 |
 | #1936 | cli | 18 (4/14) | 4 | 1 | 3 | 0 | 14 |
-| #1937 | core | 939 (273/666) | 99 | 98 | 1 | 0 | 840 |
+| #1937 | core | 939 (273/666) | 113 | 112 | 1 | 0 | 826 |
 | #1938 | data | 40 (4/36) | 4 | 1 | 2 | 1 | 36 |
 | #1940 | experiment | 26 (3/23) | 3 | 0 | 3 | 0 | 23 |
 | #1941 | geospatial | 53 (12/41) | 12 | 3 | 9 | 0 | 41 |
@@ -51,7 +51,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #2170 | tests | 878 (273/605) | 0 | 0 | 0 | 0 | 878 |
 | #2171 | build-ci | 233 (86/147) | 0 | 0 | 0 | 0 | 233 |
 | #2172 | vendored | 29 (5/24) | 0 | 0 | 0 | 0 | 29 |
-| **total** | | **5478** | **637** | **491** | **96** | **40** | **4841** |
+| **total** | | **5478** | **651** | **505** | **96** | **40** | **4827** |
 
 `remaining` counts every finding not dispositioned in this PR; the issue stays
 open with that count. The resumable work packets are the 311 file-disjoint
@@ -496,10 +496,24 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-core-P2-44` | #1937 | P2 | confirmed | fixed | `a cached 2D line bounding box has no fake Z extent [R1-core-P2-44]` | Both cache sites now store NaN Z extents when the line has no Z. The case forces the cache with a far-away rectangle and asserts NaN zMinimum/zMaximum. |
 | `R1-core-P2-45` | #1937 | P2 | confirmed | fixed | `default NURBS knots and weights produce real evaluations [R1-core-P2-45]` | A non-positive tolerance falls back to 0.001 and the raw step count is capped at 100000 before the int conversion. The case calls curveToLine(0.0) and bounds the point count. |
 | `R1-core-P2-46` | #1937 | P2 | confirmed | fixed | `polyhedral surface assignment replaces the patch list [R1-core-P2-46]` | The assignment deletes and clears mPatches before cloning. The case assigns a one-patch surface over a two-patch surface and asserts a single patch. |
+| `R1-core-P2-47` | #1937 | P2 | confirmed | fixed | — | The location is owned by a sfcgal::shared_geom for the whole call and released after conversion. This build has WITH_SFCGAL=OFF, so the guarded block is compiled only in SFCGAL configurations; the change mirrors the existing make_shared_geom idiom. |
+| `R1-core-P2-48` | #1937 | P2 | confirmed | fixed | — | The result is wrapped in sfcgal::shared_geom before toWkb. SFCGAL is disabled in this build, so the guarded code compiles only in SFCGAL configurations; it uses the file's existing ownership idiom. |
+| `R1-core-P2-49` | #1937 | P2 | confirmed | fixed | — | The branch now builds QgsVector3D (with a size guard) so the variant type matches the declaration. SFCGAL is disabled in this build; the change is local and type-checked by the guarded declaration. |
 | `R1-core-P2-50` | #1937 | P2 | confirmed | fixed | `NURBS scroll tolerates an empty weight vector [R1-core-P2-50]` | The weights rotate only when their count matches the control points. The case clears the weights of a closed NURBS curve and scrolls it. |
 | `R1-core-P2-51` | #1937 | P2 | confirmed | fixed | `default NURBS knots and weights produce real evaluations [R1-core-P2-51]` | The constructor now generates a clamped uniform knot vector and unit weights when they are omitted. The case evaluates the midpoint and asserts finite coordinates plus validity. |
 | `R1-core-P2-52` | #1937 | P2 | confirmed | fixed | `zero-length multilinestring measured lines stay finite [R1-core-P2-52]` | When the total length is zero the M range is allocated across the vertex count (the same fallback a single zero-length line uses) instead of dividing by zero. The case measures two zero-length parts and asserts every M is finite. |
 | `R1-core-P2-53` | #1937 | P2 | confirmed | fixed | — | An empty component is skipped before curveToLine. The same defect exists in the READ-ONLY src/core/geometry/qgsmultisurface.cpp:134 (owned by another cluster) — reported cross-file rather than edited: its JSON writer needs the same null-shell guard. |
+| `R1-core-P2-54` | #1937 | P2 | confirmed | fixed | `snappedToGrid tolerates empty polyhedral patches [R1-core-P2-54]` | An empty patch is skipped. The case grids a surface whose only patch has no exterior ring and asserts an empty non-null surface. |
+| `R1-core-P2-55` | #1937 | P2 | confirmed | fixed | — | THROW_ON_ERROR now runs immediately after each toSfcgalGeometry call in translate/scale/rotate2D/rotate3D. SFCGAL is disabled in this build, so the guarded branches are not compiled here. |
+| `R1-core-P2-56` | #1937 | P2 | confirmed | fixed | — | Translation is now translate(translation); scaling is translate(-center), scale, translate(+center). SFCGAL is disabled in this build so the guarded functions are not compiled locally. |
+| `R1-core-P2-57` | #1937 | P2 | confirmed | fixed | `a triangle accepts a three-point compound curve ring [R1-core-P2-57]` | The cast is now qgsgeometry_cast and close() only runs for a real line string, leaving other curve types untouched. The case sets a three-point compound curve as the triangle's exterior ring. |
+| `R1-core-P2-58` | #1937 | P2 | confirmed | fixed | `snappedToGrid tolerates empty triangles [R1-core-P2-58]` | An empty triangle is skipped, matching the polyhedral fix. The case grids a TIN holding one empty triangle. |
+| `R1-core-P2-59` | #1937 | P2 | confirmed | fixed | `a corrupt WKB point count is refused before allocation` | The count is checked against int range and the bytes actually remaining before resize; otherwise a typed QgsWkbException is thrown. The case hand-builds a LineString header with 0xFFFFFFFF points and asserts the reader throws with an untouched polygon. |
+| `R1-core-P2-60` | #1937 | P2 | confirmed | fixed | — | The bottom branch now uses margins.bottom(). This is debug-drawing geometry; labeling suites pass. |
+| `R1-core-P2-61` | #1937 | P2 | confirmed | fixed | — | The recursive call now forwards symbol. Labeling suites pass. |
+| `R1-core-P2-62` | #1937 | P2 | confirmed | fixed | — | The layer branch is now explicitly NodeLayer and custom nodes fall through to false. Layer-tree suites pass. |
+| `R1-core-P2-63` | #1937 | P2 | confirmed | fixed | `rejected custom nodes do not leak` | Both rejection paths delete the node. The case inserts one node, then duplicate-id and empty-id nodes and checks they are refused (the deletes are visible under ASan). |
+| `R1-core-P2-67` | #1937 | P2 | confirmed | fixed | `legend patch scale-to-output-size survives XML` | A scaleToTargetSize attribute (default 1) is written and read. The case round-trips a patch with the flag disabled and asserts it stays false. |
 | `R1-data-P2-02` | #1938 | P2 | confirmed | fixed | `Smart collections reject predicates the query vocabulary cannot express [F-S-data-05-02]` | Duplicate of F-S-data-05-02 (R1 wrote the same SmartPredicate.op defect); fixed once in workspace_service.cpp and pinned by the same case. |
 | `R1-geospatial-P2-07` | #1941 | P2 | confirmed | fixed | `stage sweep keeps a live transaction's sidecars [R1-geospatial-P2-07]` | After reading the ledgers the sweep expands liveStagedPaths through atomic_fs::sidecarsFor() into liveSidecarPaths and exempts those paths whether pass 1 called them staged_file or pass 2 called them staged_sidecar. The regression creates a live staged GTiff plus its .aux.xml and asserts both survive remove=true. |
 | `R1-geospatial-P2-08` | #1941 | P2 | confirmed | fixed | — | Same defect as F-S-geospatial-07-01 (fallback reset HTTP timeouts to nullptr and dropped #809 for the rest of the probe); fixed once in probe.cpp by saving/restoring the scope values around the fallback open. |

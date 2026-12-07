@@ -225,7 +225,10 @@ QgsTriangulatedSurface *QgsTriangulatedSurface::snappedToGrid( double hSpacing, 
     if ( !triangle )
       continue;
 
-    std::unique_ptr<QgsCurve> exteriorRing( qgsgeometry_cast< QgsCurve *>( triangle->exteriorRing()->snappedToGrid( hSpacing, vSpacing, dSpacing, mSpacing, removeRedundantPoints ) ) );
+    const QgsCurve *exterior = triangle->exteriorRing();
+    if ( !exterior )
+      continue; // empty triangle
+    std::unique_ptr<QgsCurve> exteriorRing( qgsgeometry_cast< QgsCurve *>( exterior->snappedToGrid( hSpacing, vSpacing, dSpacing, mSpacing, removeRedundantPoints ) ) );
     if ( !exteriorRing )
     {
       return nullptr;

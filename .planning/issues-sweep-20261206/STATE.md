@@ -286,6 +286,18 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   cover the changes.
 
 
+- **W2-06 complete (vendored QGIS core geometry/layertree P2, same stacked
+  branch)**: 14 findings fixed. Empty polyhedral/TIN patches are skipped by
+  snappedToGrid; SFCGAL releases validity locations and centroids, reads
+  vector3 parameters as QgsVector3D, checks primitive conversions before
+  dereferencing and applies translate/scale once around the right centre;
+  triangle rings use a checked cast; WKB polygon reads validate the declared
+  point count against the buffer before resizing; labeling uses the bottom
+  margin and forwards the symbol into child rules; layer-tree filter models
+  handle NodeCustom and rejected custom nodes are deleted; legend patches
+  persist scaleToTargetSize. SFCGAL is OFF in this build, so those five
+  fixes compile only in SFCGAL configurations (noted in the ledger). New
+  suite: `tests/test_core_swarm_w2_06.cpp` (6 cases).
 - **W2-05 complete (vendored QGIS core geometry P2, same stacked branch)**:
   22 findings fixed. Three-tangent circles pass the correct second point of
   the crossing line; compound/curve-polygon/polyhedral assignment replaces
@@ -436,8 +448,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   `.done` markers (01–42); W1-42 recorded the cross-wave follow-ups
   (vendored QGIS mesh dataset/setMinimumNumberInputs -> W2, remaining
   otb_binary_morphological CHANNEL, windowed raster streaming).
-- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-05 complete,
-  W2-06..23 pending.
+- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-06 complete,
+  W2-07..23 pending.
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and
