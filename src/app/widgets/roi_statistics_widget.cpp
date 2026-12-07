@@ -15,6 +15,9 @@
 #include <qgsrectangle.h>
 #include <qgsgeometryengine.h>
 #include <qgspoint.h>
+#include <qgscoordinatetransform.h>
+#include <qgscoordinatereferencesystem.h>
+#include <qgsexception.h>
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -197,6 +200,23 @@ void RoiStatisticsWidget::computeStatistics()
             }
         }
     }
+    // The ROI geometry is in the ROI layer's CRS; the raster window and the
+    // pixel-centre test below work in the raster CRS. Reproject once on the
+    // GUI thread — otherwise a cross-CRS ROI silently reads the wrong region.
+    // An unknown CRS on either side cannot be transformed (and QGIS treats
+    // that as "same space"), so only known-but-different CRSes are reprojected.
+    const QgsCoordinateReferenceSystem roiCrs = m_roiLayer ? m_roiLayer->crs()
+                                                           : QgsCoordinateReferenceSystem();
+    const QgsCoordinateReferenceSystem rasterCrs = m_rasterLayer->crs();
+    if (!roiGeom.isNull() && roiCrs.isValid() && rasterCrs.isValid() && roiCrs != rasterCrs) {
+        QgsCoordinateTransform transform(roiCrs, rasterCrs, m_rasterLayer->transformContext());
+        try {
+            roiGeom.transform(transform);
+        } catch (const QgsCsException &) {
+            m_summaryLabel->setText(tr("Cannot reproject the ROI layer to the raster CRS."));
+            return;
+        }
+    }
     const QString roiWkt = roiGeom.isNull() ? QString() : roiGeom.asWkt();
     const QgsRectangle layerExtent = m_rasterLayer->extent();
 
@@ -286,14 +306,16 @@ void RoiStatisticsWidget::computeStatistics()
             return;
         }
 
-        // Decimation budget: without a ROI the window is the whole scene -
-        // read a downsampled grid (documented approximation) instead of
-        // materializing multi-GB full resolution. With a ROI the window is
-        // bounded by the drawn geometry at full resolution.
+        // Decimation budget: without a ROI the window is the whole scene and
+        // with a ROI it is the ROI's bounding box — either way a huge window
+        // must not be materialized at full resolution. The ROI test below
+        // samples pixel centres, so a decimated grid still tests membership
+        // (documented approximation) instead of allocating multi-GB buffers
+        // inside the pool worker (std::bad_alloc would terminate).
         constexpr double kMaxSamplePixels = 4.0e6;
         int bufW = xSize;
         int bufH = ySize;
-        if (roi.isNull() && static_cast<double>(xSize) * ySize > kMaxSamplePixels) {
+        if (static_cast<double>(xSize) * ySize > kMaxSamplePixels) {
             const double scale = std::sqrt(kMaxSamplePixels / (static_cast<double>(xSize) * ySize));
             bufW = std::max(1, static_cast<int>(xSize * scale));
             bufH = std::max(1, static_cast<int>(ySize * scale));

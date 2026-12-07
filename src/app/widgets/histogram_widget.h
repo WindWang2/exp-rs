@@ -118,6 +118,10 @@ private:
     void drawPiecewiseCurve( QPainter &painter, const QRect &chartRect );
     void drawStats( QPainter &painter, const QRect &statsRect );
     void closeDataset();
+    /// Invalidate every cached BandData and the cutoffs/piecewise state derived
+    /// from it, so a newly bound layer can never show the previous layer's
+    /// histogram under its own title.
+    void clearBandData();
     const BandData &activeBandData() const;
     /// True when @p reqId is still the widget's in-flight scan (GUI-thread only).
     bool isActiveRequest( uint64_t reqId ) const;

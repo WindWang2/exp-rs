@@ -7,6 +7,7 @@
 
 #include <QCryptographicHash>
 #include <QJsonDocument>
+#include <QSet>
 #include <QUuid>
 
 #include <utility>
@@ -340,7 +341,23 @@ QJsonObject missionSummaryJson( const MissionContext &ctx, int maxListItems )
     o.insert( QStringLiteral( "mission_id" ), ctx.missionId );
     o.insert( QStringLiteral( "project_ref" ), ctx.projectRef );
     o.insert( QStringLiteral( "fingerprint" ), missionContentFingerprint( ctx ) );
-    o.insert( QStringLiteral( "selection" ), selectionToJson( ctx.selection ) );
+    // A select-all must not serialize an unbounded id payload to the Agent:
+    // bound every selection id list exactly like visible_layers/recent_results
+    // and say explicitly when anything was dropped.
+    QJsonObject selection = selectionToJson( ctx.selection );
+    bool selectionTruncated = false;
+    for ( const char *keyName : { "layer_ids", "asset_ids", "result_ids", "dataset_ids",
+                                  "experiment_ids", "model_ids", "workflow_run_ids" } )
+    {
+        const QString key = QString::fromLatin1( keyName );
+        const QJsonArray full = selection.value( key ).toArray();
+        if ( maxListItems >= 0 && full.size() > maxListItems )
+            selectionTruncated = true;
+        selection.insert( key, truncateArray( full, maxListItems ) );
+    }
+    if ( selectionTruncated )
+        selection.insert( QStringLiteral( "truncated" ), true );
+    o.insert( QStringLiteral( "selection" ), selection );
     o.insert( QStringLiteral( "active_workflow" ), activeWorkflowToJson( ctx.activeWorkflow ) );
     o.insert( QStringLiteral( "active_temporal_context" ), temporalToJson( ctx.temporal ) );
     o.insert( QStringLiteral( "spatial" ), spatialToJson( ctx.spatial ) );
@@ -365,24 +382,24 @@ MissionContext missionContextFromSelection( const SelectionContextSnapshot &snap
     ctx.selection.workflowRunIds = snapshot.selectedWorkflowRunIds;
 
     auto pushUnique = []( QVector<WorkbenchObjectRef> &dst, ObjectKind kind, const QStringList &ids ) {
+        // One index per destination list instead of a linear scan per id:
+        // a select-all on thousands of objects stays O(n).
+        QSet<QString> seen;
+        seen.reserve( dst.size() + ids.size() );
+        for ( const auto &e : dst )
+        {
+            if ( e.kind == kind )
+                seen.insert( e.id );
+        }
         for ( const QString &id : ids )
         {
-            if ( id.isEmpty() )
+            if ( id.isEmpty() || seen.contains( id ) )
                 continue;
             WorkbenchObjectRef ref;
             ref.kind = kind;
             ref.id = id;
-            bool exists = false;
-            for ( const auto &e : dst )
-            {
-                if ( e.kind == kind && e.id == id )
-                {
-                    exists = true;
-                    break;
-                }
-            }
-            if ( !exists )
-                dst.push_back( ref );
+            dst.push_back( ref );
+            seen.insert( id );
         }
     };
 

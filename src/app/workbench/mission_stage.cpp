@@ -632,6 +632,12 @@ bool MissionTimeline::fromJson( const QJsonObject &obj, QString *error )
         const QJsonObject runObj = to.value( QStringLiteral( "run" ) ).toObject();
         t.run.kind = runObj.value( QStringLiteral( "kind" ) ).toString();
         t.run.id = runObj.value( QStringLiteral( "id" ) ).toString();
+        // Same fail-closed invariant as addTask()/transition(): a decoded
+        // timeline may not claim Running without a run authority. A tampered
+        // or legacy document must not make the MCP/Pi surfaces report a fake
+        // in-flight execution.
+        if ( t.status == MissionTaskStatus::Running && t.run.isNull() )
+            return fail( QLatin1String( kMissionErrStaleRun ) );
 
         decoded.mTaskIndex.insert( t.id, decoded.mTasks.size() );
         decoded.mTasks.push_back( std::move( t ) );

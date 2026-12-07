@@ -9,6 +9,7 @@
 #include "data/temporal_workspace_types.h"
 
 #include <QComboBox>
+#include <algorithm>
 #include <limits>
 #include <QDateEdit>
 #include <QDateTime>
@@ -104,13 +105,23 @@ void TemporalTimelineBar::paintEvent( QPaintEvent * )
     if ( max == min )
         max = min + 1;
 
-    // Filter window band (when a filter is active).
+    // Filter window band (when a filter is active). An open end arrives as 0
+    // (no start) or INT64_MAX (no end): clamp the window to the axis FIRST.
+    // Feeding INT64_MAX through (endpoint - min) and then casting the huge
+    // double to int is UB (the band position became garbage when only a start
+    // date was set).
     if ( m_toMs > m_fromMs )
     {
-        const int x0 = 8 + static_cast<int>( ( double )( m_fromMs - min ) / ( max - min ) *
-                                            ( width() - 16 ) );
-        const int x1 = 8 + static_cast<int>( ( double )( m_toMs - min ) / ( max - min ) *
-                                             ( width() - 16 ) );
+        const qint64 windowFrom = qBound( min, m_fromMs, max );
+        const qint64 windowTo = qBound( min, m_toMs, max );
+        const double axisSpan = static_cast<double>( max ) - static_cast<double>( min );
+        const double xMax = std::max( 8.0, static_cast<double>( width() - 8 ) );
+        const auto timeToX = [&]( qint64 t ) -> int {
+            const double ratio = ( static_cast<double>( t ) - static_cast<double>( min ) ) / axisSpan;
+            return static_cast<int>( qBound( 8.0, 8.0 + ratio * ( width() - 16 ), xMax ) );
+        };
+        const int x0 = timeToX( windowFrom );
+        const int x1 = timeToX( windowTo );
         QColor band = palette().color( QPalette::Highlight );
         band.setAlpha( 40 );
         painter.fillRect( x0, axisY - 10, qMax( 1, x1 - x0 ), 20, band );

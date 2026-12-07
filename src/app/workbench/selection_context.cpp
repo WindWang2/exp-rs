@@ -448,8 +448,15 @@ SelectionContext::SelectionContext( QObject *parent )
                  this, [this]( QgsMapLayer *layer ) { handleLayerWillBeRemoved( layer ); } );
         connect( QgsProject::instance(), qOverload<const QList<QgsMapLayer *> &>( &QgsProject::layersWillBeRemoved ),
                  this, [this]( const QList<QgsMapLayer *> &layers ) {
+                     // Batch removal (removeMapLayers / clear): tombstone every
+                     // doomed layer first, then re-broadcast ONCE. Refreshing
+                     // per layer would recompute and copy the whole layer table
+                     // N times for one user action.
+                     bool touched = false;
                      for ( QgsMapLayer *layer : layers )
-                         handleLayerWillBeRemoved( layer );
+                         touched = tombstoneLayer( layer ) || touched;
+                     if ( touched )
+                         refreshNow();
                  } );
         connect( QgsProject::instance(), qOverload<const QString &>( &QgsProject::layerWillBeRemoved ),
                  this, [this]( const QString & ) {
@@ -460,13 +467,23 @@ SelectionContext::SelectionContext( QObject *parent )
     }
 }
 
-void SelectionContext::handleLayerWillBeRemoved( QgsMapLayer *layer )
+bool SelectionContext::tombstoneLayer( QgsMapLayer *layer )
 {
     if ( !layer )
-        return;
+        return false;
+    // A batch removal announces the same layers through layersWillBeRemoved()
+    // AND the per-layer layerWillBeRemoved() signal. The first announcement
+    // tombstones; later ones must not re-broadcast (one refresh per batch).
+    // Compare the id too: a NEW layer may reuse a destroyed layer's address.
+    for ( const DyingLayer &existing : m_dyingLayers )
+    {
+        if ( existing.raw == layer && existing.id == layer->id() )
+            return false;
+    }
     DyingLayer tombstone;
     tombstone.guard = QPointer<QgsMapLayer>( layer );
     tombstone.raw = layer;
+    tombstone.id = layer->id();
     m_dyingLayers.append( tombstone );
     m_cacheValid = false;
     if ( m_cached.activeLayer == layer )
@@ -476,6 +493,13 @@ void SelectionContext::handleLayerWillBeRemoved( QgsMapLayer *layer )
     {
         m_canvas->setCurrentLayer( nullptr );
     }
+    return true;
+}
+
+void SelectionContext::handleLayerWillBeRemoved( QgsMapLayer *layer )
+{
+    if ( !tombstoneLayer( layer ) )
+        return;
     // Re-broadcast immediately (not on the debounce): consumers re-query and
     // never observe the doomed pointer across the removal.
     refreshNow();
@@ -662,9 +686,10 @@ SelectionContextSnapshot SelectionContext::computeSnapshot() const
     // project's layer map — it must never dereference the possibly-freed
     // pointer. Materialize that pointer set once per pass; the previous
     // per-probe mapLayers().values().contains() copied the whole layer map
-    // for every candidate layer.
+    // for every candidate layer. With no tombstones the set is never read, so
+    // skip the copy entirely (the common no-removal snapshot).
     QSet<const void *> liveLayerPointers;
-    if ( QgsProject::instance() )
+    if ( !m_dyingLayers.isEmpty() && QgsProject::instance() )
     {
         const QMap<QString, QgsMapLayer *> layers = QgsProject::instance()->mapLayers();
         liveLayerPointers.reserve( layers.size() );
