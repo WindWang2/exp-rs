@@ -286,6 +286,19 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   cover the changes.
 
 
+- **W2-12 complete (vendored QGIS core raster/settings P2, same stacked
+  branch)**: 19 findings fixed. The OpenCL hillshade program cache is locked;
+  hue/saturation tolerates null feedback; multiband fetch failure frees every
+  block and deduplicates the alpha band; insertRamp returns on the wrong
+  table type and Discrete rows match their 7 fields; all-NoData blocks
+  report no min/max (bounds + sentinel checks); the image middle-left copy
+  uses the right width; raster providers reject band <= 0; the file writer
+  checks each band's type and maps UInt32/Int32 correctly; raster elevation
+  ranges keep negative upper bounds and match candidates case-insensitively;
+  legacy resampling assigns the outer image; single-colour alpha fetches its
+  own band; gray/pseudocolor SLD export tolerate null enhancement/shader;
+  settings minValue is correct and removeSubRegistry removes children. New
+  suite: `tests/test_core_swarm_w2_12.cpp` (5 cases).
 - **W2-11 complete (vendored QGIS core providers P2, same stacked branch)**:
   18 findings — 17 fixed, 1 already fixed. ArcGIS async queries decrement the
   pending count on auth failure and curved geometry uses curveRings and flat
@@ -506,8 +519,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   `.done` markers (01–42); W1-42 recorded the cross-wave follow-ups
   (vendored QGIS mesh dataset/setMinimumNumberInputs -> W2, remaining
   otb_binary_morphological CHANNEL, windowed raster streaming).
-- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-11 complete,
-  W2-12..23 pending.
+- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-12 complete,
+  W2-13..23 pending.
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and

@@ -25,7 +25,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #1934 | app | 165 (32/133) | 32 | 10 | 21 | 1 | 133 |
 | #1935 | build-ci-tests | 28 (8/20) | 0 | 0 | 0 | 0 | 28 |
 | #1936 | cli | 18 (4/14) | 4 | 1 | 3 | 0 | 14 |
-| #1937 | core | 939 (273/666) | 197 | 195 | 2 | 0 | 742 |
+| #1937 | core | 939 (273/666) | 216 | 214 | 2 | 0 | 723 |
 | #1938 | data | 40 (4/36) | 4 | 1 | 2 | 1 | 36 |
 | #1940 | experiment | 26 (3/23) | 3 | 0 | 3 | 0 | 23 |
 | #1941 | geospatial | 53 (12/41) | 12 | 3 | 9 | 0 | 41 |
@@ -51,7 +51,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #2170 | tests | 878 (273/605) | 0 | 0 | 0 | 0 | 878 |
 | #2171 | build-ci | 233 (86/147) | 0 | 0 | 0 | 0 | 233 |
 | #2172 | vendored | 29 (5/24) | 0 | 0 | 0 | 0 | 29 |
-| **total** | | **5478** | **735** | **588** | **97** | **40** | **4743** |
+| **total** | | **5478** | **754** | **607** | **97** | **40** | **4724** |
 
 `remaining` counts every finding not dispositioned in this PR; the issue stays
 open with that count. The resumable work packets are the 311 file-disjoint
@@ -516,8 +516,27 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-core-P2-194` | #1937 | P2 | confirmed | fixed | `ZIP extraction closes directory handles and skips garbage entries [R1-core-P2-194]` | Each entry now zip_stat_init()s the struct and skips (with a log) when zip_stat_index fails or yields no name. The case lists a valid archive and asserts the real entry is present with no empty-name entries. |
 | `R1-core-P2-195` | #1937 | P2 | confirmed | fixed | `ZIP extraction closes directory handles and skips garbage entries [R1-core-P2-195]` | The loop was restructured: every exit path closes the handle (the directory and traversal skips included). The case extracts an archive with 64 directory entries and checks the process fd count stays flat on Unix. |
 | `R1-core-P2-196` | #1937 | P2 | confirmed | fixed | — | zip_fread's return is now compared with the declared length; a short read logs the expected/got byte counts and fails the extraction before any file is written. Crafting a libzip short read portably is awkward, so the corpus path is covered by test_swarm_fix_vendored (corrupt archives fail closed). |
+| `R1-core-P2-197` | #1937 | P2 | confirmed | fixed | — | The cancellation check is guarded by feedback. Hue/saturation suites pass. |
+| `R1-core-P2-198` | #1937 | P2 | confirmed | fixed | — | The error branch now returns false. Raster attribute table suites pass. |
+| `R1-core-P2-199` | #1937 | P2 | confirmed | fixed | — | The row now carries Min, Max, Class and the four colour components for the 7 declared fields; the inapplicable setRamp call was removed. Attribute-table suites pass. |
 | `R1-core-P2-20` | #1937 | P2 | confirmed | fixed | — | Both the Profile3D line-building loop and the DistanceVsElevationTable loop now skip a point whose interpolation failed. Covered by the profile generator suites. |
+| `R1-core-P2-200` | #1937 | P2 | confirmed | fixed | — | The cleanup iterates the whole bandBlocks map and deletes every entry (nullptr-safe). Multiband renderer suites pass. |
+| `R1-core-P2-201` | #1937 | P2 | confirmed | fixed | — | The alpha band is appended only when not already present. Multiband suites pass. |
+| `R1-core-P2-202` | #1937 | P2 | confirmed | fixed | `an all-NoData raster block has no minimum or maximum [R1-core-P2-202]` | Offsets are bounds-checked and the returned sample is rejected when it is the declared NoData sentinel (NaN sentinels compared with isnan). The case fills a Byte block entirely with its NoData value and asserts false plus NaN outputs. |
+| `R1-core-P2-203` | #1937 | P2 | confirmed | fixed | — | The memcpy length is now left. Block image suites pass. |
+| `R1-core-P2-204` | #1937 | P2 | confirmed | fixed | — | Both setters reject non-positive band numbers before indexing. Raster provider suites pass. |
+| `R1-core-P2-205` | #1937 | P2 | confirmed | fixed | — | A static QMutex guards the lookup/build; the lock spans the program build so two threads cannot race the cache entry. Hillshade suites pass. |
+| `R1-core-P2-206` | #1937 | P2 | confirmed | fixed | — | The loop now reads sourceDataType(i). Raster file writer suites pass. |
+| `R1-core-P2-207` | #1937 | P2 | confirmed | fixed | — | UInt32 maps to "UInt32" and Int32 has its own entry. Writer suites pass. |
+| `R1-core-P2-208` | #1937 | P2 | confirmed | fixed | `an all-negative per-band Z range has the correct upper bound [R1-core-P2-208]` | The initial upper bound is -max(). The case aggregates one (-50,-5) band and pins the result. |
+| `R1-core-P2-209` | #1937 | P2 | confirmed | fixed | — | The option is set on the expression and match() uses the default offset. Elevation-property suites pass. |
 | `R1-core-P2-21` | #1937 | P2 | confirmed | fixed | `referencedVariables walks every variable in the text [R1-core-P2-21]` | Matching now starts at the running index (plus a zero-length guard). The case walks four placeholders carrying three distinct @variables and asserts all three are found. |
+| `R1-core-P2-210` | #1937 | P2 | confirmed | fixed | — | The branches assign to the outer dstImg. Resample filter suites pass. |
+| `R1-core-P2-211` | #1937 | P2 | confirmed | fixed | `SLD export survives a null contrast enhancement and shader [R1-core-P2-211]` | The switch uses NoEnhancement when no enhancement is set. The case exports SLD from a renderer with a null enhancement and asserts no crash. |
+| `R1-core-P2-212` | #1937 | P2 | confirmed | fixed | — | The alpha band is fetched with its own block() call and a null block aborts the render. Single-colour renderer suites pass. |
+| `R1-core-P2-213` | #1937 | P2 | confirmed | fixed | `SLD export survives a null contrast enhancement and shader [R1-core-P2-213]` | toSld returns false, accept returns true and refresh returns early when mShader is null. The case exports SLD from a renderer built with a null shader. |
+| `R1-core-P2-214` | #1937 | P2 | confirmed | fixed | `removeSubRegistry removes a registered child [R1-core-P2-214]` | The condition is negated. The case registers and removes a child and checks the sub-registry list. |
+| `R1-core-P2-215` | #1937 | P2 | confirmed | fixed | `settings entries expose their configured minimum [R1-core-P2-215]` | Both return mMinValue. The case constructs int/int64 entries with negative minimums and checks them. |
 | `R1-core-P2-22` | #1937 | P2 | confirmed | fixed | — | The no-timezone path now returns a typed 'time zone: unsupported' preview. The current build enables QTimeZone, so the #else branch is compiled only in no-timezone configurations. |
 | `R1-core-P2-23` | #1937 | P2 | confirmed | fixed | — | The results check and the context copy are now taken under job->mutex; generateProfile runs on the copy and the results swap stays under the mutex. TSan would be the direct detector; profile suites pass. |
 | `R1-core-P2-24` | #1937 | P2 | confirmed | fixed | — | The append now takes the scalar radiusValue. The enclosing overlay function needs a live layer; expression suites pass. |

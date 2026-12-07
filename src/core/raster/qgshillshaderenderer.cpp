@@ -282,6 +282,10 @@ QgsRasterBlock *QgsHillshadeRenderer::block( int bandNo, const QgsRectangle &ext
       cl::Buffer resultLineBuffer( ctx, CL_MEM_WRITE_ONLY, outputDataTypeSize * width, nullptr, nullptr );
 
       static std::map<Qgis::DataType, cl::Program> programCache;
+      // Rendering runs on multiple threads with OpenCL; the cache and the
+      // programs it owns must not be mutated concurrently.
+      static QMutex programCacheMutex;
+      const QMutexLocker programCacheLocker( &programCacheMutex );
       cl::Program program = programCache[inputBlock->dataType()];
       if ( !program.get() )
       {

@@ -371,6 +371,10 @@ bool QgsSingleBandPseudoColorRenderer::toSld( QDomDocument &doc, QDomElement &el
   // create base structure
   QgsRasterRenderer::toSld( doc, element, context );
 
+  // A renderer without a shader has no colour map to serialise.
+  if ( !mShader )
+    return false;
+
   // look for RasterSymbolizer tag
   const QDomNodeList elements = element.elementsByTagName( u"sld:RasterSymbolizer"_s );
   if ( elements.size() == 0 )
@@ -443,6 +447,8 @@ bool QgsSingleBandPseudoColorRenderer::toSld( QDomDocument &doc, QDomElement &el
 
 bool QgsSingleBandPseudoColorRenderer::accept( QgsStyleEntityVisitorInterface *visitor ) const
 {
+  if ( !mShader )
+    return true;
   if ( const QgsColorRampShader *shader = dynamic_cast< const QgsColorRampShader * >( mShader->rasterShaderFunction() ) )
   {
     QgsStyleColorRampEntity entity( shader->sourceColorRamp() );
@@ -536,6 +542,9 @@ bool QgsSingleBandPseudoColorRenderer::refresh( const QgsRectangle &extent, cons
       setClassificationMax( max[0] );
       refreshed = true;
     }
+
+    if ( !mShader )
+      return refreshed;
 
     QgsColorRampShader *rampShader = dynamic_cast<QgsColorRampShader *>( mShader->rasterShaderFunction() );
     if ( rampShader && refreshed )

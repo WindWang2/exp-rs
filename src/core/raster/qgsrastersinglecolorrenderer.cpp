@@ -79,7 +79,14 @@ QgsRasterBlock *QgsRasterSingleColorRenderer::block( int, const QgsRectangle &ex
   std::shared_ptr< QgsRasterBlock > alphaBlock;
   if ( mAlphaBand > 0 )
   {
-    alphaBlock = inputBlock;
+    // Fetch the alpha band itself; reusing the value block made the renderer
+    // read colour values as opacity.
+    alphaBlock = std::shared_ptr< QgsRasterBlock >( mInput->block( mAlphaBand, extent, width, height, feedback ) );
+    if ( !alphaBlock )
+    {
+      QgsDebugError( u"No alpha band data!"_s );
+      return outputBlock.release();
+    }
   }
 
   if ( !outputBlock->reset( Qgis::DataType::ARGB32_Premultiplied, width, height ) )

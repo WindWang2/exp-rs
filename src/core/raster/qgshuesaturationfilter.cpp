@@ -155,7 +155,7 @@ QgsRasterBlock *QgsHueSaturationFilter::block( int bandNo, QgsRectangle const &e
 
   for ( int row = 0; row < height; ++row )
   {
-    if ( feedback->isCanceled() )
+    if ( feedback && feedback->isCanceled() )
       return nullptr;
 
     for ( int col = 0; col < width; ++col )

@@ -204,7 +204,7 @@ Qgis::RasterFileWriterResult QgsRasterFileWriter::writeDataRaster(
   const int dataTypeSize = QgsRasterBlock::typeSize( srcProvider->sourceDataType( 1 ) );
   for ( int i = 2; i <= nBands; ++i )
   {
-    if ( QgsRasterBlock::typeSize( srcProvider->sourceDataType( 1 ) ) != dataTypeSize )
+    if ( QgsRasterBlock::typeSize( srcProvider->sourceDataType( i ) ) != dataTypeSize )
     {
       return Qgis::RasterFileWriterResult::DestinationProviderError;
     }
@@ -1001,7 +1001,8 @@ void QgsRasterFileWriter::createVRT(
   dataTypes.insert( Qgis::DataType::Int8, u"Int8"_s );
   dataTypes.insert( Qgis::DataType::UInt16, u"UInt16"_s );
   dataTypes.insert( Qgis::DataType::Int16, u"Int16"_s );
-  dataTypes.insert( Qgis::DataType::UInt32, u"Int32"_s );
+  dataTypes.insert( Qgis::DataType::UInt32, u"UInt32"_s );
+  dataTypes.insert( Qgis::DataType::Int32, u"Int32"_s );
   dataTypes.insert( Qgis::DataType::Float32, u"Float32"_s );
   dataTypes.insert( Qgis::DataType::Float64, u"Float64"_s );
   dataTypes.insert( Qgis::DataType::CInt16, u"CInt16"_s );

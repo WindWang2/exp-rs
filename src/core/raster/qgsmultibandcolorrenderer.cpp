@@ -178,8 +178,11 @@ QgsRasterBlock *QgsMultiBandColorRenderer::block( int bandNo, QgsRectangle const
     return outputBlock.release();
   }
 
-  if ( mAlphaBand > 0 )
+  if ( mAlphaBand > 0 && !bands.contains( mAlphaBand ) )
   {
+    // An alpha band equal to one of the colour bands must not be fetched
+    // twice: the second fetch overwrote the map entry and leaked the first
+    // block.
     bands << mAlphaBand;
   }
 
@@ -204,11 +207,10 @@ QgsRasterBlock *QgsMultiBandColorRenderer::block( int bandNo, QgsRectangle const
     {
       // We should free the allocated mem from block().
       QgsDebugError( u"No input band"_s );
-      --bandIt;
-      for ( ; bandIt != bands.constBegin(); --bandIt )
-      {
-        delete bandBlocks[*bandIt];
-      }
+      // Release every block fetched so far (including the first one, which
+      // the old backwards loop skipped).
+      for ( auto blockIt = bandBlocks.cbegin(); blockIt != bandBlocks.cend(); ++blockIt )
+        delete blockIt.value();
       return outputBlock.release();
     }
   }
