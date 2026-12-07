@@ -91,6 +91,13 @@ bool PythonPluginAdapter::initialize( SicnuAppInterface *iface )
     if ( !m_workerNode || !m_workerNode->server )
     {
         qWarning() << "PythonPluginAdapter: Failed to acquire worker process from pool";
+        // A node acquired without a live server must be RELEASED: returning
+        // early used to leave it marked busy forever (the pool slot leaked).
+        if ( m_workerNode )
+        {
+            m_pool->releaseWorker( m_workerNode );
+            m_workerNode = nullptr;
+        }
         return false;
     }
 
@@ -126,9 +133,13 @@ bool PythonPluginAdapter::initialize( SicnuAppInterface *iface )
                       [this, workerId]( int id ) {
                           if ( m_workerNode && workerId == id )
                           {
-                              // Bridge stays bound to the old server until
-                              // workerRestarted re-binds; no extra action needed
-                              // beyond keeping isBusy reserved (pool side).
+                              // The pool deleteLater()s the old server: the
+                              // bridge must stop pointing at it NOW. A null
+                              // server makes in-flight/new py: calls fail
+                              // typed instead of touching freed memory;
+                              // workerRestarted binds the replacement.
+                              if ( m_bridge )
+                                  m_bridge->bindIpcServer( nullptr );
                               qWarning() << "PythonPluginAdapter: worker crashed for plugin"
                                          << m_packageName << "node" << id;
                           }

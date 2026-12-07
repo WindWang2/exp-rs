@@ -54,9 +54,14 @@ std::string inferModality( const LabDocument &lab )
     tokens.insert( token );
   if ( tokens.count( "sar" ) || tokens.count( "insar" ) ) return "sar";
   if ( has( "hyperspectral" ) || has( "高光谱" ) ) return "hyperspectral";
-  if ( has( "temporal" ) || has( "phenology" ) || has( "时序" ) ) return "temporal";
-  if ( has( "terrain" ) || tokens.count( "dem" ) || has( "地形" ) ) return "terrain";
-  if ( has( "cartograph" ) || has( "制图" ) ) return "cartography";
+  // temporal/terrain/cartography are workflow THEMES, not asset modalities.
+  // Emitting them here made those recipes unreachable: the router compares
+  // against the closed asset vocabulary (optical/sar/dem/...), so no request
+  // with a known modality could ever equal "temporal"/"terrain". Such
+  // recipes carry no modality constraint (empty).
+  if ( has( "temporal" ) || has( "phenology" ) || has( "时序" ) ) return std::string();
+  if ( has( "terrain" ) || tokens.count( "dem" ) || has( "地形" ) ) return std::string();
+  if ( has( "cartograph" ) || has( "制图" ) ) return std::string();
   if ( has( "spectral" ) || has( "光谱" ) || has( "ndvi" ) || has( "fusion" ) ||
        has( "atmospheric" ) || has( "enhancement" ) || has( "pca" ) ||
        has( "mosaic" ) || has( "classification" ) || has( "obia" ) ||

@@ -267,6 +267,24 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   six vector algorithms, otb_tool_wrapper, gdal_grid) still need the same
   guards cross-file.
 
+- **W1-37 complete (python isolated/SDK, recipes, trace, science context,
+  same stacked branch)**: 17 findings — 9 fixed, 4 already fixed upstream,
+  4 deferred with concrete proposals. Python algorithm registration is
+  first-owner-wins (builtin/shared ids refused before the sink; unload
+  releases only own ids); the bridge unbinds its IPC server immediately on
+  worker loss; a server-less acquired node is released; the pool no longer
+  restores a stale isBusy after a backoff-time unload; recipe compilation
+  emits only asset-vocabulary modalities (legacy theme values normalized in
+  the router; lab05 artifacts regenerated); Trace's sink/mutex live on a
+  never-destroyed holder and publish re-checks enabled under the lock; the
+  capability router treats an unknown modality as typed unknown (conflict
+  verdicts keep precedence); the recipe router drops zero-score matches for
+  any signal and stops excluding unknown/thermal assets. Deferred: IPC
+  server thread-safety, async worker start, SDK progress/cancel plumbing and
+  the broker lock-scope restructure (proposals recorded in the ledger). New
+  suite: none separate — recipe/science-context/trace/python-channel suites
+  cover the changes.
+
 ## Resuming on another machine
 
 1. Fetch `WindWang2/exp-rs`, check out the PR branch (see the open PR).
@@ -292,8 +310,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
 
 ## Remaining queue
 
-- W1 (P2 self-developed): 37–42
-  (01–36 have complete ledgers and `.done` markers).
+- W1 (P2 self-developed): 38–42
+  (01–37 have complete ledgers and `.done` markers).
 - W2: vendored QGIS core/gui P2 (23 clusters).
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).

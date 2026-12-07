@@ -442,20 +442,42 @@ void FileTraceSink::openFile_locked()
 // ---------------------------------------------------------------------------
 
 std::atomic<bool> Trace::s_enabled{ false };
-std::mutex Trace::s_mutex;
-std::shared_ptr<ITraceSink> Trace::s_sink;
+
+namespace
+{
+/// The sink + its mutex live on a never-destroyed heap object (the
+/// ExecutionTelemetry discipline, #1767 / R1-5): a function-local static
+/// std::mutex/shared_ptr is destroyed at process exit while un-reclaimed
+/// worker threads may still call publish(), which is exactly the exit-time
+/// UB this file fixed for telemetry. The header still declares the old
+/// private members; they are intentionally left undefined (trace.h is
+/// read-only for this cluster — cross-file doc cleanup).
+struct TraceSinkState
+{
+    std::mutex mutex;
+    std::shared_ptr<ITraceSink> sink;
+};
+
+TraceSinkState &traceSinkState()
+{
+    static TraceSinkState *state = new TraceSinkState();
+    return *state;
+}
+} // namespace
 
 void Trace::install( std::shared_ptr<ITraceSink> sink )
 {
-    std::lock_guard<std::mutex> lock( s_mutex );
-    s_sink = std::move( sink );
-    s_enabled.store( static_cast<bool>( s_sink ), std::memory_order_relaxed );
+    TraceSinkState &state = traceSinkState();
+    std::lock_guard<std::mutex> lock( state.mutex );
+    state.sink = std::move( sink );
+    s_enabled.store( static_cast<bool>( state.sink ), std::memory_order_relaxed );
 }
 
 std::shared_ptr<ITraceSink> Trace::sink()
 {
-    std::lock_guard<std::mutex> lock( s_mutex );
-    return s_sink;
+    TraceSinkState &state = traceSinkState();
+    std::lock_guard<std::mutex> lock( state.mutex );
+    return state.sink;
 }
 
 bool Trace::enabled()
@@ -469,8 +491,11 @@ void Trace::publish( const TraceEvent &event )
         return;
     std::shared_ptr<ITraceSink> sink;
     {
-        std::lock_guard<std::mutex> lock( s_mutex );
-        sink = s_sink;
+        TraceSinkState &state = traceSinkState();
+        std::lock_guard<std::mutex> lock( state.mutex );
+        if ( !s_enabled.load( std::memory_order_relaxed ) )
+            return; // install(nullptr) won between the fast check and the lock
+        sink = state.sink;
     }
     if ( !sink )
         return;
