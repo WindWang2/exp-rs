@@ -24,6 +24,7 @@
 #include "jobs/job_engine.h"
 #include "jobs/job_types.h"
 #include "runtime/chunk/chunk_pipeline.h"
+#include "support/bounded_wait.h"
 
 #include <atomic>
 #include <chrono>
@@ -284,17 +285,17 @@ TEST_CASE( "Cancellation reaches the body through the engine cancel hook",
     // started — under loaded-machine timing the queued-cancel won the race
     // and the body never ran. Poll the snapshot for Running first.
     bool cancelled = false;
-    for ( int i = 0; i < 600 && !cancelled; ++i )
-    {
-        const auto current = eng.snapshot( id );
-        if ( current.has_value() && current->state == JobState::Running )
-        {
-            if ( eng.cancel( id ) )
-                cancelled = true;
-        }
-        else
-            std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
-    }
+    REQUIRE( sicnu_test::waitUntil(
+        [&]() {
+            const auto current = eng.snapshot( id );
+            if ( current.has_value() && current->state == JobState::Running )
+            {
+                if ( eng.cancel( id ) )
+                    cancelled = true;
+            }
+            return cancelled;
+        },
+        6000, [] { return "job reaches Running and its cancel succeeds"; } ) );
     REQUIRE( cancelled );
     eng.waitUntilIdleForTests( 15000 );
 

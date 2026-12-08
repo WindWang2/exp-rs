@@ -268,16 +268,16 @@ void ResultsPanelWidget::onExport()
     m_exportRunning = true;
     m_exportBtn->setText( tr( "Cancel export" ) );
 
-    QVector<sicnu::outputs::OutputRecord> selected{ record };
+    QVector<sicnu::outputs::OutputRecord> exportSelection{ record };
     auto cancel = m_exportCancel;
     auto *watcher = new QFutureWatcher<sicnu::outputs::ExportResult>( this );
     connect( watcher, &QFutureWatcher<sicnu::outputs::ExportResult>::finished, this,
              &ResultsPanelWidget::onExportFinished );
     watcher->setFuture( QtConcurrent::run(
-        [selected, dest, cancel]() {
+        [exportSelection, dest, cancel]() {
             sicnu::outputs::ExportOptions options;
             options.shouldStop = [cancel]() { return cancel->load(); };
-            return sicnu::outputs::exportOutputsToDirectory( std::vector<sicnu::outputs::OutputRecord>( selected.cbegin(), selected.cend() ),
+            return sicnu::outputs::exportOutputsToDirectory( std::vector<sicnu::outputs::OutputRecord>( exportSelection.cbegin(), exportSelection.cend() ),
                                                              dest.toStdString(), options );
         } ) );
 }

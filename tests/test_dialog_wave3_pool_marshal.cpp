@@ -106,6 +106,8 @@ TEST_CASE( "doctor dialog destroyed mid-examination survives the pool landing",
     // ASan and corrupts the heap under glibc).
     REQUIRE( sicnu_test::waitUntil(
         [] {
+            // Pump first: waitUntil evaluates the predicate before waiting,
+            // so the drain work must live inside the predicate itself.
             QCoreApplication::processEvents();
             sicnu::app::RsScanPool::instance().pool().waitForDone( 5 );
             return true;

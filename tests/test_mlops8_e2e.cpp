@@ -25,6 +25,7 @@
 #include "data/artifact_store.h"
 #include "experiment/experiment_store.h"
 #include "experiment/experiment_types.h"
+#include "support/bounded_wait.h"
 #include "experiment/bridge/workflow_experiment_adapter.h"
 #include "jobs/job_engine.h"
 #include "processing/framework/task_center.h"
@@ -271,19 +272,19 @@ TEST_CASE( "cancelled tracked pipeline auto-records Cancelled", "[mlops8][e2e]" 
 
     // Wait until the first step is actually running, then cancel the run.
     bool stepRunning = false;
-    for ( int attempt = 0; attempt < 300; ++attempt )
-    {
-        if ( const auto run = fx.coordinator.runForPipeline( pipelineId ) )
-        {
-            const auto plan = run->stepPlan( "first" );
-            if ( plan && plan->status == "Running" )
+    REQUIRE( sicnu_test::waitUntil(
+        [&]() {
+            if ( const auto run = fx.coordinator.runForPipeline( pipelineId ) )
             {
-                stepRunning = true;
-                break;
+                const auto plan = run->stepPlan( "first" );
+                if ( plan && plan->status == "Running" )
+                {
+                    stepRunning = true;
+                }
             }
-        }
-        std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
-    }
+            return stepRunning;
+        },
+        3000, [] { return "first pipeline step reaches Running"; } ) );
     REQUIRE( stepRunning );
     REQUIRE( fx.coordinator.cancelRun( pipelineId ) );
     flags->second.store( true ); // cooperative executor exit
