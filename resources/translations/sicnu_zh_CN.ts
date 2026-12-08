@@ -1547,6 +1547,22 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
 <context>
     <name>DataDoctorDialog</name>
     <message>
+        <source>Export Report (JSON)…</source>
+        <translation>导出报告(JSON)…</translation>
+    </message>
+    <message>
+        <source>Export Report (HTML)…</source>
+        <translation>导出报告(HTML)…</translation>
+    </message>
+    <message>
+        <source>JSON report (*.json)</source>
+        <translation>JSON 报告(*.json)</translation>
+    </message>
+    <message>
+        <source>HTML report (*.html)</source>
+        <translation>HTML 报告(*.html)</translation>
+    </message>
+    <message>
         <source>Datasets to examine</source>
         <translation>待检查数据集</translation>
     </message>
@@ -42808,6 +42824,10 @@ Saved scripts are auto loaded on QGIS startup.</source>
 </context>
 <context>
     <name>QgsFieldMappingModel</name>
+    <message>
+        <source>Field Mapping</source>
+        <translation>字段映射</translation>
+    </message>
     <message>
         <source>Source Expression</source>
         <translation>源表达式</translation>
@@ -93637,6 +93657,34 @@ Object labels already assigned to this class are not cleared automatically and c
 <context>
     <name>RuntimeObservabilityDialog</name>
     <message>
+        <source>Threshold alerts</source>
+        <translation>阈值告警</translation>
+    </message>
+    <message>
+        <source>Export Metrics (CSV)…</source>
+        <translation>导出指标(CSV)…</translation>
+    </message>
+    <message>
+        <source>Export Metrics (JSON)…</source>
+        <translation>导出指标(JSON)…</translation>
+    </message>
+    <message>
+        <source>CSV metrics (*.csv)</source>
+        <translation>CSV 指标(*.csv)</translation>
+    </message>
+    <message>
+        <source>JSON metrics (*.json)</source>
+        <translation>JSON 指标(*.json)</translation>
+    </message>
+    <message>
+        <source>All metrics below their configured thresholds.</source>
+        <translation>所有指标均低于配置阈值。</translation>
+    </message>
+    <message>
+        <source>Threshold alerts: %1</source>
+        <translation>阈值告警:%1</translation>
+    </message>
+    <message>
         <source>GPU inventory</source>
         <translation>GPU 清单</translation>
     </message>
@@ -95788,6 +95836,46 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
 </context>
 <context>
     <name>StacBrowserDialog</name>
+    <message>
+        <source>cancelled</source>
+        <translation>已取消</translation>
+    </message>
+    <message>
+        <source>Validate Page COGs</source>
+        <translation>校验整页 COG</translation>
+    </message>
+    <message>
+        <source>Validate Item COGs</source>
+        <translation>校验整个 Item 的 COG</translation>
+    </message>
+    <message>
+        <source>Cancel COG Batch</source>
+        <translation>取消 COG 批量校验</translation>
+    </message>
+    <message>
+        <source>Export Batch Report (JSON)…</source>
+        <translation>导出批量报告(JSON)…</translation>
+    </message>
+    <message>
+        <source>JSON report (*.json)</source>
+        <translation>JSON 报告(*.json)</translation>
+    </message>
+    <message>
+        <source>No COG-like assets to validate.</source>
+        <translation>没有可校验的 COG 类资产。</translation>
+    </message>
+    <message>
+        <source>Validating %1/%2 asset(s)…</source>
+        <translation>正在校验资产 %1/%2…</translation>
+    </message>
+    <message>
+        <source>Batch finished: %1 asset(s), %2 pass, %3 fail, %4 not-applicable, %5 unreachable, %6 cancelled.</source>
+        <translation>批量校验完成:共 %1 项资产,%2 通过,%3 失败,%4 不适用,%5 不可达,%6 已取消。</translation>
+    </message>
+    <message>
+        <source>Failed to write the batch report.</source>
+        <translation>批量报告写入失败。</translation>
+    </message>
     <message>
         <source>STAC Data Browser</source>
         <translation>STAC 数据浏览</translation>
@@ -103778,6 +103866,28 @@ Pick a preset template on the right or build a pipeline with the toolbar</source
     <message>
         <source>&lt;p&gt;Current value: %1&lt;/p&gt;</source>
         <translation>&lt;p&gt;当前值：%1&lt;/p&gt;</translation>
+    </message>
+</context>
+<context>
+    <name>QgsAbstractContentCache</name>
+    <message>
+        <source>%3 request failed [error: %1 - url: %2]</source>
+        <translation>%3 请求失败[错误:%1 - URL:%2]</translation>
+    </message>
+    <message>
+        <source>%4 request error [status: %1 - reason phrase: %2] for %3</source>
+        <translation>%4 请求出错[状态:%1 - 原因短语:%2],URL:%3</translation>
+    </message>
+</context>
+<context>
+    <name>QgsProjectStoredObjectManagerModel</name>
+    <message>
+        <source>Rename Layout</source>
+        <translation>重命名布局</translation>
+    </message>
+    <message>
+        <source>There is already a layout named “%1”.</source>
+        <translation>已存在名为“%1”的布局。</translation>
     </message>
 </context>
 </TS>

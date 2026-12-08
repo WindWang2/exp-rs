@@ -47,6 +47,15 @@ GOAL 写 "development preset `build-dev`":`CMakePresets.json` 无同名 preset,`
 
 justified 为"上游内核超时兜底 + 有意的可移植性纪律";二期 E 复用既有 `pi/test/prompts_bridge.test.mjs` 基建,不新增敌意主机面。记为 considered-not-taken(YAGNI)。
 
+## D-012 · WP B `report` 子命令的输入契约(最小实现)
+
+`report <in> --format html|json --out <path>` 只接受 **`sicnu.doctor-report/1`** JSON 文档作为输入(`kind:"sicnu.doctor-report"`);`--format json` 输出规范化后的同 schema 文档,`--format html` 经内核 `renderDoctorReportHtmlFromDoc` 渲染。不接受 `doctor_batch` 或 HTML 作为输入:前者可通过 `run --json` 的 report/1 输出获得,后者有损、无法还原 findings(YAGNI;不做 batchItemsFromJson 往返解析)。`run` 的 `--json` data 即 report/1 文档。退出码映射(ADR 0211 表;**退出码讲命令本身,数据质量结论在报告的 summary/errors 里**,脚本可区分"数据坏"与"工具失败"):批量正常完成(含发现)→ 0;SIGINT/合作中断 → 4 CANCELLED;缺参/未知子命令/`--timeout` 非法/`<in>` 不可读或非 report/1/`--out` 不可写 → 6 INVALID_INPUT。与 env-doctor 的差异(env-doctor 把环境退化映射为 2)系语义不同:env-doctor 评估的是环境健康度,doctor 评估的数据质量是"成功回答的问题"。
+
 ## D-011 · 测试命名与宿主
 
 CTest 名按 Autonomy default #3:`test_data_doctor_batch`(扩展现有文件)、`test_observability_export`、`test_stac_cog_batch`、`test_mcp_prompts_schema`(新,Catch2 + sicnu_test_main)、`cli_data_doctor`(cli_outputs.py 范式子进程脚本测试,注册方式照 `tests/cli_outputs.py` 的 CTest 集成)。STAC 测试仅用本地 loopback HTTP 夹具(沿用一期 `test_stac_cog_validation` 的夹具;若其夹具依赖 #2265 的 SICNU_COG_ALLOW_PRIVATE 之外的机制,以 master 现状为准)。
+
+## D-013 · `src/runtime/CMakeLists.txt` 的一行机械注册(写范围豁免)
+
+`observability_export.cpp` 使用 jsoncpp,`sicnu_runtime` 原链接集无 jsoncpp → 首次全量链接失败(undefined reference)。选项:(a) 测试目标直接链 jsoncpp(库级符号空洞遗留);(b) 给 sicnu_runtime 补 `jsoncpp` PUBLIC 链接(改 `src/runtime/CMakeLists.txt`,字面上超出写范围枚举)。
+**取 (b)**:依据一期 REVIEW_LOG R3-3 / D-002 确立的"机械注册豁免"(CMake 注册行是新增文件的机械伴随物,非语义改动);改动 1 行 + 3 行注释,库仍 Qt-free/GDAL-free。已记入 EVIDENCE。

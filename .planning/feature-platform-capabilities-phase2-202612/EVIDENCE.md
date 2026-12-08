@@ -19,9 +19,57 @@
 
 资源硬约束记录:Linux 主机,16 核 / 64 GB;`ps`/`uptime` 可测 → 触发条件可执行,构建期 -j2、RSS>70%(≈45 GB)或 load>24 时降 -j1,60 s 间隔采样。
 
-## Phase 1 — WP A
+## Phase 1 — WP A(Data Doctor 二期)
 
-(进行中,完成后补:命令、退出码、测试输出、`git status --porcelain` 全文)
+实现:内核 `runBatchConcurrent`(data_doctor_batch.{h,cpp},共享单文件执行辅助,顺序版语义逐字保留)+ inspect 相位内检查点(R2-4,data_doctor.cpp band/layer/dim 三处 DOCTOR_CHECKPOINT)+ `data_doctor_report_render.{h,cpp}`(report/1 JSON + HTML 转义,doc 化渲染单权威)+ `data_doctor_audit.{h,cpp}`(JSON-lines,indentation="" 单行)+ 面板(并发 2、导出按钮、审计钩子、setAuditPath/auditPath/exportReport)。
+
+| 验证 | 结果 |
+| --- | --- |
+| `cmake --build build-dev -j2 --target test_data_doctor_batch`(后台监视 ps/uptime,60 s 采样) | exit 0 |
+| `QT_QPA_PLATFORM=offscreen ctest -R test_data_doctor_batch -j1`(build-dev/tests) | **12/12 = 100% passed**(多输入、单输入失败不影响其它、取消、并发、零预算超时、report/1 形状、HTML 转义、审计行) |
+
+TDD 红灯记录:首跑 10/12,两红灯 → (1) 测试断言过严(转义后惰性文本含 "onerror" 属预期,修测试);(2) 真缺陷(jsoncpp StreamWriterBuilder 默认缩进把审计行折成多行,内核改 indentation="")。红→绿闭环。
+
+资源记录:生成器为 Unix Makefiles(GOAL 的 Ninja 措辞按并行度语义执行:make -j2);RSS/负载可测,未触发降档(64 GB 宿主,峰值 RSS 远低于 70% 阈值)。
+
+## Phase 2 — WP B(CLI data-doctor)
+
+实现:`src/cli/data_doctor_commands.{h,cpp}`(run/report;exprs::ExitCode;CliErrorDetails 四元组;中断谓词接 cliIsInterrupted);`cli_commands.cpp` 仅 +6 行(include/isCliCommand/分发分支);`tests/cli_data_doctor.py`(子进程,17 检查)+ CTest `cli_data_doctor` 注册;`docs/cli/data-doctor.md`。
+退出码映射见 DECISIONS D-012(批量完成=0,数据质量在 report.summary;缺参=E-6)。
+语法级验证:`g++ -fsyntax-only` 通过(抓到并修复 parseFromStream 需 istream 的真错误);子进程测试待 CLI 二进制链接后运行(见 Phase 6)。
+
+## Phase 3 — WP C(可观测导出/告警)
+
+实现:`src/runtime/observability/observability_export.{h,cpp}`(Qt-free:recentExportRecords 最近 N 条 ≤10,000 上限、RFC 4180 CSV、observability-metrics/1 JSON、evaluateObservabilityThresholds 纯函数,默认 90% / 5条60s,禁用哨兵语义);面板:导出按钮(CSV/JSON,路径记忆 preferences/observability/lastExportDir)、阈值评估接线(QSettings 三键 + 名称键控的故障窗口簿记)、observabilityAlertRaised 信号 + 主窗状态栏通知、m_alertSummary 标签。
+验证:`QT_QPA_PLATFORM=offscreen ctest -R test_observability_export -j1` 与面板套件 → Phase 6 汇总;gate #3 禁词扫描 `grep -icE 'clear|remove|delete|reset' runtime_observability_dialog.cpp` → **0**(exportMetrics/evaluateAlerts 全部以 setRowCount(0)/setText 风格书写)。
+
+## Phase 4 — WP D(STAC 批量校验)
+
+实现:`src/geospatial/cog/cog_batch.{h,cpp}`(add-only;4 workers、20 s 预算在相位边界、预算耗尽→unreachable+detail、批量取消→cancelled、进度回调);stac_browser_dialog.{h,cpp} 追加批量行(整页/整 Item 按钮、进度标签、取消按钮、JSON 导出按钮),landing 走同一徽标状态机,generation/ownerKey 纪律沿用;hideEvent 同时取消批量。未触碰 #2265 关心的 loadSelectedAsset / validateCogRemote 内部(冲突面最小化,D-003)。
+验证:`ctest -R test_stac_cog_batch -j1` → Phase 6 汇总(本地 loopback HttpRangeServer 夹具,6 用例:顺序整页、取消、预算→unreachable、进度、对话框整页+导出、整 Item 双资产)。
+
+## Phase 5 — WP E(prompts schema)
+
+实现:recipe_catalog.{h,cpp}(`slotArgumentSchema` 静态投影 {"type":"string"}+x-sicnu-slot-kind+description;`promptSummaries` 增 schema + descriptionLocale{en,zh},zh 缺省回退 en;`promptArguments(name, error)` 供 get);mcp_server.cpp `handlePromptsGet` 追加 result["arguments"](仅该分支,+8 行);`pi/exp-rs-spatial.ts` 两个工具描述段补 schema/本地化说明(仅描述文本)。
+| 验证 | 结果 |
+| --- | --- |
+| `node --test pi/test/prompts_bridge.test.mjs` | **exit 0,3/3 pass** |
+| `ctest -R test_mcp_prompts_schema -j1` | Phase 6 汇总(4 用例:投影一致性、list schema+locale、get arguments、zh 回退) |
+
+## Phase 6 — 测试/文档/翻译(进行中)
+
+| 项 | 结果 |
+| --- | --- |
+| `python scripts/check_translation_freshness.py --repo-root .` | **PASS(exit 0,unfinished=0,new messages=0)** — 首跑 FAIL 8 项:2 项为我方(导出对话框默认文件名误用 tr → 改 QStringLiteral)、1 项为我方(新徽标串 "cancelled" 补 zh)、5 项为 master 基线即缺的 vendored src/core 串(其译文在开放 PR #2262 中未合入)→ 已在本 track 写范围内(.ts)补 5 条 zh 译文后通过 |
+| `docs/ui-architecture.md` §35/36/37 | 已增补 phase-2 段 |
+| CHANGELOG.md | 已加 phase-2 节 |
+| 存在性断言 | 待最后提交前执行 |
+| gate 全量 ctest | **全部通过**:`test_data_doctor_batch` 12/12 · `test_data_doctor_dialog` 6/6 · `test_observability_export` 7/7 · `test_runtime_observability_dialog` 6/6 · `test_stac_cog_batch` 7/7 · `test_stac_cog_validation` 7/7(一期回归) · `test_mcp_prompts_schema` 4/4 · `cli_data_doctor` 1/1(19 检查) · gate#6 组合正则 **47/47 = 100%** · `test_theme_selector_parity` 4/4 |
+| gate#2 行数断言 | `git diff origin/master -- src/cli/cli_commands.cpp \| grep -c '^+'` = **6 ≤ 15** |
+| 测试循环修复 | 首轮全量:4 套件各 1 红灯,全部为测试/实现配对缺陷,红→绿闭环(见 REVIEW_LOG R3-T2/C2/C3/D2/D3/E4/T4/B2),逐套件复跑 100% 后才进入下一阶段 |
+
+环境事实(本 track 记录):宿主 GCC 16.2.1 在 vendored QGIS core + PCH 路径出现**flaky ICE**(dwarf2out/gt_ggc 家族,重试可过;0 FAILED);同宿主有姊妹 track(exp-rs-foundation-ci-green-and-new-code-review-202612)并行构建,资源余量充足(16 核/64 GB)。ICE 未影响已完成的内核测试(12/12)。
+**补充**:仓库自带 `cmake/raise-compiler-stack.sh` 启动器(抬高栈上限 + 精简环境 + 每 TU 重试至多 12 次)即为此 ICE 而设——大构建日志中的 47 条 ICE 是失败轮次记录,所有 TU 最终编译成功(exit 0)。第二轮全量构建中个别 TU 耗尽 12 次重试(33 条 ICE,exit 2,同姊妹 track 并行构建叠加内存压力),按"重跑即增量"处理(重跑只编译失败 TU)。另:`sicnu_runtime` 补 `jsoncpp` PUBLIC 链接 1 行(DECISIONS D-013 机械注册豁免)。
 
 ## OUT_OF_SCOPE 节
 

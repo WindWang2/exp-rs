@@ -15,9 +15,12 @@
 #include <QApplication>
 #include <QTemporaryDir>
 
+#include <json/json.h>
+
 #include <cctype>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <string>
 
 #include "app/dialogs/runtime_observability_dialog.h"
@@ -102,6 +105,85 @@ TEST_CASE( "RuntimeObservabilityDialog polls only while visible", "[runtime_obse
   CHECK( dialog.pollingForTests() );
   dialog.hide();
   CHECK_FALSE( dialog.pollingForTests() );
+}
+
+TEST_CASE( "RuntimeObservabilityDialog exports the most recent metrics records", "[runtime_observability][dialog][export]" )
+{
+  ensureQgisApplication();
+  namespace trace = sicnu::runtime::observability::trace;
+
+  // Install a bounded ring and emit a known set of agent.run.metrics events;
+  // restore the disabled state afterwards (the process sink is a global).
+  auto ring = std::make_shared<trace::RingTraceSink>();
+  trace::Trace::install( ring );
+  for ( int i = 0; i < 7; ++i )
+  {
+    trace::TraceEvent event;
+    event.event = "agent.run.metrics";
+    event.run = QStringLiteral( "run-%1" ).arg( i ).toStdString();
+    event.status = i % 2 ? "error" : "ok";
+    event.durationUs = 1000 + i;
+    event.tsMs = 1765267200000ll + i;
+    trace::emitEvent( event );
+  }
+  // A non-metrics event must not leak into the export.
+  {
+    trace::TraceEvent noise;
+    noise.event = "submitted";
+    noise.run = "noise-run";
+    trace::emitEvent( noise );
+  }
+
+  QTemporaryDir dir;
+  REQUIRE( dir.isValid() );
+  sicnu::app::RuntimeObservabilityDialog dialog;
+  dialog.refreshForTests();
+
+  const QString csvPath = dir.filePath( QStringLiteral( "metrics.csv" ) );
+  const QString jsonPath = dir.filePath( QStringLiteral( "metrics.json" ) );
+  REQUIRE( dialog.exportMetrics( csvPath, QStringLiteral( "csv" ), 5 ) );
+  REQUIRE( dialog.exportMetrics( jsonPath, QStringLiteral( "json" ), 5 ) );
+
+  {
+    std::ifstream csvIn( csvPath.toStdString(), std::ios::binary );
+    const std::string csv( ( std::istreambuf_iterator<char>( csvIn ) ),
+                           std::istreambuf_iterator<char>() );
+    CHECK( csv.starts_with( "run,status,duration_ms,ts_ms,detail\r\n" ) );
+    CHECK( csv.find( "run-6" ) != std::string::npos );     // most recent kept
+    CHECK( csv.find( "run-0" ) == std::string::npos );     // 7 emitted, limit 5:
+    CHECK( csv.find( "run-1" ) == std::string::npos );     // the OLDEST two drop
+    CHECK( csv.find( "run-2" ) != std::string::npos );     // run-2..run-6 survive
+    CHECK( csv.find( "noise-run" ) == std::string::npos ); // filter holds
+  }
+  {
+    std::ifstream jsonIn( jsonPath.toStdString(), std::ios::binary );
+    REQUIRE( jsonIn.good() );
+    Json::Value doc;
+    Json::CharReaderBuilder builder;
+    std::string errors;
+    REQUIRE( Json::parseFromStream( builder, jsonIn, &doc, &errors ) );
+    CHECK( doc["kind"].asString() == "observability-metrics/1" );
+    CHECK( doc["count"].asInt() == 5 );
+    CHECK( doc["records"][4]["run"].asString() == "run-6" ); // most recent last
+  }
+
+  // Honest refusals: nothing exported without a sink / with an empty path.
+  trace::Trace::install( nullptr );
+  CHECK_FALSE( dialog.exportMetrics( dir.filePath( QStringLiteral( "none.csv" ) ),
+                                     QStringLiteral( "csv" ), 5 ) );
+  trace::Trace::install( ring );
+  CHECK_FALSE( dialog.exportMetrics( QString(), QStringLiteral( "csv" ), 5 ) );
+  trace::Trace::install( nullptr ); // leave the global state as we found it
+}
+
+TEST_CASE( "RuntimeObservabilityDialog threshold evaluation stays honest without a host window",
+           "[runtime_observability][dialog][alerts]" )
+{
+  ensureQgisApplication();
+  sicnu::app::RuntimeObservabilityDialog dialog;
+  // A fresh panel against a healthy environment must not invent alerts.
+  dialog.refreshForTests();
+  CHECK( dialog.activeAlertsForTests().empty() );
 }
 
 TEST_CASE( "observability dialog source carries no destructive widget calls", "[runtime_observability][gate]" )
