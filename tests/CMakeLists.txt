@@ -9076,6 +9076,26 @@ target_link_libraries(test_agent_copilot_ui PRIVATE
   GDAL::GDAL
 )
 
+# foundation-ci-green-and-new-code-review-202612: R2-01/R2-02 regression cases
+# (modal-loop record lifetime; pool-thread marshal target).
+sicnu_add_test(test_results_panel_wave3_modal_refresh TEST_PREFIX "test_results_panel_wave3::")
+target_link_libraries(test_results_panel_wave3_modal_refresh PRIVATE
+  sicnu_agent
+  sicnu_data
+  sicnu_processing
+  GDAL::GDAL
+)
+set_target_properties(test_results_panel_wave3_modal_refresh PROPERTIES AUTOMOC ON)
+
+sicnu_add_test(test_dialog_wave3_pool_marshal TEST_PREFIX "test_dialog_wave3::")
+target_link_libraries(test_dialog_wave3_pool_marshal PRIVATE
+  sicnu_agent
+  sicnu_data
+  sicnu_processing
+  GDAL::GDAL
+)
+set_target_properties(test_dialog_wave3_pool_marshal PROPERTIES AUTOMOC ON)
+
 qt_add_executable(test_agent_canvas_sync
   test_agent_canvas_sync.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_canvas_widget.cpp

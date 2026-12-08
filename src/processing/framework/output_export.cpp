@@ -1,5 +1,7 @@
 #include "processing/framework/output_export.h"
 
+#include "platform/portable.h"
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -86,7 +88,7 @@ std::string uniqueSuffix()
 /// and writing it would truncate a staged artifact that used the same name.
 std::string exportFileNameFor( const OutputRecord &record, std::set<std::string> &usedNames )
 {
-  std::string name = fs::path( record.path ).filename().string();
+  std::string name = sicnu::portable::pathToUtf8( sicnu::portable::pathFromUtf8( record.path ).filename() );
   if ( name.empty() || name == "." || name == ".." ||
        name.find( '/' ) != std::string::npos || name.find( '\\' ) != std::string::npos )
     name = record.assetId + ".bin";
@@ -382,7 +384,7 @@ std::string verifyExportedTree( const std::string &manifestPath )
   const auto manifest = parseManifestJson( text );
   if ( !manifest )
     return "manifest malformed or foreign schema";
-  const fs::path root = fs::path( manifestPath ).parent_path();
+  const fs::path root = sicnu::portable::pathFromUtf8( manifestPath ).parent_path();
   for ( const ManifestEntry &entry : manifest->entries )
   {
     if ( entry.status != "ok" )
@@ -402,7 +404,7 @@ std::string verifyExportedTree( const std::string &manifestPath )
       return "stat failed: " + entry.file;
     if ( size != entry.bytes )
       return "size mismatch for " + entry.file;
-    const std::string digest = sha256HexFile( file.string() );
+    const std::string digest = sha256HexFile( sicnu::portable::pathToUtf8( file ) );
     if ( digest.empty() || digest != entry.sha256 )
       return "sha256 mismatch for " + entry.file;
   }
@@ -428,7 +430,7 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
     result.error = "destination is empty";
     return result;
   }
-  const fs::path destDir = fs::path( destDirText );
+  const fs::path destDir = sicnu::portable::pathFromUtf8( destDirText );
   std::error_code ec;
   if ( fs::exists( destDir, ec ) )
   {
@@ -460,12 +462,12 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
   }
   for ( const OutputRecord &record : records )
   {
-    const fs::path sourceDir = fs::path( record.path ).parent_path();
+    const fs::path sourceDir = sicnu::portable::pathFromUtf8( record.path ).parent_path();
     const fs::path sourceCanon = fs::weakly_canonical( sourceDir, ec );
     if ( ec || sourceCanon.empty() )
     {
       result.status = ExportStatus::InvalidDestination;
-      result.error = "source directory cannot be resolved safely: " + sourceDir.string();
+      result.error = "source directory cannot be resolved safely: " + sicnu::portable::pathToUtf8( sourceDir );
       return result;
     }
     if ( canonicalContains( sourceCanon, destCanon ) || canonicalContains( destCanon, sourceCanon ) )
@@ -521,20 +523,39 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
 
   // Staging directory lives next to the destination so the final rename is
   // a same-filesystem atomic move.
-  const fs::path stagingRoot = options.stagingRoot.empty() ? destDir.parent_path() : fs::path( options.stagingRoot );
+  const fs::path stagingRoot = options.stagingRoot.empty() ? destDir.parent_path() : sicnu::portable::pathFromUtf8( options.stagingRoot );
   if ( stagingRoot.empty() )
   {
     result.status = ExportStatus::InvalidDestination;
     result.error = "destination has no parent directory";
     return result;
   }
-  const fs::path staging = stagingRoot / ( ".exp-rs-export-" + uniqueSuffix() );
+  // R2-13: create the staging leaf with create_directory (single level,
+  // fails when ANY entry with that name exists — including a symlink planted
+  // at the predictable ".exp-rs-export-*" name, which create_directories
+  // would have followed). Each retry picks a fresh suffix; a same-user
+  // attacker winning 64 races in a row is outside the documented trust
+  // domain, but a single planted symlink must not redirect the export.
+  fs::path staging;
+  bool stagingCreated = false;
   std::error_code mkEc;
-  fs::create_directories( staging, mkEc );
-  if ( mkEc )
+  for ( int attempt = 0; attempt < 64 && !stagingCreated; ++attempt )
+  {
+    staging = stagingRoot / ( ".exp-rs-export-" + uniqueSuffix() );
+    mkEc.clear();
+    stagingCreated = fs::create_directory( staging, mkEc );
+    if ( !stagingCreated && attempt == 0 && !fs::exists( stagingRoot ) )
+    {
+      // The staging root itself is missing (fresh parent): create it once,
+      // then let the next attempt retry leaf creation.
+      std::error_code rootEc;
+      fs::create_directories( stagingRoot, rootEc );
+    }
+  }
+  if ( !stagingCreated )
   {
     result.status = ExportStatus::IoError;
-    result.error = "cannot create staging directory " + staging.string() + ": " + mkEc.message();
+    result.error = "cannot create staging directory " + sicnu::portable::pathToUtf8( staging ) + ": " + mkEc.message();
     return result;
   }
 
@@ -635,7 +656,7 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
                       "combined size " + std::to_string( result.totalBytes ) + " exceeds budget " +
                           std::to_string( byteBudget ) );
     }
-    entry.sha256 = sha256HexFile( ( staging / entry.fileName ).string() );
+    entry.sha256 = sha256HexFile( sicnu::portable::pathToUtf8( staging / sicnu::portable::pathFromUtf8( entry.fileName ) ) );
     entry.ok = true;
     entry.status = "ok";
     result.copied++;
@@ -649,7 +670,8 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
                        std::chrono::system_clock::now().time_since_epoch() )
                        .count();
   manifestRoot["createdAtMs"] = static_cast<Json::Int64>( nowMs );
-  manifestRoot["destination"] = fs::weakly_canonical( destDir, ec ).string();
+  fs::weakly_canonical( destDir, ec ); // R2-05: best effort — the destination may not exist yet
+  manifestRoot["destination"] = ec ? destDirText : sicnu::portable::pathToUtf8( fs::weakly_canonical( destDir, ec ) );
   Json::Value entriesJson( Json::arrayValue );
   for ( const ExportEntry &entry : result.entries )
   {
@@ -685,14 +707,14 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
     if ( !out )
       return failOut( ExportStatus::IoError, "manifest write failed" );
   }
-  result.manifestPath = ( staging / "manifest.json" ).string();
+  result.manifestPath = sicnu::portable::pathToUtf8( staging / "manifest.json" );
 
   fs::rename( staging, destDir, ec );
   if ( !ec )
   {
     // The staged manifest moved with the rename — repoint the result at its
     // published location.
-    result.manifestPath = ( destDir / "manifest.json" ).string();
+    result.manifestPath = sicnu::portable::pathToUtf8( destDir / "manifest.json" );
   }
   else
   {
@@ -710,7 +732,7 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
     fs::rename( staging, destDir, ec );
     if ( ec )
       return failOut( ExportStatus::IoError, "publish failed: " + ec.message() );
-    result.manifestPath = ( destDir / "manifest.json" ).string();
+    result.manifestPath = sicnu::portable::pathToUtf8( destDir / "manifest.json" );
   }
 
   result.status = result.missing > 0 ? ExportStatus::Partial : ExportStatus::Success;

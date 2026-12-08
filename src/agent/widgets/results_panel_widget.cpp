@@ -244,9 +244,14 @@ void ResultsPanelWidget::onExport()
         return;
     }
 
-    const sicnu::outputs::OutputRecord *record = selectedRecord();
-    if ( !record )
+    const sicnu::outputs::OutputRecord *selected = selectedRecord();
+    if ( !selected )
         return;
+    // R2-01: the modal dialogs below pump nested event loops, and a dock
+    // refresh() (assetAdded/assetChanged → 250 ms debounce) can reallocate
+    // m_lastRecords underneath this call. Hold the record BY VALUE across the
+    // dialog; only the copy is touched afterwards.
+    const sicnu::outputs::OutputRecord record = *selected;
     // The destination must be explicitly user-given and outside the
     // governed tree; the export itself enforces the overlap rule.
     const QString defaultDir =
@@ -263,7 +268,7 @@ void ResultsPanelWidget::onExport()
     m_exportRunning = true;
     m_exportBtn->setText( tr( "Cancel export" ) );
 
-    QVector<sicnu::outputs::OutputRecord> selected{ *record };
+    QVector<sicnu::outputs::OutputRecord> selected{ record };
     auto cancel = m_exportCancel;
     auto *watcher = new QFutureWatcher<sicnu::outputs::ExportResult>( this );
     connect( watcher, &QFutureWatcher<sicnu::outputs::ExportResult>::finished, this,
@@ -319,17 +324,20 @@ void ResultsPanelWidget::onCopyPath()
 
 void ResultsPanelWidget::onDiscard()
 {
-    sicnu::outputs::OutputRecord *record =
-        const_cast<sicnu::outputs::OutputRecord *>( selectedRecord() );
-    if ( !record )
+    const sicnu::outputs::OutputRecord *selected = selectedRecord();
+    if ( !selected )
         return;
+    // R2-01: the confirmation dialog below pumps a nested event loop in which
+    // a dock refresh() may reallocate m_lastRecords. Copy the record up front;
+    // nothing dereferences selectedRecord() storage after this point.
+    const sicnu::outputs::OutputRecord record = *selected;
     auto &services = AgentServices::instance();
     sicnu::data::DataManager *manager = services.dataManager();
     if ( !manager )
         return;
     // Belt and braces: the button is disabled for referenced artifacts, but
     // the lineage fact can change under the selection — refuse closed.
-    QVector<sicnu::outputs::OutputRecord> one{ *record };
+    QVector<sicnu::outputs::OutputRecord> one{ record };
     if ( services.workspaceService() && services.workspaceService()->isStoreOpen() )
         sicnu::agent::spatial_tools::applyLineageReferences( one, services.workspaceService() );
     if ( one.first().lineageReferenced )
@@ -341,12 +349,12 @@ void ResultsPanelWidget::onDiscard()
     const QMessageBox::StandardButton answer = QMessageBox::question(
         this, tr( "Discard output" ),
         tr( "Discard %1 and delete its file? This cannot be undone." )
-            .arg( QString::fromStdString( record->displayName ) ),
+            .arg( QString::fromStdString( record.displayName ) ),
         QMessageBox::Yes | QMessageBox::No, QMessageBox::No );
     if ( answer != QMessageBox::Yes )
         return;
     const auto assetId =
-        sicnu::data::AssetId::fromString( QString::fromStdString( record->assetId ) );
+        sicnu::data::AssetId::fromString( QString::fromStdString( record.assetId ) );
     if ( !assetId )
         return;
     const sicnu::data::ReapResult result = manager->reap( sicnu::data::ReapRequest{ *assetId } );

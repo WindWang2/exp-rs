@@ -7,7 +7,9 @@
 // State machine vocabulary: temp → committed → archived (+ orphaned when the
 // backing file vanished). committed is never auto-deleted; lineage-referenced
 // records are never purged; quota enforcement (when enabled) purges oldest
-// temp/archived first.
+// temp/archived first. A record with an unknown size (sizeBytes <= 0) counts
+// as 0 against the quota budget but is still eligible for quota purge — its
+// candidate reason stays "quota" (R2-12: deliberate, documented semantics).
 #pragma once
 
 #include "processing/framework/output_catalog.h"
