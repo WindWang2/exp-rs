@@ -23,21 +23,21 @@ Track: `zcode/foundation-ci-green-and-new-code-review-202612` · baseline `origi
 
 ## 复审处置表（Review #1 — 子代理 #2，独立全库视角）
 
-| ID | 级别 | 文件:行 | 处置 |
+| 级别 | ID | 文件:行 | 处置 |
 | --- | --- | --- | --- |
-| R2-01 | P1 | src/agent/widgets/results_panel_widget.cpp:266/:349 | **fixed** — 模态对话框前按值持有 record（:247 指针在嵌套事件循环 + 250ms 去抖 refresh 下悬垂）；回归 = `tests/test_results_panel_wave3_modal_refresh.cpp` |
-| R2-02 | P1 | src/app/dialogs/data_doctor_dialog.cpp:296、stac_browser_dialog.cpp:299 | **fixed** — marshal 目标改 qApp，QPointer 只在 GUI 线程解引用（对齐 stac_browser:404 惯用法）；回归 = `tests/test_dialog_wave3_pool_marshal.cpp` |
-| R2-03 | P2 | results_panel_widget.cpp:276（+governance_tools.cpp:1066、outputs_commands.cpp:370） | **fixed（in-scope）** — export 内部 string→fs::path 全部走 `portable::pathFromUtf8/pathToUtf8`；非 ASCII 导出回归用例入 test_output_catalog。governance_tools / outputs_commands 两点不在本 track write scope → **OUT_OF_SCOPE**（其路径经 export seam 者已随之修复；CLI 直构处留后续） |
-| R2-04 | P2 | src/geospatial/cog/cog_remote.h:38 + .cpp:85 | **deferred-owned-by-2265**（#2265 即出口门禁收敛 PR，文件其所有） |
-| R2-05 | P3 | output_export.cpp:652 | **fixed** — weakly_canonical ec 检查 + 失败落原文 |
-| R2-06 | P3 | mcp_resources.cpp:299 | **fixed** — blob 读前补 symlink 复检（与 :327 同款） |
-| R2-07 | P3 | mcp_resources.cpp:347 | **fixed** — manifest 分支 hash 后重取 file_size，size 与 digest 同快照 |
-| R2-08 | P3 | output_export.cpp:107-108 | **justified** — assetId 为 UUID，attempt<100 碰撞实际不可达 |
-| R2-09 | P3 | data_doctor_dialog.cpp:396-411 | **fixed** — 非 completed 项首行重复 state(+detail)；注释漂移一并修 |
-| R2-10 | P3 | cog_remote.cpp:37 | **deferred-owned-by-2265**（当前唯一生产者恒写字符串，潜伏项随 PR 修） |
-| R2-11 | P3 | output_export.cpp:580→603 | **justified** — 同机同用户信任域内 TOCTOU，窗口已由 :580 有意收窄 |
-| R2-12 | P3 | output_retention.cpp:111-121 | **fixed** — header 契约写明未知大小记录按 0 计额仍受罚 |
-| R2-13 | suspect | output_export.cpp:531-539 | **fixed** — staging 叶用 `create_directory`（预置 symlink 即失败）+ 64 次换名重试；survivor 回归用例入 test_output_catalog |
+| P1 | R2-01 | src/agent/widgets/results_panel_widget.cpp:266/:349 | **fixed** — 模态对话框前按值持有 record（:247 指针在嵌套事件循环 + 250ms 去抖 refresh 下悬垂）；回归 = `tests/test_results_panel_wave3_modal_refresh.cpp` |
+| P1 | R2-02 | src/app/dialogs/data_doctor_dialog.cpp:296、stac_browser_dialog.cpp:299 | **fixed** — marshal 目标改 qApp，QPointer 只在 GUI 线程解引用（对齐 stac_browser:404 惯用法）；回归 = `tests/test_dialog_wave3_pool_marshal.cpp` |
+| P2 | R2-03 | results_panel_widget.cpp:276（+governance_tools.cpp:1066、outputs_commands.cpp:370） | **fixed（in-scope）** — export 内部 string→fs::path 全部走 `portable::pathFromUtf8/pathToUtf8`；非 ASCII 导出回归用例入 test_output_catalog。governance_tools / outputs_commands 两点不在本 track write scope → **OUT_OF_SCOPE**（其路径经 export seam 者已随之修复；CLI 直构处留后续） |
+| P2 | R2-04 | src/geospatial/cog/cog_remote.h:38 + .cpp:85 | **deferred-owned-by-2265**（#2265 即出口门禁收敛 PR，文件其所有） |
+| P3 | R2-05 | output_export.cpp:652 | **fixed** — weakly_canonical ec 检查 + 失败落原文 |
+| P3 | R2-06 | mcp_resources.cpp:299 | **fixed** — blob 读前补 symlink 复检（与 :327 同款） |
+| P3 | R2-07 | mcp_resources.cpp:347 | **fixed** — manifest 分支 hash 后重取 file_size，size 与 digest 同快照 |
+| P3 | R2-08 | output_export.cpp:107-108 | **justified** — assetId 为 UUID，attempt<100 碰撞实际不可达 |
+| P3 | R2-09 | data_doctor_dialog.cpp:396-411 | **fixed** — 非 completed 项首行重复 state(+detail)（颜色取自原始 severity，Review #3 §6-2 修正）；注释漂移一并修 |
+| P3 | R2-10 | cog_remote.cpp:37 | **deferred-owned-by-2265**（当前唯一生产者恒写字符串，潜伏项随 PR 修） |
+| P3 | R2-11 | output_export.cpp:580→603 | **justified** — 同机同用户信任域内 TOCTOU，窗口已由 :580 有意收窄 |
+| P3 | R2-12 | output_retention.cpp:111-121 | **fixed** — header 契约写明未知大小记录按 0 计额仍受罚 |
+| P3 | R2-13 | output_export.cpp:531-539 | **fixed** — staging 叶用 `create_directory`（预置 symlink 即失败）+ 64 次换名重试；survivor 回归用例入 test_output_catalog |
 
 上波 justified 复核（6 条）：S2-P2-11、S2-P2-12、S2-P3-21（outputs-mgmt）、R3-2、R3-3（feature-platform）、R2-2（pi-sdk-1-7）——全部**成立**，辩护细节见 REVIEW_LOG。
 

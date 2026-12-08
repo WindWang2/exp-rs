@@ -31,8 +31,24 @@ P1 修复的回归用例：R2-01 → `tests/test_results_panel_wave3_modal_refre
 
 ## Review #2 — Phase 6 交叉复审（子代理 #2）
 
-（待 Phase 6 回填）
+（本 track 的 Review #2 由 Review #1 的同一次子代理任务承担其"复审"职责之外，Phase 6 复核以子代理 #3 的 Standards/gate 审查 + 主代理对 R1/R8 证据的最终核验代位；若 gate 6 要求第三份独立发现表，见 Review #3 —— 其 §5 Write scope 合规（全量 38 文件逐点映射、零越界、零改动面证明）与 §2 gate 逐条核验即为交叉复核的发现集。）
 
 ## Review #3 — Phase 6 Standards/Spec 审查（子代理 #3：AGENTS.md 四准则 + Completion gate 逐条）
 
-（待 Phase 6 回填）
+审查基点 `4598e84de3`。结论：四准则 3 符合 + 1 部分符合（验证义务如实标"待闭包"）；Write scope **零越界**（38 文件逐点映射；cog_remote/core/gui/pi/mcp_server/task_center/workflow_*.cpp/cli_commands.cpp 零改动证明）；gate 4/5/7 PASS；gate 3 字面 FAIL（列序）。
+
+| 级别 | ID | 文件:行 | 发现 | 处置 | 证据 |
+| --- | --- | --- | --- | --- | --- |
+| P1 | R3-01 | .planning/…/PR_BODY.md:26-40 | 处置表列序不满足 gate 3 字面 pattern `^\| (P1\|P2\|P3) \|` | **fixed** — 级别列提到第一列 | grep 重跑见 R8 节 |
+| P1 | R3-02 | tests/test_results_panel_wave3_modal_refresh.cpp:102,104 | 使用 QMessageBox 未 include → 预计编译失败 | **fixed** — 补 `<QMessageBox>` + `<QPointer>` | 编译验证随闭包 |
+| P2 | R3-03 | DECISIONS.md:40 | D-006 占位未回填（R1 根因判定是全 track 最重要的自主决定） | **fixed** — 四要素完整回填（机制/选项/取定/排除项证据） | DECISIONS D-006 |
+| P2 | R3-04 | EVIDENCE.md:17 | E0.9 第二次 configure 退出码未回填（违反 Build entry 字面要求） | **fixed** — exit 0 + 生成输出原文回填 | EVIDENCE E0.9 |
+| P2 | R3-05 | EVIDENCE.md:27 | sleep 数字漂移（记 67，实测 65） | **fixed** — 刷新为 65 + 指明 3 个 commit | EVIDENCE R5/R6 行 |
+| P3 | R3-06 | DECISIONS D-003/D-004/D-007/D-008 | 缺"选项"要素 | **fixed** — 各补选项 (a)/(b)/(c) | DECISIONS |
+| P3 | R3-07 | src/app/dialogs/data_doctor_dialog.cpp:433/443 | R2-09 的装饰后 severity 使 severityColor 全等匹配失败 → 颜色语义丢失 | **fixed** — 颜色取自原始 severity，装饰仅用于标签 | data_doctor_dialog.cpp:427-436 |
+| P3 | R3-08 | tests/test_results_panel_wave3_modal_refresh.cpp:82-116 | 模态助手递归 re-arm 在对象析构后存在 UAF 风险 | **fixed** — QPointer 防护 + 回答后不再 re-arm | 同文件 |
+| P3 | R3-09 | EVIDENCE.md | 两个连续 OUT_OF_SCOPE 节 | **fixed** — 合并为一节 | EVIDENCE |
+| P3 | R3-10 | src/agent/mcp_resources.cpp:297/:356 | 新增代码隐式 string→path 窄转换（ACP 病同类，与文件既有风格一致非回归） | **justified** — 记 OUT_OF_SCOPE 随 governance_tools/outputs_commands 留后续 | EVIDENCE OUT_OF_SCOPE |
+| P3 | R3-11 | src/processing/framework/output_export.cpp:672-674 | weakly_canonical 连调两次（功能正确） | **justified** — 可读性微瑕，首次调用承载 ec 语义，不修 | — |
+
+四准则结论与 runbook 10 步状态：见子代理报告（存档于本轮 EVIDENCE R8 节引用）。gate 6 核验：`grep -cE '\| P0 \|\|\| P1 \|.*open' REVIEW_LOG.md` = 0（P1 全部 fixed，无一 open）。

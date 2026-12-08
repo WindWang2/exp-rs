@@ -15,6 +15,8 @@
 
 #include <QApplication>
 #include <QFile>
+#include <QMessageBox>
+#include <QPointer>
 #include <QPushButton>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -74,12 +76,15 @@ QString createTestRaster( const QString &dirPath, const QString &name )
 /// refresh() landing the dock would deliver mid-dialog), then answer the
 /// message box. The swap allocates well past the previous buffer so a
 /// pre-fix read of the stale `selectedRecord()` pointer lands in freed
-/// memory.
-void armRefreshInsideModal( sicnu::agent::ResultsPanelWidget &panel, int budget = 8 )
+/// memory. Guarded by QPointer: once the panel (or the binary's single test
+/// case) is gone, the queued probe self-terminates instead of re-arming.
+void armRefreshInsideModal( QPointer<sicnu::agent::ResultsPanelWidget> panel, int budget = 8 )
 {
-    if ( budget <= 0 )
+    if ( budget <= 0 || panel.isNull() )
         return;
-    QTimer::singleShot( 0, QCoreApplication::instance(), [&panel, budget] {
+    QTimer::singleShot( 0, QCoreApplication::instance(), [panel, budget] {
+        if ( panel.isNull() )
+            return;
         if ( QApplication::activeModalWidget() != nullptr )
         {
             QVector<sicnu::outputs::OutputRecord> churn;
@@ -96,7 +101,7 @@ void armRefreshInsideModal( sicnu::agent::ResultsPanelWidget &panel, int budget 
                 record.completedAtMs = 9000 + i;
                 churn.push_back( record );
             }
-            panel.setRecordsForTest( churn );
+            panel->setRecordsForTest( churn );
             if ( QWidget *modal = QApplication::activeModalWidget() )
             {
                 if ( QMessageBox *box = qobject_cast<QMessageBox *>( modal ) )
@@ -111,6 +116,7 @@ void armRefreshInsideModal( sicnu::agent::ResultsPanelWidget &panel, int budget 
                     modal->close();
                 }
             }
+            return; // answered: the interleaving under test already happened
         }
         armRefreshInsideModal( panel, budget - 1 );
     } );
@@ -163,7 +169,7 @@ TEST_CASE( "ResultsPanelWidget discard survives a refresh landing inside the mod
     tree->setCurrentIndex( tree->model()->index( 0, 0, group ) );
     REQUIRE( discard->isEnabled() );
 
-    armRefreshInsideModal( panel );
+    armRefreshInsideModal( &panel );
     discard->click();
 
     // The discard answer path settled; drain any trailing queued probes.

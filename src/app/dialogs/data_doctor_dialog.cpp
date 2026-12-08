@@ -424,13 +424,18 @@ void DataDoctorDialog::populateFindings( const std::vector<DoctorBatchItem> &ite
     for ( Json::ArrayIndex i = 0; i < item.report.findings.size(); ++i )
     {
       const Json::Value &finding = item.report.findings[i];
-      QString severity = QString::fromStdString( finding["severity"].asString() );
+      const QString severity = QString::fromStdString( finding["severity"].asString() );
       const int row = m_findingsTable->rowCount();
       const bool firstRowOfItem = i == 0;
       QString message = QString::fromStdString( finding["message"].asString() );
+      // Take the color from the RAW severity: the decorated label below is
+      // an exact-match key for severityColor, and "warning (cancelled)"
+      // would fall back to the neutral color (review #3, §6-2).
+      const QColor severityTint = severityColor( severity, this );
+      QString severityLabel = severity;
       if ( itemPartial && firstRowOfItem )
       {
-        severity = QStringLiteral( "%1 (%2)" ).arg( severity, state );
+        severityLabel = QStringLiteral( "%1 (%2)" ).arg( severity, state );
         if ( !item.detail.empty() )
           message += QStringLiteral( " — " ) + QString::fromStdString( item.detail );
       }
@@ -438,9 +443,9 @@ void DataDoctorDialog::populateFindings( const std::vector<DoctorBatchItem> &ite
       m_findingsTable->setItem( row, kColPath, new QTableWidgetItem( path ) );
       m_findingsTable->setItem( row, kColCheck,
                                 new QTableWidgetItem( QString::fromStdString( finding["check"].asString() ) ) );
-      m_findingsTable->setItem( row, kColSeverity, new QTableWidgetItem( severity ) );
+      m_findingsTable->setItem( row, kColSeverity, new QTableWidgetItem( severityLabel ) );
       m_findingsTable->setItem( row, kColMessage, new QTableWidgetItem( message ) );
-      m_findingsTable->item( row, kColSeverity )->setForeground( severityColor( severity, this ) );
+      m_findingsTable->item( row, kColSeverity )->setForeground( severityTint );
 
       // Findings with remediation advice carry the remediation index; the
       // first row of each item also repeats the state when it is partial.
