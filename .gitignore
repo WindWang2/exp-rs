@@ -907,3 +907,7 @@ r6_dev.cmd
 !.planning/issues-sweep-20261206/
 .planning/issues-sweep-20261206/*
 !.planning/issues-sweep-20261206/*.md
+# Outputs-management phase-2 track (GOAL 05 二期) planning notes (markdown only).
+!.planning/outputs-management-phase2-202612/
+.planning/outputs-management-phase2-202612/*
+!.planning/outputs-management-phase2-202612/*.md
