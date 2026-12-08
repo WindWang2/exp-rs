@@ -12,6 +12,6 @@
 | 5 | D (R7) | ADR 唯一 + README 完整索引(196) + CHANGELOG 覆盖(7 命中) + r6 链接 | done |
 | 6 | E + 收口 | tier=platform 5/5 exit 0；存在性断言两条空输出 | done |
 | 7 | 交叉复核 | 子代理 #3 Standards/gate 审查（11 发现）+ Phase 7 修复（3491a0841b） | done |
-| 8 | PR | rebase → push → `gh pr create`（不合并）→ 报 URL 停止 | in_progress |
+| 8 | PR | rebase（无冲突）→ push exit 0 → PR #2266 创建（不合并、不等 checks）→ 停止 | done |
 
 子代理（≤3，只读，不派生）：#1 基线审计（Phase 0）/ #2 新代码对抗审查 + Phase 6 复审 / #3 Standards + gate 核验。失败或空返回 → 主代理内联完成并记 EVIDENCE.md。
