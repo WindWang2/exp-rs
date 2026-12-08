@@ -11,8 +11,11 @@
 #include "operators/runtime/model_runtime.h"
 #include "operators/runtime/provider_wire.h"
 
+#include <QCoreApplication>
+#include <QEventLoop>
 #include <QFileInfo>
 #include <QJsonDocument>
+#include <QThread>
 #include <QUrl>
 
 #include <algorithm>
@@ -24,6 +27,7 @@
 #include <mutex>
 #include <stdexcept>
 #include <string>
+#include <thread>
 
 namespace sicnu::operators::runtime {
 
@@ -91,6 +95,17 @@ class HttpRuntimeSession final : public IModelRuntime
       if ( inputs.empty() )
         throw std::runtime_error( "multi-input inference needs at least one input tensor" );
 
+      // Thread contract kept from the QNetworkAccessManager era (R31-T01
+      // WP18): HTTP inference runs on a thread with a Qt event dispatcher.
+      // httpFetch itself is synchronous and would not hang without one, but
+      // the refusal is the documented, tested contract and callers already
+      // route HTTP models onto a dispatcher thread.
+      if ( !QThread::currentThread()->eventDispatcher() )
+        throw std::runtime_error( "HTTP inference requires a Qt event-dispatcher thread "
+                                  "(this worker thread has none — the request could never "
+                                  "be answered or time out; route the call onto a thread "
+                                  "with an event loop)" );
+
       // Offline + private-network egress (OCR-D-001): refuse before any
       // socket opens. Dispatch then goes through geospatial httpFetch so
       // redirects share the same choke point (redirectGuard + DNS pin).
@@ -120,11 +135,50 @@ class HttpRuntimeSession final : public IModelRuntime
       sicnu::geo::HttpFetchResult fetch;
       try
       {
-        fetch = sicnu::geo::httpFetchStatus( m_endpoint, fetchOptions );
+        // httpFetch blocks this thread. The calling thread has a Qt event
+        // dispatcher (checked above), and in-process Qt HTTP servers (test
+        // fixtures, embedded services) are served by that same dispatcher —
+        // a blocking call here would starve them and every request would
+        // run into its time budget. Run the fetch on a helper thread and
+        // keep pumping this thread's events (sockets + timers) until it
+        // finishes. The helper only touches its own result/exception slots.
+        std::exception_ptr fetchError;
+        std::atomic<bool> fetchDone{ false };
+        std::thread fetcher( [ & ] {
+          try
+          {
+            fetch = sicnu::geo::httpFetchStatus( m_endpoint, fetchOptions );
+          }
+          catch ( ... )
+          {
+            fetchError = std::current_exception();
+          }
+          fetchDone.store( true, std::memory_order_release );
+        } );
+        while ( !fetchDone.load( std::memory_order_acquire ) )
+          QCoreApplication::processEvents( QEventLoop::AllEvents, 10 );
+        fetcher.join();
+        // Deliver server-side socket notifications (disconnects, accepted
+        // connections) that were queued while the helper finished.
+        QCoreApplication::processEvents( QEventLoop::AllEvents, 10 );
+        if ( fetchError )
+          std::rethrow_exception( fetchError );
       }
       catch ( const sicnu::geo::GeoError &error )
       {
-        const std::string detail = error.what();
+        std::string detail = error.what();
+        if ( error.code() == sicnu::geo::ErrorCode::Timeout )
+        {
+          // Keep the provider's historical timeout wording: the inference
+          // failure taxonomy (classifyInferenceError) matches "timed out".
+          detail += " (request timed out)";
+        }
+        else if ( error.code() == sicnu::geo::ErrorCode::NetworkError )
+        {
+          // curl says "Couldn't connect to server"; the taxonomy matches the
+          // QNetwork wording "connection refused".
+          detail += " (connection refused or reset)";
+        }
         recordFailure( detail );
         throw std::runtime_error( detail );
       }

@@ -471,8 +471,9 @@ TEST_CASE( "manifest worker_script must stay inside the manifest directory", "[m
   CHECK( QFileInfo( QString::fromStdString( resolved ) ).fileName() == QStringLiteral( "evil.py" ) );
   // Absolute path outside the workspace is refused.
   CHECK_FALSE( resolveModelWorkerScript( "/tmp/outside-worker.py", "", &resolved, &reason ) );
-  CHECK( reason.find( "outside the workspace" ) != std::string::npos
-         || reason.find( "not found" ) != std::string::npos );
+  const bool outsideOrMissing = reason.find( "outside the workspace" ) != std::string::npos
+                                || reason.find( "not found" ) != std::string::npos;
+  CHECK( outsideOrMissing );
   if ( savedWs.isNull() )
     qunsetenv( "SICNU_MCP_WORKSPACE" );
   else
