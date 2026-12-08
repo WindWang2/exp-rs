@@ -15,14 +15,21 @@
 | E0.7 | 12-04/12-05 运行 job log-failed 抽取 | 0 | 12-05（e1808321）7 项失败（Task Center 家族多例 aborted）；12-04 job 日志无 FAILED 段（未取到清单） |
 | E0.8 | `cmake --preset dev-default` | **1** | OpenCV not found（首跑失败） |
 | E0.9 | `cmake --preset dev-default -DOpenCV_DIR=/home/kevin/.cache/exp-rs-agent/opencv5-prefix/lib/cmake/opencv5` + `CMAKE_BUILD_PARALLEL_LEVEL=2` | （见下） | 第二次 configure 结果回填此处 |
-| E0.10 | `git check-ignore -v .planning/foundation-ci-green-and-new-code-review-202612/GOAL.md` | （见下） | 期望 exit 1 / 无输出（runbook 第 2 步） |
-
-资源监测：host 16 cores / 62 GB；构建期 CPU/RSS 每 60 s 采样记入对应轮次节。
+| E0.10 | `git check-ignore -v .planning/foundation-ci-green-and-new-code-review-202612/GOAL.md` | 0（-v 显示白名单行）/ 1（plain，未忽略） | runbook 第 2 步意图达成：GOAL.md 不被忽略 |
+| E0.11 | 子代理 #1 只读审计（review/ 台账 + 上波五 track REVIEW_LOG + 新文件清单） | — | FINAL_REPORT.md 不存在（三前序 track 同结论）；复审范围 = 23 新文件 + conversation_checkpoint_store；justified 全表取回（BASELINE §4） |
+| E0.12 | 资源监测 | — | 16 cores / 62 GB；构建期 load 4.9–9.3（< 24 上限）、RSS 37–52%（< 70% 上限）；`-j2` 全程未放宽 |
 
 ## 轮次表（内循环）
 
 | 轮 | 任务 | 复现/审查记录 | 失败用例 | 修复 | 验证 (ctest -R <family> -j1) | commit | 通过? |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| R2 | 子代理 #2 对抗审查 23 新文件（全读） | REVIEW_LOG Review #1：2×P1 + 3×P2 + 8×P3 + 1 suspect + 6 justified 复核成立 | R2-01/R2-02 回归：test_results_panel_wave3_modal_refresh / test_dialog_wave3_pool_marshal；R2-03/R2-13 锁：test_output_catalog 新增 2 用例 | 6823700f1c（P1×2 + P2 部分 + P3×5 + suspect；R2-04/10 → deferred-2265；R2-03 双站点 + R2-08/11 justified） | 待构建闭包后统一跑 | 6823700f1c | 构建后 |
+| R5/R6 | sleep 清偿 | 基线 128（`scan_sleep_assert.py --root .`）；池 = 全部非 PR 文件 | — | 19 文件、61 正向站点 → `waitUntil(谓词, 预算, 描述)`；负向 oracle（约 20 处，"窗口内无事发生"即 oracle）与 deadline 循环（3 处）保留并记录 | 复扫 `sleep_assert_sites=67`（≤68 达成）；替换文件编译验证随闭包 | ca8ee4598b | 数值达成；编译待验 |
+| R7 | 台账真相 | ADR `uniq -d` 空（唯一）；CHANGELOG 命中 0 → 补齐 | — | CHANGELOG 补 2 节 + 3 节标 PR 号 + sweep 节（命中 7 ≥ 3）；adr/README 补 196 行完整索引 + review/r6 链接（4 链接 test -e OK） | `ls docs/adr \| awk -F- '{print $1}' \| sort \| uniq -d` = 空；`grep -cE '2253\|…\|2261' CHANGELOG.md` = 7 | 8a8a5d6b53 | ✓ |
+
+## OUT_OF_SCOPE
+
+- **R2-03 余部（P2）**：`src/agent/spatial_tools/governance_tools.cpp:1066`、`src/cli/outputs_commands.cpp:370` 的同款 `toStdString → fs::path` ACP 问题与显示侧 `:299` — 文件不在本文 Write scope（results_panel 部分已修 + export seam 已在源头修复，这两个调用点受益于 export 内部转换，仅 CLI 直接构 path 处待后续 track）。
 
 ## OUT_OF_SCOPE
 
