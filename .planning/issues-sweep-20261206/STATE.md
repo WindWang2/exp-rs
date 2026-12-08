@@ -286,6 +286,17 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   cover the changes.
 
 
+- **W2-23 complete (vendored QGIS gui vector form/diagram/properties P2,
+  same stacked branch)**: 10 findings fixed. Action names are deduplicated
+  against the description column; form-layout MIME/drop paths own their
+  temporary editor elements; action removal announces a valid closed
+  row range; the saved reuse-last-value policy is read back (with the
+  legacy integer fallback); diagram categories iterate the shortest list;
+  the legend widget passes its attribute-restricted request; join editing
+  removes the resolved top-level row; Save Multiple Styles reaches the
+  original-style restore instead of returning mid-loop; multi-style export
+  paths are rebuilt from QFileInfo instead of string replacement. New
+  suite: `tests/test_gui_swarm_w2_23.cpp` (1 case).
 - **W2-22 complete (vendored QGIS gui symbology/table editor P2, same
   stacked branch)**: 21 findings — 16 fixed, 1 deferred, 2 intended/false
   positive, 2 false positive. Character widgets keep >=1 column; the 2.5D
@@ -664,8 +675,7 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   `.done` markers (01–42); W1-42 recorded the cross-wave follow-ups
   (vendored QGIS mesh dataset/setMinimumNumberInputs -> W2, remaining
   otb_binary_morphological CHANNEL, windowed raster streaming).
-- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-22 complete,
-  W2-23 pending.
+- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-23 COMPLETE.
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and

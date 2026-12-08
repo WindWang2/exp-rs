@@ -29,7 +29,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #1938 | data | 40 (4/36) | 4 | 1 | 2 | 1 | 36 |
 | #1940 | experiment | 26 (3/23) | 3 | 0 | 3 | 0 | 23 |
 | #1941 | geospatial | 53 (12/41) | 12 | 3 | 9 | 0 | 41 |
-| #1942 | gui | 553 (145/408) | 135 | 128 | 6 | 1 | 418 |
+| #1942 | gui | 553 (145/408) | 145 | 138 | 6 | 1 | 408 |
 | #1944 | operators | 116 (37/79) | 37 | 21 | 11 | 1 | 79 |
 | #1945 | plugins | 16 (6/10) | 6 | 4 | 1 | 0 | 10 |
 | #1946 | processing | 200 (48/152) | 48 | 20 | 18 | 7 | 152 |
@@ -51,7 +51,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #2170 | tests | 878 (273/605) | 0 | 0 | 0 | 0 | 878 |
 | #2171 | build-ci | 233 (86/147) | 0 | 0 | 0 | 0 | 233 |
 | #2172 | vendored | 29 (5/24) | 0 | 0 | 0 | 0 | 29 |
-| **total** | | **5478** | **946** | **792** | **103** | **41** | **4532** |
+| **total** | | **5478** | **956** | **802** | **103** | **41** | **4522** |
 
 `remaining` counts every finding not dispositioned in this PR; the issue stays
 open with that count. The resumable work packets are the 311 file-disjoint
@@ -720,7 +720,17 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-gui-P2-132` | #1942 | P2 | confirmed | fixed | — | The selection path skips the header row and converts to a data row; column widths need no offset. Table editor suites pass. |
 | `R1-gui-P2-134` | #1942 | P2 | confirmed | fixed | — | Imports larger than 10 MB are refused with a warning. Table editor suites pass. |
 | `R1-gui-P2-135` | #1942 | P2 | confirmed | fixed | — | The removals run only when an advanced menu exists. Symbols list suites pass. |
+| `R1-gui-P2-136` | #1942 | P2 | confirmed | fixed | `form layout mime data owns its editor elements [R1-gui-P2-136]` | The temporary element is held by a unique_ptr while serialized. The case populates a form layout and requests mime data for a tab. |
+| `R1-gui-P2-137` | #1942 | P2 | confirmed | fixed | — | The element is owned by a unique_ptr for the duration of the insert. Form model suites pass. |
+| `R1-gui-P2-138` | #1942 | P2 | confirmed | fixed | — | The suffix loop compares against the Description column too. Attribute action suites pass. |
+| `R1-gui-P2-139` | #1942 | P2 | confirmed | fixed | — | The reader parses reuse_last_value_policy with qgsEnumKeyToValue and keeps the integer form as a legacy fallback. Attribute form suites pass. |
 | `R1-gui-P2-14` | #1942 | P2 | confirmed | fixed | — | The loop stops at the smaller container. Relation reference suites pass. |
+| `R1-gui-P2-140` | #1942 | P2 | confirmed | fixed | — | The loop is bounded by the shortest of the three lists. Diagram properties suites pass. |
+| `R1-gui-P2-141` | #1942 | P2 | confirmed | fixed | — | The removal is skipped for an empty container and otherwise ends at childCount()-1. Form model suites pass. |
+| `R1-gui-P2-142` | #1942 | P2 | confirmed | fixed | — | The request is passed to getFeatures(). Legend widget suites pass. |
+| `R1-gui-P2-143` | #1942 | P2 | confirmed | fixed | — | The removal uses currentJoinItem. Vector layer properties suites pass. |
+| `R1-gui-P2-144` | #1942 | P2 | confirmed | fixed | — | Both early exits now break out of the switch so the loop reaches the original-style restore. Vector layer properties suites pass. |
+| `R1-gui-P2-145` | #1942 | P2 | confirmed | fixed | — | The path is rebuilt from the directory, complete base name, sanitized style name and suffix; the collision loop appends a counter deterministically. Vector layer properties suites pass. |
 | `R1-gui-P2-15` | #1942 | P2 | confirmed | fixed | — | The reorder runs only when at least one other action (an exclusive flag) exists. Search widget suites pass. |
 | `R1-gui-P2-16` | #1942 | P2 | confirmed | fixed | — | The warning is emitted only when mForm exists. Text edit wrapper suites pass. |
 | `R1-gui-P2-17` | #1942 | P2 | confirmed | fixed | `value map row removal removes exactly the selected rows [R1-gui-P2-17]` | Rows are sorted descending and removed without an offset. The case selects rows 0 and 2 of three and checks only b survives. |

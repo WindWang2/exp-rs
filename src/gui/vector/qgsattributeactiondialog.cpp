@@ -506,7 +506,7 @@ QString QgsAttributeActionDialog::uniqueName( QString name )
       new_name = name + '_' + suffix;
       unique = true;
       for ( int i = 0; i < pos; ++i )
-        if ( mAttributeActionTable->item( i, 0 )->text() == new_name )
+        if ( mAttributeActionTable->item( i, Description )->text() == new_name )
           unique = false;
       ++suffix_num;
     }

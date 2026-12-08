@@ -1275,14 +1275,15 @@ void QgsAttributesFormProperties::pasteWidgetConfiguration()
     {
       const int editable = widgetGeneralSettingsElement.attribute( u"editable"_s, u"0"_s ).toInt();
       Qgis::AttributeFormReuseLastValuePolicy reusePolicy = Qgis::AttributeFormReuseLastValuePolicy::NotAllowed;
-      if ( widgetGeneralSettingsElement.hasAttribute( u"reuse_last_values"_s ) )
+      if ( widgetGeneralSettingsElement.hasAttribute( u"reuse_last_value_policy"_s ) )
       {
+        reusePolicy = qgsEnumKeyToValue( widgetGeneralSettingsElement.attribute( u"reuse_last_value_policy"_s ), Qgis::AttributeFormReuseLastValuePolicy::NotAllowed );
+      }
+      else if ( widgetGeneralSettingsElement.hasAttribute( u"reuse_last_values"_s ) )
+      {
+        // Legacy integer form written by older releases.
         reusePolicy = widgetGeneralSettingsElement.attribute( u"reuse_last_values"_s, u"0"_s ).toInt() == 1 ? Qgis::AttributeFormReuseLastValuePolicy::AllowedDefaultOn
                                                                                                             : Qgis::AttributeFormReuseLastValuePolicy::NotAllowed;
-      }
-      else
-      {
-        reusePolicy = qgsEnumKeyToValue( widgetGeneralSettingsElement.attribute( u"reuse_last_values"_s ), Qgis::AttributeFormReuseLastValuePolicy::NotAllowed );
       }
       const int labelOnTop = widgetGeneralSettingsElement.attribute( u"label_on_top"_s, u"0"_s ).toInt();
 

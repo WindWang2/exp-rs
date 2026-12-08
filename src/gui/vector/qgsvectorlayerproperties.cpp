@@ -1051,14 +1051,15 @@ void QgsVectorLayerProperties::saveMultipleStylesAs()
             QString message;
             const QString filePath { dlg.outputFilePath() };
             const QFileInfo fi { filePath };
-            QString safePath { QString( filePath ).replace( fi.baseName(), u"%1_%2"_s.arg( fi.baseName(), QgsFileUtils::stringToSafeFilename( styleName ) ) ) };
+            const QString suffixPart = fi.completeSuffix().isEmpty() ? QString() : ( '.' + fi.completeSuffix() );
+            const QString safeBaseName = u"%1_%2"_s.arg( fi.completeBaseName(), QgsFileUtils::stringToSafeFilename( styleName ) );
+            QString safePath = fi.absolutePath() + '/' + safeBaseName + suffixPart;
             if ( styleIndex > 0 && stylesSelected.count() > 1 )
             {
               int i = 1;
               while ( QFile::exists( safePath ) )
               {
-                const QFileInfo fi { safePath };
-                safePath = QString( safePath ).replace( '.' + fi.completeSuffix(), u"_%1.%2"_s.arg( QString::number( i ), fi.completeSuffix() ) );
+                safePath = fi.absolutePath() + '/' + safeBaseName + '_' + QString::number( i ) + suffixPart;
                 i++;
               }
             }
@@ -1113,13 +1114,14 @@ void QgsVectorLayerProperties::saveMultipleStylesAs()
                      question( nullptr, QObject::tr( "Save style in database" ), QObject::tr( "A matching style already exists in the database for this layer. Do you want to overwrite it?" ), QMessageBox::Yes | QMessageBox::No )
                    == QMessageBox::No )
               {
-                return;
+                // Skip this style but let the loop restore the original style.
+                break;
               }
             }
             else if ( !errorMessage.isEmpty() )
             {
               QMessageBox::warning( this, infoWindowTitle, errorMessage );
-              return;
+              break;
             }
 
             mLayer->saveStyleToDatabaseV2( name, dbSettings.description, dbSettings.isDefault, dbSettings.uiFileContent, msgError, dlg.styleCategories() );
@@ -1264,7 +1266,7 @@ void QgsVectorLayerProperties::mJoinTreeWidget_itemDoubleClicked( QTreeWidgetIte
 
     // remove old join
     mLayer->removeJoin( joinLayerId );
-    int idx = mJoinTreeWidget->indexOfTopLevelItem( item );
+    int idx = mJoinTreeWidget->indexOfTopLevelItem( currentJoinItem );
     mJoinTreeWidget->takeTopLevelItem( idx );
 
     // add the new edited
