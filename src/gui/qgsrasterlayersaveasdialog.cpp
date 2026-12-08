@@ -991,8 +991,8 @@ void QgsRasterLayerSaveAsDialog::accept()
 
   if ( QgsMapLayerUtils::isOpenStreetMapLayer( mRasterLayer ) )
   {
-    const int nbTilesWidth = std::ceil( nColumns() / 256 );
-    const int nbTilesHeight = std::ceil( nRows() / 256 );
+    const int nbTilesWidth = ( nColumns() + 255 ) / 256;
+    const int nbTilesHeight = ( nRows() + 255 ) / 256;
     int64_t totalTiles = static_cast<int64_t>( nbTilesWidth ) * nbTilesHeight;
 
     if ( totalTiles > MAXIMUM_OPENSTREETMAP_TILES_FETCH )

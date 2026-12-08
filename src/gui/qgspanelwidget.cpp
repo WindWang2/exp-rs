@@ -98,18 +98,18 @@ void QgsPanelWidget::openPanel( QgsPanelWidget *panel )
   else
   {
     // Show the dialog version if no one is connected
-    QDialog *dlg = new QDialog();
+    QDialog dlg;
     const QString key = u"/UI/paneldialog/%1"_s.arg( panel->panelTitle() );
     QgsSettings settings;
-    dlg->restoreGeometry( settings.value( key ).toByteArray() );
-    dlg->setWindowTitle( panel->panelTitle() );
-    dlg->setLayout( new QVBoxLayout() );
-    dlg->layout()->addWidget( panel );
+    dlg.restoreGeometry( settings.value( key ).toByteArray() );
+    dlg.setWindowTitle( panel->panelTitle() );
+    dlg.setLayout( new QVBoxLayout() );
+    dlg.layout()->addWidget( panel );
     QDialogButtonBox *buttonBox = new QDialogButtonBox( QDialogButtonBox::Ok );
-    connect( buttonBox, &QDialogButtonBox::accepted, dlg, &QDialog::accept );
-    dlg->layout()->addWidget( buttonBox );
-    dlg->exec();
-    settings.setValue( key, dlg->saveGeometry() );
+    connect( buttonBox, &QDialogButtonBox::accepted, &dlg, &QDialog::accept );
+    dlg.layout()->addWidget( buttonBox );
+    dlg.exec();
+    settings.setValue( key, dlg.saveGeometry() );
     panel->acceptPanel();
   }
 }

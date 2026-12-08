@@ -25,6 +25,7 @@
 
 #include <QDialog>
 #include <QPointer>
+#include <QSet>
 #include <QSortFilterProxyModel>
 #include <QStyledItemDelegate>
 
@@ -220,6 +221,8 @@ class GUI_EXPORT QgsOptionsDialogBase : public QDialog
     QStandardItem *createItem( const QString &name, const QString &tooltip, const QString &icon ) SIP_SKIP;
 
     QList<QPair<QgsOptionsDialogHighlightWidget *, int>> mRegisteredSearchWidgets;
+    //! Highlight widgets created (and therefore owned) by registerTextSearchWidgets()
+    QSet<QgsOptionsDialogHighlightWidget *> mOwnedSearchWidgets;
 
     QString mOptsKey;
     bool mInit = false;

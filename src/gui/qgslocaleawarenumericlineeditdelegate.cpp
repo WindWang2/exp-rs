@@ -56,9 +56,10 @@ void QgsLocaleAwareNumericLineEditDelegate::setEditorData( QWidget *editor, cons
 void QgsLocaleAwareNumericLineEditDelegate::setModelData( QWidget *editor, QAbstractItemModel *model, const QModelIndex &index ) const
 {
   QLineEdit *lineEdit { qobject_cast<QLineEdit *>( editor ) };
-  if ( !editor )
+  if ( !lineEdit )
   {
     QStyledItemDelegate::setModelData( editor, model, index );
+    return;
   }
   const double value { QgsDoubleValidator::toDouble( lineEdit->text() ) };
   model->setData( index, value );

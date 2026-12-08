@@ -32,12 +32,14 @@ QgsSlider::QgsSlider( QWidget *parent )
   : QSlider( parent )
 {
   setMinimumSize( QSize( 100, 40 ) );
+  connect( this, &QSlider::valueChanged, this, &QgsSlider::onValueChanged );
 }
 
 QgsSlider::QgsSlider( Qt::Orientation orientation, QWidget *parent )
   : QSlider( orientation, parent )
 {
   setMinimumSize( QSize( 100, 40 ) );
+  connect( this, &QSlider::valueChanged, this, &QgsSlider::onValueChanged );
 }
 
 void QgsSlider::paintEvent( QPaintEvent *event )
@@ -91,20 +93,22 @@ void QgsSlider::update()
   }
   else
   {
+    const double step = mStep.toDouble();
+    if ( step == 0.0 )
+      return; // a zero step cannot map the value onto a slider position
+
     if ( minimum() != 0 )
       QSlider::setMinimum( 0 );
 
-    const int max = std::ceil( ( mMax.toDouble() - mMin.toDouble() ) / mStep.toDouble() );
+    const int max = std::ceil( ( mMax.toDouble() - mMin.toDouble() ) / step );
     if ( maximum() != max )
       QSlider::setMaximum( max );
 
     if ( singleStep() != 1 )
       QSlider::setSingleStep( 1 );
 
-    QSlider::setValue( std::ceil( ( mValue.toDouble() - mMin.toDouble() ) / mStep.toDouble() ) );
+    QSlider::setValue( std::ceil( ( mValue.toDouble() - mMin.toDouble() ) / step ) );
   }
-
-  connect( this, &QSlider::valueChanged, this, &QgsSlider::onValueChanged );
 }
 
 QVariant QgsSlider::variantValue() const

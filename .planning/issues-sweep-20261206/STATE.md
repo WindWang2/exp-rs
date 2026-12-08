@@ -286,6 +286,22 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   cover the changes.
 
 
+- **W2-17 complete (vendored QGIS gui canvas/dialogs/tabs P2, same stacked
+  branch)**: 22 findings — 21 fixed, 1 already fixed. Legend-patch menu
+  actions are menu-owned; the numeric delegate guards the cast result; OWS
+  credentials use the service's lowercase key; the world-file suffix falls
+  back to the save format; the DPI fallback checks windowHandle/screen;
+  the options dialog guards a destroyed settings object and frees
+  created highlight widgets; malformed bbox/scheme/scale inputs are
+  skipped; the panel fallback dialog is stack-owned; non-file project
+  URIs fill the displayed path; OSM tile counts round up; relation
+  editor feature ids read as qint64; slider connections move to the
+  constructors and a zero step is refused; stacked-widget minimumSizeHint
+  calls the base minimum; substitution rows are replaced; symbol drops
+  ignore a null symbol; tab hides/shows ignore unknown widgets; the
+  point-text handler is parented; bulk-edit removal uses rowToId(i). The
+  canvas destructor already tears down tools before qDeleteAll (no
+  double free). New suite: `tests/test_gui_swarm_w2_17.cpp` (5 cases).
 - **W2-16 complete (vendored QGIS gui widgets/dialogs P2, same stacked
   branch)**: 22 findings — 21 fixed, 1 already fixed. The M focus watcher
   tracks M; the attribute editor context applies a provided distance area
@@ -578,8 +594,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   `.done` markers (01–42); W1-42 recorded the cross-wave follow-ups
   (vendored QGIS mesh dataset/setMinimumNumberInputs -> W2, remaining
   otb_binary_morphological CHANNEL, windowed raster streaming).
-- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-16 complete,
-  W2-17..23 pending.
+- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-17 complete,
+  W2-18..23 pending.
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and

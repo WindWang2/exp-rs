@@ -416,7 +416,7 @@ void QgsSymbolButton::dropEvent( QDropEvent *e )
   //is dropped data valid format data?
   QColor mimeColor;
   bool hasAlpha = false;
-  if ( colorFromMimeData( e->mimeData(), mimeColor, hasAlpha ) )
+  if ( mSymbol && colorFromMimeData( e->mimeData(), mimeColor, hasAlpha ) )
   {
     //accept drop and set new color
     e->acceptProposedAction();

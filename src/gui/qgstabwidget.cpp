@@ -36,7 +36,10 @@ QgsTabWidget::QgsTabWidget( QWidget *parent )
 void QgsTabWidget::hideTab( QWidget *tab )
 {
   QgsDebugMsgLevel( u"Hide"_s, 3 );
-  TabInformation &info = mTabs[realTabIndex( tab )];
+  const int index = realTabIndex( tab );
+  if ( index < 0 )
+    return;
+  TabInformation &info = mTabs[index];
   if ( info.visible )
   {
     mSetTabVisibleFlag = true;
@@ -49,7 +52,10 @@ void QgsTabWidget::hideTab( QWidget *tab )
 void QgsTabWidget::showTab( QWidget *tab )
 {
   QgsDebugMsgLevel( u"Show"_s, 3 );
-  TabInformation &info = mTabs[realTabIndex( tab )];
+  const int index = realTabIndex( tab );
+  if ( index < 0 )
+    return;
+  TabInformation &info = mTabs[index];
   if ( !info.visible )
   {
     mSetTabVisibleFlag = true;

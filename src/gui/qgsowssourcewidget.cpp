@@ -18,6 +18,7 @@
 #include "qgsowssourcewidget.h"
 
 #include "qgsmapcanvas.h"
+#include "qgslogger.h"
 #include "qgsproviderregistry.h"
 
 #include <QNetworkRequest>
@@ -85,9 +86,16 @@ void QgsOWSSourceWidget::setSourceUri( const QString &uri )
   QgsRectangle extent;
   if ( !bbox.isEmpty() )
   {
-    QStringList coords = bbox.split( ',' );
-    extent = inverted ? QgsRectangle( coords.at( 1 ).toDouble(), coords.at( 0 ).toDouble(), coords.at( 3 ).toDouble(), coords.at( 2 ).toDouble() )
-                      : QgsRectangle( coords.at( 0 ).toDouble(), coords.at( 1 ).toDouble(), coords.at( 2 ).toDouble(), coords.at( 3 ).toDouble() );
+    const QStringList coords = bbox.split( ',' );
+    if ( coords.size() == 4 )
+    {
+      extent = inverted ? QgsRectangle( coords.at( 1 ).toDouble(), coords.at( 0 ).toDouble(), coords.at( 3 ).toDouble(), coords.at( 2 ).toDouble() )
+                        : QgsRectangle( coords.at( 0 ).toDouble(), coords.at( 1 ).toDouble(), coords.at( 2 ).toDouble(), coords.at( 3 ).toDouble() );
+    }
+    else
+    {
+      QgsDebugError( u"Ignoring malformed bbox with %1 components: %2"_s.arg( coords.size() ).arg( bbox ) );
+    }
   }
   else
   {

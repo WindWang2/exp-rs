@@ -121,6 +121,8 @@ void QgsScaleComboBox::showPopup()
     return;
   }
   QStringList parts = currentText().split( ':' );
+  if ( parts.size() < 2 )
+    return;
   bool ok;
   int idx = 0;
   int min = 999999;
@@ -129,6 +131,8 @@ void QgsScaleComboBox::showPopup()
   for ( int i = 0; i < count(); i++ )
   {
     parts = itemText( i ).split( ':' );
+    if ( parts.size() < 2 )
+      continue;
     nextScale = parts.at( 1 ).toLong( &ok );
     delta = std::labs( currScale - nextScale );
     if ( delta < min )

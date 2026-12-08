@@ -1009,8 +1009,8 @@ void QgsManageConnectionsDialog::loadOWSConnections( const QDomDocument &doc, co
 
     if ( !child.attribute( u"username"_s ).isEmpty() )
     {
-      QgsOwsConnection::settingsUsername->setValue( child.attribute( u"username"_s ), { service.toUpper(), connectionName } );
-      QgsOwsConnection::settingsPassword->setValue( child.attribute( u"password"_s ), { service.toUpper(), connectionName } );
+      QgsOwsConnection::settingsUsername->setValue( child.attribute( u"username"_s ), { service.toLower(), connectionName } );
+      QgsOwsConnection::settingsPassword->setValue( child.attribute( u"password"_s ), { service.toLower(), connectionName } );
     }
     child = child.nextSiblingElement();
   }

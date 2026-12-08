@@ -397,7 +397,7 @@ void QgsRelationEditorWidget::addFeature()
       continue;
     }
 
-    if ( addedFeatures.contains( ( *treeWidgetItemIterator )->data( 0, static_cast<int>( MultiEditTreeWidgetRole::FeatureId ) ).toInt() ) )
+    if ( addedFeatures.contains( ( *treeWidgetItemIterator )->data( 0, static_cast<int>( MultiEditTreeWidgetRole::FeatureId ) ).toLongLong() ) )
       ( *treeWidgetItemIterator )->setSelected( true );
 
     ++treeWidgetItemIterator;
@@ -464,7 +464,7 @@ void QgsRelationEditorWidget::multiEditItemSelectionChanged()
     {
       mMultiEditTreeWidget->blockSignals( true );
 
-      const QgsFeatureId featureIdSelectedItem = selectedItems.first()->data( 0, static_cast<int>( MultiEditTreeWidgetRole::FeatureId ) ).toInt();
+      const QgsFeatureId featureIdSelectedItem = selectedItems.first()->data( 0, static_cast<int>( MultiEditTreeWidgetRole::FeatureId ) ).toLongLong();
 
       QTreeWidgetItemIterator treeWidgetItemIterator( mMultiEditTreeWidget );
       while ( *treeWidgetItemIterator )
@@ -475,7 +475,7 @@ void QgsRelationEditorWidget::multiEditItemSelectionChanged()
           continue;
         }
 
-        const QgsFeatureId featureIdCurrentItem = ( *treeWidgetItemIterator )->data( 0, static_cast<int>( MultiEditTreeWidgetRole::FeatureId ) ).toInt();
+        const QgsFeatureId featureIdCurrentItem = ( *treeWidgetItemIterator )->data( 0, static_cast<int>( MultiEditTreeWidgetRole::FeatureId ) ).toLongLong();
         if ( mNmRelation.isValid() )
         {
           if ( featureIdSelectedItem == featureIdCurrentItem )
@@ -798,7 +798,7 @@ void QgsRelationEditorWidget::updateUiMultiEdit()
       for ( int childIndex = 0; childIndex < parentTreeWidgetItem->childCount(); ++childIndex )
       {
         QTreeWidgetItem *childItem = parentTreeWidgetItem->child( childIndex );
-        const QgsFeatureId featureIdCurrentItem = childItem->data( 0, static_cast<int>( MultiEditTreeWidgetRole::FeatureId ) ).toInt();
+        const QgsFeatureId featureIdCurrentItem = childItem->data( 0, static_cast<int>( MultiEditTreeWidgetRole::FeatureId ) ).toLongLong();
         if ( featureIdsMixedValues.contains( featureIdCurrentItem ) )
           childItem->setFont( 0, fontItalic );
       }

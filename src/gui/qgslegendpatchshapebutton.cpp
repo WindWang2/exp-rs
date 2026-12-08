@@ -190,11 +190,11 @@ void QgsLegendPatchShapeButton::prepareMenu()
 {
   mMenu->clear();
 
-  QAction *configureAction = new QAction( tr( "Configure Patch…" ), this );
+  QAction *configureAction = new QAction( tr( "Configure Patch…" ), mMenu );
   mMenu->addAction( configureAction );
   connect( configureAction, &QAction::triggered, this, &QgsLegendPatchShapeButton::showSettingsDialog );
 
-  QAction *defaultAction = new QAction( tr( "Reset to Default" ), this );
+  QAction *defaultAction = new QAction( tr( "Reset to Default" ), mMenu );
   mMenu->addAction( defaultAction );
   connect( defaultAction, &QAction::triggered, this, [this] {
     setToDefault();
@@ -214,7 +214,7 @@ void QgsLegendPatchShapeButton::prepareMenu()
       if ( const QgsSymbol *symbol = QgsStyle::defaultStyle()->previewSymbolForPatchShape( shape ) )
       {
         QIcon icon = QgsSymbolLayerUtils::symbolPreviewPixmap( symbol, QSize( iconSize, iconSize ), 1, nullptr, false, nullptr, &shape, QgsScreenProperties( screen() ) );
-        QAction *action = new QAction( name, this );
+        QAction *action = new QAction( name, mMenu );
         action->setIcon( icon );
         connect( action, &QAction::triggered, this, [this, name] { loadPatchFromStyle( name ); } );
         mMenu->addAction( action );

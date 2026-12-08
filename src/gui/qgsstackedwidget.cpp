@@ -41,7 +41,7 @@ QSize QgsStackedWidget::minimumSizeHint() const
   switch ( mSizeMode )
   {
     case SizeMode::ConsiderAllPages: //#spellok
-      return QStackedWidget::sizeHint();
+      return QStackedWidget::minimumSizeHint();
     case SizeMode::CurrentPageOnly:
       return currentWidget() ? currentWidget()->minimumSizeHint() : QSize();
   }
