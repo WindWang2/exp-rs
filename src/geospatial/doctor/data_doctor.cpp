@@ -344,6 +344,11 @@ DoctorReport runDoctorImpl( const std::string &path, const InspectOptions &optio
     bool anyRole = false;
     for ( const BandInfo &band : meta.bands )
     {
+      // Phase-2 WP A (review R2-4): the budget/cancel stop now reaches inside
+      // the per-band section, so wide rasters stop promptly instead of only at
+      // the section boundary. The partial report is finalized exactly like at
+      // the section checkpoints.
+      DOCTOR_CHECKPOINT();
       anyNoData = anyNoData || band.hasNoData;
       anyScaleOffset = anyScaleOffset || band.hasScale || band.hasOffset;
       anyRole = anyRole || !band.role.empty();
@@ -413,6 +418,9 @@ DoctorReport runDoctorImpl( const std::string &path, const InspectOptions &optio
     const VectorMetadata meta = VectorMetadata::fromJson( canonicalJson );
     for ( const VectorLayerInfo &layer : meta.layers )
     {
+      // Phase-2 WP A (review R2-4): per-layer stop, same partial-report
+      // semantics as the section checkpoints.
+      DOCTOR_CHECKPOINT();
       if ( !layer.crs.valid )
         addFinding( report.findings, "vector_crs", "warning",
                     "Layer '" + layer.name + "' has no CRS; the foundation layer refuses to guess" );
@@ -445,6 +453,9 @@ DoctorReport runDoctorImpl( const std::string &path, const InspectOptions &optio
     int axesBounded = 0;
     for ( const Json::Value &dim : dimensions )
     {
+      // Phase-2 WP A (review R2-4): per-axis stop, same partial-report
+      // semantics as the section checkpoints.
+      DOCTOR_CHECKPOINT();
       if ( !dim.isObject() )
         continue;
       Json::Value entry;

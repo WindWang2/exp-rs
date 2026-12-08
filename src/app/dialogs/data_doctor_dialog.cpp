@@ -9,10 +9,13 @@
 #include "app/shell/gui_job_adapter.h"
 #include "app/widgets/rs_scan_pool.h"
 #include "app/workbench/marshal_ui.h"
+#include "geospatial/doctor/data_doctor_audit.h"
 #include "geospatial/doctor/data_doctor_batch.h"
+#include "geospatial/doctor/data_doctor_report_render.h"
 #include "operators/framework/rs_operator_registry.h"
 
 #include <QFileDialog>
+#include <QDir>
 #include <QPointer>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -22,12 +25,14 @@
 #include <QListWidget>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QStandardPaths>
 #include <QTableWidget>
 #include <QVBoxLayout>
 
 #include <json/json.h>
 
 #include <algorithm>
+#include <fstream>
 #include <string>
 
 using sicnu::app::ui_callback::marshalTo;
@@ -167,9 +172,30 @@ DataDoctorDialog::DataDoctorDialog( QWidget *parent )
   m_repairButton = new QPushButton( tr( "Repair via Task Center" ), this );
   m_repairButton->setObjectName( QStringLiteral( "dataDoctorRepair" ) );
   connect( m_repairButton, &QPushButton::clicked, this, &DataDoctorDialog::submitSelectedRepair );
+  // Phase-2 WP A: report export (sicnu.doctor-report/1 JSON + escaped HTML).
+  m_exportJsonButton = new QPushButton( tr( "Export Report (JSON)…" ), this );
+  m_exportJsonButton->setObjectName( QStringLiteral( "dataDoctorExportJson" ) );
+  m_exportHtmlButton = new QPushButton( tr( "Export Report (HTML)…" ), this );
+  m_exportHtmlButton->setObjectName( QStringLiteral( "dataDoctorExportHtml" ) );
+  connect( m_exportJsonButton, &QPushButton::clicked, this, [this] {
+    const QString file = QFileDialog::getSaveFileName(
+      this, tr( "Export Report (JSON)…" ), QStringLiteral( "doctor-report.json" ),
+      tr( "JSON report (*.json)" ) );
+    if ( !file.isEmpty() )
+      exportReport( file, QStringLiteral( "json" ) );
+  } );
+  connect( m_exportHtmlButton, &QPushButton::clicked, this, [this] {
+    const QString file = QFileDialog::getSaveFileName(
+      this, tr( "Export Report (HTML)…" ), QStringLiteral( "doctor-report.html" ),
+      tr( "HTML report (*.html)" ) );
+    if ( !file.isEmpty() )
+      exportReport( file, QStringLiteral( "html" ) );
+  } );
   actionRow->addWidget( m_runButton );
   actionRow->addWidget( m_cancelButton );
   actionRow->addWidget( m_repairButton );
+  actionRow->addWidget( m_exportJsonButton );
+  actionRow->addWidget( m_exportHtmlButton );
   actionRow->addStretch( 1 );
   layout->addLayout( actionRow, 0 );
 
@@ -246,6 +272,40 @@ QString DataDoctorDialog::lastSummary() const
   return m_summary;
 }
 
+void DataDoctorDialog::setAuditPath( const QString &path )
+{
+  m_auditPath = path;
+}
+
+QString DataDoctorDialog::auditPath() const
+{
+  if ( !m_auditPath.isEmpty() )
+    return m_auditPath;
+  // Per-user default: an audit file next to the app's other local data.
+  return QDir( QStandardPaths::writableLocation( QStandardPaths::AppLocalDataLocation ) )
+    .absoluteFilePath( QStringLiteral( "doctor-audit.jsonl" ) );
+}
+
+bool DataDoctorDialog::exportReport( const QString &filePath, const QString &format )
+{
+  if ( m_items.empty() || filePath.isEmpty() )
+    return false;
+  // Closed format set: an unknown format refuses honestly instead of
+  // falling back to JSON under the wrong extension.
+  if ( format != QLatin1String( "json" ) && format != QLatin1String( "html" ) )
+    return false;
+  std::ofstream out( filePath.toStdString(), std::ios::binary );
+  if ( !out.is_open() )
+    return false;
+  const std::string document = format == QLatin1String( "html" )
+                                 ? sicnu::geo::renderDoctorReportHtml( m_items )
+                                 : Json::writeString( Json::StreamWriterBuilder(),
+                                                      sicnu::geo::renderDoctorReportJson( m_items ) );
+  out << document;
+  out.flush();
+  return out.good();
+}
+
 void DataDoctorDialog::startExamination()
 {
   if ( m_busy )
@@ -269,9 +329,12 @@ void DataDoctorDialog::startExamination()
   // in-flight batch read stale and stop instead of outliving it.
   RsScanPool &pool = RsScanPool::instance();
   m_generation = pool.nextGeneration( this );
-  // GOAL budget: one dataset ≤ 30 s, cancellable — enforced at the kernel's
-  // phase boundaries (a phase in flight finishes under its transport's
-  // per-request timeouts; see data_doctor_batch.h's disclosure).
+  // GOAL budget: one dataset ≤ 30 s, two concurrent examinations — enforced
+  // at the kernel's phase boundaries, now also inside the per-band / per-layer
+  // sections (a phase in flight finishes under its transport's per-request
+  // timeouts; see data_doctor_batch.h's disclosure). isStale is
+  // mutex-protected, which is what the concurrent runner's shared predicate
+  // requires.
   const int timeoutSeconds = 30;
   DoctorBatchOptions options;
   options.perFileTimeoutSeconds = timeoutSeconds;
@@ -286,13 +349,14 @@ void DataDoctorDialog::startExamination()
   const void *ownerKey = static_cast<const void *>( this );
   const quint64 generation = m_generation;
   pool.pool().start( [self, ownerKey, generation, stdPaths = std::move( stdPaths ), options]() {
-    const std::vector<DoctorBatchItem> items = sicnu::geo::runBatch(
+    const std::vector<DoctorBatchItem> items = sicnu::geo::runBatchConcurrent(
       stdPaths, options,
       [generation, ownerKey]( const std::string & ) {
         // Address-only use: isStale reads the pool's owner record, which the
         // pool erases through its destroyed hook when this dialog dies.
         return RsScanPool::instance().isStale( generation, ownerKey );
-      } );
+      },
+      2 );
     marshalTo( self.data(), [self, generation, items]() {
       if ( !self )
         return;
@@ -334,6 +398,14 @@ void DataDoctorDialog::submitSelectedRepair()
     [this]( const QString &error, bool ) {
       m_summaryLabel->setText( tr( "Repair task failed: %1" ).arg( error ) );
     } );
+  // Phase-2 WP A: the submission itself is the audited action (recorded
+  // before the signal so a listener sees the trail already written). An
+  // audit write failure never blocks the repair.
+  sicnu::geo::DoctorAuditRecord audit;
+  audit.operatorId = operatorId.toStdString();
+  audit.path = path.toStdString();
+  audit.source = "data_doctor_dialog";
+  sicnu::geo::appendDoctorAuditRecord( auditPath().toStdString(), audit );
   emit repairTaskSubmitted( operatorId, path );
 }
 
@@ -482,6 +554,10 @@ void DataDoctorDialog::updateButtons()
 {
   m_runButton->setEnabled( !m_busy && m_pathList->count() > 0 );
   m_cancelButton->setEnabled( m_busy );
+  // Export needs a landed examination result (the honest "nothing yet" state).
+  const bool exportable = !m_busy && !m_items.empty();
+  m_exportJsonButton->setEnabled( exportable );
+  m_exportHtmlButton->setEnabled( exportable );
 }
 
 } // namespace sicnu::app

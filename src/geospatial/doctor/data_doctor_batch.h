@@ -56,6 +56,19 @@ std::vector<DoctorBatchItem> runBatch(
     const DoctorBatchOptions &options = {},
     const std::function<bool( const std::string &path )> &cancelled = {} );
 
+/// Phase-2 WP A: same per-item contract as runBatch (path-aware cancel,
+/// per-file phase-boundary budget, one usable report per input), examined by
+/// up to @p maxConcurrency workers at a time (production passes 2 — the GOAL
+/// cap). Results are placed back in input order; @p cancelled is invoked
+/// concurrently from the worker threads and must be thread-safe (the panel's
+/// RsScanPool::isStale predicate is mutex-protected). maxConcurrency < 1
+/// degrades to the sequential runner.
+std::vector<DoctorBatchItem> runBatchConcurrent(
+    const std::vector<std::string> &paths,
+    const DoctorBatchOptions &options = {},
+    const std::function<bool( const std::string &path )> &cancelled = {},
+    int maxConcurrency = 2 );
+
 /// Aggregate wire document: kind "doctor_batch", doctor_version 2, items plus
 /// honest completion counters.
 Json::Value batchReportToJson( const std::vector<DoctorBatchItem> &items );
