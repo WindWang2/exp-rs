@@ -29,7 +29,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #1938 | data | 40 (4/36) | 4 | 1 | 2 | 1 | 36 |
 | #1940 | experiment | 26 (3/23) | 3 | 0 | 3 | 0 | 23 |
 | #1941 | geospatial | 53 (12/41) | 12 | 3 | 9 | 0 | 41 |
-| #1942 | gui | 553 (145/408) | 100 | 98 | 2 | 0 | 453 |
+| #1942 | gui | 553 (145/408) | 114 | 111 | 3 | 0 | 439 |
 | #1944 | operators | 116 (37/79) | 37 | 21 | 11 | 1 | 79 |
 | #1945 | plugins | 16 (6/10) | 6 | 4 | 1 | 0 | 10 |
 | #1946 | processing | 200 (48/152) | 48 | 20 | 18 | 7 | 152 |
@@ -51,7 +51,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #2170 | tests | 878 (273/605) | 0 | 0 | 0 | 0 | 878 |
 | #2171 | build-ci | 233 (86/147) | 0 | 0 | 0 | 0 | 233 |
 | #2172 | vendored | 29 (5/24) | 0 | 0 | 0 | 0 | 29 |
-| **total** | | **5478** | **911** | **762** | **99** | **40** | **4567** |
+| **total** | | **5478** | **925** | **775** | **100** | **40** | **4553** |
 
 `remaining` counts every finding not dispositioned in this PR; the issue stays
 open with that count. The resumable work packets are the 311 file-disjoint
@@ -687,7 +687,20 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-gui-P2-09` | #1942 | P2 | confirmed | fixed | `external resource config keeps FileWidgetButton separate [R1-gui-P2-09]` | The condition now checks FileWidgetButton. The case sets only that key and reads it back through config(). |
 | `R1-gui-P2-10` | #1942 | P2 | confirmed | fixed | — | A single bridge is created on first use, parented to the wrapper and its context updated on later calls. HTML widget suites pass. |
 | `R1-gui-P2-101` | #1942 | P2 | confirmed | fixed | — | A null symbol now ignores the drop instead of dereferencing. Symbol button suites pass. |
+| `R1-gui-P2-102` | #1942 | P2 | confirmed | fixed | — | The condition now tests baudRateIndex. Sensor widget suites pass. |
+| `R1-gui-P2-103` | #1942 | P2 | confirmed | fixed | — | Only the not-found fallback remains; the found text set in the loop survives. Sensor widget suites pass. |
+| `R1-gui-P2-104` | #1942 | P2 | confirmed | fixed | — | The model update is guarded by mModel. RAT widget suites pass. |
+| `R1-gui-P2-105` | #1942 | P2 | confirmed | fixed | — | All three slots return for an empty selection. Paletted renderer suites pass. |
+| `R1-gui-P2-106` | #1942 | P2 | confirmed | fixed | — | The current index is only set when the field list is non-empty. RAT dialog suites pass. |
+| `R1-gui-P2-107` | #1942 | P2 | confirmed | fixed | — | Both dataSourceChanged and willBeDeleted connect to the base QDialog::reject slot directly, bypassing the editable prompt. RAT dialog suites pass. |
+| `R1-gui-P2-108` | #1942 | P2 | confirmed | fixed | — | The detached widget is deleteLater()ed (it may be the sender of rendererChanged). Raster properties suites pass. |
+| `R1-gui-P2-109` | #1942 | P2 | confirmed | fixed | — | The counter advances once per item after all its assets are handled. STAC item model suites pass. |
 | `R1-gui-P2-11` | #1942 | P2 | confirmed | fixed | — | The bridge is created once, parented to the wrapper, registered with the root context and reused. QML widget suites pass. |
+| `R1-gui-P2-110` | #1942 | P2 | confirmed | fixed | — | Both lambdas capture QPointer<QgsMessageBar> and check it before pushing messages. STAC download suites pass. |
+| `R1-gui-P2-111` | #1942 | P2 | confirmed | fixed | `STAC temporal filter accepts an open-ended range [R1-gui-P2-111]` | The filter counts when at least one bound is set. The case enables the group, sets only the from edit and accepts the dialog. |
+| `R1-gui-P2-112` | #1942 | P2 | confirmed | fixed | — | The geometry is compared with the rectangle geometry via equals(). STAC source select suites pass. |
+| `R1-gui-P2-113` | #1942 | P2 | confirmed | fixed | — | The source model is parented to the proxy itself. Settings model suites pass. |
+| `R1-gui-P2-115` | #1942 | P2 | confirmed | fixed | — | The data item provider captures QPointer guards and the STAC source select captures QPersistentModelIndex (plus a QPointer message bar), returning when the target is gone. STAC suites pass. |
 | `R1-gui-P2-12` | #1942 | P2 | confirmed | fixed | `value map clipboard copy tolerates an empty selection [R1-gui-P2-12]` | An empty selection returns before touching the clipboard. The case clears the selection and invokes the private slot. |
 | `R1-gui-P2-13` | #1942 | P2 | confirmed | fixed | — | It now reads identifierValues() from the combo. Relation reference suites pass. |
 | `R1-gui-P2-14` | #1942 | P2 | confirmed | fixed | — | The loop stops at the smaller container. Relation reference suites pass. |
@@ -925,6 +938,7 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-geospatial-P2-10` | #1941 | P2 | already-fixed | none | `display redacts percent-encoded credential query keys [R1-geospatial-P2-10]` | credentialQueryKey() percent-decodes the raw key before the denylist match (resource_uri.cpp:272-282), so '%74oken=SECRET' and 'X-Amz%2DSignature' are redacted; redactQuery matches through that helper. The new case pins the encoded-key redaction and leaves a benign pair intact. |
 | `R1-geospatial-P2-11` | #1941 | P2 | already-fixed | none | — | The closed check and worker registration are in the SAME gDetachedMutex critical section: the thread is created, then adopted under the lock only when !gDetachedClosed, otherwise joined outside it (stac_client.cpp:873-893). A drain can no longer observe an empty registry between the check and registration. |
 | `R1-gui-P2-03` | #1942 | P2 | already-fixed | none | — | src/gui/antigravity_qgsgui_stubs.c now contains a single ABI-typed false return so events are not swallowed. Pin test would add no coverage. |
+| `R1-gui-P2-100` | #1942 | P2 | false-positive | none | — | success is a function-local consulted later only in the same invocation; returning from accept() skips the setAttributeTable call and keeps the dialog open, which is the intended Cancel behavior (the replacement-confirmation switch below uses the same pattern). No invalid table is published. |
 | `R1-gui-P2-86` | #1942 | P2 | already-fixed | none | — | The destructor already destroys every map tool (with a QPointer snapshot) before qDeleteAll so tool-owned rubber bands leave the scene first; mScene and mCache are raw pointers, not unique_ptrs. The #1389 comment documents the ordering. No change needed. |
 | `R1-operators-P2-01` | #1944 | P2 | already-fixed | none | — | rs_json_params.cpp:66-88 tryNarrowToInt narrows through isInt64()+range check or a finite double range check, so asInt64()/asInt() are never called out of domain (the jsoncpp 1.9.6 assertion path). |
 | `R1-operators-P2-02` | #1944 | P2 | already-fixed | none | — | model_catalog.cpp:1100-1112 guards the ensemble max_concurrent_members cast with isfinite + whole-number + int-domain checks before static_cast<int> (comment names the UB). |

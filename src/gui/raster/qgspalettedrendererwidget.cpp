@@ -247,6 +247,8 @@ void QgsPalettedRendererWidget::addEntry()
 void QgsPalettedRendererWidget::changeColor()
 {
   QItemSelection sel = mProxyModel->mapSelectionToSource( mTreeView->selectionModel()->selection() );
+  if ( sel.isEmpty() )
+    return;
   QModelIndex colorIndex = mModel->index( sel.first().top(), QgsPalettedRendererModel::ColorColumn );
   QColor currentColor = mModel->data( colorIndex, Qt::DisplayRole ).value<QColor>();
 
@@ -273,6 +275,8 @@ void QgsPalettedRendererWidget::changeColor()
 void QgsPalettedRendererWidget::changeOpacity()
 {
   QItemSelection sel = mProxyModel->mapSelectionToSource( mTreeView->selectionModel()->selection() );
+  if ( sel.isEmpty() )
+    return;
   QModelIndex colorIndex = mModel->index( sel.first().top(), QgsPalettedRendererModel::ColorColumn );
   QColor currentColor = mModel->data( colorIndex, Qt::DisplayRole ).value<QColor>();
 
@@ -308,6 +312,8 @@ void QgsPalettedRendererWidget::changeOpacity()
 void QgsPalettedRendererWidget::changeLabel()
 {
   QItemSelection sel = mProxyModel->mapSelectionToSource( mTreeView->selectionModel()->selection() );
+  if ( sel.isEmpty() )
+    return;
   QModelIndex labelIndex = mModel->index( sel.first().top(), QgsPalettedRendererModel::LabelColumn );
   QString currentLabel = mModel->data( labelIndex, Qt::DisplayRole ).toString();
 

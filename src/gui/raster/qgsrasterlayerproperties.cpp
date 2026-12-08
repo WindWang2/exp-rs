@@ -646,6 +646,7 @@ void QgsRasterLayerProperties::updateRasterAttributeTableOptionsPage()
   if ( mRasterAttributeTableWidget )
   {
     mOptsPage_RasterAttributeTable->layout()->removeWidget( mRasterAttributeTableWidget );
+    mRasterAttributeTableWidget->deleteLater();
     mRasterAttributeTableWidget = nullptr;
   }
 

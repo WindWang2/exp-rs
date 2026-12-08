@@ -501,7 +501,9 @@ void QgsSettingsTreeItemDelegate::setModelData( QWidget *editor, QAbstractItemMo
 QgsSettingsTreeProxyModel::QgsSettingsTreeProxyModel( QgsSettingsTreeNode *rootNode, QObject *parent )
   : QSortFilterProxyModel( parent )
 {
-  mSourceModel = new QgsSettingsTreeModel( rootNode, parent );
+  // The proxy owns the source model, so parent it to the proxy rather than to
+  // the proxy's own parent.
+  mSourceModel = new QgsSettingsTreeModel( rootNode, this );
   QSortFilterProxyModel::setSourceModel( mSourceModel );
 }
 

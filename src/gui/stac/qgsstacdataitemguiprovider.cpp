@@ -26,6 +26,8 @@
 #include "qgsstacitem.h"
 #include "qgsstacobjectdetailsdialog.h"
 
+#include <QPointer>
+
 #include "moc_qgsstacdataitemguiprovider.cpp"
 
 ///@cond PRIVATE
@@ -102,12 +104,12 @@ void QgsStacDataItemGuiProvider::populateContextMenu( QgsDataItem *item, QMenu *
       if ( hasDownloadableAssets )
       {
         QAction *actionDownload = new QAction( tr( "Download Assets…" ), menu );
-        connect( actionDownload, &QAction::triggered, this, [itemItem, context] { downloadAssets( itemItem, context ); } );
+        connect( actionDownload, &QAction::triggered, this, [itemItem = QPointer<QgsDataItem>( itemItem ), context] { if ( itemItem ) downloadAssets( itemItem, context ); } );
         menu->addAction( actionDownload );
       }
 
       QAction *actionDetails = new QAction( tr( "Details…" ), menu );
-      connect( actionDetails, &QAction::triggered, this, [itemItem] { showDetails( itemItem ); } );
+      connect( actionDetails, &QAction::triggered, this, [itemItem = QPointer<QgsDataItem>( itemItem )] { if ( itemItem ) showDetails( itemItem ); } );
       menu->addAction( actionDetails );
     }
   }
@@ -117,12 +119,12 @@ void QgsStacDataItemGuiProvider::populateContextMenu( QgsDataItem *item, QMenu *
     if ( assetItem->stacAsset()->isDownloadable() )
     {
       QAction *actionDownload = new QAction( tr( "Download Asset…" ), menu );
-      connect( actionDownload, &QAction::triggered, this, [assetItem, context] { downloadAssets( assetItem, context ); } );
+      connect( actionDownload, &QAction::triggered, this, [assetItem = QPointer<QgsStacAssetItem>( assetItem ), context] { if ( assetItem ) downloadAssets( assetItem, context ); } );
       menu->addAction( actionDownload );
     }
 
     QAction *actionDetails = new QAction( tr( "Details…" ), menu );
-    connect( actionDetails, &QAction::triggered, this, [assetItem] { showDetails( assetItem ); } );
+    connect( actionDetails, &QAction::triggered, this, [assetItem = QPointer<QgsStacAssetItem>( assetItem )] { if ( assetItem ) showDetails( assetItem ); } );
     menu->addAction( actionDetails );
   }
 }

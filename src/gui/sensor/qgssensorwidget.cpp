@@ -237,7 +237,7 @@ bool QgsSerialPortSensorWidget::setSensor( QgsAbstractSensor *sensor )
   }
 
   const int baudRateIndex = mBaudRateComboBox->findData( s->baudRate() );
-  if ( index >= 0 )
+  if ( baudRateIndex >= 0 )
   {
     mBaudRateComboBox->setCurrentIndex( baudRateIndex );
   }
@@ -302,10 +302,6 @@ void QgsSerialPortSensorWidget::updateSerialPortDetails()
   if ( !serialPortFound )
   {
     mSerialPortDetails->setText( u"%1:\n- %2: %3"_s.arg( tr( "Serial port details" ), tr( "Port name" ), currentPortName ) );
-  }
-  else
-  {
-    mSerialPortDetails->setText( QString() );
   }
 }
 #endif

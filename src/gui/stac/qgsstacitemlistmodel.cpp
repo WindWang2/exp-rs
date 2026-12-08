@@ -183,8 +183,9 @@ void QgsStacItemListModel::addItems( const QVector<QgsStacItem *> &items, const 
           f->deleteLater();
         } );
       }
-      nextItemIndex++;
     }
+    // One model row per item, regardless of how many assets it carries.
+    nextItemIndex++;
   }
 }
 

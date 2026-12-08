@@ -228,7 +228,9 @@ bool QgsRasterAttributeTableWidget::setEditable( bool editable, bool allowCancel
   if ( retVal )
   {
     mEditable = editable;
-    mModel->setEditable( editable );
+    // No attribute table was available (mModel never created).
+    if ( mModel )
+      mModel->setEditable( editable );
   }
 
   updateButtons();

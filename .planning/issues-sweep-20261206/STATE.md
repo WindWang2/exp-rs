@@ -286,6 +286,20 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   cover the changes.
 
 
+- **W2-21 complete (vendored QGIS gui raster/sensor/settings/stac P2,
+  same stacked branch)**: 14 findings — 13 fixed, 1 false positive. The
+  RAT load dialog's Cancel return keeps the local flag but publishes
+  nothing (no change). Paletted colour/opacity/label actions guard an
+  empty selection; the RAT add-column dialog skips clamping an empty
+  field list; RAT dialogs reject directly when the layer dies and the
+  widget guards a missing model; the raster properties page deletes the
+  replaced RAT widget; sensor widgets use the baud-rate index and no
+  longer clear the found-port details; the settings proxy parents its
+  source model; STAC context menus hold QPointer/QPersistentModelIndex
+  guards, download lambdas hold a QPointer message bar, the thumbnail row
+  counter advances once per item, open-ended temporal filters count as
+  enabled, and only true rectangles are sent as bbox. New suite:
+  `tests/test_gui_swarm_w2_21.cpp` (1 case).
 - **W2-20 complete (vendored QGIS gui processing/ogr P2, same stacked
   branch)**: 19 findings fixed. Model link colors reject negative indices;
   pasted parameters of unknown type are skipped; the batch dialog deletes
@@ -634,8 +648,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   `.done` markers (01–42); W1-42 recorded the cross-wave follow-ups
   (vendored QGIS mesh dataset/setMinimumNumberInputs -> W2, remaining
   otb_binary_morphological CHANNEL, windowed raster streaming).
-- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-20 complete,
-  W2-21..23 pending.
+- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-21 complete,
+  W2-22..23 pending.
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and

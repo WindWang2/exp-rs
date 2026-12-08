@@ -25,6 +25,7 @@
 #include <QAction>
 #include <QClipboard>
 #include <QMenu>
+#include <QPointer>
 #include <QPushButton>
 #include <QString>
 #include <QTreeWidget>
@@ -66,12 +67,12 @@ void QgsStacDownloadAssetsDialog::accept()
   {
     QgsNetworkContentFetcherTask *fetcher = new QgsNetworkContentFetcherTask( url, mAuthCfg, QgsTask::CanCancel, tr( "Downloading STAC asset" ) );
 
-    connect( fetcher, &QgsNetworkContentFetcherTask::errorOccurred, fetcher, [bar = mMessageBar]( QNetworkReply::NetworkError, const QString &errorMsg ) {
+    connect( fetcher, &QgsNetworkContentFetcherTask::errorOccurred, fetcher, [bar = QPointer<QgsMessageBar>( mMessageBar )]( QNetworkReply::NetworkError, const QString &errorMsg ) {
       if ( bar )
         bar->pushMessage( tr( "Error downloading STAC asset" ), errorMsg, Qgis::MessageLevel::Critical );
     } );
 
-    connect( fetcher, &QgsNetworkContentFetcherTask::fetched, fetcher, [fetcher, folder, bar = mMessageBar] {
+    connect( fetcher, &QgsNetworkContentFetcherTask::fetched, fetcher, [fetcher, folder, bar = QPointer<QgsMessageBar>( mMessageBar )] {
       QNetworkReply *reply = fetcher->reply();
       if ( !reply || reply->error() != QNetworkReply::NoError )
       {
