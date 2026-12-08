@@ -38,3 +38,15 @@
 - 依据：Build entry 条款只要求经由 presets 配置并记录退出码；defect D-028 禁的是 repo 根部过期的 `configure_*.cmd`。
 
 ## D-006 （占位：R1 根因判定后回填）
+
+## D-007 stac_cog*_dialog 的实际文件映射
+
+- 背景：Write scope 写 `src/app/dialogs/{data_doctor,runtime_observability,stac_cog}*_dialog.*`；磁盘上不存在 `stac_cog_dialog.*`，12-03 波新增的对应文件是 `src/app/dialogs/stac_browser_dialog.{cpp,h}`（STAC 浏览 + COG 校验 UI，子代理 #1 实测 A 状态）。
+- 取定：`stac_browser_dialog.{cpp,h}` 即 scope 所指的 stac_cog dialog 模块，纳入复审范围；修复仅限复审发现。
+- 依据：GOAL Mission 列举的模块清单（"STAC COG 校验"）；glob 笔误按意图解释，记入本文件。
+
+## D-008 FINAL_REPORT.md 缺失的替代输入
+
+- 背景：Phase 0 第 5 步指定读 `review/swarm-full-2026-11-10/FINAL_REPORT.md` §3.3；该文件磁盘与 git 全历史均不存在（前序三条 track 已实测并各自记录过替代）。
+- 取定：沿用 `.planning/foundation-hardening-202612/DECISIONS.md` D-4 的先例：workflow-durability 发现改从 `review/DEEP_REVIEW_R2.md`（F2-01..F2-13）与 `.scratch/findings-audit.md`（F-001..F-023）读取；§3.3 唯一可考残片（outputs-management-download/GOAL.md 引 §3.3 #10 CLI takeFirst UB）作为线索单列。
+- 依据：Autonomy default #1（来源以实存为准）；不新建历史文件、不改写其它 track 的 `.planning/`。

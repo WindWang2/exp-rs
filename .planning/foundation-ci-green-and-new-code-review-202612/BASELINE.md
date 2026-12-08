@@ -90,16 +90,26 @@ PR #2262 剩余代码文件（49 个）与本 track Write scope 逐一对撞后�
 
 ## §4 复审范围（R2–R4）
 
-范围定义 = `git diff --name-only c728cf9a..origin/master -- src/ scripts/ pi/` ∩ Write scope（12-02 之后新增模块），减去 §3 剔除表。具体模块：
+范围定义 = `git diff --name-status c728cf9a..HEAD -- src/ scripts/ pi/` ∩ Write scope（12-02/12-03 波新增），减去 §3 剔除表。子代理 #1 实测（2026-12-09）：
 
-- `src/processing/framework/output_catalog.*` / `output_export.*` / `output_retention.*`
-- `src/agent/mcp_resources.*`
-- `src/agent/widgets/results_panel_*`
-- `src/app/dialogs/data_doctor*_dialog.*` / `runtime_observability*_dialog.*` / `stac_cog*_dialog.*`
-- `src/geospatial/doctor/**`、`src/geospatial/cog/**`（12-03 后新增 API；`cog_remote.*` 只读）
-- `src/agent/runtime/conversation_checkpoint_store.*`
+**新增（A）23 个文件（全部复审对象）**：
 
-（精确文件表在 R2 开轮时用上述 git diff 命令生成并回填本节。）
+| 模块 | 文件 |
+| --- | --- |
+| outputs | `src/processing/framework/output_catalog.{cpp,h}`、`output_export.{cpp,h}`、`output_retention.{cpp,h}` |
+| MCP resources | `src/agent/mcp_resources.{cpp,h}` |
+| Dock 面板 | `src/agent/widgets/results_panel_model.{cpp,h}`、`results_panel_widget.{cpp,h}` |
+| dialogs | `src/app/dialogs/data_doctor_dialog.{cpp,h}`、`runtime_observability_dialog.{cpp,h}`、`stac_browser_dialog.{cpp,h}` |
+| cog | `src/geospatial/cog/cog_remote.{cpp,h}`（**只读**：#2265 所有，发现记 deferred-owned-by-2265） |
+| doctor | `src/geospatial/doctor/data_doctor_batch.{cpp,h}`、`data_doctor_internal.h` |
+
+**修改（M）且在 Write scope 内（复审对象，修复仅限"复审修复"）**：`src/agent/runtime/conversation_checkpoint_store.{cpp,h}`。`data_doctor.cpp`/`cog_validator.cpp`/`preferences_dialog.{cpp,h}` 为 M 且属 12-03 波改动——按 Write scope「仅 12-03 之后新增的 API」条款：其新增 API 在复审范围内，其余只读。
+
+**复审起点（上波 justified 条目，不重复报告，验证其辩护是否仍成立）**：feature-platform R3-2/R3-3（cog_validator env seam；main_window.h +2 dock 指针）、outputs-mgmt S2-P2-11/S2-P2-12（mcp confirm 语义；retention 单写者仅文档化）、S2-P3-21/S3-P3-4、pi-sdk-1-7 R2-2/R2-3/R2-4/R2-10/R3-4/R3-6/R3-9。注：`foundation-hardening-202612/REVIEW_LOG.md` 逐条发现表标注「待填」（其 P1×6 已修但无明细）→ 复审时从其 DECISIONS.md/BASELINE.md 反查。
+
+**12-03 普查遗留（review/r6，属台账真相/范围外处置的输入）**：census-operators：io 族 4 算子缺宏注册（io:catalog_search/cube_plan/cube_window/cache_prefetch）；census-vocabulary §4.1 src 漂移（workflow_orchestrator_tool 6 id 等）；census-models：2 磁盘独有 v1 模板 + 4 manifest 磁盘较新；census-bench-corpus §5 陈旧 id 清单。
+
+**FINAL_REPORT 缺失**：`review/swarm-full-2026-11-10/` 在磁盘与全部 git 历史中均无（三条前序 track 已实测同一结论）。workflow-durability 替代台账 = `.scratch/findings-audit.md`（F-001..F-023）+ `review/DEEP_REVIEW_R2.md`（F2-01..F2-13）；§3.3 唯一残片引用 = outputs-management-download/GOAL.md 的「§3.3 #10 CLI takeFirst() 空列表 UB」（DECISIONS D-008）。
 
 ## §5 环境事实
 
