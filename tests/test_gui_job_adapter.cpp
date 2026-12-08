@@ -63,7 +63,7 @@ TEST_CASE("GuiJobHandle - Lifecycle, Busy-Gating, and Callbacks", "[app][shell][
                 QCoreApplication::processEvents();
                 return !handle.isRunning();
             },
-            3000, [] { return "handle leaves Running after cancel"; } );
+            3000, [] { return "handle leaves Running after cancel"; } ) );
         CHECK_FALSE(handle.isRunning());
     }
 
@@ -180,7 +180,7 @@ TEST_CASE("GuiJobHandle returns the submitted id even when the job is terminal o
             QCoreApplication::processEvents();
             return failureCalled.load();
         },
-        6000, [] { return "unknown-algorithm failure callback fires"; } );
+        6000, [] { return "unknown-algorithm failure callback fires"; } ) );
     CHECK(failureCalled);
     CHECK_FALSE(handle.isRunning());
 }
@@ -230,7 +230,7 @@ TEST_CASE("GuiJobHandle - cancel stays busy until the worker truly stops (#696)"
             QCoreApplication::processEvents();
             return started.load();
         },
-        2000, [] { return "worker task started"; } );
+        2000, [] { return "worker task started"; } ) );
     REQUIRE(started.load());
 
     handle.cancel();
@@ -244,7 +244,7 @@ TEST_CASE("GuiJobHandle - cancel stays busy until the worker truly stops (#696)"
             QCoreApplication::processEvents();
             return failureCalled.load();
         },
-        6000, [] { return "failure callback fires after worker release"; } );
+        6000, [] { return "failure callback fires after worker release"; } ) );
     CHECK(failureCalled);
     CHECK(reportedCanceled);
     CHECK_FALSE(handle.isRunning());

@@ -861,7 +861,7 @@ TEST_CASE( "AgentCopilotDockWidget stop cancels submitted TaskCenter tasks", "[a
       }
       return taskId > 0;
     },
-    5000, [] { return "run inspector registers the stub:sleepy_stop task"; } );
+    5000, [] { return "run inspector registers the stub:sleepy_stop task"; } ) );
   REQUIRE( taskId > 0 );
 
   // The private stop path is routed through onSendClicked in production; here
@@ -877,7 +877,7 @@ TEST_CASE( "AgentCopilotDockWidget stop cancels submitted TaskCenter tasks", "[a
       finalInfo = sicnu::TaskCenter::instance().getTaskInfo( taskId );
       return sicnu::isTerminalStatus( finalInfo.status );
     },
-    5000, [] { return "canceled task reaches a terminal status"; } );
+    5000, [] { return "canceled task reaches a terminal status"; } ) );
   CHECK( finalInfo.status == sicnu::TaskStatus::Canceled );
   QElapsedTimer idleDeadline;
   idleDeadline.start();
@@ -886,7 +886,7 @@ TEST_CASE( "AgentCopilotDockWidget stop cancels submitted TaskCenter tasks", "[a
       QCoreApplication::processEvents( QEventLoop::AllEvents, 10 );
       return !dock.isRunActive() || idleDeadline.elapsed() >= 5000;
     },
-    5000, [] { return "dock leaves the run-active state after cancel"; } );
+    5000, [] { return "dock leaves the run-active state after cancel"; } ) );
   REQUIRE_FALSE( dock.isRunActive() );
   auto *approve = dock.findChild<QPushButton *>( QStringLiteral( "agentApproveOperation" ) );
   REQUIRE( approve != nullptr );
@@ -936,7 +936,7 @@ TEST_CASE( "Operator rejection remains visible without becoming a task or run fa
       reject = dock.findChild<QPushButton *>( QStringLiteral( "agentRejectOperation" ) );
       return reject != nullptr || deadline.elapsed() >= 5000;
     },
-    5000, [] { return "agentRejectOperation button appears"; } );
+    5000, [] { return "agentRejectOperation button appears"; } ) );
   REQUIRE( reject != nullptr );
   auto *approve = dock.findChild<QPushButton *>( QStringLiteral( "agentApproveOperation" ) );
   REQUIRE( approve != nullptr );
@@ -946,7 +946,7 @@ TEST_CASE( "Operator rejection remains visible without becoming a task or run fa
       QCoreApplication::processEvents( QEventLoop::AllEvents, 10 );
       return !dock.isRunActive() || deadline.elapsed() >= 5000;
     },
-    5000, [] { return "dock leaves run-active after rejection"; } );
+    5000, [] { return "dock leaves run-active after rejection"; } ) );
   REQUIRE_FALSE( dock.isRunActive() );
   CHECK( approve->text() == QStringLiteral( "Rejected" ) );
   CHECK_FALSE( approve->isEnabled() );
@@ -1008,7 +1008,7 @@ TEST_CASE( "AgentCopilotDockWidget tool-call card shows result summary", "[agent
       }
       return foundSummary;
     },
-    10000, [] { return "tool call card shows the delivered output or verified state"; } );
+    10000, [] { return "tool call card shows the delivered output or verified state"; } ) );
   INFO( "card details: " << lastDetails.toStdString() );
   REQUIRE( foundSummary );
   CHECK( dock.runInspectorSummary().contains( QStringLiteral( "stage=Completed" ) ) );
@@ -1085,7 +1085,7 @@ TEST_CASE( "AgentCopilotDockWidget inspector state reflects run lifecycle", "[ag
       terminal = summary.contains( QStringLiteral( "stage=Completed" ) ) || summary.contains( QStringLiteral( "stage=Failed" ) );
       return terminal;
     },
-    10000, [] { return "run inspector reports a terminal stage"; } );
+    10000, [] { return "run inspector reports a terminal stage"; } ) );
   CHECK( terminal );
 }
 
