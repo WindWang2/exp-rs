@@ -176,6 +176,10 @@ vendor/pi/node_modules/
 !.planning/RS14-16-scene-suitability/
 .planning/RS14-16-scene-suitability/*
 !.planning/RS14-16-scene-suitability/*.md
+# Pi P4/P5 execution + default flip track planning notes (markdown only).
+!.planning/pi-p4-p5-execution-and-default-flip/
+.planning/pi-p4-p5-execution-and-default-flip/*
+!.planning/pi-p4-p5-execution-and-default-flip/*.md
 # Fault injection lab track planning notes (RS14-13; markdown only).
 !.planning/RS14-13-fault-injection-labs/
 .planning/RS14-13-fault-injection-labs/*
