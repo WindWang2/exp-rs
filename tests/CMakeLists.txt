@@ -427,6 +427,16 @@ sicnu_add_dialog_test(test_stac_cog_validation
   TEST_PREFIX "test_stac_cog_validation::"
 )
 
+# Phase-2 WP D — whole-item / whole-page batch COG validation + JSON export
+# (same local-loopback fixture discipline; cog_batch rides the geospatial lib).
+sicnu_add_dialog_test(test_stac_cog_batch
+  ${CMAKE_SOURCE_DIR}/tests/support/http_range_server.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/stac_browser_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/stac_client.cpp
+  EXTRA_LIBS sicnu_geospatial
+  TEST_PREFIX "test_stac_cog_batch::"
+)
+
 # RS14-07 Parameter Sensitivity & Uncertainty Studio (light study targets).
 sicnu_add_study_test(test_study_spec)
 sicnu_add_study_test(test_study_sampling)
