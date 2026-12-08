@@ -179,8 +179,9 @@ def main(argv=None):
                 "deployment machine loader; unresolved=not found on the build "
                 "host either (verify the deployment machine provides it)",
         "scanned_files": len(scanned),
-        "dependencies": sorted(entries, key=lambda e: (e.get("file", ""), e.get("dependency", "")),
-                               ) if isinstance(entries, list) else entries,
+        "dependencies": sorted(
+            entries, key=lambda e: (e.get("file", ""), e.get("dependency", ""))
+        ),
     }
     out_path = ns.out or os.path.join(bundle, "dependencies.json")
     with open(out_path, "w", encoding="utf-8") as fh:
