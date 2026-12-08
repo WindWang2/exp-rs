@@ -1873,10 +1873,16 @@ TEST_CASE( "stat shares the entry TTL trust horizon with open",
   // Past the TTL the stat must re-prove exactly like an open: a fresh
   // identity request lands on the server and the answer stays correct.
   // (12.0 defect: stat served the cached size forever — requestCount
-  // stayed flat and this check failed.)
+  // stayed flat and this check failed.) The stat call itself issues the
+  // fresh request once the wall-clock TTL lapses, so the predicate drives
+  // it instead of waiting on a request nobody has made yet.
   REQUIRE( sicnu_test::waitUntil(
-      [&server, &requestsAfterWarm] { return server.requestCount() > requestsAfterWarm; },
-      3000, [] { return "TTL expiry triggers a fresh identity request"; } ) );
+      [&]() {
+        if ( VSIStatL( cachedPath.c_str(), &statBuf ) != 0 )
+          return false;
+        return server.requestCount() > requestsAfterWarm;
+      },
+      3000, [] { return "TTL expiry re-proves the stat with a fresh identity request"; } ) );
   REQUIRE( VSIStatL( cachedPath.c_str(), &statBuf ) == 0 );
   CHECK( static_cast<std::uint64_t>( statBuf.st_size ) == fileBytes );
   CHECK( server.requestCount() > requestsAfterWarm );

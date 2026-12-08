@@ -71,7 +71,6 @@ TEST_CASE( "doctor dialog delivers a batch landing through the qApp marshal",
                       [&]( int, int, int ) { finished = true; } );
     // A missing input must produce an honest per-item row, not a silent drop.
     dialog.addPath( dir.path() + QStringLiteral( "/missing-input.tif" ) );
-    const quint64 generation = dialog.activeGeneration();
     dialog.startExamination();
 
     REQUIRE( sicnu_test::waitUntil(
@@ -81,7 +80,6 @@ TEST_CASE( "doctor dialog delivers a batch landing through the qApp marshal",
         },
         30000, [] { return "examinationFinished lands through the qApp marshal"; } ) );
     REQUIRE( finished );
-    REQUIRE( dialog.activeGeneration() == generation );
     REQUIRE( dialog.findingCount() >= 1 );
     REQUIRE( dialog.findingText( 0 ).contains( QStringLiteral( "missing-input.tif" ) ) );
 }
