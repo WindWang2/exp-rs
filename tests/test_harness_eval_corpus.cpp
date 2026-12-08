@@ -36,9 +36,11 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <cmath>
 #include <set>
 #include <string>
+#include <system_error>
 #include <vector>
 
 using sicnu::agent::spatial_tools::SpatialToolRegistry;
@@ -226,7 +228,11 @@ Json::Value resolveDottedPath( const Json::Value &doc, const std::string &dotted
            !std::all_of( digits.begin(), digits.end(),
                          []( unsigned char ch ) { return std::isdigit( ch ); } ) )
         return Json::Value();
-      index = static_cast<size_t>( std::stoul( digits ) );
+      size_t parsed = 0;
+      const auto conversion = std::from_chars( digits.data(), digits.data() + digits.size(), parsed );
+      if ( conversion.ec != std::errc() || conversion.ptr != digits.data() + digits.size() )
+        return Json::Value();
+      index = parsed;
       segment = segment.substr( 0, open );
     }
     if ( !cursor.isObject() || !cursor.isMember( segment ) )

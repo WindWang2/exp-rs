@@ -527,7 +527,12 @@ TEST_CASE( "Full shell: close honours the shutdown policy and the unsaved prompt
   CHECK( fx.window.isVisible() );
 
   bench.setRefusing( false );
-  // Project is clean now → close proceeds without a prompt.
+  // The next close proceeds without a prompt ONLY because the project is
+  // clean. That precondition was previously assumed, not asserted: if a
+  // regression ever dirties the project here, close() enters the unsaved-
+  // changes prompt's nested exec with no armed answer and the test hangs
+  // instead of failing. Pin the precondition so the failure is legible.
+  REQUIRE_FALSE( QgsProject::instance()->isDirty() );
   fx.window.close();
   CHECK( !fx.window.isVisible() );
 

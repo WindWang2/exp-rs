@@ -222,7 +222,7 @@ TEST_CASE( "million-chunk multidim plans stay bounded (u64 math, no full materia
   shape.perDimension["band"] = 1;
   const CubeChunkPlan plan = CubeChunkPlan::forMultidimDescriptor( descriptor, shape, {} );
   const std::uint64_t total = plan.chunkCountTotal();
-  CHECK( total > 1000000000ull );   // 10000 × 32 × 2048 × 2048
+  CHECK( total == 1342177280000ull );   // 10000 × 32 × 2048 × 2048 (~1.34 trillion)
 
   // Bounded windows at arbitrary offsets: exactly maxCount chunks, in the
   // fixed order, with consistent mixed-radix coordinates.

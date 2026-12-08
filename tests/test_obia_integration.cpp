@@ -80,12 +80,12 @@ static Json::Value runClassifyPipeline( const QString &inputPath, const QString 
     params["method"] = "normal_bayes";
     params["features"] = "full";
     Json::Value segmentClasses( Json::objectValue );
-    segmentClasses["1"] = 1;
-    segmentClasses["2"] = 2;
+    segmentClasses["1"] = 7;
+    segmentClasses["2"] = 9;
     params["segmentClasses"] = segmentClasses;
     Json::Value colors( Json::objectValue );
-    colors["1"] = "#ff0000";
-    colors["2"] = "#00ff00";
+    colors["7"] = "#ff0000";
+    colors["9"] = "#00ff00";
     params["classColors"] = colors;
 
     return op.run( params, ctx );
@@ -145,10 +145,22 @@ TEST_CASE( "OBIA integration: output GeoTIFF GDAL validation", "[obia][integrati
         REQUIRE( GDALRasterIO( band, GF_Read, 0, r, w, 1, row.data(), w, 1, GDT_Byte, 0, 0 ) == CE_None );
         for ( int c = 0; c < w; ++c )
         {
-            const GByte expected = ( c < w / 2 ) ? 1 : 2;
+            const GByte expected = ( c < w / 2 ) ? 7 : 9;
             REQUIRE( row[c] == expected );
         }
     }
+
+    GDALColorTableH table = GDALGetRasterColorTable( band );
+    const GDALColorEntry *red = GDALGetColorEntry( table, 7 );
+    const GDALColorEntry *green = GDALGetColorEntry( table, 9 );
+    REQUIRE( red != nullptr );
+    REQUIRE( green != nullptr );
+    CHECK( red->c1 == 255 );
+    CHECK( red->c2 == 0 );
+    CHECK( red->c3 == 0 );
+    CHECK( green->c1 == 0 );
+    CHECK( green->c2 == 255 );
+    CHECK( green->c3 == 0 );
 
     GDALClose( ds );
 }
@@ -165,17 +177,30 @@ TEST_CASE( "OBIA classify operator: parameter validation guards", "[obia][operat
     params["training"] = "non_existent_training.shp";
     params["output"] = "output.tif";
 
+    const auto expectInvalidParameter = [&]( const Json::Value &runParams, const char *needle ) {
+        try
+        {
+            op.run( runParams, ctx );
+            FAIL( "parameter guard did not throw" );
+        }
+        catch ( const RSOperatorError &error )
+        {
+            CHECK( error.code() == ErrorCode::InvalidParameter );
+            CHECK( error.message().find( needle ) != std::string::npos );
+        }
+    };
+
     SECTION( "cellSize <= 0" )
     {
         params["cellSize"] = 0;
-        REQUIRE_THROWS_AS( op.run( params, ctx ), RSOperatorError );
+        expectInvalidParameter( params, "cellSize" );
     }
 
     SECTION( "smoothKernel <= 0 or even" )
     {
         params["cellSize"] = 16;
         params["smoothKernel"] = 4; // even kernel
-        REQUIRE_THROWS_AS( op.run( params, ctx ), RSOperatorError );
+        expectInvalidParameter( params, "smoothKernel" );
     }
 
     SECTION( "quantizeBins <= 0" )
@@ -183,7 +208,7 @@ TEST_CASE( "OBIA classify operator: parameter validation guards", "[obia][operat
         params["cellSize"] = 16;
         params["smoothKernel"] = 3;
         params["quantizeBins"] = 0;
-        REQUIRE_THROWS_AS( op.run( params, ctx ), RSOperatorError );
+        expectInvalidParameter( params, "quantizeBins" );
     }
 }
 

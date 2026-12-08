@@ -540,7 +540,8 @@ TEST_CASE("BandMath processFile masks large-magnitude float NoData sentinel (#43
     // GDAL's default float NoData sentinel (~ -FLT_MAX): a fixed 1e-6 absolute
     // tolerance is far below one ULP at this magnitude and would never match.
     const float sentinel = -3.4028235e+38f;
-    const std::vector<float> band1 = {0.5f, sentinel, sentinel, 0.8f};
+    const float nearSentinel = std::nextafter(sentinel, 0.0f);
+    const std::vector<float> band1 = {0.5f, sentinel, sentinel, nearSentinel};
     GDALRasterBandH b1 = GDALGetRasterBand(srcDs, 1);
     REQUIRE(GDALRasterIO(b1, GF_Write, 0, 0, 2, 2, const_cast<float *>(band1.data()),
                           2, 2, GDT_Float32, 0, 0) == CE_None);
@@ -548,17 +549,19 @@ TEST_CASE("BandMath processFile masks large-magnitude float NoData sentinel (#43
     GDALClose(srcDs);
 
     QString error;
-    REQUIRE(BandMath::processFile(sourcePath, outputPath, QStringLiteral("b1 * 2 + 1"), &error));
+    REQUIRE(BandMath::processFile(sourcePath, outputPath, QStringLiteral("b1 * 0.5"), &error));
 
     GdalDatasetWrapper outDs;
     REQUIRE(outDs.open(outputPath));
     std::vector<float> out(4);
     REQUIRE(outDs.readBandData(1, out.data(), 2, 2));
-    // Sentinel pixels must be masked to NaN before evaluation (not 2*-3.4e38+1)
+    // Sentinel pixels must be masked to NaN before evaluation; the one-ULP-away
+    // legal extreme is data and must survive finite.
     CHECK(std::isnan(out[1]));
     CHECK(std::isnan(out[2]));
-    REQUIRE_THAT(out[0], Catch::Matchers::WithinAbs(2.0f, 0.001f));
-    REQUIRE_THAT(out[3], Catch::Matchers::WithinAbs(2.6f, 0.001f));
+    REQUIRE_THAT(out[0], Catch::Matchers::WithinAbs(0.25f, 0.001f));
+    CHECK(std::isfinite(out[3]));
+    CHECK(out[3] < -1.0e38f);
 }
 
 TEST_CASE("BandMath processFile masks Inf pixels to NaN before evaluation (#449)", "[bandmath][gdal][449]")

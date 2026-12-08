@@ -16,12 +16,14 @@
 
 #include "data/offline_mode.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QIODevice>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTemporaryDir>
+#include <QThread>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -107,7 +109,17 @@ TEST_CASE( "self-check is deterministic (no wall clock in the document)",
     options.packRoot = sourceRoot();
     bool ok = false;
     const Json::Value first = runLabSelfCheck( options, &ok );
+    // Cross at least one wall-clock second before the second run. If a
+    // seconds-resolution timestamp is ever added to the document, byte
+    // equality now fails instead of accidentally passing inside one second.
+    const qint64 secondBefore = QDateTime::currentSecsSinceEpoch();
+    while ( QDateTime::currentSecsSinceEpoch() == secondBefore )
+        QThread::msleep( 5 );
     const Json::Value second = runLabSelfCheck( options, &ok );
+    REQUIRE( first.isMember( "checks" ) );
+    REQUIRE( first["checks"].isArray() );
+    REQUIRE( first["checks"].size() > 0 );
+    REQUIRE( first.isMember( "overall" ) );
     REQUIRE( documentToString( first ) == documentToString( second ) );
 }
 

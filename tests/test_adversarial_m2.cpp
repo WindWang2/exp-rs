@@ -19,6 +19,7 @@
 #include <QTemporaryDir>
 #include <QFile>
 #include <QDir>
+#include <QHash>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
@@ -281,24 +282,32 @@ TEST_CASE( "Adversarial: Spatial buffer exclusion strictly eliminates buffer lea
     QVector<SplitInput> valSamples;
     QVector<SplitInput> unassignedSamples;
 
-    for ( int i = 0; i < inputs.size(); ++i )
+    QHash<QString, SplitInput> inputsById;
+    inputsById.reserve( inputs.size() );
+    for ( const auto &input : inputs )
+        inputsById.insert( input.sampleId, input );
+
+    for ( const auto &as : assignments )
     {
-        const auto &as = assignments.at( i );
+        const auto inputIt = inputsById.constFind( as.sampleId );
+        REQUIRE( inputIt != inputsById.constEnd() );
+        const SplitInput &input = inputIt.value();
         if ( as.role == SplitRole::Test )
-            testSamples.append( inputs.at( i ) );
+            testSamples.append( input );
         else if ( as.role == SplitRole::Train )
-            trainSamples.append( inputs.at( i ) );
+            trainSamples.append( input );
         else if ( as.role == SplitRole::Validation )
-            valSamples.append( inputs.at( i ) );
+            valSamples.append( input );
         else if ( as.role == SplitRole::Unassigned )
-            unassignedSamples.append( inputs.at( i ) );
+            unassignedSamples.append( input );
     }
 
-    // 1. Validation must NOT be starved
+    // 1. Validation must NOT be starved, and every assignment is accounted for
     CHECK( testSamples.size() > 0 );
     CHECK( trainSamples.size() > 0 );
     CHECK( valSamples.size() > 0 );
     CHECK( unassignedSamples.size() > 0 );
+    CHECK( testSamples.size() + trainSamples.size() + valSamples.size() + unassignedSamples.size() == inputs.size() );
 
     // 2. CRITICAL INVARIANT: 0% BUFFER LEAKAGE
     // For every test sample, NO train or validation sample can be within bufferDistance.

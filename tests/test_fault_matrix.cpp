@@ -355,6 +355,11 @@ TEST_CASE( "fault matrix: checkpoint publish (rename) failure keeps the old "
         return f.readAll();
     }();
 
+    // Make the second generation byte-distinguishable. If a failed publish
+    // truncates or partially replaces the target, comparing against the first
+    // generation now exposes that corruption instead of passing because two
+    // identical saves happened to contain the same bytes.
+    run->setErrorMessage( "second-generation-before-publish-fault" );
     armFault( { "workflow_checkpoint.publish", Mode::NextN, 1, {} } );
     const QString failed = manager.saveCheckpoint( *run, dir.path() );
     REQUIRE( failed.isEmpty() );
@@ -926,11 +931,11 @@ TEST_CASE( "teaching benchmark: destructive undergrad variants localize to their
         FaultSpec spec;
         spec.familyId = "train_test_spatial_leakage";
         spec.params["mode"] = "duplicate";
-        spec.params["cell_size"] = 2.0;
+        spec.params["cell_size"] = 16.0;
         REQUIRE( applyFault( consumed, spec ).ok );
-        CHECK( consumed.extras["leakage_cell_size"].asDouble() == 2.0 );
+        CHECK( consumed.extras["leakage_cell_size"].asDouble() == 16.0 );
         CHECK( measureObservables( consumed ).at( "leakage.overlap_fraction" ).number ==
-               Catch::Approx( 0.5 ) );
+               Catch::Approx( 1.0 ) );
 
         FaultGrid refused = FaultSandbox::copyOf( fixture.value );
         const std::string digestBefore = canonical::sha256HexOf( refused.toJson() );

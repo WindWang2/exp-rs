@@ -195,7 +195,11 @@ TEST_CASE( "gdaltransform: a healthy tool still produces its output file",
     }
     CHECK( !threw );
     CHECK( results.value( QStringLiteral( "OUTPUT" ) ).toString() == output );
-    CHECK( QFile::exists( output ) );
+    QFile outputFile( output );
+    REQUIRE( outputFile.open( QIODevice::ReadOnly ) );
+    // The result line is the algorithm's only product: existence alone used
+    // to let the historical empty-file success through.
+    CHECK( QString::fromUtf8( outputFile.readAll() ) == QStringLiteral( "3.0 4.0\n" ) );
 }
 
 TEST_CASE( "otb pixel_info / read_image_info: a failing tool throws instead "

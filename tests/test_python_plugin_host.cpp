@@ -393,6 +393,9 @@ TEST_CASE( "SharedMemorySegment: uint8 dtype round-trips correctly", "[python][s
 TEST_CASE( "SharedMemorySegment: no /dev/shm leak after a read round-trip and detach",
            "[python][shm][lifetime]" )
 {
+#ifndef Q_OS_LINUX
+  SKIP( "/dev/shm directory inspection is Linux-specific" );
+#endif
   // Assert on THIS process's own segment names only (#1392 WP-J): the old
   // whole-namespace baseline diff false-failed when a parallel case in
   // another process owned a live sicnu_shm_* segment. The key is a uuid, so
@@ -434,13 +437,17 @@ TEST_CASE( "SharedMemorySegment: no /dev/shm leak after a read round-trip and de
   REQUIRE_FALSE( isError );
   REQUIRE( result[QStringLiteral( "checksum" )].toDouble() == Approx( expectedSum ).margin( 1e-3 ) );
 
+  // detach() clears both the wrapper key and the native key, so capture the
+  // exact backing names BEFORE releasing the segment.
+  const QString ownShm = seg.nativeKey();
+  REQUIRE_FALSE( ownShm.isEmpty() );
+  const QString ownSem = QStringLiteral( "sem.%1" ).arg( ownShm );
+
   // The owning side is done with the segment; releasing it must reclaim the
   // POSIX shm object (the leak this test guards against).
   seg.detach();
 
   // Give the kernel/Python side a brief moment to settle any close/unlink.
-  const QString ownShm = seg.nativeKey();
-  const QString ownSem = QStringLiteral( "sem.%1" ).arg( ownShm );
   for ( int attempt = 0; attempt < 40; ++attempt )
   {
     const auto now = QDir( QStringLiteral( "/dev/shm" ) ).entryList();

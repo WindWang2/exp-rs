@@ -269,15 +269,26 @@ TEST_CASE( "qualityGuidedUnwrap — holes, islands, empty", "[sar][insar]" )
     {
         const int w = 4;
         const int h = 4;
-        std::vector<double> wrapped( static_cast<size_t>( w ) * h, 0.1 );
+        // truth(x)=1.5x wraps across 2π inside this tiny field. A constant
+        // phase field would make every seed choice produce the same answer;
+        // this ramp makes the seed observable as a 2π absolute-offset change.
+        std::vector<double> wrapped( static_cast<size_t>( w ) * h );
+        for ( int y = 0; y < h; ++y )
+            for ( int x = 0; x < w; ++x )
+                wrapped[static_cast<size_t>( y ) * w + x] = wrapPi( 1.5 * x );
         std::vector<double> quality( static_cast<size_t>( w ) * h, 0.5 );
         quality[2 * w + 3] = 0.95; // highest quality → must be the seed
         UnwrapResult r1;
         REQUIRE( qualityGuidedUnwrap( wrapped.data(), quality.data(), w, h, &r1 ) );
-        REQUIRE( r1.unwrapped[2 * w + 3] == Approx( 0.1 ) );
+        REQUIRE( r1.unwrapped[2 * w + 3] == Approx( wrapPi( 4.5 ) ) );
+        REQUIRE( r1.unwrapped[2 * w] == Approx( -2.0 * M_PI ).margin( 1e-9 ) );
+
+        quality[2 * w + 3] = 0.5;
+        quality[2 * w] = 0.95; // moving the seed to x=0 re-anchors the field
         UnwrapResult r2;
         REQUIRE( qualityGuidedUnwrap( wrapped.data(), quality.data(), w, h, &r2 ) );
-        REQUIRE( r1.unwrapped == r2.unwrapped );
+        REQUIRE( r2.unwrapped[2 * w] == Approx( 0.0 ).margin( 1e-12 ) );
+        REQUIRE( r2.unwrapped[2 * w + 3] == Approx( 4.5 ).margin( 1e-9 ) );
     }
 }
 

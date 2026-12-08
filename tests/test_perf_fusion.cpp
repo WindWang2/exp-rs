@@ -203,10 +203,12 @@ TEST_CASE("ImageFusion Benchmark: Bounded Memory & Performance", "[fusion][perf]
     // Memory boundedness: the fused outputs are streamed per-tile, so the peak
     // RSS growth over the whole benchmark (all methods, up to 2048x2048) must
     // stay well under a full-raster materialization of every intermediate.
-    // 2048^2 x 4 bands x 4 B x ~3 buffers ≈ 190 MiB; allow headroom.
+    // 2048^2 x 4 bands x 4 B x ~3 buffers ≈ 190 MiB. Streaming fusion should
+    // retain only tile-scale state, so even allocator/cache headroom stays far
+    // below one full-raster materialization.
     if (rssBaseline > 0.0) {
         const double rssGrowth = getPeakRssMb() - rssBaseline;
-        REQUIRE(rssGrowth < 900.0);
+        REQUIRE(rssGrowth < 64.0);
     }
 
     std::cout << "\n=== Image Fusion Benchmark Summary ===\n";

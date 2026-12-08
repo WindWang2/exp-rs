@@ -355,9 +355,14 @@ TEST_CASE( "the remote backend reuses the STAC client and refuses offline by typ
   server.setRoute( "/search", { 200, "application/geo+json", pageBody } );
 
   // Offline: the remote backend refuses at OPEN (never a network attempt).
-  offline::setEnabled( true );
-  REQUIRE_THROWS_AS( openCatalogService( server.url() ), GeoError );
-  offline::setEnabled( false );
+  {
+    struct OfflineGuard
+    {
+      OfflineGuard() { offline::setEnabled( true ); }
+      ~OfflineGuard() { offline::setEnabled( false ); }
+    } offlineGuard;
+    REQUIRE_THROWS_AS( openCatalogService( server.url() ), GeoError );
+  }
 
   const CatalogService service = openCatalogService( server.url() );
   CHECK( service.info().kind == CatalogBackendKind::RemoteStacApi );

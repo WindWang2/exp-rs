@@ -304,7 +304,15 @@ TEST_CASE( "batch v2: summary targets are excluded from discovery",
 {
     QTemporaryDir dir;
     REQUIRE( dir.isValid() );
-    const QString path = makeSubmissions( dir, { { "alice.tif", QByteArray( "work" ) } } );
+    const QString path = makeSubmissions( dir, {
+        { "alice.tif", QByteArray( "work" ) },
+        // Stale outputs from a previous run exist BEFORE discovery. Without
+        // this seeding the target names are only created after discovery, so
+        // deleting the exclusion logic would leave total==1 and the test green.
+        { "summary.json", QByteArray( "{}" ) },
+        { "summary.html", QByteArray( "<html/>" ) },
+        { "grades.csv", QByteArray( "student,score\n" ) },
+    } );
 
     LabBatchOptions options;
     // Summary targets INSIDE the submissions dir must not be graded.

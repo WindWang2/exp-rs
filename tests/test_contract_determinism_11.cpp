@@ -194,11 +194,19 @@ TEST_CASE( "replay corpus is cross-family and grade-diverse", "[determinism11][c
     CHECK( families.size() >= 5 );
 
     // Every corpus operator must be live and its recipe params must at least
-    // carry the live schema's required keys.
+    // carry the live schema's required keys. While visiting them, pin the
+    // corpus honesty contract: the replay table covers both published
+    // determinism grade classes, not just one convenient half.
+    bool hasBitExact = false;
+    bool hasTolerance = false;
     for ( const Recipe &r : corpus() )
     {
         INFO( "recipe: " << r.id );
         auto op = create( r.id );
+        const std::string grade = normalize( op->determinismGrade() );
+        hasBitExact = hasBitExact || grade == "bit_exact";
+        hasTolerance = hasTolerance || grade == "tolerance";
+
         const Json::Value schema = op->schema();
         std::set<std::string> filled;
         Json::Value params;
@@ -208,6 +216,8 @@ TEST_CASE( "replay corpus is cross-family and grade-diverse", "[determinism11][c
         for ( const auto &req : schema["required"] )
             CHECK( filled.count( req.asString() ) == 1 );
     }
+    CHECK( hasBitExact );
+    CHECK( hasTolerance );
 }
 
 TEST_CASE( "identical input through a corpus operator twice is byte-identical",

@@ -296,8 +296,9 @@ TEST_CASE( "B13: kill -9 at random points of group publish never leaves a mixed 
     CHECK( readText( tfw ) == m );
   }
   // Leftover staging from killed writers is reclaimable garbage, never a
-  // published member; record how often the kill landed inside a publish.
-  WARN( "kill landed inside an uncommitted/committed publish window " << pendingObserved << "/40 times" );
+  // published member. The fixed kill schedule must hit the publish window at
+  // least once; otherwise the consistency assertions above never executed.
+  REQUIRE( pendingObserved > 0 );
 }
 #endif
 
@@ -1176,6 +1177,13 @@ TEST_CASE( "R4-03: the engaged policy covers httpFetch, identity, /vsicurl/ and 
   using sicnu::geo::RangeCacheConfig;
   using sicnu::geo::RemoteRangeCache;
   RemoteRangeCache::uninstall();
+  struct NetworkPolicyGuard
+  {
+    ~NetworkPolicyGuard()
+    {
+      sicnu::geo::network_policy::disengageProcessPrivateNetworkBlocking();
+    }
+  } networkPolicyGuard;
   sicnu::geo::network_policy::engageProcessPrivateNetworkBlocking();
   testsupport::HttpRangeServer server( std::vector<unsigned char>( 4096, 0x72 ) );
   server.setEtag( "\"r15b-r403-engaged\"" );

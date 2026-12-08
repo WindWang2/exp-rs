@@ -12,6 +12,7 @@
 #include <QTemporaryDir>
 
 #include <gdal_priv.h>
+#include <ogr_api.h>
 
 #include <functional>
 #include <type_traits>
@@ -63,6 +64,48 @@ void createThreeRegionRaster( const QString &path, int W, int H, bool nodataRegi
   }
   double gt[6] = { 0, 1, 0, static_cast<double>( H ), 0, -1 };
   ds->SetGeoTransform( gt );
+  GDALClose( ds );
+}
+
+/// Create a three-feature GPKG whose polygons exactly cover the three spectral
+/// regions of createThreeRegionRaster(32x32). The raster has no declared CRS,
+/// so the vector layer deliberately has none either.
+void createThreeRegionTrainingVector( const QString &path )
+{
+  GDALAllRegister();
+  GDALDriverH drv = GDALGetDriverByName( "GPKG" );
+  REQUIRE( drv != nullptr );
+  GDALDatasetH ds = GDALCreate( drv, path.toUtf8().constData(),
+                                0, 0, 0, GDT_Unknown, nullptr );
+  REQUIRE( ds != nullptr );
+  OGRLayerH lyr = GDALDatasetCreateLayer( ds, "training", nullptr,
+                                          wkbPolygon, nullptr );
+  REQUIRE( lyr != nullptr );
+
+  OGRFieldDefnH fld = OGR_Fld_Create( "class_id", OFTInteger );
+  REQUIRE( OGR_L_CreateField( lyr, fld, true ) == OGRERR_NONE );
+  OGR_Fld_Destroy( fld );
+
+  const auto addSquare = [&]( int classId, double x0, double y0, double x1, double y1 ) {
+    OGRGeometryH ring = OGR_G_CreateGeometry( wkbLinearRing );
+    OGR_G_AddPoint_2D( ring, x0, y0 );
+    OGR_G_AddPoint_2D( ring, x1, y0 );
+    OGR_G_AddPoint_2D( ring, x1, y1 );
+    OGR_G_AddPoint_2D( ring, x0, y1 );
+    OGR_G_AddPoint_2D( ring, x0, y0 );
+    OGRGeometryH poly = OGR_G_CreateGeometry( wkbPolygon );
+    REQUIRE( OGR_G_AddGeometryDirectly( poly, ring ) == OGRERR_NONE );
+
+    OGRFeatureH feat = OGR_F_Create( OGR_L_GetLayerDefn( lyr ) );
+    OGR_F_SetFieldInteger( feat, 0, classId );
+    REQUIRE( OGR_F_SetGeometryDirectly( feat, poly ) == OGRERR_NONE );
+    REQUIRE( OGR_L_CreateFeature( lyr, feat ) == OGRERR_NONE );
+    OGR_F_Destroy( feat );
+  };
+
+  addSquare( 1, 0.0, 32.0, 16.0, 16.0 );  // top-left region
+  addSquare( 2, 16.0, 32.0, 32.0, 16.0 ); // top-right region
+  addSquare( 3, 0.0, 16.0, 32.0, 0.0 );   // bottom region
   GDALClose( ds );
 }
 
@@ -598,19 +641,33 @@ TEST_CASE(
 
   const QString srcPath = tmp.path() + "/src.tif";
   createThreeRegionRaster( srcPath, 32, 32 );
+  const QString vectorPath = tmp.path() + "/training.gpkg";
+  createThreeRegionTrainingVector( vectorPath );
 
-  cv::Mat X, y;
-  makeTraining( X, y );
-
+  const QString modelPath = tmp.path() + "/model.yaml";
   RsClassificationPipeline::Config cfg = baseConfig( srcPath, tmp.path() + "/out.tif" );
   cfg.backend.reset( new RsClassifierNormalBayes );
-  cfg.trainX = X;
-  cfg.trainY = y;
+  cfg.trainingVector = vectorPath;
+  cfg.fitScaler = true;
+  cfg.testSplit = 0.3;
+  cfg.modelSavePath = modelPath;
   const RsClassificationPipelineResult res = RsClassificationPipeline::run( std::move( cfg ) );
   INFO( res.errorMessage.toStdString() );
   REQUIRE( res.ok );
   REQUIRE( res.error == RsClassificationPipelineResult::Error::None );
   REQUIRE( QFile::exists( tmp.path() + "/out.tif" ) );
+
+  // The extraction branch is the only path that applies fitScaler/testSplit.
+  // A populated holdout confusion matrix proves the split ran; the persisted
+  // sidecar must carry the scaler fitted on the training split.
+  REQUIRE( !res.accuracy.confusion.empty() );
+  REQUIRE( res.accuracy.classIds == QVector<int>( { 1, 2, 3 } ) );
+
+  RsClassificationPipeline::SidecarData sidecar;
+  REQUIRE( RsClassificationPipeline::loadModelSidecarFull( modelPath, sidecar ) );
+  REQUIRE( sidecar.scaler.isFitted() );
+  REQUIRE( sidecar.scaler.bandCount() == 3 );
+  REQUIRE( sidecar.accuracy.classIds == QVector<int>( { 1, 2, 3 } ) );
 }
 
 TEST_CASE(

@@ -9,6 +9,7 @@
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_operator_registry.h"
 #include "geospatial/metadata/canonical_metadata.h"
+#include "geospatial/cog/cog_validator.h"
 #include "geospatial/io/finalize_manifest.h"
 #include "geospatial/io/stage_ledger.h"
 #include "geospatial/io/vector_interchange.h"
@@ -184,7 +185,10 @@ TEST_CASE( "io:make_cog validates and io:doctor reports findings", "[io][operato
     params["input"] = raster;
     params["output"] = ( fs::path( dir ) / "cog.tif" ).string();
     const Json::Value result = op->execute( params, context );
-    CHECK( result["output"].asString().find( "cog.tif" ) != std::string::npos );
+    const std::string output = result["output"].asString();
+    CHECK( output.find( "cog.tif" ) != std::string::npos );
+    CHECK( sicnu::geo::atomic_fs::fileExists( output ) );
+    CHECK( sicnu::geo::validateCog( output ).isCog );
   }
 
   {
@@ -196,7 +200,15 @@ TEST_CASE( "io:make_cog validates and io:doctor reports findings", "[io][operato
     const Json::Value report = op->execute( params, context );
     CHECK( report["kind"].asString() == "doctor_report" );
     CHECK( report["readable"].asBool() );
-    CHECK( report["findings"].isArray() );
+    REQUIRE( report["findings"].isArray() );
+    bool sawRawStorage = false;
+    for ( const Json::Value &finding : report["findings"] )
+    {
+      if ( finding["check"].asString() == "compression" &&
+           finding["severity"].asString() == "info" )
+        sawRawStorage = true;
+    }
+    CHECK( sawRawStorage );
   }
 }
 

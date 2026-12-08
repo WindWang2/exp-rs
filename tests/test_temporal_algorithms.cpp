@@ -368,6 +368,7 @@ TEST_CASE( "temporal_summary: 100 dates stay memory-bounded", "[temporal][operat
     REQUIRE( result["sceneCount"].asInt() == 100 );
     // working set must be tile-bounded, not 100 × full scene
     const std::uint64_t est = result["memory"]["workingSetEstimateBytes"].asUInt64();
+    CHECK( est == 11264ull ); // 16x16 tile: 9 float slots/pixel + reader scratch
     REQUIRE( est < 16ull * 1024 * 1024 ); // far below any full-scene cube
     const auto mean = readBand( fx.filePath( QStringLiteral( "summary100.tif" ) ), 3 );
     REQUIRE( mean.front() == Approx( 149.5 ) ); // mean of 100..199
@@ -1304,9 +1305,9 @@ TEST_CASE( "temporal operators: cancellation leaves no partial output (§49)",
     std::atomic<bool> cancelFlag{ false };
     ctx.setCancelFlag( &cancelFlag );
     // flip the flag after the first progress report (tile 1 of many)
-    int reports = 0;
+    std::atomic<int> reports{ 0 };
     ctx.setProgressCallback( [&]( double, const std::string & ) {
-        if ( ++reports >= 1 )
+        if ( reports.fetch_add( 1 ) + 1 >= 1 )
             cancelFlag.store( true );
     } );
 

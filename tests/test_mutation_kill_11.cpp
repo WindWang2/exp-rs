@@ -282,20 +282,14 @@ TEST_CASE( "threshold oracle rejects a flipped-comparison mutant",
     // pixels — the oracle separates them by construction.
     int truePositives = 0;
     int falsePositives = 0;
-    const int hi = static_cast<int>( mask[7] ); // 0.9 → the "in" class
-    const int lo = static_cast<int>( mask[0] ); // 0.1 → the "out" class
     for ( int i = 0; i < 8; ++i )
     {
-        if ( v[i] > 0.5f )
-        {
-            CHECK( static_cast<int>( mask[static_cast<std::size_t>( i )] ) == hi );
+        const int expected = v[i] > 0.5f ? 1 : 0;
+        CHECK( static_cast<int>( mask[static_cast<std::size_t>( i )] ) == expected );
+        if ( expected == 1 )
             ++truePositives;
-        }
         else
-        {
-            CHECK( static_cast<int>( mask[static_cast<std::size_t>( i )] ) == lo );
             ++falsePositives;
-        }
     }
     CHECK( truePositives == 4 );
     CHECK( falsePositives == 4 );

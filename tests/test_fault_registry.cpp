@@ -147,14 +147,17 @@ TEST_CASE( "fault registry: rollback after a fired fault runs fault-free", "[fau
     // A seam whose failure branch re-enters itself (rollback publish).
     const std::function<std::string( bool nested )> seamWithRollback =
         [ & ]( bool nested ) -> std::string {
+        (void)nested;
         if ( SICNU_FAULT_POINT( "seam.write" ) )
-            return nested ? "outer-failure(rollback=" + seamWithRollback( true ) + ")"
-                          : "failure";
+        {
+            const std::string inner = seamWithRollback( true );
+            return "outer-failure(rollback=" + inner + ")";
+        }
         return "ok";
     };
     const std::string outcome = seamWithRollback( false );
     // outer fired (NextN consumed); the nested rollback probe saw nothing armed.
-    REQUIRE( outcome == "failure" );
+    REQUIRE( outcome == "outer-failure(rollback=ok)" );
     REQUIRE( armedFaultCount() == 0 );
     REQUIRE( seamWithRollback( false ) == "ok" );
 

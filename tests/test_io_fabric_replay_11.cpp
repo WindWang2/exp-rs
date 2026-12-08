@@ -153,11 +153,13 @@ TEST_CASE( "forced-offline replay resolves windows from the mirror with ZERO net
       plan.selectedAssets(), plan.grid(), OverlapPolicy::FirstWins, {} );
     onlineWindow = onlineCube.readWindow( 0, 0, 64, 64 ).values;
     REQUIRE( onlineWindow.size() == 64 * 64 );
+    CHECK( rampMismatches( onlineWindow, 64, 64 ) == 0 );
     // A NON-origin chunk too (review R13): the (64,0) chunk covers the
     // 96-wide grid's x ∈ [64,96) — 32 wide. Origin-only oracles hid the
     // scatter-basis class of defects.
     onlineWindowEdge = onlineCube.readWindow( 64, 0, 32, 64 ).values;
     REQUIRE( onlineWindowEdge.size() == 32 * 64 );
+    CHECK( rampMismatches( onlineWindowEdge, 32, 64, 64, 0 ) == 0 );
   }
 
   // The offline index recorded the asset (token + grid facts).
@@ -339,12 +341,9 @@ TEST_CASE( "offline misses are honest, corrupted chunks are misses, expiry is co
   VirtualCubeReadOptions readOptions;
   readOptions.mirrorDirectory = mirrorDir;
   const VirtualCubeWindowResult window = offlineCube.readWindow( 0, 0, 64, 64, readOptions );
-  const bool honestlyFailed = window.provenance.empty() ||
-                              ( window.provenance.size() == 1 && window.provenance.front().failed );
-  const bool servedFromMirror =
-    !honestlyFailed && !window.provenance.empty() &&
-    !window.provenance.front().mirrorHit.empty();
-  CHECK( ( honestlyFailed || servedFromMirror ) );
+  REQUIRE( window.provenance.size() == 1 );
+  CHECK( window.provenance.front().failed );
+  CHECK( window.provenance.front().mirrorHit.empty() );
   CHECK( server.requestCount() == requestsBefore );   // still zero dispatch
 }
 

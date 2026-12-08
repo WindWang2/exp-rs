@@ -7,9 +7,10 @@
 // completion latency, over a raster sized to make the HEAD synchronous
 // cost plainly observable (same work, same thread count).
 //
-// Assertions use a generous 50 ms slot ceiling — the point is the O()
-// (HEAD blocked for the whole read; the assert catches a regression back
-// to synchronous behavior), not micro-benchmark precision.
+// Assertions compare slot cost with the matching end-to-end latency rather
+// than a fixed wall-clock ceiling: absolute millisecond budgets are host-,
+// ASan- and load-dependent, while a regression back to synchronous execution
+// necessarily makes the slot consume most of the end-to-end latency.
 #include <catch2/catch_test_macros.hpp>
 
 #include "classification/qgsclassificationmainwindow.h"
@@ -169,11 +170,12 @@ TEST_CASE( "Recompute slot cost stays millisecond-scale (#1794 bench)",
   QElapsedTimer t;
   t.start();
   w.recomputeSpectralCurves();
-  const double slot0Ms = t.elapsed();
+  const qint64 slot0Us = t.nsecsElapsed() / 1000;
   pumpUntil( [&] { return curves->curves().size() == 4; }, 30000 );
-  const double e2eMs = total.elapsed();
+  const qint64 e2eUs = total.nsecsElapsed() / 1000;
+  const double e2eMs = static_cast<double>( e2eUs ) / 1000.0;
 
-  std::vector<qint64> slotUs{ qint64( slot0Ms * 1000 ) };
+  std::vector<qint64> slotUs{ slot0Us };
   for ( int i = 0; i < 5; ++i )
   {
     t.start();
@@ -186,9 +188,10 @@ TEST_CASE( "Recompute slot cost stays millisecond-scale (#1794 bench)",
 
   fprintf(stderr, "[BENCH] recompute(1200x1200x3, 40 ROIs): slot p50=%.3fms p95=%.3fms; first landing e2e=%.1fms\n",
           percentile( slotUs, 0.5 ), percentile( slotUs, 0.95 ), e2eMs );
-  // HEAD ran the whole scanline read inside the slot; the async seam
-  // schedules + snapshots only.
-  CHECK( percentile( slotUs, 0.95 ) < 50.0 );
+  // HEAD ran the whole scanline read inside the slot; then the dispatch
+  // cost is the bulk of the first end-to-end latency. Use the median slot
+  // timing so a one-off preemption cannot fail the run on a loaded lane.
+  CHECK( percentile( slotUs, 0.5 ) * 2.0 < e2eMs );
   CHECK( curves->curves().size() == 4 );
 }
 
@@ -226,8 +229,10 @@ TEST_CASE( "Cross-section slot cost stays millisecond-scale (#1790 bench)",
 
   fprintf(stderr, "[BENCH] cross-section(1100-sample transect): slot p50=%.3fms p95=%.3fms; e2e p95=%.1fms\n",
           percentile( slotUs, 0.5 ), percentile( slotUs, 0.95 ), percentile( e2eUs, 0.95 ) );
-  // HEAD did 1100 per-sample RasterIO calls inside the slot.
-  CHECK( percentile( slotUs, 0.95 ) < 50.0 );
+  // HEAD did 1100 per-sample RasterIO calls inside the slot, so a
+  // synchronous regression makes the median slot cost approach the median
+  // end-to-end latency instead of being a small fraction of it.
+  CHECK( percentile( slotUs, 0.5 ) * 2.0 < percentile( e2eUs, 0.5 ) );
 }
 
 TEST_CASE( "Magic-wand slot cost stays millisecond-scale (#1791 bench)",
@@ -277,7 +282,9 @@ TEST_CASE( "Magic-wand slot cost stays millisecond-scale (#1791 bench)",
 
   fprintf(stderr, "[BENCH] magic-wand(513x513x3 read+fill): slot p50=%.3fms p95=%.3fms; e2e p95=%.1fms\n",
           percentile( slotUs, 0.5 ), percentile( slotUs, 0.95 ), percentile( e2eUs, 0.95 ) );
-  // HEAD did the open+read+flood-fill+contour inside the release event.
-  CHECK( percentile( slotUs, 0.95 ) < 50.0 );
+  // HEAD did the open+read+flood-fill+contour inside the release event,
+  // so the same slot/end-to-end ratio pins the async regression without a
+  // host-dependent absolute millisecond budget.
+  CHECK( percentile( slotUs, 0.5 ) * 2.0 < percentile( e2eUs, 0.5 ) );
   CHECK( drawn.count() == 8 );
 }

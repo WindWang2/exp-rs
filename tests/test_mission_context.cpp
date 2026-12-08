@@ -7,8 +7,15 @@
 
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
+
+#include <string>
+
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
 
 using sicnu::app::MissionContext;
 using sicnu::app::ObjectKind;
@@ -297,14 +304,30 @@ TEST_CASE( "persist refuses success when sidecar write fails and stale sidecar r
   const QString side = sicnu::app::missionSidecarPathForProject( project );
   REQUIRE( QFileInfo::exists( side ) );
 
-  // Freeze the directory so QSaveFile cannot replace the sidecar and QFile::remove
-  // cannot clear it either — mirrors the false-success + restore-shadow hazard.
+  // Freeze replacement of the sidecar so the failed write cannot move the stale
+  // authority aside either — mirrors the false-success + restore-shadow hazard.
+#ifdef Q_OS_WIN
+  // A read-only directory attribute does not prevent creation/replacement on
+  // Windows. Hold the sidecar without delete sharing instead: both the atomic
+  // publish and QFile::rename then fail deterministically.
+  const std::wstring sideNative = QDir::toNativeSeparators( side ).toStdWString();
+  const HANDLE staleLock = ::CreateFileW( sideNative.c_str(), GENERIC_READ,
+                                         FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                         nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr );
+  REQUIRE( staleLock != INVALID_HANDLE_VALUE );
+  struct StaleLockGuard
+  {
+    HANDLE handle;
+    ~StaleLockGuard() { ::CloseHandle( handle ); }
+  } staleLockGuard{ staleLock };
+#else
   const QFileDevice::Permissions prior = QFile::permissions( dir.path() );
   REQUIRE( QFile::setPermissions(
     dir.path(),
     QFileDevice::ReadOwner | QFileDevice::ExeOwner | QFileDevice::ReadUser
       | QFileDevice::ExeUser | QFileDevice::ReadGroup | QFileDevice::ExeGroup
       | QFileDevice::ReadOther | QFileDevice::ExeOther ) );
+#endif
 
   MissionContext newer;
   newer.missionName = QStringLiteral( "fresh-in-xml" );
@@ -313,7 +336,9 @@ TEST_CASE( "persist refuses success when sidecar write fails and stale sidecar r
   err.clear();
   const bool ok = sicnu::app::persistMissionContextWithProject( project, doc2, newer, &err );
 
+#ifndef Q_OS_WIN
   REQUIRE( QFile::setPermissions( dir.path(), prior ) );
+#endif
 
   REQUIRE_FALSE( ok );
   REQUIRE( err.contains( QStringLiteral( "sidecar" ) ) );

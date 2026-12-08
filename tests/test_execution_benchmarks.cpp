@@ -449,7 +449,7 @@ class FakeTileInferOperator final : public sicnu::operators::RSOperator
         Q_UNUSED( warm );
 
         GDALAllRegister();
-        GDALDataset *in = static_cast<GDALDataset *>( GDALOpen( input.c_str(), GA_ReadOnly ) );
+        GDALDatasetUniquePtr in( static_cast<GDALDataset *>( GDALOpen( input.c_str(), GA_ReadOnly ) ) );
         if ( !in )
             throw std::runtime_error( "cannot open input" );
         const int w = in->GetRasterXSize();
@@ -458,12 +458,9 @@ class FakeTileInferOperator final : public sicnu::operators::RSOperator
         std::array<double, 6> gtBuf = { 0, 1, 0, 0, 0, -1 };
         in->GetGeoTransform( gtBuf.data() );
         GDALDriver *driver = GetGDALDriverManager()->GetDriverByName( "GTiff" );
-        GDALDataset *out = driver->Create( output.c_str(), w, h, 1, GDT_UInt16, nullptr );
+        GDALDatasetUniquePtr out( driver->Create( output.c_str(), w, h, 1, GDT_UInt16, nullptr ) );
         if ( !out )
-        {
-            GDALClose( in );
             throw std::runtime_error( "cannot create output" );
-        }
         out->SetGeoTransform( gtBuf.data() );
 
         const int tile = 256;
@@ -504,8 +501,8 @@ class FakeTileInferOperator final : public sicnu::operators::RSOperator
                 context.reportProgress( static_cast<double>( tilesDone ) / totalTiles, "tile" );
             }
         }
-        GDALClose( in );
-        GDALClose( out );
+        // in/out close via GDALDatasetUniquePtr even when the progress
+        // callback throws (cancellation) inside the tile loop.
 
         Json::Value result;
         result[ "output" ] = output;

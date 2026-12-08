@@ -241,12 +241,35 @@ TEST_CASE( "attribute projection and filters stream bounded batches", "[io][vect
   sicnu::geo::VectorReader filtered = sicnu::geo::VectorReader::open( target );
   filtered.setAttributeFilter( "name = 'east'" );
   std::vector<sicnu::geo::VectorFeature> east;
+  std::size_t eastRows = 0;
   while ( filtered.nextBatch( east, 100 ) || !east.empty() )
   {
     for ( const sicnu::geo::VectorFeature &feature : east )
+    {
       CHECK( feature.attributes["name"].asString() == "east" );
+      ++eastRows;
+    }
     east.clear();
   }
+  CHECK( eastRows == 10 );
+
+  // A complementary predicate must select the other half, proving the driver
+  // evaluated the WHERE clause rather than accidentally returning zero rows
+  // or the same rows regardless of the literal.
+  sicnu::geo::VectorReader westFiltered = sicnu::geo::VectorReader::open( target );
+  westFiltered.setAttributeFilter( "name = 'west'" );
+  std::vector<sicnu::geo::VectorFeature> west;
+  std::size_t westRows = 0;
+  while ( westFiltered.nextBatch( west, 100 ) || !west.empty() )
+  {
+    for ( const sicnu::geo::VectorFeature &feature : west )
+    {
+      CHECK( feature.attributes["name"].asString() == "west" );
+      ++westRows;
+    }
+    west.clear();
+  }
+  CHECK( westRows == 10 );
 
   // Spatial filter in layer coordinates.
   sicnu::geo::VectorReader boxed = sicnu::geo::VectorReader::open( target );

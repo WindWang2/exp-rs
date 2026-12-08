@@ -206,8 +206,11 @@ TEST_CASE( "bootstrap: breaks statistic — CI contains the planted magnitude",
     residualBootstrapCi( scenario.y, fit.fitted, magnitudeStat, options );
   REQUIRE( ci.valid );
   CHECK( ci.successes >= 59 );  // ≥ 60% of 99
+  CHECK( std::abs( estimate - 1.5 ) < 0.5 );
   CHECK( ci.lower <= estimate + 0.25 );
   CHECK( ci.upper >= estimate - 0.25 );
+  CHECK( ci.lower <= 1.5 );
+  CHECK( ci.upper >= 1.5 );
 }
 
 TEST_CASE( "bootstrap: low refit success rate refuses instead of fabricating",

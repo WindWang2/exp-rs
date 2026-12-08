@@ -167,6 +167,50 @@ TEST_CASE( "R31-T01 WP08: staged warp reuse requires complete content and grid i
   CHECK( QFileInfo( staged ).lastModified() == stagedStamp );
   CHECK( QFileInfo( identity ).lastModified() == identityStamp );
 
+  // Content-hash isolation: change exactly one pixel while dimensions, CRS,
+  // geotransform, band count, data types and NoData metadata all remain
+  // consistent with the identity sidecar. A probe that checks only grid
+  // metadata would wrongly reuse this damaged raster.
+  {
+    GDALDatasetH dataset = GDALOpen( staged.toUtf8().constData(), GA_Update );
+    REQUIRE( dataset != nullptr );
+    float pixel = 0.0f;
+    REQUIRE( GDALRasterIO( GDALGetRasterBand( dataset, 1 ), GF_Read, 0, 0, 1, 1,
+                           &pixel, 1, 1, GDT_Float32, 0, 0 ) == CE_None );
+    pixel += 1024.5f;
+    REQUIRE( GDALRasterIO( GDALGetRasterBand( dataset, 1 ), GF_Write, 0, 0, 1, 1,
+                           &pixel, 1, 1, GDT_Float32, 0, 0 ) == CE_None );
+    GDALClose( dataset );
+  }
+  const ResolveOutcome pixelDamaged = resolve();
+  CHECK( pixelDamaged.succeeded );
+  CHECK( pixelDamaged.warped );
+  CHECK_FALSE( pixelDamaged.reused );
+
+  // Grid-identity isolation: after the repair above the .tif bytes are again
+  // correct. Tamper only with the sidecar's recorded geotransform; the
+  // content hash still matches, so a hash-only probe would wrongly reuse.
+  const QByteArray untamperedStagedBytes = readFileBytes( staged );
+  {
+    QJsonParseError parseError;
+    QJsonDocument document = QJsonDocument::fromJson( readFileBytes( identity ), &parseError );
+    REQUIRE( parseError.error == QJsonParseError::NoError );
+    REQUIRE( document.isObject() );
+    QJsonObject root = document.object();
+    QJsonArray transform = root.value( QStringLiteral( "geotransform" ) ).toArray();
+    REQUIRE( transform.size() == 6 );
+    transform[2] = 0.125;
+    root[QStringLiteral( "geotransform" )] = transform;
+    QFile sidecar( identity );
+    REQUIRE( sidecar.open( QIODevice::WriteOnly | QIODevice::Truncate ) );
+    REQUIRE( sidecar.write( QJsonDocument( root ).toJson( QJsonDocument::Compact ) ) > 0 );
+  }
+  CHECK( readFileBytes( staged ) == untamperedStagedBytes );
+  const ResolveOutcome identityDamaged = resolve();
+  CHECK( identityDamaged.succeeded );
+  CHECK( identityDamaged.warped );
+  CHECK_FALSE( identityDamaged.reused );
+
   {
     GDALDatasetH dataset = GDALOpen( staged.toUtf8().constData(), GA_Update );
     REQUIRE( dataset != nullptr );

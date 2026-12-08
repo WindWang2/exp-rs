@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <memory>
 #include <thread>
 #include "shell/gui_job_adapter.h"
 #include "jobs/job_engine.h"
@@ -15,13 +16,52 @@
 using namespace sicnu;
 using namespace sicnu::app;
 
-TEST_CASE("GuiJobHandle - Lifecycle, Busy-Gating, and Callbacks", "[app][shell][gui_job_adapter]") {
-    int argc = 1;
-    char arg0[] = "test_gui_job_adapter";
-    char *argv[] = { arg0, nullptr };
-    if (!QCoreApplication::instance()) {
-        new QCoreApplication(argc, argv);
+namespace
+{
+struct BusyWorkerState
+{
+    std::atomic_bool started{ false };
+    std::atomic_bool release{ false };
+};
+
+class ScopedJobEngineReset
+{
+  public:
+    explicit ScopedJobEngineReset( jobs::JobEngine &engine )
+        : m_engine( engine ), m_maxWorkers( engine.maxWorkers() )
+    {
+        m_engine.shutdownForTests();
+        m_engine.clearExecutors();
+        m_engine.setMaxWorkers( 2 );
     }
+    ~ScopedJobEngineReset()
+    {
+        m_engine.shutdownForTests();
+        m_engine.clearExecutors();
+        m_engine.setMaxWorkers( m_maxWorkers );
+    }
+    ScopedJobEngineReset( const ScopedJobEngineReset & ) = delete;
+    ScopedJobEngineReset &operator=( const ScopedJobEngineReset & ) = delete;
+
+  private:
+    jobs::JobEngine &m_engine;
+    int m_maxWorkers;
+};
+
+int coreArgc = 1;
+char coreArg0[] = "test_gui_job_adapter";
+char *coreArgv[] = { coreArg0, nullptr };
+
+void ensureCoreApplication()
+{
+    if (!QCoreApplication::instance()) {
+        new QCoreApplication(coreArgc, coreArgv);
+    }
+}
+} // namespace
+
+TEST_CASE("GuiJobHandle - Lifecycle, Busy-Gating, and Callbacks", "[app][shell][gui_job_adapter]") {
+    ensureCoreApplication();
 
     GuiJobHandle handle;
     CHECK_FALSE(handle.isRunning());
@@ -32,17 +72,18 @@ TEST_CASE("GuiJobHandle - Lifecycle, Busy-Gating, and Callbacks", "[app][shell][
         req.algorithmId = "test:busy_gate";
         req.title = "Test Job";
 
-        std::atomic_bool started{false};
-        std::atomic_bool release{false};
+        const auto workerState = std::make_shared<BusyWorkerState>();
 
         long id1 = handle.submitJob(
             req,
-            [&started, &release](const jobs::JobRequest &, sicnu::operators::RSOperatorContext &ctx) {
-                started.store(true);
+            [workerState](const jobs::JobRequest &, sicnu::operators::RSOperatorContext &ctx) {
+                workerState->started.store(true);
                 // Deadline-bounded (#1392): a failed assertion before
-                // release.store(true) must not strand this worker.
+                // release.store(true) must not strand this worker. The shared
+                // state also keeps the engine-owned lambda safe if the test
+                // frame unwinds before the worker reaches its terminal record.
                 sicnu_test::waitUntil(
-                    [&] { return release.load() || ctx.isCancelled(); }, 30000,
+                    [workerState, &ctx] { return workerState->release.load() || ctx.isCancelled(); }, 30000,
                     [] { return "busy-gate worker never released nor cancelled"; } );
                 ctx.throwIfCancelled();
                 return Json::Value(Json::objectValue);
@@ -55,7 +96,7 @@ TEST_CASE("GuiJobHandle - Lifecycle, Busy-Gating, and Callbacks", "[app][shell][
         long id2 = handle.submitJob(req, nullptr, nullptr);
         CHECK(id2 == -1); // Busy-gated
 
-        release.store(true);
+        workerState->release.store(true);
         handle.cancel();
         // #696: cancel keeps the handle busy until the terminal record.
         for (int i = 0; i < 300 && handle.isRunning(); ++i) {
@@ -150,12 +191,7 @@ TEST_CASE("GuiJobHandle - Lifecycle, Busy-Gating, and Callbacks", "[app][shell][
 }
 
 TEST_CASE("GuiJobHandle returns the submitted id even when the job is terminal on catch-up (#453)", "[jobs][guijob][453]") {
-    if (!QCoreApplication::instance()) {
-        int argc = 1;
-        static char arg0[] = "test_gui_job_adapter";
-        char *argv[] = { arg0, nullptr };
-        new QCoreApplication(argc, argv);
-    }
+    ensureCoreApplication();
 
     GuiJobHandle handle;
     jobs::JobRequest req;
@@ -184,20 +220,12 @@ TEST_CASE("GuiJobHandle returns the submitted id even when the job is terminal o
 
 TEST_CASE("GuiJobHandle - cancel stays busy until the worker truly stops (#696)",
           "[app][shell][gui_job_adapter][696]") {
-    int argc = 1;
-    static char arg0[] = "test_gui_job_adapter";
-    char *argv[] = { arg0, nullptr };
-    if (!QCoreApplication::instance())
-        new QCoreApplication(argc, argv);
+    ensureCoreApplication();
 
-    auto &engine = jobs::JobEngine::instance();
-    engine.shutdownForTests();
-    engine.clearExecutors();
-    engine.setMaxWorkers(2);
+    ScopedJobEngineReset engineReset( jobs::JobEngine::instance() );
 
     GuiJobHandle handle;
-    std::atomic_bool started{false};
-    std::atomic_bool release{false};
+    const auto workerState = std::make_shared<BusyWorkerState>();
     bool failureCalled = false;
     bool reportedCanceled = false;
 
@@ -205,12 +233,13 @@ TEST_CASE("GuiJobHandle - cancel stays busy until the worker truly stops (#696)"
     req.algorithmId = "callable:slow_writer";
     const long id = handle.submitJob(
         req,
-        [&started, &release](const jobs::JobRequest &, sicnu::operators::RSOperatorContext &ctx) {
-            started.store(true);
+        [workerState](const jobs::JobRequest &, sicnu::operators::RSOperatorContext &ctx) {
+            workerState->started.store(true);
             // Mirror a long GDAL write that only observes cancel cooperatively.
             // Deadline-bounded (#1392): same failure-masking guard as above.
+            // Shared state keeps the engine-owned lambda safe on test unwind.
             sicnu_test::waitUntil(
-                [&] { return release.load() || ctx.isCancelled(); }, 30000,
+                [workerState, &ctx] { return workerState->release.load() || ctx.isCancelled(); }, 30000,
                 [] { return "slow_writer gate never released nor cancelled"; } );
             ctx.throwIfCancelled();
             return Json::Value(Json::objectValue);
@@ -221,16 +250,16 @@ TEST_CASE("GuiJobHandle - cancel stays busy until the worker truly stops (#696)"
             reportedCanceled = wasCanceled;
         });
     REQUIRE(id > 0);
-    for (int i = 0; i < 2000 && !started.load(); ++i)
+    for (int i = 0; i < 2000 && !workerState->started.load(); ++i)
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    REQUIRE(started.load());
+    REQUIRE(workerState->started.load());
 
     handle.cancel();
     // The worker is still writing: the handle must stay busy so the dialog
     // cannot re-enable Run against the same output path.
     REQUIRE(handle.isRunning());
 
-    release.store(true);
+    workerState->release.store(true);
     for (int i = 0; i < 600 && !failureCalled; ++i) {
         QCoreApplication::processEvents();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));

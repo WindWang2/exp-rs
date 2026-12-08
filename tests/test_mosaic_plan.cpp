@@ -90,15 +90,15 @@ TEST_CASE( "Plan: priority drives composite order, not input order",
            "[processing][mosaic][plan]" )
 {
     std::vector<SceneEntry> scenes;
-    scenes.push_back( northUpScene( "low.tif", 0.0, 0.0, 10, 10, 1.0, /*priority=*/1 ) );
     scenes.push_back( northUpScene( "high.tif", 0.0, 0.0, 10, 10, 1.0, /*priority=*/5 ) );
+    scenes.push_back( northUpScene( "low.tif", 0.0, 0.0, 10, 10, 1.0, /*priority=*/1 ) );
 
     MosaicPlanner::Options opt;
     const auto plan = MosaicPlanner::build( scenes, opt );
     REQUIRE( plan.has_value() );
     REQUIRE( plan->compositeOrder.size() == 2 );
-    CHECK( plan->compositeOrder[0] == 0 ); // painted first (below)
-    CHECK( plan->compositeOrder[1] == 1 ); // painted last (on top)
+    CHECK( plan->compositeOrder[0] == 1 ); // low priority painted first (below)
+    CHECK( plan->compositeOrder[1] == 0 ); // high priority painted last (on top)
     CHECK( plan->overlaps.size() == 1 );
     CHECK( plan->overlaps[0].pixels == 100 );
 }

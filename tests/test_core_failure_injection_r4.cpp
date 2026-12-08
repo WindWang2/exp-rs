@@ -90,6 +90,18 @@ private:
   fs::path mPath;
 };
 
+// Root can write through the permission bits these cases rely on. Match the
+// repository's other durable-write lanes: permission-injection expectations
+// are meaningful only when the effective uid is not zero.
+bool readOnlyEnforced()
+{
+#if defined( _WIN32 )
+  return true;
+#else
+  return ::geteuid() != 0;
+#endif
+}
+
 void writeBytes( const std::string &path, const std::string &bytes )
 {
   std::ofstream out( sicnu::portable::pathFromUtf8( path ), std::ios::binary | std::ios::trunc );
@@ -148,6 +160,8 @@ void requireWritableAgain( const std::string &target, const std::string &payload
 TEST_CASE( "inject RO-DIR: stagedPathFor refuses a read-only directory with a typed, located error",
            "[inject][ro-dir][staging]" )
 {
+  if ( !readOnlyEnforced() )
+    SKIP( "running as root: directory permission bits are not enforced" );
   ScratchDir dir;
   dir.makeReadOnly();
   const std::string target = dir.child( "scene.tif" );
@@ -176,6 +190,8 @@ TEST_CASE( "inject MISSING: stagedPathFor refuses a missing parent directory",
 TEST_CASE( "inject RO-DIR: writeFileAtomic keeps the target-less state clean and is reusable",
            "[inject][ro-dir][publish]" )
 {
+  if ( !readOnlyEnforced() )
+    SKIP( "running as root: directory permission bits are not enforced" );
   ScratchDir dir;
   const std::string target = dir.child( "report.json" );
   atomic_fs::writeFileAtomic( target, [ & ]( const std::string &staged ) {
@@ -227,6 +243,8 @@ TEST_CASE( "inject AS-DIR: fsyncFile refuses a directory path",
 TEST_CASE( "inject RO-FILE: fsyncFile fails closed on an unwritable file",
            "[inject][ro-file][fsync]" )
 {
+  if ( !readOnlyEnforced() )
+    SKIP( "running as root: file permission bits are not enforced" );
   ScratchDir dir;
   const std::string file = dir.child( "locked.bin" );
   writeBytes( file, "payload" );
@@ -278,6 +296,8 @@ TEST_CASE( "inject AS-DIR: publishing onto a directory path fails typed, staged 
 TEST_CASE( "inject RO-DIR: publishStagedFile cannot replace into a read-only directory",
            "[inject][ro-dir][publish]" )
 {
+  if ( !readOnlyEnforced() )
+    SKIP( "running as root: directory permission bits are not enforced" );
   ScratchDir dir;
   const std::string target = dir.child( "out.bin" );
   const std::string staged = dir.child( "out.bin.staged" );
@@ -297,6 +317,8 @@ TEST_CASE( "inject RO-DIR: publishStagedFile cannot replace into a read-only dir
 TEST_CASE( "inject RO-DIR: renameReplaceQuiet is a quiet false; removeFileQuiet reports the block",
            "[inject][ro-dir][soft-path]" )
 {
+  if ( !readOnlyEnforced() )
+    SKIP( "running as root: directory permission bits are not enforced" );
   ScratchDir dir;
   const std::string from = dir.child( "gc-a" );
   const std::string to = dir.child( "gc-b" );
@@ -379,6 +401,8 @@ TEST_CASE( "inject CORRUPT: an oversized ledger is refused before parsing",
 TEST_CASE( "inject RO-DIR: sweepOrphans refuses an unreadable directory with a located error",
            "[inject][ro-dir][ledger][sweep]" )
 {
+  if ( !readOnlyEnforced() )
+    SKIP( "running as root: directory permission bits are not enforced" );
   ScratchDir dir;
   // 0333 strips the read bit: directory_iterator cannot list (0555 would
   // still allow it — reading a directory needs the r bit specifically).
@@ -436,6 +460,8 @@ TEST_CASE( "inject INTERRUPT: a writer throwing mid-write leaves no torn target 
 TEST_CASE( "inject INTERRUPT: a staged raster whose publish phase hits a read-only directory is discarded, target intact, retry works",
            "[inject][interrupt][ro-dir][raster]" )
 {
+  if ( !readOnlyEnforced() )
+    SKIP( "running as root: directory permission bits are not enforced" );
   ScratchDir dir;
   const std::string target = dir.child( "cube.tif" );
   sicnu::geo::RasterBandSpec band;
@@ -470,6 +496,8 @@ TEST_CASE( "inject INTERRUPT: a staged raster whose publish phase hits a read-on
 TEST_CASE( "inject RO-DIR: RasterWriter and VectorWriter staging fail closed on unwritable directories",
            "[inject][ro-dir][raster][vector]" )
 {
+  if ( !readOnlyEnforced() )
+    SKIP( "running as root: directory permission bits are not enforced" );
   ScratchDir dir;
   dir.makeReadOnly();
 
@@ -503,6 +531,8 @@ TEST_CASE( "inject RO-DIR: RasterWriter and VectorWriter staging fail closed on 
 TEST_CASE( "inject RO-DIR: non-ASCII and spaced names survive failure messages byte-exact",
            "[inject][ro-dir][utf8]" )
 {
+  if ( !readOnlyEnforced() )
+    SKIP( "running as root: directory permission bits are not enforced" );
   ScratchDir dir;
   const std::string sub = dir.child( "\xe6\x95\xb0\xe6\x8d\xae \xe7\x9b\xae\xe5\xbd\x95" ); // "数据 目录"
   fs::create_directories( sicnu::portable::pathFromUtf8( sub ) );
@@ -602,6 +632,8 @@ TEST_CASE( "inject MISSING: fsyncFile typed cause carries errno",
 TEST_CASE( "inject RO-FILE: stagedPathFor refusal carries the typed OS cause",
            "[inject][ro-file][staging][typed-cause]" )
 {
+  if ( !readOnlyEnforced() )
+    SKIP( "running as root: permission bits are not enforced" );
   ScratchDir dir;
   dir.makeReadOnly();
   bool threw = false;

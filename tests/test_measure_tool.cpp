@@ -51,13 +51,21 @@ TEST_CASE( "MeasureTool dynamically synchronizes CRS and ellipsoid (#318)", "[ap
     REQUIRE( tool.distanceArea().sourceCrs().authid() == "EPSG:32650" );
   }
 
-  SECTION( "project CRS and ellipsoid change updates distance area" )
+  SECTION( "project CRS change updates distance area when canvas has no destination CRS" )
   {
-    project->setCrs( QgsCoordinateReferenceSystem( "EPSG:3857" ) );
-    project->setEllipsoid( "GRS80" );
-    canvas->setDestinationCrs( QgsCoordinateReferenceSystem( "EPSG:3857" ) );
+    auto projectCanvas = std::make_unique<QgsMapCanvas>();
+    MeasureTool projectTool( projectCanvas.get(), MeasureTool::Distance );
+    REQUIRE( projectTool.distanceArea().sourceCrs().authid() == "EPSG:4326" );
 
-    REQUIRE( tool.distanceArea().sourceCrs().authid() == "EPSG:3857" );
+    project->setCrs( QgsCoordinateReferenceSystem( "EPSG:3857" ) );
+
+    REQUIRE( projectTool.distanceArea().sourceCrs().authid() == "EPSG:3857" );
+  }
+
+  SECTION( "project ellipsoid change updates distance area" )
+  {
+    project->setEllipsoid( "GRS80" );
+
     REQUIRE( tool.distanceArea().ellipsoid() == "GRS80" );
   }
 

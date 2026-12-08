@@ -339,18 +339,44 @@ TEST_CASE( "ImportCenter scans, dedupes and registers a folder", "[workspace][im
     options.root = dir.path();
     options.recursive = true;
 
+    ImportScanReport firstReport;
     QEventLoop loop;
-    QObject::connect( &fx.importer, &ImportCenter::finished, &loop, &QEventLoop::quit );
+    QObject::connect( &fx.importer, &ImportCenter::finished, &loop,
+                      [&]( const ImportScanReport &report ) {
+                          firstReport = report;
+                          loop.quit();
+                      } );
     QTimer::singleShot( 30000, &loop, &QEventLoop::quit );
     REQUIRE( fx.importer.startScan( options ) );
     loop.exec();
 
-    // Second scan deduplicates against the durable index.
+    REQUIRE( firstReport.discovered == 2 );
+    REQUIRE( firstReport.registered == 2 );
+    REQUIRE( firstReport.failed == 0 );
+    REQUIRE( firstReport.duplicates == 0 );
+    REQUIRE( firstReport.cancelled == false );
+    REQUIRE( fx.service.store().assetCount() == 2 );
+
+    // Second scan deduplicates against the durable index: neither file may
+    // enter the catalog a second time.
+    ImportScanReport secondReport;
     QEventLoop second;
-    QObject::connect( &fx.importer, &ImportCenter::finished, &second, &QEventLoop::quit );
+    QObject::connect( &fx.importer, &ImportCenter::finished, &second,
+                      [&]( const ImportScanReport &report ) {
+                          secondReport = report;
+                          second.quit();
+                      } );
     QTimer::singleShot( 30000, &second, &QEventLoop::quit );
     REQUIRE( fx.importer.startScan( options ) );
     second.exec();
+
+    REQUIRE( secondReport.discovered == 2 );
+    REQUIRE( secondReport.registered == 0 );
+    REQUIRE( secondReport.failed == 0 );
+    REQUIRE( secondReport.duplicates == 2 );
+    REQUIRE( secondReport.cancelled == false );
+    REQUIRE( fx.service.store().assetCount() == 2 );
+    REQUIRE( fx.manager.assets().size() == 2 );
 }
 
 TEST_CASE( "ImportCenter registers remote locators without network access", "[workspace][import][remote]" )

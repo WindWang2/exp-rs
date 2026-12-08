@@ -267,6 +267,28 @@ TEST_CASE( "leakage reports are append-only and keyed by manifest", "[dataset][s
     const auto reports = seeded.store.leakageReportsForSplit( seeded.manifestId );
     CHECK( reports.size() == 1 );
 
+    // Different audit content is a NEW row, not a replacement: run a broader
+    // real audit over the same evidence, save it, and keep both reports in
+    // insertion order with latest-wins pointing at the second one.
+    LeakageAuditConfig broaderConfig = config;
+    broaderConfig.checks = QStringList{ QStringLiteral( "exact_duplicate" ),
+                                        QStringLiteral( "same_temporal_group_crossing" ) };
+    const auto broaderReport = LeakageAuditor::audit( manifest->datasetVersionId(),
+                                                      seeded.manifestId, samples, broaderConfig );
+    REQUIRE( broaderReport.has_value() );
+    REQUIRE( broaderReport->auditedChecks().contains(
+        QStringLiteral( "same_temporal_group_crossing" ) ) );
+    REQUIRE( broaderReport->auditedChecks() != report->auditedChecks() );
+    REQUIRE( seeded.store.saveLeakageReport( broaderReport.value() ).has_value() );
+
+    const auto history = seeded.store.leakageReportsForSplit( seeded.manifestId );
+    REQUIRE( history.size() == 2 );
+    CHECK( history.at( 0 ).summary() == report->summary() );
+    CHECK( history.at( 1 ).summary() == broaderReport->summary() );
+    const auto latestBroader = seeded.store.latestLeakageReport( seeded.manifestId );
+    REQUIRE( latestBroader.has_value() );
+    CHECK( latestBroader->summary() == broaderReport->summary() );
+
     // A report cannot attach to a manifest that is not stored.
     LeakageReport orphan;
     orphan.setSplitManifestId( QStringLiteral( "missing-manifest" ) );

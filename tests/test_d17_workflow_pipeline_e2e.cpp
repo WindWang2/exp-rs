@@ -428,7 +428,11 @@ TEST_CASE( "A checkpoint mid-resume is owned by one process at a time", "[d17][e
                 result.errorMessage = QStringLiteral( "cannot write artifact" );
                 return result;
             }
-            f.write( "x" );
+            if ( f.write( "x" ) != 1 || !f.flush() )
+            {
+                result.errorMessage = QStringLiteral( "cannot write artifact" );
+                return result;
+            }
         }
         if ( node.nodeId == QLatin1String( "node_2" ) )
         {
@@ -507,8 +511,16 @@ TEST_CASE( "Two coordinators cannot resume the same checkpoint concurrently",
         const QString artifact =
             QDir( runDirectory ).filePath( node.nodeId + QStringLiteral( ".artifact" ) );
         QFile f( artifact );
-        f.open( QIODevice::WriteOnly | QIODevice::Truncate );
-        f.write( "y" );
+        if ( !f.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
+        {
+            result.errorMessage = QStringLiteral( "cannot write artifact" );
+            return result;
+        }
+        if ( f.write( "y" ) != 1 || !f.flush() )
+        {
+            result.errorMessage = QStringLiteral( "cannot write artifact" );
+            return result;
+        }
         f.close();
         result.success = true;
         result.artifactPath = artifact;
@@ -580,7 +592,18 @@ TEST_CASE( "Foreign-thread destruction during a whole-file hash never frees live
             }
             const QByteArray chunk( 1024 * 1024, 'x' );
             for ( qint64 written = 0; written < artifactBytes; written += chunk.size() )
-                f.write( chunk );
+            {
+                if ( f.write( chunk ) != chunk.size() )
+                {
+                    result.errorMessage = QStringLiteral( "cannot write artifact" );
+                    return result;
+                }
+            }
+            if ( !f.flush() )
+            {
+                result.errorMessage = QStringLiteral( "cannot write artifact" );
+                return result;
+            }
         }
         // Arm the foreign destroyer NOW, just before the executor returns:
         // the worker queues the completion right afterwards, the affinity
@@ -658,7 +681,18 @@ TEST_CASE( "Deleting the coordinator from its own hash pump never frees live sta
             }
             const QByteArray chunk( 1024 * 1024, 'x' );
             for ( qint64 written = 0; written < artifactBytes; written += chunk.size() )
-                f.write( chunk );
+            {
+                if ( f.write( chunk ) != chunk.size() )
+                {
+                    result.errorMessage = QStringLiteral( "cannot write artifact" );
+                    return result;
+                }
+            }
+            if ( !f.flush() )
+            {
+                result.errorMessage = QStringLiteral( "cannot write artifact" );
+                return result;
+            }
         }
         // The SAME-thread re-entrant deletion point: the one-shot fires ~20 ms
         // into the hash, and its functor — delivered by the hash's own
@@ -734,7 +768,11 @@ TEST_CASE( "A completion whose worker outlives the coordinator is never delivere
                 result.errorMessage = QStringLiteral( "cannot write artifact" );
                 return result;
             }
-            f.write( "x" );
+            if ( f.write( "x" ) != 1 || !f.flush() )
+            {
+                result.errorMessage = QStringLiteral( "cannot write artifact" );
+                return result;
+            }
         }
         while ( !gate->load() && !( cancel && cancel->load() ) )
             QThread::msleep( 5 );

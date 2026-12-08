@@ -12,6 +12,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "processing/algorithms/sar/sar_unwrap_provider.h"
+#include "support/qt_lifecycle.h"
 
 #include <QCoreApplication>
 #include <QTemporaryDir>
@@ -60,14 +61,21 @@ UnwrapProviderRequest makeRequest( const std::vector<double> &plane,
 }
 } // namespace
 
-// QCoreApplication for QProcess/QTemporaryDir (single instance).
+// QCoreApplication for QProcess/QTemporaryDir (single heap-owned instance,
+// with the shared ordered Qt/QGIS teardown at end of run).
+CATCH_REGISTER_LISTENER( sicnu::test::qtlifecycle::TeardownListener )
+
 namespace
 {
 struct AppInit
 {
-    AppInit() { m_app = new QCoreApplication( m_argc, m_argv ); }
-    int m_argc = 0;
-    char *m_argv[1] = { nullptr };
+    AppInit()
+    {
+        static int argc = 1;
+        static char name[] = "test_sar_unwrap_provider";
+        static char *argv[] = { name, nullptr };
+        m_app = sicnu::test::qtlifecycle::heapQCoreApplication( argc, argv );
+    }
     QCoreApplication *m_app = nullptr;
 };
 } // namespace
@@ -165,12 +173,16 @@ TEST_CASE( "Provider failures crash/truncate/NaN leave typed errors and no "
     REQUIRE( runExternalUnwrapProvider( makeRequest( plane, work.path() ), &result, &error )
              == UnwrapProviderStatus::InvalidOutput );
     REQUIRE( error.contains( "UNWRAP_PROVIDER_INVALID_OUTPUT" ) );
+    REQUIRE( result.unwrapped.empty() );
+    REQUIRE( result.validCount == 0 );
 
     // NaN holes in an unmasked region → INVALID_OUTPUT (the tool did not
     // solve the field; the adapter refuses instead of papering over it).
     qputenv( "FAKE_UNWRAP_MODE", "nan" );
     REQUIRE( runExternalUnwrapProvider( makeRequest( plane, work.path() ), &result, &error )
              == UnwrapProviderStatus::InvalidOutput );
+    REQUIRE( result.unwrapped.empty() );
+    REQUIRE( result.validCount == 0 );
     qunsetenv( "FAKE_UNWRAP_MODE" );
 }
 

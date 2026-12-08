@@ -1,7 +1,9 @@
 // test_geometric_agent_tools.cpp — D14 Package H: agent tool tests.
-// The audit ground truth is constructed arithmetically: seven residuals of
-// 1.0 px and one gross blunder of 15.0 px. The model recommender expectations
-// follow the documented decision tree, and inspect_misalignment is exercised
+// The audit ground truths are constructed arithmetically: seven residuals of
+// 1.0 px and one gross blunder of 15.0 px for the threshold rule, plus twenty
+// residuals of 0.1 px and one 5.0 px outlier for the statistical rule. The
+// model recommender expectations follow the documented decision tree, and
+// inspect_misalignment is exercised
 // against GDAL-written synthetic rasters (generated here, not fixtures).
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -89,7 +91,7 @@ TEST_CASE("test_geometric_agent_tools - execute dispatches on the action envelop
             == QStringLiteral("affine"));
 }
 
-TEST_CASE("test_geometric_agent_tools - 3-sigma audit flags exactly the injected 15 px blunder", "[agent_tool][d14]")
+TEST_CASE("test_geometric_agent_tools - RMSE-threshold audit flags exactly the injected 15 px blunder", "[agent_tool][d14]")
 {
     const QJsonObject response = runAudit();
     REQUIRE(response.value("success").toBool());
@@ -112,6 +114,37 @@ TEST_CASE("test_geometric_agent_tools - 3-sigma audit flags exactly the injected
     const double expectedAfter = std::sqrt((29.0 * 8.0 - 225.0) / 7.0);
     REQUIRE_THAT(anomalies.at(0).toObject().value("expected_rmse_after_disable").toDouble(),
                  WithinAbs(expectedAfter, 1e-12));
+}
+
+TEST_CASE("test_geometric_agent_tools - 3-sigma audit flags a statistical outlier without a threshold hit", "[agent_tool][d14]")
+{
+    QJsonArray gcps;
+    for (int i = 1; i <= 21; ++i) {
+        QJsonObject gcp;
+        gcp.insert("id", QStringLiteral("GCP_%1").arg(i, 2, 10, QChar('0')));
+        gcp.insert("residual_x", i == 21 ? 5.0 : 0.1);
+        gcp.insert("residual_y", 0.0);
+        gcps.append(gcp);
+    }
+
+    GeometricTool tool;
+    const QJsonObject response = tool.auditGcpResiduals(gcps, 100.0);
+    REQUIRE(response.value("success").toBool());
+
+    const QJsonObject data = response.value("data").toObject();
+    const QJsonArray anomalies = data.value("anomalies").toArray();
+    REQUIRE(anomalies.size() == 1);
+    const QJsonObject anomaly = anomalies.at(0).toObject();
+    REQUIRE(anomaly.value("id").toString() == QStringLiteral("GCP_21"));
+    REQUIRE_THAT(data.value("rmse_threshold").toDouble(), WithinAbs(100.0, 1e-12));
+    REQUIRE_THAT(data.value("mean_residual").toDouble(), WithinAbs(1.0 / 3.0, 1e-12));
+    REQUIRE_THAT(data.value("std_residual").toDouble(),
+                 WithinAbs(std::sqrt(343.0 / 300.0), 1e-12));
+    REQUIRE_THAT(anomaly.value("z_score").toDouble(),
+                 WithinAbs(20.0 / std::sqrt(21.0), 1e-12));
+    REQUIRE(anomaly.value("z_score").toDouble() > 3.0);
+    REQUIRE_THAT(anomaly.value("expected_rmse_after_disable").toDouble(),
+                 WithinAbs(0.1, 1e-12));
 }
 
 TEST_CASE("test_geometric_agent_tools - Clean residuals produce no anomalies", "[agent_tool][d14]")

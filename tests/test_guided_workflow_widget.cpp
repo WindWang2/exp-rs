@@ -268,6 +268,7 @@ TEST_CASE( "Shipped labs load through the same path the widget uses", "[widget][
 
 #include <atomic>
 #include <chrono>
+#include <memory>
 #include <thread>
 
 namespace {
@@ -308,6 +309,30 @@ class ScopedLabDir
   private:
     QTemporaryDir m_dir;
     QByteArray m_previous;
+};
+
+class ScopedJobEngineReset
+{
+  public:
+    explicit ScopedJobEngineReset( sicnu::jobs::JobEngine &engine )
+        : m_engine( engine ), m_maxWorkers( engine.maxWorkers() )
+    {
+        m_engine.shutdownForTests();
+        m_engine.clearExecutors();
+        m_engine.setMaxWorkers( 2 );
+    }
+    ~ScopedJobEngineReset()
+    {
+        m_engine.shutdownForTests();
+        m_engine.clearExecutors();
+        m_engine.setMaxWorkers( m_maxWorkers );
+    }
+    ScopedJobEngineReset( const ScopedJobEngineReset & ) = delete;
+    ScopedJobEngineReset &operator=( const ScopedJobEngineReset & ) = delete;
+
+  private:
+    sicnu::jobs::JobEngine &m_engine;
+    int m_maxWorkers;
 };
 
 /// 4-step lab whose step 1 is operator-bound (Run armed after one Next).
@@ -405,12 +430,16 @@ TEST_CASE( "Run This Step after switching workflows never indexes past the steps
     QMetaObject::invokeMethod( &widget, "onStartWorkflow" );
     QMetaObject::invokeMethod( &widget, "onNextStep" );
 
-    // Switch to single-step lab B and press Run: the stale cursor must not
-    // index B's steps (used to be a QList out-of-range read — Q_ASSERT abort
-    // in debug builds, undefined behaviour in release).
+    // Switch to single-step lab B and press Run: the session boundary must
+    // disarm the action before the stale cursor can index B's steps (used to
+    // be a QList out-of-range read — Q_ASSERT abort in debug builds, undefined
+    // behaviour in release).
+    auto *runButton = widget.findChild<QPushButton *>( QStringLiteral( "rsGuidedRunBtn" ) );
+    REQUIRE( runButton != nullptr );
     list->setCurrentRow( 1 );
+    REQUIRE_FALSE( runButton->isEnabled() );
     QMetaObject::invokeMethod( &widget, "onRunStepAction" );
-    SUCCEED( "Run This Step stayed in bounds after the workflow switch" );
+    CHECK_FALSE( runButton->isEnabled() );
 }
 
 // ---------------------------------------------------------------------------
@@ -547,17 +576,15 @@ TEST_CASE( "Next stays disabled for the whole flight of an operator step's job",
     // RSOperatorRegistry) that blocks until released. No other test in this
     // binary submits jobs, so resetting the engine is safe here.
     auto &engine = sicnu::jobs::JobEngine::instance();
-    engine.shutdownForTests();
-    engine.clearExecutors();
-    engine.setMaxWorkers( 2 );
-    std::atomic_bool release{ false };
+    ScopedJobEngineReset engineReset( engine );
+    const auto release = std::make_shared<std::atomic_bool>( false );
     engine.registerExecutor(
         "rs:slow_probe_r9",
-        [&release]( const sicnu::jobs::JobRequest &, sicnu::operators::RSOperatorContext &ctx ) {
+        [release]( const sicnu::jobs::JobRequest &, sicnu::operators::RSOperatorContext &ctx ) {
             // Deadline-bounded gate: a failed assertion before release must
-            // not strand the engine worker (same guard shape as
-            // test_gui_job_adapter).
-            for ( int i = 0; i < 30000 && !release.load() && !ctx.isCancelled(); ++i )
+            // not strand the engine worker, and the shared state keeps the
+            // process-wide executor safe if this test frame unwinds early.
+            for ( int i = 0; i < 30000 && !release->load() && !ctx.isCancelled(); ++i )
                 std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
             ctx.throwIfCancelled();
             return Json::Value( Json::objectValue );
@@ -610,7 +637,7 @@ TEST_CASE( "Next stays disabled for the whole flight of an operator step's job",
     // Terminal callback restores both buttons (restoreButton →
     // updateStepDisplay → showStep re-arms Next now that isRunning() is
     // false).
-    release.store( true );
+    release->store( true );
     bool restored = false;
     for ( int i = 0; i < 600 && !restored; ++i )
     {

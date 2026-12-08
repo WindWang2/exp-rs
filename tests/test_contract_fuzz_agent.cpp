@@ -157,13 +157,21 @@ TEST_CASE( "MapSpec fuzz: validate is total; patch failures never corrupt "
             for ( const std::string &problem : problems )
                 REQUIRE_FALSE( problem.empty() );
 
-            // Patch fuzz: invalid ops fail with a reason, never by exception.
+            // Patch fuzz: these patches are invalid in every seeded form —
+            // either the op is unknown, or add/update/remove is missing its
+            // required collection/id operand. They must fail with a reason and
+            // leave the target byte-for-byte intact.
             Json::Value patch;
             patch["op"] = random.pick( std::vector<std::string>{ "add", "update", "remove", "banana" } );
             Json::Value target = doc;
+            const Json::Value beforePatch = target;
             std::string error;
+            bool applied = true;
             REQUIRE_NOTHROW(
-                sicnu::agent::mapspec::applyMapSpecPatch( target, patch, &error ) );
+                applied = sicnu::agent::mapspec::applyMapSpecPatch( target, patch, &error ) );
+            CHECK_FALSE( applied );
+            CHECK_FALSE( error.empty() );
+            CHECK( target == beforePatch );
         }
     }
 }

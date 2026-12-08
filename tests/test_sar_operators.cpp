@@ -327,17 +327,8 @@ TEST_CASE( "rs:sar_speckle filters every band with band=0", "[sar][operator]" )
     const QString input = tmp.filePath( "two_band.tif" );
     const QString output = tmp.filePath( "two_band_lee.tif" );
 
-    // Two-band raster (write band 2 by rewriting band 1 twice).
-    REQUIRE( writeRaster( input, std::vector<float>( 36, 4.0f ), 6, 6 ) );
-    {
-        GdalDatasetWrapper ds;
-        REQUIRE( ds.open( input ) );
-        GDALDatasetH h = static_cast<GDALDatasetH>( ds.dataset() );
-        GDALRasterBandH band2 = GDALGetRasterBand( h, 1 );
-        REQUIRE( band2 != nullptr );
-        // Add a second band via CreateCopy-free approach: use the driver.
-    }
-    // Simpler: rebuild with 2 bands directly.
+    // Two-band raster: band 1 is homogeneous (the Frost identity case), while
+    // band 2 is a checkerboard whose interior weighted means are known.
     {
         ensureGdalInit();
         GDALDriverH driver = GDALGetDriverByName( "GTiff" );
@@ -345,7 +336,10 @@ TEST_CASE( "rs:sar_speckle filters every band with band=0", "[sar][operator]" )
         GDALDatasetH h = GDALCreate( driver, input.toUtf8().constData(), 6, 6, 2, GDT_Float32, nullptr );
         REQUIRE( h != nullptr );
         std::vector<float> b1( 36, 4.0f );
-        std::vector<float> b2( 36, 9.0f );
+        std::vector<float> b2( 36 );
+        for ( int y = 0; y < 6; ++y )
+            for ( int x = 0; x < 6; ++x )
+                b2[static_cast<size_t>( y ) * 6 + x] = ( ( x + y ) % 2 == 0 ) ? 9.0f : 1.0f;
         REQUIRE( GDALRasterIO( GDALGetRasterBand( h, 1 ), GF_Write, 0, 0, 6, 6, b1.data(), 6, 6,
                                GDT_Float32, 0, 0 ) == CE_None );
         REQUIRE( GDALRasterIO( GDALGetRasterBand( h, 2 ), GF_Write, 0, 0, 6, 6, b2.data(), 6, 6,
@@ -360,6 +354,7 @@ TEST_CASE( "rs:sar_speckle filters every band with band=0", "[sar][operator]" )
     params["output"] = output.toStdString();
     params["method"] = "frost";
     params["band"] = 0;
+    params["dampingFactor"] = 2.0; // pinned so the analytic oracle below is exact
 
     RSOperatorContext ctx;
     Json::Value result = op->run( params, ctx );
@@ -371,8 +366,15 @@ TEST_CASE( "rs:sar_speckle filters every band with band=0", "[sar][operator]" )
     REQUIRE( band2.size() == 36 );
     for ( float v : band1 )
         REQUIRE( v == Approx( 4.0f ).margin( 1e-4 ) );
-    for ( float v : band2 )
-        REQUIRE( v == Approx( 9.0f ).margin( 1e-4 ) );
+    // Interior checkerboard cells have population variance 15.802469 in a
+    // 3x3 Frost window. Their means (and hence CV²) depend on centre parity:
+    // high-centre windows have mean 49/9 and low-centre windows 41/9. With
+    // damping 2.0, applying exp(-damping·distance·CV²) over the high/low
+    // neighbour positions gives these independent weighted means.
+    REQUIRE( band2[3 * 6 + 3] == Approx( 5.62315521f ).margin( 2e-4 ) );
+    REQUIRE( band2[3 * 6 + 2] == Approx( 3.98669995f ).margin( 2e-4 ) );
+    REQUIRE( band2[3 * 6 + 3] != Approx( 9.0f ).margin( 1e-6 ) );
+    REQUIRE( band2[3 * 6 + 2] != Approx( 1.0f ).margin( 1e-6 ) );
 }
 
 TEST_CASE( "rs:sar_ratio computes the analytic log-ratio", "[sar][operator]" )

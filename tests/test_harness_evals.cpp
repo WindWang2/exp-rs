@@ -26,6 +26,7 @@
 //  13. Intent ambiguity + decisions   — graph + ledger (Tier A, 7.0)
 //  14. Understanding cache + bindings — context continuity (Tier B, 7.0)
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <QFile>
@@ -54,10 +55,12 @@
 
 #include <json/json.h>
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <string>
 #include <thread>
+#include <vector>
 
 using namespace sicnu::agent::harness;
 using namespace sicnu::agent::spatial_tools;
@@ -117,6 +120,11 @@ std::string writeOpticalRaster( const QString &path, int width = 16, int height 
             row[static_cast<size_t>( x )] *= 0.8f;
         ds->GetRasterBand( 3 )->RasterIO( GF_Write, 0, y, width, 1, row.data(), width, 1,
                                           GDT_Float32, 0, 0 );
+        // NIR must differ from red: the previous fixture wrote the same row to
+        // both, making NDVI a constant zero and the spectral-index assertion
+        // vacuous.  NIR = 1.5 * red gives the exact hand-computed NDVI 0.2.
+        for ( int x = 0; x < width; ++x )
+            row[static_cast<size_t>( x )] *= 1.5f;
         ds->GetRasterBand( 4 )->RasterIO( GF_Write, 0, y, width, 1, row.data(), width, 1,
                                           GDT_Float32, 0, 0 );
     }
@@ -311,6 +319,29 @@ TEST_CASE( "Eval: optical vegetation NDVI full pipeline", "[harness][eval][ndvi]
     CHECK( QFileInfo::exists(
       QString::fromStdString( status["evidence"][0]["provenance_sidecar"].asString() ) ) );
     CHECK( status["evidence"][0]["uncertainty_declared"].asBool() == false );
+
+    // Pixel oracle for the synthetic fixture: band4(NIR) = 1.5 * band3(RED),
+    // so every valid NDVI pixel is (1.5r-r)/(1.5r+r) = 0.2.  A constant-zero
+    // or band-swapped index cannot pass this check.
+    const std::string ndviPath = tmp.filePath( QStringLiteral( "harness.optical_vegetation_ndvi.tif" ) )
+                                   .toStdString();
+    GDALDataset *ndviDs = GDALDataset::Open( ndviPath.c_str(), GA_ReadOnly );
+    REQUIRE( ndviDs != nullptr );
+    REQUIRE( ndviDs->GetRasterCount() >= 1 );
+    std::vector<float> pixels( 16 * 16, -999.0f );
+    REQUIRE( ndviDs->GetRasterBand( 1 )->RasterIO( GF_Read, 0, 0, 16, 16, pixels.data(), 16, 16,
+                                                    GDT_Float32, 0, 0 ) == CE_None );
+    float minValue = pixels.front();
+    float maxValue = pixels.front();
+    for ( const float value : pixels )
+    {
+        minValue = std::min( minValue, value );
+        maxValue = std::max( maxValue, value );
+    }
+    GDALClose( ndviDs );
+    CHECK( pixels.front() == Catch::Approx( 0.2f ).margin( 1e-5f ) );
+    CHECK( minValue == Catch::Approx( 0.2f ).margin( 1e-5f ) );
+    CHECK( maxValue == Catch::Approx( 0.2f ).margin( 1e-5f ) );
 }
 
 TEST_CASE( "Eval: optical bi-temporal change full pipeline", "[harness][eval][change]" )

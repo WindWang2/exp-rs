@@ -21,9 +21,11 @@
 
 #include "contracts/scientific_contract.h"
 #include "verification/canonical_json.h"
+#include "verification/check_runner.h"
 #include "verification/failure_codes.h"
 #include "verification/pack.h"
 #include "verification/packs_builtin.h"
+#include "verification/providers.h"
 #include "verification/spec.h"
 #include "verification/verification_types.h"
 
@@ -95,6 +97,35 @@ const VerificationCheck *findCheck( const VerifierPack &pack, const std::string 
     }
     return nullptr;
 }
+
+const sicnu::verification::CheckResult *findResult( const sicnu::verification::VerificationReport &report,
+                                                    const std::string &id )
+{
+    for ( const sicnu::verification::CheckResult &result : report.results )
+    {
+        if ( result.checkId == id )
+        {
+            return &result;
+        }
+    }
+    return nullptr;
+}
+
+/// Minimal state provider: answers Found with one configurable snapshot for
+/// every subject, so a derived contract check can be driven through the
+/// runner end-to-end rather than only spell-checked.
+class FixedStates final : public sicnu::verification::StateProvider
+{
+  public:
+    sicnu::verification::StateSnapshot snapshot;
+
+    sicnu::verification::Availability tryGet( const std::string &, sicnu::verification::StateSnapshot &out,
+                                              std::string & ) const override
+    {
+        out = snapshot;
+        return sicnu::verification::Availability::Found;
+    }
+};
 
 /// The spec a composed check list is usually fed into. Identical for both
 /// composition orders, so any digest difference can only come from the checks.
@@ -267,13 +298,60 @@ TEST_CASE( "verifier14: a known operator derives at least three checks from its 
     // minimum, and scale/offset plus NoData are separate expectations.
     REQUIRE( derived.pack.checks.size() >= 3 );
 
-    // Every derived kind must be one this build can actually evaluate: an
-    // unknown kind here would be a silent Indeterminate masquerading as a
-    // derivation.
+    // Every derived kind must be inside the dispatch vocabulary: an unknown
+    // kind here would roll up as VERIFY.UNSUPPORTED_CHECK_KIND instead of a
+    // verdict. NOTE: vocabulary membership is NOT evaluability — three of the
+    // four derived checks are deliberately policy-level (packs_builtin.cpp
+    // documents why no honest evaluable spelling exists for them today) and
+    // stay Indeterminate forever. What must be proven is that the ONE check
+    // carrying an evaluable pin really evaluates end-to-end.
     for ( const VerificationCheck &check : derived.pack.checks )
     {
         CheckKind kind{};
         CHECK( sicnu::verification::checkKindFromWire( check.kind, kind ) );
+    }
+
+    const VerificationCheck *domainsCheck = findCheck( derived.pack, "contract.domain_transition" );
+    REQUIRE( domainsCheck != nullptr );
+    // The evaluable pin: the state family reads exactly this member.
+    CHECK( domainsCheck->params["expect"]["numeric_domain"].asString() == contract->inputDomain );
+
+    // Drive the pack through the runner: the derivation is only real if the
+    // pinned check produces verdicts rather than VERIFY.SPEC_INVALID.
+    sicnu::verification::VerificationSpec spec;
+    spec.specId = "rs14.derived.run";
+    spec.specVersion = "1";
+    spec.checks = derived.pack.checks;
+
+    FixedStates states;
+    states.snapshot.numericDomain = contract->inputDomain;
+    sicnu::verification::VerificationInputs inputs;
+    inputs.state = &states;
+    inputs.sourceId = "verifier-packs-14-fake";
+
+    const sicnu::verification::VerificationReport matching = sicnu::verification::runSpec( spec, inputs );
+    const sicnu::verification::CheckResult *domainPass = findResult( matching, "contract.domain_transition" );
+    REQUIRE( domainPass != nullptr );
+    CHECK( domainPass->status == sicnu::verification::CheckStatus::Pass );
+
+    // A mismatching snapshot must convict, never pass.
+    states.snapshot.numericDomain = contract->inputDomain + "_forged";
+    const sicnu::verification::VerificationReport mismatching = sicnu::verification::runSpec( spec, inputs );
+    const sicnu::verification::CheckResult *domainFail = findResult( mismatching, "contract.domain_transition" );
+    REQUIRE( domainFail != nullptr );
+    CHECK( domainFail->status == sicnu::verification::CheckStatus::Fail );
+    CHECK( domainFail->failureCode == failure_codes::kStateInvariantViolation );
+
+    // The policy-level trio is honestly unevaluable BY DESIGN (a fabricated
+    // pin would convict correct runs — see packs_builtin.cpp): pin that they
+    // stay Indeterminate with the typed spec-invalid code and never Pass.
+    for ( const char *id : { "contract.scale_offset", "contract.no_data", "contract.provenance" } )
+    {
+        const sicnu::verification::CheckResult *result = findResult( matching, id );
+        REQUIRE( result != nullptr );
+        INFO( "check: " << id );
+        CHECK( result->status == sicnu::verification::CheckStatus::Indeterminate );
+        CHECK( result->failureCode == failure_codes::kSpecInvalid );
     }
 }
 
@@ -346,6 +424,10 @@ TEST_CASE( "verifier14: derived checks carry the contract's own literals, not a 
         CHECK( domains->params["input_domain"].asString() == contract->inputDomain );
         CHECK( domains->params["output_domain"].asString() == contract->outputDomain );
         CHECK( domains->params["operator_id"].asString() == contract->operatorId );
+        // The evaluable half of the domain check: the state evaluator reads
+        // expect.numeric_domain, and it must be the contract's own input
+        // domain — dropped or mis-keyed, the check dies unevaluable.
+        CHECK( domains->params["expect"]["numeric_domain"].asString() == contract->inputDomain );
         CHECK( scale->params["scale_offset"].asString() == contract->scaleOffset );
         CHECK( noData->params["no_data_policy"].asString() == contract->noDataPolicy );
         CHECK( provenance->params["provenance"].asString() == contract->provenance );

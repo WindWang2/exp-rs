@@ -1044,11 +1044,26 @@ TEST_CASE( "checkpoint publish fault point: crash between write and rename leave
     REQUIRE( false == checkpoints.saveCheckpoint( run, fx.checkpointDir.path() ).isEmpty() );
     const QString goodCheckpoint = fx.checkpointDir.path() + "/checkpoint_ep9_fault_run.json";
     REQUIRE( QFile::exists( goodCheckpoint ) );
+    QByteArray goodBytes;
+    {
+        QFile in( goodCheckpoint );
+        REQUIRE( in.open( QIODevice::ReadOnly ) );
+        goodBytes = in.readAll();
+        REQUIRE( !goodBytes.isEmpty() );
+    }
 
+    // Make the second generation distinguishable: if a broken publish ever
+    // commits it, the byte comparison below cannot pass by coincidence.
+    run.setErrorMessage( "second generation before injected publish failure" );
     armFault( { "workflow_checkpoint.publish", Mode::NextN, 1, {} } );
     REQUIRE( checkpoints.saveCheckpoint( run, fx.checkpointDir.path() ).isEmpty() );
-    // The pre-crash checkpoint is intact — no truncated payload, no tmp leak.
+    // The pre-crash checkpoint is byte-identical — no truncated payload, no tmp leak.
     REQUIRE( QFile::exists( goodCheckpoint ) );
+    {
+        QFile in( goodCheckpoint );
+        REQUIRE( in.open( QIODevice::ReadOnly ) );
+        REQUIRE( in.readAll() == goodBytes );
+    }
     QDir checkpointDir( fx.checkpointDir.path() );
     REQUIRE( checkpointDir.entryList( QStringList{ QStringLiteral( "*.tmp*" ) }, QDir::Files )
                  .isEmpty() );
@@ -1077,6 +1092,39 @@ class Ep930BitExactOperator final : public sicnu::operators::RSOperator
     }
 };
 
+/// Deterministic file producer used to make the execution-cache fingerprint
+/// path observable: a live catalog turns the first execution into a cache
+/// entry, and an identical resubmission is served without running again.
+class Ep9454CacheProbeOperator final : public sicnu::operators::RSOperator
+{
+  public:
+    explicit Ep9454CacheProbeOperator( const std::shared_ptr<std::atomic<int>> &runCount )
+        : m_runCount( runCount )
+    {
+    }
+
+    std::string name() const override { return "ep9454:cache_probe"; }
+    std::string determinismGrade() const override { return "bit-exact"; }
+
+    Json::Value run( const Json::Value &params, sicnu::operators::RSOperatorContext & ) override
+    {
+        m_runCount->fetch_add( 1 );
+        const std::string output = params["output"].asString();
+        QFile out( QString::fromStdString( output ) );
+        if ( !out.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
+            return Json::Value( Json::objectValue );
+        out.write( "ep9454 cache probe\n" );
+        out.close();
+
+        Json::Value result( Json::objectValue );
+        result["output"] = output;
+        return result;
+    }
+
+  private:
+    std::shared_ptr<std::atomic<int>> m_runCount;
+};
+
 TEST_CASE( "operator construct during fingerprint does not hold TaskCenter mutex (#930)",
            "[ep9][taskcenter][lock][930]" )
 {
@@ -1101,8 +1149,15 @@ TEST_CASE( "operator construct during fingerprint does not hold TaskCenter mutex
 
     std::atomic<long long> probeNs{ -1 };
     std::thread probe( [&] {
-        REQUIRE( waitForCondition9( [ &factoryEntered ] { return factoryEntered.load(); },
-                                    400, 1 ) );
+        // Catch2 REQUIRE is fatal-by-exception and must stay on the test
+        // thread: report the wait failure through probeNs instead of letting
+        // an exception escape this worker and terminate the process.
+        if ( !waitForCondition9( [ &factoryEntered ] { return factoryEntered.load(); },
+                                 400, 1 ) )
+        {
+            probeNs.store( -2 );
+            return;
+        }
         const auto t0 = std::chrono::steady_clock::now();
         (void)center.allTasks();
         probeNs.store( std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -1116,6 +1171,7 @@ TEST_CASE( "operator construct during fingerprint does not hold TaskCenter mutex
     probe.join();
     REQUIRE( taskId > 0 );
     REQUIRE( factoryEntered.load() );
+    REQUIRE( probeNs.load() >= 0 );
     // Pre-fix, RSOperatorRegistry::create ran under m_mutex so allTasks()
     // waited out the factory sleep (~200ms). After the split it is a brief
     // map copy.
@@ -1178,24 +1234,48 @@ TEST_CASE( "the catalog seam is inert after the host destroys its DataManager (#
     // R9 review P1 regression: shutdown() nulls the seam, so the guard must
     // be severed BY HANDLE. Pre-fix, a catalog that died after
     // shutdown()+setCatalog(B) ran its stale lambda and silently cleared B's
-    // seam — every later fingerprint degraded to "no catalog wired".
-    {
-        sicnu::data::DataManager doomed;
-        center.setCatalog( &doomed );
-        center.shutdownForTests(); // seam dropped, guard must be severed here
-    }
+    // seam — every later fingerprint degraded to "no catalog wired". The
+    // replacement is installed BEFORE the doomed object leaves scope; that is
+    // the ordering that used to let the stale destroyed() lambda clear it.
+    auto probeRuns = std::make_shared<std::atomic<int>>( 0 );
+    registry.registerOperator( "ep9454:cache_probe", [probeRuns] {
+        return std::make_unique<Ep9454CacheProbeOperator>( probeRuns );
+    } );
     {
         sicnu::data::DataManager replacement;
-        center.setCatalog( &replacement );
-        // The observable contract: the seam is still wired after the stale
-        // catalog's destruction, i.e. enqueue keeps taking the live-catalog
-        // path (no throw, no dangling dereference).
-        REQUIRE_NOTHROW( (void)center.enqueueTask( QStringLiteral( "ep9454:noop" ), {},
-                                                   /*autoLoad=*/false, sicnu::TaskPriority::Normal,
-                                                   {}, /*autoDispatch=*/false ) );
+        {
+            sicnu::data::DataManager doomed;
+            center.setCatalog( &doomed );
+            center.shutdownForTests(); // seam dropped, guard must be severed here
+            center.setCatalog( &replacement );
+        }
+
+        QTemporaryDir outputDir;
+        REQUIRE( outputDir.isValid() );
+        QVariantMap params;
+        params.insert( QStringLiteral( "output" ), outputDir.filePath( QStringLiteral( "probe.out" ) ) );
+        const long firstId = center.enqueueTask( QStringLiteral( "ep9454:cache_probe" ), params,
+                                                 /*autoLoad=*/false, sicnu::TaskPriority::Normal,
+                                                 {}, /*autoDispatch=*/true );
+        REQUIRE( firstId > 0 );
+        waitForTerminalStatus9( firstId );
+        REQUIRE( center.getTaskInfo( firstId ).status == sicnu::TaskStatus::Completed );
+        // Observable proof that the replacement seam survived: fingerprinting
+        // happened and completion recorded a reusable execution. With the
+        // stale-lambda bug the catalog is null here and the cache stays empty.
+        REQUIRE( waitForCondition9( [&] { return cache.pathSize() == 1; } ) );
+
+        const long secondId = center.enqueueTask( QStringLiteral( "ep9454:cache_probe" ), params,
+                                                  /*autoLoad=*/false, sicnu::TaskPriority::Normal,
+                                                  {}, /*autoDispatch=*/true );
+        REQUIRE( secondId > 0 );
+        waitForTerminalStatus9( secondId );
+        REQUIRE( center.getTaskInfo( secondId ).status == sicnu::TaskStatus::Completed );
+        REQUIRE( probeRuns->load() == 1 ); // the identical resubmission was served, not re-executed
     }
 
     registry.unregisterOperator( "ep9454:noop" );
+    registry.unregisterOperator( "ep9454:cache_probe" );
     cache.setEnabled( false );
     cache.clear();
     center.setCatalog( nullptr );

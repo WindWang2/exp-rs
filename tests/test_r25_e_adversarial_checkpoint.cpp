@@ -194,17 +194,24 @@ TEST_CASE( "A5: oversize checkpoint degrades to a fresh start",
            "[r25_e][adversarial][checkpoint]" )
 {
     OneStudentClass cls;
-    // 65 MiB of nulls: over the 64 MiB bounded read. Written sparsely-fast
-    // via a single pread-style truncate + fixed write.
+    const auto grader = []( const SubmissionItem &item ) { return passingRow( item ); };
+    // First write a REAL, valid checkpoint. Then append legal JSON trailing
+    // whitespace until the file crosses the 64 MiB bounded-read ceiling: the
+    // bytes remain parseable when no size bound exists, so this case cannot
+    // pass merely because all-null bytes were invalid JSON.
+    {
+        const auto first = runBatchAssessment( config( cls ), grader );
+        REQUIRE( first.graded == 1 );
+    }
     QFile f( cls.checkpointPath() );
-    REQUIRE( f.open( QIODevice::WriteOnly ) );
-    const QByteArray chunk( 1024 * 1024, '\0' );
+    REQUIRE( f.open( QIODevice::Append ) );
+    const QByteArray chunk( 1024 * 1024, ' ' );
     for ( int i = 0; i < 65; ++i )
         REQUIRE( f.write( chunk ) == chunk.size() );
     f.close();
+    REQUIRE( QFileInfo( cls.checkpointPath() ).size() > 64LL * 1024LL * 1024LL );
 
-    const auto report =
-      runBatchAssessment( config( cls ), []( const SubmissionItem &item ) { return passingRow( item ); } );
+    const auto report = runBatchAssessment( config( cls ), grader );
     REQUIRE( report.total == 1 );
     REQUIRE( report.resumed == 0 );
     REQUIRE( report.graded == 1 );

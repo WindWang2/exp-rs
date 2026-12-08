@@ -15,6 +15,7 @@
 #include <processing/qgsprocessingcontext.h>
 
 #include <chrono>
+#include <memory>
 #include <thread>
 
 namespace {
@@ -222,7 +223,13 @@ TEST_CASE( "UI contract: AsyncAlgorithmRunner destructor marks TaskCenter task c
   protected:
     bool run() override { return true; }
   };
-  auto *task = new MinimalTask();
+  // Ownership: production hands m_task to QgsApplication::taskManager(), but
+  // here the manager would delete the near-instantly-finished task under the
+  // runner's raw pointer. The runner itself never deletes (it assumes task
+  // manager ownership), so the test owns the task through a unique_ptr whose
+  // scope outlives the runner — no leak, no use-after-free.
+  const std::unique_ptr<QgsTask> taskOwner( new MinimalTask() );
+  QgsTask *task = taskOwner.get();
 
   class TestRunner : public AsyncAlgorithmRunner
   {

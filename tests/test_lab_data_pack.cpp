@@ -569,7 +569,9 @@ TEST_CASE( "pack manifests are in sync with gen_lab_packs.py (zero diff)",
   // only after #1335 revived this target).
   const std::string root = sourceRoot();
   REQUIRE( fs::exists( sicnu::labpack::pathFromUtf8( root + "/scripts/gen_lab_packs.py" ) ) );
-  const std::string sink = "\"${TMPDIR:-/tmp}/lab_pack_gen_check_stdout.txt\"";
+  const TempDir sinkDir;
+  const std::string sinkPath = sicnu::labpack::utf8FromPath( sinkDir.path / "lab_pack_gen_check_stdout.txt" );
+  const std::string sink = "\"" + sinkPath + "\"";
   // Harness-pinned interpreter first (TEST_INFRA.md #730): the CTest env pins
   // PYTHONHOME/PYTHONPATH to the build's Python_EXECUTABLE and exports it as
   // SICNU_PYTHON_EXECUTABLE. Spawning a different python off PATH under that
@@ -590,18 +592,23 @@ TEST_CASE( "pack manifests are in sync with gen_lab_packs.py (zero diff)",
   bool started = false;
   for ( const std::string &python : candidates )
   {
-    const std::string probe = std::string( python ) + " --version > " + sink + " 2>&1";
+    const std::string quotedPython = "\"" + python + "\"";
+    const std::string probe = quotedPython + " --version > " + sink + " 2>&1";
     if ( std::system( probe.c_str() ) == 0 )
     {
       started = true;
       const std::string cmd =
-        "cd \"" + root + "\" && " + python + " scripts/gen_lab_packs.py --check > " + sink + " 2>&1";
+        "cd \"" + root + "\" && " + quotedPython + " scripts/gen_lab_packs.py --check > " + sink + " 2>&1";
       rc = std::system( cmd.c_str() );
       break;
     }
   }
   REQUIRE( started ); // no silent skips: a host without python cannot run this gate
   INFO( "gen_lab_packs --check exit: " << rc );
-  std::system( ( "tail -20 " + sink + " >&2" ).c_str() ); // diagnostics only, never the verdict
+  // Diagnostics only, never the verdict — portable C++ rather than POSIX tail.
+  std::ifstream output( sicnu::labpack::pathFromUtf8( sinkPath ) );
+  const std::string outputText( ( std::istreambuf_iterator<char>( output ) ),
+                                std::istreambuf_iterator<char>() );
+  INFO( "gen_lab_packs output tail: " << outputText.substr( outputText.size() > 2000 ? outputText.size() - 2000 : 0 ) );
   REQUIRE( rc == 0 );
 }

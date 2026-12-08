@@ -152,6 +152,68 @@ class CountingProbe : public IArtifactProbe
     }
 };
 
+struct HostileCase
+{
+    const char *kind;
+    Json::Value params;
+};
+
+/// The shared hostile-param battery: every case must be refused as
+/// kCodeInvalidSpec by the validateCheckParams backstop in evaluateCheck,
+/// regardless of whether providers are attached.
+std::vector<HostileCase> hostileCases()
+{
+    Json::Value existsWrong( Json::arrayValue );
+    existsWrong.append( 1 );
+
+    Json::Value gridWrong( Json::objectValue );
+    gridWrong["path"] = 17;
+    gridWrong["width"] = "many";
+
+    Json::Value stateWrong( Json::objectValue );
+    stateWrong["expectations"] = "present";
+
+    Json::Value metricWrong( Json::objectValue );
+    metricWrong["metric"] = Json::Value( Json::arrayValue );
+    metricWrong["min"] = "low";
+
+    Json::Value relationalWrong( Json::objectValue );
+    Json::Value relations( Json::arrayValue );
+    Json::Value rel( Json::objectValue );
+    rel["op"] = 3;
+    rel["left"] = Json::Value( Json::objectValue );
+    rel["right"] = Json::Value( Json::objectValue );
+    relations.append( rel );
+    relationalWrong["relations"] = relations;
+
+    Json::Value provenanceWrong( Json::objectValue );
+    provenanceWrong["path"] = true;
+    Json::Value fields( Json::objectValue );
+    provenanceWrong["requiredFields"] = fields;
+
+    Json::Value reproWrong( Json::objectValue );
+    reproWrong["path"] = 9;
+    reproWrong["expectedDigest"] = 42;
+
+    Json::Value crossWrong( Json::objectValue );
+    Json::Value outputs( Json::objectValue );
+    crossWrong["outputs"] = outputs;
+    crossWrong["sameGrid"] = "yes";
+
+    return {
+        { "artifact.exists", existsWrong },
+        { "artifact.grid", gridWrong },
+        { "state.invariant", stateWrong },
+        { "metric.range", metricWrong },
+        { "relational.consistency", relationalWrong },
+        { "provenance.complete", provenanceWrong },
+        { "reproducibility.digest", reproWrong },
+        { "cross.output.consistency", crossWrong },
+        { "artifact.exists", Json::Value( Json::nullValue ) },
+        { "artifact.grid", Json::Value( Json::intValue ) },
+    };
+}
+
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -229,63 +291,7 @@ TEST_CASE( "evaluateCheck answers hostile params with typed refusals, never thro
 {
     const VerificationContext context;
 
-    struct HostileCase
-    {
-        const char *kind;
-        Json::Value params;
-    };
-
-    Json::Value existsWrong( Json::arrayValue );
-    existsWrong.append( 1 );
-
-    Json::Value gridWrong( Json::objectValue );
-    gridWrong["path"] = 17;
-    gridWrong["width"] = "many";
-
-    Json::Value stateWrong( Json::objectValue );
-    stateWrong["expectations"] = "present";
-
-    Json::Value metricWrong( Json::objectValue );
-    metricWrong["metric"] = Json::Value( Json::arrayValue );
-    metricWrong["min"] = "low";
-
-    Json::Value relationalWrong( Json::objectValue );
-    Json::Value relations( Json::arrayValue );
-    Json::Value rel( Json::objectValue );
-    rel["op"] = 3;
-    rel["left"] = Json::Value( Json::objectValue );
-    rel["right"] = Json::Value( Json::objectValue );
-    relations.append( rel );
-    relationalWrong["relations"] = relations;
-
-    Json::Value provenanceWrong( Json::objectValue );
-    provenanceWrong["path"] = true;
-    Json::Value fields( Json::objectValue );
-    provenanceWrong["requiredFields"] = fields;
-
-    Json::Value reproWrong( Json::objectValue );
-    reproWrong["path"] = 9;
-    reproWrong["expectedDigest"] = 42;
-
-    Json::Value crossWrong( Json::objectValue );
-    Json::Value outputs( Json::objectValue );
-    crossWrong["outputs"] = outputs;
-    crossWrong["sameGrid"] = "yes";
-
-    const std::vector<HostileCase> cases = {
-        { "artifact.exists", existsWrong },
-        { "artifact.grid", gridWrong },
-        { "state.invariant", stateWrong },
-        { "metric.range", metricWrong },
-        { "relational.consistency", relationalWrong },
-        { "provenance.complete", provenanceWrong },
-        { "reproducibility.digest", reproWrong },
-        { "cross.output.consistency", crossWrong },
-        { "artifact.exists", Json::Value( Json::nullValue ) },
-        { "artifact.grid", Json::Value( Json::intValue ) },
-    };
-
-    for ( const HostileCase &hostile : cases )
+    for ( const HostileCase &hostile : hostileCases() )
     {
         INFO( "kind=" << hostile.kind << " params=" << hostile.params );
         VerificationCheckSpec spec = check( "h", hostile.kind, hostile.params );
@@ -372,6 +378,23 @@ TEST_CASE( "mutation oracle: hostile params cannot pass even with providers atta
         const VerificationCheckResult result = evaluateCheck( vacuous, context );
         REQUIRE_FALSE( pass( result ) );
         REQUIRE( result.code == kCodeInvalidSpec );
+    }
+
+    SECTION( "the full hostile battery is refused as invalid spec with providers attached" )
+    {
+        // The empty-context battery above cannot kill the validation-delete
+        // mutant: without the validateCheckParams backstop the hostile params
+        // would reach evaluators whose empty-provider Indeterminate answers
+        // are still non-Pass verifier codes. With providers attached there is
+        // no such masking — every hostile case must be Fail/kCodeInvalidSpec.
+        for ( const HostileCase &hostile : hostileCases() )
+        {
+            INFO( "kind=" << hostile.kind << " params=" << hostile.params );
+            const VerificationCheckResult result =
+                evaluateCheck( check( "hp", hostile.kind, hostile.params ), context );
+            REQUIRE( result.status == VerificationStatus::Fail );
+            REQUIRE( result.code == kCodeInvalidSpec );
+        }
     }
 }
 

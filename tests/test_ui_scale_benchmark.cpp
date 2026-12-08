@@ -27,11 +27,24 @@ using namespace sicnu::workspace;
 namespace
 {
 
+int &benchArgc()
+{
+    static int argc = 1;
+    return argc;
+}
+char benchArgv0[] = "test_ui_scale_benchmark";
+char *benchArgv[] = { benchArgv0, nullptr };
+
 QCoreApplication &benchApp()
 {
-    static int argc = 0;
-    static QCoreApplication app( argc, nullptr );
-    return app;
+    // Heap-allocated and intentionally leaked (house convention): a
+    // function-local static VALUE QCoreApplication is destroyed at process
+    // exit in interleaved static order while Qt statics may still depend on
+    // it, and argc=0/argv=nullptr violates Qt's documented contract that
+    // argc >= 1 with a valid argv[0] outliving the application object.
+    if ( !QCoreApplication::instance() )
+        new QCoreApplication( benchArgc(), benchArgv );
+    return *QCoreApplication::instance();
 }
 
 int assetLevel()

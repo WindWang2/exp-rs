@@ -635,6 +635,7 @@ class StubNonRsAdapter : public sicnu::processing::AtomicAlgorithmAdapter
                          std::function<bool()> = nullptr ) override
     {
       mLastParams = params;
+      mSawProgressCallback = static_cast<bool>( progressCb );
       if ( progressCb )
       {
         progressCb( 50, "halfway" );
@@ -647,10 +648,12 @@ class StubNonRsAdapter : public sicnu::processing::AtomicAlgorithmAdapter
     }
 
     const Json::Value &lastParams() const { return mLastParams; }
+    bool sawProgressCallback() const { return mSawProgressCallback; }
 
   private:
     std::string mId;
     Json::Value mLastParams;
+    bool mSawProgressCallback = false;
 };
 
 /// Mirrors the production injection in main.cpp: resolve an algorithm id via
@@ -695,7 +698,10 @@ TEST_CASE( "fallback executor runs registry adapter when RSOperator misses", "[j
   REQUIRE( snap->state == JobState::Succeeded );
   REQUIRE( snap->result["echo"].asInt() == 7 );
   REQUIRE( snap->result["output"].asString() == "/tmp/stub_adapter.out" );
-  // Progress bridge wired QgsFeedback % into the job record.
+  // Progress bridge wired QgsFeedback % into the job record. The positive
+  // callback-presence bit is essential: the engine's success path writes
+  // progress=1.0 itself, so the final value alone cannot prove bridging.
+  REQUIRE( stub->sawProgressCallback() );
   REQUIRE( snap->progress == 1.0 );
 
   sicnu::processing::AtomicAlgorithmRegistry::instance().unregisterAdapter( algoId );

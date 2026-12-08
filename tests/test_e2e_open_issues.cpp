@@ -12,6 +12,9 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
+#include "support/qt_lifecycle.h"
+
+CATCH_REGISTER_LISTENER( sicnu::test::qtlifecycle::TeardownListener )
 
 // M1: Scientific & Remote Sensing Algorithms
 #include "processing/algorithms/topographic_correction.h"
@@ -202,11 +205,18 @@ TEST_CASE( "Tier 1 - #783: DEM flow accumulation preserves NoData sentinel",
 
     REQUIRE( TerrainFlow::fillDepressions( dem.data(), filled.data(), W, H, kNodata ) );
     REQUIRE( TerrainFlow::flowDirections( filled.data(), dir.data(), W, H, kNodata ) );
-    REQUIRE( TerrainFlow::flowAccumulation( dir.data(), acc.data(), W, H ) );
+    REQUIRE( TerrainFlow::flowAccumulation( dir.data(), acc.data(), W, H,
+                                            filled.data(), kNodata ) );
 
-    // Valid cells accumulate flow >= 1.0f
+    // Valid cells accumulate flow >= 1.0f; masked cells keep the sentinel
+    // rather than seeding a spurious unit-flow ridge.
     CHECK( acc[0] >= 1.0f );
     CHECK( acc[W * H - 1] >= 1.0f );
+    for ( const int index : { 2, 3, 6, 7, 11 } )
+    {
+        CHECK( acc[index] == kNodata );
+        CHECK_FALSE( std::isfinite( dir[index] ) );
+    }
 }
 
 TEST_CASE( "Tier 1 - #785: SAR antenna look azimuth orthogonal to flight heading",
@@ -216,7 +226,9 @@ TEST_CASE( "Tier 1 - #785: SAR antenna look azimuth orthogonal to flight heading
     // For right-looking SAR: phi_look = phi_heading + 90 deg.
     // For a flight heading of 350 deg, right-looking SAR looks toward 350 + 90 = 80 deg.
     constexpr double incidenceDeg = 35.0;
-    constexpr double lookAzimuthDeg = 80.0;
+    constexpr double headingDeg = 350.0;
+    const double lookAzimuthDeg = sicnu::sar::lookAzimuthFromHeading( headingDeg, true );
+    REQUIRE( lookAzimuthDeg == Approx( 80.0 ).margin( 1e-12 ) );
 
     // Slope facing East (dzdx > 0)
     const auto resEast = sicnu::sar::terrainGeometry( 0.2, 0.0, incidenceDeg, lookAzimuthDeg );
@@ -227,7 +239,7 @@ TEST_CASE( "Tier 1 - #785: SAR antenna look azimuth orthogonal to flight heading
     // Terrain sloping East should experience stronger local incidence change than terrain sloping North.
     CHECK( std::isfinite( resEast.localIncidenceDeg ) );
     CHECK( std::isfinite( resNorth.localIncidenceDeg ) );
-    CHECK( resEast.localIncidenceDeg != Approx( resNorth.localIncidenceDeg ) );
+    CHECK( resEast.localIncidenceDeg < resNorth.localIncidenceDeg );
 }
 
 TEST_CASE( "Tier 1 - #801: Dataset-level scale detection for spectral indices",
@@ -291,6 +303,15 @@ TEST_CASE( "Tier 1 - #774: deleteDataset transaction commits and releases SQLite
     const auto dsId2 = DatasetId::generate();
     auto createRes2 = store.createDataset( dsId2, QStringLiteral( "Second Dataset" ) );
     REQUIRE( createRes2.has_value() );
+    CHECK( store.datasetById( dsId2 ).has_value() );
+    CHECK_FALSE( store.datasetById( dsId ).has_value() );
+
+    // A same-connection read can see uncommitted transactional state. Prove
+    // durability through a close/reopen boundary: the delete and the later
+    // insert must both survive as committed facts.
+    store.close();
+    REQUIRE( store.open( dbPath, &err ) );
+    CHECK_FALSE( store.datasetById( dsId ).has_value() );
     CHECK( store.datasetById( dsId2 ).has_value() );
 }
 
@@ -394,7 +415,12 @@ TEST_CASE( "Tier 1 - #786: SpatialBuffer remainder does not starve validation",
     }
 
     CHECK( trainCount > 0 );
+    CHECK( valCount > 0 );
     CHECK( testCount > 0 );
+    CHECK( trainCount + valCount + testCount == 20 );
+    CHECK( trainCount == 12 );
+    CHECK( valCount == 4 );
+    CHECK( testCount == 4 );
 }
 
 TEST_CASE( "Tier 1 - #787: Spatial leakage audit negative coordinates hashing",
@@ -1169,22 +1195,9 @@ TEST_CASE( "Tier 1 - #804: Condition AST evaluates both branches without error s
     CHECK_FALSE( error.empty() );
 }
 
-TEST_CASE( "Tier 1 - #814: MapSpec assertions verify exact numerical geometry tolerances",
-           "[e2e][tier1][m6][issue-814]" )
-{
-    // Issue #814: Tests checked JSON non-null rather than numerical geometry tolerances.
-    Json::Value rect( Json::arrayValue );
-    rect.append( 12.0 );
-    rect.append( 12.0 );
-    rect.append( 100.0 );
-    rect.append( 10.0 );
-
-    CHECK( rect[0].asDouble() == Approx( 12.0 ).margin( 1e-6 ) );
-    CHECK( rect[1].asDouble() == Approx( 12.0 ).margin( 1e-6 ) );
-    CHECK( rect[2].asDouble() == Approx( 100.0 ).margin( 1e-6 ) );
-    CHECK( rect[3].asDouble() == Approx( 10.0 ).margin( 1e-6 ) );
-}
-
+// #814's former self-comparing Json::Value case was removed: it exercised no
+// production composition code and could never fail. Real geometry-tolerance
+// coverage belongs in a resolveComposition-backed test.
 TEST_CASE( "Tier 1 - #815: Design token multi-hop recursive resolution",
            "[e2e][tier1][m6][issue-815]" )
 {
@@ -1194,13 +1207,18 @@ TEST_CASE( "Tier 1 - #815: Design token multi-hop recursive resolution",
     tokens["blue"]["500"] = "#2196F3";
     tokens["primary"] = "token:blue.500";
 
+    tokens["aliasA"] = "token:primary";
+    tokens["aliasB"] = "token:aliasA";
+
     Json::Value spec( Json::objectValue );
-    spec["buttonColor"] = "token:blue.500";
+    spec["buttonColor"] = "token:primary";
+    spec["tripleHopColor"] = "token:aliasB";
 
     std::vector<std::string> problems;
     const auto resolved = resolveStyleTokens( spec, tokens, &problems );
     CHECK( problems.empty() );
     CHECK( resolved["buttonColor"].asString() == "#2196F3" );
+    CHECK( resolved["tripleHopColor"].asString() == "#2196F3" );
 }
 
 // ============================================================================

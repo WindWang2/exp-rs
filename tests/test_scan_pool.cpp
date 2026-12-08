@@ -231,24 +231,20 @@ TEST_CASE( "RsScanPool: a destroyed QObject owner's record is erased (#1453)",
   delete successor;
 }
 
-TEST_CASE( "RsScanPool: a destroyed owner's canceled generation survives cancel-set pruning",
+TEST_CASE( "RsScanPool: a canceled live owner's generation survives cancel-set pruning",
            "[scan_pool][behavior][r9]" )
 {
   ensureApp();
   auto &pool = RsScanPool::instance();
 
-  // The #1474 review scenario: a widget's destructor cancels its in-flight
-  // generation, ~QObject then erases the owner record, and a burst of later
-  // cancellations pushes the bounded cancel set past its 1,024-entry pruning
-  // threshold — the dead owner's marker is below every live floor and gets
-  // retired. The still-running worker polls with the destroyed object's raw
-  // address; the missing record must read stale, not let the scan resume.
-  // (Each Catch2 case runs in its own process via catch_discover_tests, so
-  // no earlier case can leave a record that pins pruning's minLive floor.)
+  // Keep the owner alive while the bounded cancel set overflows. Its active
+  // generation record is the live floor that must protect this one canceled
+  // marker; with the owner destroyed up front, isStale() would pass merely
+  // because the missing record fails closed and would prove nothing about
+  // pruning.
   auto *owner = new QObject;
   const quint64 gen = pool.nextGeneration( owner );
   pool.cancel( gen, owner ); // the destructor's cancel (#1453 pattern)
-  delete owner;              // destroyed hook erases the record
 
   for ( int i = 0; i < 1100; ++i )
   {
@@ -256,5 +252,10 @@ TEST_CASE( "RsScanPool: a destroyed owner's canceled generation survives cancel-
     pool.cancel( later );
   }
 
+  CHECK( pool.isStale( gen, owner ) );
+
+  // Independently, once the owner really is destroyed its erased record is
+  // the fail-closed tombstone for any still-running worker.
+  delete owner;
   CHECK( pool.isStale( gen, owner ) );
 }

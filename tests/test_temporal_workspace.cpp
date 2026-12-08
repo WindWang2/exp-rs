@@ -783,6 +783,11 @@ TEST_CASE( "Unregistered remote inputs resolve through the installed identity re
     sicnu::data::InputIdentityResolver saved;
     if ( auto *current = sicnu::data::executionIdentityResolver() )
         saved = *current;
+    struct ResolverRestore
+    {
+        sicnu::data::InputIdentityResolver saved;
+        ~ResolverRestore() { sicnu::data::setExecutionIdentityResolver( saved ); }
+    } resolverRestore{ saved };
     sicnu::data::setExecutionIdentityResolver(
         []( const QString &path ) {
             // Exact match only — "unprovable.tif" must NOT resolve.

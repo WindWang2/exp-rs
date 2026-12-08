@@ -561,10 +561,18 @@ TEST_CASE( "data scale: first registration wins duplicate path identities",
     const AssetId first = registerAsset( *manager, real );
     const AssetId second = registerAsset( *manager, QStringLiteral( "./dup.tif" ) );
 
-    CHECK( manager->findByPath( real )->id() == first );
-    CHECK( manager->findByPath( QFileInfo( real ).canonicalFilePath() )->id() == first );
-    CHECK( manager->findByPath( QStringLiteral( "./dup.tif" ) )->id() == first );
-    CHECK( manager->findByPath( QStringLiteral( "dup.tif" ) )->id() == first );
+    const auto realHit = manager->findByPath( real );
+    const auto canonicalHit = manager->findByPath( QFileInfo( real ).canonicalFilePath() );
+    const auto relativeHit = manager->findByPath( QStringLiteral( "./dup.tif" ) );
+    const auto plainHit = manager->findByPath( QStringLiteral( "dup.tif" ) );
+    REQUIRE( realHit.has_value() );
+    REQUIRE( canonicalHit.has_value() );
+    REQUIRE( relativeHit.has_value() );
+    REQUIRE( plainHit.has_value() );
+    CHECK( realHit->id() == first );
+    CHECK( canonicalHit->id() == first );
+    CHECK( relativeHit->id() == first );
+    CHECK( plainHit->id() == first );
 
     // Remove the first owner: the second spelling must take over the identity.
     const auto plan = manager->planUnload( first ).confirmedCascade();
@@ -1236,7 +1244,9 @@ TEST_CASE( "data scale: the equivalence oracle detects a deliberately broken loo
     const std::optional<AssetId> expectedFirst =
         referenceFindByPath( manager->assets( {} ), real );
     REQUIRE( expectedFirst.has_value() );
-    CHECK( manager->findByPath( real )->id() == *expectedFirst );
+    const auto precedenceHit = manager->findByPath( real );
+    REQUIRE( precedenceHit.has_value() );
+    CHECK( precedenceHit->id() == *expectedFirst );
     CHECK( firstOwner != *expectedFirst );
 
     // Injected defect 3: an empty index (always nullopt) must disagree with

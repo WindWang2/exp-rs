@@ -201,11 +201,15 @@ TEST_CASE( "ArtifactGC protects live execution-cache claims and releases them (#
   REQUIRE( reapable.contains( step1Out ) );
 
   // Symlinked spelling of the same file is protected too (canonical match).
+  // The provider must return the LINK spelling while the plan keeps the
+  // original — before, both sides carried step1Out and the symlink never
+  // entered either set, so this assertion merely repeated the one above and
+  // a string-literal (non-canonical) match in production would stay green.
   const QString linkPath = tmpDir.filePath( "link_to_intermediate.tif" );
   QFile::remove( linkPath );
   REQUIRE( QFile::link( step1Out, linkPath ) );
-  ArtifactGC::installProtectedArtifactProvider( [step1Out]() {
-    return QStringList{ step1Out };
+  ArtifactGC::installProtectedArtifactProvider( [linkPath]() {
+    return QStringList{ linkPath };
   } );
   REQUIRE( gc.inspectReapable( *setup.run ).isEmpty() );
   QFile::remove( linkPath );

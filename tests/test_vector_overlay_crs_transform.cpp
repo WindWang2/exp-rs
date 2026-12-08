@@ -86,6 +86,28 @@ static void runProcessingAlgorithm( QgsProcessingAlgorithm &alg, const QVariantM
   results = alg.run( params, context, feedback, &ok, QVariantMap(), /*catchExceptions=*/false );
 }
 
+// Runs a by-location algorithm pair (INPUT/INTERSECT/PREDICATE/OUTPUT shape,
+// shared by the spatial-query/select-by-location/extract-by-location family)
+// and returns the output feature count.
+static long locationOutputCount( QgsProcessingAlgorithm &alg, QgsMapLayer *input, QgsMapLayer *intersect )
+{
+  QgsProcessingContext context;
+  QgsProcessingFeedback feedback;
+  QVariantMap params;
+  params[QStringLiteral("INPUT")] = QVariant::fromValue( input );
+  params[QStringLiteral("INTERSECT")] = QVariant::fromValue( intersect );
+  params[QStringLiteral("PREDICATE")] = 0; // intersects
+  params[QStringLiteral("OUTPUT")] = QStringLiteral("memory:");
+  bool ok = false;
+  QVariantMap res;
+  runProcessingAlgorithm( alg, params, context, &feedback, res, ok );
+  REQUIRE( ok );
+  REQUIRE( res.contains( QStringLiteral("OUTPUT") ) );
+  auto *outLayer = qobject_cast<QgsVectorLayer *>( context.getMapLayer( res[QStringLiteral("OUTPUT")].toString() ) );
+  REQUIRE( outLayer != nullptr );
+  return static_cast<long>( outLayer->featureCount() );
+}
+
 TEST_CASE("Vector overlay algorithms transform geometries across different CRSs (#304)", "[processing][vector][crs]") {
     // Layer 1: EPSG:4326 covering (0,0) to (1,1)
     // In EPSG:3857, (0,0) to (1,1) is approx (0,0) to (111319.49, 111325.14)
@@ -173,64 +195,63 @@ TEST_CASE("Vector overlay algorithms transform geometries across different CRSs 
         CHECK(outFeat.geometry().area() > 0.5);
     }
 
+    // The by-location sections below use their own discriminating fixtures
+    // instead of in4326/ov3857: the shared pair intersects in RAW coordinates
+    // too ([0,1] vs [0,50000] overlap), so dropping the reprojection still
+    // counted 1 feature and the regression was invisible. The discriminating
+    // input sits at [5,6]deg x [5,6]deg, away from the origin.
     SECTION("VectorSpatialQueryAlgorithm with differing CRSs") {
         RunnableAlg<VectorSpatialQueryAlgorithm> proto;
         std::unique_ptr<QgsProcessingAlgorithm> alg(proto.create());
 
-        QVariantMap params;
-        params[QStringLiteral("INPUT")] = QVariant::fromValue(static_cast<QgsMapLayer *>(in4326.get()));
-        params[QStringLiteral("INTERSECT")] = QVariant::fromValue(static_cast<QgsMapLayer *>(ov3857.get()));
-        params[QStringLiteral("PREDICATE")] = 0; // intersects
-        params[QStringLiteral("OUTPUT")] = QStringLiteral("memory:");
+        std::unique_ptr<QgsVectorLayer> input(createLayer4326("POLYGON((5 5, 6 5, 6 6, 5 6, 5 5))"));
+        REQUIRE(input->isValid());
+        // Raw-DISJOINT but strictly inside the input once reprojected
+        // (x 560000..660000 m = lon 5.03..5.93 deg, y 560000..665000 m = lat
+        // 5.02..5.98 deg): correct reprojection must intersect.
+        std::unique_ptr<QgsVectorLayer> ovReprojectedOnly(createLayer3857(
+            "POLYGON((560000 560000, 660000 560000, 660000 665000, 560000 665000, 560000 560000))"));
+        REQUIRE(ovReprojectedOnly->isValid());
+        CHECK(locationOutputCount(*alg, input.get(), ovReprojectedOnly.get()) == 1);
 
-        bool ok = false;
-        QVariantMap res;
-        runProcessingAlgorithm(*alg, params, context, &feedback, res, ok);
-        REQUIRE(ok);
-        REQUIRE(res.contains(QStringLiteral("OUTPUT")));
-        auto *outLayer = qobject_cast<QgsVectorLayer *>(context.getMapLayer(res[QStringLiteral("OUTPUT")].toString()));
-        REQUIRE(outLayer != nullptr);
-        CHECK(outLayer->featureCount() == 1);
+        // Raw-INTERSECTING (the same [5,6] numbers in meters) but disjoint
+        // after reprojection (the overlay lands within meters of the origin):
+        // dropping the reprojection inflates the count to 1.
+        std::unique_ptr<QgsVectorLayer> ovRawOnly(createLayer3857("POLYGON((5 5, 6 5, 6 6, 5 6, 5 5))"));
+        REQUIRE(ovRawOnly->isValid());
+        CHECK(locationOutputCount(*alg, input.get(), ovRawOnly.get()) == 0);
     }
 
     SECTION("VectorSelectByLocationAlgorithm with differing CRSs") {
         RunnableAlg<VectorSelectByLocationAlgorithm> proto;
         std::unique_ptr<QgsProcessingAlgorithm> alg(proto.create());
 
-        QVariantMap params;
-        params[QStringLiteral("INPUT")] = QVariant::fromValue(static_cast<QgsMapLayer *>(in4326.get()));
-        params[QStringLiteral("INTERSECT")] = QVariant::fromValue(static_cast<QgsMapLayer *>(ov3857.get()));
-        params[QStringLiteral("PREDICATE")] = 0; // intersects
-        params[QStringLiteral("OUTPUT")] = QStringLiteral("memory:");
+        std::unique_ptr<QgsVectorLayer> input(createLayer4326("POLYGON((5 5, 6 5, 6 6, 5 6, 5 5))"));
+        REQUIRE(input->isValid());
+        std::unique_ptr<QgsVectorLayer> ovReprojectedOnly(createLayer3857(
+            "POLYGON((560000 560000, 660000 560000, 660000 665000, 560000 665000, 560000 560000))"));
+        REQUIRE(ovReprojectedOnly->isValid());
+        CHECK(locationOutputCount(*alg, input.get(), ovReprojectedOnly.get()) == 1);
 
-        bool ok = false;
-        QVariantMap res;
-        runProcessingAlgorithm(*alg, params, context, &feedback, res, ok);
-        REQUIRE(ok);
-        REQUIRE(res.contains(QStringLiteral("OUTPUT")));
-        auto *outLayer = qobject_cast<QgsVectorLayer *>(context.getMapLayer(res[QStringLiteral("OUTPUT")].toString()));
-        REQUIRE(outLayer != nullptr);
-        CHECK(outLayer->featureCount() == 1);
+        std::unique_ptr<QgsVectorLayer> ovRawOnly(createLayer3857("POLYGON((5 5, 6 5, 6 6, 5 6, 5 5))"));
+        REQUIRE(ovRawOnly->isValid());
+        CHECK(locationOutputCount(*alg, input.get(), ovRawOnly.get()) == 0);
     }
 
     SECTION("VectorExtractByLocationAlgorithm with differing CRSs") {
         RunnableAlg<VectorExtractByLocationAlgorithm> proto;
         std::unique_ptr<QgsProcessingAlgorithm> alg(proto.create());
 
-        QVariantMap params;
-        params[QStringLiteral("INPUT")] = QVariant::fromValue(static_cast<QgsMapLayer *>(in4326.get()));
-        params[QStringLiteral("INTERSECT")] = QVariant::fromValue(static_cast<QgsMapLayer *>(ov3857.get()));
-        params[QStringLiteral("PREDICATE")] = 0; // intersects
-        params[QStringLiteral("OUTPUT")] = QStringLiteral("memory:");
+        std::unique_ptr<QgsVectorLayer> input(createLayer4326("POLYGON((5 5, 6 5, 6 6, 5 6, 5 5))"));
+        REQUIRE(input->isValid());
+        std::unique_ptr<QgsVectorLayer> ovReprojectedOnly(createLayer3857(
+            "POLYGON((560000 560000, 660000 560000, 660000 665000, 560000 665000, 560000 560000))"));
+        REQUIRE(ovReprojectedOnly->isValid());
+        CHECK(locationOutputCount(*alg, input.get(), ovReprojectedOnly.get()) == 1);
 
-        bool ok = false;
-        QVariantMap res;
-        runProcessingAlgorithm(*alg, params, context, &feedback, res, ok);
-        REQUIRE(ok);
-        REQUIRE(res.contains(QStringLiteral("OUTPUT")));
-        auto *outLayer = qobject_cast<QgsVectorLayer *>(context.getMapLayer(res[QStringLiteral("OUTPUT")].toString()));
-        REQUIRE(outLayer != nullptr);
-        CHECK(outLayer->featureCount() == 1);
+        std::unique_ptr<QgsVectorLayer> ovRawOnly(createLayer3857("POLYGON((5 5, 6 5, 6 6, 5 6, 5 5))"));
+        REQUIRE(ovRawOnly->isValid());
+        CHECK(locationOutputCount(*alg, input.get(), ovRawOnly.get()) == 0);
     }
 
     SECTION("VectorMergeAlgorithm with differing CRSs") {

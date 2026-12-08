@@ -85,6 +85,27 @@ class CountingDetectionRuntime final : public IModelRuntime
     cv::Mat infer( const cv::Mat &blob ) override
     {
       ++m_forwards;
+      // Record the per-sample mean of every fed plane. The parity raster is
+      // piecewise-constant, so the exact sequence pins tile admission ORDER
+      // and proves the edge window carried its own pixels. Counting forwards
+      // alone would pass even if the edge tile were skipped or reordered.
+      if ( blob.dims == 4 && blob.size[1] >= 1 )
+      {
+        const int height = blob.size[2];
+        const int width = blob.size[3];
+        const std::size_t planeValues = static_cast<std::size_t>( height )
+                                        * static_cast<std::size_t>( width );
+        for ( int sample = 0; sample < blob.size[0]; ++sample )
+        {
+          const float *plane = blob.ptr<float>( sample, 0, 0 );
+          double sum = 0.0;
+          for ( std::size_t i = 0; i < planeValues; ++i )
+            sum += plane[i];
+          m_fedMeans.push_back( planeValues == 0
+                                  ? 0.0f
+                                  : static_cast<float>( sum / static_cast<double>( planeValues ) ) );
+        }
+      }
       // 7-channel empty candidate layout: decodes to zero boxes; this suite
       // is about admission/ordering, not box geometry.
       const int channels = 5 + 2;
@@ -95,10 +116,12 @@ class CountingDetectionRuntime final : public IModelRuntime
     }
 
     int forwards() const { return m_forwards; }
+    const std::vector<float> &fedMeans() const { return m_fedMeans; }
 
   private:
     std::string m_artifact;
     int m_forwards = 0;
+    std::vector<float> m_fedMeans;
 };
 
 struct CountingProviderGuard
@@ -321,6 +344,12 @@ TEST_CASE( "R32-T02 WP04: streamed grid keeps small-raster tile admission "
   CHECK( result.detectionStats.rasterHeight == 16 );
   const auto runtime = guard.runtime();
   REQUIRE( runtime );
-  CHECK( runtime->forwards() >= 1 ); // both tiles flowed through forwards
+  CHECK( runtime->forwards() == 2 ); // both tiles flowed through forwards
+  REQUIRE( runtime->fedMeans().size() == 2 );
+  // Exact row-major admission sequence: full core tile first (mean 100),
+  // then the right-edge tile (mean 200). A one-off or reversed tile walk can
+  // no longer hide behind a forward-count lower bound.
+  CHECK( runtime->fedMeans()[0] == Catch::Approx( 100.0f ).margin( 1e-4 ) );
+  CHECK( runtime->fedMeans()[1] == Catch::Approx( 200.0f ).margin( 1e-4 ) );
   REQUIRE( QFileInfo::exists( output ) );  // a real vector product was published
 }

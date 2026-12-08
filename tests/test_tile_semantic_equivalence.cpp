@@ -141,6 +141,10 @@ bool rastersByteIdentical( const QString &pathA, const QString &pathB, std::stri
   GDALDataset *b = GDALDataset::Open( pathB.toUtf8().constData(), GA_ReadOnly );
   if ( !a || !b )
   {
+    if ( a )
+      GDALClose( a );
+    if ( b )
+      GDALClose( b );
     if ( why )
       *why = "open failure";
     return false;

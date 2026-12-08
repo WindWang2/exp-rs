@@ -513,10 +513,13 @@ TEST_CASE( "replay containment resolves dot-dot, separators and platform case",
 TEST_CASE("trace parser enforces the step-count budget (#1932)", "[agentbench][trace][budget]")
 {
     Json::Value document = traceDoc();
+    const Json::Value validStep = document["steps"][0];
     document["steps"] = Json::Value(Json::arrayValue);
     for (int i = 0; i < 100001; ++i)
-        document["steps"].append(document["steps"][0]);
+        document["steps"].append(validStep);
     const TraceParse parsed = parseTrace(deterministicSerialize(document));
     CHECK_FALSE(parsed.parsed);
     CHECK(parsed.error.code == "agentbench.trace_invalid");
+    CHECK(parsed.error.details["field"].asString() == "steps");
+    CHECK(parsed.error.details["reason"].asString().find("budget") != std::string::npos);
 }

@@ -754,7 +754,9 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   The cross-file remainder is capability-enrichment domain data: 42 newer
   operator sidecars lack authored enrichment, so the check cannot yet be a
   truthful ctest gate.
-- W3: tests P2 (24 clusters).
+- W3: tests P2 (24 clusters) — COMPLETE; all 358 findings dispositioned
+  across 24 exact fid-validated ledgers (275 fixed, 25 deferred, 38
+  cross-file, 20 no-op for already-fixed/false-positive findings).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and
   #1800 are closed; #1751 is at 128 sleep-then-assert sites.
@@ -783,3 +785,24 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   zero columns, W1-12 ROI feature insert) and one production defect the tests
   exposed (per-class accuracy table column count). CI remains the
   cross-platform authority.
+
+## W3 completion verification (2026-12-08)
+
+- All 24 W3 cluster ledgers validate exactly against their generated fid sets
+  (358 rows, no missing/extra/duplicate fids) and every `.done` marker exists.
+- Actions: 275 fixed, 25 deferred, 38 cross-file, 20 none. Verdicts:
+  338 confirmed, 18 already-fixed, 2 false-positive.
+- Central/test-owner highlights: `sicnu_add_io_test` now preserves caller
+  `SKIP_RETURN_CODE 77`; fake Python worker fixture failures are loud; echo
+  payload and isolation-plugin writes are asserted; complexity exponent
+  normalization uses actual endpoint sizes; workflow/crash-helper, SAR,
+  agent-dock, MCP-server, histogram, perf, runtime-boundary and scan-pool
+  oracle defects were repaired in-place.
+- Compile/runtime spot verification completed for the highest-risk edited
+  targets including W3-23 static regression, W2b-29 script oracle, both perf
+  observatory targets, fake worker/plugin host/isolation plugin,
+  runtime-pool recovery drain test, mcp/obia/orthorectification/spectral
+  targets, mapspec aggregate, r32 agent dock (96/96 assertions), and the
+  runtime chunk boundary target after correcting the Catch2 exception matcher.
+- Full-suite validation remains for CI: 200+ existing test binaries were
+  touched, so local validation was targeted rather than exhaustive.

@@ -147,19 +147,27 @@ TEST_CASE("test_feature_matcher - Ratio test keeps unambiguous matches and drops
         // needs a non-degenerate support).
         const double y = (i % 2 == 0) ? 0.0 : 40.0;
         srcKps.push_back({static_cast<double>(10 * i), y, 1.0, 0.0, 1.0, 0});
-        srcDesc.push_back(unitAt(i, kDim));
+        // The sixth query is uniform rather than a unit vector: below it has
+        // two byte-identical nearest neighbours and must be discarded by the
+        // duplicate-descriptor ambiguity guard instead of winning by tie order.
+        srcDesc.push_back(i == 5 ? std::vector<float>(kDim, 0.7071f) : unitAt(i, kDim));
     }
     std::vector<KeyPoint2D> dstKps;
     std::vector<std::vector<float>> dstDesc;
     // Destinations appear in scrambled order to prove identity-based matching.
     const std::vector<size_t> perm{3, 0, 5, 1, 4, 2};
     for (const size_t p : perm) {
+        if (p == 5)
+            continue; // no exact copy for the ambiguous sixth query
         const double y = ((p % 2 == 0) ? 0.0 : 40.0) + 5.0; // pure translation
         dstKps.push_back({static_cast<double>(10 * p), y, 1.0, 0.0, 1.0, 0});
         dstDesc.push_back(unitAt(p, kDim));
     }
-    // One ambiguous all-tie descriptor set: identical rows in dst.
+    // Two identical rows tie at distance zero for the sixth query. A correct
+    // ratio test treats secondDist==0 as maximally ambiguous and drops it.
     dstKps.push_back({995.0, 25.0, 1.0, 0.0, 1.0, 0});
+    dstDesc.push_back(std::vector<float>(kDim, 0.7071f));
+    dstKps.push_back({996.0, 25.0, 1.0, 0.0, 1.0, 0});
     dstDesc.push_back(std::vector<float>(kDim, 0.7071f));
 
     // Identity geometry: all true correspondences lie on H = I.
@@ -168,13 +176,16 @@ TEST_CASE("test_feature_matcher - Ratio test keeps unambiguous matches and drops
     FeatureMatcher matcher;
     const auto report = matcher.matchDescriptors(srcKps, srcDesc, dstKps, dstDesc, options);
 
-    REQUIRE(report.totalCandidates == 6);
+    REQUIRE(report.totalCandidates == 5);
     for (const auto& match : report.matches) {
         REQUIRE(match.inlier);
         // Every kept match maps src x to dst x with the same value.
         REQUIRE_THAT(match.dstPt.x, WithinAbs(match.srcPt.x, 1e-9));
+        // x=50 is the uniform query with two distance-zero duplicates; it
+        // must not survive merely because the tie scan picked the first row.
+        REQUIRE(match.srcPt.x != 50.0);
     }
-    REQUIRE(report.inlierCount == 6);
+    REQUIRE(report.inlierCount == 5);
     REQUIRE_THAT(report.inlierRatio, WithinAbs(1.0, 1e-12));
     REQUIRE(report.inlierRmse < 1e-9);
 }

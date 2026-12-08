@@ -42,10 +42,17 @@ class LifecycleBench : public sicnu::app::IWorkbench
     bool requestCancel() override
     {
       ++m_cancelAsked;
-      if ( !m_inFlight || !m_acceptCancel )
+      if ( !m_inFlight )
+        return false; // contract: false means nothing is running
+      // The compute is over either way after this call — cancelled now, or
+      // already ended on its own (the m_acceptCancel=false case the contract
+      // documents as "returns false when nothing is running"). A refusal
+      // therefore cannot leave the bench in-flight, and a second shutdown
+      // pass must not re-ask it.
+      m_inFlight = false;
+      if ( !m_acceptCancel )
         return false;
       ++m_cancelAccepted;
-      m_inFlight = false;
       return true;
     }
     bool requestClose() override
@@ -204,10 +211,19 @@ TEST_CASE( "cancelInFlightBenches routes only through in-flight benches",
   REQUIRE( classify.m_cancelAccepted == 1 );
   REQUIRE( busy.m_cancelAsked == 1 );
   REQUIRE( busy.m_cancelAccepted == 0 );
+  // The discriminating assertion for the case title: a bench with no
+  // in-flight compute is never asked. Without it, deleting the
+  // hasInFlightCompute() filter in cancelInFlightBenches keeps every
+  // assertion above green while map gets cancelled out from under the user.
+  REQUIRE( map.m_cancelAsked == 0 );
 
-  // Nothing left in flight — a second pass asks nobody.
+  // Nothing left in flight — the accepted cancel ended classify's compute
+  // and busy's refusal means its work had already ended (see the fake), so
+  // a second pass asks nobody.
   REQUIRE( sicnu::app::cancelInFlightBenches( &host ) == 0 );
   REQUIRE( classify.m_cancelAsked == 1 );
+  REQUIRE( busy.m_cancelAsked == 1 );
+  REQUIRE( map.m_cancelAsked == 0 );
   REQUIRE( sicnu::app::cancelInFlightBenches( nullptr ) == 0 );
 }
 

@@ -13,7 +13,6 @@
 #include <QApplication>
 #include <QPointer>
 #include <QTemporaryDir>
-#include <QtTest>
 
 #include <memory>
 
@@ -68,16 +67,12 @@ namespace
     return scene;
   }
 
-  // Pool drain predicate on the widget family's dedicated bounded pool.
-  bool scanPoolBusy()
+  // Pool drain predicate on the bounded scan pool the worker is actually
+  // scheduled on (RoiStatisticsWidget::analysisThreadPool is not used by
+  // computeStatistics).
+  bool waitForPoolDrain( int timeoutMs = 10000 )
   {
-    return RoiStatisticsWidget::analysisThreadPool()->activeThreadCount() > 0;
-  }
-
-  void waitForPoolDrain( int budgetRounds = 100 )
-  {
-    for ( int i = 0; i < budgetRounds && scanPoolBusy(); ++i )
-      QTest::qWait( 50 );
+    return sicnu::app::RsScanPool::instance().pool().waitForDone( timeoutMs );
   }
 } // namespace
 
@@ -96,9 +91,8 @@ TEST_CASE( "ROI statistics teardown: compute-then-destroy keeps pool clean", "[t
     w.setRoiLayer( scene.roi.get() );
     w.computeStatistics();
     // Graceful story: the bounded pool drains before the widget dies.
-    waitForPoolDrain();
+    REQUIRE( waitForPoolDrain() );
   }
-  QTest::qWait( 50 ); // bounded window: the survival/absence check below IS the oracle
   REQUIRE( guard.isNull() );
 }
 
@@ -116,12 +110,11 @@ TEST_CASE( "ROI statistics teardown: destroy mid-compute cancels generation", "[
     w.setRasterLayer( scene.raster.get() );
     w.setRoiLayer( scene.roi.get() );
     w.computeStatistics();
-    QTest::qWait( 10 ); // let the scan enter the pool
   }
   // Destructor story: cancel() ran with `this` as owner; the pool must not
   // deliver results into freed memory and must not retain the owner key.
-  QTest::qWait( 50 ); // bounded window: the survival/absence check below IS the oracle
   REQUIRE( guard.isNull() );
+  REQUIRE( waitForPoolDrain() );
 
   // A fresh widget on the same scene must compute cleanly — no stale
   // generation/owner state leaked by the destroyed one.
@@ -129,7 +122,7 @@ TEST_CASE( "ROI statistics teardown: destroy mid-compute cancels generation", "[
   fresh.setRasterLayer( scene.raster.get() );
   fresh.setRoiLayer( scene.roi.get() );
   fresh.computeStatistics();
-  waitForPoolDrain();
+  REQUIRE( waitForPoolDrain() );
 }
 
 TEST_CASE( "ROI statistics teardown: repeated widgets over one pool stay clean", "[teardown][r4]" )
@@ -149,9 +142,9 @@ TEST_CASE( "ROI statistics teardown: repeated widgets over one pool stay clean",
       w.setRoiLayer( scene.roi.get() );
       w.computeStatistics();
       if ( round % 2 == 0 )
-        QTest::qWait( 30 ); // alternate graceful / immediate teardown stories
+        REQUIRE( waitForPoolDrain() ); // alternate graceful / immediate teardown stories
     }
-    QTest::qWait( 50 ); // bounded window: the survival/absence check below IS the oracle
     REQUIRE( guard.isNull() );
+    REQUIRE( waitForPoolDrain() );
   }
 }

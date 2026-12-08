@@ -1233,7 +1233,7 @@ TEST_CASE( "Slice E: step-output digests compare with honest mode handling",
            "[debugger][sliceE]" )
 {
     StepEvidence refEvidence = checkpointPipeline( QStringLiteral( "bbbb" ), thresholdParams( 0.35 ) );
-    StepEvidence studentEvidence = checkpointPipeline( QStringLiteral( "bbbb" ), thresholdParams( 0.35 ) );
+    StepEvidence studentEvidence = checkpointPipeline( QStringLiteral( "eeee" ), thresholdParams( 0.35 ) );
     // Make the threshold digests differ and one side digest-less.
     InMemoryEvidenceSource refSource, stuSource;
     RunSnapshot refSnap = snapshotFromEvidence( refSource, QStringLiteral( "run-ref" ), refEvidence );
@@ -1244,6 +1244,22 @@ TEST_CASE( "Slice E: step-output digests compare with honest mode handling",
     auto comparisons = ArtifactMetricComparer::compareStepOutputs( refSnap, stuSnap, *alignment );
     REQUIRE( comparisons.size() == 3 );
     REQUIRE( comparisons.at( 0 ).digestVerdict == ArtifactComparison::DigestVerdict::Equal );
+    REQUIRE( comparisons.at( 1 ).digestVerdict == ArtifactComparison::DigestVerdict::Different );
+    REQUIRE( comparisons.at( 2 ).digestVerdict == ArtifactComparison::DigestVerdict::Equal );
+
+    // Mode mismatch: identical digest strings still cannot be compared across
+    // different digest provenance modes.
+    StepEvidence refModeEvidence = checkpointPipeline( QStringLiteral( "bbbb" ), thresholdParams( 0.35 ) );
+    StepEvidence stuModeEvidence = checkpointPipeline( QStringLiteral( "bbbb" ), thresholdParams( 0.35 ) );
+    refModeEvidence.steps[1].digestMode = QLatin1String( kDigestModeSha256Fl );
+    stuModeEvidence.steps[1].digestMode = QLatin1String( kDigestModeSha256Full );
+    RunSnapshot refModeSnap = snapshotFromEvidence( refSource, QStringLiteral( "run-ref-mode" ), refModeEvidence );
+    RunSnapshot stuModeSnap = snapshotFromEvidence( stuSource, QStringLiteral( "run-stu-mode" ), stuModeEvidence );
+    auto modeAlignment = StepAligner::align( refModeSnap, stuModeSnap );
+    REQUIRE( modeAlignment.has_value() );
+    auto modeComparisons = ArtifactMetricComparer::compareStepOutputs( refModeSnap, stuModeSnap, *modeAlignment );
+    REQUIRE( modeComparisons.size() == 3 );
+    REQUIRE( modeComparisons.at( 1 ).digestVerdict == ArtifactComparison::DigestVerdict::IncomparableModes );
 
     // One-sided digest: ndvi recorded, threshold not — honest one_sided.
     StepEvidence halfEvidence = checkpointPipeline( QStringLiteral( "" ), thresholdParams( 0.35 ) );

@@ -94,6 +94,7 @@ TEST_CASE( "projected document carries the workflow_ir 1.0 field shape",
     // to echo the projection's own drifted "reference" key, a spelling no
     // reader accepts)
     REQUIRE( doc["inputs"].size() == 1 );
+    CHECK( doc["inputs"][0]["name"].asString() == std::string( "in-asset-a" ) );
     CHECK( doc["inputs"][0]["ref"].asString() == std::string( "asset-a" ) );
     // publish step declares the output
     REQUIRE( doc["outputs"].size() == 1 );

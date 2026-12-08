@@ -351,13 +351,11 @@ TEST_CASE( "host-process load does not stall record()/refresh of a peer (issue #
             break;
         std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
     }
-    if ( sawLoading )
-    {
-        const auto t0 = std::chrono::steady_clock::now();
-        (void)registry.record( "org.exprs.test.missing-peer" );
-        registry.refresh();
-        REQUIRE( std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds( 250 ) );
-    }
+    REQUIRE( sawLoading );
+    const auto t0 = std::chrono::steady_clock::now();
+    (void)registry.record( "org.exprs.test.missing-peer" );
+    registry.refresh();
+    REQUIRE( std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds( 250 ) );
     loader.join();
     if ( registry.isLoaded( kPluginId ) )
         REQUIRE( registry.unload( kPluginId ) );

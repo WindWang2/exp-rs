@@ -108,9 +108,11 @@ void writeLabelRaster( const QString &path )
 TEST_CASE( "#1764 real pool: recycled worker generations keep the lease table bounded",
            "[worker][r27t02][pool]" )
 {
-    int argc = 1;
+    // QCoreApplication keeps references to argc/argv for its whole lifetime;
+    // the application object is intentionally leaked by this test process.
+    static int argc = 1;
     static char arg0[] = "test_r27_t02_worker_lease";
-    char *argv[] = { arg0, nullptr };
+    static char *argv[] = { arg0, nullptr };
     if ( !QCoreApplication::instance() )
         new QCoreApplication( argc, argv );
 

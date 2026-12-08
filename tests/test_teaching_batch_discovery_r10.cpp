@@ -310,6 +310,11 @@ TEST_CASE( "r14e discovery containment: symlinked entries are refused, not follo
     bobReport.write( "{}" );
     bobReport.close();
 
+#ifdef Q_OS_WIN
+    WARN( "symlink containment behavior is Unix-specific; Windows symlink creation requires elevated privileges" );
+    return;
+#endif
+
     // bob/ is a symlink to a directory outside the submissions root.
     REQUIRE( QFile( outsideBob.path() ).link( tree.submissions.filePath( "bob" ) ) );
     // alice/leak.json is a symlink to an external file.

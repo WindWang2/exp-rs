@@ -15,6 +15,11 @@
 #include <QTimer>
 
 #include "app/widgets/guided_workflow_widget.h"
+#include "jobs/job_engine.h"
+#include "operators/framework/rs_operator_context.h"
+#include "processing/framework/task_center.h"
+
+#include <atomic>
 
 #include <QDir>
 #include <QFile>
@@ -41,14 +46,35 @@ void ensureApp()
 /// then walks up from the CWD. A test must therefore run from a scratch
 /// directory so a run never creates output/labs/<lab> inside the source tree
 /// (output/ is gitignored, but the test should not depend on that).
-void pinRuntimeDataRoot( const QTemporaryDir &dir )
+class RuntimeDataRootPin
 {
-  const QString root = dir.filePath( QStringLiteral( "r26-data-root" ) );
-  QDir().mkpath( root + QStringLiteral( "/data" ) );
-  QDir().mkpath( root + QStringLiteral( "/data/labs" ) );
-  qputenv( "SICNU_DATA_DIR", root.toUtf8() );
-  QDir::setCurrent( root );
-}
+public:
+  explicit RuntimeDataRootPin( const QTemporaryDir &dir )
+    : m_previousDataDir( qgetenv( "SICNU_DATA_DIR" ) )
+    , m_hadDataDir( qEnvironmentVariableIsSet( "SICNU_DATA_DIR" ) )
+    , m_previousCwd( QDir::currentPath() )
+  {
+    const QString root = dir.filePath( QStringLiteral( "r26-data-root" ) );
+    QDir().mkpath( root + QStringLiteral( "/data" ) );
+    QDir().mkpath( root + QStringLiteral( "/data/labs" ) );
+    qputenv( "SICNU_DATA_DIR", root.toUtf8() );
+    QDir::setCurrent( root );
+  }
+
+  ~RuntimeDataRootPin()
+  {
+    if ( m_hadDataDir )
+      qputenv( "SICNU_DATA_DIR", m_previousDataDir );
+    else
+      qunsetenv( "SICNU_DATA_DIR" );
+    QDir::setCurrent( m_previousCwd );
+  }
+
+private:
+  QByteArray m_previousDataDir;
+  bool m_hadDataDir = false;
+  QString m_previousCwd;
+};
 
 QString writeLab( const QTemporaryDir &dir, const QString &json )
 {
@@ -87,6 +113,27 @@ GuidedWorkflowWidget *makeWidgetWithLab( const QString &labJson, QTemporaryDir &
   return widget;
 }
 
+class ScopedJobEngineReset
+{
+public:
+  explicit ScopedJobEngineReset( sicnu::jobs::JobEngine &engine )
+    : m_engine( engine ), m_maxWorkers( engine.maxWorkers() )
+  {
+    m_engine.shutdownForTests();
+    m_engine.clearExecutors();
+    m_engine.setMaxWorkers( 1 );
+  }
+  ~ScopedJobEngineReset()
+  {
+    m_engine.shutdownForTests();
+    m_engine.clearExecutors();
+    m_engine.setMaxWorkers( m_maxWorkers );
+  }
+private:
+  sicnu::jobs::JobEngine &m_engine;
+  int m_maxWorkers;
+};
+
 }  // namespace
 
 TEST_CASE( "GuidedWorkflow: a cancelled step also blocks workflowCompleted",
@@ -96,7 +143,18 @@ TEST_CASE( "GuidedWorkflow: a cancelled step also blocks workflowCompleted",
   QTemporaryDir dir;
   REQUIRE( dir.isValid() );
 
-  // A missing input makes the operator fail; cancelling the in-flight job
+  auto &engine = sicnu::jobs::JobEngine::instance();
+  ScopedJobEngineReset engineReset( engine );
+  engine.registerExecutor(
+    "rs:r26_cancel_probe",
+    []( const sicnu::jobs::JobRequest &, sicnu::operators::RSOperatorContext &ctx ) {
+      for ( int i = 0; i < 30000 && !ctx.isCancelled(); ++i )
+        QThread::msleep( 1 );
+      ctx.throwIfCancelled();
+      return Json::Value( Json::objectValue );
+    } );
+
+  // A real cancellation of the in-flight job
   // must mark the step unfinished so "Experiment complete!" stays blocked.
   const QString lab = QStringLiteral( R"( {
     "spec_version": 1,
@@ -106,14 +164,13 @@ TEST_CASE( "GuidedWorkflow: a cancelled step also blocks workflowCompleted",
     "objective": "Cancel one step.",
     "steps": [
       { "title": "Compute", "title_zh": "计算", "description_zh": "跑一步。",
-        "operator_id": "rs:spectral_index",
-        "params": { "input": "data/samples/r26_missing_input_xyz.tif",
-                    "output": "outputs/ndvi_r26.tif", "index": "NDVI" } },
+        "operator_id": "rs:r26_cancel_probe",
+        "params": { "output": "outputs/ndvi_r26.tif" } },
       { "title": "Wrap", "title_zh": "收尾", "description_zh": "收尾。" }
     ]
   } )" );
 
-  pinRuntimeDataRoot( dir );
+  const RuntimeDataRootPin runtimeDataRootPin( dir );
   std::unique_ptr<GuidedWorkflowWidget> widget( makeWidgetWithLab( lab, dir ) );
   QSignalSpy completedSpy( widget.get(), &GuidedWorkflowWidget::workflowCompleted );
   auto *start = widget->findChild<QPushButton *>( QStringLiteral( "rsGuidedStartBtn" ) );
@@ -125,17 +182,29 @@ TEST_CASE( "GuidedWorkflow: a cancelled step also blocks workflowCompleted",
 
   start->click();
   run->click();
-  // Wait for the failure callback to land, then navigate to the end.
+  // Cancel the newest submitted task while the probe executor is in flight.
+  long taskId = -1;
+  for ( int i = 0; i < 200 && taskId < 0; ++i )
+  {
+    QCoreApplication::processEvents( QEventLoop::AllEvents, 25 );
+    for ( const auto &task : sicnu::TaskCenter::instance().allTasks() )
+      if ( task.taskId > taskId ) taskId = task.taskId;
+    if ( taskId < 0 )
+      QThread::msleep( 10 );
+  }
+  REQUIRE( taskId >= 0 );
+  REQUIRE( sicnu::TaskCenter::instance().cancelTask( taskId ) );
+
   auto *browser = widget->findChild<QTextBrowser *>();
   REQUIRE( browser != nullptr );
   QElapsedTimer t;
   t.start();
-  while ( browser->toPlainText().isEmpty() && t.elapsed() < 15000 )
+  while ( !browser->toPlainText().contains( QStringLiteral( "cancelled" ) ) && t.elapsed() < 15000 )
   {
     QCoreApplication::processEvents( QEventLoop::AllEvents, 25 );
     QThread::msleep( 10 );
   }
-  pumpMs( 500 );
+  CHECK( browser->toPlainText().contains( QStringLiteral( "cancelled" ) ) );
 
   // The job is done (failed) at this point; navigating past it must still
   // gate completion — the cancelled/failed step was never re-run.
@@ -172,7 +241,7 @@ TEST_CASE( "GuidedWorkflow: an uncreatable output directory aborts before submit
     ]
   } )" );
 
-  pinRuntimeDataRoot( dir );
+  const RuntimeDataRootPin runtimeDataRootPin( dir );
   std::unique_ptr<GuidedWorkflowWidget> widget( makeWidgetWithLab( lab, dir ) );
   auto *start = widget->findChild<QPushButton *>( QStringLiteral( "rsGuidedStartBtn" ) );
   auto *run = widget->findChild<QPushButton *>( QStringLiteral( "rsGuidedRunBtn" ) );
@@ -217,7 +286,7 @@ TEST_CASE( "GuidedWorkflow: a failed step blocks workflowCompleted",
     ]
   } )" );
 
-  pinRuntimeDataRoot( dir );
+  const RuntimeDataRootPin runtimeDataRootPin( dir );
   std::unique_ptr<GuidedWorkflowWidget> widget( makeWidgetWithLab( lab, dir ) );
   QSignalSpy completedSpy( widget.get(), &GuidedWorkflowWidget::workflowCompleted );
   auto *start = widget->findChild<QPushButton *>( QStringLiteral( "rsGuidedStartBtn" ) );

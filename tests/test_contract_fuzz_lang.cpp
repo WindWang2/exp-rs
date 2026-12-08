@@ -188,21 +188,22 @@ TEST_CASE( "condition AST: invalid syntax never evaluates", "[contract][conditio
     };
     for ( const std::string &expr : invalid )
     {
+        INFO( "expr: " << expr );
         std::vector<std::string> problems;
-        if ( sicnu::agent::mapspec::validateConditionSyntax( expr, &problems ) )
-        {
-            // If the grammar accepts it, evaluation must still be total and
-            // typed — never throw.
-            Json::Value context{ Json::objectValue };
-            bool value = false;
-            std::string error;
-            REQUIRE_NOTHROW(
-                sicnu::agent::mapspec::evaluateCondition( expr, context, &value, &error ) );
-        }
-        else
-        {
-            REQUIRE_FALSE( problems.empty() ); // truthful: reasons are reported
-        }
+        CHECK_FALSE( sicnu::agent::mapspec::validateConditionSyntax( expr, &problems ) );
+        CHECK_FALSE( problems.empty() ); // truthful: reasons are reported
+
+        // Invalid syntax must never reach a successful evaluation, independent
+        // of validation. Evaluation still has to be total and typed.
+        Json::Value context{ Json::objectValue };
+        bool value = true;
+        bool evaluated = true;
+        std::string error;
+        REQUIRE_NOTHROW(
+            evaluated = sicnu::agent::mapspec::evaluateCondition( expr, context, &value, &error ) );
+        CHECK_FALSE( evaluated );
+        CHECK_FALSE( error.empty() );
+        CHECK_FALSE( value );
     }
 }
 

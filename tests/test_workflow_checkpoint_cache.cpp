@@ -212,7 +212,13 @@ TEST_CASE( "Resume from checkpoint reuses exactly the succeeded prefix", "[d17][
             }
             const QString artifact = QDir( dir ).filePath( node.nodeId + QStringLiteral( ".artifact" ) );
             QFile f( artifact );
-            REQUIRE( f.open( QIODevice::WriteOnly ) );
+            // No Catch2 assertions on pool threads: report IO failure through
+            // the typed result instead.
+            if ( !f.open( QIODevice::WriteOnly ) )
+            {
+                result.errorMessage = QStringLiteral( "artifact open failed for %1" ).arg( node.nodeId );
+                return result;
+            }
             f.write( QByteArrayLiteral( "ok" ) );
             result.success = true;
             result.artifactPath = artifact;
@@ -446,7 +452,13 @@ TEST_CASE( "#1158: a cancel racing a resume is never swallowed into Succeeded no
         const QString artifact =
             QDir( dir ).filePath( node.nodeId + QStringLiteral( ".artifact" ) );
         QFile f( artifact );
-        REQUIRE( f.open( QIODevice::WriteOnly | QIODevice::Truncate ) );
+        // No Catch2 assertions on pool threads: report IO failure through
+        // the typed result instead.
+        if ( !f.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
+        {
+            result.errorMessage = QStringLiteral( "artifact open failed for %1" ).arg( node.nodeId );
+            return result;
+        }
         f.write( QByteArrayLiteral( "ok" ) );
         f.close();
         result.success = true;
@@ -2141,7 +2153,7 @@ TEST_CASE( "Concurrent foreign readers never observe a torn run state",
         REQUIRE( snapshot.state == ExecutionState::Succeeded );
 }
 
-TEST_CASE( "A crash at the checkpoint publish boundary keeps the previous checkpoint intact",
+TEST_CASE( "A refused checkpoint publish keeps the previous checkpoint intact",
            "[d17][workflow][recovery]" )
 {
     ensureApp();
@@ -2150,8 +2162,9 @@ TEST_CASE( "A crash at the checkpoint publish boundary keeps the previous checkp
     REQUIRE( !checkpoint.isEmpty() );
     const QJsonObject before = readJsonObject( checkpoint );
 
-    // Arm the publish fault: every subsequent checkpoint rename fails and
-    // routes through the real failure branch (tmp removed, nothing promoted).
+    // Arm the publish refusal. This coordinator-level seam fires before the
+    // sidecar authority stages a temp file; the staged-temp rename-failure
+    // branch itself is covered by the durable-sidecar write-hook tests.
     sicnu::runtime::observability::fault::ArmedFault armed{
         sicnu::runtime::observability::fault::FaultAction{
             "d17_checkpoint.publish", sicnu::runtime::observability::fault::Mode::Always, 1, "" }
@@ -2167,8 +2180,8 @@ TEST_CASE( "A crash at the checkpoint publish boundary keeps the previous checkp
     REQUIRE( waitForCompleted( resumeCoordinator ) );
 
     const QJsonObject after = readJsonObject( checkpoint );
-    // The on-disk document is byte-identical to the pre-crash one: the
-    // rename never happened, so nothing torn or half-written was promoted.
+    // The on-disk document is byte-identical to the pre-refusal one: nothing
+    // torn or half-written was promoted.
     REQUIRE( after == before );
     REQUIRE( executed.load() == 0 ); // every node stayed a verified cache hit
     REQUIRE( tmpResidueCount( runDir ) == 0 );

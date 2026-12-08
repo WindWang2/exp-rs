@@ -117,16 +117,13 @@ TEST_CASE( "scientific contracts round-trip through canonical JSON", "[contracts
 
     for ( const Json::Value &entry : array )
     {
+        INFO( entry["operator_id"].asString() );
         ScientificContract parsed;
         std::string error;
         REQUIRE( scientificContractFromJson( entry, parsed, error ) );
-        const ScientificContract &original = *findScientificContract( parsed.operatorId );
-        CHECK( parsed.inputDomain == original.inputDomain );
-        CHECK( parsed.outputDomain == original.outputDomain );
-        CHECK( parsed.noDataPolicy == original.noDataPolicy );
-        CHECK( parsed.cancellationGranularity == original.cancellationGranularity );
-        CHECK( parsed.atomicPublication == original.atomicPublication );
-        CHECK( parsed.refusalCodes == original.refusalCodes );
+        // Re-serializing compares every contract field and also fails when a
+        // canonical key disappears but the parser's default happens to match.
+        CHECK( scientificContractToJson( parsed ) == entry );
     }
 
     // Schema mismatch is refused, not defaulted.

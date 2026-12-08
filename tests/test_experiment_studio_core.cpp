@@ -18,6 +18,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QStringList>
 #include <QTemporaryDir>
 
 #include <chrono>
@@ -464,6 +465,10 @@ TEST_CASE( "experiment_studio csv export neutralizes formula cells",
     row.insert( QStringLiteral( "output_asset_path" ),
                 QStringLiteral( "@SUM(1+1)" ) );
     table[0] = row;
+    QJsonObject paddedRow = table.at( 1 ).toObject();
+    paddedRow.insert( QStringLiteral( "error_summary" ),
+                      QStringLiteral( "  +SUM(1+1)" ) );
+    table[1] = paddedRow;
     report.insert( QStringLiteral( "run_table" ), table );
 
     const QString csv = studyRunTableToCsv( report );
@@ -471,6 +476,20 @@ TEST_CASE( "experiment_studio csv export neutralizes formula cells",
     CHECK( !csv.contains( QStringLiteral( ",=" ) ) );
     CHECK( !csv.contains( QStringLiteral( ",@" ) ) );
     CHECK( csv.contains( QStringLiteral( "'=cmd" ) ) );
+    CHECK( csv.contains( QStringLiteral( "'@SUM" ) ) );
+
+    // Cell-exact assertions: merely quoting the cell (or missing the
+    // leading-whitespace trim) is not neutralization. These inputs contain
+    // no commas, so a simple split is faithful to the emitted row shape.
+    const QStringList lines = csv.split( QLatin1Char( '\n' ), Qt::SkipEmptyParts );
+    REQUIRE( lines.size() >= 3 );
+    const QStringList firstCells = lines.at( 1 ).split( QLatin1Char( ',' ) );
+    REQUIRE( firstCells.size() == 7 );
+    CHECK( firstCells.at( 5 ) == QStringLiteral( "'=cmd|'/c calc'!A0" ) );
+    CHECK( firstCells.at( 6 ) == QStringLiteral( "'@SUM(1+1)" ) );
+    const QStringList paddedCells = lines.at( 2 ).split( QLatin1Char( ',' ) );
+    REQUIRE( paddedCells.size() == 7 );
+    CHECK( paddedCells.at( 5 ) == QStringLiteral( "'  +SUM(1+1)" ) );
 }
 
 TEST_CASE( "studio dock: only the synthetic demo builder may stamp synthetic documents",

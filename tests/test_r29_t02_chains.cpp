@@ -19,6 +19,7 @@
 
 #include <QApplication>
 #include <QCryptographicHash>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
@@ -322,12 +323,17 @@ TEST_CASE( "Chain ③: TaskCenter produce renders real content and failures "
     frame["extent"] = extent;
     appendMapSpecItem( spec, "map_frames", frame );
     if ( broken )
-      // Same layout name, envelope-less (no map_frames): produce refuses
-      // with a typed VALIDATION_FAILED (the cp11 corpus proves this shape
-      // fails) while still resolving the SAME output filename — so the
-      // pollution check below exercises a post-validation failure aimed at
-      // the standing artifact's path (R2 review P3).
-      return parse( R"({ "kind": "map_spec", "layout_name": "chain3-map" })" );
+    {
+      // Same VALID layout and output name, but its atlas coverage reference
+      // is unresolvable. validateMapSpec accepts the well-formed reference;
+      // produce reaches the export boundary and only then refuses with
+      // EXPORT_FAILED, which is the failure class the artifact-pollution
+      // oracle is meant to cover.
+      Json::Value atlas( Json::objectValue );
+      atlas["enabled"] = true;
+      atlas["coverage_layer"] = "chain3-missing-coverage";
+      spec["page"]["atlas"] = atlas;
+    }
     return spec;
   };
 
@@ -376,11 +382,21 @@ TEST_CASE( "Chain ③: TaskCenter produce renders real content and failures "
   const std::string standingSha = sha256OfFile( artifact );
 
   // 2. A FAILING produce aimed at the SAME layout/directory must leave the
-  //    standing artifact byte-identical (no pollution by half-products).
+  //    standing artifact byte-identical and must not orphan staged bytes.
+  const QDir deliveryDir( QString::fromStdString( dirA ) );
+  const QStringList beforeFailure = deliveryDir.entryList(
+    QDir::Files | QDir::NoDotAndDotDot, QDir::Name );
   const long badTask = submitProduce( specOf( "chain3-map", true ), dirA );
   REQUIRE( badTask > 0 );
   const auto badInfo = sicnu::TaskCenter::instance().waitForTask( badTask );
-  CHECK( badInfo.status == sicnu::TaskStatus::Failed );
+  REQUIRE( badInfo.status == sicnu::TaskStatus::Failed );
+  // This is the export-boundary refusal, not the old validation-stage
+  // envelope-less spec: the message names the unresolved atlas coverage.
+  CHECK( badInfo.errorMessage.contains( QStringLiteral( "atlas" ), Qt::CaseInsensitive ) );
+  CHECK( badInfo.errorMessage.contains( QStringLiteral( "chain3-missing-coverage" ) ) );
+  CHECK( sha256OfFile( artifact ) == standingSha );
+  CHECK( deliveryDir.entryList( QDir::Files | QDir::NoDotAndDotDot, QDir::Name )
+         == beforeFailure );
 
   // 3. A subsequent valid produce succeeds again (no wedged host lane).
   const std::string dirC = dir.filePath( QStringLiteral( "c" ) ).toStdString();
@@ -393,7 +409,7 @@ TEST_CASE( "Chain ③: TaskCenter produce renders real content and failures "
     againInfo.resultPayload["artifact"].asString() );
   CHECK( QFileInfo::exists( againArtifact ) );
 
-  // The standing artifact from step 1 is untouched by either later run (it
-  // lives in dirA; the failures/other runs wrote elsewhere).
+  // The standing artifact from step 1 is untouched after the export failure
+  // aimed at its directory and after the later successful run in dirC.
   CHECK( sha256OfFile( artifact ) == standingSha );
 }

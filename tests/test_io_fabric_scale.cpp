@@ -206,7 +206,8 @@ TEST_CASE( "planning over a 100k-record catalog adds O(selected) memory, not O(c
     // measured against the pre-catalog baseline — a real O(catalog) copy
     // retained by the plan lands tens of MiB in this delta, the bounded
     // plan a few KiB of selector + scaffolding.
-    const std::uint64_t retainedDelta = retainedAfterPlan - retainedBaseline;
+    const std::uint64_t retainedDelta = retainedAfterPlan > retainedBaseline
+      ? retainedAfterPlan - retainedBaseline : 0;
     INFO( "retained " << retainedDelta << " bytes; peak RSS delta "
                       << ( afterPlan - beforePlan )
                       << " bytes (quarantine-inflated churn)" );

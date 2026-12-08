@@ -41,6 +41,18 @@ bool netCdfAvailable()
   return available;
 }
 
+struct NcCloseGuard
+{
+  explicit NcCloseGuard( int &id ) : target( id ) {}
+  ~NcCloseGuard()
+  {
+    if ( target >= 0 )
+      nc_close( target );
+    target = -1;
+  }
+  int &target;
+};
+
 /// 2×3×4 cube (time, y, x) with deterministic values; returns the path.
 std::string writeCube( const std::string &dir, const std::string &name )
 {
@@ -49,6 +61,7 @@ std::string writeCube( const std::string &dir, const std::string &name )
   const std::string path = ( fs::path( dir ) / name ).string();
   int ncid = -1;
   REQUIRE( nc_create( path.c_str(), NC_CLOBBER, &ncid ) == NC_NOERR );
+  NcCloseGuard closeGuard( ncid );
   int timeId = -1, yId = -1, xId = -1;
   REQUIRE( nc_def_dim( ncid, "time", 2, &timeId ) == NC_NOERR );
   REQUIRE( nc_def_dim( ncid, "y", 3, &yId ) == NC_NOERR );
@@ -69,6 +82,7 @@ std::string writeCube( const std::string &dir, const std::string &name )
   const double timeValues[2] = { 101.0, 202.5 };
   REQUIRE( nc_put_var_double( ncid, timeVarId, timeValues ) == NC_NOERR );
   REQUIRE( nc_close( ncid ) == NC_NOERR );
+  ncid = -1;
   return path;
 }
 
@@ -79,6 +93,7 @@ std::string writeCubeWithMissing( const std::string &dir, const std::string &nam
   const std::string path = ( fs::path( dir ) / name ).string();
   int ncid = -1;
   REQUIRE( nc_create( path.c_str(), NC_CLOBBER, &ncid ) == NC_NOERR );
+  NcCloseGuard closeGuard( ncid );
   int timeId = -1, yId = -1, xId = -1;
   REQUIRE( nc_def_dim( ncid, "time", 2, &timeId ) == NC_NOERR );
   REQUIRE( nc_def_dim( ncid, "y", 3, &yId ) == NC_NOERR );
@@ -97,6 +112,7 @@ std::string writeCubeWithMissing( const std::string &dir, const std::string &nam
   const std::size_t count[3] = { 1, 3, 4 };
   REQUIRE( nc_put_vara_float( ncid, varId, start, count, values ) == NC_NOERR );
   REQUIRE( nc_close( ncid ) == NC_NOERR );
+  ncid = -1;
   return path;
 }
 } // namespace

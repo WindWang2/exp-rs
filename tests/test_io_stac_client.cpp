@@ -798,6 +798,10 @@ TEST_CASE( "fetchItemsConcurrent keeps the bound, the order and the isolation",
   // actually happened — with 6+ queued connections a serial server would
   // peak at 1).
   CHECK( server.maxInFlightObserved() >= 2 );
+  // The same gauge is also the upper-bound oracle: an implementation that
+  // starts every request at once would pass all ordering/isolation checks
+  // above but must fail here because eight delayed requests exceed workerCount=4.
+  CHECK( server.maxInFlightObserved() <= 4 );
 }
 
 TEST_CASE( "fetchItemsConcurrent defaults to the serial contract",

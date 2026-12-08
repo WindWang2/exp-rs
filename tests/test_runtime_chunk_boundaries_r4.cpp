@@ -8,6 +8,8 @@
 // branches. Resume expectations come from resumable_tile_run.h's R1-R6 laws,
 // never from implementation internals.
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+#include <catch2/matchers/catch_matchers_exception.hpp>
 
 #include "runtime/chunk/chunk_graph.h"
 #include "runtime/chunk/resumable_tile_run.h"
@@ -157,12 +159,19 @@ TEST_CASE( "A graph source breaching the buffer contract is a typed error, never
 {
     ChunkGraph graph;
     graph.addSource( []( TilePayload &payload ) {
-        // Contract breach: "true" promises a tile, but no pixel buffer is
+        // Contract breach: the shape is a self-consistent legal 1x1 tile, so
+        // validation reaches the buffer gate — but no pixel buffer is
         // attached. The gate must throw a typed logic_error (same family as
         // ChunkPipeline::validateBuffer), not dereference null.
+        payload.spec.index = 0;
         payload.spec.totalTiles = 1;
-        payload.spec.bufferWidth = 2;
-        payload.spec.bufferHeight = 2;
+        payload.spec.width = 1;
+        payload.spec.height = 1;
+        payload.spec.bufferWidth = 1;
+        payload.spec.bufferHeight = 1;
+        payload.spec.rasterWidth = 1;
+        payload.spec.rasterHeight = 1;
+        payload.spec.bands = 1;
         payload.pixels = nullptr;
         return true;
     } );
@@ -171,7 +180,9 @@ TEST_CASE( "A graph source breaching the buffer contract is a typed error, never
         ++consumed;
         return true;
     } );
-    REQUIRE_THROWS_AS( graph.run(), std::logic_error );
+    REQUIRE_THROWS_MATCHES( graph.run(), std::logic_error,
+                            Catch::Matchers::MessageMatches(
+                                Catch::Matchers::ContainsSubstring( "pixel buffer" ) ) );
     REQUIRE( consumed == 0 );
 }
 

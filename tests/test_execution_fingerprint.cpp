@@ -11,6 +11,7 @@
 #include "data/derivation_record.h"
 #include "data/asset_types.h"
 
+#include <QCryptographicHash>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonObject>
@@ -463,28 +464,45 @@ TEST_CASE( "Destination value under a non-output key stays hashed (#726)",
   REQUIRE_FALSE( isOutputVocabularyKey( QStringLiteral( "kernel" ) ) );
 }
 
-TEST_CASE( "Execution cache fingerprints differ when the contract version differs (#726)",
+TEST_CASE( "Implementation identity pins the contract version with a golden digest (#726)",
            "[cache][fingerprint]" )
 {
-  // Contract-level regression guard: v2 semantics introduced the chained
-  // producer field. A fingerprint computed with (and without) a producer
-  // token must differ — the digest space of the old contract can never be
-  // compared against the new one.
-  const AssetId a = AssetId::generate();
-  const QJsonObject params{ { "input", "x.tif" } };
-  sicnu::data::TaggedDerivationInput plain;
-  plain.assetId = a;
-  plain.revision = AssetRevision::initial();
-  plain.toPort = QStringLiteral( "input" );
+  // Contract-level regression guard. The producer-token facet this case
+  // previously (mis)covered is already pinned by "TaggedDerivationInput
+  // chained producer fingerprint changes the digest" above; what had NO
+  // guard is the contract bit of the implementation identity itself. The
+  // canonical layout is
+  //   identityText + "|contract=" + kExecutionFingerprintContractVersion
+  //                + "|platform=" + kExecutionFingerprintPlatformVersion
+  //                + "|env=" + executionEnvironmentPins()
+  // Reconstructing it in-test catches a layout regression (a dropped or
+  // reordered field fails even when the constants move); the golden digest
+  // catches an accidental constant bump — upgrading either version constant
+  // is a deliberate cache-invalidation act and must update the golden in
+  // the same commit.
+  struct Restore
+  {
+    ~Restore() { sicnu::data::setExecutionEnvironmentPinProvider( {} ); }
+  } restore;
+  sicnu::data::setExecutionEnvironmentPinProvider( {} );
+  REQUIRE( sicnu::data::executionEnvironmentPins().empty() );
 
-  sicnu::data::TaggedDerivationInput chained = plain;
-  chained.producerFingerprint = QStringLiteral( "deadbeef" );
+  const std::string identityText = "schema-v-golden";
+  const std::string canonical =
+      identityText
+      + "|contract=" + std::to_string( sicnu::data::kExecutionFingerprintContractVersion )
+      + "|platform=" + sicnu::data::kExecutionFingerprintPlatformVersion
+      + "|env=";
+  const QByteArray expected = QCryptographicHash::hash(
+      QByteArray::fromStdString( canonical ), QCryptographicHash::Sha256 );
+  const QByteArray actual =
+      sicnu::data::makeImplementationIdentity( identityText ).digest;
+  REQUIRE( actual == expected );
 
-  const auto withoutChain = sicnu::data::makeExecutionFingerprintV2(
-      "rs:spectral_index", "impl", params, { plain } );
-  const auto withChain = sicnu::data::makeExecutionFingerprintV2(
-      "rs:spectral_index", "impl", params, { chained } );
-  REQUIRE( withoutChain != withChain );
+  // Golden lock on the constant values themselves (contract 3, platform
+  // "1.0", empty env pins): sha256("schema-v-golden|contract=3|platform=1.0|env=").
+  REQUIRE( actual.toHex().toStdString()
+           == "16ddb7a037464da24c6390f80c0339019ba058e49453b742586e2c88ff0c5fc8" );
 }
 
 // ---------------------------------------------------------------------------

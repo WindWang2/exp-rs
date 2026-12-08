@@ -1,8 +1,13 @@
 // test_radiometric_transition.cpp — radiometric-physics-11 work package A.
 //
-// Oracles: the lawful DAG is checked against an independent adjacency table
-// written out in the test (not by calling isLawfulEdge for the negative
-// cases' mirror logic); requirement predicates are exercised with explicitly
+// Oracles: the lawful DAG is checked against a hand-written adjacency table
+// in this file, so an accidental edit of isLawfulEdge cannot mirror itself
+// into the oracle. The table restates the IMPLEMENTED direct edges — it is
+// not an independent derivation of ADR 0158: the ADR additionally declares
+// a direct Radiance → BoaReflectance (DOS on radiance) edge that this
+// implementation does not provide, so the planner forces radiance → surface
+// through the two-step TOA chain (pinned explicitly by the radiance→surface
+// case below). Requirement predicates are exercised with explicitly
 // constructed coefficient sets whose provenance (which MTL keys were
 // present) is stated in comments; provenance JSON is validated structurally
 // (schema id, step names, numeric scale round-trip). Negative tests pin the
@@ -23,7 +28,12 @@ using RadiometricCalibration::SensorType;
 
 namespace
 {
-/// Independent statement of the lawful DAG (the five vocabulary states).
+/// Hand-written restatement of the implemented direct-edge DAG (the five
+/// vocabulary states). This guards isLawfulEdge against accidental local
+/// edits; it is NOT an independent derivation of the ADR 0158 edge table —
+/// the ADR row Radiance → BoaReflectance (DOS on radiance) is deliberately
+/// absent here exactly as it is absent from the implementation, and the
+/// resulting radiance → surface detour is pinned by its own planner case.
 bool referenceLawful( const QString &from, const QString &to )
 {
     if ( from == to )
@@ -224,7 +234,7 @@ TEST_CASE( "thermal branch requires K1/K2 and skips unlawful shortcuts", "[trans
     // Category errors: reflectance can never become temperature, and
     // surface reflectance / brightness temperature are terminal states.
     // (DN → surface and radiance → surface ARE lawful — two-edge chains —
-    // and are covered by the TOA→surface / full-chain cases above.)
+    // covered by the full-chain case and the radiance→surface case below.)
     for ( const auto &pair : { std::make_pair( QStringLiteral( "toa_reflectance" ),
                                                QStringLiteral( "brightness_temperature" ) ),
                                std::make_pair( QStringLiteral( "surface_reflectance" ),
@@ -275,6 +285,44 @@ TEST_CASE( "TOA→surface requires a named atmospheric provider", "[transition]"
     CHECK( chain.provenance["steps"].size() == 2 );
     CHECK( chain.provenance["numeric_scale_before"].asDouble() == 1.0 );
     CHECK( chain.provenance["numeric_scale_after"].asDouble() == 1.0 );
+}
+
+TEST_CASE( "radiance→surface is forced through the two-step TOA chain", "[transition]" )
+{
+    // ADR 0158 declares a direct Radiance → BoaReflectance edge (DOS on
+    // radiance). This implementation has no such step, so the direct-edge
+    // predicate honestly reports it missing and the planner's only lawful
+    // radiance → surface route is the detour through TOA. Pinning the
+    // detour makes the deviation visible: adding the direct edge later
+    // intentionally breaks this case and forces a conscious update.
+    CHECK_FALSE( isLawfulEdge( QStringLiteral( "radiance" ),
+                               QStringLiteral( "surface_reflectance" ) ) );
+
+    StepInputs in;
+    in.sensor = SensorType::Landsat;
+    in.esun = 1546.57;
+    in.sunElevationDeg = 40.0;
+    in.sunElevationKnown = true;
+    in.sunElevationFromMetadata = true;
+    in.atmosphericProvider = QStringLiteral( "dos1" );
+    const Plan p =
+        plan( QStringLiteral( "radiance" ), QStringLiteral( "surface_reflectance" ), in );
+    CHECK( p.lawful );
+    CHECK( p.satisfiable );
+    REQUIRE( p.steps.size() == 2 );
+    CHECK( p.steps[0] == QLatin1String( "radiance_to_toa_reflectance" ) );
+    CHECK( p.steps[1] == QLatin1String( "toa_to_surface_reflectance" ) );
+
+    // The detour inherits the TOA edge's geometry requirements: without a
+    // usable sun elevation the conversion is refused even though a direct
+    // DOS-on-radiance edge would not need it.
+    StepInputs noSun = in;
+    noSun.sunElevationKnown = false;
+    const Plan refused =
+        plan( QStringLiteral( "radiance" ), QStringLiteral( "surface_reflectance" ), noSun );
+    CHECK( refused.lawful );
+    CHECK_FALSE( refused.satisfiable );
+    CHECK( refused.missing.contains( QLatin1String( "sun_elevation" ) ) );
 }
 
 TEST_CASE( "multi-edge refusals union every missing input", "[transition]" )

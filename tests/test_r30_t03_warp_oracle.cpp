@@ -212,6 +212,16 @@ TEST_CASE( "Union extent keeps declared NoData over uncovered halves and "
   CHECK( pixelAtUtm( vrt, rightCenterX, 4500000.0 - 105.0,
                      halfValue( 10, 10, 1 ), 1, /*band=*/2 ) );
 
+  // Outside each source footprint the union-extent bands must expose their
+  // documented void contract. Band 1 copies the left source's DECLARED -999
+  // into the warped hole; band 2 has no declaration, so GDAL's documented
+  // undeclared warp void is zero. Neither may silently borrow the other
+  // half's pixels.
+  CHECK( pixelAtUtm( vrt, rightCenterX, 4500000.0 - 105.0,
+                     -999.f, 1, /*band=*/1 ) );
+  CHECK( pixelAtUtm( vrt, leftCenterX, 4500000.0 - 105.0,
+                     0.0f, 1, /*band=*/2 ) );
+
   // 2. Declared-NoData ring pixels read exactly -999 — never interpolated
   //    neighbours, never 0.
   CHECK( pixelAtUtm( vrt, 500000.0 + 5.0, 4500000.0 - 5.0, -999.f, 1 ) );

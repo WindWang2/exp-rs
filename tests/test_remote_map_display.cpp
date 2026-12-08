@@ -114,11 +114,20 @@ class RecordingAuthResolver final : public AuthResolver
                                      .arg( authConfigId ),
                                    sicnu::data::DiagnosticSeverity::Error } );
       }
+      if ( authConfigId.isEmpty() )
+      {
+        lastConfiguredUri = uri;
+        return sicnu::data::Result<QString>::success( uri );
+      }
       // Produce a configured URI: the auth-cfg id rides as a parameter (never
       // credential material). The test asserts the result carries only the id.
+      // Mirror QgisAuthResolver: a key=value provider URI is already
+      // parameterized even when it contains no raw '?'.
+      const bool alreadyParameterized =
+        uri.contains( QChar( '?' ) ) || uri.contains( QChar( '=' ) );
       const QString configured =
-        uri + ( uri.contains( QChar( '?' ) ) ? QStringLiteral( "&" )
-                                             : QStringLiteral( "?" ) ) +
+        uri + ( alreadyParameterized ? QStringLiteral( "&" )
+                                     : QStringLiteral( "?" ) ) +
         QStringLiteral( "authcfg=" ) + authConfigId;
       lastConfiguredUri = configured;
       return sicnu::data::Result<QString>::success( configured );
@@ -232,16 +241,21 @@ TEST_CASE( "An authConfigId is applied at materialization time, not stored as a 
   QgsMapLayerStore layerStore;
   const DisplayViewId viewId = createView( displayManager, canvas, layerTree, layerStore );
 
-  // addLayer may report materialization_failed offscreen, but the resolver is
-  // invoked during materialization regardless — asserting on it proves the
-  // authConfigId reached the auth seam at materialization time.
-  ( void ) displayManager.addLayer( viewId, registered.assetId );
+  const auto added = displayManager.addLayer( viewId, registered.assetId );
+  REQUIRE( added );
 
   // The resolver was invoked with the mapped QGIS provider key and final URI.
   CHECK( authResolver.lastAuthConfigId == QStringLiteral( "cfg-123" ) );
   CHECK( authResolver.lastProviderKey == QStringLiteral( "wms" ) );
   CHECK( authResolver.lastUri.startsWith( QStringLiteral( "type=xyz&url=" ) ) );
   CHECK( authResolver.lastConfiguredUri.contains( QStringLiteral( "authcfg=cfg-123" ) ) );
+
+  const auto *rasterLayer = qobject_cast<const QgsRasterLayer *>(
+    displayManager.mapLayer( added.value() ) );
+  REQUIRE( rasterLayer );
+  CHECK( rasterLayer->isValid() );
+  REQUIRE( rasterLayer->dataProvider() );
+  CHECK( rasterLayer->dataProvider()->name() == QStringLiteral( "wms" ) );
 }
 
 TEST_CASE( "The AuthResolver result carries the auth-cfg id, never credential material",
@@ -279,14 +293,20 @@ TEST_CASE( "An empty authConfigId is applied as a no-op when the service is open
   QgsMapLayerStore layerStore;
   const DisplayViewId viewId = createView( displayManager, canvas, layerTree, layerStore );
 
-  // addLayer may report materialization_failed offscreen; the resolver is still
-  // invoked with the (empty) authConfigId for an open service.
-  ( void ) displayManager.addLayer( viewId, registered.assetId );
+  const auto added = displayManager.addLayer( viewId, registered.assetId );
+  REQUIRE( added );
   // An empty authConfigId is still passed through to the resolver; the resolver
   // for an open service returns the URI unchanged (no authcfg parameter).
   CHECK( authResolver.lastAuthConfigId.isEmpty() );
   CHECK( authResolver.lastProviderKey == QStringLiteral( "wms" ) );
   CHECK( authResolver.lastUri.startsWith( QStringLiteral( "type=xyz&url=" ) ) );
+  CHECK( authResolver.lastConfiguredUri == authResolver.lastUri );
+  CHECK_FALSE( authResolver.lastConfiguredUri.contains( QStringLiteral( "authcfg=" ) ) );
+
+  const auto *rasterLayer = qobject_cast<const QgsRasterLayer *>(
+    displayManager.mapLayer( added.value() ) );
+  REQUIRE( rasterLayer );
+  CHECK( rasterLayer->isValid() );
 }
 
 TEST_CASE( "An Offline remote map is refused at the addLayer Ready guard",

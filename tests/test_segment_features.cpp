@@ -128,18 +128,14 @@ TEST_CASE( "SegmentFeatures: extract from synthetic raster", "[segmentation]" )
     REQUIRE( stats.isEmpty() ); // file doesn't exist
 }
 
-TEST_CASE( "SegmentFeatures: shape index computation", "[segmentation]" )
+TEST_CASE( "SegmentMap: 2x2 single-segment geometry fixture", "[segmentation]" )
 {
-    // Square: area=4 (2x2), perimeter=8 → shapeIndex = 8/(4*sqrt(4)) = 1.0
-    // We can't call private computeShapeIndex directly, but we can test via
-    // a segment that forms a perfect square.
-
-    // 2x2 segment map, single segment
+    // Under the extractor's boundary-pixel perimeter definition every pixel
+    // of this square is boundary (perimeter 4, area 4), so an extracted shape
+    // index would be 4/(4*sqrt(4)) = 0.5 rather than the geometric-edge oracle.
     QVector<quint32> labels = { 1, 1, 1, 1 };
     RsSegmentMap segMap( labels, 2, 2 );
 
-    // shapeIndex is computed internally; we verify it via a real raster if
-    // available. For now, just verify the map is valid.
     REQUIRE( segMap.segmentCount() == 1 );
     REQUIRE( segMap.pixelCoords( 1 ).size() == 4 );
 }
@@ -213,6 +209,7 @@ TEST_CASE( "SegmentFeatures: extract computes correct stats from real raster", "
     // different segment on the other, all 8 pixels are boundary pixels.
     REQUIRE( s1.perimeter == 8 );
     REQUIRE( s2.perimeter == 8 );
+    REQUIRE( s1.shapeIndex == Approx( 8.0 / ( 4.0 * std::sqrt( 8.0 ) ) ).margin( 1e-6 ) );
 
     // Compactness = P^2 / (4*pi*A) = 64 / (4*pi*8) ~ 0.6366
     REQUIRE( s1.compactness == Approx( 64.0 / ( 4.0 * M_PI * 8.0 ) ).margin( 1e-3 ) );
@@ -332,6 +329,7 @@ TEST_CASE( "SegmentFeatures: toFeatureMatrix dimensions", "[segmentation]" )
     REQUIRE( X.at<float>( 0, 7 ) == Approx( 24.0f ) );  // max band 1
     REQUIRE( X.at<float>( 0, 8 ) == Approx( 100.0f ) ); // area
     REQUIRE( X.at<float>( 0, 9 ) == Approx( 40.0f ) );  // perimeter
+    REQUIRE( X.at<float>( 0, 10 ) == Approx( static_cast<float>( s1.shapeIndex ) ) );
 }
 
 TEST_CASE( "SegmentFeatures: empty stats returns empty Mat", "[segmentation]" )

@@ -36,7 +36,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #1947 | python | 31 (8/23) | 8 | 2 | 3 | 3 | 23 |
 | #1951 | scripts | 35 (3/32) | 3 | 1 | 2 | 0 | 32 |
 | #1952 | sdk | 23 (4/19) | 4 | 0 | 3 | 1 | 19 |
-| #1954 | tests | 485 (85/400) | 0 | 0 | 0 | 0 | 485 |
+| #1954 | tests | 485 (85/400) | 82 | 66 | 12 | 2 | 403 |
 | #2159 | operators | 201 (79/122) | 67 | 62 | 1 | 4 | 134 |
 | #2160 | processing | 202 (84/118) | 66 | 56 | 1 | 9 | 136 |
 | #2161 | analysis | 32 (10/22) | 10 | 9 | 0 | 1 | 22 |
@@ -48,14 +48,25 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #2167 | sdk | 76 (18/58) | 18 | 16 | 1 | 1 | 58 |
 | #2168 | workflow | 85 (19/66) | 19 | 15 | 3 | 1 | 66 |
 | #2169 | longtail | 91 (11/80) | 11 | 10 | 0 | 1 | 80 |
-| #2170 | tests | 878 (273/605) | 0 | 0 | 0 | 0 | 878 |
+| #2170 | tests | 878 (273/605) | 276 | 209 | 6 | 23 | 602 |
 | #2171 | build-ci | 233 (86/147) | 86 | 68 | 3 | 14 | 147 |
 | #2172 | vendored | 29 (5/24) | 5 | 3 | 0 | 2 | 24 |
-| **total** | | **5478** | **1015** | **843** | **105** | **57** | **4463** |
+| **total** | | **5478** | **1373** | **1118** | **123** | **82** | **4105** |
 
 `remaining` counts every finding not dispositioned in this PR; the issue stays
 open with that count. The resumable work packets are the 311 file-disjoint
 cluster briefs described in `STATE.md` of the sweep scratch directory.
+
+## W3 tests-P2 wave summary (2026-12-08)
+
+Canonical per-finding rows are the 24 exact JSONL ledgers
+`.planning/issues-sweep-20261206/ledgers/W3-01.jsonl` through `W3-24.jsonl`.
+Totals: 358 dispositions; 338 confirmed, 18 already-fixed, 2 false-positive;
+275 fixed, 25 deferred, 38 cross-file, 20 no-op. Issue split: #1954 82 rows
+(66 fixed/12 already-fixed/2 deferred/2 cross-file) and #2170 276 rows
+(209 fixed/6 already-fixed/23 deferred/36 cross-file/2 false-positive no-op).
+Cross-file rows deliberately identify production-owned follow-ups rather than
+adding deliberate red tests.
 
 ## Dispositions in this PR
 

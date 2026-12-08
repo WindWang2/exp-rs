@@ -256,47 +256,78 @@ TEST_CASE( "WorkflowRuntime cancellation flag thread safety and map rehash isola
     }
 
     std::atomic<bool> stopFlag{ false };
+    std::atomic<int> registeredCount{ 0 };
+    std::atomic<int> stateSnapshots{ 0 };
+    std::atomic<int> missingSessionReads{ 0 };
+    std::atomic<int> cancelPasses{ 0 };
+    std::atomic<int> unexpectedThreadErrors{ 0 };
 
     // Thread 1: Rapidly mutate definitions to trigger hash map rehashes
-    std::thread defMutator( [&rt, &stopFlag]() {
+    std::thread defMutator( [&rt, &stopFlag, &registeredCount, &unexpectedThreadErrors]() {
         int idx = 0;
-        while ( !stopFlag.load( std::memory_order_relaxed ) )
+        try
         {
-            std::string defId = "rehash.def." + std::to_string( idx++ );
-            rt.registerDefinition( makeTestWorkflow( defId, "Rehash Def" ) );
-            std::this_thread::yield();
+            while ( !stopFlag.load( std::memory_order_relaxed ) )
+            {
+                std::string defId = "rehash.def." + std::to_string( idx++ );
+                rt.registerDefinition( makeTestWorkflow( defId, "Rehash Def" ) );
+                registeredCount.fetch_add( 1, std::memory_order_relaxed );
+                std::this_thread::yield();
+            }
+        }
+        catch ( ... )
+        {
+            unexpectedThreadErrors.fetch_add( 1, std::memory_order_relaxed );
         }
     } );
 
     // Thread 2: Rapidly request cancellation across sessions
-    std::thread cancelThread( [&rt, &sessionIds, &stopFlag]() {
-        while ( !stopFlag.load( std::memory_order_relaxed ) )
+    std::thread cancelThread( [&rt, &sessionIds, &stopFlag, &cancelPasses, &unexpectedThreadErrors]() {
+        try
         {
-            for ( const auto &sid : sessionIds )
+            while ( !stopFlag.load( std::memory_order_relaxed ) )
             {
-                rt.requestCancel( sid );
+                for ( const auto &sid : sessionIds )
+                {
+                    rt.requestCancel( sid );
+                }
+                cancelPasses.fetch_add( 1, std::memory_order_relaxed );
+                std::this_thread::yield();
             }
-            std::this_thread::yield();
+        }
+        catch ( ... )
+        {
+            unexpectedThreadErrors.fetch_add( 1, std::memory_order_relaxed );
         }
     } );
 
     // Thread 3: Query states and definitions concurrently
-    std::thread readerThread( [&rt, &sessionIds, &stopFlag]() {
-        while ( !stopFlag.load( std::memory_order_relaxed ) )
+    std::thread readerThread( [&rt, &sessionIds, &stopFlag, &stateSnapshots, &missingSessionReads,
+                               &unexpectedThreadErrors]() {
+        try
         {
-            for ( const auto &sid : sessionIds )
+            while ( !stopFlag.load( std::memory_order_relaxed ) )
             {
-                try
+                for ( const auto &sid : sessionIds )
                 {
-                    SessionSnapshot snap = rt.state( sid );
-                    (void)snap;
+                    try
+                    {
+                        SessionSnapshot snap = rt.state( sid );
+                        (void)snap;
+                        stateSnapshots.fetch_add( 1, std::memory_order_relaxed );
+                    }
+                    catch ( const std::runtime_error & )
+                    {
+                        // Once close() starts, absence is the typed outcome.
+                        missingSessionReads.fetch_add( 1, std::memory_order_relaxed );
+                    }
                 }
-                catch ( const std::runtime_error & )
-                {
-                    // Session might be closed, handled gracefully
-                }
+                std::this_thread::yield();
             }
-            std::this_thread::yield();
+        }
+        catch ( ... )
+        {
+            unexpectedThreadErrors.fetch_add( 1, std::memory_order_relaxed );
         }
     } );
 
@@ -314,7 +345,21 @@ TEST_CASE( "WorkflowRuntime cancellation flag thread safety and map rehash isola
     cancelThread.join();
     readerThread.join();
 
-    SUCCEED( "Cancellation flag and hash rehash concurrency executed cleanly without race conditions" );
+    CHECK( unexpectedThreadErrors.load() == 0 );
+    CHECK( registeredCount.load() > 0 );
+    CHECK( cancelPasses.load() > 0 );
+    CHECK( stateSnapshots.load() + missingSessionReads.load() > 0 );
+
+    // Rehash isolation is observable: every definition the mutator completed
+    // is still registered exactly once alongside the original definition.
+    CHECK( rt.registeredDefinitionIds().size() ==
+           static_cast<size_t>( 1 + registeredCount.load() ) );
+    CHECK( rt.hasDefinition( "cancel.test" ) );
+
+    // close() really removed every session; post-close reads must use the
+    // typed missing-session failure rather than resurrecting stale state.
+    for ( const auto &sid : sessionIds )
+        CHECK_THROWS_AS( rt.state( sid ), std::runtime_error );
 }
 
 TEST_CASE( "RsSegmentMap 64-bit coordinate bounds and indexing safety", "[stability][64bit][segmentation]" )

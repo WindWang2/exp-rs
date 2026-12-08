@@ -94,7 +94,8 @@ struct FakeProviderGuard
     FakeProviderGuard()
     {
       ModelRuntimeRegistry::instance().registerProvider(
-        "fakefw", [this]( const ModelInfo &model, const ModelHardwareCapabilities &, std::string *error ) -> ModelRuntimePtr {
+        "fakefw", [ loadCount = loadCount ]( const ModelInfo &model, const ModelHardwareCapabilities &,
+                                             std::string *error ) -> ModelRuntimePtr {
           if ( model.resolvedArtifactPath.find( "missing" ) != std::string::npos )
           {
             if ( error )
@@ -594,6 +595,8 @@ TEST_CASE( "tile engine propagates nodata and honours cancellation", "[models][r
   REQUIRE( out.readBandData( 1, pixels.data(), 128, 128 ) );
   int nanCount = 0;
   int validChecked = 0;
+  int invalidInValidRegion = 0;
+  int validMismatches = 0;
   for ( int row = 0; row < 128; ++row )
     for ( int col = 0; col < 128; ++col )
     {
@@ -604,10 +607,19 @@ TEST_CASE( "tile engine propagates nodata and honours cancellation", "[models][r
           ++nanCount;
       }
       else
+      {
         ++validChecked;
+        if ( std::isnan( pixels[i] ) )
+          ++invalidInValidRegion;
+        else if ( std::fabs( static_cast<double>( pixels[i] ) -
+                             static_cast<double>( builder.band( 1 )[i] ) ) > 1e-3 )
+          ++validMismatches;
+      }
     }
   CHECK( nanCount == 64 * 64 );
   CHECK( validChecked == 64 * 128 );
+  CHECK( invalidInValidRegion == 0 );
+  CHECK( validMismatches == 0 );
 }
 
 // ---------------------------------------------------------------------------

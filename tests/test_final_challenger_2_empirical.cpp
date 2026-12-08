@@ -22,8 +22,14 @@
 #include "widgets/rs_empty_state_widget.h"
 #include "dialogs/preferences_dialog.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
+#include "support/qsettings_redirect.h"
 
 namespace {
+
+// Binary-wide process-isolated QSettings root. The preferences stress case
+// deliberately clears settings; without this redirect that clear would erase
+// the developer's real user config and parallel case processes would share it.
+exprs_test::QSettingsUserRootRedirect settingsRedirect;
 
 void initTestEnv()
 {

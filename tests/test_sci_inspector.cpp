@@ -32,6 +32,8 @@ SciFact sampleFact()
   f.value = QStringLiteral( "GTiff" );
   f.status = FactStatus::Observed;
   f.source = QStringLiteral( "data.manager" );
+  f.detail = QStringLiteral( "uint8 nominal reflectance, 256x256" );
+  f.explanation = QStringLiteral( "数据管理器给出了权威驱动观测。" );
   return f;
 }
 
@@ -125,6 +127,9 @@ TEST_CASE( "ScientificInspection JSON envelope", "[sci][inspector][codec]" )
     const QJsonObject fact = facts.at( 0 ).toObject();
     REQUIRE( fact.value( QLatin1String( "key" ) ).toString() == QStringLiteral( "passport.driver" ) );
     REQUIRE( fact.value( QLatin1String( "status" ) ).toString() == QStringLiteral( "observed" ) );
+    REQUIRE( fact.value( QLatin1String( "source" ) ).toString() == QStringLiteral( "data.manager" ) );
+    REQUIRE( fact.value( QLatin1String( "detail" ) ).toString()
+             == QStringLiteral( "uint8 nominal reflectance, 256x256" ) );
   }
 
   SECTION( "deterministic serialization (agent replay contract)" )
@@ -158,19 +163,10 @@ TEST_CASE( "ScientificInspection codec round trip", "[sci][inspector][codec]" )
 
   SECTION( "value-preserving round trip" )
   {
-    const ScientificInspection &value = back.value();
-    REQUIRE( value.schemaVersion == inspection.schemaVersion );
-    REQUIRE( value.target == inspection.target );
-    REQUIRE( value.generatedAtUtc == inspection.generatedAtUtc );
-    REQUIRE( value.sections.size() == inspection.sections.size() );
-    REQUIRE( value.sections.at( 1 ).id == QStringLiteral( "geometry" ) );
-    REQUIRE( value.sections.at( 1 ).truncated );
-    REQUIRE( value.sections.at( 1 ).truncationNote == QStringLiteral( "超出 32 条上限" ) );
-    REQUIRE( value.sections.at( 1 ).findings.size() == 1 );
-    REQUIRE( value.sections.at( 1 ).findings.at( 0 ).code
-             == QStringLiteral( "sci.grid.no_geotransform" ) );
-    REQUIRE( value.sections.at( 1 ).findings.at( 0 ).severity
-             == sicnu::data::DiagnosticSeverity::Warning );
+    // Whole-tree equality is the contract: a dropped fact/detail/explanation,
+    // finding evidence, availability reason, or target label must not stay
+    // green merely because the few formerly hand-picked fields survived.
+    REQUIRE( back.value() == inspection );
   }
 
   SECTION( "re-serialization is byte-identical (deterministic persistence)" )

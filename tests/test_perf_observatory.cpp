@@ -206,7 +206,7 @@ TEST_CASE( "obs dataset registration cost is not super-quadratic",
     // population(n) / population(n/2) is ~2x for O(N) total work and ~4x for
     // O(N^2). The gate bounds how far past quadratic the catalog may drift; the
     // measured exponent is reported as the hotspot signal.
-    const double exponent = sicnu::testing::perf::complexityExponent( sHalf.wallMs, sN.wallMs );
+    const double exponent = sicnu::testing::perf::complexityExponent( half, sHalf.wallMs, n, sN.wallMs );
     const Json::Value complexity = sicnu::testing::perf::complexityToJson(
         { { half, sHalf.wallMs }, { n, sN.wallMs } } );
 
@@ -259,7 +259,7 @@ TEST_CASE( "obs dataset lookup by path scales linearly with catalog size",
     const Sample sA = runLadder( n, QStringLiteral( "mem://obs/asset_%1.tif" ) );
     const Sample sB = runLadder( 2 * n, QStringLiteral( "mem://obs/asset_%1.tif" ) );
 
-    const double exponent = sicnu::testing::perf::complexityExponent( sA.wallMs, sB.wallMs );
+    const double exponent = sicnu::testing::perf::complexityExponent( n, sA.wallMs, 2 * n, sB.wallMs );
     const Json::Value complexity =
         sicnu::testing::perf::complexityToJson( { { n, sA.wallMs }, { 2 * n, sB.wallMs } } );
 
@@ -526,13 +526,13 @@ TEST_CASE( "obs governance paging scales linearly with table size",
         if ( points.size() >= 2 )
         {
             const double stepExponent = sicnu::testing::perf::complexityExponent(
-                points[points.size() - 2].ms, s.wallMs );
+                points[points.size() - 2].n, points[points.size() - 2].ms, rows, s.wallMs );
             worstDoublingExponent = std::max( worstDoublingExponent, stepExponent );
         }
     }
 
     const double exponent =
-        sicnu::testing::perf::complexityExponent( points.front().ms, points.back().ms );
+        sicnu::testing::perf::complexityExponent( points.front().n, points.front().ms, points.back().n, points.back().ms );
     const Json::Value complexity = sicnu::testing::perf::complexityToJson( points );
 
     Json::Value structural( Json::objectValue );
@@ -727,9 +727,10 @@ TEST_CASE( "obs taskcenter DAG gates children on parents and completes in order"
         }
 
         engine.waitUntilIdleForTests();
-        for ( int attempt = 0; attempt < 4000; ++attempt )
+        bool allTerminal = false;
+        for ( int attempt = 0; attempt < 4000 && !allTerminal; ++attempt )
         {
-            bool allTerminal = true;
+            allTerminal = true;
             for ( const long id : taskIds )
             {
                 if ( !sicnu::isTerminalStatus( center.getTaskInfo( id ).status ) )
@@ -738,10 +739,10 @@ TEST_CASE( "obs taskcenter DAG gates children on parents and completes in order"
                     break;
                 }
             }
-            if ( allTerminal )
-                break;
-            std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
+            if ( !allTerminal )
+                std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
         }
+        REQUIRE( allTerminal );
 
         // Ordering evidence: each child's start must be at or after its
         // parent's end. Recorded as a count of violations (0 expected).

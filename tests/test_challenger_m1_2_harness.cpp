@@ -611,8 +611,9 @@ void testCornerCasesAndExceptionSafety()
     bool caughtException = false;
     try
     {
-        // 1ULL << 62 floats exceeds std::vector max_size, throws std::length_error
-        auto impossible = pool.acquireBuffer( static_cast<std::size_t>( 1ULL << 62 ) );
+        // 1ULL << 61 floats exceeds std::vector<float>::max_size without making
+        // the byte charge wrap; admission must increment and then roll back.
+        auto impossible = pool.acquireBuffer( static_cast<std::size_t>( 1ULL << 61 ) );
     }
     catch ( const std::length_error & )
     {
@@ -624,6 +625,9 @@ void testCornerCasesAndExceptionSafety()
     }
     HARNESS_ASSERT( caughtException, "Allocation exceeding max_size must throw" );
     HARNESS_ASSERT( pool.allocatedBytes() == 0, "allocatedBytes must rollback to 0 after exception" );
+    auto postRollback = pool.acquireBuffer( 16 );
+    HARNESS_ASSERT( postRollback != nullptr && postRollback->size() == 16,
+                    "pool must still acquire after exception rollback" );
 
     // 4. Concurrent trimPool/clearPool while workers acquire and release
     std::atomic<bool> churnRunning{ true };
@@ -720,7 +724,16 @@ void testPipelineRssOscillation()
         }
     } );
 
-    pipeline.run();
+    try
+    {
+        pipeline.run();
+    }
+    catch ( ... )
+    {
+        pipelineDone.store( true );
+        rssOscillator.join();
+        throw;
+    }
     pipelineDone.store( true );
     rssOscillator.join();
 

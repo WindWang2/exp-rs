@@ -404,9 +404,10 @@ TEST_CASE( "two pool instances racing one digest both converge (#1680)",
     const QString root = QString::fromStdString( dir ) + QStringLiteral( "/root-%1" ).arg( round );
     sicnu::data::ArtifactObjectPool poolA;
     sicnu::data::ArtifactObjectPool poolB;
-    QString err;
-    REQUIRE( poolA.enable( root, &err ) );
-    REQUIRE( poolB.enable( root, &err ) );
+    QString errA;
+    QString errB;
+    REQUIRE( poolA.enable( root, &errA ) );
+    REQUIRE( poolB.enable( root, &errB ) );
 
     // Distinct source files with IDENTICAL content (same digest, the
     // concurrent-publish shape; copying first keeps the race at the rename).

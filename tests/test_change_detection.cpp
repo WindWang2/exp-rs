@@ -20,6 +20,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <vector>
 
@@ -56,6 +57,10 @@ extern "C" void __sanitizer_purge_allocator() __attribute__((weak));
 #define SICNU_TEST_ASAN_PURGE 1
 #define SICNU_TEST_ASAN_PURGE_WEAK 1
 #endif
+// GCC does not ship sanitizer/allocator_interface.h, but libasan exports this
+// counter. It counts live user allocations only, excluding freed blocks held in
+// the quarantine, so it is the reliable ASan-era memory oracle for this test.
+extern "C" unsigned long __sanitizer_get_current_allocated_bytes();
 #endif
 
 using namespace ChangeDetection;
@@ -502,6 +507,15 @@ bool madPurgeAllocator()
     return false;
 #endif
 }
+
+#if defined(SICNU_TEST_ADDRESS_SANITIZER)
+/// Live bytes currently allocated through ASan's allocator. Unlike RSS this
+/// excludes freed blocks retained only in the sanitizer quarantine.
+std::uint64_t madAsanAllocatedBytes()
+{
+    return static_cast<std::uint64_t>(__sanitizer_get_current_allocated_bytes());
+}
+#endif
 #endif // __linux__ || __APPLE__
 
 /// Synthesize a deterministic before/after MAD pair: @p bands bands, a smooth
@@ -547,10 +561,13 @@ void writeMadTestPair(const QString &beforePath, const QString &afterPath,
 /// Drive the streaming MAD primitives over 256x256 tile windows of @p beforeDs /
 /// @p afterDs (edge tiles clamped), mirroring the operator's pass structure:
 /// pass 1 (sums) -> finalizeMeans -> pass 2 (centered products) -> finalize ->
-/// pass 3 (transform). Returns the per-pixel chi-square output.
+/// pass 3 (transform). Returns the per-pixel chi-square output. When provided,
+/// @p sampleTile is invoked after each tile read/kernel step so memory tests can
+/// observe the live footprint at tile-step boundaries inside every pass.
 std::vector<float> runStreamingMad(const GdalDatasetWrapper &beforeDs,
                                    const GdalDatasetWrapper &afterDs,
-                                   int width, int height, int bands)
+                                   int width, int height, int bands,
+                                   const std::function<void()> &sampleTile = {})
 {
     constexpr int tile = 256;
     const size_t maxTilePixels = static_cast<size_t>(tile) * tile;
@@ -570,6 +587,8 @@ std::vector<float> runStreamingMad(const GdalDatasetWrapper &beforeDs,
             for (size_t p = 0; p < n; ++p)
                 afterBip[p * B + static_cast<size_t>(b)] = scratch[p];
         }
+        if (sampleTile)
+            sampleTile();
     };
 
     MadStreamingState state;
@@ -581,9 +600,13 @@ std::vector<float> runStreamingMad(const GdalDatasetWrapper &beforeDs,
             readTile(x, y, tw, th);
             REQUIRE(madAccumulateSums(beforeBip.data(), afterBip.data(),
                                       static_cast<size_t>(tw) * th, bands, &state));
+            if (sampleTile)
+                sampleTile();
         }
     }
     REQUIRE(madFinalizeMeans(&state, &err));
+    if (sampleTile)
+        sampleTile();
 
     for (int y = 0; y < height; y += tile) {
         const int th = std::min(tile, height - y);
@@ -592,9 +615,13 @@ std::vector<float> runStreamingMad(const GdalDatasetWrapper &beforeDs,
             readTile(x, y, tw, th);
             REQUIRE(madAccumulateCentered(beforeBip.data(), afterBip.data(),
                                           static_cast<size_t>(tw) * th, bands, &state));
+            if (sampleTile)
+                sampleTile();
         }
     }
     REQUIRE(madFinalize(&state, &err));
+    if (sampleTile)
+        sampleTile();
 
     std::vector<float> out(static_cast<size_t>(width) * height, 0.0f);
     for (int y = 0; y < height; y += tile) {
@@ -608,6 +635,8 @@ std::vector<float> runStreamingMad(const GdalDatasetWrapper &beforeDs,
                 std::copy_n(tileOut.data() + static_cast<size_t>(dy) * tw, tw,
                             out.data() + static_cast<size_t>(y + dy) * width + x);
             }
+            if (sampleTile)
+                sampleTile();
         }
     }
     return out;
@@ -639,24 +668,36 @@ TEST_CASE("MAD streaming peak memory is independent of raster size", "[processin
     writeMadTestPair(largeBefore, largeAfter, 2048, 2048, 3);
 
     const auto runScene = [&](const QString &beforePath, const QString &afterPath,
-                              int width, int height) {
+                              int width, int height,
+                              const std::function<void()> &sampleTile) {
         GdalDatasetWrapper beforeDs, afterDs;
         REQUIRE(beforeDs.open(beforePath));
         REQUIRE(afterDs.open(afterPath));
-        const std::vector<float> out = runStreamingMad(beforeDs, afterDs, width, height, 3);
+        const std::vector<float> out = runStreamingMad(beforeDs, afterDs, width, height, 3,
+                                                       sampleTile);
         REQUIRE(out.size() == static_cast<size_t>(width) * height);
     };
 
     // Small run first (baseline); it also brings the GDAL block cache and the
     // allocator arenas to steady state so one-time mapping costs do not land
     // inside the measured window.
-    runScene(smallBefore, smallAfter, 256, 256);
+    runScene(smallBefore, smallAfter, 256, 256, std::function<void()>());
     madPurgeAllocator();
     const double rssBefore = madPeakRssKiB();
     [[maybe_unused]] const double liveBefore = madCurrentRssKiB();
 
     // Then a run with 64x the pixels.
-    runScene(largeBefore, largeAfter, 2048, 2048);
+#if defined(SICNU_TEST_ADDRESS_SANITIZER)
+    const std::uint64_t heapBefore = madAsanAllocatedBytes();
+    std::uint64_t heapPeak = heapBefore;
+    const auto sampleHeap = [&]() {
+        heapPeak = std::max(heapPeak, madAsanAllocatedBytes());
+    };
+    runScene(largeBefore, largeAfter, 2048, 2048, sampleHeap);
+    sampleHeap();
+#else
+    runScene(largeBefore, largeAfter, 2048, 2048, std::function<void()>());
+#endif
     const double rssAfter = madPeakRssKiB();
 
     // ru_maxrss is a process high-water mark, so the delta is the growth the
@@ -666,17 +707,20 @@ TEST_CASE("MAD streaming peak memory is independent of raster size", "[processin
     // output vector this driver collects.
     INFO("peak RSS before: " << rssBefore << " KiB, after: " << rssAfter << " KiB");
 #if defined(SICNU_TEST_ADDRESS_SANITIZER)
-    // ASan's primary allocator retains freed blocks in a quarantine (default
-    // quarantine_size_mb=256) that RSS cannot distinguish from live memory,
-    // and GDAL's per-block tile churn cycles enough small allocations through
-    // it to fill it. The bound therefore adds the default quarantine capacity
-    // to the plain bound; a full-scene O(N) regression still trips it because
-    // the legacy buffers alone exceed 300 MiB at this scene size.
-    constexpr double kPeakGrowthLimitKiB = (128.0 + 256.0) * 1024.0; // growth < 384 MiB
+    // Under ASan, RSS is inflated by freed blocks retained in the allocator
+    // quarantine; adding the whole 256 MiB default quarantine to the bound made
+    // even the ~300 MiB full-frame regression pass. Measure ASan's live-allocation
+    // counter instead. The tile-step samples catch full-scene frames while they
+    // are live, and freed quarantine content never enters this oracle.
+    constexpr std::uint64_t kLiveHeapGrowthLimitBytes = 128ULL * 1024ULL * 1024ULL;
+    const std::uint64_t heapGrowth = heapPeak - heapBefore;
+    INFO("ASan live heap before: " << heapBefore << " bytes, peak: " << heapPeak
+         << " bytes, growth: " << heapGrowth << " bytes");
+    CHECK(heapGrowth < kLiveHeapGrowthLimitBytes);
 #else
     constexpr double kPeakGrowthLimitKiB = 128.0 * 1024.0; // growth < 128 MiB
-#endif
     CHECK(rssAfter - rssBefore < kPeakGrowthLimitKiB);
+#endif
 
 #if defined(SICNU_TEST_ASAN_PURGE)
     // Retained-memory check with the quarantine drained: after a purge the
@@ -1053,16 +1097,16 @@ TEST_CASE("threshold_raster: hand-derived manual and Otsu known answers", "[oper
 
     constexpr int W = 4, H = 4;
     const QString inputPath = tmp.path() + "/thr_input.tif";
+    const float qnan = std::numeric_limits<float>::quiet_NaN();
+    // 6 pixels >= 5 (5, 9, 5, 10, 7, 5), one NaN, the rest below.
+    const float values[W * H] = {0, 3, 5, 9,
+                                 2, 5, 10, 1,
+                                 4, 4, 4, 4,
+                                 qnan, 7, 0, 5};
     {
         GDALDatasetH ds = GDALCreate(driver, inputPath.toUtf8().constData(), W, H, 1,
                                      GDT_Float32, nullptr);
         REQUIRE(ds != nullptr);
-        const float qnan = std::numeric_limits<float>::quiet_NaN();
-        // 6 pixels >= 5 (5, 9, 5, 10, 7, 5), one NaN, the rest below.
-        const float values[W * H] = {0, 3, 5, 9,
-                                     2, 5, 10, 1,
-                                     4, 4, 4, 4,
-                                     qnan, 7, 0, 5};
         REQUIRE(GDALRasterIO(GDALGetRasterBand(ds, 1), GF_Write, 0, 0, W, H,
                              const_cast<float *>(values), W, H, GDT_Float32, 0, 0) == CE_None);
         GDALClose(ds);
@@ -1098,6 +1142,66 @@ TEST_CASE("threshold_raster: hand-derived manual and Otsu known answers", "[oper
         for (int i = 0; i < W * H; ++i)
             REQUIRE(mask[i] == expected[i]);
         GDALClose(outDs);
+    }
+
+    // Percentile threshold: p25 is the exact 2.0 sample on this fixture
+    // (three finite values are below it, twelve are at/above it). The manual
+    // sentinel makes failure to apply the automatic threshold visible.
+    {
+        Json::Value params(Json::objectValue);
+        params["input"] = inputPath.toStdString();
+        params["output"] = (tmp.path() + "/thr_percentile.tif").toStdString();
+        params["thresholdMethod"] = "percentile";
+        params["percentile"] = 25.0;
+        params["threshold"] = 99.0;
+        const Json::Value res = op.run(params, ctx);
+        REQUIRE(res["thresholdUsed"].asDouble() == Approx(2.0).margin(1e-5));
+        REQUIRE(res["maskedPixels"].asInt() == 12);
+        REQUIRE(res["totalPixels"].asInt() == W * H - 1);
+    }
+
+    // Statistical threshold: mean + k*stddev over the finite values. On this
+    // fixture the k=1 threshold falls just above 7, leaving only 9 and 10 masked.
+    {
+        const MathUtils::Stats stats = MathUtils::computeStats(values, W * H);
+        REQUIRE(stats.validCount == W * H - 1);
+        const double expectedThreshold =
+            static_cast<double>(stats.mean) + static_cast<double>(stats.stddev);
+
+        Json::Value params(Json::objectValue);
+        params["input"] = inputPath.toStdString();
+        params["output"] = (tmp.path() + "/thr_statistical.tif").toStdString();
+        params["thresholdMethod"] = "statistical";
+        params["statisticalK"] = 1.0;
+        params["threshold"] = 99.0;
+        const Json::Value res = op.run(params, ctx);
+        REQUIRE(res["thresholdUsed"].asDouble() == Approx(expectedThreshold).margin(1e-4));
+        REQUIRE(res["maskedPixels"].asInt() == 2);
+        REQUIRE(res["totalPixels"].asInt() == W * H - 1);
+    }
+
+    // Statistical zero-variance input cannot define a spread-based threshold;
+    // the operator must keep the explicit manual fallback instead of masking
+    // every pixel at mean + k*0.
+    {
+        GDALDatasetH ds = GDALCreate(driver, inputPath.toUtf8().constData(), W, H, 1,
+                                     GDT_Float32, nullptr);
+        REQUIRE(ds != nullptr);
+        const std::vector<float> flatValues(W * H, 4.0f);
+        REQUIRE(GDALRasterIO(GDALGetRasterBand(ds, 1), GF_Write, 0, 0, W, H,
+                             const_cast<float *>(flatValues.data()), W, H, GDT_Float32, 0, 0) == CE_None);
+        GDALClose(ds);
+
+        Json::Value params(Json::objectValue);
+        params["input"] = inputPath.toStdString();
+        params["output"] = (tmp.path() + "/thr_statistical_flat.tif").toStdString();
+        params["thresholdMethod"] = "statistical";
+        params["statisticalK"] = 1.0;
+        params["threshold"] = 4.5;
+        const Json::Value res = op.run(params, ctx);
+        REQUIRE(res["thresholdUsed"].asDouble() == Approx(4.5));
+        REQUIRE(res["maskedPixels"].asInt() == 0);
+        REQUIRE(res["totalPixels"].asInt() == W * H);
     }
 
     // Otsu on a clearly bimodal scene: the threshold must separate the modes.

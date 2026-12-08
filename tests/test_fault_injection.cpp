@@ -88,6 +88,12 @@ TEST_CASE( "a truncated cache file is not pooled as valid content", "[fault][par
     auto object = fx.pool.put( fx.payload, true );
     REQUIRE( object );
     REQUIRE( object->size == QByteArray( "cacheable-bytes" ).size() );
+    sicnu::data::PoolExecution execution;
+    execution.declaredOriginal = fx.payload;
+    execution.objects.append( *object );
+    execution.payloadJson = "{\"output\":\"/truncated.tif\"}";
+    REQUIRE( fx.pool.recordExecution( "fp-truncated", execution ) );
+    REQUIRE( fx.pool.lookupExecution( "fp-truncated" ) );
     QFile::remove( object->poolPath );
     writeBytes( object->poolPath, "short" );
     REQUIRE_FALSE( fx.pool.lookupExecution( "fp-truncated" ) );

@@ -412,6 +412,18 @@ TEST_CASE("artifact_read enforces the workspace sandbox", "[surface][artifact]")
 {
     ProtocolServer &s = server();
     ensureFixtures();
+    struct WorkspaceEnvRestore
+    {
+        bool wasSet = qEnvironmentVariableIsSet("SICNU_MCP_WORKSPACE");
+        QByteArray value = qgetenv("SICNU_MCP_WORKSPACE");
+        ~WorkspaceEnvRestore()
+        {
+            if (wasSet)
+                qputenv("SICNU_MCP_WORKSPACE", value);
+            else
+                qunsetenv("SICNU_MCP_WORKSPACE");
+        }
+    } workspaceEnvRestore;
     qputenv("SICNU_MCP_WORKSPACE", "/tmp/surface11_sandbox");
     QDir::root().mkpath(QStringLiteral("/tmp/surface11_sandbox"));
     QFile::remove(QStringLiteral("/tmp/surface11_sandbox/in.txt")); // copy() never overwrites

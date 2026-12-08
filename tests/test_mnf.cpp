@@ -149,13 +149,35 @@ TEST_CASE("rs:mnf operator writes SNR-ordered components", "[operators][rs][mnf]
     CHECK(ds.width() == W);
     CHECK(ds.height() == H);
 
-    // The first component must be a real (finite) signal.
+    // The first component must carry the implanted smooth signal, not merely
+    // contain a finite byte pattern: constant or zero rasters fail every check
+    // below even though they satisfy the old any-finite assertion.
     std::vector<float> c0(W * H);
+    std::vector<float> c1(W * H);
     REQUIRE(ds.readBandData(1, c0.data(), W, H));
-    bool anyFinite = false;
-    for (float v : c0)
-        anyFinite = anyFinite || std::isfinite(v);
-    CHECK(anyFinite);
+    REQUIRE(ds.readBandData(2, c1.data(), W, H));
+
+    size_t finiteCount = 0;
+    double mean0 = 0.0;
+    for (float v : c0) {
+        finiteCount += std::isfinite(v) ? 1u : 0u;
+        mean0 += v;
+    }
+    CHECK(finiteCount == c0.size());
+    mean0 /= static_cast<double>(c0.size());
+    double variance0 = 0.0;
+    for (float v : c0) {
+        const double centered = static_cast<double>(v) - mean0;
+        variance0 += centered * centered;
+    }
+    variance0 /= static_cast<double>(c0.size());
+    CHECK(std::sqrt(variance0) > 1.0);
+
+    const double corrBand0 = std::abs(correlation(c0, bands[0]));
+    const double corrBand1 = std::abs(correlation(c0, bands[1]));
+    CHECK((corrBand0 > 0.8 || corrBand1 > 0.8));
+    CHECK(std::abs(correlation(c0, bands[2])) < 0.2);
+    CHECK(std::abs(correlation(c0, c1)) < 0.2);
 }
 
 

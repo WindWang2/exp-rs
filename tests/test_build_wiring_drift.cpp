@@ -3158,7 +3158,7 @@ TEST_CASE( "wiring oracle rules kill injected faults (mutation)", "[build_wiring
         // both execute — legal, same script
         Fixture fx3 = Fixture::make( "dup_branch" );
         fx3.overwrite( "src/lib/CMakeLists.txt",
-                       "if(FOO)\nadd_library(fxlib c.cpp)\nelse()\nadd_library(fxlib d.cpp)\nendif()\n" );
+                       "option(FOO \"\" OFF)\nif(FOO)\nadd_library(fxlib c.cpp)\nelse()\nadd_library(fxlib d.cpp)\nendif()\n" );
         REQUIRE( wiring::check_duplicate_targets( fx3.model() ).empty() );
 
         // the same two branch definitions next to an unconditional definition
@@ -3312,6 +3312,7 @@ TEST_CASE( "wiring oracle rules kill injected faults (mutation)", "[build_wiring
         Fixture fx2 = Fixture::make( "dup_subdir_branch" );
         fx2.overwrite( "CMakeLists.txt",
                        "cmake_minimum_required(VERSION 3.20)\nproject(fx CXX)\n"
+                       "option(FOO \"\" OFF)\n"
                        "add_subdirectory(tests)\n"
                        "if(FOO)\nadd_subdirectory(src/lib)\nelse()\nadd_subdirectory(src/lib)\nendif()\n" );
         REQUIRE( wiring::check_duplicate_subdirs( fx2.model() ).empty() );

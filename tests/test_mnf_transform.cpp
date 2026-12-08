@@ -191,11 +191,39 @@ TEST_CASE("All-NoData input refuses; a non-matching sentinel is harmless", "[mnf
     QString error;
     REQUIRE_FALSE(fitCube(flatCube, W, H, 4, { 0.25f, 0.25f, 0.25f, 0.25f },
                           &model, &error));
+    CHECK(error.contains(QStringLiteral("Insufficient valid samples")));
+    CHECK(error.contains(QStringLiteral("(0)")));
 
     // A sentinel that matches nothing excludes nothing: the ordinary cube
     // still fits.
     const std::vector<float> cube = syntheticCube(W, H);
     REQUIRE(fitCube(cube, W, H, 4, { -1.0f, -1.0f, -1.0f, -1.0f }, &model, &error));
+
+    // A sentinel that matches some pixels must really remove them from the
+    // statistics. If the mask is ignored the four 999-valued pixels shift every
+    // band mean by roughly two hundred counts.
+    constexpr float sentinel = 999.0f;
+    constexpr size_t maskedPixels = 4;
+    std::vector<float> mixedCube = syntheticCube(W, H);
+    for (size_t p = 0; p < maskedPixels; ++p)
+        for (int b = 0; b < 4; ++b)
+            mixedCube[p * 4 + static_cast<size_t>(b)] = sentinel;
+
+    Model maskedModel;
+    REQUIRE(fitCube(mixedCube, W, H, 4, { sentinel, sentinel, sentinel, sentinel },
+                    &maskedModel, &error));
+
+    const size_t pixelCount = static_cast<size_t>(W) * H;
+    std::vector<double> expectedMean(4, 0.0);
+    for (size_t p = maskedPixels; p < pixelCount; ++p)
+        for (int b = 0; b < 4; ++b)
+            expectedMean[static_cast<size_t>(b)] += mixedCube[p * 4 + static_cast<size_t>(b)];
+    for (int b = 0; b < 4; ++b)
+    {
+        expectedMean[static_cast<size_t>(b)] /= static_cast<double>(pixelCount - maskedPixels);
+        CHECK(maskedModel.mean[static_cast<size_t>(b)]
+              == Approx(expectedMean[static_cast<size_t>(b)]).epsilon(1e-9));
+    }
 }
 
 TEST_CASE("Transform model artifact round-trips with digest verification", "[mnf][artifact]")

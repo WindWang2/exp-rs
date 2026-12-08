@@ -511,17 +511,17 @@ TEST_CASE( "Mutation: deleting a schema declaration is caught on a copy of a "
     REQUIRE( inspectIt->schemaFound );
     REQUIRE( inspectIt->undeclaredReads().empty() );
 
-    // Mutate: remove the includeStatistics declaration from schema().
-    // Aligned with the current io_operators.cpp declaration (the scanner
-    // pins reality; re-align this needle when the declaration itself moves).
-    const std::string decl =
-        "params[\"includeStatistics\"] = makeBooleanParam( \"includeStatistics\",\n"
-        "                                                  \"Include bounded per-band statistics (decimated read, <=512x512)\",\n"
-        "                                                  false );";
-    const auto declPos = original.find( decl );
+    // Mutate: remove the includeStatistics declaration from schema(). Match
+    // the assignment key rather than a verbatim three-line needle: continuation
+    // indentation and argument wrapping are clang-format details, not the
+    // semantic declaration this mutation needs to remove.
+    const std::string declKey = "params[\"includeStatistics\"]";
+    const auto declPos = original.find( declKey );
     REQUIRE( declPos != std::string::npos );
+    const auto declEnd = original.find( ';', declPos );
+    REQUIRE( declEnd != std::string::npos );
     std::string mutated = original;
-    mutated.erase( declPos, decl.size() );
+    mutated.erase( declPos, declEnd - declPos + 1 );
     REQUIRE( mutated != original );
     const auto after = scanner.scanSource( mutated, "io_operators.cpp" );
     const auto mutatedIt =

@@ -243,11 +243,20 @@ TEST_CASE( "preflight blockers carry resolvable suggested actions (#881)",
 
 namespace {
 
+void restoreCatalog();
+
+class ScopedRecipeCatalogRestore
+{
+  public:
+    ~ScopedRecipeCatalogRestore() { restoreCatalog(); }
+};
+
 /// Loads an inline recipe and instantiates it with the given bindings.
 Json::Value instantiate( const QTemporaryDir &dir, const std::string &recipeJson,
                          const Json::Value &bindings, HarnessError &error )
 {
   writeTextFile( dir.filePath( QStringLiteral( "recipe_under_test.json" ) ), recipeJson );
+  ScopedRecipeCatalogRestore restore;
   RecipeCatalog::instance().setDirectory( dir.path().toStdString() );
   RecipeCatalog::instance().reload();
   return RecipeCatalog::instance().instantiateRecipe( "test.nine", bindings, error );

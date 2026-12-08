@@ -4,6 +4,8 @@
 
 #include <QApplication>
 
+#include <memory>
+
 #include "app/shell/schema_form_builder.h"
 #include "app/shell/workflow_session_controller.h"
 #include "app/shell/task_panel_host.h"
@@ -68,10 +70,12 @@ TEST_CASE( "WorkflowSessionController cancelActiveRun cancels in-flight pipeline
     ensureApp();
     TaskCenterGuard taskGuard;
   WorkflowSessionController controller;
-  // Heap + explicit delete: a stack QWidget outliving Catch2's teardown of
-  // the QApplication this binary lazily constructs segfaults at exit.
-  auto *panel = new TaskPanelHost();
-  controller.bindPanel( panel );
+  // Heap-owned, but never manually deleted: a stack QWidget outliving Catch2's
+  // teardown of the lazily constructed QApplication segfaults at exit, while a
+  // raw delete is skipped when a REQUIRE throws. unique_ptr preserves the
+  // lifetime shape and still releases the widget during exception unwinding.
+  auto panel = std::make_unique<TaskPanelHost>();
+  controller.bindPanel( panel.get() );
 
   // R10-B: the old "wf:vegetation_indices" id does not exist anywhere in
   // the source, so this case used to vacuate. This is a definition
@@ -98,7 +102,6 @@ TEST_CASE( "WorkflowSessionController cancelActiveRun cancels in-flight pipeline
   // Safe idempotent cancel
   controller.cancelActiveRun();
   CHECK_FALSE( controller.isRunInFlight() );
-  delete panel;
 }
 
 // Restored regression home (#595): SchemaFormBuilder must round-trip ARRAY
@@ -155,10 +158,12 @@ TEST_CASE( "runFullWorkflow and runUpToNode refuse duplicate submission while in
     ensureApp();
     TaskCenterGuard taskGuard;
   WorkflowSessionController controller;
-  // Heap + explicit delete: a stack QWidget outliving Catch2's teardown of
-  // the QApplication this binary lazily constructs segfaults at exit.
-  auto *panel = new TaskPanelHost();
-  controller.bindPanel( panel );
+  // Heap-owned, but never manually deleted: a stack QWidget outliving Catch2's
+  // teardown of the lazily constructed QApplication segfaults at exit, while a
+  // raw delete is skipped when a REQUIRE throws. unique_ptr preserves the
+  // lifetime shape and still releases the widget during exception unwinding.
+  auto panel = std::make_unique<TaskPanelHost>();
+  controller.bindPanel( panel.get() );
   controller.registerBuiltins();
 
     // Real definition registered by registerBuiltins() (builtin_definitions.cpp)
@@ -211,5 +216,4 @@ TEST_CASE( "runFullWorkflow and runUpToNode refuse duplicate submission while in
         controller.cancelActiveRun();
         REQUIRE_FALSE( controller.isRunInFlight() );
     }
-    delete panel;
-}
+  }

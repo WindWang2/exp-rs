@@ -216,8 +216,10 @@ TEST_CASE( "file sink: NDJSON on disk with size rotation and history bound", "[t
     // Rotation bound honored: at most maxFiles history files + the current
     // file. Rotation REPLACES the oldest history (bounded disk), so the
     // persisted total is ≤ written; what must hold is: nothing unbounded,
-    // the newest records are in the current file, every persisted line
-    // parses, and the current file exists with fresh content.
+    // rotation genuinely fired (200 records x ~140 bytes >> the 4096 cap,
+    // so a disabled or broken rotation is red, not green), the newest
+    // records are in the current file, every persisted line parses, and
+    // the current file exists with fresh content.
     size_t total = 0;
     int historyFiles = 0;
     for ( int i = 1; i <= 5; ++i )
@@ -227,15 +229,23 @@ TEST_CASE( "file sink: NDJSON on disk with size rotation and history bound", "[t
         {
             ++historyFiles;
             total += readLines( rotated ).size();
+            // A rotated file crossed the cap before rotating; it may overflow
+            // maxFileBytes by at most the one in-flight record, never more.
+            CHECK( std::filesystem::file_size( rotated ) <= options.maxFileBytes + 512 );
         }
     }
     total += readLines( current ).size();
     REQUIRE( historyFiles <= 2 ); // maxFiles bound honored
+    REQUIRE( historyFiles >= 1 ); // rotation really fired (upper bounds alone pass with rotation disabled)
     REQUIRE( total >= 1 );
     REQUIRE( total <= 200 );      // never more than what was written
     // The current file holds the TAIL of the stream (rotation keeps newest).
     const auto currentLines = readLines( current );
     REQUIRE_FALSE( currentLines.empty() );
+    REQUIRE( currentLines.size() < 200 ); // tail only — all 200 would mean rotation never fired
+    // The active file may overshoot the cap by at most the one record being
+    // written when the cap was hit (rotation triggers on the NEXT record).
+    CHECK( std::filesystem::file_size( current ) <= options.maxFileBytes + 512 );
 
     // Every persisted line parses as one JSON object with the schema tag.
     for ( const auto &line : readLines( current ) )

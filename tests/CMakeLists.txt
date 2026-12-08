@@ -55,7 +55,17 @@ function(sicnu_discover_tests NAME)
   endif()
   # Catch2 returns 4 when every selected case skips. Discovery registers
   # individual cases, so CTest must report these as skipped, not failed (#1750).
-  set(_discovery_props SKIP_RETURN_CODE 4)
+  # A caller-supplied SKIP_RETURN_CODE (the offline guard's 77, for example)
+  # replaces that default instead of duplicating the property key. Catch.cmake
+  # appends its own SKIP_RETURN_CODE 4 unless SKIP_IS_FAILURE is set, so an
+  # explicit caller value must opt out of that fallback as well.
+  set(_discovery_props "")
+  set(_sat_skip_is_failure "")
+  if("SKIP_RETURN_CODE" IN_LIST SDT_UNPARSED_ARGUMENTS)
+    set(_sat_skip_is_failure SKIP_IS_FAILURE)
+  else()
+    list(APPEND _discovery_props SKIP_RETURN_CODE 4)
+  endif()
   if(ENABLE_SANITIZERS)
     list(APPEND _discovery_props "ENVIRONMENT_MODIFICATION" "LSAN_OPTIONS=set:detect_leaks=0")
   endif()
@@ -105,6 +115,7 @@ function(sicnu_discover_tests NAME)
   # tries to run the test executable before it is linked.
   catch_discover_tests(${NAME}
     DISCOVERY_MODE PRE_TEST
+    ${_sat_skip_is_failure}
     ${_sat_prefix}
     ${_sat_spec}
     ${_dl_paths}
@@ -174,6 +185,9 @@ endfunction()
 # so the I/O contract suites build and run without the full vendored chain.
 # Fixtures are synthesized at runtime by the suites (repo convention).
 function(sicnu_add_io_test NAME)
+  # Forward caller-supplied ctest properties (notably SKIP_RETURN_CODE 77)
+  # instead of silently dropping them; TEST_PREFIX remains configurable.
+  cmake_parse_arguments(IOT "" "TEST_PREFIX" "" ${ARGN})
   add_executable(${NAME} ${NAME}.cpp)
   target_link_libraries(${NAME} PRIVATE
     Catch2::Catch2WithMain
@@ -191,11 +205,13 @@ function(sicnu_add_io_test NAME)
   set_target_properties(${NAME} PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
   )
-  if("${NAME}" STREQUAL "test_io_fabric_catalog")
-    sicnu_discover_tests(${NAME} TEST_PREFIX "test_fabric_catalog::test_io_fabric_catalog::")
-  else()
-    sicnu_discover_tests(${NAME} TEST_PREFIX "${NAME}::")
+  set(_iot_prefix "${NAME}::")
+  if(IOT_TEST_PREFIX)
+    set(_iot_prefix "${IOT_TEST_PREFIX}")
+  elseif("${NAME}" STREQUAL "test_io_fabric_catalog")
+    set(_iot_prefix "test_fabric_catalog::test_io_fabric_catalog::")
   endif()
+  sicnu_discover_tests(${NAME} TEST_PREFIX "${_iot_prefix}" ${IOT_UNPARSED_ARGUMENTS})
 endfunction()
 
 # Isolation runtime 5.0: light SDK test executables. Links only Catch2 +
@@ -522,7 +538,7 @@ target_include_directories(test_io_multidim PRIVATE ${NETCDF_INCLUDE_DIR})
 target_link_libraries(test_io_roundtrip_matrix PRIVATE ${NETCDF_LIBRARY})
 target_include_directories(test_io_roundtrip_matrix PRIVATE ${NETCDF_INCLUDE_DIR})
 sicnu_add_io_test(test_io_products)
-sicnu_add_io_test(test_io_doctor)
+sicnu_add_io_test(test_io_doctor SKIP_RETURN_CODE 77)
 # 8.0: cacheability/reproducibility doctor checks probe remote identities
 # over the shared loopback fixture.
 target_sources(test_io_doctor PRIVATE support/http_range_server.cpp)
@@ -621,7 +637,7 @@ if(WIN32)
 endif()
 
 # 7.0 STAC API client (loopback JSON fixture).
-sicnu_add_io_test(test_io_stac_client)
+sicnu_add_io_test(test_io_stac_client SKIP_RETURN_CODE 77)
 target_sources(test_io_stac_client PRIVATE support/http_stac_server.cpp support/http_range_server.cpp)
 if(WIN32)
   target_link_libraries(test_io_stac_client PRIVATE ws2_32)
@@ -629,7 +645,7 @@ endif()
 
 # 8.0 identity primitives: SHA-256 vectors, ISO-8601 normalization and
 # fail-closed remote identity tokens (shared HTTP fixture).
-sicnu_add_io_test(test_io_identity)
+sicnu_add_io_test(test_io_identity SKIP_RETURN_CODE 77)
 target_sources(test_io_identity PRIVATE support/http_range_server.cpp)
 if(WIN32)
   target_link_libraries(test_io_identity PRIVATE ws2_32)
@@ -22398,6 +22414,11 @@ foreach(_sicnu_w2b_test IN ITEMS
     sicnu_add_buildci_static_test(${_sicnu_w2b_test})
   endif()
 endforeach()
+
+# Issue sweep 2026-12-08: io-test registration contract case (cluster W3-23).
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test_tests_swarm_w3_23.cpp")
+  sicnu_add_buildci_static_test(test_tests_swarm_w3_23)
+endif()
 
 # Issue sweep 2026-12-08: script gate wiring (clusters W2b-21/W2b-22/W2b-27).
 # These entries are intentionally ctest lanes rather than workflow-only steps:

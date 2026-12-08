@@ -21,7 +21,9 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <chrono>
+#include <functional>
 #include <future>
+#include <memory>
 #include <thread>
 
 static const char *NL = "\n";
@@ -384,20 +386,24 @@ TEST_CASE( "the session identity resolver returns on first sight, never deadlock
   // The probe runs on the calling thread; bounded via a detached worker and
   // a wait_for — on the regression this fails in seconds instead of hanging
   // the binary (the detached thread stays stuck; process exit is clean).
-  HttpRangeServer server( payloadOfSize( 2048 ) );
-  server.setEtag( "\"resolver-first-sight-1\"" );
-  auto resolver = sicnu::geo::makeRemoteInputIdentityResolver();
-
-  std::promise<std::string> promise;
-  std::future<std::string> future = promise.get_future();
-  std::thread worker( [&promise, &resolver, &server] {
+  // Own every captured object by shared_ptr. If the regression reappears and
+  // the 30 s bounded wait times out, this test returns while the detached
+  // worker is still blocked; reference captures of stack objects would then
+  // become a use-after-free outside the test harness's control.
+  auto server = std::make_shared<HttpRangeServer>( payloadOfSize( 2048 ) );
+  server->setEtag( "\"resolver-first-sight-1\"" );
+  auto resolver = std::make_shared<std::function<std::string( const std::string & )>>(
+      sicnu::geo::makeRemoteInputIdentityResolver() );
+  auto promise = std::make_shared<std::promise<std::string>>();
+  std::future<std::string> future = promise->get_future();
+  std::thread worker( [promise, resolver, server] {
     try
     {
-      promise.set_value( resolver( server.url() ) );
+      promise->set_value( ( *resolver )( server->url() ) );
     }
     catch ( ... )
     {
-      try { promise.set_exception( std::current_exception() ); } catch ( ... ) {}
+      try { promise->set_exception( std::current_exception() ); } catch ( ... ) {}
     }
   } );
   worker.detach();

@@ -1683,38 +1683,23 @@ TEST_CASE( "Map-tool startEditing is refused while the shell holds the lease (W1
   armModalRecorder( &modals, QMessageBox::Ok, 2 );
   QgsVectorLayerTools *tools = QgisApp::instance()->vectorLayerTools();
   REQUIRE( tools != nullptr );
-  QgsVectorLayer *sibling = nullptr;
-  for ( QgsMapLayer *l : QgsProject::instance()->mapLayers() )
-  {
-    auto *v = qobject_cast<QgsVectorLayer *>( l );
-    if ( v && v != fxAsset.layer )
-    {
-      const auto id = sicnu::data::AssetId::fromString(
-        v->customProperty( QStringLiteral( "sicnu/assetId" ) ).toString() );
-      if ( id && *id == fxAsset.assetId )
-      {
-        sibling = v;
-        break;
-      }
-    }
-  }
-  if ( sibling )
-  {
-    // Sibling exists (multi-display layout): starting edit on it is
-    // refused while the shell session holds the lease.
-    CHECK_FALSE( tools->startEditing( sibling ) );
-    CHECK_FALSE( sibling->isEditable() );
-    // The refusal left the asset with exactly the shell's one lease.
-    CHECK( editLeaseCount( *fxAsset.dataManager, fxAsset.assetId ) == 1 );
-    CHECK( fxAsset.dataManager->hasActiveEditLease( fxAsset.assetId ) );
-  }
-  else
-  {
-    // No sibling in this layout: the same-layer start is a no-op that
-    // must not disturb the held lease.
-    CHECK( tools->startEditing( fxAsset.layer ) );
-    CHECK( editLeaseCount( *fxAsset.dataManager, fxAsset.assetId ) == 1 );
-  }
+  // Create the second asset-backed view explicitly. The auto-display fixture
+  // otherwise contains only one Display Layer, so the refusal branch below
+  // used to be silently skipped by the fallback same-layer no-op.
+  auto *sibling = new QgsVectorLayer( vector_test_fixtures::syntheticGeoJsonPath(),
+                                      QStringLiteral( "w1b_sibling" ),
+                                      QStringLiteral( "ogr" ) );
+  REQUIRE( sibling->isValid() );
+  sibling->setCustomProperty( QStringLiteral( "sicnu/assetId" ), fxAsset.assetId.toString() );
+  REQUIRE( QgsProject::instance()->addMapLayer( sibling ) == sibling );
+
+  // Starting edit on the sibling is refused while the shell session holds
+  // the asset's exclusive lease.
+  CHECK_FALSE( tools->startEditing( sibling ) );
+  CHECK_FALSE( sibling->isEditable() );
+  // The refusal left the asset with exactly the shell's one lease.
+  CHECK( editLeaseCount( *fxAsset.dataManager, fxAsset.assetId ) == 1 );
+  CHECK( fxAsset.dataManager->hasActiveEditLease( fxAsset.assetId ) );
 
   // End the shell session: the asset is unlocked.
   REQUIRE( QgisApp::instance()->toggleEditing( fxAsset.layer ) );

@@ -41,6 +41,85 @@ struct SequenceUse
     int line = 0;
 };
 
+// Qt's StandardKey-to-sequence table lives in QtGui, while this scanner is a
+// QtCore-only target. Canonicalize the small explicit vocabulary used by the
+// scanned shell sources instead; unknown future standard keys keep the old
+// std:<name> spelling rather than pretending to be a literal sequence.
+QString normalizeSequenceText( const QString &text )
+{
+    QString key = text.simplified().remove( QLatin1Char( ' ' ) ).toUpper();
+    bool ctrl = false;
+    bool shift = false;
+    bool alt = false;
+    bool meta = false;
+    while ( true )
+    {
+        if ( key.startsWith( QLatin1String( "CTRL+" ) ) )
+        {
+            ctrl = true;
+            key.remove( 0, 5 );
+        }
+        else if ( key.startsWith( QLatin1String( "CONTROL+" ) ) )
+        {
+            ctrl = true;
+            key.remove( 0, 8 );
+        }
+        else if ( key.startsWith( QLatin1String( "SHIFT+" ) ) )
+        {
+            shift = true;
+            key.remove( 0, 6 );
+        }
+        else if ( key.startsWith( QLatin1String( "ALT+" ) ) )
+        {
+            alt = true;
+            key.remove( 0, 4 );
+        }
+        else if ( key.startsWith( QLatin1String( "META+" ) ) )
+        {
+            meta = true;
+            key.remove( 0, 5 );
+        }
+        else
+        {
+            break;
+        }
+    }
+
+    QStringList parts;
+    if ( ctrl )
+        parts << QStringLiteral( "CTRL" );
+    if ( shift )
+        parts << QStringLiteral( "SHIFT" );
+    if ( alt )
+        parts << QStringLiteral( "ALT" );
+    if ( meta )
+        parts << QStringLiteral( "META" );
+    parts << key;
+    return parts.join( QLatin1Char( '+' ) );
+}
+
+QString normalizeStandardSequence( const QString &name )
+{
+    static const QMap<QString, QString> standardSequences = {
+        { QStringLiteral( "New" ), QStringLiteral( "Ctrl+N" ) },
+        { QStringLiteral( "Open" ), QStringLiteral( "Ctrl+O" ) },
+        { QStringLiteral( "Save" ), QStringLiteral( "Ctrl+S" ) },
+        { QStringLiteral( "Quit" ), QStringLiteral( "Ctrl+Q" ) },
+        { QStringLiteral( "Undo" ), QStringLiteral( "Ctrl+Z" ) },
+        { QStringLiteral( "Redo" ), QStringLiteral( "Ctrl+Shift+Z" ) },
+        { QStringLiteral( "Cut" ), QStringLiteral( "Ctrl+X" ) },
+        { QStringLiteral( "Copy" ), QStringLiteral( "Ctrl+C" ) },
+        { QStringLiteral( "Paste" ), QStringLiteral( "Ctrl+V" ) },
+        { QStringLiteral( "Delete" ), QStringLiteral( "Delete" ) },
+        { QStringLiteral( "ZoomIn" ), QStringLiteral( "Ctrl++" ) },
+        { QStringLiteral( "ZoomOut" ), QStringLiteral( "Ctrl+-" ) },
+    };
+    const auto it = standardSequences.constFind( name );
+    if ( it != standardSequences.constEnd() )
+        return normalizeSequenceText( it.value() );
+    return QStringLiteral( "std:%1" ).arg( name );
+}
+
 QVector<SequenceUse> collectSequenceUses( const QString &source )
 {
     QVector<SequenceUse> uses;
@@ -60,13 +139,12 @@ QVector<SequenceUse> collectSequenceUses( const QString &source )
         auto m = stringLit.globalMatch( lines.at( i ) );
         while ( m.hasNext() )
         {
-            uses.append( { m.next().captured( 1 ).toUpper(), i + 1 } );
+            uses.append( { normalizeSequenceText( m.next().captured( 1 ) ), i + 1 } );
         }
         m = stdLit.globalMatch( lines.at( i ) );
         while ( m.hasNext() )
         {
-            uses.append( { QStringLiteral( "std:%1" ).arg( m.next().captured( 1 ) ),
-                           i + 1 } );
+            uses.append( { normalizeStandardSequence( m.next().captured( 1 ) ), i + 1 } );
         }
         // Enum-form bindings (review A4): previously invisible to every
         // conflict scan. Normalized "CTRL+F1" spelling so cross-form
@@ -85,6 +163,19 @@ QVector<SequenceUse> collectSequenceUses( const QString &source )
 }
 
 } // namespace
+
+TEST_CASE( "Shortcuts: scanner canonicalizes standard, literal, and enum forms",
+           "[ux4][shortcuts][a11y]" )
+{
+    const QVector<SequenceUse> uses = collectSequenceUses( QStringLiteral(
+        "a.setShortcut( QKeySequence::New );\n"
+        "b.setShortcut( QKeySequence( QStringLiteral( \"Ctrl+N\" ) ) );\n"
+        "c.setShortcut( QKeySequence( Qt::CTRL | Qt::Key_N ) );\n" ) );
+    REQUIRE( uses.size() == 3 );
+    CHECK( uses[0].sequence == QStringLiteral( "CTRL+N" ) );
+    CHECK( uses[1].sequence == uses[0].sequence );
+    CHECK( uses[2].sequence == uses[0].sequence );
+}
 
 TEST_CASE( "Shortcuts: no duplicate key sequences in the shell action host",
            "[ux4][shortcuts][a11y]" )

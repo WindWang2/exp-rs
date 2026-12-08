@@ -105,9 +105,7 @@ TEST_CASE( "studio verifier hook: rules really run over the faulted artifact",
 {
     if ( !projDataAvailable() )
     {
-        WARN( "PROJ database not locatable on this host — the hook cannot "
-              "materialize a CRS; lane not testable here (see R2 P1-2)" );
-        return;
+        SKIP( "PROJ database not locatable on this host" );
     }
 
     SECTION( "the referenced rules run and the declared must_fail is observed" )

@@ -59,6 +59,7 @@ std::string envOrEmpty( const char *name )
     return value ? std::string( value ) : std::string();
 }
 
+#ifdef _WIN32
 /// True when `path` looks like a native Windows absolute path. PROJ 9 on
 /// Windows cannot resolve an MSYS path such as /c/deps/... — it reports the
 /// same "cannot find proj.db" as an unset variable, which is the trap this
@@ -69,6 +70,7 @@ bool looksNativeWindowsPath( const std::string &path )
         return true;
     return false;
 }
+#endif
 
 } // namespace
 
@@ -87,10 +89,16 @@ TEST_CASE( "GDAL and PROJ resolve their data without environment tricks",
     const std::string effectiveProj = !projData.empty() ? projData : projLib;
     if ( !effectiveProj.empty() )
     {
-        // Catch trap #1 explicitly: a Unix-style path silently behaves like
-        // an unset variable, which is worse than an obvious mistake.
         INFO( "PROJ data path: " << effectiveProj );
+#ifdef _WIN32
+        // Catch trap #1 explicitly: a Unix-style path silently behaves like
+        // an unset variable, which is worse than an obvious mistake. The trap
+        // is Windows-only (native PROJ 9 cannot resolve MSYS paths there); on
+        // POSIX a healthy native path such as /usr/share/proj has no drive
+        // letter, so asserting one here was exactly the false red this suite
+        // exists to eliminate.
         CHECK( looksNativeWindowsPath( effectiveProj ) );
+#endif
         CHECK( QDir( QString::fromStdString( effectiveProj ) ).exists() );
     }
 

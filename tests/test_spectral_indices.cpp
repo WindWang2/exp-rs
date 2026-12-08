@@ -99,17 +99,17 @@ TEST_CASE("EVI basic calculation", "[spectral][evi]")
 
 TEST_CASE("EVI handles zero denominator", "[spectral][evi]")
 {
-    // Denominator = NIR + 6*Red - 7.5*Blue + 1
-    // With NIR=0, Red=0, Blue=0 → denom=1, so no zero issue
-    // But if denom happens to be 0 (unlikely with +1 term), should return NaN
-    std::vector<float> nir = {0.0f};
-    std::vector<float> red = {0.0f};
-    std::vector<float> blue = {0.0f};
-    std::vector<float> out(1);
+    // Denominator = NIR + 6*Red - 7.5*Blue + 1. Pixel 0 is the positive
+    // control (denominator 1); pixel 1 is exactly zero in float arithmetic:
+    // 0.5 + 6*1 - 7.5*1 + 1 = 0.
+    std::vector<float> nir = {0.0f, 0.5f};
+    std::vector<float> red = {0.0f, 1.0f};
+    std::vector<float> blue = {0.0f, 1.0f};
+    std::vector<float> out(2);
 
-    SpectralIndices::evi(nir.data(), red.data(), blue.data(), out.data(), 1);
-    // denom = 0 + 0 - 0 + 1 = 1, so result = 0
+    SpectralIndices::evi(nir.data(), red.data(), blue.data(), out.data(), 2);
     REQUIRE_THAT(out[0], Catch::Matchers::WithinAbs(0.0f, 0.001f));
+    REQUIRE(std::isnan(out[1]));
 }
 
 // --- SAVI ---
@@ -173,48 +173,49 @@ TEST_CASE("MNDWI basic calculation", "[spectral][mndwi]")
 // --- Integration with GdalDatasetWrapper ---
 
 #include "processing/gdal/gdal_dataset_wrapper.h"
-#include <QFileInfo>
+#include <QTemporaryDir>
+#include <gdal.h>
+
+#include <array>
 
 TEST_CASE("NDVI works with GdalDatasetWrapper band data", "[spectral][ndvi][integration]")
 {
-    // Use a multi-band raster; for NDVI we need NIR and Red bands
-    // phr_xs.tif has 4 bands (Blue, Green, Red, NIR for Pleiades)
-    QString base = QFileInfo(__FILE__).absolutePath();
-    QString path = QFileInfo(base + "/../data/phr_xs.tif").absoluteFilePath();
+    // Deterministic four-band fixture: band 3 is red, band 4 is NIR.
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("ndvi_source.tif"));
+
+    constexpr int w = 2;
+    constexpr int h = 1;
+    const std::array<double, 6> geoTransform = { 0.0, 1.0, 0.0, 0.0, 0.0, -1.0 };
+    GdalDatasetWrapper writer;
+    QString error;
+    REQUIRE(writer.create(path, w, h, 4, GDT_Float32, geoTransform, QString(), &error));
+    const std::vector<float> zero = { 0.0f, 0.0f };
+    const std::vector<float> redValues = { 0.1f, 0.2f };
+    const std::vector<float> nirValues = { 0.5f, 0.2f };
+    REQUIRE(writer.writeBandWindow(1, 0, 0, w, h, zero.data()));
+    REQUIRE(writer.writeBandWindow(2, 0, 0, w, h, zero.data()));
+    REQUIRE(writer.writeBandWindow(3, 0, 0, w, h, redValues.data()));
+    REQUIRE(writer.writeBandWindow(4, 0, 0, w, h, nirValues.data()));
+    REQUIRE(writer.closeWithError(&error));
 
     GdalDatasetWrapper ds;
-    if (!ds.open(path)) {
-        WARN("phr_xs.tif not found, skipping integration test");
-        return;
-    }
+    REQUIRE(ds.open(path));
+    REQUIRE(ds.width() == w);
+    REQUIRE(ds.height() == h);
+    REQUIRE(ds.bandCount() == 4);
 
-    int w = ds.width();
-    int h = ds.height();
-    int n = w * h;
-
+    constexpr int n = w * h;
     std::vector<float> red(n), nir(n), out(n);
-    // Pleiades: Band 1=Blue, 2=Green, 3=Red, 4=NIR
-    if (ds.bandCount() < 4) {
-        WARN("phr_xs.tif has < 4 bands, skipping");
-        return;
-    }
-
     REQUIRE(ds.readBandData(3, red.data(), w, h));
     REQUIRE(ds.readBandData(4, nir.data(), w, h));
+    REQUIRE(red == redValues);
+    REQUIRE(nir == nirValues);
 
-    bool ok = SpectralIndices::ndvi(nir.data(), red.data(), out.data(), n);
-    REQUIRE(ok);
-
-    // Verify output is in valid range [-1, 1] for non-NaN pixels
-    int validCount = 0;
-    for (int i = 0; i < n; i++) {
-        if (!std::isnan(out[i])) {
-            REQUIRE(out[i] >= -1.0f);
-            REQUIRE(out[i] <= 1.0f);
-            validCount++;
-        }
-    }
-    REQUIRE(validCount > 0);
+    REQUIRE(SpectralIndices::ndvi(nir.data(), red.data(), out.data(), n));
+    REQUIRE_THAT(out[0], Catch::Matchers::WithinAbs(2.0 / 3.0, 0.001));
+    REQUIRE_THAT(out[1], Catch::Matchers::WithinAbs(0.0, 0.001));
 }
 
 // --- Foundation 5.0 (Milestone B2) index families ---------------------------

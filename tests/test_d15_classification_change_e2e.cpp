@@ -136,7 +136,8 @@ namespace
 
   // Analytic class signatures over 4 bands (B, G, R, NIR); separations are
   // >= 20 sigma for the fixture sigma of 0.01.
-  constexpr double kSignatures[5][4] = {
+  constexpr size_t kSignatureCount = 5;
+  constexpr double kSignatures[kSignatureCount][4] = {
     { 0.00, 0.00, 0.00, 0.00 },   // 0 masked
     { 0.05, 0.03, 0.02, 0.01 },   // 1 water
     { 0.04, 0.08, 0.05, 0.60 },   // 2 vegetation
@@ -171,10 +172,14 @@ namespace
           s.t2[static_cast<size_t>( b ) * w * h + p] = static_cast<float>( kSignatures[cls][b] + 0.01 * noise.normal() );
         }
       }
-    // T2: rewrite a 32x32 vegetation block (rows 96..127, cols 160..191,
-    // inside the vegetation quadrant) as built.
-    for ( int y = 96; y <= 127; ++y )
-      for ( int x = 160; x <= 191; ++x )
+    // T2: rewrite one eighth-sized vegetation block as built. At the canonical
+    // 256x256 scene this is exactly rows 96..127, cols 160..191; deriving the
+    // window keeps smaller reusable scenes inside their allocated capacity.
+    const int block = std::max( 1, std::min( w, h ) / 8 );
+    const int y0 = 3 * h / 8;
+    const int x0 = 5 * w / 8;
+    for ( int y = y0; y < y0 + block && y < h; ++y )
+      for ( int x = x0; x < x0 + block && x < w; ++x )
       {
         const size_t p = static_cast<size_t>( y ) * w + x;
         s.truth2[p] = 3;
@@ -252,8 +257,12 @@ TEST_CASE( "Lab03 landcover contract grades the classified artifact at 100",
 
   std::vector<float> t1( static_cast<size_t>( w ) * h * 4 );
   for ( size_t p = 0; p < truth.size(); ++p )
+  {
+    const uint8_t cls = truth[p];
+    REQUIRE( cls < kSignatureCount );
     for ( int b = 0; b < 4; ++b )
-      t1[static_cast<size_t>( b ) * truth.size() + p] = static_cast<float>( kSignatures[truth[p]][b] + 0.01 * noise.normal() );
+      t1[static_cast<size_t>( b ) * truth.size() + p] = static_cast<float>( kSignatures[cls][b] + 0.01 * noise.normal() );
+  }
 
   const std::string t1Path = dir.filePath( "lab_t1.tif" ).toStdString();
   const std::string t2Path = dir.filePath( "lab_t2.tif" ).toStdString();

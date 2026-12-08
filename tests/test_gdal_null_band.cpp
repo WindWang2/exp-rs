@@ -77,32 +77,27 @@ TEST_CASE("Valid band handle works correctly", "[gdal][nullband]")
 
 #include "processing/gdal/gdal_dataset_wrapper.h"
 
-TEST_CASE("Null band guard prevents write to invalid band", "[gdal][nullband]")
+TEST_CASE("Production writeBandWindow rejects an invalid band after a valid write", "[gdal][nullband]")
 {
-    ensureGdalRegistered();
-    // This test demonstrates the pattern the dialog code should use:
-    // check for null band before calling GDALRasterIO
-    GDALDriverH driver = GDALGetDriverByName("MEM");
-    REQUIRE(driver != nullptr);
+    // Drive the production wrapper write path rather than re-implementing the
+    // if(band) guard locally. /vsimem is process-local, so the fixed filename
+    // cannot collide across parallel test processes.
+    const std::array<double, 6> gt{0.0, 1.0, 0.0, 0.0, 0.0, -1.0};
+    QString error;
 
-    GDALDatasetH ds = GDALCreate(driver, "", 4, 4, 0, GDT_Float32, nullptr);
-    REQUIRE(ds != nullptr);
+    GdalDatasetWrapper zeroBand;
+    REQUIRE_FALSE(zeroBand.create(QStringLiteral("/vsimem/nullband-zero.tif"),
+                                  4, 4, 0, GDT_Float32, gt, QString(), &error));
+    REQUIRE(error.contains(QStringLiteral("band count"), Qt::CaseInsensitive));
 
-    GDALRasterBandH band = GDALGetRasterBand(ds, 1);
-
-    // The guard pattern: check for null before writing
-    bool wroteOk = false;
-    if (band) {
-        std::vector<float> data(16, 1.0f);
-        CPLErr err = GDALRasterIO(band, GF_Write, 0, 0, 4, 4,
-                                   data.data(), 4, 4, GDT_Float32, 0, 0);
-        wroteOk = (err == CE_None);
-    }
-
-    // Should not have written because band was null
-    REQUIRE_FALSE(wroteOk);
-
-    GDALClose(ds);
+    GdalDatasetWrapper writer;
+    REQUIRE(writer.create(QStringLiteral("/vsimem/nullband-one.tif"),
+                          4, 4, 1, GDT_Float32, gt, QString(), &error));
+    std::vector<float> data(16, 1.0f);
+    REQUIRE(writer.writeBandWindow(1, 0, 0, 4, 4, data.data()));
+    // The positive control proves the dataset is writable; band 2 reaches the
+    // same production out-of-range/null-band guard and must fail truthfully.
+    REQUIRE_FALSE(writer.writeBandWindow(2, 0, 0, 4, 4, data.data()));
 }
 
 TEST_CASE("GdalDatasetWrapper handles out-of-bounds bands safely", "[gdal][nullband]")

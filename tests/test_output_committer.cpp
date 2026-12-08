@@ -331,8 +331,10 @@ TEST_CASE( "A committed output defaults to opt-in display (no signal unless aske
   AlgorithmOutputRequest request =
     rasterRequest( dir, QStringLiteral( "samples/dem_sample.tif" ),
                    QStringLiteral( "ndvi_stable.tif" ), /*autoLoad=*/false );
-  // Reset to the type's default to assert the default, not the helper's arg.
-  request.autoLoad = false;
+  // Copy the field from a fresh instance so this case asserts the type's
+  // default rather than a local true/false literal.
+  const AlgorithmOutputRequest typeDefaults;
+  request.autoLoad = typeDefaults.autoLoad;
 
   const CommitResult result = committer.commit( request );
 

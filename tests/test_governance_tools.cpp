@@ -30,6 +30,21 @@ Json::Value parseInput( const QString &json )
     return parsed;
 }
 
+class ScopedWorkspaceService
+{
+  public:
+    explicit ScopedWorkspaceService( WorkspaceService *service )
+    {
+        sicnu::agent::AgentServices::instance().setWorkspaceService( service );
+    }
+    ~ScopedWorkspaceService()
+    {
+        sicnu::agent::AgentServices::instance().setWorkspaceService( nullptr );
+    }
+    ScopedWorkspaceService( const ScopedWorkspaceService & ) = delete;
+    ScopedWorkspaceService &operator=( const ScopedWorkspaceService & ) = delete;
+};
+
 } // namespace
 
 TEST_CASE( "Governance tools return bounded structured results", "[agent][governance_tools]" )
@@ -40,9 +55,10 @@ TEST_CASE( "Governance tools return bounded structured results", "[agent][govern
     WorkspaceService service;
     REQUIRE( service.openStore( dir.filePath( QStringLiteral( "gov.db" ) ) ) );
 
-    // Seed: 60 assets across sensors, one result, one run, one lineage chain.
+    // Seed: 120 assets across sensors (enough to overflow the tool's 100-row
+    // page cap), one result, one run, one lineage chain.
     QVector<GovernedAsset> assets;
-    for ( int i = 0; i < 60; ++i )
+    for ( int i = 0; i < 120; ++i )
     {
         GovernedAsset a;
         a.assetId = QStringLiteral( "g-%1" ).arg( i );
@@ -70,7 +86,7 @@ TEST_CASE( "Governance tools return bounded structured results", "[agent][govern
     REQUIRE( service.store().upsertResult( result ).operator bool() );
 
     sicnu::agent::spatial_tools::registerGovernanceTools();
-    sicnu::agent::AgentServices::instance().setWorkspaceService( &service );
+    ScopedWorkspaceService scopedService( &service );
     auto &registry = sicnu::agent::spatial_tools::SpatialToolRegistry::instance();
 
     SECTION( "project:summary reports counts and facets" )
@@ -81,7 +97,7 @@ TEST_CASE( "Governance tools return bounded structured results", "[agent][govern
         REQUIRE( tool != nullptr );
         const auto out = tool->execute( parseInput( QStringLiteral( "{}" ) ) );
         REQUIRE( out.success );
-        REQUIRE( out.output["counts"]["assets"].asInt64() == 60 );
+        REQUIRE( out.output["counts"]["assets"].asInt64() == 120 );
         REQUIRE( out.output["counts"]["results"].asInt64() == 1 );
         REQUIRE( out.output["facets"]["sensor"].isArray() );
     }
@@ -96,13 +112,19 @@ TEST_CASE( "Governance tools return bounded structured results", "[agent][govern
         const auto out = tool->execute( input );
         REQUIRE( out.success );
         // limit is clamped to the tool bound (100), never the requested 10000.
-        REQUIRE( out.output["items"].size() <= 100 );
-        REQUIRE( out.output["total"].asInt64() == 60 );
+        REQUIRE( out.output["items"].size() == 100 );
+        REQUIRE( out.output["total"].asInt64() == 120 );
+
+        input = parseInput( QStringLiteral( "{\"set\":\"assets\",\"limit\":0}" ) );
+        const auto clampedLow = tool->execute( input );
+        REQUIRE( clampedLow.success );
+        REQUIRE( clampedLow.output["items"].size() == 1 );
+        REQUIRE( clampedLow.output["total"].asInt64() == 120 );
 
         input = parseInput( QStringLiteral( "{\"set\":\"assets\",\"sensor\":\"S2\",\"limit\":10}" ) );
         const auto filtered = tool->execute( input );
         REQUIRE( filtered.success );
-        REQUIRE( filtered.output["total"].asInt64() == 30 );
+        REQUIRE( filtered.output["total"].asInt64() == 60 );
         REQUIRE( filtered.output["items"].size() == 10 );
     }
 
@@ -179,5 +201,4 @@ TEST_CASE( "Governance tools return bounded structured results", "[agent][govern
         REQUIRE( downOut.output["count"].asInt64() == 3 );
     }
 
-    sicnu::agent::AgentServices::instance().setWorkspaceService( nullptr );
 }

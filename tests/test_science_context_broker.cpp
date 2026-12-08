@@ -247,10 +247,18 @@ TEST_CASE( "registry and asset invalidation", "[science_context]" )
     auto r2 = broker.synthesize( req );
     CHECK( r2.cacheHit == true );
     broker.assets().setCatalogGeneration( 2 ); // invalidates asset cache + key changes
-    broker.cache().clear();
-    broker.recipes().setRegistryRevision( 99 );
     auto r3 = broker.synthesize( req );
     CHECK( r3.cacheHit == false );
+    CHECK( r3.bundle.sources.assets.revision == std::uint64_t{ 2 } );
+    CHECK( r3.bundle.sources.plannerFacts.revision == std::uint64_t{ 2 } );
+
+    // Re-cache the generation-2 bundle before changing the recipe revision:
+    // the next miss can then only be explained by the registry revision key.
+    auto r4 = broker.synthesize( req );
+    CHECK( r4.cacheHit == true );
+    broker.recipes().setRegistryRevision( 99 );
+    auto r5 = broker.synthesize( req );
+    CHECK( r5.cacheHit == false );
 }
 
 TEST_CASE( "autonomy L2 no autonomous exec", "[science_context]" )

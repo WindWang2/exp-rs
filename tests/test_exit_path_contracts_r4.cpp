@@ -23,6 +23,8 @@
 #include <processing/framework/task_center.h>
 #include <jobs/job_engine.h>
 
+#include <QProcess>
+
 #include <cstdio>
 #include <string>
 
@@ -98,12 +100,37 @@ TEST_CASE( "Exit path: terminal shutdown tolerates late cleanup call", "[teardow
   REQUIRE( QCoreApplication::instance() != nullptr );
 }
 
+TEST_CASE( "Exit path child: exitQgis without QGIS application", "[.exitqgis-child]" )
+{
+  // This hidden case runs in a fresh child process selected by exact name.
+  // No ensureApp() call here: the contract under test is the true zero-app
+  // state, which is impossible to recreate in the parent once any other
+  // case has constructed QgsApplication.
+  REQUIRE( QCoreApplication::instance() == nullptr );
+  QgsApplication::exitQgis();
+  QgsApplication::exitQgis();
+  REQUIRE( QCoreApplication::instance() == nullptr );
+}
+
 TEST_CASE( "Exit path: exitQgis idempotent with and without QGIS application", "[teardown][r4]" )
 {
   REQUIRE( ensureApp() != nullptr );
-  // No QgsApplication instance in this binary; every exitQgis sub-step must
-  // guard "don't create just to delete" instead of instantiating singletons.
+  // In-process coverage: repeated exitQgis() calls are safe when a
+  // QgsApplication exists.
   QgsApplication::exitQgis();
   QgsApplication::exitQgis();
   REQUIRE( QCoreApplication::instance() != nullptr );
+
+  // Zero-application coverage needs a process that has never constructed
+  // the singleton. Run only the hidden child case above; a failure or crash
+  // there is surfaced through the child exit status/code.
+  QProcess child;
+  child.setProcessChannelMode( QProcess::MergedChannels );
+  child.start( QCoreApplication::applicationFilePath(),
+               { QStringLiteral( "Exit path child: exitQgis without QGIS application" ) } );
+  REQUIRE( child.waitForStarted( 10000 ) );
+  REQUIRE( child.waitForFinished( 30000 ) );
+  INFO( child.readAll().toStdString() );
+  REQUIRE( child.exitStatus() == QProcess::NormalExit );
+  REQUIRE( child.exitCode() == 0 );
 }

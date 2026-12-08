@@ -384,15 +384,30 @@ TEST_CASE( "hostile strings are stored verbatim and read back intact",
         "quote\" backslash\\ newline\n tab\t unicode-\xe6\xb5\x8b\xe8\xaf\x95 emoji-\xf0\x9f\x8c\x8d";
     const std::string run = "r4-hostile-1";
     ledger.recordPlanBinding( run, hostile, hostile, hostile, hostile, hostile );
+    bool bindingFound = false;
     for ( const Json::Value &binding : ledger.planBindings() )
     {
         if ( binding["run_id"].asString() != run )
             continue;
+        bindingFound = true;
         CHECK( binding["goal"].asString() == hostile );
         CHECK( binding["plan_fingerprint"].asString() == hostile );
     }
-    ledger.recordDecision( hostile, hostile, "unresolved", hostile, Json::Value() );
-    CHECK_FALSE( ledger.decisions().isNull() );
+    REQUIRE( bindingFound );
+
+    const std::string decisionId =
+        ledger.recordDecision( hostile, hostile, "unresolved", hostile, Json::Value() );
+    bool decisionFound = false;
+    for ( const Json::Value &decision : ledger.decisions() )
+    {
+        if ( decision["id"].asString() != decisionId )
+            continue;
+        decisionFound = true;
+        CHECK( decision["kind"].asString() == hostile );
+        CHECK( decision["subject"].asString() == hostile );
+        CHECK( decision["note"].asString() == hostile );
+    }
+    REQUIRE( decisionFound );
 }
 
 // — concurrency: parallel writers never corrupt or lose the bound ————————

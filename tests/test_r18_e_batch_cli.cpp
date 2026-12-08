@@ -129,5 +129,14 @@ TEST_CASE( "r18e T301b: a clean directory behaves exactly as before",
   CHECK( summary.graded == 2 );
   CHECK( summary.refusedEntries.isEmpty() );
 
+  // Read the published CSV back: summary counters alone cannot detect a
+  // missing, truncated, or malformed classroom export.
+  QFile csv( csvPath );
+  REQUIRE( csv.open( QIODevice::ReadOnly ) );
+  const QString csvText = QString::fromUtf8( csv.readAll() );
+  CHECK( csvText.contains( QStringLiteral( "student_id,lab_id,score,verdict,top_deduction,artifact_path" ) ) );
+  CHECK( csvText.contains( QStringLiteral( "s01,labX,90.0,pass" ) ) );
+  CHECK( csvText.contains( QStringLiteral( "s02,labX,90.0,pass" ) ) );
+
   std::filesystem::remove_all( root );
 }

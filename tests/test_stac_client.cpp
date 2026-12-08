@@ -38,43 +38,8 @@ struct AllowPrivateEnvGuard
 
 TEST_CASE("STAC URL construction", "[agent][stac]")
 {
-    SECTION("Search endpoint format")
-    {
-        QString endpoint = "https://example.com/stac";
-        QString expectedSearchUrl = endpoint + "/search";
-        REQUIRE(expectedSearchUrl == "https://example.com/stac/search");
-    }
-
-    SECTION("Query parameters")
-    {
-        QUrlQuery query;
-        query.addQueryItem("collections", "landsat-8");
-        query.addQueryItem("datetime", "2023-01-01/2023-12-31");
-        query.addQueryItem("bbox", "-180,-90,180,90");
-
-        QString queryString = query.toString();
-        REQUIRE(queryString.contains("collections=landsat-8"));
-        REQUIRE(queryString.contains("datetime="));
-        REQUIRE(queryString.contains("bbox="));
-    }
-
-    SECTION("Empty parameters")
-    {
-        QUrlQuery query;
-        QString queryString = query.toString();
-        REQUIRE(queryString.isEmpty());
-    }
-
-    SECTION("URL with query")
-    {
-        QUrl url("https://example.com/stac/search");
-        QUrlQuery query;
-        query.addQueryItem("collections", "sentinel-2");
-        url.setQuery(query);
-
-        REQUIRE(url.toString().contains("collections=sentinel-2"));
-    }
-
+    // URL-shape assertions below exercise StacClient::buildSearchUrl itself;
+    // Qt's own QUrl/QUrlQuery string behavior is not the contract under test.
     SECTION("StacClient::buildSearchUrl")
     {
         const QUrl url = StacClient::buildSearchUrl(

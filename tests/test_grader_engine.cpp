@@ -1177,6 +1177,60 @@ TEST_CASE( "hard constraints: forbidden evidence zeroes, required evidence gates
         CHECK_FALSE( outcome.report.hardConstraintOutcomes[0].violated );
     }
 
+    SECTION( "required evidence gate: present key in the wrong state violates" )
+    {
+        HardConstraint hc;
+        hc.constraintId = "hc-manifest";
+        hc.mode = HardConstraint::Mode::RequiredEvidence;
+        hc.evidenceKey = "dataset_manifest";
+        hc.effect = HardConstraint::Effect::Cap;
+        hc.capPoints = 40.0;
+        hc.fact.expectedState = "verified";
+        rubric.hardConstraints.push_back( hc );
+
+        GradeEvidence evidence = stageEvidence();
+        GradeEvidenceItem manifest;
+        manifest.evidenceId = "ev-manifest";
+        manifest.kind = EvidenceKind::ArtifactState;
+        manifest.key = "dataset_manifest";
+        manifest.state = "pending";
+        evidence.items.push_back( manifest );
+        const GradeOutcome outcome = grade( rubric, evidence );
+        REQUIRE( outcome.ok );
+        CHECK( outcome.report.hardConstraintOutcomes[0].violated );
+        CHECK( outcome.report.hardConstraintOutcomes[0].evidenceIds.empty() );
+        CHECK( outcome.report.score == 40.0 );
+        CHECK( outcome.report.dimensions[0].criteria[0].status == OutcomeStatus::Capped );
+    }
+
+    SECTION( "required evidence gate: requiredFacts mismatch violates" )
+    {
+        HardConstraint hc;
+        hc.constraintId = "hc-manifest";
+        hc.mode = HardConstraint::Mode::RequiredEvidence;
+        hc.evidenceKey = "dataset_manifest";
+        hc.effect = HardConstraint::Effect::Cap;
+        hc.capPoints = 40.0;
+        hc.fact.expectedState = "verified";
+        hc.fact.requiredFacts["algorithm"] = "\"unet\"";
+        rubric.hardConstraints.push_back( hc );
+
+        GradeEvidence evidence = stageEvidence();
+        GradeEvidenceItem manifest;
+        manifest.evidenceId = "ev-manifest";
+        manifest.kind = EvidenceKind::ArtifactState;
+        manifest.key = "dataset_manifest";
+        manifest.state = "verified";
+        manifest.facts["algorithm"] = "cnn";
+        evidence.items.push_back( manifest );
+        const GradeOutcome outcome = grade( rubric, evidence );
+        REQUIRE( outcome.ok );
+        CHECK( outcome.report.hardConstraintOutcomes[0].violated );
+        CHECK( outcome.report.hardConstraintOutcomes[0].evidenceIds.empty() );
+        CHECK( outcome.report.score == 40.0 );
+        CHECK( outcome.report.dimensions[0].criteria[0].status == OutcomeStatus::Capped );
+    }
+
     SECTION( "cap scales earned points and marks criteria capped" )
     {
         HardConstraint hc;

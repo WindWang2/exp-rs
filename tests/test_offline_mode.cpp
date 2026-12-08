@@ -139,6 +139,7 @@ TEST_CASE( "offline gate: GDAL cloud-source deny fails fast without network",
            "[offline][d7]" )
 {
     OfflineGuard guard;
+    REQUIRE( CPLGetConfigOption( "CPL_VSIL_CURL_ALLOWED_FILENAME", nullptr ) != nullptr );
 
     GDALAllRegister();
     CPLPushErrorHandler( CPLQuietErrorHandler );

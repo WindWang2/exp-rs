@@ -70,16 +70,31 @@ TEST_CASE( "GCP table: residual warn foreground on total residual column", "[geo
   session.addGcp( pair );
   w.setGcpsSource( &session );
 
-  // Inject a residual above the pixel warn threshold (2.0) via the session's fit result.
-  RsGeorefFitResult fit;
-  fit.ready = true;
-  fit.rms = 5.0;
-  fit.enabledGcpCount = 1;
-  fit.residuals = { QPointF( 3.0, 3.0 ) };
-  // Session doesn't expose a fit setter, so verify the model renders the warn
-  // brush from the residual column when residual >= 2.0 by checking column count
-  // and that TotalResidual column is reachable. Full residual-via-session-fit
-  // is covered by test_georeferencing_session.
   const int rmsCol = static_cast<int>( QgsGCPListModel::Column::TotalResidual );
   REQUIRE( rmsCol >= 0 );
+  // Before a fit exists there is no residual evidence and therefore no warn brush.
+  const QVariant noFitForeground = w.model()->data( w.model()->index( 0, rmsCol ), Qt::ForegroundRole );
+  REQUIRE_FALSE( noFitForeground.isValid() );
+
+  // Four control points overdetermine the linear transform. The giant fourth
+  // destination displacement cannot be represented by the same affine fit, so
+  // refit() produces real per-point residuals far above the 2-pixel threshold.
+  session.clearGcps();
+  session.appendGcps( {
+    QgsGcpPoint( QgsPointXY( 0, 0 ), QgsPointXY( 0, 0 ), QgsCoordinateReferenceSystem(), true ),
+    QgsGcpPoint( QgsPointXY( 100, 0 ), QgsPointXY( 100, 0 ), QgsCoordinateReferenceSystem(), true ),
+    QgsGcpPoint( QgsPointXY( 0, 100 ), QgsPointXY( 0, 100 ), QgsCoordinateReferenceSystem(), true ),
+    QgsGcpPoint( QgsPointXY( 100, 100 ), QgsPointXY( 10100, 100 ), QgsCoordinateReferenceSystem(), true )
+  } );
+  REQUIRE( session.isFitReady() );
+
+  bool sawWarnBrush = false;
+  for ( int row = 0; row < w.model()->rowCount(); ++row )
+  {
+    const QVariant foreground = w.model()->data( w.model()->index( row, rmsCol ), Qt::ForegroundRole );
+    if ( foreground.canConvert<QBrush>()
+         && foreground.value<QBrush>().color() == QColor( QStringLiteral( "#bf8700" ) ) )
+      sawWarnBrush = true;
+  }
+  REQUIRE( sawWarnBrush );
 }

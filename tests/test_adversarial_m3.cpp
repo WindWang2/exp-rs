@@ -124,16 +124,28 @@ TEST_CASE( "Adversarial M3 - #790, #808 & #816: RasterReader contracts, tile pro
   SECTION( "#808: Strict byte budget enforcement" )
   {
     // Normal window within budget: 50x50 Float64 = 20,000 bytes.
-    // Setting maxBytes to 5,000 must throw CapacityExceeded.
     RasterWindow win;
     win.xOff = 0;
     win.yOff = 0;
     win.width = 50;
     win.height = 50;
-    CHECK_THROWS_AS( reader.readWindow( { 1 }, win, 5000 ), GeoError );
 
-    // Setting maxBytes to 50,000 must succeed.
-    CHECK_NOTHROW( reader.readWindow( { 1 }, win, 50000 ) );
+    try
+    {
+      static_cast<void>( reader.readWindow( { 1 }, win, 19999 ) );
+      FAIL( "readWindow accepted a byte budget below the required 20,000 bytes" );
+    }
+    catch ( const GeoError &error )
+    {
+      CHECK( error.code() == ErrorCode::Unsupported );
+      REQUIRE( error.details().isMember( "required_bytes" ) );
+      CHECK( error.details()["required_bytes"].asUInt64() == 20000ULL );
+      REQUIRE( error.details().isMember( "budget_bytes" ) );
+      CHECK( error.details()["budget_bytes"].asUInt64() == 19999ULL );
+    }
+
+    const std::vector<double> values = reader.readWindow( { 1 }, win, 20000 );
+    CHECK( values.size() == 2500 );
   }
 
   SECTION( "#790: Boundary padding in readBlock" )

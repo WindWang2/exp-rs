@@ -30,6 +30,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QTemporaryDir>
+#include <QStringList>
 
 #include <cmath>
 #include <iostream>
@@ -60,14 +61,40 @@ QString identityModelPath()
   return QFileInfo( __FILE__ ).absolutePath() + QStringLiteral( "/data/test_infer_identity.onnx" );
 }
 
+/// Synchronization counter used to make one member's forward passes strictly
+/// precede another member's first forward in the concurrency regression test.
+struct InferenceOrderGate
+{
+    std::atomic<int> completedInferences{ 0 };
+
+    void completeInference()
+    {
+      completedInferences.fetch_add( 1, std::memory_order_release );
+      completedInferences.notify_all();
+    }
+
+    void waitForInferenceCount( int count )
+    {
+      int observed = completedInferences.load( std::memory_order_acquire );
+      while ( observed < count )
+      {
+        completedInferences.wait( observed );
+        observed = completedInferences.load( std::memory_order_acquire );
+      }
+    }
+};
+
 /// Scale provider: NCHW in → NCHW out × scale (per-framework id), so member
 /// outputs are exact, hand-checkable multiples of the constant input.
 class ScaleRuntime final : public IModelRuntime
 {
   public:
-    ScaleRuntime( std::string artifact, std::string framework, double scale )
+    ScaleRuntime( std::string artifact, std::string framework, double scale,
+                  std::shared_ptr<InferenceOrderGate> orderGate = nullptr,
+                  int waitForInferences = 0, bool publishInference = false )
         : m_artifact( std::move( artifact ) ), m_framework( std::move( framework ) ),
-          m_scale( scale ) {}
+          m_scale( scale ), m_orderGate( std::move( orderGate ) ),
+          m_waitForInferences( waitForInferences ), m_publishInference( publishInference ) {}
 
     std::string framework() const override { return m_framework; }
     std::string backendName() const override { return "scale_backend"; }
@@ -76,8 +103,12 @@ class ScaleRuntime final : public IModelRuntime
 
     cv::Mat infer( const cv::Mat &blob ) override
     {
+      if ( m_orderGate && m_waitForInferences > 0 )
+        m_orderGate->waitForInferenceCount( m_waitForInferences );
       cv::Mat out = blob.clone();
       out.convertTo( out, CV_32F, m_scale );
+      if ( m_orderGate && m_publishInference )
+        m_orderGate->completeInference();
       return out;
     }
 
@@ -85,16 +116,22 @@ class ScaleRuntime final : public IModelRuntime
     std::string m_artifact;
     std::string m_framework;
     double m_scale;
+    std::shared_ptr<InferenceOrderGate> m_orderGate;
+    int m_waitForInferences;
+    bool m_publishInference;
 };
 
 /// Registers a scale provider factory for one framework id.
 struct ScaleProviderGuard
 {
-    ScaleProviderGuard( const std::string &framework, double scale )
+    ScaleProviderGuard( const std::string &framework, double scale,
+                        std::shared_ptr<InferenceOrderGate> orderGate = nullptr,
+                        int waitForInferences = 0, bool publishInference = false )
     {
       ModelRuntimeRegistry::instance().registerProvider(
         framework,
-        [ framework, scale ]( const ModelInfo &model, const ModelHardwareCapabilities &,
+        [ framework, scale, orderGate = std::move( orderGate ), waitForInferences,
+          publishInference ]( const ModelInfo &model, const ModelHardwareCapabilities &,
                               std::string *error ) -> ModelRuntimePtr {
           if ( model.resolvedArtifactPath.empty() )
           {
@@ -102,7 +139,8 @@ struct ScaleProviderGuard
               *error = "no resolved artifact";
             return nullptr;
           }
-          return std::make_shared<ScaleRuntime>( model.resolvedArtifactPath, framework, scale );
+          return std::make_shared<ScaleRuntime>( model.resolvedArtifactPath, framework, scale,
+                                                 orderGate, waitForInferences, publishInference );
         } );
     }
 };
@@ -178,6 +216,20 @@ void registerEnsemble( const QTemporaryDir &dir, const std::string &ensembleName
     dir.filePath( QStringLiteral( "ens/model.json" ) ).toStdString(), &error );
   if ( !ok )
     FAIL( "ensemble '" + ensembleName + "' rejected: " + error );
+}
+
+/// Returns every staged member/final-output residue for @p outputPath. Member
+/// stages carry a per-attempt token in production, so fixed-name probes cannot
+/// prove the cleanup contract.
+QStringList ensembleStageResidue( const QString &outputPath )
+{
+  const QFileInfo outputInfo( outputPath );
+  const QString outputName = outputInfo.fileName();
+  const QStringList filters{
+    QStringLiteral( "." ) + outputName + QStringLiteral( "*ensemble-member*" ),
+    outputName + QStringLiteral( "*.tmp~" )
+  };
+  return outputInfo.absoluteDir().entryList( filters, QDir::Files | QDir::Hidden, QDir::Name );
 }
 
 /// Writes a constant float raster with @p bands channels of value @p value.
@@ -680,16 +732,11 @@ TEST_CASE( "ensemble failures are atomic — no partial output, no residue",
 
   CHECK_FALSE( QFile::exists( output ) );
   CHECK_FALSE( QFile::exists( output + QStringLiteral( ".prov.json" ) ) );
-  CHECK_FALSE( QFile::exists( output + QStringLiteral( ".tmp~" ) ) );
-  // No member residue either — the stacks AND the member provenance
-  // sidecars the member engines publish next to them (Platform 13.0 residue
-  // fix: 12.0 tracked only the stacks).
-  CHECK_FALSE( QFile::exists( dir.filePath( QStringLiteral( ".never.tif.ensemble-member0.tmp~" ) ) ) );
-  CHECK_FALSE( QFile::exists( dir.filePath( QStringLiteral( ".never.tif.ensemble-member1.tmp~" ) ) ) );
-  CHECK_FALSE( QFile::exists(
-    dir.filePath( QStringLiteral( ".never.tif.ensemble-member0.tmp~.prov.json" ) ) ) );
-  CHECK_FALSE( QFile::exists(
-    dir.filePath( QStringLiteral( ".never.tif.ensemble-member1.tmp~.prov.json" ) ) ) );
+  // No member/final-stage residue either — including the per-attempt token in
+  // the production stage names and every member provenance sidecar.
+  const QStringList residue = ensembleStageResidue( output );
+  INFO( residue.join( QStringLiteral( "," ) ).toStdString() );
+  CHECK( residue.isEmpty() );
 }
 
 TEST_CASE( "ensemble channel-count disagreement is a typed refusal",
@@ -924,15 +971,11 @@ TEST_CASE( "a successful ensemble run leaves no member residue behind",
   REQUIRE_NOTHROW( sicnu::operators::runtime::runModelInference( request, context ) );
   REQUIRE( QFile::exists( output ) );
 
-  // The success path must clean up every staged member stack AND its
-  // provenance sidecar (Platform 13.0 residue fix).
-  CHECK_FALSE( QFile::exists( dir.filePath( QStringLiteral( ".clean.tif.ensemble-member0.tmp~" ) ) ) );
-  CHECK_FALSE( QFile::exists( dir.filePath( QStringLiteral( ".clean.tif.ensemble-member1.tmp~" ) ) ) );
-  CHECK_FALSE( QFile::exists(
-    dir.filePath( QStringLiteral( ".clean.tif.ensemble-member0.tmp~.prov.json" ) ) ) );
-  CHECK_FALSE( QFile::exists(
-    dir.filePath( QStringLiteral( ".clean.tif.ensemble-member1.tmp~.prov.json" ) ) ) );
-  CHECK_FALSE( QFile::exists( output + QStringLiteral( ".tmp~" ) ) );
+  // The success path must clean up every staged member stack, its provenance
+  // sidecar and the final output stage, whatever per-attempt token was used.
+  const QStringList residue = ensembleStageResidue( output );
+  INFO( residue.join( QStringLiteral( "," ) ).toStdString() );
+  CHECK( residue.isEmpty() );
 }
 
 TEST_CASE( "all-zero-weight ensembles refuse before any member forward (hardening 15/20)",
@@ -1116,8 +1159,14 @@ TEST_CASE( "ensemble provenance member order is the declared order even when "
            "[models][ensemble][order][reproducibility]" )
 {
   RegistryReset reset;
-  const ScaleProviderGuard guardA( "ensfw-a", 2.0 );
-  const ScaleProviderGuard guardB( "ensfw-b", 0.5 );
+  // 520 px over the 512 px default tile edge is four one-tile batches. Member
+  // A cannot enter its first forward until member B has completed all four of
+  // its forwards, so an implementation that records completion order sees B
+  // first rather than accidentally preserving declaration order by scheduling.
+  constexpr int memberForwardCount = 4;
+  const auto orderGate = std::make_shared<InferenceOrderGate>();
+  const ScaleProviderGuard guardA( "ensfw-a", 2.0, orderGate, memberForwardCount, false );
+  const ScaleProviderGuard guardB( "ensfw-b", 0.5, orderGate, 0, true );
   QTemporaryDir dir;
   registerMember( "member-a", "ensfw-a", dir );
   registerMember( "member-b", "ensfw-b", dir );
@@ -1125,10 +1174,11 @@ TEST_CASE( "ensemble provenance member order is the declared order even when "
                            "member-b", "ensfw-b", 1.0,
                            /*maxConcurrentMembers*/ 2 );
 
-  const QString input = writeConstantRaster( dir, "input.tif", 16, 2, 10.0f );
+  const QString input = writeConstantRaster( dir, "input.tif", 520, 2, 10.0f );
   const QString output = dir.filePath( QStringLiteral( "parallel.tif" ) );
   ModelExecutionRequest request =
     rasterRequest( input.toStdString(), output.toStdString(), "ens-parallel" );
+  request.batchSizeOverride = 1;
   RSOperatorContext context;
   ModelExecutionResult result;
   REQUIRE_NOTHROW( result = sicnu::operators::runtime::runModelInference( request, context ) );
@@ -1200,6 +1250,10 @@ TEST_CASE( "ensemble derived collapse refuses non-class head contracts",
 
   SECTION( "embedding role refuses before any member forward" )
   {
+    // Replace the scale factories for this section: a refusal is only "before"
+    // member execution when neither provider observes one infer() call.
+    const CountingProviderGuard countingA( "enshc-a" );
+    const CountingProviderGuard countingB( "enshc-b" );
     registerWithHead( "ens-role-emb", "embedding", "probability" );
     ModelExecutionRequest request =
       rasterRequest( input.toStdString(),
@@ -1217,6 +1271,8 @@ TEST_CASE( "ensemble derived collapse refuses non-class head contracts",
                      != std::string::npos;
     }
     CHECK( refused );
+    CHECK( countingA.forwards->load() == 0 );
+    CHECK( countingB.forwards->load() == 0 );
     CHECK( !QFile::exists( dir.filePath( QStringLiteral( "out.tif" ) ) ) );
   }
 

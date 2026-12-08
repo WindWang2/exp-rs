@@ -10,7 +10,8 @@
 //     job keeps running (no misfire);
 //   * identical deadlines both fire;
 //   * a later-armed shorter deadline wakes the parked watchdog;
-//   * a normally completed budget job leaves no stale deadline behind.
+//   * a normally completed long-budget job does not interfere with the
+//     next short-budget job's deadline.
 #include <catch2/catch_test_macros.hpp>
 
 #include "jobs/job_engine.h"
@@ -208,15 +209,22 @@ TEST_CASE( "#2122 later-armed shorter deadline wakes the parked watchdog", "[job
     eng.shutdownForTests();
 }
 
-TEST_CASE( "#2122 completed budget job leaves no stale deadline blocking the next one",
+TEST_CASE( "#2122 a completed long-budget job does not block the next job's short budget",
            "[jobs][r33t04]" )
 {
     JobEngine &eng = JobEngine::instance();
     eng.shutdownForTests();
     eng.setMaxWorkers( 4 );
 
-    // A budget job that finishes NORMALLY before its deadline (terminal
-    // erase) — then a later-keyed short-budget job must still fire on time.
+    // A budget job that finishes NORMALLY before its deadline — then a
+    // later-keyed short-budget job must still fire on time. What this pins
+    // behaviorally: the finished job's 5 s budget neither delays nor
+    // suppresses the next deadline (the 3 s poll ceiling sits well inside
+    // it). Whether the deadline-table ENTRY itself is erased at the
+    // terminal transition is invisible to black-box job behavior — a stale
+    // entry only ever fires cancel() on a terminal job, which is a no-op —
+    // so that erase contract can only be pinned by a white-box probe on
+    // the engine, not by this scenario.
     JobRequest finisher;
     finisher.algorithmId = "r33t04:finisher";
     finisher.title = "finisher";

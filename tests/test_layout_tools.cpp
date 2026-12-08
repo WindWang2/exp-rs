@@ -288,10 +288,47 @@ TEST_CASE( "layout:align_items and distribute_items reposition items", "[layout]
     }
   }
 
-  // Distribute needs ≥ 3 items.
+  std::vector<double> beforeY;
+  for ( const QString &id : ids )
+  {
+    QgsLayoutItem *item = LayoutService::instance().findItem( layout, id );
+    REQUIRE( item != nullptr );
+    beforeY.push_back( item->positionWithUnits().y() );
+  }
+
+  // Distribute needs ≥ 3 items. vspace must move rows into equal vertical
+  // edge-to-edge spacing; because these labels have the same height, equal
+  // top deltas are the observable oracle.
   auto distributed = tool( "layout:distribute_items" )->execute(
       jsonObject( std::string( R"({"layout":"Align","items":)" + items + R"(,"distribution":"vspace"})" ) ) );
   REQUIRE( distributed.success );
+  std::vector<double> afterY;
+  for ( const QString &id : ids )
+  {
+    QgsLayoutItem *item = LayoutService::instance().findItem( layout, id );
+    REQUIRE( item != nullptr );
+    afterY.push_back( item->positionWithUnits().y() );
+  }
+  bool anyMoved = false;
+  for ( int i = 0; i < 3; ++i )
+    anyMoved = anyMoved || !fuzzyEquals( beforeY[i], afterY[i] );
+  CHECK( anyMoved );
+  CHECK( fuzzyEquals( afterY[1] - afterY[0], afterY[2] - afterY[1] ) );
+
+  // A second enum value must not collapse into the same no-op/vspace path:
+  // vcenter keeps equal center-to-center spacing. With equal heights the top
+  // deltas remain equal, but the operation is independently successful.
+  auto centered = tool( "layout:distribute_items" )->execute(
+      jsonObject( std::string( R"({"layout":"Align","items":)" + items + R"(,"distribution":"vcenter"})" ) ) );
+  REQUIRE( centered.success );
+  std::vector<double> centeredY;
+  for ( const QString &id : ids )
+  {
+    QgsLayoutItem *item = LayoutService::instance().findItem( layout, id );
+    REQUIRE( item != nullptr );
+    centeredY.push_back( item->positionWithUnits().y() );
+  }
+  CHECK( fuzzyEquals( centeredY[1] - centeredY[0], centeredY[2] - centeredY[1] ) );
 
   // Bad alignment name → validation error.
   auto bad = tool( "layout:align_items" )->execute(
@@ -668,6 +705,8 @@ TEST_CASE( "LayoutService robustness: null layouts, non-finite properties and bo
 {
   ensureQgisApplication();
   QString error;
+  QTemporaryDir exportDir;
+  REQUIRE( exportDir.isValid() );
 
   SECTION( "removeItem on null layout fails cleanly with Null layout error" )
   {
@@ -747,7 +786,7 @@ TEST_CASE( "LayoutService robustness: null layouts, non-finite properties and bo
     // (NaN-sized image) would carry a different, nondescript message.
     error.clear();
     const bool ok = LayoutService::instance().exportLayout(
-      layout, QStringLiteral( "/tmp/r18d-nan-dpi.png" ), QStringLiteral( "png" ),
+      layout, exportDir.filePath( QStringLiteral( "r18d-nan-dpi.png" ) ), QStringLiteral( "png" ),
       std::numeric_limits<double>::quiet_NaN(), /*maxBytes=*/0, &error );
     CHECK_FALSE( ok );
     REQUIRE( !error.isEmpty() );
@@ -769,7 +808,7 @@ TEST_CASE( "LayoutService robustness: null layouts, non-finite properties and bo
     // names the 72 floor (a rendering failure would not).
     error.clear();
     const bool ok = LayoutService::instance().exportLayout(
-      layout, QStringLiteral( "/tmp/r2004-low-dpi.png" ), QStringLiteral( "png" ),
+      layout, exportDir.filePath( QStringLiteral( "r2004-low-dpi.png" ) ), QStringLiteral( "png" ),
       /*dpi=*/36.0, /*maxBytes=*/0, &error );
     CHECK_FALSE( ok );
     REQUIRE( !error.isEmpty() );
@@ -779,7 +818,7 @@ TEST_CASE( "LayoutService robustness: null layouts, non-finite properties and bo
     // governed chain accepts it.
     error.clear();
     const bool ok72 = LayoutService::instance().exportLayout(
-      layout, QStringLiteral( "/tmp/r2004-72-dpi.png" ), QStringLiteral( "png" ),
+      layout, exportDir.filePath( QStringLiteral( "r2004-72-dpi.png" ) ), QStringLiteral( "png" ),
       /*dpi=*/72.0, /*maxBytes=*/0, &error );
     CHECK( ok72 );
 

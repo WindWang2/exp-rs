@@ -740,12 +740,27 @@ TEST_CASE( "TileMemoryPool maintains thread-safety and data integrity under conc
 TEST_CASE( "ChunkPipeline integrates with ExecutionGovernor for producer throttling",
            "[execution][governor][pipeline]" )
 {
-    std::atomic<std::uint64_t> mockRss{ 100 * 1024 * 1024 };
+    // Self-releasing pressure sampler: the first kParkedPolls samples report
+    // 250 MB (above the 200 MB watermark, so the producer's very first
+    // throttleWait must park inside its poll loop); every later sample
+    // reports 100 MB (below the 150 MB low watermark), releasing the wait.
+    // The flip is driven by the sample COUNT, not the clock, so the outcome
+    // is scheduling-independent: a throttle that never blocks samples exactly
+    // once per producer iteration, while a parking throttle burns the
+    // kParkedPolls pressurized samples inside one wait. Removing the
+    // governor wiring (or the blocking) is therefore visible in the final
+    // sample count — with the old constant 100 MB sampler it was not.
+    constexpr std::uint64_t kMb = 1024 * 1024;
+    constexpr std::uint64_t kParkedPolls = 4;
+    std::atomic<std::uint64_t> samplerCalls{ 0 };
 
     ExecutionGovernor::Config govCfg;
-    govCfg.rssWatermarkBytes = 200 * 1024 * 1024;
-    govCfg.rssLowWatermarkBytes = 150 * 1024 * 1024;
-    govCfg.rssSampler = [&] { return mockRss.load(); };
+    govCfg.rssWatermarkBytes = 200 * kMb;
+    govCfg.rssLowWatermarkBytes = 150 * kMb;
+    govCfg.rssSampler = [&] {
+        const std::uint64_t n = samplerCalls.fetch_add( 1, std::memory_order_relaxed ) + 1;
+        return n <= kParkedPolls ? 250 * kMb : 100 * kMb;
+    };
     ExecutionGovernor gov( govCfg );
 
     constexpr int kTotalTiles = 5;
@@ -785,6 +800,13 @@ TEST_CASE( "ChunkPipeline integrates with ExecutionGovernor for producer throttl
 
     REQUIRE( pipeline.completedTiles() == kTotalTiles );
     REQUIRE( tilesConsumed.load() == kTotalTiles );
+
+    // The producer loop runs kTotalTiles + 1 iterations (5 tiles + the final
+    // false), each calling throttleWait once. A throttle that never parks
+    // samples exactly once per call — kTotalTiles + 1 samples in total.
+    // Correct behavior parks the first wait inside the poll loop until the
+    // sampler flips, consuming kParkedPolls + 1 samples in that one wait.
+    REQUIRE( samplerCalls.load() > static_cast<std::uint64_t>( kTotalTiles + 1 ) );
 }
 
 

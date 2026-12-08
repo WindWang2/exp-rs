@@ -18,7 +18,6 @@
 #include <qgscoordinatetransformcontext.h>
 #include <qgspointxy.h>
 
-#include <cmath>
 #include "support/qt_lifecycle.h"
 
 // Track 2 R4 (PR #1335 exit-crash cluster, group 2): ordered teardown via the
@@ -154,12 +153,12 @@ TEST_CASE("georef GCP destination: an unplaceable pick is refused, never stored"
     const auto utm33 = QgsCoordinateReferenceSystem(QStringLiteral("EPSG:32633"));
     const QgsCoordinateTransformContext ctx;
 
-    // Latitude 95 is outside the UTM domain. PROJ either errors (refuse) or
-    // yields a non-finite coordinate (also refused) -- what must never happen
-    // is a silently plausible finite pair stored as a GCP.
+    // Latitude 95 is outside the UTM domain. Whether PROJ errors or yields a
+    // non-finite coordinate, the seam itself must close the door; duplicating
+    // the finite check here would let a missing refusal pass unnoticed.
     const auto outOfDomain =
         rsGeorefNormalizeGcpDestination(QgsPointXY(16.0, 95.0), wgs84, utm33, ctx);
-    const bool usableAsIs = !outOfDomain.refuse
-        && std::isfinite(outOfDomain.point.x()) && std::isfinite(outOfDomain.point.y());
-    REQUIRE_FALSE(usableAsIs);
+    REQUIRE(outOfDomain.refuse);
+    REQUIRE(outOfDomain.point.x() == Approx(16.0).margin(1e-12));
+    REQUIRE(outOfDomain.point.y() == Approx(95.0).margin(1e-12));
 }

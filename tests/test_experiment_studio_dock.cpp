@@ -500,17 +500,32 @@ TEST_CASE( "studio dock exception barrier handles invalid backend gracefully",
     const QString storePath = createEmptyStore( dir, QStringLiteral( "test-barrier.sqlite" ) );
     REQUIRE( !storePath.isEmpty() );
 
-    // Target raster pointing to non-existent location will fail during runStudy.
+    // An existing-but-unreadable raster passes the D1 existence gate, so the
+    // worker really starts; the backend then refuses it during execution.
+    // (A non-existent path returns before m_liveRunThread is created and
+    // never exercises the barrier this case is named for.)
+    const QString invalidRaster = dir.filePath( QStringLiteral( "invalid.tif" ) );
+    {
+        QFile invalid( invalidRaster );
+        REQUIRE( invalid.open( QIODevice::WriteOnly ) );
+        REQUIRE( invalid.write( "junk" ) == 4 );
+    }
     auto dock = std::make_unique<ExperimentStudioDock>();
     REQUIRE( dock->openLiveStoreAtPath( storePath ) );
-    setTextInput( *dock, QStringLiteral( "input" ), dir.filePath( QStringLiteral( "non_existent.tif" ) ) );
+    setTextInput( *dock, QStringLiteral( "input" ), invalidRaster );
 
     // Run study: worker thread runs with exception barrier.
     // Must NOT crash or call std::terminate() even if execution throws.
     runLiveButton( *dock )->click();
+    REQUIRE( waitFor( [ & ] { return !runLiveButton( *dock )->isEnabled(); }, 5000 ) );
     REQUIRE( waitFor( [ & ] { return runLiveButton( *dock )->isEnabled(); }, 30000 ) );
 
-    CHECK( runLiveButton( *dock )->isEnabled() );
+    auto *summary = dock->findChild<QLabel *>( QStringLiteral( "rsStudioDesignerSummary" ) );
+    REQUIRE( summary != nullptr );
+    CHECK( summary->text().contains( QStringLiteral( "5 failed" ) )
+           || matrixStatus( *dock )->text().contains( QStringLiteral( "5 failed" ) ) );
+    CHECK( countRows( storePath,
+                      "SELECT COUNT(*) FROM experiment_runs WHERE status = 'failed'" ) == 5 );
     drainStudyThreads();
 }
 
@@ -533,6 +548,10 @@ TEST_CASE( "studio dock rapid destruction during active study run",
         setTextInput( *dock, QStringLiteral( "input" ), inputRaster );
 
         runLiveButton( *dock )->click();
+        // Thread creation and the busy transition are synchronous in
+        // runLiveStudy; this proves the reset below really happens with
+        // m_liveRunThread non-null rather than after a pre-thread refusal.
+        REQUIRE( !runLiveButton( *dock )->isEnabled() );
         // Immediately destroy dock while background thread is active
         dock.reset();
         drainStudyThreads();

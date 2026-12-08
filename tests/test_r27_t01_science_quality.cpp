@@ -1075,7 +1075,9 @@ TEST_CASE( "R27-B6 reproject keeps classes and NoData honest",
         GDALDatasetH ds = GDALCreate( driver, path.toUtf8().constData(), RW, RH,
                                       1, GDT_Byte, nullptr );
         REQUIRE( ds != nullptr );
-        const std::array<double, 6> rgt = { 115.0, 0.0001, 0.0, 41.0, 0.0, -0.0001 };
+        // Contains the source footprint (x 116.000..116.0032,
+        // y 39.9968..40.000) while extending beyond it on every side.
+        const std::array<double, 6> rgt = { 115.999, 0.0001, 0.0, 40.001, 0.0, -0.0001 };
         GDALSetGeoTransform( ds, const_cast<double *>( rgt.data() ) );
         GDALSetProjection( ds, "GEOGCS[\"WGS 84\",DATUM[\"WGS_1984\",SPHEROID[\"WGS 84\",6378137,298.257223563]],PRIMEM[\"Greenwich\",0],UNIT[\"degree\",0.0174532925199433]]" );
         std::vector<uint8_t> zero( static_cast<size_t>( RW ) * RH, 0 );
@@ -1116,10 +1118,13 @@ TEST_CASE( "R27-B6 reproject keeps classes and NoData honest",
         }
         // The rotated footprint in 3857 leaves voids that must be 255
         // (declared), never silently zero "data".
+        CHECK( classes.count( 1.0f ) == 1 );
+        CHECK( classes.count( 5.0f ) == 1 );
         CHECK( classes.count( 255.0f ) == 1 );
         const size_t n255 = static_cast<size_t>(
             std::count( pixels.begin(), pixels.end(), 255.0f ) );
         CHECK( n255 > 0 );
+        CHECK( n255 < pixels.size() );
     }
 
     SECTION( "undeclared Float32 source: voids come back NaN, not 0" )

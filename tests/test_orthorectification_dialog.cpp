@@ -357,13 +357,19 @@ TEST_CASE( "OrthorectificationDialog rapid layer switches keep only the freshest
     QTemporaryDir dir;
     REQUIRE( dir.isValid() );
     const QString raster = dir.filePath( QStringLiteral( "local.tif" ) );
+    const QString rpcRaster = dir.filePath( QStringLiteral( "rpc.tif" ) );
     std::vector<std::vector<float>> bands( 1, std::vector<float>( 4, 100.0f ) );
     std::array<double, 6> gt = { 0, 1, 0, 0, 0, -1 };
     QString err;
     REQUIRE( writeGdalOutput( raster, 2, 2, bands, gt, QStringLiteral( "EPSG:32650" ), &err ) );
+    REQUIRE( writeGdalOutput( rpcRaster, 2, 2, bands, gt, QStringLiteral( "EPSG:32650" ), &err ) );
+    GDALDatasetH rpcDs = GDALOpen( rpcRaster.toUtf8().constData(), GA_Update );
+    REQUIRE( rpcDs != nullptr );
+    REQUIRE( GDALSetMetadataItem( rpcDs, "RPC_HEIGHT_OFFSET", "0", "RPC" ) == CE_None );
+    GDALClose( rpcDs );
 
     QgsRasterLayer first( raster, QStringLiteral( "first" ) );
-    QgsRasterLayer second( raster, QStringLiteral( "second" ) );
+    QgsRasterLayer second( rpcRaster, QStringLiteral( "second" ) );
 
     OrthorectificationDialog dialog;
     dialog.setRasterLayer( &first );
@@ -374,11 +380,10 @@ TEST_CASE( "OrthorectificationDialog rapid layer switches keep only the freshest
         return !text.isEmpty()
                && !text.contains( QStringLiteral( "Checking" ), Qt::CaseInsensitive );
     }, 5000 ) );
-    // Exactly one verdict applied — the freshest generation's. A stale
-    // overwrite would still read "neither…", so also pin no double-write:
-    // the generation guard means only one queued delivery exists.
+    // The freshest input carries RPC metadata while the superseded input does
+    // not. A stale overwrite therefore cannot coincidentally match this verdict.
     CHECK( modelStatusLabelText( dialog )
-             .contains( QStringLiteral( "neither RPC metadata nor GCPs" ) ) );
+             .contains( QStringLiteral( "carries RPC metadata" ) ) );
 }
 
 TEST_CASE( "OrthorectificationDialog survives teardown while a probe is in flight (F7)",

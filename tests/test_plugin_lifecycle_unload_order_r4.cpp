@@ -9,10 +9,12 @@
 //      still mapped;
 //   4. shutdown + delete the plugin instance, then dlclose LAST.
 //
-// Every step is observable through a recording sink; the tests pin the
-// STRICT order (markers strictly increasing), the boundedness of every wait
-// (no infinite join may ever hang ctest), and the "contributions never
-// outlive the mapping" side (factories empty after unload; reload works).
+// The sink-visible steps pin the STRICT drain/revoke order (markers strictly
+// increasing) and the boundedness of every wait (no infinite join may ever
+// hang ctest). The revoke hook also executes a plugin-owned factory before
+// clearing it: if dlclose ran before revoke, that probe would call unmapped
+// code. shutdown/delete/dlclose are not sink-visible themselves, so the
+// tests scope their claims to that observable mapping-safety side.
 #include <catch2/catch_test_macros.hpp>
 
 #include "exprs/plugin_loader.h"
@@ -62,6 +64,18 @@ public:
     void revokePlugin( const std::string & ) override
     {
         events.push_back( "revoke" );
+        // Probe one plugin-owned callable before revoking it. The registry
+        // contract requires revoke to run while the library is still mapped;
+        // if dlclose ran first this call would jump into unmapped code.
+        for ( const auto &entry : factories )
+        {
+            if ( entry.second )
+            {
+                const auto probe = entry.second();
+                if ( probe )
+                    ++probedFactoriesWhileRevoking;
+            }
+        }
         operatorIds.clear();
         factories.clear();
     }
@@ -104,6 +118,7 @@ public:
     std::map<std::string, std::function<std::unique_ptr<sicnu::operators::RSOperator>()>> factories;
     bool neverIdle = false;
     int lastWaitTimeoutMs = -1;
+    int probedFactoriesWhileRevoking = 0;
 };
 
 /// Registry stage with the hello fixture loaded under a recording sink.
@@ -196,6 +211,7 @@ TEST_CASE( "unload drains first, revokes while mapped, then tears down",
     REQUIRE( fixture.registry.load( kHelloId ) );
     REQUIRE( fixture.sink.factories.count( "test:hello" ) == 1 );
     fixture.sink.events.clear();
+    fixture.sink.probedFactoriesWhileRevoking = 0;
 
     const bool unloaded = fixture.registry.unload( kHelloId );
     REQUIRE( unloaded );
@@ -208,6 +224,9 @@ TEST_CASE( "unload drains first, revokes while mapped, then tears down",
     REQUIRE( begin >= 0 );
     REQUIRE( wait > begin );
     REQUIRE( revoke > wait );
+    // revoke ran while plugin code was still callable: the sink's probe
+    // invoked the plugin-owned factory before clearing the contribution.
+    REQUIRE( fixture.sink.probedFactoriesWhileRevoking == 1 );
     // The drain got the registry's bounded budget (never a 0/-1 accident).
     REQUIRE( fixture.sink.lastWaitTimeoutMs > 0 );
 
@@ -217,7 +236,8 @@ TEST_CASE( "unload drains first, revokes while mapped, then tears down",
     REQUIRE( fixture.registry.record( kHelloId ) != nullptr );
     REQUIRE( fixture.registry.record( kHelloId )->state == PluginState::Unloaded );
 
-    // dlclose-last side: the library is unmappable and loadable again.
+    // shutdown/delete/dlclose are not sink-visible; the observable contract
+    // is the mapping-safety probe above plus a registry that remains reusable.
     REQUIRE( fixture.registry.load( kHelloId ) );
     REQUIRE( fixture.sink.factories.count( "test:hello" ) == 1 );
 }

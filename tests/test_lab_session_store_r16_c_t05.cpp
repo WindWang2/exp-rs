@@ -17,7 +17,11 @@
 #include "lab/session_state.h"
 #include "lab/session_store.h"
 
+#ifdef _WIN32
+#include <process.h>
+#else
 #include <unistd.h>
+#endif
 
 #include <ctime>
 #include <filesystem>
@@ -27,12 +31,23 @@
 
 namespace {
 
+int testProcessId()
+{
+#ifdef _WIN32
+  return ::_getpid();
+#else
+  return static_cast<int>( ::getpid() );
+#endif
+}
+
 /// Unique temp root per run (no shared state between tests).
 std::string makeRoot( const std::string &tag )
 {
-  const std::string root = "/tmp/r16_c_t05_" + tag + "_" +
-                           std::to_string( ::getpid() ) + "_" +
-                           std::to_string( ::clock() );
+  const std::filesystem::path rootPath =
+    std::filesystem::temp_directory_path() /
+    ( "r16_c_t05_" + tag + "_" + std::to_string( testProcessId() ) + "_" +
+      std::to_string( ::clock() ) );
+  const std::string root = rootPath.generic_string();
   std::filesystem::remove_all( root );
   std::filesystem::create_directories( root );
   return root;
@@ -88,8 +103,10 @@ class DeniedDir
 TEST_CASE( "r16-c-t05: an unreadable lab directory skips without truncating the listing",
            "[lab_runtime][store][r16_c_t05]" )
 {
+#ifndef _WIN32
   if ( ::geteuid() == 0 )
     SKIP( "running as root: directory permissions do not deny reads" );
+#endif
   const std::string root = makeRoot( "listing" );
 
   // Denied directory FIRST in creation order: whatever the readdir order is

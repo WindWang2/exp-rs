@@ -43,9 +43,13 @@ TEST_CASE("Histogram equalization", "[enhancement]") {
     std::vector<float> input = {1, 1, 1, 1, 1, 2, 2, 3, 5, 10};
     std::vector<float> output(10);
     ImageEnhancement::histogramEqualize(input.data(), output.data(), 10, 256);
-    REQUIRE(output[0] < output[9]);
+    REQUIRE(output[0] == Approx(0.0f));
+    REQUIRE(output[9] == Approx(255.0f));
     REQUIRE(output[0] == output[1]);
     REQUIRE(output[1] == output[4]);
+    CHECK(output[5] < output[7]);
+    CHECK(output[7] < output[8]);
+    CHECK(output[8] < output[9]);
 }
 
 TEST_CASE("Contrast stretch preserves nodata", "[enhancement]") {

@@ -23,6 +23,7 @@
 #include "agent/autonomy/autonomy_holder.h"
 #include "agent/autonomy/autonomy_level.h"
 #include "agent/autonomy/autonomy_policy.h"
+#include "agentbench/json_writer.h"
 #include "agentbench/suite.h"
 #include "agentbench/trace.h"
 #include "repair_planner/repair_planner.h"
@@ -428,11 +429,17 @@ TEST_CASE("agent_ops secrets redacted; fault markers preserved; trace budget", "
     LiveSessionRecorder rec(opt);
     std::string err;
     auto trace = rec.projectTrace(result.journal, "live", &err);
-    // Either succeeds via compaction or fails closed — never silent oversize.
-    if (!trace)
-        REQUIRE_FALSE(err.empty());
-    else
+    // Either succeeds within the byte budget via compaction or fails closed —
+    // never silent oversize.
+    if (trace)
+    {
         REQUIRE(trace->raw.isObject());
+        REQUIRE(sicnu::agentbench::deterministicSerialize(trace->raw).size() <= opt.maxTraceBytes);
+    }
+    else
+    {
+        REQUIRE(err.find("budget") != std::string::npos);
+    }
 }
 
 TEST_CASE("agent_ops benchmark projection + in-memory store adapter", "[agent_ops]")

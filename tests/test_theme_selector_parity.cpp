@@ -447,10 +447,18 @@ TEST_CASE( "Theme: light palette and status colors meet normal-text contrast", "
 
   const QString lightQss = readSource( QStringLiteral( "resources/styles.qss" ) );
   REQUIRE( lightQss.contains( QStringLiteral( "#rsRibbonGroupTitle" ) ) );
-  REQUIRE( contrastRatio( QStringLiteral( "#5A6573" ), QStringLiteral( "#FAFBFC" ) ) >= 4.5 );
+  // Positive control: every color below is a current Light design token,
+  // not an orphaned literal copied into the test.
+  const QSet<QString> lightTokens = parsePaletteConstants(
+      readSource( QStringLiteral( "src/app/design_tokens.h" ) ), QStringLiteral( "Light" ) );
+  for ( const QString &hex : { QStringLiteral( "#5A6573" ), QStringLiteral( "#F4F6F8" ),
+                              QStringLiteral( "#8C5B00" ), QStringLiteral( "#FFFFFF" ),
+                              QStringLiteral( "#1B6CA8" ), QStringLiteral( "#0B6E4F" ) } )
+    REQUIRE( lightTokens.contains( hex ) );
+  REQUIRE( contrastRatio( QStringLiteral( "#5A6573" ), QStringLiteral( "#F4F6F8" ) ) >= 4.5 );
   REQUIRE( contrastRatio( QStringLiteral( "#8C5B00" ), QStringLiteral( "#FFFFFF" ) ) >= 4.5 );
-  REQUIRE( contrastRatio( QStringLiteral( "#2F6F9F" ), QStringLiteral( "#FFFFFF" ) ) >= 4.5 );
-  REQUIRE( contrastRatio( QStringLiteral( "#9A5A00" ), QStringLiteral( "#FFFFFF" ) ) >= 4.5 );
+  REQUIRE( contrastRatio( QStringLiteral( "#1B6CA8" ), QStringLiteral( "#FFFFFF" ) ) >= 4.5 );
+  REQUIRE( contrastRatio( QStringLiteral( "#0B6E4F" ), QStringLiteral( "#FFFFFF" ) ) >= 4.5 );
 }
 
 TEST_CASE( "Theme: UI scale reaches QSS, application font and ribbon metrics", "[theme][a11y][scale]" )

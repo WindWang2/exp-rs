@@ -234,8 +234,9 @@ TEST_CASE( "RsMultiresSegmenter: Color weight vs shape weight effect", "[obia][s
     RsSegmentMap shapeMap = RsMultiresSegmenter::segment( bandData, 1, w, h, -9999.0f, shapeParams );
     REQUIRE( !shapeMap.isEmpty() );
 
-    // High shape weight should produce coarser/fewer segments by regularizing geometry
-    CHECK( colorMap.segmentCount() >= shapeMap.segmentCount() );
+    // High shape weight must produce strictly fewer segments here; equality is
+    // precisely what a dropped shapeWeight implementation would produce.
+    CHECK( colorMap.segmentCount() > shapeMap.segmentCount() );
 }
 
 TEST_CASE( "RsMultiresSegmenter: Compactness vs smoothness effect", "[obia][segmentation][mrs][compactness]" )
@@ -274,9 +275,11 @@ TEST_CASE( "RsMultiresSegmenter: Compactness vs smoothness effect", "[obia][segm
     RsSegmentMap smoothMap = RsMultiresSegmenter::segment( bandData, 1, w, h, -9999.0f, smoothParams );
     REQUIRE( !smoothMap.isEmpty() );
 
-    // Both should produce valid segmented representations
+    // Compactness and smoothness weights must change the segmentation; an
+    // implementation that drops compactnessWeight entirely leaves these equal.
     CHECK( compMap.segmentCount() > 0 );
     CHECK( smoothMap.segmentCount() > 0 );
+    CHECK( compMap.segmentCount() != smoothMap.segmentCount() );
 }
 
 TEST_CASE( "RsMultiresSegmenter: Multi-band vs single-band segmentation", "[obia][segmentation][mrs][multiband]" )

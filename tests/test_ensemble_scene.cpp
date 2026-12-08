@@ -547,7 +547,7 @@ TEST_CASE( "ensemble derived output modes collapse the combined mean",
 
   SECTION( "mask: multi-channel threshold is the argmax!=background rule" )
   {
-    registerEnsemble( "der-mask", "2.0" );
+    registerEnsemble( "der-mask", "5.0" );
     const QString output = dir.filePath( QStringLiteral( "mask.tif" ) );
     ModelExecutionRequest request;
     request.inputPath = input.toStdString();
@@ -577,9 +577,9 @@ TEST_CASE( "ensemble derived output modes collapse the combined mean",
       request.outputMode = RasterOutputMode::Mask;
       REQUIRE_NOTHROW( sicnu::operators::runtime::runModelInference( request, maskContext ) );
     };
-    // 1.25 >= 1.0 → 1; 1.25 < 1.5 → 0.
-    runMask( "1.0", dir.filePath( QStringLiteral( "mask_low.tif" ) ) );
-    runMask( "1.5", dir.filePath( QStringLiteral( "mask_high.tif" ) ) );
+    // Exactly at the combined mean is inside the mask (>=); slightly above is outside.
+    runMask( "1.25", dir.filePath( QStringLiteral( "mask_low.tif" ) ) );
+    runMask( "1.3", dir.filePath( QStringLiteral( "mask_high.tif" ) ) );
     CHECK( readPixel( dir.filePath( QStringLiteral( "mask_low.tif" ) ), 1, 4, 4 ) == 1.0f );
     CHECK( readPixel( dir.filePath( QStringLiteral( "mask_high.tif" ) ), 1, 4, 4 ) == 0.0f );
   }

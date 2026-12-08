@@ -523,11 +523,10 @@ TEST_CASE( "requestCancel terminates a RUNNING ORT forward within a bounded dela
   runner.join();
   CHECK( joined );
 
-  // Either the forward was terminated (cancel-flavored diagnostic) or it had
-  // already completed before the cancel landed (only on a much faster host).
+  // The chain is deliberately far slower than the 300 ms cancel point: a
+  // successful completion means requestCancel was ineffective, not a fast host.
   INFO( "failureMessage = " << failureMessage );
-  CHECK( ( failureMessage.empty() ||
-           failureMessage.find( "cancel" ) != std::string::npos ) );
+  CHECK( failureMessage.find( "cancel" ) != std::string::npos );
 
   // The session survives a canceled run: cleared cancel flag → healthy.
   session->clearCancel();

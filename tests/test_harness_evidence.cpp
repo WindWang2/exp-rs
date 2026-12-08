@@ -411,7 +411,8 @@ TEST_CASE( "adversarial-review remediations hold", "[harness][evidence8][review]
         const std::string base = planFingerprint( plan );
 
         plan.cleanup = "keep_outputs";
-        CHECK( planFingerprint( plan ) != base );
+        const std::string afterCleanup = planFingerprint( plan );
+        CHECK( afterCleanup != base );
 
         Json::Value pins( Json::objectValue );
         Json::Value datasets( Json::objectValue );
@@ -420,7 +421,7 @@ TEST_CASE( "adversarial-review remediations hold", "[harness][evidence8][review]
         datasets["primary"] = pin;
         pins["datasets"] = datasets;
         plan.pins = pins;
-        CHECK( planFingerprint( plan ) != base );
+        CHECK( planFingerprint( plan ) != afterCleanup );
     }
 
     SECTION( "verification evidence read-back is run-scoped" )

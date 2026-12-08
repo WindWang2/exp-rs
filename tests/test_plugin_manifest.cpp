@@ -822,17 +822,48 @@ TEST_CASE( "entrypoint containment (issue #756)", "[plugin][validator][containme
 
 TEST_CASE( "host-process validation refuses malformed access without throwing", "[plugin][manifest][regression]" )
 {
+    auto validHostProcessManifest = [] {
+        PluginManifest manifest;
+        manifest.manifestVersion = 1;
+        manifest.id = "org.test.access";
+        manifest.name = "Access";
+        manifest.version = "1.0.0";
+        manifest.apiVersion = std::string( EXP_RS_PLUGIN_API_VERSION );
+        manifest.abiVersion = pluginAbiVersion();
+        manifest.entrypoint = "libaccess.so";
+        manifest.entrypointKind = PluginEntrypointKind::Native;
+        manifest.runtime = PluginRuntimeKind::HostProcess;
+        return manifest;
+    };
+    auto hasAccessError = []( const PluginDiagnosticLog &log ) {
+        for ( const auto &item : log.items() )
+        {
+            if ( item.code == PluginDiagnosticCode::ManifestInvalidField
+                 && item.severity == PluginDiagnosticSeverity::Error
+                 && item.field == "access" )
+                return true;
+        }
+        return false;
+    };
+
+    // Control: the fixture is otherwise valid, so each malformed access value
+    // below is the ONLY defect and validation must reach the access parser.
+    PluginManifest control = validHostProcessManifest();
+    control.access = Json::Value( Json::objectValue );
+    PluginDiagnosticLog controlLog;
+    REQUIRE( PluginManifestValidator::validate( control, validRequest(), controlLog ) );
+
     for ( const auto &access : { Json::Value( "all" ), Json::Value( 7 ),
                                 Json::Value( true ), Json::Value( Json::arrayValue ) } )
     {
-        PluginManifest manifest;
-        manifest.runtime = PluginRuntimeKind::HostProcess;
+        PluginManifest manifest = validHostProcessManifest();
         manifest.access = access;
         for ( bool hasUi : { false, true } )
         {
             manifest.hasUi = hasUi;
             PluginDiagnosticLog log;
             CHECK_FALSE( PluginManifestValidator::validate( manifest, validRequest(), log ) );
+            CHECK( hasAccessError( log ) );
         }
     }
 }

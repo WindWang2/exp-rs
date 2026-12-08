@@ -311,29 +311,44 @@ TEST_CASE( "All four remote-map providers coexist with distinct provider keys",
   registry.add( std::make_unique<WmtsSourceProvider>( &probe ) );
   registry.add( std::make_unique<TmsSourceProvider>( &probe ) );
 
+  XyzSourceProvider xyzProvider;
+  WmsSourceProvider wmsProvider;
+  WmtsSourceProvider wmtsProvider;
+  TmsSourceProvider tmsProvider;
+  std::unique_ptr<DataManager> manager = registry.createDataManager();
+
   const QStringList keys{ QStringLiteral( "xyz" ), QStringLiteral( "wms" ),
                           QStringLiteral( "wmts" ), QStringLiteral( "tms" ) };
   for ( const QString &key : keys )
   {
+    CAPTURE( key );
     SourceDescriptor d;
     d.providerKey = key;
     d.canonicalSource = QStringLiteral( "https://example.com" );
     // Each key is claimed by exactly one provider (the registry resolves to
     // the first match; assert none of them is shadowed by another).
-    bool anySupports = false;
-    for ( const auto &provider : { std::unique_ptr<sicnu::data::internal::SourceProvider>(
-                                     std::make_unique<XyzSourceProvider>() ),
-                                   std::unique_ptr<sicnu::data::internal::SourceProvider>(
-                                     std::make_unique<WmsSourceProvider>() ),
-                                   std::unique_ptr<sicnu::data::internal::SourceProvider>(
-                                     std::make_unique<WmtsSourceProvider>() ),
-                                   std::unique_ptr<sicnu::data::internal::SourceProvider>(
-                                     std::make_unique<TmsSourceProvider>() ) } )
-    {
-      if ( provider->supports( d ) )
-        anySupports = true;
-    }
-    CHECK( anySupports );
+    int supportCount = 0;
+    QString claimingKey;
+    const auto countSupport = [ &d, &supportCount, &claimingKey ](
+                                  const auto &provider, const QString &providerKey ) {
+      if ( provider.supports( d ) )
+      {
+        ++supportCount;
+        claimingKey = providerKey;
+      }
+    };
+    countSupport( xyzProvider, QStringLiteral( "xyz" ) );
+    countSupport( wmsProvider, QStringLiteral( "wms" ) );
+    countSupport( wmtsProvider, QStringLiteral( "wmts" ) );
+    countSupport( tmsProvider, QStringLiteral( "tms" ) );
+    CHECK( supportCount == 1 );
+    CHECK( claimingKey == key );
+
+    const auto registered = manager->registerSource( { d } );
+    REQUIRE_FALSE( registered.assetId.isNull() );
+    const auto asset = manager->asset( registered.assetId );
+    REQUIRE( asset.has_value() );
+    CHECK( asset->source().providerKey == key );
   }
 
   // A key none of them claims is not silently matched.

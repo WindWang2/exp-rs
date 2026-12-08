@@ -237,8 +237,11 @@ TEST_CASE( "#1766 second execute on the same statePath fails closed while the fi
     cb2.compute = []( const TileSpec &s ) { return truthTile( s ); };
     cb2.consume = []( const TilePayload & ) {};
     cb2.publish = [] {};
-    REQUIRE_THROWS_AS( second.execute( noCancel, cb2 ), ChunkRunLockHeld );
-    REQUIRE_THROWS_AS( second.abandon(), ChunkRunLockHeld );
+    // These must be non-fatal while the worker is joinable: a fatal failure
+    // here would skip releaseCompute/runner.join and std::thread teardown
+    // would terminate the whole test process before Catch2 could report it.
+    CHECK_THROWS_AS( second.execute( noCancel, cb2 ), ChunkRunLockHeld );
+    CHECK_THROWS_AS( second.abandon(), ChunkRunLockHeld );
 
     releaseCompute.set_value();
     runner.join();

@@ -232,6 +232,13 @@ TEST_CASE( "R15-C C11: a VRAM-budget refusal projects ResourceBudgetExceeded, no
             "artifact": {"path": ")" + weights.toStdString() + R"("},
             "runtime": {"gpu": true, "cpu_fallback": false, "estimated_vram_mb": 999999}})",
         dir.filePath( QStringLiteral( "r15c-vram/model.json" ) ).toStdString(), &regError ) );
+    struct CatalogRegistrationGuard
+    {
+        ~CatalogRegistrationGuard()
+        {
+            ModelCatalog::instance().unregister( "r15c-vram" );
+        }
+    } catalogRegistrationGuard;
 
     ModelExecutionRequest request;
     request.modelReference = "r15c-vram";

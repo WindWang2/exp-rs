@@ -206,12 +206,12 @@ TEST_CASE( "obs io windowed scan cost scales linearly with raster area",
         large = sicnu::testing::perf::measure(
             [&]( Sample & ) { (void) windowedScan( p2, kTile, tiles2 ); } );
     }
-    std::ranges::sort( pairs, {}, []( const auto &pair ) {
-        return sicnu::testing::perf::complexityExponent( pair.first.wallMs, pair.second.wallMs );
+    std::ranges::sort( pairs, {}, [w1, w2]( const auto &pair ) {
+        return sicnu::testing::perf::complexityExponent( w1 * w1, pair.first.wallMs, w2 * w1, pair.second.wallMs );
     } );
     const auto &[s1, s2] = pairs[pairs.size() / 2];
 
-    const double exponent = sicnu::testing::perf::complexityExponent( s1.wallMs, s2.wallMs );
+    const double exponent = sicnu::testing::perf::complexityExponent( w1 * w1, s1.wallMs, w2 * w1, s2.wallMs );
     const Json::Value complexity =
         sicnu::testing::perf::complexityToJson( { { w1 * w1, s1.wallMs }, { w2 * w1, s2.wallMs } } );
 

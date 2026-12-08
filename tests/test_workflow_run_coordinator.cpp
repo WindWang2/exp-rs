@@ -243,11 +243,19 @@ TEST_CASE( "tracked pipeline persists checkpoints and completes (#697)", "[workf
     REQUIRE( first->status == "Completed" );
     REQUIRE( first->outputLayerPath == "/tmp/coord_ok_first.tif" );
 
-    // The checkpoint of a COMPLETED run is removed after the GC sweep (the
-    // committed outputs live on as assets; the run is done).
-    const QString checkpointPath = fx.checkpointDir.path() + QDir::separator()
-                                   + QString::fromStdString( snapshot->runId() ) + ".json";
-    REQUIRE_FALSE( QFile::exists( checkpointPath ) );
+    // The checkpoint of a COMPLETED run is archived after the GC sweep (the
+    // committed outputs live on as assets; the run is done). The archive is
+    // written by the asynchronous persistence drain, so wait for the durable
+    // filesystem transition rather than racing the in-memory terminal state.
+    const QString fileName = QStringLiteral( "checkpoint_%1.json" )
+                                 .arg( QString::fromStdString( snapshot->runId() ) );
+    const QString checkpointPath = fx.checkpointDir.filePath( fileName );
+    const QString archivedPath = fx.checkpointDir.filePath( QStringLiteral( "history/" ) + fileName );
+    REQUIRE( sicnu_test::waitUntil( [&] {
+        return !QFile::exists( checkpointPath ) && QFile::exists( archivedPath );
+    }, 10000, [&] {
+        return ( checkpointPath + QStringLiteral( " or " ) + archivedPath ).toStdString();
+    } ) );
 }
 
 TEST_CASE( "interrupted run recovers at startup and resumes remaining steps (#697/#668)",

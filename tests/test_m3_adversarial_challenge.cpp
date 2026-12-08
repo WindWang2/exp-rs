@@ -64,6 +64,55 @@ static double contrastRatio( const QColor &c1, const QColor &c2 )
     return ( l1 + 0.05 ) / ( l2 + 0.05 );
 }
 
+static QString readThemeSource( const QString &relativePath )
+{
+#ifdef CMAKE_SOURCE_DIR
+    QFile exact( QDir( QString::fromUtf8( CMAKE_SOURCE_DIR ) ).filePath( relativePath ) );
+    if ( exact.open( QIODevice::ReadOnly | QIODevice::Text ) )
+        return QString::fromUtf8( exact.readAll() );
+#endif
+    QFile fallback( relativePath );
+    if ( fallback.open( QIODevice::ReadOnly | QIODevice::Text ) )
+        return QString::fromUtf8( fallback.readAll() );
+    return {};
+}
+
+static QColor qssTokenColor( const QString &qss, const QString &token )
+{
+    const int tokenPos = qss.indexOf( QStringLiteral( "\n * " ) + token );
+    REQUIRE( tokenPos >= 0 );
+    const int hashPos = qss.indexOf( QLatin1Char( '#' ), tokenPos + token.size() );
+    REQUIRE( hashPos > tokenPos );
+    const QColor color( qss.mid( hashPos, 7 ) );
+    REQUIRE( color.isValid() );
+    return color;
+}
+
+static QColor qssPrimaryButtonTextColor( const QString &qss )
+{
+    const int selectorPos = qss.indexOf( QStringLiteral( "QPushButton[primary=\"true\"]" ) );
+    REQUIRE( selectorPos >= 0 );
+    const int openBrace = qss.indexOf( QLatin1Char( '{' ), selectorPos );
+    const int closeBrace = qss.indexOf( QLatin1Char( '}' ), openBrace );
+    REQUIRE( openBrace > selectorPos );
+    REQUIRE( closeBrace > openBrace );
+    const QStringList lines = qss.mid( openBrace + 1, closeBrace - openBrace - 1 ).split( QLatin1Char( '\n' ) );
+    for ( QString line : lines )
+    {
+        line = line.trimmed();
+        if ( line.startsWith( QStringLiteral( "color:" ) ) )
+        {
+            const int hashPos = line.indexOf( QLatin1Char( '#' ) );
+            REQUIRE( hashPos >= 0 );
+            const QColor color( line.mid( hashPos, 7 ) );
+            REQUIRE( color.isValid() );
+            return color;
+        }
+    }
+    FAIL( "primary button QSS block has no color declaration" );
+    return QColor();
+}
+
 // =============================================================================
 // DOMAIN 1: RsToolbarFlowHost & Ribbon Dock Layout Stability & Stress Tests
 // =============================================================================
@@ -204,6 +253,10 @@ TEST_CASE( "RsToolbarFlowHost resize grip interaction stress", "[m3][toolbar][re
     auto *resizeGrip = host.findChild<QWidget *>( QStringLiteral( "rsToolbarResizeGrip" ) );
     REQUIRE( resizeGrip != nullptr );
 
+    QWidget *gripFrame = resizeGrip->parentWidget();
+    REQUIRE( gripFrame != nullptr );
+    const int widthBefore = gripFrame->width();
+
     // 1. Mouse press on resize grip
     QMouseEvent pressEv( QEvent::MouseButtonPress, QPointF( 4, 16 ), QPointF( 100, 16 ),
                          Qt::LeftButton, Qt::LeftButton, Qt::NoModifier );
@@ -219,8 +272,16 @@ TEST_CASE( "RsToolbarFlowHost resize grip interaction stress", "[m3][toolbar][re
                            Qt::LeftButton, Qt::LeftButton, Qt::NoModifier );
     QApplication::sendEvent( resizeGrip, &releaseEv );
 
-    // Verify host reflowed cleanly
+    // Verify the resize seam itself: the chip frame grew by the dragged
+    // +150px delta (within layout rounding), and the release path persisted
+    // the toolbar width key. usedRows alone would stay 1 even if resizing
+    // were deleted entirely.
     REQUIRE( host.usedRows() == 1 );
+    const int widthAfter = gripFrame->width();
+    CHECK( std::abs( ( widthAfter - widthBefore ) - 150 ) <= 8 );
+    const QSettings settings;
+    CHECK( settings.value( QStringLiteral( "mainwindow/toolbarFlow/width/resize_tb1" ) ).toInt()
+           >= widthBefore );
 }
 
 TEST_CASE( "RsToolbarFlowHost drag-and-drop reordering logic inspection", "[m3][toolbar][dnd]" )
@@ -334,21 +395,26 @@ TEST_CASE( "QSS theme files validity and switching stress", "[m3][qss][theme]" )
 
 TEST_CASE( "QSS Empty State and Widget Contrast Analysis", "[m3][qss][contrast]" )
 {
-    // Light Theme Tokens
-    const QColor lightBg( 0xFF, 0xFF, 0xFF );          // surface.panel #FFFFFF
-    const QColor lightCanvasBg( 0xF4, 0xF6, 0xF8 );    // surface.canvas #F4F6F8
-    const QColor lightTitle( 0x1C, 0x24, 0x30 );       // #1C2430
-    const QColor lightDesc( 0x5A, 0x65, 0x73 );        // #5A6573
-    const QColor lightAccent( 0x0B, 0x6E, 0x4F );      // #0B6E4F (button bg)
-    const QColor lightBtnText( 0xFF, 0xFF, 0xFF );     // #FFFFFF
+    // Parse the shipped QSS token header and primary-button rule. Hand-copied
+    // constants would keep passing after a real stylesheet contrast regression.
+    const QString lightQss = readThemeSource( QStringLiteral( "resources/styles.qss" ) );
+    const QString darkQss = readThemeSource( QStringLiteral( "resources/styles-dark.qss" ) );
+    REQUIRE_FALSE( lightQss.isEmpty() );
+    REQUIRE_FALSE( darkQss.isEmpty() );
 
-    // Dark Theme Tokens
-    const QColor darkBg( 0x1E, 0x22, 0x29 );           // surface.panel #1E2229
-    const QColor darkCanvasBg( 0x1A, 0x1D, 0x23 );     // surface.canvas #1A1D23
-    const QColor darkTitle( 0xE8, 0xEC, 0xF1 );        // #E8ECF1
-    const QColor darkDesc( 0xA8, 0xB0, 0xBC );         // #A8B0BC
-    const QColor darkAccent( 0x2B, 0xB6, 0x73 );       // #2BB673 (primary btn bg)
-    const QColor darkBtnText( 0x1A, 0x1D, 0x23 );      // #1A1D23 (primary btn text)
+    const QColor lightBg = qssTokenColor( lightQss, QStringLiteral( "surface.panel" ) );
+    const QColor lightCanvasBg = qssTokenColor( lightQss, QStringLiteral( "surface.canvas" ) );
+    const QColor lightTitle = qssTokenColor( lightQss, QStringLiteral( "ink.primary" ) );
+    const QColor lightDesc = qssTokenColor( lightQss, QStringLiteral( "ink.secondary" ) );
+    const QColor lightAccent = qssTokenColor( lightQss, QStringLiteral( "accent" ) );
+    const QColor lightBtnText = qssPrimaryButtonTextColor( lightQss );
+
+    const QColor darkBg = qssTokenColor( darkQss, QStringLiteral( "surface.panel" ) );
+    const QColor darkCanvasBg = qssTokenColor( darkQss, QStringLiteral( "surface.canvas" ) );
+    const QColor darkTitle = qssTokenColor( darkQss, QStringLiteral( "ink.primary" ) );
+    const QColor darkDesc = qssTokenColor( darkQss, QStringLiteral( "ink.secondary" ) );
+    const QColor darkAccent = qssTokenColor( darkQss, QStringLiteral( "accent" ) );
+    const QColor darkBtnText = qssPrimaryButtonTextColor( darkQss );
 
     SECTION( "Light Theme WCAG AA Contrast Ratios" )
     {

@@ -216,6 +216,12 @@ TEST_CASE( "Write gate: exact-cap admits, oversized writes escape only when idle
     std::promise<void> doneGate;
     std::future<void> started = startGate.get_future();
     std::future<void> done = doneGate.get_future();
+    // Fill the gate BEFORE the waiter thread exists. This removes the startup
+    // race in which the waiter could acquire its 50 bytes first and invert
+    // the scenario the negative assertion below is meant to observe.
+    std::optional<BoundedWriteGate::Reservation> holder;
+    holder.emplace( gate, 100 );
+    REQUIRE( gate.outstandingBytes() == 100 );
     auto waiter = std::async( std::launch::async, [&gate, &startGate, &doneGate] {
         startGate.set_value();
         BoundedWriteGate::Reservation reservation( gate, 50 );
@@ -224,18 +230,15 @@ TEST_CASE( "Write gate: exact-cap admits, oversized writes escape only when idle
         doneGate.set_value();
         return observed;
     } );
-    {
-        BoundedWriteGate::Reservation holder( gate, 100 );
-        REQUIRE( gate.outstandingBytes() == 100 );
-        // Bounded (#1392): the waiter sets started as its first statement.
-        REQUIRE( started.wait_for( std::chrono::seconds( 5 ) ) == std::future_status::ready );
-        // The waiter cannot fit while 100/100 is outstanding: bounded
-        // negative-observation window (fail fast if it completes early).
-        CHECK_FALSE( sicnu_test::waitUntil(
-            [&] { return done.wait_for( std::chrono::seconds( 0 ) ) == std::future_status::ready; },
-            100,
-            [] { return "waiter completed although 100/100 bytes were outstanding"; } ) );
-    } // holder releases → waiter proceeds
+    // Bounded (#1392): the waiter sets started as its first statement.
+    REQUIRE( started.wait_for( std::chrono::seconds( 5 ) ) == std::future_status::ready );
+    // The waiter cannot fit while 100/100 is outstanding: bounded
+    // negative-observation window (fail fast if it completes early).
+    CHECK_FALSE( sicnu_test::waitUntil(
+        [&] { return done.wait_for( std::chrono::seconds( 0 ) ) == std::future_status::ready; },
+        100,
+        [] { return "waiter completed although 100/100 bytes were outstanding"; } ) );
+    holder.reset(); // holder releases → waiter proceeds
     REQUIRE( waiter.get() == 50 );
     REQUIRE( gate.outstandingBytes() == 0 );
 }

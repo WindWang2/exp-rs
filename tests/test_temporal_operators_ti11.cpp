@@ -352,8 +352,8 @@ TEST_CASE( "phenology_multi: double-cropping pixel reports two cycles, "
     ensureApp();
     Fixture fx;
     const int n = 69;  // 3 years at 16-day cadence
-    // Pixel 0: max(0, sin) double season — two peaks per year with EXACT
-    // flat zero troughs, so no trough bump can become a spurious cycle.
+    // Pixel 0: abs(sin) double season — two peaks per year with smooth
+    // non-negative troughs, so both cycles are present without trough-noise ambiguity.
     // Pixel 1: same shape but doy 60..280 masked (a >200-day hole) → every
     // window that crosses the hole must refuse on the gap gate.
     const Stack stack = writeStack(
@@ -361,7 +361,7 @@ TEST_CASE( "phenology_multi: double-cropping pixel reports two cycles, "
         [&]( int i ) {
             const double t = 16.0 * i;
             return static_cast<float>(
-                0.2 + 0.8 * std::max( 0.0, std::sin( 2.0 * kPi * t / 365.25 ) ) );
+                0.2 + 0.8 * std::abs( std::sin( 2.0 * kPi * t / 365.25 ) ) );
         },
         [&]( int i ) {
             const QDate start( 2021, 1, 1 );
@@ -370,7 +370,7 @@ TEST_CASE( "phenology_multi: double-cropping pixel reports two cycles, "
                 return kNan;
             const double t = 16.0 * i;
             return static_cast<float>(
-                0.2 + 0.8 * std::max( 0.0, std::sin( 2.0 * kPi * t / 365.25 ) ) );
+                0.2 + 0.8 * std::abs( std::sin( 2.0 * kPi * t / 365.25 ) ) );
         } );
 
     Json::Value params;
@@ -393,8 +393,9 @@ TEST_CASE( "phenology_multi: double-cropping pixel reports two cycles, "
     INFO( "counts=" << counts[0] << "," << counts[1]
                     << " refusals=" << refusals[0] << "," << refusals[1] );
     // Pixel 0: a complete double-cropping pixel — cycles 1 and 2 exist.
-    CHECK( counts[0] >= 1.0f );
+    CHECK( counts[0] == 2.0f );
     CHECK( c1Valid[0] == 1.0f );
+    CHECK( c2Valid[0] == 1.0f );
     // The gapped pixel refused ≥1 window; refused cycles carry NaN metrics.
     CHECK( refusals[1] >= 1.0f );
     // No fabricated metrics anywhere: valid=0 cycles carry NaN POS.

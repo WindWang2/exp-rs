@@ -604,6 +604,8 @@ TEST_CASE( "Directional physics invariants hold across classes",
 
     const Entry &turbid = entryById( lib, QStringLiteral( "water-turbid-sediment" ) );
     const Entry &clear = entryById( lib, QStringLiteral( "water-clear-deep" ) );
+    for ( const Entry *entry : { &healthy, &stressed, &snow, &turbid, &clear } )
+        REQUIRE( entry->spectrum.size() > 360 );
     CHECK( turbid.spectrum[52] > 5 * clear.spectrum[52] );   // 660nm: sediment raises red
     CHECK( turbid.spectrum[52] > turbid.spectrum[16] );      // 660nm above 480nm
 }

@@ -195,7 +195,17 @@ TEST_CASE( "smoke: open lab shows honest readiness and the guided workspace",
   REQUIRE( !ws->timeline().steps.empty() );
 
   // Readiness is the honest aggregate: no fabricated passport/inspector/sci.
-  const auto readiness = ws->timeline(); // timeline ok guard above
+  const auto readiness = ws->readiness();
+  REQUIRE( readiness.level != sicnu::teaching::ReadinessLevel::Ready );
+  bool sawPassportGap = false;
+  bool sawInspectorGap = false;
+  for ( const auto &item : readiness.items )
+  {
+    sawPassportGap = sawPassportGap || item.id == "passport.missing";
+    sawInspectorGap = sawInspectorGap || item.id == "inspector.missing";
+  }
+  CHECK( sawPassportGap );
+  CHECK( sawInspectorGap );
   const QString feedback = feedbackViewOf( fx.dock )->toPlainText();
   // Nothing validated yet — no verdict text, no fake capsule ref.
   REQUIRE( feedback.isEmpty() );

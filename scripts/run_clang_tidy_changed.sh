@@ -171,8 +171,9 @@ fi
 #
 # Headers have no compile_commands entries of their own. When headers changed,
 # write a copy of the database with one synthetic entry per header cloned
-# from the nearest/best-matching implementation TU. That keeps LLVM 18 able
-# to lint a header-only diff instead of silently selecting nothing.
+# from an implementation TU that includes it when one can be identified,
+# otherwise from the nearest/best-matching TU. That keeps LLVM 18 able to
+# lint a header-only diff instead of silently selecting nothing.
 REMOVED_ARGS=()
 TIDY_DB_DIR="${BUILD_DIR}"
 DROP_MNO=0
@@ -188,6 +189,7 @@ if [ -n "${CHANGED_HEADERS}" ] || [ "${DROP_MNO}" = "1" ]; then
   if ! python3 - "${BUILD_DIR}/compile_commands.json" "${TIDY_DB_DIR}/compile_commands.json" "${DROP_MNO}" "${TIDY_DB_DIR}/changed-headers.txt" <<'PYEOF'
 import json
 import os
+import re
 import shlex
 import sys
 
@@ -231,6 +233,48 @@ def common_length(left, right):
         return len(os.path.commonpath((left, right)))
     except ValueError:
         return 0
+
+
+include_pattern = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]')
+include_cache = {}
+
+
+def include_list(path):
+    if path in include_cache:
+        return include_cache[path]
+    includes = []
+    try:
+        with open(path, encoding="utf-8", errors="ignore") as fh:
+            for line in fh:
+                if "include" not in line:
+                    continue
+                match = include_pattern.match(line)
+                if match:
+                    includes.append(match.group(1))
+    except OSError:
+        pass
+    include_cache[path] = includes
+    return includes
+
+
+def include_score(include, header_rel):
+    include = include.replace("\\", "/")
+    header_rel = header_rel.replace("\\", "/")
+    while include.startswith("./"):
+        include = include[2:]
+    if not include:
+        return 0
+    if include == header_rel or include.endswith("/" + header_rel):
+        return 1000 + len(include)
+    if header_rel.endswith("/" + include):
+        # A basename-only include is useful evidence, but a longer path suffix
+        # is stronger because same-named headers exist in a QGIS-scale tree.
+        return (100 if "/" in include else 20) + len(include)
+    return 0
+
+
+def direct_include_score(source_path, header_rel):
+    return max((include_score(include, header_rel) for include in include_list(source_path)), default=0)
 
 
 def input_index(tokens, entry, donor_path):
@@ -297,11 +341,15 @@ if headers:
         header_dir = os.path.dirname(header_path)
         header_stem = os.path.splitext(os.path.basename(header_path))[0].lower()
         donor_pair = None
-        donor_key = (-1, -1)
+        donor_key = (-1, -1, -1)
         for candidate in source_entries:
             candidate_dir = os.path.dirname(candidate[1])
             candidate_stem = os.path.splitext(os.path.basename(candidate[1]))[0].lower()
-            key = (common_length(header_dir, candidate_dir), int(candidate_stem == header_stem))
+            key = (
+                direct_include_score(candidate[1], header),
+                common_length(header_dir, candidate_dir),
+                int(candidate_stem == header_stem),
+            )
             if key > donor_key:
                 donor_key = key
                 donor_pair = candidate

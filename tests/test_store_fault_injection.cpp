@@ -128,7 +128,7 @@ TEST_CASE( "batch commit fault point rolls the whole batch back",
         batch.append( makeRun( QStringLiteral( "c-%1" ).arg( i ),
                                experiment.experimentId() ) );
 
-    armFault( FaultAction{ "experiment_store.batch_commit", Mode::NextN, 1, "" } );
+    const ArmedFault armedFault( FaultAction{ "experiment_store.batch_commit", Mode::NextN, 1, "" } );
     const auto rejected = store.upsertRunsBatch( batch );
     CHECK_FALSE( rejected.has_value() );
     CHECK( store.runCount() == 0 );

@@ -1885,22 +1885,21 @@ TEST_CASE( "Linear weighted fusion: non-finite inputs become NoData (AG2-D2)",
 TEST_CASE( "histogramMatch uses the sample stddev, not the population one (AG2-F6)",
            "[fusion][r21a]" )
 {
-    // data has mean 2.5, population sd 1.118, sample sd 1.291 (4 samples).
-    // ref  has mean 20,  population sd 11.18, sample sd 12.91.
-    // scale = sdRef/sdData: population form 10.0, sample form 11.547.
+    // data has mean 2.5 and sample sd 1.291 (4 samples).  ref has one nodata
+    // cell, so only {10,20,30} count: mean 20, population sd 8.165, sample sd
+    // exactly 10.  The valid-count asymmetry prevents the correction factor
+    // from cancelling between same-shaped distributions.
     std::vector<float> data = { 1.0f, 2.0f, 3.0f, 4.0f };
-    std::vector<float> ref  = { 10.0f, 20.0f, 30.0f, 40.0f };
     const float nd = -9999.0f;
+    std::vector<float> ref  = { 10.0f, 20.0f, 30.0f, nd };
 
     ImageFusion::histogramMatch( data.data(), data.size(), ref.data(), ref.size(), nd );
 
-    // matched[i] = (data[i] - 2.5) * scale + 20. With the sample scale the
-    // extremes land exactly on the reference extremes (both series have the
-    // same standardized shape): 1 -> 10, 4 -> 40.
-    CHECK( data[0] == Approx( 10.0f ).margin( 0.05f ) );
-    CHECK( data[3] == Approx( 40.0f ).margin( 0.05f ) );
-    // The population-scale form would give 10.0 + 1.5*... i.e. ~13.66 / 36.34.
-    CHECK( data[0] != Approx( 13.66f ).margin( 0.5f ) );
+    // Sample scale = 10 / 1.290994 = 7.745967, giving the hand-computed
+    // endpoints below.  The population form uses scale 7.302967 instead.
+    CHECK( data[0] == Approx( 8.38105f ).margin( 0.001f ) );
+    CHECK( data[3] == Approx( 31.61895f ).margin( 0.001f ) );
+    CHECK( data[0] != Approx( 9.04555f ).margin( 0.01f ) );
 }
 
 

@@ -832,15 +832,21 @@ TEST_CASE( "Scale gates: catalog load, facet search and the solution pipeline st
   CHECK( serialized.size() <= 4000 );
 
   // Instantiation pipeline: contract check + recipe compile + template draft.
+  QTemporaryDir instDir;
+  REQUIRE( instDir.isValid() );
+  const QString boundRaster = instDir.filePath( QStringLiteral( "primary.tif" ) );
+  REQUIRE( QFile::copy( QString::fromStdString( ( sourceDir() / "data/test.tif" ).string() ),
+                        boundRaster ) );
   const auto instStart = tclock::now();
   sicnu::agent::harness::HarnessError error;
   Json::Value bindings( Json::objectValue );
   Json::Value slotRefs( Json::objectValue ); // NB: not `slots` — Qt moc macro
-  slotRefs["primary"] = "unbound-ref";
+  slotRefs["primary"] = boundRaster.toStdString();
   bindings["slots"] = slotRefs;
   const Json::Value plan =
     RecipeCatalog::instance().instantiateRecipe( "harness.optical_ndvi", bindings, error );
   const double instMs = msOf( instStart, tclock::now() );
+  REQUIRE( plan.isObject() );
   CHECK( instMs < 50.0 );
 
   // Whole-catalog preflight of a representative A4 draft.

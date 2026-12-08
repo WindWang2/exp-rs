@@ -195,7 +195,7 @@ void ingestSamples( DatasetStore &store, const QString &versionId, int count )
         sample.setKind( SampleKind::Patch );
         sample.setGroupId( QStringLiteral( "scene-%1" ).arg( i % 500 ) );
         PatchSample payload;
-        const qint64 x = ( i % 500 ) * 300;   // slight overlaps inside scenes
+        const qint64 x = ( i % 500 ) * 128;   // half-window overlaps inside scenes
         const qint64 y = ( i / 500 ) * 256;
         payload.window = PixelWindow{ x, y, 256, 256 };
         payload.generatorConfigHash = QStringLiteral( "bench" );
@@ -275,6 +275,8 @@ TEST_CASE( "100k metadata catalog: bounded ingest, paged reads, split + audit",
             DatasetVersionId::fromString( versionId ).value_or( DatasetVersionId{} ), offset,
             500 );
         REQUIRE( page.has_value() );
+        if ( page->second.isEmpty() )
+            break;
         for ( const SampleRecord &sample : page->second )
         {
             SplitInput input;
@@ -324,6 +326,24 @@ TEST_CASE( "100k metadata catalog: bounded ingest, paged reads, split + audit",
                                                auditConfig );
     REQUIRE( report.has_value() );
     const qint64 auditMs = timer.elapsed();
+    CHECK( report->auditedChecks().contains( QStringLiteral( "overlapping_patch" ) ) );
+    CHECK( roleBySample.size() == inputs.size() );
+
+    // Every sample is assigned, and grouped splitting keeps one scene in one
+    // role. Without that invariant the no-cross-leakage assertion below is
+    // vacuous: a regression could split overlapping same-scene patches across
+    // roles and simply fail to report them.
+    QHash<QString, SplitRole> roleByGroup;
+    for ( const SplitInput &input : inputs )
+    {
+        const SplitRole role = roleBySample.value( input.sampleId, SplitRole::Unassigned );
+        CHECK( role != SplitRole::Unassigned );
+        const auto groupIt = roleByGroup.constFind( input.groupId );
+        if ( groupIt == roleByGroup.constEnd() )
+            roleByGroup.insert( input.groupId, role );
+        else
+            CHECK( groupIt.value() == role );
+    }
 
     // The grouped split keeps same-scene samples together, so scene-internal
     // overlapping windows are NOT cross-split findings (the whole point of

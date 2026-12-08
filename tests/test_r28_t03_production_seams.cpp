@@ -283,9 +283,18 @@ TEST_CASE( "a scene without NIR blocks preflight and the session refuses to exec
     }
 
     INFO( "terminal=" << result.terminalState << " stop=" << result.stopReason );
-    // The real rule pack blocks the missing-NIR scene; the session must not
-    // deliver success nor execute the plan.
+    // The real rule pack blocks the missing-NIR scene at preflight. Pin the
+    // typed stop: an execution-stage failure must not be able to masquerade
+    // as this contract merely because the session is unsuccessful.
     REQUIRE_FALSE( result.ok );
+    REQUIRE( result.terminalState == terminal_states::kRefused );
+    REQUIRE( result.stopReason == stop_reasons::kPreflightBlocked );
+    REQUIRE( result.summary.stopReason == stop_reasons::kPreflightBlocked );
+    bool enteredExecute = false;
+    for ( const std::string &stage : result.summary.stages )
+        enteredExecute = enteredExecute || stage == stages::kExecute;
+    CHECK_FALSE( enteredExecute );
+    CHECK( result.summary.artifacts.empty() );
     REQUIRE_FALSE( result.summary.verificationVerdict == "PASS" );
 }
 

@@ -383,6 +383,12 @@ TEST_CASE( "Mixed Python/C++ pipeline end-to-end", "[cli][pipeline_runner][pytho
     CHECK( result.steps[0].success == true );
     CHECK( result.steps[1].success == true );
 
+    // The echo fixture is only useful if the pipeline result exposes both the
+    // substituted parameters and the worker's echoed payload; pinning them
+    // keeps a dropped params/result mapping from passing silently.
+    CHECK( result.steps[0].params["value"].asInt() == 7 );
+    CHECK( result.steps[0].result["result"]["echo"]["value"].asInt() == 7 );
+
     // Progress/log callbacks captured the plugin load and the step messages.
     CHECK( progressCount > 0 );
     const auto hasLog = [&logMessages](const std::string &needle) {

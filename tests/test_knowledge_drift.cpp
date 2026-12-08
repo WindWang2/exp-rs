@@ -276,15 +276,20 @@ TEST_CASE( "Component style_tokens resolve against the default token set (I)",
   const Json::Value tokens = resolveTokenSet( Json::Value() );
 
   std::vector<std::string> drifted;
+  int checked = 0;
   for ( const auto &component : components.components() )
   {
     if ( !component.isMember( "style_tokens" ) )
       continue;
     for ( const auto &path : component["style_tokens"] )
+    {
+      ++checked;
       if ( path.isString() && tokenValue( tokens, path.asString() ).isNull() )
         drifted.push_back( component.get( "id", "" ).asString() + " -> unknown token path '" +
                            path.asString() + "'" );
+    }
   }
+  REQUIRE( checked > 0 );
   for ( const auto &entry : drifted )
     FAIL( "drift: " << entry );
 }
@@ -295,19 +300,27 @@ TEST_CASE( "Template inheritance parents resolve (I)", "[platform7][drift]" )
   TemplateRegistry &templates = TemplateRegistry::instance();
 
   std::vector<std::string> drifted;
+  int checked = 0;
   for ( const auto &tmpl : templates.templates() )
   {
     const std::string id = tmpl.get( "id", "" ).asString();
     const Json::Value &extends = tmpl["extends"];
-    if ( extends.isString() && !extends.asString().empty() &&
-         templates.find( QString::fromStdString( extends.asString() ) ).isNull() )
-      drifted.push_back( id + " -> unknown parent '" + extends.asString() + "'" );
+    if ( extends.isString() && !extends.asString().empty() )
+    {
+      ++checked;
+      if ( templates.find( QString::fromStdString( extends.asString() ) ).isNull() )
+        drifted.push_back( id + " -> unknown parent '" + extends.asString() + "'" );
+    }
     if ( extends.isArray() )
       for ( const auto &parent : extends )
-        if ( parent.isString() &&
-             templates.find( QString::fromStdString( parent.asString() ) ).isNull() )
-          drifted.push_back( id + " -> unknown parent '" + parent.asString() + "'" );
+        if ( parent.isString() )
+        {
+          ++checked;
+          if ( templates.find( QString::fromStdString( parent.asString() ) ).isNull() )
+            drifted.push_back( id + " -> unknown parent '" + parent.asString() + "'" );
+        }
   }
+  REQUIRE( checked > 0 );
   for ( const auto &entry : drifted )
     FAIL( "drift: " << entry );
 }
@@ -319,17 +332,22 @@ TEST_CASE( "Style applicability modalities stay in the closed vocabulary (I)",
   StyleRegistry &styles = StyleRegistry::instance();
 
   std::vector<std::string> drifted;
+  int checked = 0;
   for ( const auto &style : styles.styles() )
   {
     if ( !style.isMember( "applicability" ) || !style["applicability"].isObject() ||
          !style["applicability"].isMember( "modalities" ) )
       continue;
     for ( const auto &modality : style["applicability"]["modalities"] )
+    {
+      ++checked;
       if ( modality.isString() &&
            !sicnu::agent::cartography::isSolutionModality( modality.asString() ) )
         drifted.push_back( style.get( "id", "" ).asString() + " -> unknown modality '" +
                            modality.asString() + "'" );
+    }
   }
+  REQUIRE( checked > 0 );
   for ( const auto &entry : drifted )
     FAIL( "drift: " << entry );
 }

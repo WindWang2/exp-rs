@@ -90,10 +90,11 @@ LabFeedbackProjection passingProjection()
 
 std::filesystem::path tempDir()
 {
+  static int sequence = 0;
   auto dir = std::filesystem::temp_directory_path()
     / ( "r18e_teaching_" + std::to_string( ::getpid() ) + "_"
-        + std::to_string( std::filesystem::temp_directory_path().string().size() )
-        + std::to_string( __LINE__ ) );
+        + std::to_string( ++sequence ) );
+  std::filesystem::remove_all( dir );
   std::filesystem::create_directories( dir );
   return dir;
 }
@@ -225,7 +226,7 @@ TEST_CASE( "r18e T102b: a swapped artifact never keeps a recorded pass",
   REQUIRE( s.saveToFile( sessionPath.string() ) );
 
   // Re-submission: same name, different bytes.
-  writeBytes( artifact, "different bytes — the student re-submitted" );
+  writeBytes( artifact, "the graded BYTES" );
 
   const auto restored = LabSessionState::loadFromFile( sessionPath.string() );
   REQUIRE( restored.ok );

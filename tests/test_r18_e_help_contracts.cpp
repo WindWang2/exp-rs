@@ -163,10 +163,15 @@ TEST_CASE( "r18e T703: a cut at a surrogate pair boundary keeps the pair whole",
 
   const QString status = HelpPresenter::statusTip( d );
   CHECK_FALSE( status.contains( QChar( 0xFFFD ) ) );
+  // UTF-8 round-trips expose any unpaired surrogate: conversion replaces it
+  // with U+FFFD rather than preserving the original QString.
+  CHECK( QString::fromUtf8( tip.toUtf8() ) == tip );
+  CHECK( QString::fromUtf8( status.toUtf8() ) == status );
 
   // The compact summary's elision path also cuts astral runs.
   const QString summary = HelpCompact::summary( d, 20 );
   CHECK_FALSE( summary.contains( QChar( 0xFFFD ) ) );
+  CHECK( QString::fromUtf8( summary.toUtf8() ) == summary );
 
   const QString json = HelpCompact::toJsonText( d, 400 );
   CHECK_FALSE( json.contains( QChar( 0xFFFD ) ) );

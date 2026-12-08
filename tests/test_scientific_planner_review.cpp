@@ -242,7 +242,7 @@ TEST_CASE( "mutation oracle: degrading domain projection always carries its warn
         ScientificPlan plan;
         plan.planId = "plan-degrade";
         plan.goalId = "goal-degrade";
-        plan.goalKind = "measurement";
+        plan.goalKind = "change";
         plan.rulesRevision = kPlannerRulesRevision;
         plan.modeKind = "agent";
         plan.autonomy = "full";
@@ -262,7 +262,14 @@ TEST_CASE( "mutation oracle: degrading domain projection always carries its warn
         REQUIRE( error.empty() );
         CHECK( doc["nodes"][0]["outputs"][0]["artifact"]["numeric_domain"].asString()
                == std::string( "unknown" ) );
-        CHECK_FALSE( warnings.empty() );
+        bool domainWarned = false;
+        for ( const std::string &warning : warnings )
+        {
+            if ( warning.find( domain ) != std::string::npos
+                 && warning.find( "unknown" ) != std::string::npos )
+                domainWarned = true;
+        }
+        CHECK( domainWarned );
     }
 }
 

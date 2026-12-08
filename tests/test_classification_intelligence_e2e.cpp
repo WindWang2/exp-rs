@@ -85,6 +85,56 @@ std::vector<float> readBand( const QString &path, int band, int W, int H )
   return out;
 }
 
+// Deterministic probability backend for the rejection-path e2e: the first
+// prediction row is genuinely uncertain (confidence 0.4) and every later row
+// is confident (0.9), independent of classifier implementation details.
+class ControlledUncertaintyBackend : public RsClassifierBackend
+{
+  public:
+    bool fit( const cv::Mat &, const cv::Mat & ) override
+    {
+      m_fitted = true;
+      return true;
+    }
+
+    cv::Mat predict( const cv::Mat &X ) const override
+    {
+      cv::Mat labels( X.rows, 1, CV_32S );
+      for ( int row = 0; row < X.rows; ++row )
+        labels.at<int>( row, 0 ) = row == 0 ? 1 : 2;
+      return labels;
+    }
+
+    cv::Mat predictProbabilities( const cv::Mat &X ) const override
+    {
+      cv::Mat probs( X.rows, 3, CV_32F );
+      for ( int row = 0; row < X.rows; ++row )
+      {
+        if ( row == 0 )
+        {
+          probs.at<float>( row, 0 ) = 0.4f;
+          probs.at<float>( row, 1 ) = 0.3f;
+          probs.at<float>( row, 2 ) = 0.3f;
+        }
+        else
+        {
+          probs.at<float>( row, 0 ) = 0.05f;
+          probs.at<float>( row, 1 ) = 0.9f;
+          probs.at<float>( row, 2 ) = 0.05f;
+        }
+      }
+      return probs;
+    }
+
+    bool supportsProbabilities() const override { return true; }
+    QString name() const override { return QStringLiteral( "ControlledUncertainty" ); }
+    bool isFitted() const override { return m_fitted; }
+    QVector<int> classOrder() const override { return QVector<int> { 1, 2, 3 }; }
+
+  private:
+    bool m_fitted = false;
+};
+
 } // namespace
 
 TEST_CASE( "F12 e2e: pipeline uncertainty raster carries entropy/margin/reject "
@@ -164,7 +214,7 @@ TEST_CASE( "F12 e2e: reject threshold flags uncertain pixels through the mask",
   cfg.outputRaster = tmp.path() + "/labels.tif";
   cfg.uncertaintyOutput = tmp.path() + "/unc.tif";
   cfg.bandIndices = { 1, 2, 3 };
-  cfg.backend.reset( new RsRandomForestBackend() );
+  cfg.backend.reset( new ControlledUncertaintyBackend() );
   cfg.trainX = X;
   cfg.trainY = y;
   cfg.uncertaintyMeasure = RsUncertainty::Measure::Confidence;
@@ -174,8 +224,12 @@ TEST_CASE( "F12 e2e: reject threshold flags uncertain pixels through the mask",
   REQUIRE( res.ok );
 
   const std::vector<float> mask = readBand( uncPath, 3, 32, 32 );
-  for ( int i = 0; i < 32 * 32; ++i )
-    REQUIRE( mask[i] == 0.0f ); // confident classifier + low bar → nothing rejected
+  // The controlled backend emits confidence 0.4 for the first valid pixel
+  // and 0.9 for all others: exactly one rejection must survive the full
+  // tiled raster path, while the confident negative path stays clear.
+  REQUIRE( mask[0] == 1.0f );
+  for ( int i = 1; i < 32 * 32; ++i )
+    REQUIRE( mask[i] == 0.0f );
 }
 
 TEST_CASE( "F12 e2e: sidecar v2 (calibration + classOrder + training) drives "

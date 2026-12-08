@@ -374,8 +374,14 @@ TEST_CASE( "swarm fix OPS-R2-1: sar_network_inversion velocity-only call "
 
 // ---------------------------------------------------------------------------
 // OPS-R1-1 [P2]: the closeWithError tails of rs:rx_anomaly / rs:sam_classify
-// must keep the happy path honest (the fault-injection seam only exists on
-// the GdalDatasetWrapper path covered by OPS-R1-2 below).
+// must keep the happy path honest. Because close() and closeWithError() are
+// byte-identical when nothing fails, no happy-path assertion can detect a
+// revert to plain close(): pinning that regression needs a fault seam on the
+// streaming writer (GdalStreamingOutput has none — only the
+// GdalDatasetWrapper path armed in OPS-R1-2 below carries the
+// "gdal_wrapper.close_flush" point). What the happy path CAN pin is pinned
+// here: the delivered raster is complete and the delivered statistics/
+// labels are consistent with it.
 // ---------------------------------------------------------------------------
 TEST_CASE( "swarm fix OPS-R1-1: rx_anomaly and sam_classify still finalize "
            "their outputs through closeWithError",
@@ -404,7 +410,26 @@ TEST_CASE( "swarm fix OPS-R1-1: rx_anomaly and sam_classify still finalize "
         Json::Value result;
         REQUIRE_NOTHROW( result = runOp( "rs:rx_anomaly", params ) );
         REQUIRE( QFile::exists( tmp.filePath( "rx.tif" ) ) );
-        REQUIRE( result["max"].asDouble() >= 0.0 );
+        // RX scores are Mahalanobis distances — always >= 0 — so a bare
+        // `max >= 0` pin is vacuous. Instead cross-check the delivered
+        // statistics against the delivered raster: a finalized product that
+        // is truncated, corrupt or inconsistent with the result document
+        // fails even on the happy path.
+        REQUIRE( result["max"].asDouble() > 0.0 );
+        const std::vector<double> scores = readBandAsDouble( tmp.filePath( "rx.tif" ), 1 );
+        REQUIRE( scores.size() == static_cast<size_t>( kN ) * kN );
+        double maxReadback = 0.0;
+        double sumReadback = 0.0;
+        for ( const double v : scores )
+        {
+            REQUIRE( std::isfinite( v ) );
+            if ( v > maxReadback )
+                maxReadback = v;
+            sumReadback += v;
+        }
+        CHECK( result["max"].asDouble() == Approx( maxReadback ).epsilon( 1e-6 ) );
+        CHECK( result["mean"].asDouble()
+               == Approx( sumReadback / static_cast<double>( scores.size() ) ).epsilon( 1e-6 ) );
     }
     {
         Json::Value params( Json::objectValue );
@@ -424,6 +449,25 @@ TEST_CASE( "swarm fix OPS-R1-1: rx_anomaly and sam_classify still finalize "
         REQUIRE_NOTHROW( result = runOp( "rs:sam_classify", params ) );
         REQUIRE( QFile::exists( tmp.filePath( "sam.tif" ) ) );
         REQUIRE( result["classes"].asInt() == 2 );
+        // Every input pixel is valid and both reference spectra are valid,
+        // so the finalized label raster must classify all 64 pixels into
+        // the two 0-based class indices with no NoData holes — and the
+        // fixture geometry places spectra on both sides of the angle
+        // bisector, so both classes must actually appear.
+        const std::vector<double> labels = readBandAsDouble( tmp.filePath( "sam.tif" ), 1 );
+        REQUIRE( labels.size() == static_cast<size_t>( kN ) * kN );
+        int classZero = 0;
+        int classOne = 0;
+        for ( const double v : labels )
+        {
+            REQUIRE( ( v == 0.0 || v == 1.0 ) );
+            if ( v == 0.0 )
+                ++classZero;
+            else
+                ++classOne;
+        }
+        CHECK( classZero > 0 );
+        CHECK( classOne > 0 );
     }
 }
 

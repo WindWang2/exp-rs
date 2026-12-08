@@ -211,10 +211,16 @@ TEST_CASE( "digest: zonal statistics CSV is sha256-stable", "[r4][digest][zonal]
     p2["output"] = csv2.toStdString();
     runOperator( "rs:zonal_stats", p2, dir.path().toStdString() );
 
-    const QByteArray d1 = QCryptographicHash::hash(
-        QFile( csv1 ).readAll(), QCryptographicHash::Sha256 );
-    const QByteArray d2 = QCryptographicHash::hash(
-        QFile( csv2 ).readAll(), QCryptographicHash::Sha256 );
+    QFile f1( csv1 );
+    QFile f2( csv2 );
+    REQUIRE( f1.open( QIODevice::ReadOnly ) );
+    REQUIRE( f2.open( QIODevice::ReadOnly ) );
+    const QByteArray b1 = f1.readAll();
+    const QByteArray b2 = f2.readAll();
+    REQUIRE_FALSE( b1.isEmpty() );
+    REQUIRE_FALSE( b2.isEmpty() );
+    const QByteArray d1 = QCryptographicHash::hash( b1, QCryptographicHash::Sha256 );
+    const QByteArray d2 = QCryptographicHash::hash( b2, QCryptographicHash::Sha256 );
     REQUIRE( d1 == d2 );
 }
 

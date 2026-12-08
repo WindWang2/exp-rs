@@ -50,11 +50,12 @@ TEST_CASE("PythonScriptEditor clearOutput", "[gui][python]") {
     ensureApp();
 
     Sicnu::PythonScriptEditor editor;
+    auto *output = editor.findChild<QTextEdit *>();
+    REQUIRE(output != nullptr);
     editor.appendOutput(QStringLiteral("some text"));
+    CHECK_FALSE(output->toPlainText().isEmpty());
     editor.clearOutput();
-    // Output widget should be empty after clearing.
-    // The only public accessor is through script(), so we verify no crash.
-    CHECK(editor.script().isEmpty());
+    CHECK(output->toPlainText().isEmpty());
 }
 
 TEST_CASE("PythonScriptEditor runs simple Python script", "[gui][python]") {

@@ -477,16 +477,25 @@ struct ComplexityPoint
     }
 };
 
-/// Empirical base-2 exponent `log2(t(n2) / t(n1))` for a doubling of n.
+/// Empirical base-2 exponent `log2(t(n2) / t(n1)) / log2(n2 / n1)`.
 /// 1.0 means linear cost, 2.0 quadratic, 0.5 sub-linear. Negative results are
 /// clamped to 0 — noise can only over-report, and a negative exponent is
 /// reported as sub-linear rather than an error.
-inline double complexityExponent( double ms1, double ms2 )
+inline double complexityExponent( int n1, double ms1, int n2, double ms2 )
 {
-    if ( ms1 <= 0.0 || ms2 <= 0.0 )
+    if ( n1 <= 0 || n2 <= n1 || ms1 <= 0.0 || ms2 <= 0.0 )
         return 0.0;
     const double ratio = ms2 / ms1;
-    return std::max( 0.0, std::log2( ratio ) );
+    const double scaleRatio = static_cast<double>( n2 ) / static_cast<double>( n1 );
+    return std::max( 0.0, std::log2( ratio ) / std::log2( scaleRatio ) );
+}
+
+/// Compatibility form for the common two-point doubling ladder. New call
+/// sites should pass both sizes explicitly so non-doubling ladders cannot be
+/// mis-labelled as doublings.
+inline double complexityExponent( double ms1, double ms2 )
+{
+    return complexityExponent( 1, ms1, 2, ms2 );
 }
 
 inline Json::Value complexityToJson( const std::vector<ComplexityPoint> &points )
@@ -497,7 +506,8 @@ inline Json::Value complexityToJson( const std::vector<ComplexityPoint> &points 
         arr.append( p.toJson() );
     o["points"] = arr;
     o["exponent"] = points.size() >= 2
-                        ? complexityExponent( points.front().ms, points.back().ms )
+                        ? complexityExponent( points.front().n, points.front().ms,
+                                              points.back().n, points.back().ms )
                         : Json::Value::null;
     const double e = o["exponent"].asDouble();
     // Always present, including for a single point and for a clamped/0

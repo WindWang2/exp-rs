@@ -92,23 +92,25 @@ struct Fixture
   }
 };
 
-QAction *zoomActionFor( Fixture &fixture, QgsLayerTreeGroup *group )
+QAction *zoomActionFor( QgsLayerTreeView &view, QgsLayerTreeModel &model,
+                        ActiveViewHost *host, QgsLayerTreeGroup *group,
+                        std::unique_ptr<QMenu> &menuStore )
 {
-  const QModelIndex source = fixture.model.node2index( group );
+  const QModelIndex source = model.node2index( group );
   REQUIRE( source.isValid() );
   // QgsLayerTreeView::setModel wraps the tree model in a proxy; the current
   // index lives in proxy coordinates (same rule as test_r22_workbench_view_tree).
-  auto *proxy = qobject_cast<QAbstractProxyModel *>( fixture.view.model() );
+  auto *proxy = qobject_cast<QAbstractProxyModel *>( view.model() );
   REQUIRE( proxy != nullptr );
   const QModelIndex index = proxy->mapFromSource( source );
   REQUIRE( index.isValid() );
-  fixture.view.setCurrentIndex( index );
-  REQUIRE( fixture.view.index2node( fixture.view.currentIndex() ) == group );
+  view.setCurrentIndex( index );
+  REQUIRE( view.index2node( view.currentIndex() ) == group );
 
-  LayerTreeMenuProvider provider( &fixture.view, fixture.host, nullptr );
-  fixture.menu.reset( provider.createContextMenu() );
-  REQUIRE( fixture.menu != nullptr );
-  for ( QAction *action : fixture.menu->actions() )
+  LayerTreeMenuProvider provider( &view, host, nullptr );
+  menuStore.reset( provider.createContextMenu() );
+  REQUIRE( menuStore != nullptr );
+  for ( QAction *action : menuStore->actions() )
   {
     QString text = action->text();
     text.remove( QLatin1Char( '&' ) );
@@ -116,6 +118,11 @@ QAction *zoomActionFor( Fixture &fixture, QgsLayerTreeGroup *group )
       return action;
   }
   return nullptr;
+}
+
+QAction *zoomActionFor( Fixture &fixture, QgsLayerTreeGroup *group )
+{
+  return zoomActionFor( fixture.view, fixture.model, fixture.host, group, fixture.menu );
 }
 
 } // namespace
@@ -231,10 +238,26 @@ TEST_CASE( "R30-T06 F1: the active canvas follows the active Display View",
   sicnu::data::DataManager dataManager;
   QgsMapCanvas canvasA;
   QgsMapCanvas canvasB;
-  QgsLayerTree treeA;
-  QgsLayerTree treeB;
+  // Stores are declared before the trees so every tree node pointing at an
+  // owned layer is destroyed before the store deletes that layer.
   QgsMapLayerStore storeA;
   QgsMapLayerStore storeB;
+  QgsLayerTree treeA;
+  QgsLayerTree treeB;
+  QgsLayerTreeModel modelA( &treeA );
+  QgsLayerTreeModel modelB( &treeB );
+  QgsLayerTreeView viewA;
+  QgsLayerTreeView viewB;
+  viewA.setModel( &modelA );
+  viewB.setModel( &modelB );
+  canvasA.resize( 800, 600 );
+  canvasB.resize( 800, 600 );
+  canvasA.setDestinationCrs( QgsCoordinateReferenceSystem( QStringLiteral( "EPSG:4326" ) ) );
+  canvasB.setDestinationCrs( QgsCoordinateReferenceSystem( QStringLiteral( "EPSG:4326" ) ) );
+  canvasA.setExtent( QgsRectangle( 0.0, 0.0, 1.0, 1.0 ) );
+  canvasB.setExtent( QgsRectangle( 0.0, 0.0, 1.0, 1.0 ) );
+  QgsLayerTreeGroup *groupA = treeA.addGroup( QStringLiteral( "View A" ) );
+  REQUIRE( groupA != nullptr );
   sicnu::display::QgisDisplayManager displayManager( &dataManager );
 
   sicnu::display::DisplayViewSpec specA;
@@ -250,15 +273,46 @@ TEST_CASE( "R30-T06 F1: the active canvas follows the active Display View",
   const auto createdB = displayManager.createView( specB );
   REQUIRE( createdB );
 
-  const sicnu::display::DisplayViewId viewA = createdA.value();
-  const sicnu::display::DisplayViewId viewB = createdB.value();
-  ActiveViewHost host( &canvasA, nullptr, nullptr, &dataManager, &displayManager,
-                       viewA, nullptr );
-  REQUIRE( host.setActiveViewId( viewA ) );
+  const sicnu::display::DisplayViewId viewAId = createdA.value();
+  const sicnu::display::DisplayViewId viewBId = createdB.value();
+  ActiveViewHost host( &canvasA, &viewA, nullptr, &dataManager, &displayManager,
+                       viewAId, nullptr );
+  REQUIRE( host.setActiveViewId( viewAId ) );
   CHECK( host.activeMapCanvas() == &canvasA );
   CHECK( host.mapCanvas() == &canvasA ); // legacy accessor stays stable
 
-  REQUIRE( host.setActiveViewId( viewB ) );
+  auto *points = new QgsVectorLayer( QStringLiteral( "Point?crs=EPSG:4326" ),
+                                     QStringLiteral( "points-b" ), QStringLiteral( "memory" ) );
+  REQUIRE( points->isValid() );
+  QgsFeature first( points->fields() );
+  first.setGeometry( QgsGeometry::fromPointXY( QgsPointXY( 10.0, 20.0 ) ) );
+  QgsFeature second( points->fields() );
+  second.setGeometry( QgsGeometry::fromPointXY( QgsPointXY( 30.0, 40.0 ) ) );
+  QgsFeatureList features{ first, second };
+  REQUIRE( points->dataProvider()->addFeatures( features ) );
+  points->updateExtents();
+  storeB.addMapLayer( points );
+  QgsLayerTreeGroup *groupB = treeB.addGroup( QStringLiteral( "View B spatial" ) );
+  REQUIRE( groupB != nullptr );
+  groupB->addLayer( points );
+
+  REQUIRE( host.setActiveViewId( viewBId ) );
   CHECK( host.activeMapCanvas() == &canvasB );
   CHECK( host.mapCanvas() == &canvasA ); // unchanged: why the fix is needed
+
+  // Drive the REAL menu action through view B's tree. If the provider uses
+  // the host's fixed main canvas instead of activeMapCanvas(), canvas A moves
+  // here and this regression is invisible to the accessor assertions above.
+  std::unique_ptr<QMenu> menu;
+  QAction *zoom = zoomActionFor( viewB, modelB, &host, groupB, menu );
+  REQUIRE( zoom != nullptr );
+  REQUIRE( zoom->isEnabled() );
+  const QgsRectangle originalA = canvasA.extent();
+  const QgsRectangle originalB = canvasB.extent();
+  zoom->trigger();
+  const QgsRectangle zoomedB = canvasB.extent();
+  CHECK( zoomedB != originalB );
+  CHECK( canvasA.extent() == originalA );
+  CHECK( std::abs( zoomedB.center().x() - 20.0 ) < 0.5 );
+  CHECK( std::abs( zoomedB.center().y() - 30.0 ) < 0.5 );
 }

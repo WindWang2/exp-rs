@@ -18,6 +18,8 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QTranslator>
+#include <QElapsedTimer>
+#include <QThread>
 
 #include <vector>
 #include <cmath>
@@ -97,7 +99,7 @@ QString syntheticSample( const QString &name )
                     // tests rely on a non-degenerate distribution). Bands are
                     // offset from each other so band-specific stats differ,
                     // mirroring real multispectral imagery.
-                    line[col] = static_cast<float>((row * W + col) % 256);
+                    line[col] = static_cast<float>(((row * W + col) % 256) + 1000 * b);
                 }
             }
             GDALRasterIO(band, GF_Write, 0, row, W, 1, line.data(), W, 1, GDT_Float32, 0, 0);
@@ -106,6 +108,19 @@ QString syntheticSample( const QString &name )
     GDALClose(ds);
     cache.insert(name, path);
     return path;
+}
+
+template <typename Predicate>
+bool pumpUntil( Predicate predicate, int timeoutMs = 5000 )
+{
+    QElapsedTimer timer;
+    timer.start();
+    while ( !predicate() && timer.elapsed() < timeoutMs )
+    {
+        QCoreApplication::processEvents( QEventLoop::AllEvents, 20 );
+        QThread::msleep( 1 );
+    }
+    return predicate();
 }
 
 QString samplePath( const char *name )
@@ -337,6 +352,14 @@ TEST_CASE("HistogramStretchWidget normalizes a master piecewise curve per RGB ba
 
     HistogramStretchWidget widget;
     widget.setRasterLayer(layer);
+    // The histogram scan is asynchronous. Wait until the piecewise anchor has
+    // moved off the pre-scan 0..255 placeholder onto band 1's physical range;
+    // otherwise the normalization check measures startup state, not the RGB
+    // master-curve contract.
+    REQUIRE( pumpUntil( [&widget] {
+        const QVector<QPointF> points = widget.piecewisePoints();
+        return points.size() >= 2 && points.front().x() > 500.0;
+    } ) );
     widget.applyStretch();
 
     auto *renderer = dynamic_cast<QgsMultiBandColorRenderer *>(layer->renderer());
@@ -345,6 +368,8 @@ TEST_CASE("HistogramStretchWidget normalizes a master piecewise curve per RGB ba
 
     const QgsRasterBandStats blueStats = layer->dataProvider()->bandStatistics(
         3, Qgis::RasterBandStatistic::Min | Qgis::RasterBandStatistic::Max);
+    CHECK(blueStats.minimumValue == Catch::Approx(3000.0).margin(0.5));
+    CHECK(blueStats.maximumValue == Catch::Approx(3255.0).margin(0.5));
     const double blueMidpoint = (blueStats.minimumValue + blueStats.maximumValue) / 2.0;
 
     // The default master curve is a straight 0..255 line. It must use the
@@ -518,6 +543,9 @@ TEST_CASE("HistogramStretchWidget histogram equalization differs from linear str
 
     HistogramStretchWidget widget;
     widget.setRasterLayer(layer);
+    // Equalization must compare against the scanned physical range, not the
+    // pre-scan 0..255 placeholder cutoffs.
+    REQUIRE( pumpUntil( [&widget] { return widget.maxValue() < 250.0; } ) );
     const QList<QComboBox *> combos = widget.findChildren<QComboBox *>();
     REQUIRE(combos.size() >= 3);
     QComboBox *algorithmCombo = combos.at(2);
@@ -528,12 +556,34 @@ TEST_CASE("HistogramStretchWidget histogram equalization differs from linear str
     auto *linearEnhancement = const_cast<QgsContrastEnhancement *>(linearRenderer->redContrastEnhancement());
     REQUIRE(linearEnhancement != nullptr);
     const int linearValue = linearEnhancement->enhanceContrast(34.0);
+    const double linearMinimum = linearEnhancement->minimumValue();
+    const double linearMaximum = linearEnhancement->maximumValue();
 
     algorithmCombo->setCurrentIndex(5); // Histogram Equalization
     auto *equalizedRenderer = dynamic_cast<QgsMultiBandColorRenderer *>(layer->renderer());
     REQUIRE(equalizedRenderer != nullptr);
     auto *equalizedEnhancement = const_cast<QgsContrastEnhancement *>(equalizedRenderer->redContrastEnhancement());
     REQUIRE(equalizedEnhancement != nullptr);
+
+    // Independent CDF oracle over the deterministic fixture's red band: the
+    // equalized output for 34 is the fraction of samples <= 34, scaled to the
+    // 8-bit display range.  A linear/range stretch is far below this value.
+    std::vector<float> samples(16 * 16, 0.0f);
+    REQUIRE(layer->dataProvider()->block(1, layer->extent(), 16, 16) != nullptr);
+    GDALDatasetH rawDs = GDALOpen(samplePath("CCD1.dat").toUtf8().constData(), GA_ReadOnly);
+    REQUIRE(rawDs != nullptr);
+    REQUIRE(GDALRasterIO(GDALGetRasterBand(rawDs, 1), GF_Read, 0, 0, 16, 16,
+                         samples.data(), 16, 16, GDT_Float32, 0, 0) == CE_None);
+    GDALClose(rawDs);
+    int belowOrEqual = 0;
+    for (const float value : samples)
+        belowOrEqual += value <= 34.0f ? 1 : 0;
+    const double expectedEqualized = 255.0 * belowOrEqual / samples.size();
+
+    CHECK(equalizedEnhancement->enhanceContrast(34.0) ==
+          Catch::Approx(expectedEqualized).margin(8.0));
+    CHECK(equalizedEnhancement->minimumValue() == Catch::Approx(linearMinimum));
+    CHECK(equalizedEnhancement->maximumValue() == Catch::Approx(linearMaximum).margin(0.01));
     CHECK(equalizedEnhancement->enhanceContrast(34.0) != linearValue);
     widget.setRasterLayer(nullptr);
     delete layer;
@@ -557,7 +607,10 @@ TEST_CASE("HistogramStretchWidget uses cumulative clipping and two sigma default
     REQUIRE(clipRenderer != nullptr);
     const QgsContrastEnhancement *clip = clipRenderer->redContrastEnhancement();
     REQUIRE(clip != nullptr);
-    CHECK(clip->maximumValue() < 200.0);
+    CHECK(clip->minimumValue() > 0.0);
+    CHECK(clip->minimumValue() < 3.0);
+    CHECK(clip->maximumValue() > 100.0);
+    CHECK(clip->maximumValue() < 125.0);
 
     algorithmCombo->setCurrentIndex(3); // 2 sigma
     auto *stdDevRenderer = dynamic_cast<QgsMultiBandColorRenderer *>(layer->renderer());

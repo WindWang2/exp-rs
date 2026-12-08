@@ -93,6 +93,12 @@ TEST_CASE( "r18e T304b: a zero weight is refused — the grader refuses it too",
 
   const ValidationResult r = validateLabRules( rules );
   CHECK( hasErrorWith( r, QStringLiteral( "malformed_grading_rule" ) ) );
+  bool zeroWeightPathSeen = false;
+  for ( const auto &issue : r.issues )
+    if ( issue.code == QStringLiteral( "malformed_grading_rule" )
+         && issue.path.endsWith( QStringLiteral( ".weight" ) ) )
+      zeroWeightPathSeen = true;
+  CHECK( zeroWeightPathSeen );
 }
 
 TEST_CASE( "r18e T304c: weights must sum to exactly 100, not merely be positive",

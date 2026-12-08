@@ -29,6 +29,7 @@ TEST_CASE( "run_clang_tidy_changed: header-only diffs keep lintable compile comm
   CHECK( script.contains( QStringLiteral( "could not prepare the clang-tidy compile database" ) ) );
 
   CHECK( script.contains( QStringLiteral( "clone_for_header" ) ) );
+  CHECK( script.contains( QStringLiteral( "direct_include_score(candidate[1], header)" ) ) );
   CHECK( script.contains( QStringLiteral( "tokens[index] = header_path" ) ) );
   CHECK( script.contains( QStringLiteral( "tokens[index:index] = [\"-x\", \"c++\"]" ) ) );
   CHECK( script.contains( QStringLiteral( "clone[\"file\"] = header_path" ) ) );

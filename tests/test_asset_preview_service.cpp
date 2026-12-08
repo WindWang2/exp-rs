@@ -227,19 +227,22 @@ TEST_CASE( "Vector preview renders through QGIS and refuses the cap",
     REQUIRE( dir.isValid() );
     const QString csv = makePointCsv( dir.filePath( "points.csv" ) );
 
+    REQUIRE( GetGDALDriverManager()->GetDriverByName( "CSV" ) != nullptr );
     const PreviewRender render = renderVectorPreview( csv, QSize( 64, 64 ) );
-    if ( render.status == PreviewRender::Status::Ready )
+    REQUIRE( render.status == PreviewRender::Status::Ready );
+    REQUIRE_FALSE( render.image.isNull() );
+    REQUIRE( render.image.size() == QSize( 64, 64 ) );
+    int nonWhitePixels = 0;
+    for ( int y = 0; y < render.image.height(); ++y )
     {
-        REQUIRE_FALSE( render.image.isNull() );
-        REQUIRE( render.image.size() == QSize( 64, 64 ) );
+        for ( int x = 0; x < render.image.width(); ++x )
+        {
+            const QRgb pixel = render.image.pixel( x, y );
+            if ( qRed( pixel ) < 250 || qGreen( pixel ) < 250 || qBlue( pixel ) < 250 )
+                ++nonWhitePixels;
+        }
     }
-    else
-    {
-        // The CSV driver may be absent in a minimal GDAL build — a typed
-        // failure with a reason is the contract, never a crash.
-        REQUIRE( render.status == PreviewRender::Status::Failed );
-        REQUIRE_FALSE( render.error.isEmpty() );
-    }
+    CHECK( nonWhitePixels > 0 );
 
     // Cap refusal is typed Unsupported with the limit named.
     const PreviewRender capped = renderVectorPreview( csv, QSize( 64, 64 ), 10 );

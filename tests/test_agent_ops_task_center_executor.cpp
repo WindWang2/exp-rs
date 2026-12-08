@@ -16,10 +16,14 @@
 #include <QCoreApplication>
 #include <QThread>
 
+#include <atomic>
 #include <chrono>
-#include <queue>
+#include <condition_variable>
+#include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 using sicnu::TaskCenter;
@@ -53,6 +57,7 @@ struct TestCleaner {
     TestCleaner() {
         ensureApp();
         TaskCenter::instance().shutdownForTests();
+        TaskCenter::instance().resetResourceProfileLimits();
         sicnu::jobs::JobEngine::instance().shutdownForTests();
         sicnu::jobs::JobEngine::instance().clearExecutors();
         ExecutionTelemetry::instance().clearEvents();
@@ -78,6 +83,7 @@ struct TestCleaner {
     }
     ~TestCleaner() {
         TaskCenter::instance().shutdownForTests();
+        TaskCenter::instance().resetResourceProfileLimits();
         sicnu::jobs::JobEngine::instance().shutdownForTests();
         sicnu::jobs::JobEngine::instance().clearExecutors();
         ExecutionTelemetry::instance().clearEvents();
@@ -100,26 +106,172 @@ PlanDraft makeTestPlan( const std::string &planId = "p-001",
     return plan;
 }
 
-struct ReadyEntry
+struct HolderGate
 {
-    unsigned long long epoch = 0;
-    int priority = 1;
-    int latencyRank = 1; ///< 0 = Interactive, 1 = Background, 2 = Batch (R7 FM-6)
-    long taskId = 0;
-    unsigned long long serial = 0;
+    void waitForRelease( int index )
+    {
+        std::unique_lock<std::mutex> lock( m_mutex );
+        m_cv.wait( lock, [&] { return m_releaseAll || m_releasedIndex == index; } );
+    }
+
+    void releaseOne( int index )
+    {
+        {
+            std::lock_guard<std::mutex> lock( m_mutex );
+            m_releasedIndex = index;
+        }
+        m_cv.notify_all();
+    }
+
+    void releaseAll()
+    {
+        {
+            std::lock_guard<std::mutex> lock( m_mutex );
+            m_releaseAll = true;
+        }
+        m_cv.notify_all();
+    }
+
+  private:
+    std::mutex m_mutex;
+    std::condition_variable m_cv;
+    int m_releasedIndex = -1;
+    bool m_releaseAll = false;
 };
 
-struct ReadyEntryGreater
+struct HolderGateAutoRelease
 {
-    bool operator()( const ReadyEntry &a, const ReadyEntry &b ) const
+    explicit HolderGateAutoRelease( std::shared_ptr<HolderGate> gate )
+        : gate( std::move( gate ) )
     {
-        if ( a.priority != b.priority ) return a.priority > b.priority;
-        if ( a.latencyRank != b.latencyRank ) return a.latencyRank > b.latencyRank;
-        if ( a.epoch != b.epoch ) return a.epoch > b.epoch;
-        if ( a.taskId != b.taskId ) return a.taskId > b.taskId;
-        return a.serial > b.serial;
     }
+    ~HolderGateAutoRelease() { gate->releaseAll(); }
+
+    std::shared_ptr<HolderGate> gate;
 };
+
+bool waitForTaskStatus( long taskId, TaskStatus status, std::chrono::milliseconds timeout )
+{
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    while ( std::chrono::steady_clock::now() < deadline )
+    {
+        const auto info = TaskCenter::instance().getTaskInfo( taskId );
+        if ( info.status == status )
+            return true;
+        if ( sicnu::isTerminalStatus( info.status ) )
+            return false;
+        std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
+    }
+    return false;
+}
+
+bool waitForTasksTerminal( const std::vector<long> &taskIds, std::chrono::milliseconds timeout )
+{
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    while ( std::chrono::steady_clock::now() < deadline )
+    {
+        bool allTerminal = true;
+        for ( const long taskId : taskIds )
+            allTerminal &= sicnu::isTerminalStatus( TaskCenter::instance().getTaskInfo( taskId ).status );
+        if ( allTerminal )
+            return true;
+        std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
+    }
+    return false;
+}
+
+/// Saturates the real TaskCenter with two cooperative holder jobs, queues the
+/// first-submitted candidate before the expected winner, then opens exactly
+/// one slot. The second holder keeps every other slot occupied, so the first
+/// executor start order is the scheduler's real ready-heap decision.
+void exerciseRealSchedulingOrder( const std::string &firstSource, TaskPriority firstPriority,
+                                  LatencyClass firstLane, const std::string &winnerSource,
+                                  TaskPriority winnerPriority, LatencyClass winnerLane )
+{
+    auto &center = TaskCenter::instance();
+    center.setGlobalConcurrencyLimit( 2 );
+
+    auto gate = std::make_shared<HolderGate>();
+    HolderGateAutoRelease releaseOnExit( gate );
+    std::vector<long> holderIds;
+    for ( int i = 0; i < 2; ++i )
+    {
+        sicnu::jobs::JobRequest request;
+        request.algorithmId = "mock:scheduling_holder";
+        request.title = "scheduling holder";
+        request.source = "batch";
+        request.params["holder"] = i;
+        const long taskId = center.submitJob(
+            request,
+            [ gate, i ]( const sicnu::jobs::JobRequest &, sicnu::operators::RSOperatorContext & ) {
+                gate->waitForRelease( i );
+                return Json::Value( Json::objectValue );
+            },
+            {}, false, TaskPriority::Low );
+        REQUIRE( taskId > 0 );
+        holderIds.push_back( taskId );
+    }
+    for ( const long taskId : holderIds )
+        REQUIRE( waitForTaskStatus( taskId, TaskStatus::Running, std::chrono::milliseconds( 5000 ) ) );
+
+    const auto startSequence = std::make_shared<std::atomic<int>>( 0 );
+    const auto firstStartOrder = std::make_shared<std::atomic<int>>( 0 );
+    const auto winnerStartOrder = std::make_shared<std::atomic<int>>( 0 );
+
+    sicnu::jobs::JobRequest firstRequest;
+    firstRequest.algorithmId = "mock:scheduling_first";
+    firstRequest.title = "first queued candidate";
+    firstRequest.source = firstSource;
+    const long firstId = center.submitJob(
+        firstRequest,
+        [ startSequence, firstStartOrder ]( const sicnu::jobs::JobRequest &, sicnu::operators::RSOperatorContext & ) {
+            firstStartOrder->store( startSequence->fetch_add( 1 ) + 1 );
+            return Json::Value( Json::objectValue );
+        },
+        {}, false, firstPriority );
+    REQUIRE( firstId > 0 );
+
+    sicnu::jobs::JobRequest winnerRequest;
+    winnerRequest.algorithmId = "mock:scheduling_winner";
+    winnerRequest.title = "expected winner candidate";
+    winnerRequest.source = winnerSource;
+    const long winnerId = center.submitJob(
+        winnerRequest,
+        [ startSequence, winnerStartOrder ]( const sicnu::jobs::JobRequest &, sicnu::operators::RSOperatorContext & ) {
+            winnerStartOrder->store( startSequence->fetch_add( 1 ) + 1 );
+            return Json::Value( Json::objectValue );
+        },
+        {}, false, winnerPriority );
+    REQUIRE( winnerId > 0 );
+
+    CHECK( center.getTaskInfo( firstId ).latencyClass == firstLane );
+    CHECK( center.getTaskInfo( winnerId ).latencyClass == winnerLane );
+    REQUIRE( center.getTaskInfo( firstId ).status != TaskStatus::Running );
+    REQUIRE( center.getTaskInfo( firstId ).status != TaskStatus::Dispatching );
+    REQUIRE( center.getTaskInfo( winnerId ).status != TaskStatus::Running );
+    REQUIRE( center.getTaskInfo( winnerId ).status != TaskStatus::Dispatching );
+
+    gate->releaseOne( 0 );
+
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds( 5000 );
+    while ( std::chrono::steady_clock::now() < deadline
+            && firstStartOrder->load() == 0 && winnerStartOrder->load() == 0 )
+    {
+        std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
+    }
+
+    const int firstOrder = firstStartOrder->load();
+    const int winnerOrder = winnerStartOrder->load();
+    INFO( "first queued start order: " << firstOrder << "; expected winner start order: " << winnerOrder );
+    CHECK( winnerOrder > 0 );
+    CHECK( ( firstOrder == 0 || winnerOrder < firstOrder ) );
+
+    gate->releaseAll();
+    std::vector<long> allIds = holderIds;
+    allIds.push_back( firstId );
+    allIds.push_back( winnerId );
+    CHECK( waitForTasksTerminal( allIds, std::chrono::milliseconds( 5000 ) ) );
+}
 
 } // namespace
 
@@ -173,11 +325,10 @@ TEST_CASE( "TC_ADM_03_ZeroGhostIdJournalInvariant", "[agent_ops][admission][refu
 
     CHECK_FALSE( start.started );
     CHECK( start.runId.empty() );
-    CHECK( start.runId != "task--1" );
-    CHECK( start.runId != "task-0" );
+    CHECK( start.error == "ADMISSION_REFUSED: QUEUE_SATURATED" );
 
     sicnu::agent_loop::FakeScenario scenario;
-    scenario.intent = "spectral_index";
+    scenario.intent = "ndvi";
     sicnu::agent_loop::FakeSeams seams( scenario );
 
     sicnu::agent_loop::ScientificAgentSession::Dependencies deps{
@@ -193,20 +344,23 @@ TEST_CASE( "TC_ADM_03_ZeroGhostIdJournalInvariant", "[agent_ops][admission][refu
     sicnu::agent_loop::ScientificAgentSession session( policy, deps, {}, "sess-adm-03" );
     sicnu::agent_loop::SessionRunRequest req;
     req.goal = "calculate ndvi";
-    req.intent = "spectral_index";
+    req.intent = "ndvi";
     const auto result = session.run( req );
 
+    bool sawExecuteAdmissionRefusal = false;
     for ( const auto &entry : result.journal.entries() )
     {
-        if ( entry.decision.has_value() && entry.decision->inputs.isObject() )
+        if ( entry.stage != sicnu::agent_loop::stages::kExecute || !entry.decision.has_value() )
+            continue;
+        const Json::Value &inputs = entry.decision->inputs;
+        if ( inputs.isObject() && inputs.isMember( "error" ) )
         {
-            CHECK_FALSE( entry.decision->inputs.isMember( "run_id" ) );
-        }
-        if ( entry.payload.isObject() )
-        {
-            CHECK_FALSE( entry.payload.isMember( "run_id" ) );
+            sawExecuteAdmissionRefusal = true;
+            CHECK( inputs["error"].asString() == "ADMISSION_REFUSED: QUEUE_SATURATED" );
+            CHECK_FALSE( inputs.isMember( "run_id" ) );
         }
     }
+    CHECK( sawExecuteAdmissionRefusal );
 }
 
 TEST_CASE( "TC_ADM_04_ResourceBudgetRefusal", "[agent_ops][admission][refusal]" )
@@ -266,75 +420,23 @@ TEST_CASE( "TC_LAT_01_AgentSourceInteractiveMapping", "[agent_ops][priority][lat
 
 TEST_CASE( "TC_LAT_02_InteractiveBeatsBatchSamePriority", "[agent_ops][priority][latency]" )
 {
-    ReadyEntry batchEntry;
-    batchEntry.priority = 1;
-    batchEntry.latencyRank = 2; // Batch
-    batchEntry.epoch = 0;
-    batchEntry.taskId = 101;
-    batchEntry.serial = 1;
-
-    ReadyEntry interactiveEntry;
-    interactiveEntry.priority = 1;
-    interactiveEntry.latencyRank = 0; // Interactive
-    interactiveEntry.epoch = 0;
-    interactiveEntry.taskId = 102;
-    interactiveEntry.serial = 2;
-
-    ReadyEntryGreater cmp;
-    CHECK( cmp( batchEntry, interactiveEntry ) == true );
-    CHECK( cmp( interactiveEntry, batchEntry ) == false );
-
-    std::priority_queue<ReadyEntry, std::vector<ReadyEntry>, ReadyEntryGreater> heap;
-    for ( int i = 0; i < 5; ++i ) {
-        ReadyEntry b;
-        b.priority = 1;
-        b.latencyRank = 2;
-        b.taskId = 10 + i;
-        b.serial = i;
-        heap.push( b );
-    }
-    heap.push( interactiveEntry );
-    REQUIRE_FALSE( heap.empty() );
-    CHECK( heap.top().taskId == 102 );
-    CHECK( heap.top().latencyRank == 0 );
+    TestCleaner cleaner;
+    exerciseRealSchedulingOrder( "batch", TaskPriority::Normal, LatencyClass::Batch,
+                                 "agent", TaskPriority::Normal, LatencyClass::Interactive );
 }
 
 TEST_CASE( "TC_LAT_03_InteractiveBeatsBackgroundSamePriority", "[agent_ops][priority][latency]" )
 {
-    ReadyEntry bgEntry;
-    bgEntry.priority = 1;
-    bgEntry.latencyRank = 1; // Background
-    bgEntry.taskId = 201;
-    bgEntry.serial = 1;
-
-    ReadyEntry interactiveEntry;
-    interactiveEntry.priority = 1;
-    interactiveEntry.latencyRank = 0; // Interactive
-    interactiveEntry.taskId = 202;
-    interactiveEntry.serial = 2;
-
-    ReadyEntryGreater cmp;
-    CHECK( cmp( bgEntry, interactiveEntry ) == true );
-    CHECK( cmp( interactiveEntry, bgEntry ) == false );
+    TestCleaner cleaner;
+    exerciseRealSchedulingOrder( "cli", TaskPriority::Normal, LatencyClass::Background,
+                                 "agent", TaskPriority::Normal, LatencyClass::Interactive );
 }
 
 TEST_CASE( "TC_LAT_04_ExplicitPriorityDominatesLatency", "[agent_ops][priority][latency]" )
 {
-    ReadyEntry highBatch;
-    highBatch.priority = 0; // High
-    highBatch.latencyRank = 2; // Batch
-    highBatch.taskId = 301;
-    highBatch.serial = 1;
-
-    ReadyEntry normalInteractive;
-    normalInteractive.priority = 1; // Normal
-    normalInteractive.latencyRank = 0; // Interactive
-    normalInteractive.taskId = 302;
-    normalInteractive.serial = 2;
-
-    ReadyEntryGreater cmp;
-    CHECK( cmp( normalInteractive, highBatch ) == true );
-    CHECK( cmp( highBatch, normalInteractive ) == false );
+    TestCleaner cleaner;
+    exerciseRealSchedulingOrder( "agent", TaskPriority::Normal, LatencyClass::Interactive,
+                                 "batch", TaskPriority::High, LatencyClass::Batch );
 }
 
 TEST_CASE( "TC_LAT_05_TelemetryInteractiveCounters", "[agent_ops][priority][latency]" )

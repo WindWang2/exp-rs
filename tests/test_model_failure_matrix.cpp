@@ -962,11 +962,18 @@ TEST_CASE( "in-flight model acquisition can be cancelled without hanging (#1455)
     ModelRuntimeRegistry::instance().acquire( model, &err );
   } );
 
-  // Wait until the loader has actually started loading
-  while ( !loaderStarted.load() )
+  // Wait until the loader has actually started loading. The wait is bounded;
+  // on failure unblock and join the loader before REQUIRE unwinds the test,
+  // otherwise the still-joinable thread would turn the diagnosis into a hang.
+  const bool loaderReady = sicnu_test::waitUntil(
+    [ &loaderStarted ] { return loaderStarted.load(); }, 5000,
+    [] { return std::string( "loader never started" ); } );
+  if ( !loaderReady )
   {
-    std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
+    blockLoader.store( false );
+    loaderThread.join();
   }
+  REQUIRE( loaderReady );
 
   // Thread 2: waiter coalesces on the in-flight load, but provides a cancelPredicate
   std::atomic<bool> cancelFlag{ false };

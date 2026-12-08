@@ -88,6 +88,50 @@ TEST_CASE( "ContextRules: raster/vector/SAR selection drive their tool groups",
   REQUIRE_FALSE( ContextRules::sarSelected( rasterSnap ) );
 }
 
+TEST_CASE( "SelectionContext: SAR product-token heuristic uses the real layer projection",
+           "[selection_context][contract]" )
+{
+  ensureApp();
+
+  const auto hasSarForLayer = []( const QString &layerName ) {
+    QgsProject *project = QgsProject::instance();
+    project->clear();
+
+    QgsMapCanvas canvas;
+    // Declaration order matters: the model must outlive the view.
+    QgsLayerTreeModel model( project->layerTreeRoot() );
+    QgsLayerTreeView tree;
+    tree.setLayerTreeModel( &model );
+    tree.setModel( &model );
+
+    sicnu::app::SelectionContext ctx;
+    ctx.attachCanvas( &canvas );
+    ctx.attachLayerTree( &tree );
+
+    auto *layer = new QgsRasterLayer(
+      QStringLiteral( CMAKE_SOURCE_DIR "/tests/fixtures/lab/terrain_slope_reference.tif" ),
+      layerName );
+    REQUIRE( layer->isValid() );
+    project->addMapLayer( layer, false );
+    project->layerTreeRoot()->addLayer( layer );
+    canvas.setCurrentLayer( layer );
+    QgsLayerTreeLayer *node = project->layerTreeRoot()->findLayer( layer->id() );
+    REQUIRE( node != nullptr );
+    tree.selectionModel()->select( model.node2index( node ),
+                                   QItemSelectionModel::Select | QItemSelectionModel::Rows );
+
+    ctx.refreshNow();
+    REQUIRE( ctx.snapshot().activeLayer == layer );
+    REQUIRE( ctx.snapshot().selectedLayers.contains( layer ) );
+    const bool hasSar = ctx.snapshot().hasSar;
+    project->clear();
+    return hasSar;
+  };
+
+  CHECK( hasSarForLayer( QStringLiteral( "S1A_IW" ) ) );
+  CHECK_FALSE( hasSarForLayer( QStringLiteral( "dem" ) ) );
+}
+
 TEST_CASE( "ContextRules: editing availability vs active edit session", "[selection_context]" )
 {
   ensureApp();

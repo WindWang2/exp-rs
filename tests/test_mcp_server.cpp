@@ -1649,6 +1649,7 @@ TEST_CASE( "McpServer enforces the SICNU_MCP_WORKSPACE sandbox on every executio
 
     QTemporaryDir workspace;
     QTemporaryDir outside;
+    CheckpointEnvGuard checkpointGuard;
     REQUIRE( qputenv( "SICNU_MCP_WORKSPACE", workspace.path().toUtf8() ) );
 
     SECTION( "run_workflow rejects a JSON-text pipeline whose step param is outside" )
@@ -1715,6 +1716,7 @@ TEST_CASE( "McpServer enforces the SICNU_MCP_WORKSPACE sandbox on every executio
         args[QStringLiteral( "pipeline" )] = pipeline;
         const QVariantMap submitted = server.testRunWorkflow( args );
         REQUIRE( submitted.value( QStringLiteral( "pipeline_id" ) ).toLongLong() >= 0 );
+        CHECK( checkpointGuard.waitDurableTerminal( QStringLiteral( "p1" ), QStringLiteral( "Completed" ) ) );
     }
 
     SECTION( "preflight_algorithm rejects paths outside before algorithm resolution" )
@@ -1807,6 +1809,7 @@ TEST_CASE( "McpServer enforces the SICNU_MCP_WORKSPACE sandbox on every executio
             QStringLiteral( "aaaaaaaa-0000-4000-8000-0000000m1033" );
         const QVariantMap submitted = server.testRunWorkflow( args );
         CHECK( submitted.value( QStringLiteral( "pipeline_id" ) ).toLongLong() >= 0 );
+        CHECK( checkpointGuard.waitDurableTerminal( QStringLiteral( "p1" ), QStringLiteral( "Completed" ) ) );
     }
 }
 
@@ -2464,48 +2467,93 @@ TEST_CASE( "McpServer::handleSearchAlgorithms performs case-insensitive inputTyp
         QgsApplication::processingRegistry()->addProvider(new QgisAlgorithmsProvider());
     }
     sicnu::processing::AtomicAlgorithmRegistry::instance().reset();
+    // reset() drops every provider-based adapter (qgis_algorithms:*, ...) and
+    // re-applies only the rs-operator provider; under this bare
+    // QCoreApplication the findAdapter lazy provider path declines (#697), so
+    // without re-mirroring the adapters stay missing for the rest of the
+    // process and every qgis-dependent case ordered after this one
+    // (--order rand) fails. Re-register them exactly the way
+    // QgsProcessingProviderAdapter::discoverAlgorithms does.
+    auto &algorithmRegistry = sicnu::processing::AtomicAlgorithmRegistry::instance();
+    for ( const QgsProcessingAlgorithm *alg : QgsApplication::processingRegistry()->algorithms() )
+    {
+        if ( !alg )
+            continue;
+        if ( !algorithmRegistry.findAdapter( alg->id().toStdString() ) )
+            algorithmRegistry.registerAdapter(
+                std::make_shared<sicnu::processing::ProviderAlgorithmAdapter>( *alg ) );
+    }
     TestMcpServer server;
 
-    // Search with lowercase "raster" inputType
+    // Verify every hit of a search page honestly carries a Raster port on the
+    // filtered side. Results may include provider algorithms (the type filters
+    // resolve their adapter-typed ports, matching the pre-refactor contract);
+    // under a bare QCoreApplication findAdapter intentionally declines the
+    // lazy provider path (#697), so provider entries are verified through the
+    // processing registry's own adapter view — the same one the engine searched.
+    const auto checkRasterPorts = []( const QVariantList &page, bool inputSide ) {
+        for ( const QVariant &entryVar : page )
+        {
+            const QVariantMap entry = entryVar.toMap();
+            const QString id = entry.value( QStringLiteral( "id" ) ).toString();
+            const auto adapter = sicnu::processing::AtomicAlgorithmRegistry::instance().findAdapter( id.toStdString() );
+            sicnu::processing::AlgorithmDescriptor descriptor;
+            if ( adapter )
+            {
+                descriptor = adapter->descriptor();
+            }
+            else
+            {
+                const QgsProcessingAlgorithm *alg =
+                    QgsApplication::processingRegistry()->algorithmById( id );
+                REQUIRE( alg != nullptr );
+                descriptor = sicnu::processing::ProviderAlgorithmAdapter( *alg ).descriptor();
+            }
+            const auto &ports = inputSide ? descriptor.inputs : descriptor.outputs;
+            bool hasRasterPort = false;
+            for ( const auto &port : ports )
+                if ( port.type == sicnu::processing::DataType::Raster )
+                {
+                    hasRasterPort = true;
+                    break;
+                }
+            CHECK( hasRasterPort );
+        }
+    };
+    const auto idsOf = []( const QVariantList &page ) {
+        QStringList ids;
+        for ( const QVariant &entryVar : page )
+            ids.append( entryVar.toMap().value( QStringLiteral( "id" ) ).toString() );
+        return ids;
+    };
+
+    // input_type matching is case-insensitive: every casing must return the
+    // same non-empty page of raster-input algorithms (previously only the
+    // lowercase form was ever passed, so a case-sensitive filter — or one
+    // dropped entirely — stayed green).
     const QVariantMap res = server.testSearchAlgorithms( QString(), QString(), QStringLiteral( "raster" ) );
     const QVariantList results = res.value( QStringLiteral( "algorithms" ) ).toList();
     REQUIRE_FALSE( results.isEmpty() );
-
-    // Verify all returned algorithms have at least one Raster input port.
-    // Results may include provider algorithms (input_type now resolves their
-    // adapter-typed ports, matching the pre-refactor contract); under a bare
-    // QCoreApplication findAdapter intentionally declines the lazy provider
-    // path (#697), so provider entries are verified through the processing
-    // registry's own adapter view — the same one the engine searched.
-    for ( const QVariant &entryVar : results )
+    checkRasterPorts( results, true );
+    for ( const QString &casing : { QStringLiteral( "RASTER" ), QStringLiteral( "Raster" ) } )
     {
-        const QVariantMap entry = entryVar.toMap();
-        const QString id = entry.value( QStringLiteral( "id" ) ).toString();
-        const auto adapter = sicnu::processing::AtomicAlgorithmRegistry::instance().findAdapter( id.toStdString() );
-        bool hasRasterInput = false;
-        if ( adapter )
-        {
-            for ( const auto &port : adapter->descriptor().inputs )
-                if ( port.type == sicnu::processing::DataType::Raster )
-                {
-                    hasRasterInput = true;
-                    break;
-                }
-        }
-        else
-        {
-            const QgsProcessingAlgorithm *alg =
-                QgsApplication::processingRegistry()->algorithmById( id );
-            REQUIRE( alg != nullptr );
-            for ( const auto &port : sicnu::processing::ProviderAlgorithmAdapter( *alg ).descriptor().inputs )
-                if ( port.type == sicnu::processing::DataType::Raster )
-                {
-                    hasRasterInput = true;
-                    break;
-                }
-        }
-        CHECK( hasRasterInput );
+        const QVariantList casingResults =
+            server.testSearchAlgorithms( QString(), QString(), casing )
+                .value( QStringLiteral( "algorithms" ) ).toList();
+        CHECK( idsOf( casingResults ) == idsOf( results ) );
     }
+
+    // output_type is honored and equally case-insensitive (it was never
+    // passed before: removing the filter implementation could not fail).
+    const QVariantList outResults =
+        server.testSearchAlgorithms( QString(), QString(), QString(), QStringLiteral( "raster" ) )
+            .value( QStringLiteral( "algorithms" ) ).toList();
+    REQUIRE_FALSE( outResults.isEmpty() );
+    checkRasterPorts( outResults, false );
+    const QVariantList upperOutResults =
+        server.testSearchAlgorithms( QString(), QString(), QString(), QStringLiteral( "RASTER" ) )
+            .value( QStringLiteral( "algorithms" ) ).toList();
+    CHECK( idsOf( upperOutResults ) == idsOf( outResults ) );
 }
 
 

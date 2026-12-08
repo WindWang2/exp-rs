@@ -188,6 +188,9 @@ TEST_CASE( "writer failure inside an unwritable directory fails closed and leave
     QTemporaryDir dir;
     REQUIRE( dir.isValid() );
 
+#if defined( Q_OS_WIN )
+    SKIP( "NTFS does not enforce POSIX-style directory write permission bits" );
+#endif
     // A read-only directory forces a genuine writer-side failure
     // (ErrCreateDataSource), i.e. the failure paths AFTER exportLayer's
     // validity gate are exercised.

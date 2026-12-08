@@ -182,6 +182,8 @@ TEST_CASE( "evidence projector reports completeness honestly (M4)",
 
     MetricRecord record;
     record.runId = complete.runId();
+    record.protocol.setDatasetVersionId( complete.datasetVersionId() );
+    record.protocol.setSplitManifestId( complete.splitManifestId() );
     record.metricsHash = QStringLiteral( "hash-metrics" );
     record.metrics = QJsonObject{ { QStringLiteral( "overall_accuracy" ), 0.9 } };
     auto summary = EvidenceProjector::summarize( { complete, record } );
@@ -212,6 +214,41 @@ TEST_CASE( "evidence projector reports completeness honestly (M4)",
     const QStringList missing = missingDimensions( completeness );
     CHECK( missing.contains( QStringLiteral( "metrics" ) ) );
     CHECK( missing.contains( QStringLiteral( "artifacts" ) ) );
+
+    // Every other completeness dimension is independently load-bearing: removing
+    // exactly that evidence must name the dimension in the projection.
+    const auto expectMissingDimension = [&]( const QString &dimension, const auto &mutate ) {
+        ExperimentRun incomplete = complete;
+        incomplete.setRunId( QStringLiteral( "run-missing-%1" ).arg( dimension ) );
+        mutate( incomplete );
+        MetricRecord incompleteRecord = record;
+        incompleteRecord.runId = incomplete.runId();
+        auto incompleteSummary = EvidenceProjector::summarize( { incomplete, incompleteRecord } );
+        REQUIRE( incompleteSummary.has_value() );
+        const QJsonObject dimensionCompleteness =
+            incompleteSummary.value().value( QStringLiteral( "completeness" ) ).toObject();
+        const QStringList missingNames = missingDimensions( dimensionCompleteness );
+        INFO( dimension.toStdString() << " missing="
+              << missingNames.join( QStringLiteral( "," ) ).toStdString() );
+        CHECK( !dimensionCompleteness.value( QStringLiteral( "complete" ) ).toBool() );
+        CHECK( missingNames.contains( dimension ) );
+    };
+
+    expectMissingDimension( QStringLiteral( "identity" ), []( ExperimentRun &run ) {
+        run.setDatasetVersionId( QString() );
+        run.setModelDigest( QString() );
+    } );
+    expectMissingDimension( QStringLiteral( "environment" ), []( ExperimentRun &run ) {
+        run.setEnvironment( RunEnvironment() );
+    } );
+    expectMissingDimension( QStringLiteral( "steps" ), []( ExperimentRun &run ) {
+        QJsonObject metrics = run.metrics();
+        metrics.remove( QStringLiteral( "workflow" ) );
+        run.setMetrics( metrics );
+    } );
+    expectMissingDimension( QStringLiteral( "timing" ), []( ExperimentRun &run ) {
+        run.setFinishedAtUtc( QDateTime() );
+    } );
 
     // An empty run id is a typed failure, not an empty document.
     auto refused = EvidenceProjector::summarize( { ExperimentRun{}, std::nullopt } );

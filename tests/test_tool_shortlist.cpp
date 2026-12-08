@@ -53,8 +53,14 @@ TEST_CASE( "Shortlist is deterministic: same query, byte-identical page",
 TEST_CASE( "Every inclusion carries provenance; unexplained items never ship",
            "[tool_shortlist]" )
 {
+  // Self-sufficient warm-up (see the capability-intent case below): without
+  // it a single-case ctest process sees cold singletons, items stays empty
+  // and the loop below passes vacuously over zero iterations.
+  loadHarnessKnowledge();
+
   const Json::Value page = toolShortlist( "ndvi", Json::Value(), Json::Value(), 24 );
   REQUIRE( page.isMember( "items" ) );
+  REQUIRE( !page["items"].empty() );
   for ( const Json::Value &item : page["items"] )
   {
     CHECK( item.isMember( "why_included" ) );
