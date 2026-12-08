@@ -223,7 +223,7 @@ void StandardCoordinateReferenceSystemsModel::setLayerCrs( const QgsCoordinateRe
 void StandardCoordinateReferenceSystemsModel::setCurrentCrs( const QgsCoordinateReferenceSystem &crs )
 {
   mCurrentCrs = crs;
-  const QModelIndex index = indexForOption( QgsProjectionSelectionWidget::LayerCrs );
+  const QModelIndex index = indexForOption( QgsProjectionSelectionWidget::CurrentCrs );
   emit dataChanged( index, index );
 }
 

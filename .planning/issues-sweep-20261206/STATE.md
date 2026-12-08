@@ -286,6 +286,20 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   cover the changes.
 
 
+- **W2-20 complete (vendored QGIS gui processing/ogr P2, same stacked
+  branch)**: 19 findings fixed. Model link colors reject negative indices;
+  pasted parameters of unknown type are skipped; the batch dialog deletes
+  an unowned pre-canceled task, clears the runner pointer on cancel/
+  failure and queues executeNext instead of re-entering from the task
+  completion signal; DXF values and result-layer configuration guard null
+  layers; the matrix widget uses string "0" cells and refuses zero-column
+  input; mesh time steps are cleared before rebuilding; modeler static
+  widgets and append destinations guard null state; TIN rows insert at
+  the correct index, guard a missing layer and reset on clear; the CRS
+  model notifies CurrentCrs; owned raster source layers are released on
+  GeoPackage import; the project-name flag survives selecting an existing
+  project; GRASS paths no longer accumulate /head. New suite:
+  `tests/test_gui_swarm_w2_20.cpp` (2 cases).
 - **W2-19 complete (vendored QGIS gui layout/map tools/mesh P2, same
   stacked branch)**: 18 findings fixed. Guides are removed bottom-up;
   layout metadata ids continue after the highest key; the marker widget
@@ -620,8 +634,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   `.done` markers (01–42); W1-42 recorded the cross-wave follow-ups
   (vendored QGIS mesh dataset/setMinimumNumberInputs -> W2, remaining
   otb_binary_morphological CHANNEL, windowed raster streaming).
-- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-19 complete,
-  W2-20..23 pending.
+- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-20 complete,
+  W2-21..23 pending.
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and

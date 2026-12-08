@@ -229,6 +229,9 @@ QVariant QgsProcessingModelerParameterWidget::value() const
   {
     case StaticValue:
     {
+      if ( !mStaticWidgetWrapper )
+        return QVariant();
+
       const QVariant v = mStaticWidgetWrapper->parameterValue();
 
       if ( v.userType() == QMetaType::Type::QVariantList )
@@ -409,7 +412,8 @@ void QgsProcessingModelerParameterWidget::setSourceType( Qgis::ProcessingModelCh
 
 void QgsProcessingModelerParameterWidget::updateUi()
 {
-  mStaticWidgetWrapper->setParameterValue( mStaticValue, mContext );
+  if ( mStaticWidgetWrapper )
+    mStaticWidgetWrapper->setParameterValue( mStaticValue, mContext );
 
   mExpressionWidget->setExpression( mExpression );
 

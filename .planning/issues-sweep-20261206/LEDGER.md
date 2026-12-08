@@ -29,7 +29,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #1938 | data | 40 (4/36) | 4 | 1 | 2 | 1 | 36 |
 | #1940 | experiment | 26 (3/23) | 3 | 0 | 3 | 0 | 23 |
 | #1941 | geospatial | 53 (12/41) | 12 | 3 | 9 | 0 | 41 |
-| #1942 | gui | 553 (145/408) | 81 | 79 | 2 | 0 | 472 |
+| #1942 | gui | 553 (145/408) | 100 | 98 | 2 | 0 | 453 |
 | #1944 | operators | 116 (37/79) | 37 | 21 | 11 | 1 | 79 |
 | #1945 | plugins | 16 (6/10) | 6 | 4 | 1 | 0 | 10 |
 | #1946 | processing | 200 (48/152) | 48 | 20 | 18 | 7 | 152 |
@@ -51,7 +51,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #2170 | tests | 878 (273/605) | 0 | 0 | 0 | 0 | 878 |
 | #2171 | build-ci | 233 (86/147) | 0 | 0 | 0 | 0 | 233 |
 | #2172 | vendored | 29 (5/24) | 0 | 0 | 0 | 0 | 29 |
-| **total** | | **5478** | **892** | **743** | **99** | **40** | **4586** |
+| **total** | | **5478** | **911** | **762** | **99** | **40** | **4567** |
 
 `remaining` counts every finding not dispositioned in this PR; the issue stays
 open with that count. The resumable work packets are the 311 file-disjoint
@@ -716,7 +716,26 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-gui-P2-37` | #1942 | P2 | confirmed | fixed | — | The connection uses Qt::UniqueConnection. Mesh layer properties suites pass. |
 | `R1-gui-P2-38` | #1942 | P2 | confirmed | fixed | — | Both default to 0.0. Mesh stroke width suites pass. |
 | `R1-gui-P2-39` | #1942 | P2 | confirmed | fixed | — | The dialog is a stack object. Mesh stroke width suites pass. |
+| `R1-gui-P2-40` | #1942 | P2 | confirmed | fixed | — | Both edges require index >= 0 && index < size. Model graphic suites pass. |
+| `R1-gui-P2-41` | #1942 | P2 | confirmed | fixed | — | Unknown pasted parameters are logged and skipped. Model graphics view suites pass. |
 | `R1-gui-P2-42` | #1942 | P2 | confirmed | fixed | — | The slot returns early for a null layer. Point cloud renderer suites pass. |
+| `R1-gui-P2-43` | #1942 | P2 | confirmed | fixed | — | Cancel and failure clear the pointer before completing. Batch processing suites pass. |
+| `R1-gui-P2-44` | #1942 | P2 | confirmed | fixed | — | The unowned task is deleted and the pointer cleared before onTaskComplete. Batch processing suites pass. |
+| `R1-gui-P2-45` | #1942 | P2 | confirmed | fixed | — | Both success and failure queue executeNext via QMetaObject::invokeMethod(Qt::QueuedConnection). Batch processing suites pass. |
+| `R1-gui-P2-46` | #1942 | P2 | confirmed | fixed | — | The configuration is applied only when the tree layer exists. Processing GUI utils suites pass. |
+| `R1-gui-P2-47` | #1942 | P2 | confirmed | fixed | — | value() returns an empty variant when mLayer is null. DXF wrapper suites pass. |
+| `R1-gui-P2-48` | #1942 | P2 | confirmed | fixed | `matrix setValue tolerates an empty header list [R1-gui-P2-48]` | An empty header list clears the model. The case calls setValue with no headers and a non-empty contents list. |
+| `R1-gui-P2-49` | #1942 | P2 | confirmed | fixed | `matrix widget seeds cells with a literal zero [R1-gui-P2-49]` | The constructor and add row/column paths use QStringLiteral("0"). The case checks the initial cell and cells added by both buttons. |
+| `R1-gui-P2-50` | #1942 | P2 | confirmed | fixed | — | The combo is cleared at the start of the fallback path. Mesh dataset widget suites pass. |
+| `R1-gui-P2-51` | #1942 | P2 | confirmed | fixed | — | The insertion range is count()..count(). TIN widget suites pass. |
+| `R1-gui-P2-52` | #1942 | P2 | confirmed | fixed | — | A missing layer reports Invalid field for attribute-backed entries. TIN widget suites pass. |
+| `R1-gui-P2-53` | #1942 | P2 | confirmed | fixed | — | clear() now brackets the change with beginResetModel/endResetModel. TIN widget suites pass. |
+| `R1-gui-P2-54` | #1942 | P2 | confirmed | fixed | — | The slot returns unless parameter, context and algorithm are all present. Output destination suites pass. |
+| `R1-gui-P2-55` | #1942 | P2 | confirmed | fixed | — | value() returns an empty variant and updateUi() skips the static update. Modeler parameter suites pass. |
+| `R1-gui-P2-56` | #1942 | P2 | confirmed | fixed | — | The signal uses the CurrentCrs option index. Projection widget suites pass. |
+| `R1-gui-P2-57` | #1942 | P2 | confirmed | fixed | — | Owned source layers are released before the raster import flow and in the invalid branch; vector layers still hand ownership to the exporter task. GeoPackage provider suites pass. |
+| `R1-gui-P2-58` | #1942 | P2 | confirmed | fixed | — | The GRASS suffix is applied to a local copy. OGR source select suites pass. |
+| `R1-gui-P2-59` | #1942 | P2 | confirmed | fixed | — | The flag is cleared only when the edited text differs from the selected item's text. GeoPackage storage suites pass. |
 | `R1-gui-P2-60` | #1942 | P2 | confirmed | fixed | — | The watcher now tracks mMLineEdit. Advanced-digitizing suites pass. |
 | `R1-gui-P2-61` | #1942 | P2 | confirmed | fixed | `attribute editor context applies a distance area without a layer [R1-gui-P2-61]` | The setter assigns unconditionally (callers already configure the CRS) and the dead mLayer member is removed. The case sets a WGS84 distance area and reads it back. |
 | `R1-gui-P2-62` | #1942 | P2 | confirmed | fixed | — | A null join layer now returns before any dereference. Attribute form suites pass. |

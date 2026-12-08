@@ -1152,7 +1152,7 @@ QColor QgsModelComponentGraphicItem::linkColor( Qt::Edge edge, int index ) const
     {
       case Qt::BottomEdge:
       {
-        if ( index <= child->algorithm()->outputDefinitions().size() - 1 )
+        if ( index >= 0 && index < child->algorithm()->outputDefinitions().size() )
         {
           return child->algorithm()->outputDefinitions().at( index )->modelColor();
         }
@@ -1162,7 +1162,7 @@ QColor QgsModelComponentGraphicItem::linkColor( Qt::Edge edge, int index ) const
       {
         QgsProcessingParameterDefinitions params = child->algorithm()->parameterDefinitions();
 
-        if ( index <= params.size() - 1 )
+        if ( index >= 0 && index < params.size() )
         {
           return params.at( index )->modelColor();
         }

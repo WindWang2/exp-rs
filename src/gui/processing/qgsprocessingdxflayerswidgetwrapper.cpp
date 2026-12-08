@@ -76,6 +76,9 @@ QgsProcessingDxfLayerDetailsWidget::QgsProcessingDxfLayerDetailsWidget( const QV
 
 QVariant QgsProcessingDxfLayerDetailsWidget::value() const
 {
+  if ( !mLayer )
+    return QVariant();
+
   const int index = mLayer->fields().lookupField( mFieldsComboBox->currentField() );
   const QgsDxfExport::DxfLayer layer( mLayer, index, mGroupBoxBlocks->isChecked(), mSpinBoxBlocks->value(), mOverriddenName->text().trimmed() );
   return QgsProcessingParameterDxfLayers::layerAsVariantMap( layer );

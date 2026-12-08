@@ -988,6 +988,9 @@ sicnu_add_test(test_gui_swarm_w2_18)
 # Issue sweep 2026-12-07: vendored QGIS gui layout/map tools/mesh (W2-19).
 sicnu_add_test(test_gui_swarm_w2_19)
 
+# Issue sweep 2026-12-07: vendored QGIS gui processing (W2-20).
+sicnu_add_test(test_gui_swarm_w2_20)
+
 # R35-T03: catalog query admission, instrument parity, bounded JSON reads and
 # directory walks, checked tile math, single-open reader metadata.
 sicnu_add_io_test(test_r35_t03_data_io_catalog)
