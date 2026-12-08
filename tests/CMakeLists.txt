@@ -402,6 +402,10 @@ sicnu_add_dialog_test(test_runtime_observability_dialog
 )
 target_compile_definitions(test_runtime_observability_dialog PRIVATE CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 
+# Phase-2 WP C — Qt-free metrics export + threshold seam (light runtime target).
+sicnu_add_io_test(test_observability_export)
+target_link_libraries(test_observability_export PRIVATE sicnu_runtime)
+
 # Track 02 WP E — toolbox sidecar coverage gate (light C++ mirror of the
 # scripts/algorithm_meta Python gates).
 add_executable(test_algorithm_meta_coverage processing/test_algorithm_meta_coverage.cpp)
