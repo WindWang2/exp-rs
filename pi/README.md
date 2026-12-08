@@ -4,7 +4,7 @@ This directory holds two integrations with the [Pi agent runtime](https://pi.dev
 (`@earendil-works/pi-coding-agent`). They are not interchangeable.
 
 1. **In-product copilot (vendored foundation).** The desktop Agent dock can
-   run a packaged Node process plus the locked Pi 1.7.0 SDK. The wrapper
+   run a packaged Node process plus the locked Pi 1.8.0 SDK. The wrapper
    lives in `product-runtime/`. Tools are admitted and executed only by the
    Qt `AgentToolHost` over the private `sicnu.pi/1` protocol. This path does
    **not** spawn `exp-rs --mcp`, does not embed the Pi terminal UI, and does
@@ -23,8 +23,8 @@ in-product runtime disables those built-ins (no Shell, arbitrary file I/O,
 arbitrary extensions, or Codemode). The external extension below still owns
 its own stdio transport so a standalone Pi CLI can drive exp-rs without
 relying on Pi's built-in MCP client — that ownership is what the drift guard
-(`test/no_drift.test.mjs`) and the r40 e2e pin. Loading with an isolated
-configuration directory (`PI_CODING_AGENT_DIR`, or the 1.7.0 `--agent-dir`
+(`test/no_drift.test.mjs`) and the r41 e2e pin. Loading with an isolated
+configuration directory (`PI_CODING_AGENT_DIR`, or the `--agent-dir`
 flag) keeps the CLI's settings, auth and sessions out of the user-level
 `~/.pi`; `docs/agent/pi-external-bridge.md` records the full contract. The
 original no-MCP-client wording in
@@ -53,7 +53,7 @@ exp-rs --mcp (stdio JSON-RPC)   // separate process, not the GUI host
 # 1. Build exp-rs (desktop binary carries the MCP server)
 cmake --preset dev-default && cmake --build build-dev
 
-# 2. Load the extension in a standalone Pi CLI (1.7.0), isolated:
+# 2. Load the extension in a standalone Pi CLI (1.8.0), isolated:
 #    the agent dir keeps settings/auth/sessions out of the user ~/.pi
 pi --agent-dir "$PWD/.pi-exp-rs" -e pi/exp-rs-spatial.ts
 
@@ -66,6 +66,25 @@ Do not use this command line to reason about the in-product copilot. The
 product path is started by Qt from the bundled Node and `product-runtime`.
 
 ## External extension: configuration
+
+### `mcp.json` schema and the MCP `2026-07-28` revision (pi 1.8.0)
+
+Since 1.8.0 the upstream CLI publishes a JSON schema for its optional
+`pi mcp` configuration file, and an editor can validate the optional
+built-in-client fragment with:
+
+```json
+{
+  "$schema": "https://pi.dev/schemas/mcp.schema.json"
+}
+```
+
+The fragment is optional either way — the external extension below owns its
+own stdio transport and never reads `mcp.json`. Upstream 1.8.0 also speaks
+the stateless MCP revision `2026-07-28` with servers that reject
+`initialize`, or with any server when `"protocol": "2026-07-28"` is set for
+it. The exp-rs `--mcp` server keeps the standard `initialize` handshake, so
+it works unchanged; `src/agent/mcp_server.cpp` needs no revision switch.
 
 | Variable | Default | Meaning |
 |---|---|---|
