@@ -82,7 +82,9 @@ bool QgsLayoutItemGuiRegistry::addLayoutItemGuiMetadata( QgsLayoutItemAbstractGu
   if ( !metadata )
     return false;
 
-  const int id = mMetadata.count();
+  // mMetadata may have holes after removals, so count() can collide with an
+  // existing id. Continue after the highest key instead.
+  const int id = mMetadata.isEmpty() ? 0 : mMetadata.lastKey() + 1;
   mMetadata[id] = metadata;
   emit typeAdded( id );
   return true;

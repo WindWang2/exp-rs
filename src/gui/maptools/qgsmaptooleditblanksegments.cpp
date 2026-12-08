@@ -937,8 +937,18 @@ void QgsMapToolEditBlankSegmentsBase::loadFeaturePoints()
           break;
 
         int startIndex = iPoint;
-        Line l( points.at( iPoint ), points.at( iPoint - 1 ) );
-        QPointF startPt = points.at( iPoint ) + l.diffForInterval( currentLength - ba.first );
+        QPointF startPt;
+        if ( iPoint == 0 )
+        {
+          // The blank segment starts at the first vertex; there is no previous
+          // segment to interpolate along.
+          startPt = points.at( 0 );
+        }
+        else
+        {
+          Line l( points.at( iPoint ), points.at( iPoint - 1 ) );
+          startPt = points.at( iPoint ) + l.diffForInterval( currentLength - ba.first );
+        }
 
         while ( iPoint < points.count() - 1 && currentLength < ba.second )
         {
@@ -950,8 +960,16 @@ void QgsMapToolEditBlankSegmentsBase::loadFeaturePoints()
           break;
 
         int endIndex = iPoint;
-        Line l2( points.at( iPoint ), points.at( iPoint - 1 ) );
-        QPointF endPt = points.at( iPoint ) + l2.diffForInterval( currentLength - ba.second );
+        QPointF endPt;
+        if ( iPoint == 0 )
+        {
+          endPt = points.at( 0 );
+        }
+        else
+        {
+          Line l2( points.at( iPoint ), points.at( iPoint - 1 ) );
+          endPt = points.at( iPoint ) + l2.diffForInterval( currentLength - ba.second );
+        }
 
         mBlankSegments.emplace_back( new QgsBlankSegmentRubberBand( iPart, iRing, startIndex, endIndex, startPt, endPt, canvas(), mPoints ) );
       }

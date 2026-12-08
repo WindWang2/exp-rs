@@ -29,7 +29,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #1938 | data | 40 (4/36) | 4 | 1 | 2 | 1 | 36 |
 | #1940 | experiment | 26 (3/23) | 3 | 0 | 3 | 0 | 23 |
 | #1941 | geospatial | 53 (12/41) | 12 | 3 | 9 | 0 | 41 |
-| #1942 | gui | 553 (145/408) | 63 | 61 | 2 | 0 | 490 |
+| #1942 | gui | 553 (145/408) | 81 | 79 | 2 | 0 | 472 |
 | #1944 | operators | 116 (37/79) | 37 | 21 | 11 | 1 | 79 |
 | #1945 | plugins | 16 (6/10) | 6 | 4 | 1 | 0 | 10 |
 | #1946 | processing | 200 (48/152) | 48 | 20 | 18 | 7 | 152 |
@@ -51,7 +51,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #2170 | tests | 878 (273/605) | 0 | 0 | 0 | 0 | 878 |
 | #2171 | build-ci | 233 (86/147) | 0 | 0 | 0 | 0 | 233 |
 | #2172 | vendored | 29 (5/24) | 0 | 0 | 0 | 0 | 29 |
-| **total** | | **5478** | **874** | **725** | **99** | **40** | **4604** |
+| **total** | | **5478** | **892** | **743** | **99** | **40** | **4586** |
 
 `remaining` counts every finding not dispositioned in this PR; the issue stays
 open with that count. The resumable work packets are the 311 file-disjoint
@@ -699,6 +699,24 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-gui-P2-20` | #1942 | P2 | confirmed | fixed | — | The rule is held in a unique_ptr until displayType() is read. Labeling rules suites pass. |
 | `R1-gui-P2-21` | #1942 | P2 | confirmed | fixed | — | A new detail page replaces and deleteLater()s the previous one; the clear branch deletes the detached page too. History suites pass. |
 | `R1-gui-P2-22` | #1942 | P2 | confirmed | fixed | — | The callout settings are applied only when a callout was created. Labeling GUI suites pass. |
+| `R1-gui-P2-23` | #1942 | P2 | confirmed | fixed | — | Rows are collected, sorted descending and removed bottom-up for both horizontal and vertical guides. Layout guide suites pass. |
+| `R1-gui-P2-24` | #1942 | P2 | confirmed | fixed | `layout item gui metadata ids survive removals [R1-gui-P2-24]` | New ids continue after the highest key. The case removes id 0 and checks the next insert lands on 2 while id 1 still points at the second metadata. |
+| `R1-gui-P2-25` | #1942 | P2 | confirmed | fixed | — | The check now uses QgsLayoutItemRegistry::LayoutMarker. Marker widget suites pass. |
+| `R1-gui-P2-26` | #1942 | P2 | confirmed | fixed | — | The member is a QPointer, so all drag handlers observe a null item and bail out. Layout view suites pass. |
+| `R1-gui-P2-27` | #1942 | P2 | confirmed | fixed | `map tool button pointer clears when the button dies [R1-gui-P2-27]` | setButton now mirrors setAction with a buttonDestroyed slot. The case deletes the button and checks button() is null. |
+| `R1-gui-P2-28` | #1942 | P2 | confirmed | fixed | `bezier data refuses negative handle indices [R1-gui-P2-28]` | moveHandle, retractHandle and handle reject index < 0 before dividing. The case moves/retracts handle -1 and checks anchor 0 is untouched. |
+| `R1-gui-P2-29` | #1942 | P2 | confirmed | fixed | — | updateExtraSnapLayer() runs after updateFromData. Capture suites pass. |
+| `R1-gui-P2-30` | #1942 | P2 | confirmed | fixed | — | The early block now uses QgsWkbTypes::isNurbsType and the later duplicate is gone. Capture suites pass. |
+| `R1-gui-P2-31` | #1942 | P2 | confirmed | fixed | — | updateExtraSnapLayer() runs before the drag state is reset. Capture suites pass. |
+| `R1-gui-P2-32` | #1942 | P2 | confirmed | fixed | — | Both modes are handled by a single condition with the same behavior. Capture suites pass. |
+| `R1-gui-P2-33` | #1942 | P2 | confirmed | fixed | — | Both endpoints special-case iPoint == 0 (the ring's first vertex). Blank segment suites pass. |
+| `R1-gui-P2-34` | #1942 | P2 | confirmed | fixed | — | The lambda catches QgsCsException, logs it and returns no derived attributes. Identify suites pass. |
+| `R1-gui-P2-35` | #1942 | P2 | confirmed | fixed | — | The detached widget is deleteLater()ed after its signal is disconnected. Numeric format suites pass. |
+| `R1-gui-P2-36` | #1942 | P2 | confirmed | fixed | — | The slot refuses an invalid index, a null layer or a null root/child, and the member defaults to nullptr. Mesh dataset suites pass. |
+| `R1-gui-P2-37` | #1942 | P2 | confirmed | fixed | — | The connection uses Qt::UniqueConnection. Mesh layer properties suites pass. |
+| `R1-gui-P2-38` | #1942 | P2 | confirmed | fixed | — | Both default to 0.0. Mesh stroke width suites pass. |
+| `R1-gui-P2-39` | #1942 | P2 | confirmed | fixed | — | The dialog is a stack object. Mesh stroke width suites pass. |
+| `R1-gui-P2-42` | #1942 | P2 | confirmed | fixed | — | The slot returns early for a null layer. Point cloud renderer suites pass. |
 | `R1-gui-P2-60` | #1942 | P2 | confirmed | fixed | — | The watcher now tracks mMLineEdit. Advanced-digitizing suites pass. |
 | `R1-gui-P2-61` | #1942 | P2 | confirmed | fixed | `attribute editor context applies a distance area without a layer [R1-gui-P2-61]` | The setter assigns unconditionally (callers already configure the CRS) and the dead mLayer member is removed. The case sets a WGS84 distance area and reads it back. |
 | `R1-gui-P2-62` | #1942 | P2 | confirmed | fixed | — | A null join layer now returns before any dereference. Attribute form suites pass. |

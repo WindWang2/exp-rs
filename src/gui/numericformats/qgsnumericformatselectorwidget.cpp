@@ -143,9 +143,11 @@ void QgsNumericFormatSelectorWidget::updateFormatWidget()
   if ( stackedWidget->currentWidget() != pageDummy )
   {
     // stop updating from the original widget
-    if ( QgsNumericFormatWidget *w = qobject_cast<QgsNumericFormatWidget *>( stackedWidget->currentWidget() ) )
+    QWidget *oldWidget = stackedWidget->currentWidget();
+    if ( QgsNumericFormatWidget *w = qobject_cast<QgsNumericFormatWidget *>( oldWidget ) )
       disconnect( w, &QgsNumericFormatWidget::changed, this, &QgsNumericFormatSelectorWidget::formatChanged );
-    stackedWidget->removeWidget( stackedWidget->currentWidget() );
+    stackedWidget->removeWidget( oldWidget );
+    oldWidget->deleteLater();
   }
   if ( QgsNumericFormatWidget *w = QgsGui::numericFormatGuiRegistry()->formatConfigurationWidget( mCurrentFormat.get() ) )
   {

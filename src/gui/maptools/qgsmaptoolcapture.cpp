@@ -605,6 +605,7 @@ void QgsMapToolCapture::cadCanvasPressEvent( QgsMapMouseEvent *e )
 
       // Update visualization
       mBezierMarker->updateFromData( *mBezierData );
+      updateExtraSnapLayer();
 
       startCapturing();
       return;
@@ -1161,6 +1162,7 @@ void QgsMapToolCapture::undo( bool isAutoRepeat )
     mBezierData->deleteAnchor( mBezierData->anchorCount() - 1 );
     if ( mBezierMarker )
       mBezierMarker->updateFromData( *mBezierData );
+    updateExtraSnapLayer();
     // Reset drag state
     mBezierDragging = false;
     mBezierDragAnchorIndex = -1;
@@ -1175,7 +1177,7 @@ void QgsMapToolCapture::undo( bool isAutoRepeat )
     // Handle NURBS ControlPoints mode: remove last control point
     // This must be checked before the standard size() check since NURBS ControlPoints
     // doesn't use mCaptureCurve during capture
-    if ( mTempRubberBand->stringType() == Qgis::WkbType::NurbsCurve && mTempRubberBand->pointsCount() > 1 )
+    if ( QgsWkbTypes::isNurbsType( mTempRubberBand->stringType() ) && mTempRubberBand->pointsCount() > 1 )
     {
       const QgsPoint lastPoint = mTempRubberBand->lastPoint();
       mTempRubberBand->removeLastPoint();
@@ -1197,15 +1199,6 @@ void QgsMapToolCapture::undo( bool isAutoRepeat )
     {
       mTempRubberBand->removeLastPoint();
       mTempRubberBand->movePoint( lastPoint );
-      return;
-    }
-
-    // Handle NURBS ControlPoints mode: remove last control point
-    if ( QgsWkbTypes::isNurbsType( mTempRubberBand->stringType() ) && mTempRubberBand->pointsCount() > 1 )
-    {
-      mTempRubberBand->removeLastPoint();
-      mTempRubberBand->movePoint( lastPoint );
-      mCadDockWidget->removePreviousPoint();
       return;
     }
 
@@ -2015,12 +2008,7 @@ void QgsMapToolCapture::cadCanvasReleaseEvent( QgsMapMouseEvent *e )
         if ( mCurrentCaptureTechnique == Qgis::CaptureTechnique::NurbsCurve )
         {
           // Minimum 4 control points required for degree 3 NURBS
-          if ( mode() == CaptureLine && nurbsControlPoints.count() < 4 )
-          {
-            stopCapturing();
-            return;
-          }
-          if ( mode() == CapturePolygon && nurbsControlPoints.count() < 4 )
+          if ( ( mode() == CaptureLine || mode() == CapturePolygon ) && nurbsControlPoints.count() < 4 )
           {
             stopCapturing();
             return;

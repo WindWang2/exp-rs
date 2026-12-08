@@ -286,6 +286,19 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   cover the changes.
 
 
+- **W2-19 complete (vendored QGIS gui layout/map tools/mesh P2, same
+  stacked branch)**: 18 findings fixed. Guides are removed bottom-up;
+  layout metadata ids continue after the highest key; the marker widget
+  accepts LayoutMarker; the move-content item is a QPointer; Bézier
+  negative indices are refused and Poly-Bézier/undo refresh the extra
+  snap layer; the duplicated NURBS undo block and control-point guard are
+  consolidated; blank segments tolerate a segment starting at vertex 0;
+  identify catches CRS exceptions inside its per-feature lambda; mesh
+  dataset removal guards invalid state and defaults its layer pointer;
+  the mesh anchor connection is unique; the stroke width dialog is
+  stack-owned and its defaults initialized; the numeric format widget is
+  deleted on type change; point cloud percentages guard a null layer.
+  New suite: `tests/test_gui_swarm_w2_19.cpp` (3 cases).
 - **W2-18 complete (vendored QGIS gui editor widgets/labeling P2, same
   stacked branch)**: 19 findings fixed. The auth dialog guards its
   not-yet-built button box; code editor replace/search pass byte lengths
@@ -607,8 +620,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   `.done` markers (01–42); W1-42 recorded the cross-wave follow-ups
   (vendored QGIS mesh dataset/setMinimumNumberInputs -> W2, remaining
   otb_binary_morphological CHANNEL, windowed raster streaming).
-- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-18 complete,
-  W2-19..23 pending.
+- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-19 complete,
+  W2-20..23 pending.
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and

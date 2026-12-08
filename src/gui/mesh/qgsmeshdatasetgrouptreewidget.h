@@ -54,7 +54,7 @@ class GUI_EXPORT QgsMeshDatasetGroupTreeWidget : public QWidget, private Ui::Qgs
     void removeDataset();
 
   private:
-    QgsMeshLayer *mMeshLayer;
+    QgsMeshLayer *mMeshLayer = nullptr;
 };
 
 #endif // QGSMESHDATASETGROUPTREEWIDGET_H

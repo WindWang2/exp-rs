@@ -78,7 +78,16 @@ void QgsMeshDatasetGroupTreeWidget::apply()
 void QgsMeshDatasetGroupTreeWidget::removeDataset()
 {
   const QModelIndex index = mDatasetGroupTreeView->currentIndex();
-  const QgsMeshDatasetGroupTreeItem *meshGroupItem = mDatasetGroupTreeView->datasetGroupTreeRootItem()->child( index.row() );
+  if ( !index.isValid() || !mMeshLayer )
+    return;
+
+  const QgsMeshDatasetGroupTreeItem *rootItem = mDatasetGroupTreeView->datasetGroupTreeRootItem();
+  if ( !rootItem )
+    return;
+  const QgsMeshDatasetGroupTreeItem *meshGroupItem = rootItem->child( index.row() );
+  if ( !meshGroupItem )
+    return;
+
   const QString datasetGroupName = meshGroupItem->defaultName();
   if ( mMeshLayer->removeDatasets( datasetGroupName ) )
   {

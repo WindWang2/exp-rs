@@ -18,7 +18,10 @@
 
 #include "qgis_gui.h"
 #include "qgis_sip.h"
+#include "qgslayoutitem.h"
 #include "qgslayoutviewtool.h"
+
+#include <QPointer>
 
 /**
  * \ingroup gui
@@ -41,7 +44,7 @@ class GUI_EXPORT QgsLayoutViewToolMoveItemContent : public QgsLayoutViewTool
 
   private:
     //! Item to move content
-    QgsLayoutItem *mMoveContentItem = nullptr;
+    QPointer<QgsLayoutItem> mMoveContentItem;
 
     //! Start position of content move
     QPointF mMoveContentStartPos;

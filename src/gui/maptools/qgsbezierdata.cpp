@@ -59,6 +59,8 @@ void QgsBezierData::moveAnchor( int index, const QgsPoint &point )
 
 void QgsBezierData::moveHandle( int index, const QgsPoint &point )
 {
+  if ( index < 0 )
+    return;
   const int anchorIndex = index / 2;
   if ( anchorIndex < 0 || anchorIndex >= mData.count() )
     return;
@@ -87,6 +89,8 @@ void QgsBezierData::deleteAnchor( int index )
 
 void QgsBezierData::retractHandle( int index )
 {
+  if ( index < 0 )
+    return;
   const int anchorIndex = index / 2;
   if ( anchorIndex < 0 || anchorIndex >= mData.count() )
     return;
@@ -111,6 +115,8 @@ QgsPoint QgsBezierData::anchor( int index ) const
 
 QgsPoint QgsBezierData::handle( int index ) const
 {
+  if ( index < 0 )
+    return QgsPoint();
   const int anchorIndex = index / 2;
   if ( anchorIndex < 0 || anchorIndex >= mData.count() )
     return QgsPoint();
