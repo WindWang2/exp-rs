@@ -227,11 +227,15 @@ TEST_CASE( "tracked pipeline persists checkpoints and completes (#697)", "[workf
     {
         snapshot = fx.coordinator.runForPipeline( pipelineId );
         REQUIRE( snapshot != nullptr );
-        if ( snapshot->state() == WorkflowRunState::Completed
-             || snapshot->state() == WorkflowRunState::Failed
-             || snapshot->state() == WorkflowRunState::Canceled )
-            break;
-        std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
+        REQUIRE( sicnu_test::waitUntil(
+            [&] {
+                const auto state = snapshot->state();
+                return state == WorkflowRunState::Completed
+                       || state == WorkflowRunState::Failed
+                       || state == WorkflowRunState::Canceled;
+            },
+            60000, [] { return "resumed pipeline reaches a terminal state"; } ) );
+        break;
     }
     REQUIRE( snapshot->state() == WorkflowRunState::Completed );
     REQUIRE( firstRan.load() );
@@ -310,11 +314,15 @@ TEST_CASE( "interrupted run recovers at startup and resumes remaining steps (#69
     {
         snapshot = fx.coordinator.runForPipeline( pipelineId );
         REQUIRE( snapshot != nullptr );
-        if ( snapshot->state() == WorkflowRunState::Completed
-             || snapshot->state() == WorkflowRunState::Failed
-             || snapshot->state() == WorkflowRunState::Canceled )
-            break;
-        std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
+        REQUIRE( sicnu_test::waitUntil(
+            [&] {
+                const auto state = snapshot->state();
+                return state == WorkflowRunState::Completed
+                       || state == WorkflowRunState::Failed
+                       || state == WorkflowRunState::Canceled;
+            },
+            60000, [] { return "crash-resume pipeline reaches a terminal state"; } ) );
+        break;
     }
     REQUIRE( snapshot->state() == WorkflowRunState::Completed );
     REQUIRE( snapshot->runId() == "coord_resume_crashed" ); // same lineage thread
@@ -1135,11 +1143,15 @@ TEST_CASE( "resume re-executes a completed step whose output was replaced out-of
     {
         snapshot = fx.coordinator.runForPipeline( pipelineId );
         REQUIRE( snapshot != nullptr );
-        if ( snapshot->state() == WorkflowRunState::Completed
-             || snapshot->state() == WorkflowRunState::Failed
-             || snapshot->state() == WorkflowRunState::Canceled )
-            break;
-        std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
+        REQUIRE( sicnu_test::waitUntil(
+            [&] {
+                const auto state = snapshot->state();
+                return state == WorkflowRunState::Completed
+                       || state == WorkflowRunState::Failed
+                       || state == WorkflowRunState::Canceled;
+            },
+            60000, [] { return "identity-mismatch re-execution pipeline reaches a terminal state"; } ) );
+        break;
     }
     REQUIRE( snapshot->state() == WorkflowRunState::Completed );
     // The identity mismatch re-executed the step: the foreign bytes are never
@@ -1168,9 +1180,9 @@ TEST_CASE( "delayed checkpoint save does not block runForPipeline of another run
         started.store( true );
         fx.coordinator.startTrackedPipeline( twoStepDefinition( prefix ), /*autoLoad=*/false );
     } );
-    for ( int attempt = 0; attempt < 100 && !started.load(); ++attempt )
-        std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
-    REQUIRE( started.load() );
+    REQUIRE( sicnu_test::waitUntil(
+        [&started] { return started.load(); },
+        500, [] { return "persist thread started"; } ) );
     // First persist sleeps 400ms AFTER dropping m_mutex. Sample during that
     // window: pre-fix, runs()/runForPipeline waited out the save.
     std::this_thread::sleep_for( std::chrono::milliseconds( 80 ) );
@@ -1216,9 +1228,9 @@ TEST_CASE( "delayed checkpoint load does not block runs() of another run (#944)"
         pipelineId = fx.coordinator.resumeRun( prefix + "_run", &resumeErr );
         resumeDone.store( true );
     } );
-    for ( int attempt = 0; attempt < 100 && !started.load(); ++attempt )
-        std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
-    REQUIRE( started.load() );
+    REQUIRE( sicnu_test::waitUntil(
+        [&started] { return started.load(); },
+        500, [] { return "resume thread started"; } ) );
     // Resume sleeps 400ms BEFORE loadCheckpoint with no m_mutex held.
     std::this_thread::sleep_for( std::chrono::milliseconds( 80 ) );
     const auto t0 = std::chrono::steady_clock::now();

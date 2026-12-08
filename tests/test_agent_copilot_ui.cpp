@@ -10,6 +10,7 @@
 #include "agent/tool_catalog/agent_tool_catalog.h"
 #include "agent/view_control_service.h"
 #include "data/data_manager.h"
+#include "support/bounded_wait.h"
 #include "jobs/job_engine.h"
 #include "operators/framework/rs_operator_context.h"
 #include "processing/framework/atomic_algorithm_adapter.h"
@@ -845,22 +846,22 @@ TEST_CASE( "AgentCopilotDockWidget stop cancels submitted TaskCenter tasks", "[a
 
   // Pump until the task is registered in the run inspector.
   long taskId = -1;
-  for ( int i = 0; i < 200 && taskId < 0; ++i )
-  {
-    QCoreApplication::processEvents();
-    const QString summary = dock.runInspectorSummary();
-    if ( summary.contains( QStringLiteral( "tasks=1" ) ) )
-    {
-      const auto tasks = sicnu::TaskCenter::instance().allTasks();
-      for ( const auto &info : tasks )
+  REQUIRE( sicnu_test::waitUntil(
+    [&]() {
+      QCoreApplication::processEvents();
+      const QString summary = dock.runInspectorSummary();
+      if ( summary.contains( QStringLiteral( "tasks=1" ) ) )
       {
-        if ( info.algorithmId == QStringLiteral( "stub:sleepy_stop" ) )
-          taskId = std::max( taskId, info.taskId );
+        const auto tasks = sicnu::TaskCenter::instance().allTasks();
+        for ( const auto &info : tasks )
+        {
+          if ( info.algorithmId == QStringLiteral( "stub:sleepy_stop" ) )
+            taskId = std::max( taskId, info.taskId );
+        }
       }
-    }
-    if ( taskId < 0 )
-      std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
-  }
+      return taskId > 0;
+    },
+    5000, [] { return "run inspector registers the stub:sleepy_stop task"; } );
   REQUIRE( taskId > 0 );
 
   // The private stop path is routed through onSendClicked in production; here
@@ -870,22 +871,22 @@ TEST_CASE( "AgentCopilotDockWidget stop cancels submitted TaskCenter tasks", "[a
 
   // The task may briefly be "Cancelling"; wait for the terminal transition.
   sicnu::AlgorithmTaskInfo finalInfo;
-  for ( int i = 0; i < 200; ++i )
-  {
-    finalInfo = sicnu::TaskCenter::instance().getTaskInfo( taskId );
-    if ( sicnu::isTerminalStatus( finalInfo.status ) )
-      break;
-    QCoreApplication::processEvents();
-    std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
-  }
+  REQUIRE( sicnu_test::waitUntil(
+    [&]() {
+      QCoreApplication::processEvents();
+      finalInfo = sicnu::TaskCenter::instance().getTaskInfo( taskId );
+      return sicnu::isTerminalStatus( finalInfo.status );
+    },
+    5000, [] { return "canceled task reaches a terminal status"; } );
   CHECK( finalInfo.status == sicnu::TaskStatus::Canceled );
   QElapsedTimer idleDeadline;
   idleDeadline.start();
-  while ( dock.isRunActive() && idleDeadline.elapsed() < 5000 )
-  {
-    QCoreApplication::processEvents( QEventLoop::AllEvents, 10 );
-    std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
-  }
+  REQUIRE( sicnu_test::waitUntil(
+    [&dock, &idleDeadline]() {
+      QCoreApplication::processEvents( QEventLoop::AllEvents, 10 );
+      return !dock.isRunActive() || idleDeadline.elapsed() >= 5000;
+    },
+    5000, [] { return "dock leaves the run-active state after cancel"; } );
   REQUIRE_FALSE( dock.isRunActive() );
   auto *approve = dock.findChild<QPushButton *>( QStringLiteral( "agentApproveOperation" ) );
   REQUIRE( approve != nullptr );
@@ -929,21 +930,23 @@ TEST_CASE( "Operator rejection remains visible without becoming a task or run fa
   QElapsedTimer deadline;
   deadline.start();
   QPushButton *reject = nullptr;
-  while ( !reject && deadline.elapsed() < 5000 )
-  {
-    QCoreApplication::processEvents( QEventLoop::AllEvents, 10 );
-    reject = dock.findChild<QPushButton *>( QStringLiteral( "agentRejectOperation" ) );
-    if ( !reject ) std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
-  }
+  REQUIRE( sicnu_test::waitUntil(
+    [&]() {
+      QCoreApplication::processEvents( QEventLoop::AllEvents, 10 );
+      reject = dock.findChild<QPushButton *>( QStringLiteral( "agentRejectOperation" ) );
+      return reject != nullptr || deadline.elapsed() >= 5000;
+    },
+    5000, [] { return "agentRejectOperation button appears"; } );
   REQUIRE( reject != nullptr );
   auto *approve = dock.findChild<QPushButton *>( QStringLiteral( "agentApproveOperation" ) );
   REQUIRE( approve != nullptr );
   reject->click();
-  while ( dock.isRunActive() && deadline.elapsed() < 5000 )
-  {
-    QCoreApplication::processEvents( QEventLoop::AllEvents, 10 );
-    std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
-  }
+  REQUIRE( sicnu_test::waitUntil(
+    [&]() {
+      QCoreApplication::processEvents( QEventLoop::AllEvents, 10 );
+      return !dock.isRunActive() || deadline.elapsed() >= 5000;
+    },
+    5000, [] { return "dock leaves run-active after rejection"; } );
   REQUIRE_FALSE( dock.isRunActive() );
   CHECK( approve->text() == QStringLiteral( "Rejected" ) );
   CHECK_FALSE( approve->isEnabled() );
@@ -991,21 +994,21 @@ TEST_CASE( "AgentCopilotDockWidget tool-call card shows result summary", "[agent
   // Wait for the task to complete and the card to be updated.
   bool foundSummary = false;
   QString lastDetails;
-  for ( int i = 0; i < 400 && !foundSummary; ++i )
-  {
-    QCoreApplication::processEvents();
-    for ( QLabel *label : dock.findChildren<QLabel *>( QStringLiteral( "ToolCallCardDetails" ) ) )
-    {
-      lastDetails = label->text();
-      if ( lastDetails.contains( outputPath ) || lastDetails.contains( QStringLiteral( "verified" ) ) )
+  REQUIRE( sicnu_test::waitUntil(
+    [&]() {
+      QCoreApplication::processEvents();
+      for ( QLabel *label : dock.findChildren<QLabel *>( QStringLiteral( "ToolCallCardDetails" ) ) )
       {
-        foundSummary = true;
-        break;
+        lastDetails = label->text();
+        if ( lastDetails.contains( outputPath ) || lastDetails.contains( QStringLiteral( "verified" ) ) )
+        {
+          foundSummary = true;
+          break;
+        }
       }
-    }
-    if ( !foundSummary )
-      std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
-  }
+      return foundSummary;
+    },
+    10000, [] { return "tool call card shows the delivered output or verified state"; } );
   INFO( "card details: " << lastDetails.toStdString() );
   REQUIRE( foundSummary );
   CHECK( dock.runInspectorSummary().contains( QStringLiteral( "stage=Completed" ) ) );
@@ -1075,14 +1078,14 @@ TEST_CASE( "AgentCopilotDockWidget inspector state reflects run lifecycle", "[ag
 
   // Eventually the inspector should report a terminal stage.
   bool terminal = false;
-  for ( int i = 0; i < 400 && !terminal; ++i )
-  {
-    QCoreApplication::processEvents();
-    const QString summary = dock.runInspectorSummary();
-    terminal = summary.contains( QStringLiteral( "stage=Completed" ) ) || summary.contains( QStringLiteral( "stage=Failed" ) );
-    if ( !terminal )
-      std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
-  }
+  REQUIRE( sicnu_test::waitUntil(
+    [&]() {
+      QCoreApplication::processEvents();
+      const QString summary = dock.runInspectorSummary();
+      terminal = summary.contains( QStringLiteral( "stage=Completed" ) ) || summary.contains( QStringLiteral( "stage=Failed" ) );
+      return terminal;
+    },
+    10000, [] { return "run inspector reports a terminal stage"; } );
   CHECK( terminal );
 }
 

@@ -23,6 +23,7 @@
 #include "project_context.h"
 #include "shell/rs_dual_viewport_sync_controller.h"
 #include "shell/secondary_map_view_session.h"
+#include "support/bounded_wait.h"
 
 #include <memory>
 #include <algorithm>
@@ -108,8 +109,13 @@ TEST_CASE( "Secondary view session: open wires widget, engine view and sync", "[
   QString error;
   REQUIRE( f.session->open( &error ) );
   REQUIRE( error.isEmpty() );
-  QTest::qWait( 50 ); // layout settle for the freshly added canvas
-
+  // layout settle for the freshly added canvas: wait until the widget is shown
+  CHECK( sicnu_test::waitUntil(
+      [&f]() {
+          QTest::qWait( 5 );
+          return f.session->widget() != nullptr && f.session->widget()->isVisible();
+      },
+      5000, [] { return "secondary session widget is visible after open"; } ) );
   CHECK( f.session->isOpen() );
   CHECK( f.session->widget() != nullptr );
   CHECK( f.session->widget()->isVisible() );
@@ -204,7 +210,13 @@ TEST_CASE( "Secondary view session: reopen re-creates sync and a fresh engine vi
   // …and STILL FOLLOWING: a later primary move propagates to the secondary.
   const auto centerBefore = f.session->widget()->canvas()->extent().center();
   f.mainCanvas.setExtent( QgsRectangle( 0, 0, 40, 40 ) );
-  QTest::qWait( 120 );
+  CHECK( sicnu_test::waitUntil(
+      [&f]() {
+          QTest::qWait( 5 );
+          return f.session->widget()->canvas()->extent().center().x()
+                 == Approx( 20.0 ).margin( 1e-3 );
+      },
+      5000, [] { return "primary extent change propagates to the secondary canvas"; } ) );
   CHECK( f.session->widget()->canvas()->extent().center().x()
          == Approx( 20.0 ).margin( 1e-3 ) );
   CHECK( f.session->widget()->canvas()->extent().center().x()

@@ -11,6 +11,7 @@
 #include "operators/framework/rs_operator_context.h"
 #include "processing/framework/task_center.h"
 #include "app/dialogs/async_algorithm_runner.h"
+#include "support/bounded_wait.h"
 #include "qgstaskmanager.h"
 #include <processing/qgsprocessingcontext.h>
 
@@ -185,13 +186,12 @@ TEST_CASE( "UI contract: cancel routes through Task Center to JobEngine",
   engine.waitUntilIdleForTests();
 
   sicnu::AlgorithmTaskInfo info;
-  for ( int attempt = 0; attempt < 100; ++attempt )
-  {
-    info = sicnu::TaskCenter::instance().getTaskInfo( taskId );
-    if ( info.status == sicnu::TaskStatus::Canceled )
-      break;
-    std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
-  }
+  REQUIRE( sicnu_test::waitUntil(
+      [&]() {
+          info = sicnu::TaskCenter::instance().getTaskInfo( taskId );
+          return info.status == sicnu::TaskStatus::Canceled;
+      },
+      1000, [] { return "canceled task reaches Canceled"; } ) );
   REQUIRE( info.status == sicnu::TaskStatus::Canceled );
   REQUIRE_FALSE( info.jobId.empty() );
   const auto job = engine.snapshot( info.jobId );

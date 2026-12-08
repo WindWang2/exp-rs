@@ -21,6 +21,7 @@
 #include "app/workbench/georef_dual_window.h"
 
 #include <cmath>
+#include "support/bounded_wait.h"
 #include "support/qt_lifecycle.h"
 
 using Catch::Matchers::WithinAbs;
@@ -94,7 +95,13 @@ TEST_CASE( "test_georef_dual_window_workbench - Extent sync engages the guard, m
       REQUIRE( window.isApplyingSync() );
   }
 
-  QTest::qWait( 60 ); // > 16 ms throttle: let the pending sync apply
+  // > 16 ms throttle: let the pending sync apply
+  REQUIRE( sicnu_test::waitUntil(
+      [&window]() {
+          QTest::qWait( 5 );
+          return !window.isApplyingSync();
+      },
+      5000, [] { return "pending sync applies and clears the applying flag"; } ) );
   REQUIRE_FALSE( window.isApplyingSync() );
 
   // Mirror applied: the reference canvas carries the source extent center.

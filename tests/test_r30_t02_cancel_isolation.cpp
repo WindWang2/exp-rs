@@ -18,6 +18,7 @@
 #include "operators/runtime/forward_cancel_bridge.h"
 #include "operators/runtime/model_runtime.h"
 #include "operators/runtime/tile_inference_engine.h"
+#include "support/bounded_wait.h"
 #include "synthetic_raster_builder.h"
 
 #include <opencv2/dnn.hpp>
@@ -303,8 +304,9 @@ TEST_CASE( "R30-T02: cancelling invocation A leaves invocation B untouched",
 
   // Wait until A's forward has ACTUALLY started (engine setup time is not
   // the axis under test) — then cancel mid-pass.
-  for ( int waited = 0; waited < 100 && runtime->forwardsEntered == 0; ++waited )
-    std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
+  REQUIRE( sicnu_test::waitUntil(
+      [&] { return runtime->forwardsEntered.load() >= 1; },
+      1000, [] { return "A's forward actually entered before cancel"; } ) );
   REQUIRE( runtime->forwardsEntered >= 1 );
   cancelA.store( true );
   threadA.join();

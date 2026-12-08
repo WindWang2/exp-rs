@@ -18,6 +18,7 @@
 #include "geospatial/convert/raster_convert.h"
 #include "support/http_range_server.h"
 #include "support/offline_probe.h"
+#include "support/bounded_wait.h"
 
 #include <cpl_conv.h>
 #include <cpl_vsi.h>
@@ -1482,8 +1483,9 @@ TEST_CASE( "a fetch cancelled MID-FLIGHT never publishes its bytes",
   // Wait until a request BEYOND the open phase arrives — the body fetch is
   // then provably in flight (the Slow origin holds it ~3 s) — and cancel
   // while it runs, so the discard-after-fetch path is what gets tested.
-  for ( int i = 0; i < 300 && server.requestCount() <= requestsAfterOpen; ++i )
-    std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
+  REQUIRE( sicnu_test::waitUntil(
+      [&server, &requestsAfterOpen] { return server.requestCount() > requestsAfterOpen; },
+      3000, [] { return "a body request beyond the open phase reaches the server"; } ) );
   REQUIRE( server.requestCount() > requestsAfterOpen );
   RemoteRangeCache::cancelFetches( server.url() );
   slowReader.join();
@@ -1736,8 +1738,9 @@ TEST_CASE( "a retry's backoff sleep releases the in-flight admission slot",
   // request ARRIVAL, so a short settle lets the (instant, bodiless) 500
   // response finish: A is then inside its ~2.5 s backoff window, holding
   // (13.0) NO admission slot.
-  for ( int i = 0; i < 300 && serverA.requestCount() <= requestsAfterOpen; ++i )
-    std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
+  REQUIRE( sicnu_test::waitUntil(
+      [&serverA, &requestsAfterOpen] { return serverA.requestCount() > requestsAfterOpen; },
+      3000, [] { return "the scripted 500 request reaches the server"; } ) );
   REQUIRE( serverA.requestCount() > requestsAfterOpen );
   std::this_thread::sleep_for( std::chrono::milliseconds( 200 ) );
   const int requestsAfterFailure = serverA.requestCount();
@@ -1811,8 +1814,9 @@ TEST_CASE( "a fetch cancelled during retry backoff exits promptly",
     readDone.store( true );
   } );
   // The scripted 500 lands; the retry enters its ~4 s backoff sleep.
-  for ( int i = 0; i < 300 && server.requestCount() <= requestsAfterOpen; ++i )
-    std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
+  REQUIRE( sicnu_test::waitUntil(
+      [&server, &requestsAfterOpen] { return server.requestCount() > requestsAfterOpen; },
+      3000, [] { return "the retry request lands on the server"; } ) );
   REQUIRE( server.requestCount() > requestsAfterOpen );
 
   RemoteRangeCache::cancelFetches( server.url() );
@@ -1870,7 +1874,9 @@ TEST_CASE( "stat shares the entry TTL trust horizon with open",
   // identity request lands on the server and the answer stays correct.
   // (12.0 defect: stat served the cached size forever — requestCount
   // stayed flat and this check failed.)
-  std::this_thread::sleep_for( std::chrono::milliseconds( 1200 ) );
+  REQUIRE( sicnu_test::waitUntil(
+      [&server, &requestsAfterWarm] { return server.requestCount() > requestsAfterWarm; },
+      3000, [] { return "TTL expiry triggers a fresh identity request"; } ) );
   REQUIRE( VSIStatL( cachedPath.c_str(), &statBuf ) == 0 );
   CHECK( static_cast<std::uint64_t>( statBuf.st_size ) == fileBytes );
   CHECK( server.requestCount() > requestsAfterWarm );

@@ -36,6 +36,7 @@
 
 #include "support/qt_lifecycle.h"
 #include "support/qsettings_redirect.h"
+#include "support/bounded_wait.h"
 
 #include "main_window.h"
 #include "design_tokens.h"
@@ -505,7 +506,12 @@ TEST_CASE( "Full shell: designer left open retires when the project clears its l
   // discard A's story.
   armModalAnswer( QMessageBox::Discard );
   fx.window.newProject();
-  QTest::qWait( 60 );
+  CHECK( sicnu_test::waitUntil(
+      [&designer]() {
+          QTest::qWait( 5 );
+          return designer.isNull();
+      },
+      5000, [] { return "layout designer retires after the window is replaced"; } ) );
   CHECK( designer.isNull() );
 }
 
@@ -548,7 +554,12 @@ TEST_CASE( "Full shell: close honours the shutdown policy and the unsaved prompt
   // Second close: discard the changes → the window really goes away.
   armModalAnswer( QMessageBox::Discard, 1 );
   window2.close();
-  QTest::qWait( 60 );
+  CHECK( sicnu_test::waitUntil(
+      [&window2]() {
+          QTest::qWait( 5 );
+          return !window2.isVisible();
+      },
+      5000, [] { return "window closes after discarding unsaved changes"; } ) );
   CHECK( !window2.isVisible() );
 }
 
