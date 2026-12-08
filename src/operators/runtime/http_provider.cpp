@@ -121,8 +121,13 @@ class HttpRuntimeSession final : public IModelRuntime
       const QByteArray payload = QJsonDocument( request ).toJson( QJsonDocument::Compact );
 
       sicnu::geo::HttpFetchOptions fetchOptions;
-      // Whole-request budget: convert ms → seconds (ceil, at least 1).
-      fetchOptions.timeoutSeconds = std::max( 1, ( m_timeoutMs + 999 ) / 1000 );
+      // Whole-request budget: convert ms → seconds (ceil). The guarded
+      // httpFetch transport measures its remaining budget in WHOLE seconds
+      // (duration_cast truncates), so a 1 s budget can already read as 0 s
+      // after a few ms of setup and be refused before the request is
+      // dispatched. Add one second of slack so a sub-second provider timeout
+      // (e.g. 400 ms) still reaches the wire before the budget expires.
+      fetchOptions.timeoutSeconds = std::max( 1, ( m_timeoutMs + 999 ) / 1000 ) + 1;
       fetchOptions.connectTimeoutSeconds = std::min( 5, fetchOptions.timeoutSeconds );
       fetchOptions.maxRetries = 0; // inference is not an idempotent probe
       fetchOptions.maxResponseBytes = static_cast<std::uintmax_t>( m_maxBodyBytes );
