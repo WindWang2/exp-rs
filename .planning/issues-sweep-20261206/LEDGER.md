@@ -29,7 +29,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #1938 | data | 40 (4/36) | 4 | 1 | 2 | 1 | 36 |
 | #1940 | experiment | 26 (3/23) | 3 | 0 | 3 | 0 | 23 |
 | #1941 | geospatial | 53 (12/41) | 12 | 3 | 9 | 0 | 41 |
-| #1942 | gui | 553 (145/408) | 114 | 111 | 3 | 0 | 439 |
+| #1942 | gui | 553 (145/408) | 135 | 128 | 6 | 1 | 418 |
 | #1944 | operators | 116 (37/79) | 37 | 21 | 11 | 1 | 79 |
 | #1945 | plugins | 16 (6/10) | 6 | 4 | 1 | 0 | 10 |
 | #1946 | processing | 200 (48/152) | 48 | 20 | 18 | 7 | 152 |
@@ -51,7 +51,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #2170 | tests | 878 (273/605) | 0 | 0 | 0 | 0 | 878 |
 | #2171 | build-ci | 233 (86/147) | 0 | 0 | 0 | 0 | 233 |
 | #2172 | vendored | 29 (5/24) | 0 | 0 | 0 | 0 | 29 |
-| **total** | | **5478** | **925** | **775** | **100** | **40** | **4553** |
+| **total** | | **5478** | **946** | **792** | **103** | **41** | **4532** |
 
 `remaining` counts every finding not dispositioned in this PR; the issue stays
 open with that count. The resumable work packets are the 311 file-disjoint
@@ -700,9 +700,26 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-gui-P2-111` | #1942 | P2 | confirmed | fixed | `STAC temporal filter accepts an open-ended range [R1-gui-P2-111]` | The filter counts when at least one bound is set. The case enables the group, sets only the from edit and accepts the dialog. |
 | `R1-gui-P2-112` | #1942 | P2 | confirmed | fixed | — | The geometry is compared with the rectangle geometry via equals(). STAC source select suites pass. |
 | `R1-gui-P2-113` | #1942 | P2 | confirmed | fixed | — | The source model is parented to the proxy itself. Settings model suites pass. |
+| `R1-gui-P2-114` | #1942 | P2 | confirmed | fixed | `character widget keeps a positive column count [R1-gui-P2-114]` | resizeEvent clamps the column count to at least 1. The case resizes to 10 px and checks columns() and sizeHint(). |
 | `R1-gui-P2-115` | #1942 | P2 | confirmed | fixed | — | The data item provider captures QPointer guards and the STAC source select captures QPersistentModelIndex (plus a QPointer message bar), returning when the target is gone. STAC suites pass. |
+| `R1-gui-P2-116` | #1942 | P2 | confirmed | fixed | — | A default Qgs25DRenderer is created when conversion yields nothing. 2.5D renderer suites pass. |
+| `R1-gui-P2-117` | #1942 | P2 | confirmed | fixed | — | The dialog is a stack object. Renderer properties suites pass. |
+| `R1-gui-P2-118` | #1942 | P2 | confirmed | fixed | — | The percentage update is skipped when nFeatures is not positive and completion sets 100 (or 0). Rule renderer suites pass. |
+| `R1-gui-P2-119` | #1942 | P2 | confirmed | fixed | `svg parameter model pairs insert signals [R1-gui-P2-119]` | It now calls endInsertRows. The case counts rowsInserted (1) and modelReset (0). |
 | `R1-gui-P2-12` | #1942 | P2 | confirmed | fixed | `value map clipboard copy tolerates an empty selection [R1-gui-P2-12]` | An empty selection returns before touching the clipboard. The case clears the selection and invokes the private slot. |
+| `R1-gui-P2-120` | #1942 | P2 | confirmed | fixed | `svg parameter model removes a scattered selection [R1-gui-P2-120]` | Selected rows are deduplicated, sorted descending and removed inside beginResetModel/endResetModel. The case removes rows 0 and 2 of param1..4 and keeps param2/param4. |
+| `R1-gui-P2-121` | #1942 | P2 | confirmed | fixed | — | Only the file-name component is used and empty/./.. names are skipped. Style manager suites pass. |
+| `R1-gui-P2-122` | #1942 | P2 | confirmed | fixed | — | The selector is built with createWidgetWithSymbolOwnership() and mSymbol observes the selector-owned symbol. Rule properties suites pass. |
+| `R1-gui-P2-123` | #1942 | P2 | confirmed | fixed | — | The valid range is 1..symbolLayerCount(). Symbol levels suites pass. |
+| `R1-gui-P2-126` | #1942 | P2 | confirmed | fixed | — | A null or non-layer item now yields nullptr and every caller already guards it. Symbol selector suites pass. |
+| `R1-gui-P2-128` | #1942 | P2 | confirmed | fixed | — | Marker size/angle, line width, their data-defined properties and render hints are copied too. Symbols list suites pass. |
+| `R1-gui-P2-129` | #1942 | P2 | confirmed | fixed | — | Both slots return when mLayer is null. Symbols list suites pass. |
 | `R1-gui-P2-13` | #1942 | P2 | confirmed | fixed | — | It now reads identifierValues() from the combo. Relation reference suites pass. |
+| `R1-gui-P2-130` | #1942 | P2 | confirmed | fixed | — | A local existing-format pointer is null-checked in every branch and the display path checks the stored format again. Table editor suites pass. |
+| `R1-gui-P2-131` | #1942 | P2 | confirmed | fixed | — | The comparison now reads VerticalAlignment. Table editor suites pass. |
+| `R1-gui-P2-132` | #1942 | P2 | confirmed | fixed | — | The selection path skips the header row and converts to a data row; column widths need no offset. Table editor suites pass. |
+| `R1-gui-P2-134` | #1942 | P2 | confirmed | fixed | — | Imports larger than 10 MB are refused with a warning. Table editor suites pass. |
+| `R1-gui-P2-135` | #1942 | P2 | confirmed | fixed | — | The removals run only when an advanced menu exists. Symbols list suites pass. |
 | `R1-gui-P2-14` | #1942 | P2 | confirmed | fixed | — | The loop stops at the smaller container. Relation reference suites pass. |
 | `R1-gui-P2-15` | #1942 | P2 | confirmed | fixed | — | The reorder runs only when at least one other action (an exclusive flag) exists. Search widget suites pass. |
 | `R1-gui-P2-16` | #1942 | P2 | confirmed | fixed | — | The warning is emitted only when mForm exists. Text edit wrapper suites pass. |
@@ -857,6 +874,7 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `F-S-science-context-01-01` | #2169 | P2 | confirmed | deferred | — | Deferred: the fix is a lock-scope restructure of synthesize (resolve assets and build observed facts outside mMutex; take it only for cache lookup/insert and the published snapshot), touching the broker's cache invalidation contract and the agent adapter. Proposal: split the body into a lock-free resolve phase returning a snapshot, then a short locked publish phase; add an asset-count/time bound on the resolver. Existing concurrency suite is green. |
 | `R1-app-P2-32` | #1934 | P2 | confirmed | deferred | — | HEAD already fixed the overflow and bad_alloc half (readLayerPlanes uses size_t products and catches std::bad_alloc, classification_studio_widget.cpp:59-81), but RsRoiMagicWandTool::extractRegion still reads the whole layer at full resolution on the GUI thread via provider->block() and floods it synchronously, so a large layer still freezes the UI. A correct fix needs an API change (extractRegion becomes async and reports through roiExtracted): move readLayerPlanes + flood fill into RsScanPool::start with a QPointer/generation guard, marshal the polygon back on the GUI thread, and apply a decimated read budget (fullW/readW scale for the seed and output polygon) - deferred because it changes the public seam and its tests. No production caller wires roiExtracted today. |
 | `R1-data-P2-01` | #1938 | P2 | confirmed | deferred | — | The >2 GiB refusal now happens before put(), so an oversized artifact never reaches the pool; the remaining half of the finding is still true: put() hashes and copies the artifact while storeExecution holds the cache-wide recursive mutex, so a multi-GB artifact stalls every concurrent lookup. Deferred: a correct fix needs a shared_ptr snapshot of the pool (or a per-fingerprint write lock) so the copy can run outside m_mutex without racing clear(); changing the locking model without a TSan run would be worse than the current bounded stall. |
+| `R1-gui-P2-124` | #1942 | P2 | confirmed | deferred | — | A correct fix requires reworking SymbolLayerItem to own a cloned layer used only for preview and resolving the live layer by index, which touches the whole selector tree and is too large for this sweep. Proposal recorded for a dedicated change. |
 | `R1-operators-P2-03` | #1944 | P2 | confirmed | deferred | — | The OTB argument scan matches parameter NAMES by suffix, so a value ending in .out is taken for a parameter name. Deferred: the scanner must parse 'name=value' / '-name value' pairs (or use the declared parameter list) instead of suffix matching; a local patch would trade one misparse for another. |
 | `R1-processing-P2-01` | #1946 | P2 | confirmed | deferred | — | The cited code is present verbatim in the vendored snapshot at src/core/processing/qgsprocessingparametermeshdataset.cpp:225-226 (the brief's unknown-path lookup missed the repo fork). W1-42 owns no files, so no edit was made; the file is vendored QGIS core and is scheduled for the W2 vendored-QGIS wave. Fix shape for that owner: require datasetIndex.size() >= 2 before .at(0)/.at(1) and emit a typed refusal for malformed time specs. |
 | `R1-processing-P2-02` | #1946 | P2 | confirmed | deferred | — | Present at src/core/processing/qgsprocessingparameters.cpp:4789-4793 in the vendored snapshot (again missed by the unknown-path lookup). W1-42 owns no files, so it is deferred to the W2 vendored-QGIS wave. The guard should test the requested value/flags semantics rather than the stale member value (e.g. refuse only when minimumNumberInputs < 1 and the parameter is optional). |
@@ -939,6 +957,9 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-geospatial-P2-11` | #1941 | P2 | already-fixed | none | — | The closed check and worker registration are in the SAME gDetachedMutex critical section: the thread is created, then adopted under the lock only when !gDetachedClosed, otherwise joined outside it (stac_client.cpp:873-893). A drain can no longer observe an empty registry between the check and registration. |
 | `R1-gui-P2-03` | #1942 | P2 | already-fixed | none | — | src/gui/antigravity_qgsgui_stubs.c now contains a single ABI-typed false return so events are not swallowed. Pin test would add no coverage. |
 | `R1-gui-P2-100` | #1942 | P2 | false-positive | none | — | success is a function-local consulted later only in the same invocation; returning from accept() skips the setAttributeTable call and keeps the dialog open, which is the intended Cancel behavior (the replacement-confirmation switch below uses the same pattern). No invalid table is published. |
+| `R1-gui-P2-125` | #1942 | P2 | false-positive | none | — | The arithmetic is consistent: both the tree row and the symbol-layer index are reversed, insertSymbolLayer(rowCount - insertIdx) inserts directly above the selected layer, and the -1 sentinel is guarded by the conditional insertRow(0). No out-of-range or wrong-layer case is demonstrable. |
+| `R1-gui-P2-127` | #1942 | P2 | intended | none | — | setWidget can run while the old panel is delivering a signal (e.g. a widget inside it opened the new panel), so immediate deletion would be unsafe. deleteLater is the correct Qt ownership here and the widget is a child of the selector, so it cannot outlive the dialog. |
+| `R1-gui-P2-133` | #1942 | P2 | false-positive | none | — | qDeleteAll on the hash deletes the format values (the keys are non-owning table items owned by the table widget), and setTableContents also clears the hash when contents are replaced. No leak is present. |
 | `R1-gui-P2-86` | #1942 | P2 | already-fixed | none | — | The destructor already destroys every map tool (with a QPointer snapshot) before qDeleteAll so tool-owned rubber bands leave the scene first; mScene and mCache are raw pointers, not unique_ptrs. The #1389 comment documents the ordering. No change needed. |
 | `R1-operators-P2-01` | #1944 | P2 | already-fixed | none | — | rs_json_params.cpp:66-88 tryNarrowToInt narrows through isInt64()+range check or a finite double range check, so asInt64()/asInt() are never called out of domain (the jsoncpp 1.9.6 assertion path). |
 | `R1-operators-P2-02` | #1944 | P2 | already-fixed | none | — | model_catalog.cpp:1100-1112 guards the ensemble max_concurrent_members cast with isfinite + whole-number + int-domain checks before static_cast<int> (comment names the UB). |

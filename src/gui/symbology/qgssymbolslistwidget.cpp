@@ -157,11 +157,14 @@ QgsSymbolsListWidget::~QgsSymbolsListWidget()
 {
   // This action was added to the menu by this widget, clean it up
   // The menu can be passed in the constructor, so may live longer than this widget
-  mStyleItemsListWidget->advancedMenu()->removeAction( mClipFeaturesAction );
-  mStyleItemsListWidget->advancedMenu()->removeAction( mStandardizeRingsAction );
-  mStyleItemsListWidget->advancedMenu()->removeAction( mAnimationSettingsAction );
-  mStyleItemsListWidget->advancedMenu()->removeAction( mExtentBufferAction );
-  mStyleItemsListWidget->advancedMenu()->removeAction( mBufferSettingsAction );
+  if ( QMenu *menu = mStyleItemsListWidget->advancedMenu() )
+  {
+    menu->removeAction( mClipFeaturesAction );
+    menu->removeAction( mStandardizeRingsAction );
+    menu->removeAction( mAnimationSettingsAction );
+    menu->removeAction( mExtentBufferAction );
+    menu->removeAction( mBufferSettingsAction );
+  }
 }
 
 void QgsSymbolsListWidget::registerDataDefinedButton( QgsPropertyOverrideButton *button, QgsSymbolLayer::Property key )
@@ -174,6 +177,9 @@ void QgsSymbolsListWidget::registerDataDefinedButton( QgsPropertyOverrideButton 
 
 void QgsSymbolsListWidget::createAuxiliaryField()
 {
+  if ( !mLayer )
+    return;
+
   // try to create an auxiliary layer if not yet created
   if ( !mLayer->auxiliaryLayer() )
   {
@@ -231,6 +237,9 @@ void QgsSymbolsListWidget::createAuxiliaryField()
 
 void QgsSymbolsListWidget::createSymbolAuxiliaryField()
 {
+  if ( !mLayer )
+    return;
+
   // try to create an auxiliary layer if not yet created
   if ( !mLayer->auxiliaryLayer() )
   {
@@ -732,6 +741,26 @@ void QgsSymbolsListWidget::setSymbolFromStyle( const QString &name, QgsStyle::St
   }
   mSymbol->setOpacity( s->opacity() );
   mSymbol->setFlags( s->flags() );
+  mSymbol->setRenderHints( s->renderHints() );
+
+  // Symbol-level properties are not carried by the layers, so they must be
+  // copied explicitly as well.
+  if ( mSymbol->type() == Qgis::SymbolType::Marker && s->type() == Qgis::SymbolType::Marker )
+  {
+    QgsMarkerSymbol *dst = static_cast<QgsMarkerSymbol *>( mSymbol );
+    const QgsMarkerSymbol *src = static_cast<const QgsMarkerSymbol *>( s.get() );
+    dst->setSize( src->size() );
+    dst->setAngle( src->angle() );
+    dst->setDataDefinedSize( src->dataDefinedSize() );
+    dst->setDataDefinedAngle( src->dataDefinedAngle() );
+  }
+  else if ( mSymbol->type() == Qgis::SymbolType::Line && s->type() == Qgis::SymbolType::Line )
+  {
+    QgsLineSymbol *dst = static_cast<QgsLineSymbol *>( mSymbol );
+    const QgsLineSymbol *src = static_cast<const QgsLineSymbol *>( s.get() );
+    dst->setWidth( src->width() );
+    dst->setDataDefinedWidth( src->dataDefinedWidth() );
+  }
 
   updateSymbolInfo();
   emit changed();

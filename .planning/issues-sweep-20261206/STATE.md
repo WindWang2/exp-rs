@@ -286,6 +286,22 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   cover the changes.
 
 
+- **W2-22 complete (vendored QGIS gui symbology/table editor P2, same
+  stacked branch)**: 21 findings — 16 fixed, 1 deferred, 2 intended/false
+  positive, 2 false positive. Character widgets keep >=1 column; the 2.5D
+  widget defaults its renderer; renderer properties stack the dialog;
+  rule counting guards unknown feature counts and the rule symbol is owned
+  by its selector; style SVG export sanitizes the entity name; SVG
+  parameter insertion/removal follow the model protocol and remove
+  scattered rows correctly; symbol-level column checks are corrected;
+  currentLayerItem guards a null item; symbols-list copies symbol-level
+  properties, guards a null layer and an absent advanced menu; table
+  editor clipboard imports are bounded, numeric-format lookups and
+  vertical alignment are fixed, and selection row heights account for the
+  header. Deferred: SymbolLayerItem's raw layer lifetime needs a
+  dedicated ownership rework (proposal recorded). False positive: rule
+  add-layer index arithmetic; mNumericFormats destructor already deletes
+  its values. New suite: `tests/test_gui_swarm_w2_22.cpp` (3 cases).
 - **W2-21 complete (vendored QGIS gui raster/sensor/settings/stac P2,
   same stacked branch)**: 14 findings — 13 fixed, 1 false positive. The
   RAT load dialog's Cancel return keeps the local flag but publishes
@@ -648,8 +664,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   `.done` markers (01–42); W1-42 recorded the cross-wave follow-ups
   (vendored QGIS mesh dataset/setMinimumNumberInputs -> W2, remaining
   otb_binary_morphological CHANNEL, windowed raster streaming).
-- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-21 complete,
-  W2-22..23 pending.
+- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-22 complete,
+  W2-23 pending.
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and

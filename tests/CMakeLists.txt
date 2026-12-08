@@ -994,6 +994,9 @@ sicnu_add_test(test_gui_swarm_w2_20)
 # Issue sweep 2026-12-07: vendored QGIS gui raster/sensor/settings/stac (W2-21).
 sicnu_add_test(test_gui_swarm_w2_21)
 
+# Issue sweep 2026-12-07: vendored QGIS gui symbology/table editor (W2-22).
+sicnu_add_test(test_gui_swarm_w2_22)
+
 # R35-T03: catalog query admission, instrument parity, bounded JSON reads and
 # directory walks, checked tile math, single-open reader metadata.
 sicnu_add_io_test(test_r35_t03_data_io_catalog)

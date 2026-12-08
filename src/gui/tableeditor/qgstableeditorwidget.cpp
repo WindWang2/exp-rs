@@ -499,24 +499,26 @@ void QgsTableEditorWidget::setSelectionNumericFormat( QgsNumericFormat *format )
       i = new QTableWidgetItem();
       setItem( index.row(), index.column(), i );
     }
-    if ( !mNumericFormats.value( i ) && newFormat )
+    QgsNumericFormat *existingFormat = mNumericFormats.value( i );
+    if ( !existingFormat && newFormat )
     {
       changed = true;
       mNumericFormats.insert( i, newFormat->clone() );
     }
-    else if ( mNumericFormats.value( i ) && !newFormat )
+    else if ( existingFormat && !newFormat )
     {
       changed = true;
-      delete mNumericFormats.value( i );
+      delete existingFormat;
       mNumericFormats.remove( i );
     }
-    else if ( newFormat && *newFormat != *mNumericFormats.value( i ) )
+    else if ( newFormat && existingFormat && *newFormat != *existingFormat )
     {
       changed = true;
-      delete mNumericFormats.value( i );
+      delete existingFormat;
       mNumericFormats.insert( i, newFormat->clone() );
     }
-    i->setData( Qt::DisplayRole, newFormat ? mNumericFormats.value( i )->formatDouble( i->data( CellContent ).toDouble(), numericContext ) : i->data( CellContent ) );
+    QgsNumericFormat *format = mNumericFormats.value( i );
+    i->setData( Qt::DisplayRole, format ? format->formatDouble( i->data( CellContent ).toDouble(), numericContext ) : i->data( CellContent ) );
   }
   mBlockSignals--;
   if ( changed && !mBlockSignals )
@@ -710,7 +712,10 @@ double QgsTableEditorWidget::selectionRowHeight()
   const QModelIndexList selection = selectedIndexes();
   for ( const QModelIndex &index : selection )
   {
-    double thisHeight = tableRowHeight( index.row() );
+    if ( mIncludeHeader && index.row() == 0 )
+      continue;
+    // tableRowHeight() takes a data row, while index.row() is a view row.
+    double thisHeight = tableRowHeight( index.row() - ( mIncludeHeader ? 1 : 0 ) );
     if ( first )
       height = thisHeight;
     else if ( thisHeight != height )
@@ -1143,7 +1148,7 @@ void QgsTableEditorWidget::setSelectionVerticalAlignment( Qt::Alignment alignmen
 
     if ( QTableWidgetItem *i = item( index.row(), index.column() ) )
     {
-      if ( static_cast<Qt::Alignment>( i->data( HorizontalAlignment ).toInt() ) != alignment )
+      if ( static_cast<Qt::Alignment>( i->data( VerticalAlignment ).toInt() ) != alignment )
       {
         i->setData( VerticalAlignment, static_cast<int>( alignment ) );
         changed = true;

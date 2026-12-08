@@ -68,6 +68,11 @@ Qgs25DRendererWidget::Qgs25DRendererWidget( QgsVectorLayer *layer, QgsStyle *sty
   {
     mRenderer.reset( Qgs25DRenderer::convertFromRenderer( renderer ) );
   }
+  if ( !mRenderer )
+  {
+    // No previous renderer to convert: start from a default one.
+    mRenderer = std::make_unique<Qgs25DRenderer>();
+  }
 
   mHeightWidget->setLayer( layer );
 
