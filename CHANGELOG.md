@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased] - Foundation Hardening (zcode/foundation-hardening-202612)
+## [Unreleased] - Foundation Hardening (zcode/foundation-hardening-202612, PR #2257)
 
 Swarm P2 burn-down across the agent / processing / operators / app /
 geospatial modules, test determinism, a bounded Win/mac test tier, and the
@@ -31,7 +31,7 @@ document ledger.
   `subagents<=N` template note, and the stale root `build.cmd` moved to
   `scripts/legacy/`.
 
-## [Unreleased] - Platform capabilities 2026-12 (track 02: feature-platform-capabilities-202612)
+## [Unreleased] - Platform capabilities 2026-12 (track 02: feature-platform-capabilities-202612, PR #2253)
 
 Five product surfaces that already had kernels gained their missing front
 doors (GUI / MCP / Pi / gate scripts); no new execution path anywhere:
@@ -81,7 +81,7 @@ Docs: `docs/agent/mcp-prompts.md`, `docs/processing/algorithm-meta.md`,
 (zh_CN catalog refreshed through the `sicnu_i18n_update` lupdate
 invocation).
 
-## [Unreleased] - Pi SDK 1.7.0 Integration (zcode/pi-sdk-1-7-integration)
+## [Unreleased] - Pi SDK 1.7.0 Integration (zcode/pi-sdk-1-7-integration, PR #2256)
 
 - **The vendored in-product Pi SDK is pinned to 1.7.0** (`vendor/pi/`): the
   1.6.0 `undici` 8.12.4 security closure ships with the product network
@@ -112,6 +112,64 @@ invocation).
   `surface_mcp_host`, plus `pi/test/r40_c_agent_dir_isolation.test.mjs`;
   `docs/agent/pi-external-bridge.md` records the contract and `pi/README.md`
   documents 1.7.0 loading.
+
+## [Unreleased] - Generated Outputs Management & Download (zcode/outputs-management-download, PR #2255)
+
+Outputs management track (GOAL 05). Five work packages behind the Qt-free
+`OutputCatalog` + `output_export` seam:
+
+- **Core seam**: `output_catalog.{h,cpp}` (filter / stable sort / pagination
+  <=200) and `output_export.{h,cpp}` (directory + `sicnu.output-manifest/1`
+  manifest, per-entry sha256 with a built-in FIPS 180-4 implementation
+  cross-checked against Qt's, 2 GiB / 500-file budget refused before any
+  write, staged atomic publish, missing entries -> `EXPORT_PARTIAL`,
+  cooperative cancel hooks).
+- **Agent tools & MCP**: `asset:list_outputs` (read-only) / `asset:export` /
+  `asset:discard` (`asset-write` approval class; discard additionally requires
+  `confirm:true`; lineage-referenced artifacts refused whole); MCP
+  `mcp_resources.{h,cpp}` with `resources/list|read|templates/list`
+  (`exp-rs://outputs/{executionId}/{assetId}` + `/recent`, <=8 MiB blobs,
+  out-of-scope -32602, missing -32001); Pi bridge prefix + two protocol docs.
+- **Dock outputs panel**: `ResultsPanelModel`/`ResultsPanelWidget`
+  (`OutputsTab`) — per-run grouping, filters, show-on-map / open folder /
+  export download (worker thread + cooperative cancel) / copy path / discard;
+  event-driven refresh, no polling; the copilot dock becomes a
+  conversation/outputs tab pair with all existing objectNames preserved.
+- **CLI outputs**: `list|export|verify|purge --temp [--dry-run]` per ADR 0177
+  exit codes; `cli_commands.cpp` grew only the dispatch branches; Python
+  subprocess e2e against the real CLI.
+- **Retention governance**: `output_retention.{h,cpp}` (committed is never
+  auto-deleted, referenced records protected, quota oldest-first, orphan
+  marking, temp->archived transition) + `sicnu.retention-record/1` via the
+  workspace audit; preferences page with three keys (default 7 days, quota
+  0=off). No startup auto-cleanup anywhere.
+
+## [Unreleased] - Pi P4/P5 Acceptance & Default Backend Evidence (zcode/pi-p4-p5-acceptance-default, PR #2254)
+
+- **P4 acceptance driver** (`scripts/pi_p4_acceptance.py` + env-gated
+  TEST_CASE in `tests/test_python_agent_gui_delivery.cpp`): staged host-Node
+  prefix drives the in-product Pi backend with the real product protocol
+  modules through bilingual (en / zh_CN) NDVI delivery; oracles assert the
+  4x3 pixel grid, EPSG:32648, GeoTIFF, assetId, lineage, approval gate,
+  result-card map load and non-replay restore, plus full
+  `agent.run.metrics` recording. Gated by `SICNU_PI_P4_ACCEPTANCE=1` so the
+  regular suite skips without counting a failure.
+- **P5 release probe** (`scripts/pi_p5_release_probe.ps1`): Release build ->
+  staged application -> relocated install -> path-isolated subprocess probes
+  -> offscreen cold start -> four-combination delivery with redacted console
+  capture, `probe-report.json` and screenshots; exit codes 0/1/2/3.
+- **Default backend evidence**: the Native default stays (the acceptance
+  matrix's offline-relocated row was not-executed on the Linux authoring
+  host); `tests/test_agent_backend_default` pins the documented default and
+  the explicit pi/native reachability so a future flip is one commit.
+
+## [Unreleased] - Swarm P2 Sweep Wave 1 (issues-sweep-20261206, PR #2261; waves 2-3 open as #2262/#2263/#2264)
+
+- `track/issues-*` dispositioned the swarm-review P2 backlog clusters
+  (W1-01..W1-18 etc.) across app / dataset / experiment / geospatial /
+  scripts surfaces, each with its JSONL ledger under
+  `.planning/issues-sweep-20261206/ledgers/`; #2261 merged wave 1 and the
+  stacked open PRs carry the remaining waves.
 
 ## [Unreleased] - Agent Execution Reliability 9.0 (hardening/r9-agent-execution-reliability)
 
