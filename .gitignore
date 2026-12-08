@@ -907,3 +907,7 @@ r6_dev.cmd
 !.planning/issues-sweep-20261206/
 .planning/issues-sweep-20261206/*
 !.planning/issues-sweep-20261206/*.md
+# feature-platform-capabilities-phase2-202612 track planning artifacts (markdown only).
+!.planning/feature-platform-capabilities-phase2-202612/
+.planning/feature-platform-capabilities-phase2-202612/*
+!.planning/feature-platform-capabilities-phase2-202612/*.md
