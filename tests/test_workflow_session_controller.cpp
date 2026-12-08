@@ -216,4 +216,4 @@ TEST_CASE( "runFullWorkflow and runUpToNode refuse duplicate submission while in
         controller.cancelActiveRun();
         REQUIRE_FALSE( controller.isRunInFlight() );
     }
-  }
+}
