@@ -9087,14 +9087,13 @@ target_link_libraries(test_results_panel_wave3_modal_refresh PRIVATE
 )
 set_target_properties(test_results_panel_wave3_modal_refresh PROPERTIES AUTOMOC ON)
 
-sicnu_add_test(test_dialog_wave3_pool_marshal TEST_PREFIX "test_dialog_wave3::")
-target_link_libraries(test_dialog_wave3_pool_marshal PRIVATE
-  sicnu_agent
-  sicnu_data
-  sicnu_processing
-  GDAL::GDAL
+# R2-02 regression: the doctor dialog's pool marshal target (dialog sources
+# bundled per the sicnu_add_dialog_test pattern, like test_data_doctor_dialog).
+sicnu_add_dialog_test(test_dialog_wave3_pool_marshal
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/data_doctor_dialog.cpp
+  EXTRA_LIBS sicnu_geospatial
+  TEST_PREFIX "test_dialog_wave3::"
 )
-set_target_properties(test_dialog_wave3_pool_marshal PROPERTIES AUTOMOC ON)
 
 qt_add_executable(test_agent_canvas_sync
   test_agent_canvas_sync.cpp

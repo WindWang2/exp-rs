@@ -21,6 +21,8 @@
 #include "app/widgets/rs_scan_pool.h"
 #include "support/bounded_wait.h"
 
+using sicnu::app::DataDoctorDialog;
+
 namespace
 {
 
