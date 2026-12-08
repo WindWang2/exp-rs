@@ -755,7 +755,7 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   operator sidecars lack authored enrichment, so the check cannot yet be a
   truthful ctest gate.
 - W3: tests P2 (24 clusters) — COMPLETE; all 358 findings dispositioned
-  across 24 exact fid-validated ledgers (275 fixed, 25 deferred, 38
+  across 24 exact fid-validated ledgers (276 fixed, 25 deferred, 37
   cross-file, 20 no-op for already-fixed/false-positive findings).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and
@@ -790,7 +790,7 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
 
 - All 24 W3 cluster ledgers validate exactly against their generated fid sets
   (358 rows, no missing/extra/duplicate fids) and every `.done` marker exists.
-- Actions: 275 fixed, 25 deferred, 38 cross-file, 20 none. Verdicts:
+- Actions: 276 fixed, 25 deferred, 37 cross-file, 20 none. Verdicts:
   338 confirmed, 18 already-fixed, 2 false-positive.
 - Central/test-owner highlights: `sicnu_add_io_test` now preserves caller
   `SKIP_RETURN_CODE 77`; fake Python worker fixture failures are loud; echo

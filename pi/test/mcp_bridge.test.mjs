@@ -21,7 +21,11 @@ function makeCounter() {
 }
 
 function spawnCount(counterPath) {
-  return readFileSync(counterPath, "utf8").trim().split("\n").filter(Boolean).length;
+  try {
+    return readFileSync(counterPath, "utf8").trim().split("\n").filter(Boolean).length;
+  } catch {
+    return 0; // no generation has appended its spawn mark yet
+  }
 }
 
 function makeBridge(counterPath) {
@@ -305,14 +309,18 @@ testSpawn("a pre-aborted signal rejects without a server round-trip for the call
       () => bridge.request("tools/call", {}, controller.signal),
       /Aborted/,
     );
-    // The pre-aborted path fires onAbort synchronously once the lazy
-    // respawn's recursive request() sees signal.aborted: exactly ONE
-    // notifications/cancelled for the reserved rpc id (#645 "harmless
-    // server-side") - an upper-bound assert here would miss a double-notify
-    // regression (review P2).
-    const cancellations = await waitForCancellations(notifyLog, 1);
-    assert.equal(cancellations, 1);
+    // The call was never dispatched: it must not even spawn a generation,
+    // much less reserve an rpc id and cancel that undispatched id.
+    assert.equal(spawnCount(counter), 0);
+
+    // Ordering oracle instead of a sleep: any erroneous cancellation written
+    // before this normal call is appended synchronously before the call's
+    // reply can come back. After the reply, zero is deterministic.
     assert.equal((await bridge.request("tools/call", {}))?.content?.[0]?.text, "ok");
+    const cancellations = readNotifyLog(notifyLog).filter(
+      (n) => n.method === "notifications/cancelled",
+    );
+    assert.equal(cancellations.length, 0);
   } finally {
     bridge.stop();
   }

@@ -8,10 +8,11 @@ Merges authoring/c*.json into data/processing/algorithm_meta/capability/rs-*.jso
 Never touches derived keys. Run BEFORE `capability_knowledge_tool gen-meta`
 so the tool's canonical re-render normalizes formatting.
 """
-import glob, json, os, sys
+import glob, json, sys
+from pathlib import Path
 
-ROOT = "/home/kevin/project/exp-rs-processing-meta-r4"
-CAP = os.path.join(ROOT, "data/processing/algorithm_meta/capability")
+ROOT = Path(__file__).resolve().parents[2]
+CAP = ROOT / "data" / "processing" / "algorithm_meta" / "capability"
 AUTH = ("prerequisites", "limitations")
 
 def fname(oid):
@@ -19,11 +20,18 @@ def fname(oid):
 
 applied = 0
 patterns = sys.argv[1:] or ["c*.json"]
-files = sorted(set(f for p in patterns for f in glob.glob(os.path.join(ROOT, ".planning/processing-meta-r4/authoring", p))))
+files = sorted(set(f for p in patterns for f in glob.glob(str(ROOT / ".planning" / "processing-meta-r4" / "authoring" / p))))
+pending = {}
+conflicts = []
 for path in files:
-    for oid, entries in json.load(open(path)).items():
-        fp = os.path.join(CAP, fname(oid))
-        doc = json.load(open(fp))
+    with open(path, encoding="utf-8") as source:
+        authored = json.load(source)
+    for oid, entries in authored.items():
+        fp = CAP / fname(oid)
+        if fp not in pending:
+            with open(fp, encoding="utf-8") as target:
+                pending[fp] = json.load(target)
+        doc = pending[fp]
         cap = doc["capability"]
         for key, value in entries.items():
             if key in AUTH:
@@ -33,9 +41,15 @@ for path in files:
                         cur.append(item)
             else:
                 if cap.get(key):
-                    sys.exit(f"refusing to overwrite non-empty authored key {oid}.{key}")
-                cap[key] = value
-        json.dump(doc, open(fp, "w"), ensure_ascii=False, indent=2)
-        open(fp, "a").write("\n")
-        applied += 1
+                    conflicts.append(f"{oid}.{key}")
+                else:
+                    cap[key] = value
+if conflicts:
+    print("refusing to overwrite non-empty authored keys: " + ", ".join(sorted(conflicts)), file=sys.stderr)
+    sys.exit(1)
+for fp, doc in pending.items():
+    with open(fp, "w", encoding="utf-8") as target:
+        json.dump(doc, target, ensure_ascii=False, indent=2)
+        target.write("\n")
+    applied += 1
 print("applied to", applied, "sidecars (raw JSON; run capability_knowledge_tool gen-meta to normalize)")

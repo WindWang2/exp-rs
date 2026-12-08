@@ -565,12 +565,18 @@ def check_library(root, wavelengths):
         # physics (clear vs turbid water are genuinely far apart).
         family = ("water",) if expected == "water" else ("vegetation", "cropland")
         best = top_matches(query, len(entries))
-        best_family = min(d for d, _, m in best if m in family)
-        best_other = min(d for d, _, m in best if m not in family)
-        if best[0][2] not in family:
+        family_distances = [d for d, _, m in best if m in family]
+        other_distances = [d for d, _, m in best if m not in family]
+        best_family = min(family_distances) if family_distances else None
+        best_other = min(other_distances) if other_distances else None
+        if best_family is None:
+            problems.append(f"smoke gate: {query} has no non-self match in family {family}")
+        elif best[0][2] not in family:
             problems.append(f"smoke gate: {query} best match {best[0][1]} is "
                             f"{best[0][2]}, expected {family} (SAM {best[0][0]:.3f} deg)")
-        if best_family >= best_other:
+        if best_other is None:
+            problems.append(f"smoke gate: {query} has no non-family comparison entry")
+        elif best_family is not None and best_family >= best_other:
             problems.append(f"smoke gate: {query} nearest family entry ({best_family:.3f} deg) "
                             f"does not beat nearest non-family entry ({best_other:.3f} deg)")
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""WP-A census extraction: 157 registrations -> dual-gauge coverage matrix.
+"""WP-A census extraction: registrations -> dual-gauge coverage matrix.
 
 Reads only the source tree; writes META_COVERAGE_MATRIX.md next to this script.
 Ground truth per row:
@@ -9,16 +9,13 @@ Ground truth per row:
   - capability     : data/processing/algorithm_meta/capability/rs-*.json (registry-pinned layer)
 Authored-key census from capability sidecar JSON (P3 boundary in BASELINE.md).
 """
-import json, os, re, subprocess, sys
+import json, os, re
 
-ROOT = os.environ.get("R4_ROOT", "/home/kevin/project/exp-rs-processing-meta-r4")
+ROOT = os.environ.get("R4_ROOT") or os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 RS = os.path.join(ROOT, "src/operators/rs")
 CAP = os.path.join(ROOT, "data/processing/algorithm_meta/capability")
 SPARSE = os.path.join(ROOT, "data/processing/algorithm_meta")
 OUT = os.path.join(ROOT, ".planning/processing-meta-r4/META_COVERAGE_MATRIX.md")
-
-def sh(*args):
-    return subprocess.run(args, capture_output=True, text=True, cwd=ROOT).stdout
 
 # 1. registrations (ordered)
 regs = []
@@ -92,6 +89,8 @@ for op_id, cls in regs:
                      sparse=sps, task=task, fam=fam, det=det, mem=mem, gpu=gpu, acc=acc,
                      inp=inp, outp=outp, **auth))
 
+total_rows = len(rows)
+
 # dual-gauge gap
 sparse_missing = [r for r in rows if r["sparse"] == "×"]
 file_gauge = set()
@@ -105,18 +104,18 @@ json.dump({"work_order": sorted({r["id"] for r in rows if any(r[k] == "×" for k
           open(os.path.join(ROOT, ".planning/processing-meta-r4/work_order.json"), "w"), indent=1)
 
 with open(OUT, "w") as out:
-    out.write("# META_COVERAGE_MATRIX — 157 注册 × 双口径 × 字段完备（WP-A）\n\n")
+    out.write(f"# META_COVERAGE_MATRIX — {total_rows} 注册 × 双口径 × 字段完备（WP-A）\n\n")
     out.write(f"生成：.planning/processing-meta-r4/gen_matrix.py（只读源树，可重跑复核）\n\n")
     out.write("## 汇总\n\n")
-    out.write(f"- 注册行数：**{len(rows)}**（== REGISTER_RS_OPERATOR 计数 157）\n")
+    out.write(f"- 注册行数：**{total_rows}**（== REGISTER_RS_OPERATOR 扫描计数）\n")
     out.write(f"- 唯一类：{len({r['cls'] for r in rows})}；声明头文件：{len({r['h'] for r in rows})}；实现 .cpp：{len({r['cpp'] for r in rows})}\n")
-    out.write(f"- sparse sidecar（== 代码中声明 taskFamily，设计不变量见 BASELINE P1）：**{157-len(sparse_missing)}/157**，缺口 {len(sparse_missing)}（注册口径）\n")
+    out.write(f"- sparse sidecar（== 代码中声明 taskFamily，设计不变量见 BASELINE P1）：**{total_rows-len(sparse_missing)}/{total_rows}**，缺口 {len(sparse_missing)}（注册口径）\n")
     out.write(f"- 文件口径缺口：实现 taskFamily 算子涉及的、无 sparse 覆盖的 .cpp 文件数 = {len(file_gauge)}（逐行归位见矩阵）\n")
     out.write(f"- capability 侧车覆盖：**{sum(1 for r in rows if r['fam'] != '-')}/{len(rows)}**（缺文件 {max(0, len(rows) - min(len(cap), len(rows)))} 个）\n")
     out.write(f"- authored 字段缺口：applicability {len(auth_missing['applicability'])} / teaching_use {len(auth_missing['teaching_use'])} / prerequisites {len(auth_missing['prerequisites'])} / limitations {len(auth_missing['limitations'])}（summary/failure_modes 应为 0）\n")
     out.write(f"- determinism 声明缺失：{sum(1 for r in rows if r['det'] in ('','-'))}；memory_policy 缺失：{sum(1 for r in rows if r['mem'] in ('','-'))}\n")
-    out.write(f"- gpu 声明（true/false 显式）：{sum(1 for r in rows if r['gpu'] != '-')}/157 显式；accuracy 实测值存在：{sum(1 for r in rows if r['acc']=='Y')}/157\n\n")
-    out.write("## 矩阵（157 行，列：注册名 | 类 | 头文件 | 实现.cpp | sparse | task | family | det | mem | gpu | acc | in→out | applic | teach | prereq | limit）\n\n")
+    out.write(f"- gpu 声明（true/false 显式）：{sum(1 for r in rows if r['gpu'] != '-')}/{total_rows} 显式；accuracy 实测值存在：{sum(1 for r in rows if r['acc']=='Y')}/{total_rows}\n\n")
+    out.write(f"## 矩阵（{total_rows} 行，列：注册名 | 类 | 头文件 | 实现.cpp | sparse | task | family | det | mem | gpu | acc | in→out | applic | teach | prereq | limit）\n\n")
     out.write("| 注册名 | 类 | .h | .cpp | sparse | task | family | det | mem | gpu | acc | in→out | applic | teach | prereq | limit |\n")
     out.write("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
     for r in rows:

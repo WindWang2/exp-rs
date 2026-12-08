@@ -48,10 +48,10 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #2167 | sdk | 76 (18/58) | 18 | 16 | 1 | 1 | 58 |
 | #2168 | workflow | 85 (19/66) | 19 | 15 | 3 | 1 | 66 |
 | #2169 | longtail | 91 (11/80) | 11 | 10 | 0 | 1 | 80 |
-| #2170 | tests | 878 (273/605) | 276 | 209 | 6 | 23 | 602 |
+| #2170 | tests | 878 (273/605) | 276 | 210 | 6 | 23 | 602 |
 | #2171 | build-ci | 233 (86/147) | 86 | 68 | 3 | 14 | 147 |
 | #2172 | vendored | 29 (5/24) | 5 | 3 | 0 | 2 | 24 |
-| **total** | | **5478** | **1373** | **1118** | **123** | **82** | **4105** |
+| **total** | | **5478** | **1373** | **1119** | **123** | **82** | **4105** |
 
 `remaining` counts every finding not dispositioned in this PR; the issue stays
 open with that count. The resumable work packets are the 311 file-disjoint
@@ -62,9 +62,9 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 Canonical per-finding rows are the 24 exact JSONL ledgers
 `.planning/issues-sweep-20261206/ledgers/W3-01.jsonl` through `W3-24.jsonl`.
 Totals: 358 dispositions; 338 confirmed, 18 already-fixed, 2 false-positive;
-275 fixed, 25 deferred, 38 cross-file, 20 no-op. Issue split: #1954 82 rows
+276 fixed, 25 deferred, 37 cross-file, 20 no-op. Issue split: #1954 82 rows
 (66 fixed/12 already-fixed/2 deferred/2 cross-file) and #2170 276 rows
-(209 fixed/6 already-fixed/23 deferred/36 cross-file/2 false-positive no-op).
+(210 fixed/6 already-fixed/23 deferred/35 cross-file/2 false-positive no-op).
 Cross-file rows deliberately identify production-owned follow-ups rather than
 adding deliberate red tests.
 

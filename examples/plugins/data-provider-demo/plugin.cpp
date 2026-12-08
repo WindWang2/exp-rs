@@ -8,6 +8,8 @@
 
 #include <json/json.h>
 
+#include <algorithm>
+#include <cstdint>
 #include <fstream>
 #include <map>
 #include <mutex>
@@ -41,15 +43,34 @@ public:
         Json::Value items( Json::arrayValue );
         if ( !index.isArray() )
             return items;
-        int page = 0;
+        std::uint64_t page = 0;
         if ( query.isObject() && query.isMember( "page" ) && query["page"].isIntegral() )
-            page = query["page"].asInt();
-        constexpr int kPageSize = 50;
-        const int begin = page * kPageSize;
-        for ( Json::ArrayIndex index_ = begin; index_ < index.size()
-              && index_ < static_cast<Json::ArrayIndex>( begin + kPageSize );
-              ++index_ )
-            items.append( index[index_] );
+        {
+            const Json::Value &pageValue = query["page"];
+            if ( pageValue.isInt64() )
+            {
+                const Json::Int64 rawPage = pageValue.asInt64();
+                if ( rawPage > 0 )
+                    page = static_cast<std::uint64_t>( rawPage );
+            }
+            else if ( pageValue.isUInt64() )
+            {
+                page = static_cast<std::uint64_t>( pageValue.asUInt64() );
+            }
+        }
+        constexpr std::uint64_t kPageSize = 50;
+        const std::uint64_t size = index.size();
+        if ( size == 0 )
+            return items;
+        // Bound before multiplying: when page is in range, page * kPageSize is
+        // already known to be below size, so the multiplication cannot overflow.
+        const std::uint64_t lastPage = ( size - 1 ) / kPageSize;
+        if ( page > lastPage )
+            return items;
+        const std::uint64_t begin = page * kPageSize;
+        const std::uint64_t count = std::min( kPageSize, size - begin );
+        for ( std::uint64_t offset = 0; offset < count; ++offset )
+            items.append( index[static_cast<Json::ArrayIndex>( begin + offset )] );
         return items;
     }
 

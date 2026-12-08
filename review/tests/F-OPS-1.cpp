@@ -17,6 +17,9 @@
 #include <QString>
 #include <gdal_priv.h>
 
+#include <algorithm>
+#include <vector>
+
 namespace {
 
 constexpr const char *kManifest = R"JSON({
@@ -59,7 +62,7 @@ TEST_CASE( "F-OPS-1: labels class_mapping value beyond Byte/NoData domain is ref
   else
     local = sicnu::operators::ModelInfo{};
   info = &local;
-  CHECK( info->postprocess.classMapping.size() == 3 );
+  REQUIRE( info->postprocess.classMapping.size() == 3 );
   // The product domain the tally is sized for (1 + max = 301) exceeds the
   // Byte encoding the writer will choose (classes.size() = 3 <= 255):
   const int productClasses = 1 + *std::max_element( info->postprocess.classMapping.begin(),

@@ -26,6 +26,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/catch_translate_exception.hpp>
 
 #include "processing/algorithms/change_detector.h"
 #include "processing/algorithms/classifier_engine.h"
@@ -40,7 +41,13 @@
 #include "processing/algorithms/terrain_hydrology.h"
 #include "processing/gdal/gdal_block_stream.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
+#include "processing/providers/qgis_algorithms/algorithms/native/native_hillshade.h"
+#include "synthetic_raster_builder.h"
 
+#include <qgsrasterlayer.h>
+#include <qgsexception.h>
+
+#include <QApplication>
 #include <QTemporaryDir>
 #include <QFile>
 
@@ -57,10 +64,33 @@
 
 using Catch::Approx;
 
+// QgsException is not a std::exception: without a translator a processing
+// error escaping the algorithm run is reported as "unknown exception" and
+// hides the message (mirrors test_vector_overlay_crs_transform.cpp).
+CATCH_TRANSLATE_EXCEPTION( const QgsException &e )
+{
+    return e.what().toStdString();
+}
+
 namespace
 {
 
 constexpr float kNo = -9999.0f;
+
+/// Lazily create the process QApplication. The GDAL raster provider is a
+/// static provider inside qgis_core, so a plain application object is all a
+/// real QgsRasterLayer needs (mirrors test_parity_restore_failsafe_r4.cpp);
+/// argv storage is static because Qt keeps the references for the app
+/// lifetime. Headless lanes inject QT_QPA_PLATFORM=offscreen centrally.
+void ensureSwarmApp()
+{
+    if ( QCoreApplication::instance() )
+        return;
+    static int argc = 1;
+    static char appName[] = "test_swarm_fix_processing";
+    static char *argv[] = { appName, nullptr };
+    new QApplication( argc, argv );
+}
 
 constexpr double kTwoPowMinus20 = 9.5367431640625e-07; // 2^-20
 
@@ -783,4 +813,114 @@ TEST_CASE( "PROC-F-1: the geographic degree->metre arc the toolbox applies is "
     REQUIRE( std::isfinite( metreOut[2 * W + 2] ) );
     REQUIRE( metreOut[2 * W + 2] >= 0.0f );
     REQUIRE( metreOut[2 * W + 2] <= 1.0f );
+}
+
+TEST_CASE( "PROC-F-1: the toolbox hillshade converts geographic degrees to "
+           "metres end-to-end",
+           "[swarm][proc-f-1][terrain]" )
+{
+    // The kernel-level case above pins the arc owner and the kernel, but
+    // never the FIXED SURFACE: reverting the geographic branch inside
+    // QgsHillshadeAlgorithm::processAlgorithm would leave it green. This
+    // case drives the actual toolbox algorithm over a file-backed EPSG:4326
+    // DEM and compares the delivered raster pixel-by-pixel against the
+    // kernel fed the converted metre cell sizes.
+    ensureSwarmApp();
+    QTemporaryDir tmp;
+    REQUIRE( tmp.isValid() );
+
+    // 8x6 pixels of 0.0003 degrees centred exactly on 40 N — about
+    // 26 m x 33 m — carrying the plane z = 100 + 2x + 3y: a uniform
+    // gradient in BOTH axes, so a swapped or dropped arc conversion moves
+    // the Horn gradient and therefore the shade.
+    constexpr int W = 8, H = 6;
+    constexpr double kDegX = 0.0003;
+    constexpr double kDegY = 0.0003;
+    const double originY = 40.0 + ( H * kDegY ) / 2.0;
+    sicnu::testing::RsSyntheticRasterBuilder builder( W, H, 1 );
+    builder.withCrs( QStringLiteral( "EPSG:4326" ) );
+    builder.withGeoTransform( 115.0, kDegX, originY, -kDegY );
+    builder.withNoData( static_cast<double>( kNo ) );
+    std::vector<float> dem( static_cast<size_t>( W ) * H );
+    for ( int y = 0; y < H; ++y )
+        for ( int x = 0; x < W; ++x )
+        {
+            const float z = static_cast<float>( 100.0 + 2.0 * x + 3.0 * y );
+            dem[static_cast<size_t>( y ) * W + x] = z;
+            builder.withPixel( 1, x, y, z );
+        }
+    const QString demPath = builder.writeToDisk( tmp.filePath( QStringLiteral( "proc_f1_dem.tif" ) ) );
+    REQUIRE( !demPath.isEmpty() );
+
+    std::unique_ptr<QgsRasterLayer> layerOwner(
+        new QgsRasterLayer( demPath, QStringLiteral( "procF1Dem" ), QStringLiteral( "gdal" ) ) );
+    QgsRasterLayer *layer = layerOwner.get();
+    REQUIRE( layer->isValid() );
+    REQUIRE( layer->crs().isGeographic() );
+
+    QgsHillshadeAlgorithm proto;
+    std::unique_ptr<QgsProcessingAlgorithm> alg( proto.create() );
+    REQUIRE( alg != nullptr );
+    const QString outPath = tmp.filePath( QStringLiteral( "proc_f1_hs.tif" ) );
+    QVariantMap params;
+    params[QStringLiteral( "INPUT" )] = QVariant::fromValue( static_cast<QgsMapLayer *>( layer ) );
+    params[QStringLiteral( "Z_FACTOR" )] = 1.0;
+    params[QStringLiteral( "SUN_AZIMUTH" )] = 315.0;
+    params[QStringLiteral( "SUN_ELEVATION" )] = 45.0;
+    params[QStringLiteral( "OUTPUT" )] = outPath;
+    QgsProcessingContext context;
+    QgsProcessingFeedback feedback;
+    bool ok = false;
+    alg->run( params, context, &feedback, &ok, QVariantMap(), /*catchExceptions=*/false );
+    REQUIRE( ok );
+    REQUIRE( QFile::exists( outPath ) );
+
+    // Reference oracle: the same kernel fed the converted cell sizes. The
+    // degree magnitudes and centre latitude are read back from the layer so
+    // the oracle consumes exactly what the fixed branch consumes; the arc
+    // conversion itself is pinned independently against Snyder closed-form
+    // values in the kernel-level case above.
+    const double phiDeg = 0.5 * ( layer->extent().yMinimum() + layer->extent().yMaximum() );
+    const MathUtils::Wgs84ArcMeters arc = MathUtils::wgs84ArcAtLatitudeDeg( phiDeg );
+    const float cellMetreX = static_cast<float>( layer->rasterUnitsPerPixelX() * arc.perDegLon );
+    const float cellMetreY = static_cast<float>( layer->rasterUnitsPerPixelY() * arc.perDegLat );
+    std::vector<float> metreRef( dem.size(), 0.0f );
+    REQUIRE( TerrainAnalysis::hillshade( dem.data(), metreRef.data(), W, H,
+                                         cellMetreX, cellMetreY, kNo, 315.0f, 45.0f ) );
+    // What the pre-fix toolbox effectively computed: raw DEGREES handed to
+    // the kernel. The sensitivity control below proves this fixture can
+    // tell the two apart, so the pixel comparison is not vacuous.
+    std::vector<float> degreeRef( dem.size(), 0.0f );
+    REQUIRE( TerrainAnalysis::hillshade( dem.data(), degreeRef.data(), W, H,
+                                         static_cast<float>( layer->rasterUnitsPerPixelX() ),
+                                         static_cast<float>( layer->rasterUnitsPerPixelY() ),
+                                         kNo, 315.0f, 45.0f ) );
+    double oracleMaxDiff = 0.0;
+    for ( size_t i = 0; i < dem.size(); ++i )
+        if ( metreRef[i] != kNo && degreeRef[i] != kNo )
+            oracleMaxDiff = std::max( oracleMaxDiff,
+                                      static_cast<double>( std::fabs( metreRef[i] - degreeRef[i] ) ) );
+    REQUIRE( oracleMaxDiff > 0.01 );
+
+    GdalDatasetWrapper outDs;
+    REQUIRE( outDs.open( outPath ) );
+    std::vector<float> product( dem.size(), 0.0f );
+    REQUIRE( outDs.readBandData( 1, product.data(), W, H ) );
+    for ( int y = 0; y < H; ++y )
+        for ( int x = 0; x < W; ++x )
+        {
+            const size_t i = static_cast<size_t>( y ) * W + x;
+            INFO( "pixel (" << x << "," << y << ")" );
+            if ( metreRef[i] == kNo )
+            {
+                // Sentinel cells are delivered as NaN (the declared output
+                // NoData); readBandData surfaces them as NaN as well.
+                CHECK( !std::isfinite( product[i] ) );
+            }
+            else
+            {
+                REQUIRE( std::isfinite( product[i] ) );
+                CHECK( product[i] == Approx( metreRef[i] ).margin( 1e-4 ) );
+            }
+        }
 }

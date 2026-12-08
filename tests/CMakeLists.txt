@@ -20038,6 +20038,7 @@ sicnu_link_jsoncpp(test_swarm_fix_processing)
 target_include_directories(test_swarm_fix_processing PRIVATE
   ${CMAKE_SOURCE_DIR}
   ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/processing
   ${CMAKE_SOURCE_DIR}/tests
   ${CMAKE_BINARY_DIR}
 )
@@ -22419,6 +22420,19 @@ endforeach()
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test_tests_swarm_w3_23.cpp")
   sicnu_add_buildci_static_test(test_tests_swarm_w3_23)
 endif()
+
+# Issue sweep 2026-12-08: longtail/Pi bridge static contract cases.
+foreach(_sicnu_w4_static_test IN ITEMS
+    test_mixed_swarm_w4_01
+    test_data_swarm_w4_02
+    test_longtail_swarm_w4_03
+    test_longtail_swarm_w4_04
+    test_longtail_swarm_w4_05
+)
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_sicnu_w4_static_test}.cpp")
+    sicnu_add_buildci_static_test(${_sicnu_w4_static_test})
+  endif()
+endforeach()
 
 # Issue sweep 2026-12-08: script gate wiring (clusters W2b-21/W2b-22/W2b-27).
 # These entries are intentionally ctest lanes rather than workflow-only steps:

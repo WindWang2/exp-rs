@@ -1,19 +1,24 @@
 import json
+from pathlib import Path
 
-with open('.scratch/issue_snapshot_t0.json') as f:
+SCRATCH = Path(__file__).resolve().parent
+INPUT = SCRATCH / 'issue_snapshot_t0.json'
+OUTPUT = SCRATCH / 'odd_issues_full.md'
+
+with open(INPUT, encoding='utf-8') as f:
     issues = json.load(f)
 
-odd_issues = [i for i in issues if i['number'] % 2 == 1]
-odd_issues = sorted(odd_issues, key=lambda x: x['number'])
+odd_issues = [i for i in issues if i.get('number', 0) % 2 == 1]
+odd_issues = sorted(odd_issues, key=lambda x: x.get('number', 0))
 
-with open('.scratch/odd_issues_full.md', 'w') as out:
+with open(OUTPUT, 'w', encoding='utf-8') as out:
     out.write(f"# AGY-1 Snapshot T0 Odd Issues ({len(odd_issues)} issues)\n\n")
     for i in odd_issues:
-        out.write(f"## Issue #{i['number']}: {i['title']}\n")
-        out.write(f"- URL: {i['url']}\n")
-        out.write(f"- Labels: {', '.join([l['name'] for l in i.get('labels', [])])}\n\n")
+        out.write(f"## Issue #{i.get('number', '')}: {i.get('title', '')}\n")
+        out.write(f"- URL: {i.get('url', '')}\n")
+        out.write(f"- Labels: {', '.join([l.get('name', '') for l in i.get('labels', [])])}\n\n")
         out.write("### Body:\n```\n")
-        out.write(i.get('body', ''))
+        out.write(i.get('body') or '')
         out.write("\n```\n\n---\n\n")
 
-print(f"Wrote {len(odd_issues)} issues to .scratch/odd_issues_full.md")
+print(f"Wrote {len(odd_issues)} issues to {OUTPUT}")

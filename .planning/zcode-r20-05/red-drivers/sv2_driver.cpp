@@ -13,7 +13,11 @@ int main()
     const std::string path = "/tmp/r2005_red/sv2_200x40.tif";
     GDALAllRegister();
     GDALDriverH driver = GDALGetDriverByName( "GTiff" );
+    if ( driver == nullptr )
+    { std::cout << "GTiff driver unavailable\n"; return 2; }
     GDALDatasetH ds = GDALCreate( driver, path.c_str(), 200, 40, 1, GDT_Float32, nullptr );
+    if ( ds == nullptr )
+    { std::cout << "raster creation failed\n"; return 2; }
     double gt[6] = { 0.0, 10.0, 0.0, 0.0, 0.0, -10.0 };
     GDALSetGeoTransform( ds, gt );
     GDALRasterBandH band = GDALGetRasterBand( ds, 1 );
@@ -29,7 +33,7 @@ int main()
     VerificationSpec spec; spec.specId = "s"; spec.scope = "node"; spec.checks.push_back( grid );
     const VerificationContext context{ &artifactProbe, &probe, nullptr, nullptr, nullptr };
     const VerificationReport report = evaluate( spec, context );
-    if ( report.overall != VerificationStatus::Pass || !report.checks[0].evidence.has_value() )
+    if ( report.overall != VerificationStatus::Pass || report.checks.empty() || !report.checks[0].evidence.has_value() )
     { std::cout << "engine not pass\n"; return 2; }
     const bool stamped = report.checks[0].evidence->hasSampling
                          && report.checks[0].evidence->sampledPoints == std::size_t( 9 ) * 32 * 32;
