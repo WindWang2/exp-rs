@@ -181,7 +181,7 @@ QJsonObject legacyCheckpoint()
 {
   return QJsonObject{
     { QStringLiteral( "schema" ), QStringLiteral( "sicnu.pi-checkpoint/1" ) },
-    { QStringLiteral( "piVersion" ), QStringLiteral( "1.5.2" ) },
+    { QStringLiteral( "piVersion" ), QStringLiteral( "1.7.0" ) },
     { QStringLiteral( "status" ), QStringLiteral( "completed" ) } };
 }
 } // namespace
@@ -210,7 +210,7 @@ TEST_CASE( "History-only restore presents legacy data without any SDK session", 
   SECTION( "Malformed history-only requests are refused by the caller contract" )
   {
     auto foreign = value;
-    foreign.checkpoint.insert( QStringLiteral( "piVersion" ), QStringLiteral( "1.7.0" ) );
+    foreign.checkpoint.insert( QStringLiteral( "piVersion" ), QStringLiteral( "1.5.2" ) );
     REQUIRE_FALSE( runtime.restoreHistoryOnly( foreign ) );
     auto incomplete = value;
     incomplete.projectId.clear();

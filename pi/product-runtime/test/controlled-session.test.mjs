@@ -61,7 +61,7 @@ async function workspace(t) {
   return { root, cwd, marker, initialFiles: await fileInventory(root) };
 }
 
-async function start(t, handler, onToolRequest) {
+async function start(t, handler, onToolRequest, extraOptions = {}) {
   const files = await workspace(t);
   const server = await openAiFixture(handler);
   t.after(() => server.close());
@@ -77,6 +77,7 @@ async function start(t, handler, onToolRequest) {
   const controlled = await createControlledSession({
     nodeModules: resolve(nodeModules), cwd: files.cwd, systemPrompt, tools: [tool], onToolRequest,
     profile: { baseUrl: server.baseUrl, model: "step-5-preview", apiKey: fixtureKey, contextWindow: 32768, maxTokens: 4096 },
+    ...extraOptions,
   });
   t.after(() => controlled.session.dispose());
   return { ...files, ...controlled, server, fetched };
@@ -139,7 +140,7 @@ test("Pi SDK runs the host tool loop with an exact controlled loadout and litera
   for (const name of EXCLUDED_TOOLS) assert.ok(!run.session.getCallableToolNames().includes(name));
   assert.equal(run.session.settingsManager.getCacheWarmingMode(), "off");
   assert.equal(run.session.settingsManager.getEnableAnalytics(), false);
-  // The 1.7.0 SDK removed the install-telemetry setting entirely; the wrapper
+  // The 1.8.0 SDK removed the install-telemetry setting entirely; the wrapper
   // must not reference it and the live settings manager must not expose it.
   assert.equal(typeof run.session.settingsManager.getEnableInstallTelemetry, "undefined");
   await run.prompt("/skill:bait literal input");
@@ -156,6 +157,28 @@ test("Pi SDK runs the host tool loop with an exact controlled loadout and litera
   assert.equal(run.fetched.length, 3);
   await assert.rejects(access(run.marker), { code: "ENOENT" });
   assert.deepEqual(await fileInventory(run.root), run.initialFiles, "Memory-only SDK assembly must not persist settings, models, credentials or session files");
+});
+
+test("pi.appendUsage records outside session messages reach the host observer and stay in memory", { timeout: 30000 }, async (t) => {
+  const observed = [];
+  const run = await start(t, (body) => {
+    if (body.messages.at(-1).role === "tool") return { text: "Verified host fixture result received." };
+    return { tool: toolCall };
+  }, async () => ({ status: "success", assetId: "fixture-asset-only", statistics: { validPixels: 9, changedPixels: 4 } }),
+  { onExtraUsage: (record) => observed.push(record) });
+  await run.prompt("Run the host fixture.");
+  // The 1.8.0 SessionManager exposes appendUsage for usage the session's
+  // messages do not carry; the wrapper forwards only the integer usage
+  // fields — kind, provider, model and note never leave the assembly layer.
+  const entry = run.session.sessionManager.appendUsage(
+    "subagent", "fixture-provider", "fixture-model",
+    { input: 5, output: 2, cacheRead: 0, cacheWrite: 0, totalTokens: 7 }, "fixture note stays local");
+  assert.equal(entry.kind, "subagent");
+  assert.deepEqual(observed, [{ usage: { input: 5, output: 2, cacheRead: 0, cacheWrite: 0, totalTokens: 7 } }]);
+  // The extra entry joins the in-memory session tree (checkpoint shapes
+  // already validate usage entries) without creating any session file.
+  assert.equal(run.session.sessionManager.getEntry(entry.id)?.id, entry.id);
+  assert.deepEqual(await fileInventory(run.root), run.initialFiles, "appendUsage must not introduce on-disk session state");
 });
 
 test("Pi abort stops a streaming model response and settles aborted", { timeout: 30000 }, async (t) => {

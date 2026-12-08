@@ -262,7 +262,7 @@ Verification verify( const QString &prefix, const std::shared_ptr<std::atomic_bo
          || product.value( QStringLiteral( "protocol_version" ) ).toInt() != 1
          || product.value( QStringLiteral( "entry" ) ) != EntryRelative
          || sdk.value( QStringLiteral( "target" ) ) != QLatin1String( SICNU_PI_NATIVE_TARGET )
-         || sdk.value( QStringLiteral( "pi_version" ) ) != QLatin1String( "1.7.0" )
+         || sdk.value( QStringLiteral( "pi_version" ) ) != QLatin1String( "1.8.0" )
          || sdk.value( QStringLiteral( "node_version" ) ) != QLatin1String( "24.22.3" )
          || required.value( QStringLiteral( "target" ) ) != sdk.value( QStringLiteral( "target" ) )
          || required.value( QStringLiteral( "pi_version" ) ) != sdk.value( QStringLiteral( "pi_version" ) )
@@ -554,7 +554,7 @@ struct PiProcess::Private
       // signal, only a fresh close window for the pending shutdown.
       if ( ( state != State::Starting && state != State::Closing ) || !runId.isEmpty()
            || event.value( QStringLiteral( "nodeVersion" ) ) != QLatin1String( "24.22.3" )
-           || event.value( QStringLiteral( "piVersion" ) ) != QLatin1String( "1.7.0" )
+           || event.value( QStringLiteral( "piVersion" ) ) != QLatin1String( "1.8.0" )
            || event.value( QStringLiteral( "sdkReceiptSha256" ) ) != sdkHash
            || event.value( QStringLiteral( "toolRevision" ) ) != config.toolRevision )
       { fail( QStringLiteral( "protocol_handshake_mismatch" ) ); return; }

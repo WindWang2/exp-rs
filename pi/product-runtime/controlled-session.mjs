@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { BlockList, isIP } from "node:net";
 import { restoreCheckpoint } from "./checkpoint.mjs";
 
-export const PI_VERSION = "1.7.0";
+export const PI_VERSION = "1.8.0";
 export const EXCLUDED_TOOLS = Object.freeze([
   "mcp__*", "codemode", "tool_search", "read", "bash", "powershell",
   "edit", "write", "grep", "find", "ls",
@@ -106,7 +106,7 @@ function hostTools(definitions, onToolRequest) {
  * The owner must launch its process with PI_OFFLINE=1.
  * Node retains the current user's permissions; this is not an OS sandbox.
  */
-export async function createControlledSession({ nodeModules, cwd, profile, tools, onToolRequest, systemPrompt, checkpoint, checkpointBindings }) {
+export async function createControlledSession({ nodeModules, cwd, profile, tools, onToolRequest, systemPrompt, checkpoint, checkpointBindings, onExtraUsage }) {
   if (process.env.PI_OFFLINE !== "1")
     throw new Error("Owned Pi process requires PI_OFFLINE=1");
   if (!isAbsolute(cwd) || typeof systemPrompt !== "string" || !systemPrompt)
@@ -116,6 +116,18 @@ export async function createControlledSession({ nodeModules, cwd, profile, tools
   const { sdk, ai } = await loadSdk(nodeModules);
   const sessionManager = checkpoint === undefined ? sdk.SessionManager.inMemory(cwd)
     : restoreCheckpoint(sdk.SessionManager, checkpoint, { ...checkpointBindings, currentOwnedCwd: cwd });
+  // pi.appendUsage() (1.8.0) records usage the session's messages do not
+  // carry, such as a subagent's. The wrapper only observes it: the integer
+  // usage fields reach the host observer, while kind/provider/model/note
+  // never leave this assembly layer.
+  if (onExtraUsage !== undefined && typeof sessionManager.appendUsage === "function") {
+    const appendUsage = sessionManager.appendUsage.bind(sessionManager);
+    sessionManager.appendUsage = (...arguments_) => {
+      const entry = appendUsage(...arguments_);
+      onExtraUsage({ usage: entry.usage });
+      return entry;
+    };
+  }
   const authRequests = { environment: 0, file: 0 };
   const credentials = new ai.InMemoryCredentialStore();
   await credentials.modify(PROVIDER_ID, async () => ({ type: "api_key", key: profile.apiKey }));
@@ -172,7 +184,7 @@ export async function createControlledSession({ nodeModules, cwd, profile, tools
     excludeTools: [...EXCLUDED_TOOLS],
     customTools,
   });
-  // 1.7.0 reports models.json/settings problems as diagnostics instead of
+  // 1.8.0 reports models.json/settings problems as diagnostics instead of
   // failing silently (createAgentSessionServices diagnostics; SettingsManager
   // drainErrors). The controlled envelope tolerates none: the fixed in-memory
   // settings set must assemble cleanly, and models.json is never read here

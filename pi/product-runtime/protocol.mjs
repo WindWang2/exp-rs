@@ -65,7 +65,7 @@ const zeroUsage = () => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, tot
 // Preserve structural identities rather than renaming IDs or recomputing hashes
 // when a credential happens to overlap one. Such a save safely fails instead.
 const CHECKPOINT_IDENTITIES = new Set(["schema", "piVersion", "checkpointId", "conversationId", "projectId", "completedRunId", "toolRevision", "id", "parentId", "leafId", "targetId", "firstKeptEntryId", "toolCallId"]);
-// 1.7.0 embeds the session cwd in the system prompt sections unconditionally
+// 1.8.0 embeds the session cwd in the system prompt sections unconditionally
 // (system-prompt.js promptSections.cwd). The persisted-history contract keeps
 // the owned path out of checkpoints: header.cwd is replaced by the capture
 // path below, and the same fixed token now replaces it inside the system
@@ -147,7 +147,8 @@ export class PrivateSession {
       }
       try {
         this.#controlled = await this.#createSession({ cwd: frame.cwd, profile: frame.profile, tools: this.#tools, systemPrompt: frame.systemPrompt,
-          checkpoint: frame.checkpoint, checkpointBindings: this.#checkpointBindings, onToolRequest: (request) => this.#hostTool(request) });
+          checkpoint: frame.checkpoint, checkpointBindings: this.#checkpointBindings, onToolRequest: (request) => this.#hostTool(request),
+          onExtraUsage: (record) => this.#forwardExtraUsage(record) });
         if (this.#state === "closed") { this.#controlled.session.dispose(); return; }
         this.#installBudgetBoundary();
         this.#unsubscribers.push(this.#controlled.session.subscribe((event) => this.#sessionEvent(event)));
@@ -194,7 +195,7 @@ export class PrivateSession {
       if (this.#state !== "idle" || !frame.runId || this.#runIds.has(frame.runId)) throw new ProtocolError("INVALID_STATE");
       string(frame.text, LIMITS.promptBytes);
       this.#inSeq = frame.seq; this.#runIds.add(frame.runId); this.#state = "running";
-      const run = this.#active = { id: frame.runId, pending: new Map(), calls: new Set(), cancelled: false, settled: false, promptDone: false, modelRequests: 0, toolAttempts: 0, usage: zeroUsage(), executionRemaining: LIMITS.executionMs };
+      const run = this.#active = { id: frame.runId, pending: new Map(), calls: new Set(), cancelled: false, settled: false, promptDone: false, modelRequests: 0, toolAttempts: 0, usage: zeroUsage(), extraUsage: zeroUsage(), executionRemaining: LIMITS.executionMs };
       this.#resumeExecution(run);
       Promise.resolve().then(() => this.#controlled.prompt(frame.text)).then(() => {
         run.promptDone = true; this.#finish(run);
@@ -351,6 +352,24 @@ export class PrivateSession {
     }
     this.#send("usage", run.id, { usage, cumulativeUsage: { ...run.usage } });
     if (run.usage.totalTokens > LIMITS.totalTokens || run.usage.output > LIMITS.outputTokens) this.#stop(run, "TOKEN_LIMIT");
+  }
+  // pi.appendUsage() records usage the session's messages do not carry (e.g.
+  // a subagent's). It is forwarded as an isolated optional extraUsage field on
+  // the usage frame: a run without such records keeps the exact legacy frame
+  // shape, the message-carried totals above never blend with it, and it does
+  // not count against the run's model/token budgets. Records that cannot be
+  // attributed to an active run are dropped, never deferred.
+  #forwardExtraUsage(record) {
+    const run = this.#active;
+    if (!run || this.#state === "closed" || run.cancelled || run.errorCode) return;
+    const usage = zeroUsage();
+    for (const key of Object.keys(usage)) {
+      const value = record?.usage?.[key] ?? 0;
+      if (!Number.isSafeInteger(value) || value < 0) this.#stop(run, "INVALID_USAGE");
+      usage[key] = value; run.extraUsage[key] += value;
+      if (!Number.isSafeInteger(run.extraUsage[key])) this.#stop(run, "INVALID_USAGE");
+    }
+    this.#send("usage", run.id, { usage: zeroUsage(), cumulativeUsage: { ...run.usage }, extraUsage: { usage } });
   }
   #fail(run, code) {
     if (run.errorCode || this.#state === "closed") return;

@@ -45,15 +45,32 @@
 
 ## Phase 1 — SDK 升级制品
 
-（待填）
+| 检查 | 命令/证据 | 结果 |
+| --- | --- | --- |
+| 补丁锚点存活 | 1.8.0 源 `packages/coding-agent/src/core/model-runtime.ts` 与 dist `model-runtime.{js,d.ts}` 与 1.7.0 **逐字节相同**（dist sha256 `0f05531e…`/`9afd3e37…` = 1.7.0 manifest before_sha256；重生成 source patch sha256 `9e90b4dd…` 与现有一致） | 补丁文件零改动；仅 manifest upstream 块（version/commit/tarball/integrity）更新 |
+| 新锁落盘 | `vendor/pi/pi-1.8.0-runtime.lock.json`（commit `867444aa…`、archive_sha256 `56f1db29…`、integrity `sha512-0ZsEDc+/…`）；`git rm pi-1.7.0-runtime.lock.json` | 完成 |
+| vendor 依赖 | `vendor/pi/package.json` pi-ai/pi-coding-agent → 1.8.0；`npm install --package-lock-only --ignore-scripts --registry=…`（exit 0） | lockfileVersion 3；全部 `@earendil-works/pi-*` = 1.8.0；`pi-schema@1.8.0` integrity 与 registry 一致 |
+| 脚本同步 | `scripts/prepare_pi_runtime.py` L81/L133 锁文件名 → 1.8.0 | 完成 |
+| Node 归档 | `curl nodejs.org/dist/v24.22.3/…linux-x64.tar.gz` + sha256sum | `061ec3e3…` 与 vendor/node 锁一致 |
+| 在线重建 | `python3 -I -B scripts/prepare_pi_runtime.py --destination ~/pi18-stages/green-1.8.0 --cache-dir build-logs/pi-vendor-cache` | exit 0，"Prepared Pi 1.8.0 / Node 24.22.3"，16,199 文件 |
+| 离线重建（gate 2） | `… --destination ~/pi18-stages/offline-1.8.0 --cache-dir … --offline --node-archive build-logs/pi-vendor-cache/node-v24.22.3-linux-x64.tar.gz` | exit 0；离线 stage 与在线 stage 16,199 文件 **sha256 全量逐字节一致** |
+| notices 含 pi-schema（gate 5 路径） | `grep -n 'pi-schema' ~/pi18-stages/green-1.8.0/share/sicnu-geo-rs/pi/third-party-packages.json` | ≥1（:306-310） |
+| AuthContext red（1.8.0 上重做） | 红方 = vendor 锁手工 `npm ci --offline`（stage node 24.22.3 跑 npm；未补丁 hash `0f05531e…` 证实）→ `SICNU_TEST_PI_NODE_MODULES=<red> node --test pi/product-runtime/test/auth-context.test.mjs` | **失败如预期**："Ambient OpenAI environment must not authorize a built-in provider: 41 !== 0" |
+| AuthContext green | 同命令对 green-1.8.0 node_modules | pass 1 / fail 0 |
+| 产品安装 | `prepare_pi_product.py --destination ~/pi18-stages/product-1.8.0 --sdk-stage green-1.8.0`（exit 0）+ 全量安装树 `product-full-1.8.0`（SDK payload 叠加 wrapper）+ `--verify-install` | "Complete installed Pi SDK and product wrapper integrity passed" exit 0 |
 
 ## Phase 2 — 常量与破坏性变更适配
 
-（待填）
+- gate 1a：`rg -n '1\.7\.0' pi/product-runtime/*.mjs src/agent/runtime/pi_process.cpp` → **0**；gate 1b：`rg -n '1\.8\.0' controlled-session.mjs checkpoint.mjs pi_process.cpp` → **6**（≥4）。
+- 常量移动面：`controlled-session.mjs:9`、`checkpoint.mjs:9`、`pi_process.cpp:265/557`（Node `24.22.3` 不动）、`pi_conversation_runtime.cpp:22-23`（pinned 1.8.0 / legacy 1.7.0）、`conversation_checkpoint_store.cpp:50-51`（同；:45-46 注释自身契约）、`pi/package.json` 与 `vendor/*` 见 Phase 1、测试夹具（`test_pi_process.cpp` 7 处、`test_pi_conversation_runtime.cpp` 2 处、`test_conversation_checkpoint_store.cpp` 版本字面量+准入期望表、Node `protocol/checkpoint-protocol/checkpoint-redaction/checkpoint-migrate` fixtures）。
+- 破坏性变更断言：新增 `pi/product-runtime/test/breaking-changes-1-8.test.mjs`（wrapper 源零 `SessionManager.open(`/`sessionDir`/shell 访问器[运行时拼接符号，pi/ 内不可 grep]/`openrouter`；inMemory 唯一构造路径；安装闭包签名 `open(path, sessionDir?)`、`getCustomSessionDir()`、`SHELL_COMMAND_ENV_VAR`、SDK 版本=1.8.0）。gate 3 前半由本测试 + `r41_c_session_dir`（Phase 4）满足。
 
-## Phase 3 — appendUsage 接入
+## Phase 3 — appendUsage 接入（D-009）
 
-（待填）
+- 红：protocol.test.mjs 两个新用例先红（extraForward undefined / 帧缺失）；系统 node 下 2 个 installed-entry 用例因 `NODE_VERSION` 钉定失败（环境基线，D-010），vendored node 24.22.3 下 11 pass + 2 red（仅新用例红）。
+- 实现：`controlled-session.mjs`（onExtraUsage 装饰，kind/provider/model/note 不出装配层）、`protocol.mjs`（`run.extraUsage` + `#forwardExtraUsage`：活动 run 归因、无效 → INVALID_USAGE 停 run、帧 `{usage:0, cumulativeUsage, extraUsage}`）、`pi_conversation_runtime.cpp`（envelope 条件透传）、`conversation_metrics.{h,cpp}`（隔离分支计数 + 可选快照字段）、`pi_process.cpp`（usage 帧字段白名单 + extraUsage）。
+- 绿（部分证据）：protocol.test.mjs 13/13；全套件二次运行见 Phase 5。
+- C++ 测试扩展：`test_conversation_metrics.cpp` 新 TEST_CASE（隔离计数 2 记录 → extra_tokens.totalTokens=9、无记录快照零新字段、无效记录 → coverage invalid）、`test_pi_process.cpp` metrics 用例加 `metrics-usage-extra`（extraUsage 透传断言）与 `metrics-usage-unknown`（未知字段仍拒）两 mode。编译与执行在 Phase 5。
 
 ## Phase 4 — 桥接对齐
 

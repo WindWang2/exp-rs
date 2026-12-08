@@ -19,8 +19,8 @@ namespace
 {
 // Keep in step with conversation_checkpoint_store.cpp's admission table and
 // pi_process.cpp's pinned handshake version.
-constexpr auto kPinnedPiVersion = "1.7.0";
-constexpr auto kLegacyPiVersion = "1.5.2";
+constexpr auto kPinnedPiVersion = "1.8.0";
+constexpr auto kLegacyPiVersion = "1.7.0";
 
 QString safeFailure()
 {
@@ -355,8 +355,13 @@ void PiConversationRuntime::receiveEvent( const QJsonObject &event )
   else if ( type == QLatin1String( "usage" ) )
   {
     m_responseAfterUsage = true;
-    emit usageUpdated( run, { { QStringLiteral( "usage" ), event.value( QStringLiteral( "usage" ) ) },
-      { QStringLiteral( "cumulativeUsage" ), event.value( QStringLiteral( "cumulativeUsage" ) ) } } );
+    QJsonObject envelope{ { QStringLiteral( "usage" ), event.value( QStringLiteral( "usage" ) ) },
+      { QStringLiteral( "cumulativeUsage" ), event.value( QStringLiteral( "cumulativeUsage" ) ) } };
+    // pi.appendUsage() records arrive as an optional extraUsage field on the
+    // same frame; an absent field keeps the envelope exactly as before.
+    if ( event.contains( QStringLiteral( "extraUsage" ) ) )
+      envelope.insert( QStringLiteral( "extraUsage" ), event.value( QStringLiteral( "extraUsage" ) ) );
+    emit usageUpdated( run, envelope );
   }
   else if ( type == QLatin1String( "compaction" ) )
     emit statusChanged( run, QStringLiteral( "compaction_" ) + event.value( QStringLiteral( "stage" ) ).toString() );

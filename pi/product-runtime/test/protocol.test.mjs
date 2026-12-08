@@ -31,7 +31,7 @@ test("installed entry independently verifies its SDK receipt, versions and wrapp
   const directory = join(prefix, "libexec/sicnu-geo-rs/pi-product");
   await mkdir(share, { recursive: true }); await mkdir(directory, { recursive: true });
   const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
-  const sdk = { schema: "sicnu.pi-runtime/1", target: TARGET, node_version: "24.22.3", pi_version: "1.7.0", recipes: { "b.json": "second", "a.json": "first" } };
+  const sdk = { schema: "sicnu.pi-runtime/1", target: TARGET, node_version: "24.22.3", pi_version: "1.8.0", recipes: { "b.json": "second", "a.json": "first" } };
   const sdkBytes = JSON.stringify(sdk);
   await writeFile(join(share, "pi-runtime.json"), sdkBytes);
   const files = [];
@@ -76,10 +76,10 @@ test("installed private entry exits when the host disconnects during SDK initial
   for (const name of ["pi-coding-agent", "pi-ai"]) {
     const packageDir = join(prefix, "libexec/sicnu-geo-rs/pi-agent/node_modules/@earendil-works", name);
     await mkdir(join(packageDir, "dist"), { recursive: true });
-    await writeFile(join(packageDir, "package.json"), JSON.stringify({ version: "1.7.0", type: "module" }));
+    await writeFile(join(packageDir, "package.json"), JSON.stringify({ version: "1.8.0", type: "module" }));
     await writeFile(join(packageDir, "dist/index.js"), name === "pi-coding-agent" ? 'process.stderr.write("FIXTURE_INITIALIZING\\n"); await new Promise(resolve => setTimeout(resolve, 30000));' : "export {};");
   }
-  const sdk = { schema: "sicnu.pi-runtime/1", target: TARGET, node_version: "24.22.3", pi_version: "1.7.0", recipes: {} };
+  const sdk = { schema: "sicnu.pi-runtime/1", target: TARGET, node_version: "24.22.3", pi_version: "1.8.0", recipes: {} };
   const sdkBytes = JSON.stringify(sdk), sdkReceiptSha256 = sha(sdkBytes);
   await writeFile(join(share, "pi-runtime.json"), sdkBytes);
   await writeFile(join(share, "pi-product.json"), JSON.stringify({ schema: "sicnu.pi-product/1", protocol_version: 1, entry: "libexec/sicnu-geo-rs/pi-product/main.mjs", files,
@@ -110,7 +110,7 @@ const initialize = {
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 function fixture(script = async () => {}, { clock, streamFactory, failEmit } = {}) {
   const frames = [], listeners = new Set(), agentListeners = new Set();
-  let host, calls = 0, aborted = false;
+  let host, extraForward, calls = 0, aborted = false;
   const sdk = {
     session: {
       agent: {
@@ -126,18 +126,18 @@ function fixture(script = async () => {}, { clock, streamFactory, failEmit } = {
     },
   };
   const protocol = new PrivateSession({
-    metadata: { nodeVersion: "24.22.3", piVersion: "1.7.0", sdkReceiptSha256: hash },
-    createSession: async (options) => { host = options.onToolRequest; return sdk; }, emit: (frame) => { failEmit?.(frame); frames.push(frame); }, clock,
+    metadata: { nodeVersion: "24.22.3", piVersion: "1.8.0", sdkReceiptSha256: hash },
+    createSession: async (options) => { host = options.onToolRequest; extraForward = options.onExtraUsage; return sdk; }, emit: (frame) => { failEmit?.(frame); frames.push(frame); }, clock,
   });
   let seq = 0;
   const send = (type, payload = {}, runId = "") => protocol.accept({ protocol: "sicnu.pi/1", sessionId: "session", generation: "epoch-1", runId, seq: ++seq, type, ...payload });
-  return { protocol, send, frames, requests: () => calls };
+  return { protocol, send, frames, requests: () => calls, extra: () => extraForward };
 }
 
 test("private session validates identity, revision and strict commands before SDK initialization", async () => {
   const f = fixture();
   await f.send("initialize", initialize);
-  assert.deepEqual(f.frames[0], { protocol: "sicnu.pi/1", sessionId: "session", generation: "epoch-1", runId: "", seq: 1, type: "ready", nodeVersion: "24.22.3", piVersion: "1.7.0", sdkReceiptSha256: hash, toolRevision: "qt-catalog-1" });
+  assert.deepEqual(f.frames[0], { protocol: "sicnu.pi/1", sessionId: "session", generation: "epoch-1", runId: "", seq: 1, type: "ready", nodeVersion: "24.22.3", piVersion: "1.8.0", sdkReceiptSha256: hash, toolRevision: "qt-catalog-1" });
   await assert.rejects(f.send("prompt", { text: "hi", approved: true }, "r1"), ProtocolError);
   assert.equal(f.requests(), 0);
   await f.protocol.disconnect();
@@ -311,7 +311,7 @@ async function realProtocol(t, server, tools = [tool], { clock, profile = {}, on
   let seq = 0, toolRequests = 0;
   const send = (type, payload = {}, runId = "") => protocol.accept({ protocol: "sicnu.pi/1", sessionId: "real-session", generation: "1", runId, seq: ++seq, type, ...payload });
   const protocol = new PrivateSession({
-    metadata: { nodeVersion: "24.22.3", piVersion: "1.7.0", sdkReceiptSha256: hash },
+    metadata: { nodeVersion: "24.22.3", piVersion: "1.8.0", sdkReceiptSha256: hash },
     createSession: (options) => createControlledSession({ ...options, nodeModules }),
     clock,
     emit(frame) {
@@ -328,6 +328,50 @@ async function realProtocol(t, server, tools = [tool], { clock, profile = {}, on
   await send("initialize", { ...initialize, cwd, profile: { ...initialize.profile, baseUrl: server.baseUrl, ...profile }, tools });
   return { protocol, send, frames, settled, toolRequests: () => toolRequests };
 }
+
+test("appendUsage records outside session messages forward isolated extraUsage frames", async () => {
+  const f = fixture(async ({ sdk }) => {
+    const stream = await sdk.session.agent.streamFunction(undefined, undefined, undefined);
+    f.extra()({ usage: { input: 5, output: 2, cacheRead: 0, cacheWrite: 0, totalTokens: 7 } });
+    f.extra()({ usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2 } });
+    await stream.result();
+  });
+  await f.send("initialize", initialize);
+  await f.send("prompt", { text: "NDVI mask" }, "extra-run");
+  await tick();
+  const extras = f.frames.filter((frame) => frame.type === "usage" && frame.extraUsage !== undefined);
+  assert.equal(extras.length, 2);
+  assert.deepEqual(extras[0].extraUsage.usage, { input: 5, output: 2, cacheRead: 0, cacheWrite: 0, totalTokens: 7 });
+  assert.deepEqual(extras[0].usage, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 });
+  assert.deepEqual(extras[1].extraUsage.usage, { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2 });
+  // The message-carried completion keeps the exact legacy frame shape: no
+  // extraUsage key, unchanged delta and cumulative totals.
+  const regular = f.frames.filter((frame) => frame.type === "usage" && frame.extraUsage === undefined);
+  assert.equal(regular.length, 1);
+  assert.equal("extraUsage" in regular[0], false);
+  assert.equal(regular[0].cumulativeUsage.totalTokens, 50);
+  await f.protocol.disconnect();
+  // Outside an attributable run nothing is forwarded and nothing leaks.
+  f.extra()({ usage: { input: 9, output: 9, cacheRead: 0, cacheWrite: 0, totalTokens: 18 } });
+  assert.equal(f.frames.filter((frame) => frame.extraUsage !== undefined).length, 2);
+});
+
+test("appendUsage frames refuse invalid statistics and stop the run with INVALID_USAGE", async () => {
+  const f = fixture(async ({ sdk }) => {
+    const stream = await sdk.session.agent.streamFunction(undefined, undefined, undefined);
+    f.extra()({ usage: { input: -4, output: 2, cacheRead: 0, cacheWrite: 0, totalTokens: -2 } });
+    await stream.result();
+  });
+  await f.send("initialize", initialize);
+  await f.send("prompt", { text: "NDVI mask" }, "invalid-extra");
+  await tick();
+  assert.ok(f.frames.some((frame) => frame.type === "error" && frame.code === "INVALID_USAGE"));
+  const settled = f.frames.at(-1);
+  assert.equal(settled.type, "settled");
+  assert.equal(settled.status, "failed");
+  assert.equal(settled.errorCode, "INVALID_USAGE");
+  await f.protocol.disconnect();
+});
 
 test("real SDK private protocol stops before model request 17", { skip: !nodeModules, timeout: 60000 }, async (t) => {
   const server = await openAiFixture((_body, index) => ({ tool: { name: tool.name, id: `call-${index}`, arguments: {} } }));

@@ -1,7 +1,7 @@
 # Vendored Pi SDK closure (P0)
 
-`pi-1.7.0-runtime.lock.json` pins Pi **1.7.0**, upstream commit
-`fb0fe823539f6d04850f6e34748c01f01f212e1f`, the published SDK integrity and
+`pi-1.8.0-runtime.lock.json` pins Pi **1.8.0**, upstream commit
+`867444aa64f64a5dd69efe74a620530fa5fd37ea`, the published SDK integrity and
 the reviewed AuthContext patch manifest. `package-lock.json` locks the complete
 production dependency graph. Node is independently pinned to **24.22.3** in
 `vendor/node/runtime.lock.json`: Windows x64 is the shipped application target;
