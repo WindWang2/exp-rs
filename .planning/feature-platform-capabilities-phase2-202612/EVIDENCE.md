@@ -118,3 +118,14 @@ TDD 红灯记录:首跑 10/12,两红灯 → (1) 测试断言过严(转义后惰�
 | node --test / 翻译门 / gate 9 / gate 10 / 面板禁词 / cli_commands +行数 | 3/3 · PASS · 0 · 0 · 0 · 6 |
 
 git status --porcelain(Phase 8 提交前):7 文件修改 + 测试 2 文件 + 规划 3 文件,全部属于上述修复清单;提交后为空。
+
+## Phase 9 — Rebase + push + PR(runbook 7/8)
+
+| 步骤 | 结果 |
+| --- | --- |
+| 存在性断言复跑(最后提交后) | 两命令输出空 → PASS |
+| `git push -u origin zcode/feature-platform-capabilities-phase2-202612` | exit 0,新分支已建,无 hook/BLOCKED |
+| `gh pr create --base master --head … --title … --body-file .planning/.../PR_BODY.md` | **PR https://github.com/WindWang2/exp-rs/pull/2267**(exit 0);Do not merge;Do not wait for checks |
+| 分支终态 | origin/master = 2ce21996(全程未漂移);9 个 commit;worktree 按约保留至合并 |
+
+**Completion gate 终判:10/10 PASS**(逐条复验记录见 Phase 6/8 两节 + 本节)。
