@@ -9383,6 +9383,24 @@ set_tests_properties(cli_outputs PROPERTIES
 )
 sicnu_set_test_env(cli_outputs)
 
+# Phase-2 WP B: `data-doctor run|report` driven as a real subprocess against
+# scratch inputs (ADR 0211 exit codes + envelope; no governed-project fixture
+# needed — the doctor reads plain files honestly).
+set(_sicnu_py_cli_data_doctor ${Python_EXECUTABLE})
+if(NOT _sicnu_py_cli_data_doctor)
+  set(_sicnu_py_cli_data_doctor python3)
+endif()
+add_test(
+  NAME cli_data_doctor
+  COMMAND ${_sicnu_py_cli_data_doctor}
+          ${CMAKE_CURRENT_SOURCE_DIR}/cli_data_doctor.py
+          $<TARGET_FILE:sicnu_geo_rs_cli>
+)
+set_tests_properties(cli_data_doctor PROPERTIES
+  TIMEOUT 600
+)
+sicnu_set_test_env(cli_data_doctor)
+
 # Spectral-index asset pipeline tests — first real caller of resolver + committer
 qt_add_executable(test_spectral_index_asset_pipeline
   test_spectral_index_asset_pipeline.cpp

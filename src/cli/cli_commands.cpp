@@ -6,6 +6,7 @@
 #include "cli_passport_commands.h"
 
 #include "cli_env_doctor.h"
+#include "data_doctor_commands.h"
 
 #include <cpl_vsi.h>
 
@@ -3199,6 +3200,8 @@ bool isCliCommand( const QString &firstArg )
                                            "lab",
                                            // Deployment 11.0 (F19): first-run env self-check.
                                            "env-doctor",
+                                           // Phase-2 WP B: batch data doctor.
+                                           "data-doctor",
                                            // Surface-11: union discovery + batch manifests.
                                            "tools", "batch",
                                            // RS14-01: read-only scientific asset passport.
@@ -3299,6 +3302,8 @@ int dispatchCliCommandImpl( const QStringList &arguments, const CliIO &io )
         return commandLab( std::move( args ), io );
     if ( command == "env-doctor" )
         return commandEnvDoctor( std::move( args ), io );
+    if ( command == "data-doctor" )
+        return commandDataDoctor( std::move( args ), io );
     if ( command == "tools" )
         return commandTools( std::move( args ), io );
     if ( command == "passport" )
