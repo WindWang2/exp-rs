@@ -356,6 +356,11 @@ void QgsVectorTileUtils::loadSprites( const QVariantMap &styleDefinition, QgsMap
         const QUrl url( styleUrl );
         return u"%1://%2%3"_s.arg( url.scheme(), url.host(), sprite );
       }
+      else if ( sprite.startsWith( '.'_L1 ) )
+      {
+        const QUrl url( styleUrl.endsWith( '/'_L1 ) ? styleUrl : ( styleUrl + '/'_L1 ) );
+        return url.resolved( sprite ).toString();
+      }
 
       return u"%1/%2"_s.arg( styleUrl, sprite );
     };

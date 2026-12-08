@@ -175,7 +175,10 @@ QList<QgsAbstractLabelProvider *> QgsVectorTileBasicLabelProvider::subProviders(
 bool QgsVectorTileBasicLabelProvider::prepare( QgsRenderContext &context, QSet<QString> &attributeNames )
 {
   for ( QgsVectorLayerLabelProvider *provider : std::as_const( mSubProviders ) )
-    provider->setEngine( mEngine );
+  {
+    if ( provider )
+      provider->setEngine( mEngine );
+  }
 
   // populate sub-providers
   for ( int i = 0; i < mSubProviders.count(); ++i )
@@ -192,6 +195,10 @@ bool QgsVectorTileBasicLabelProvider::prepare( QgsRenderContext &context, QSet<Q
     if ( !mSubProviders[i]->prepare( context, attributeNames ) )
     {
       QgsDebugError( u"Failed to prepare labeling for style index"_s + QString::number( i ) );
+      // Ownership of sub-providers sits with this provider until subProviders()
+      // hands them to the labeling engine. A failed one is never returned, so
+      // release it here instead of leaking it.
+      delete mSubProviders[i];
       mSubProviders[i] = nullptr;
     }
   }

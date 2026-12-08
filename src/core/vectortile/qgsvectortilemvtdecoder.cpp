@@ -322,6 +322,11 @@ QgsVectorTileFeatures QgsVectorTileMVTDecoder::layerFeatures( const QMap<QString
           {
             if ( feature.type() == vector_tile::Tile_GeomType_POLYGON )
             {
+              if ( tmpPoints.isEmpty() )
+              {
+                QgsDebugError( u"Malformed geometry: ClosePath without a preceding MoveTo"_s );
+                break;
+              }
               tmpPoints.append( tmpPoints.first() ); // close the ring
 
               auto ring = std::make_unique<QgsLineString>( tmpPoints );

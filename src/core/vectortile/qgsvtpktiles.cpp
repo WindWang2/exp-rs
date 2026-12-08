@@ -434,6 +434,13 @@ QByteArray QgsVtpkTiles::tileData( int z, int x, int y )
   }
   if ( mPacketSize < 0 )
     mPacketSize = metadata().value( u"resourceInfo"_s ).toMap().value( u"cacheInfo"_s ).toMap().value( u"storageInfo"_s ).toMap().value( u"packetSize"_s ).toInt();
+  if ( mPacketSize <= 0 )
+  {
+    // A missing or zero packetSize would divide by zero below (and produces
+    // nonsensical bundle names), so refuse the tile rather than crash.
+    QgsDebugError( u"VTPK tile package has invalid packetSize: "_s + QString::number( mPacketSize ) );
+    return QByteArray();
+  }
 
   const int fileRow = mPacketSize * static_cast< int >( std::floor( y / static_cast< double>( mPacketSize ) ) );
   const int fileCol = mPacketSize * static_cast< int >( std::floor( x / static_cast< double>( mPacketSize ) ) );
@@ -449,9 +456,10 @@ QByteArray QgsVtpkTiles::tileData( int z, int x, int y )
 
   QByteArray res;
   const size_t len = stat.size;
-  if ( len <= tileIndexOffset )
+  if ( len < tileIndexOffset + 8 )
   {
-    // seems this should be treated as "no content" here, rather then a broken VTPK
+    // The 8-byte index entry must be fully contained in the bundle; shorter
+    // tails would make the memcpy below read past the buffer.
     res = QByteArray( "" );
   }
   else
@@ -472,6 +480,10 @@ QByteArray QgsVtpkTiles::tileData( int z, int x, int y )
       {
         // construct a non-null bytearray
         res = QByteArray( "" );
+      }
+      else if ( tileOffset > len || tileSize > len - tileOffset )
+      {
+        QgsMessageLog::logMessage( QObject::tr( "Invalid tile offset/size in bundle: %1" ).arg( fileName ) );
       }
       else if ( !QgsZipUtils::decodeGzip( buf.get() + tileOffset, tileSize, res ) )
       {

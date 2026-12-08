@@ -25,7 +25,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #1934 | app | 165 (32/133) | 32 | 10 | 21 | 1 | 133 |
 | #1935 | build-ci-tests | 28 (8/20) | 0 | 0 | 0 | 0 | 28 |
 | #1936 | cli | 18 (4/14) | 4 | 1 | 3 | 0 | 14 |
-| #1937 | core | 939 (273/666) | 259 | 257 | 2 | 0 | 680 |
+| #1937 | core | 939 (273/666) | 273 | 271 | 2 | 0 | 666 |
 | #1938 | data | 40 (4/36) | 4 | 1 | 2 | 1 | 36 |
 | #1940 | experiment | 26 (3/23) | 3 | 0 | 3 | 0 | 23 |
 | #1941 | geospatial | 53 (12/41) | 12 | 3 | 9 | 0 | 41 |
@@ -51,7 +51,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #2170 | tests | 878 (273/605) | 0 | 0 | 0 | 0 | 878 |
 | #2171 | build-ci | 233 (86/147) | 0 | 0 | 0 | 0 | 233 |
 | #2172 | vendored | 29 (5/24) | 0 | 0 | 0 | 0 | 29 |
-| **total** | | **5478** | **797** | **650** | **97** | **40** | **4681** |
+| **total** | | **5478** | **811** | **664** | **97** | **40** | **4667** |
 
 `remaining` counts every finding not dispositioned in this PR; the issue stays
 open with that count. The resumable work packets are the 311 file-disjoint
@@ -586,7 +586,21 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-core-P2-258` | #1937 | P2 | confirmed | fixed | — | Both the comparison and the stored value use \|delta\|; the snapped point keeps the distance/elevation. Profile suites pass. |
 | `R1-core-P2-259` | #1937 | P2 | confirmed | fixed | `tools context assignment clears an absent additional scope [R1-core-P2-259]` | The missing else branch resets the destination scope. The case primes a scope on the target then assigns from an empty context. |
 | `R1-core-P2-26` | #1937 | P2 | confirmed | fixed | — | The cache and a QMutex are now file-scope statics; the transaction-mode lookup/update, the insert and the destroyed-lambda erase all hold the mutex. The path needs a transactional SQLite layer; expression suites pass. |
+| `R1-core-P2-260` | #1937 | P2 | confirmed | fixed | `MVT ClosePath before MoveTo is rejected without reading an empty ring [R1-core-P2-260]` | An empty ring logs a malformed-geometry error and skips the command. The case serializes a polygon feature whose geometry is only ClosePath and asserts one empty-geometry feature survives. |
+| `R1-core-P2-261` | #1937 | P2 | confirmed | fixed | — | Both Point branches now read the second list element for Y. Vector tile suites pass. |
+| `R1-core-P2-262` | #1937 | P2 | confirmed | fixed | — | Each range now retrieves stops.value(i) while keeping the range bounds from i/i+1. Vector tile suites pass. |
+| `R1-core-P2-263` | #1937 | P2 | confirmed | fixed | — | The loop uses stops.value(i) to match parseInterpolateByZoom's bottom-stop value; the final block still uses constLast. Vector tile suites pass. |
+| `R1-core-P2-264` | #1937 | P2 | confirmed | fixed | — | Removed the copy-paste assignment; the offset parser writes lineOffset only. Vector tile suites pass. |
+| `R1-core-P2-265` | #1937 | P2 | confirmed | fixed | — | Both inserts now use tilePixelRatio, matching qgswmscapabilities/qgswmsprovider. Vector tile suites pass. |
+| `R1-core-P2-266` | #1937 | P2 | confirmed | fixed | — | Both tileMatrices and mTileReplacementFunction are captured by value. Vector tile suites pass. |
+| `R1-core-P2-267` | #1937 | P2 | confirmed | fixed | — | The failed provider is deleted before nulling, and the setEngine loop skips null entries so a repeated prepare() is safe. Vector tile suites pass. |
+| `R1-core-P2-268` | #1937 | P2 | confirmed | fixed | — | Restored the relative branch (QUrl::resolved against the style URL directory), matching upstream. Vector tile suites pass. |
+| `R1-core-P2-269` | #1937 | P2 | confirmed | fixed | `basic renderer setStyle ignores out-of-range indices [R1-core-P2-269]` | The setter now returns for indices outside [0, size). The case calls -1 and 2 on a two-style renderer and checks the list is unchanged. |
 | `R1-core-P2-27` | #1937 | P2 | confirmed | fixed | — | The materialized layer is held in a unique_ptr for the duration of the evaluation and released only when the context declined to cache it; the cached path keeps its existing ownership. Overlay expression suites pass. |
+| `R1-core-P2-270` | #1937 | P2 | confirmed | fixed | — | The guard now requires len >= tileIndexOffset + 8 before the index-entry read. VTPK suites pass. |
+| `R1-core-P2-271` | #1937 | P2 | confirmed | fixed | — | Out-of-range combinations are logged and treated as no content; the subtraction form avoids overflow. VTPK suites pass. |
+| `R1-core-P2-272` | #1937 | P2 | confirmed | fixed | — | Non-positive packetSize now returns an empty tile with a diagnostic before any division. VTPK suites pass. |
+| `R1-core-P2-273` | #1937 | P2 | confirmed | fixed | `xyz vector tile URI round-trips multiple source URLs [R1-core-P2-273]` | The loop now reads both values from parts and sets them on dsUri. The case round-trips a two-source URI through the registry metadata and checks url_2/urlName_2. |
 | `R1-core-P2-28` | #1937 | P2 | confirmed | fixed | `three-tangent circles handle a parallel tangent pair [R1-core-P2-28]` | The sixth argument is now pt2_tg1. The case builds a vertical tangent crossing two horizontal parallels and asserts the two inscribed circles (radius 5, centres at x=0 and x=10). |
 | `R1-core-P2-29` | #1937 | P2 | confirmed | fixed | `Google geocoder bounds use the east longitude [R1-core-P2-29]` | The fourth component is now bounds.xMaximum(). The case requests a URL for QgsRectangle(1,2,3,4) and asserts bounds=2,1\|4,3. |
 | `R1-core-P2-30` | #1937 | P2 | confirmed | fixed | — | scroll() now qDeleteAll's the vector before reusing it (the split pieces are independent clones). Leak-only path; curve suites pass. |

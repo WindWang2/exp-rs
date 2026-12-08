@@ -286,6 +286,17 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   cover the changes.
 
 
+- **W2-15 complete (vendored QGIS core vector tile P2, same stacked
+  branch)**: 14 findings fixed. Mapbox Point expressions read the Y
+  component; sprite zoom stops use each intermediate stop; label stops use
+  the current stop's field; line-offset no longer clobbers line width; the
+  raster URI writes tilePixelRatio; failed label sub-providers are
+  deleted; setStyle bounds-checks its index; the matrix-set availability
+  lambda captures the replacement function by value; MVT ClosePath
+  tolerates an unopened ring; the ./ sprite branch is restored; VTPK
+  rejects short index entries, out-of-bounds gzip ranges and non-positive
+  packetSize; xyz encodeUri reads extra url_N entries from the input map.
+  New suite: `tests/test_core_swarm_w2_15.cpp` (3 cases).
 - **W2-14 complete (vendored QGIS core text/tiledscene/vector/symbology
   P2, same stacked branch)**: 21 findings fixed. A failed SVG subsymbol
   load upgrades without a subsymbol; vector-field layers delete a refused
@@ -550,8 +561,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   `.done` markers (01–42); W1-42 recorded the cross-wave follow-ups
   (vendored QGIS mesh dataset/setMinimumNumberInputs -> W2, remaining
   otb_binary_morphological CHANNEL, windowed raster streaming).
-- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-14 complete,
-  W2-15..23 pending.
+- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-15 complete,
+  W2-16..23 pending.
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and
