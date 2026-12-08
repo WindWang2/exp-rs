@@ -23,8 +23,8 @@
     "determinism" : 
     {
       "grade" : "bit_exact",
-      "large_raster_safe" : false,
-      "memory_policy" : "full_raster",
+      "large_raster_safe" : true,
+      "memory_policy" : "streaming",
       "side_effects" : false,
       "stochastic" : false
     },

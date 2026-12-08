@@ -16,7 +16,7 @@
       "qa_vocabulary": [],
       "bands": [
         {
-          "band": "B1",
+          "band": "B5",
           "role": "blue",
           "wavelength_nm": 485.0,
           "spectral_range_um": "0.45-0.52",
@@ -24,21 +24,21 @@
           "note": "MUX multispectral 20 m"
         },
         {
-          "band": "B2",
+          "band": "B6",
           "role": "green",
           "wavelength_nm": 555.0,
           "spectral_range_um": "0.52-0.59",
           "gsd_m": 20.0
         },
         {
-          "band": "B3",
+          "band": "B7",
           "role": "red",
           "wavelength_nm": 660.0,
           "spectral_range_um": "0.63-0.69",
           "gsd_m": 20.0
         },
         {
-          "band": "B4",
+          "band": "B8",
           "role": "nir",
           "wavelength_nm": 830.0,
           "spectral_range_um": "0.77-0.89",
@@ -51,7 +51,7 @@
       "instrument": "WFI",
       "sensor_mode": "WFI",
       "modality": "optical",
-      "gsd_m": 64.0,
+      "gsd_m": 73.0,
       "constituents": [
         "sidecar_xml",
         "image_tiff"
@@ -60,33 +60,33 @@
       "qa_vocabulary": [],
       "bands": [
         {
-          "band": "B1",
+          "band": "B13",
           "role": "blue",
           "wavelength_nm": 485.0,
           "spectral_range_um": "0.45-0.52",
-          "gsd_m": 64.0,
-          "note": "WFI wide-field 64 m; product files may number WFI bands differently and unresolved ids degrade to reported 'unknown' notes, never guesses"
+          "gsd_m": 73.0,
+          "note": "WFI wide-field 73 m; product files may number WFI bands differently and unresolved ids degrade to reported 'unknown' notes, never guesses"
         },
         {
-          "band": "B2",
+          "band": "B14",
           "role": "green",
           "wavelength_nm": 555.0,
           "spectral_range_um": "0.52-0.59",
-          "gsd_m": 64.0
+          "gsd_m": 73.0
         },
         {
-          "band": "B3",
+          "band": "B15",
           "role": "red",
           "wavelength_nm": 660.0,
           "spectral_range_um": "0.63-0.69",
-          "gsd_m": 64.0
+          "gsd_m": 73.0
         },
         {
-          "band": "B4",
+          "band": "B16",
           "role": "nir",
           "wavelength_nm": 830.0,
           "spectral_range_um": "0.77-0.89",
-          "gsd_m": 64.0
+          "gsd_m": 73.0
         }
       ]
     },

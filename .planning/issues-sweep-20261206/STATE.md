@@ -286,6 +286,18 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   cover the changes.
 
 
+- **W2b-03 complete (capability sidecars and sensor profiles, same
+  stacked branch)**: 15 findings — 14 fixed, 1 cross-file. The change,
+  feature-stack, interferogram, segment-stats and topographic-correction
+  sidecars require a shared grid; detect publishes a GPKG vector;
+  image-enhancement is streaming/large-raster safe; piecewise contrast
+  points are numeric; proximity documents pixel distances (CRS failure
+  mode removed); resample remedies name the resampling parameter;
+  threshold/zonal summaries match the real operators; CBERS uses INPE
+  band numbers (MUX B5-B8, WFI B13-B16 at 73 m, PAN B10) and the
+  fabricated Gaofen FWHM values are gone. Cross-file: the custom-tool id
+  rename needs its manifest test. New suite:
+  `tests/test_buildci_swarm_w2b_03.cpp` (4 cases).
 - **W2b-02 complete (cartography/help/lab data, same stacked branch)**:
   13 findings — 11 fixed, 2 cross-file. Chart bar variants write
   defaults.chart.kind; the DEM style declares a percentile stretch; the
@@ -706,8 +718,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   (vendored QGIS mesh dataset/setMinimumNumberInputs -> W2, remaining
   otb_binary_morphological CHANNEL, windowed raster streaming).
 - W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-23 COMPLETE.
-- W2b: agent data/capabilities/bench P2 (33 clusters) — W2b-01..02 complete,
-  W2b-03..33 pending.
+- W2b: agent data/capabilities/bench P2 (33 clusters) — W2b-01..03 complete,
+  W2b-04..33 pending.
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and
