@@ -8,7 +8,7 @@ include(Catch)
 option(SICNU_TOLERANT_TEST_DISCOVERY
   "Turn a crashing Catch2 test discovery into one failing test instead of a CTest abort" ON)
 if(SICNU_TOLERANT_TEST_DISCOVERY)
-  set(SICNU_CATCH_ADD_TESTS_UPSTREAM "$CACHE{_CATCH_DISCOVER_TESTS_SCRIPT}")
+  get_property(SICNU_CATCH_ADD_TESTS_UPSTREAM CACHE _CATCH_DISCOVER_TESTS_SCRIPT PROPERTY VALUE)
   configure_file(
     "${CMAKE_SOURCE_DIR}/cmake/SicnuCatchAddTests.cmake"
     "${CMAKE_BINARY_DIR}/cmake/SicnuCatchAddTests.cmake"
@@ -4935,9 +4935,8 @@ sicnu_discover_tests(test_experiment_capsule TIMEOUT 120)
 # Foundation 5.0 dataset composition/label QA + the 100k metadata scale
 # contract (goal §20/§37/§46/§52). RUN_SERIAL: the 100k benchmark should not
 # compete with other tests for memory.
-sicnu_add_test(test_dataset_quality_scale TIMEOUT 600 LABELS SLOW)
+sicnu_add_test(test_dataset_quality_scale TIMEOUT 600 RUN_SERIAL TRUE LABELS SLOW)
 target_link_libraries(test_dataset_quality_scale PRIVATE Sicnu::dataset SQLite::SQLite3)
-set_property(TARGET test_dataset_quality_scale PROPERTY RUN_SERIAL TRUE)
 
 # 12.0 data-foundation scale Oracle (O1): 100k-sample catalog + 10k-run
 # experiment store — batch ingest, keyset-cursor paging, indexed identity
@@ -4947,7 +4946,6 @@ set_property(TARGET test_dataset_quality_scale PROPERTY RUN_SERIAL TRUE)
 sicnu_add_test(test_data_foundation_scale TIMEOUT 900 RUN_SERIAL TRUE LABELS SLOW
   ENVIRONMENT "SICNU_PERF_EVIDENCE_DIR=${CMAKE_BINARY_DIR}/test-artifacts")
 target_link_libraries(test_data_foundation_scale PRIVATE Sicnu::dataset Sicnu::experiment SQLite::SQLite3)
-set_property(TARGET test_data_foundation_scale PROPERTY RUN_SERIAL TRUE)
 
 # 12.0 data-foundation fault Oracle (O3): deterministic mid-transaction
 # failures, corrupt rows and batch-commit faults leave no partial rows or
@@ -4975,9 +4973,8 @@ target_link_libraries(test_data_platform_surface PRIVATE Sicnu::experiment Sicnu
 
 # Platform 7.0 library contracts: promotion, fold audit, facets, replay
 # readiness, comparison extensions.
-sicnu_add_test(test_platform7_library TIMEOUT 600)
+sicnu_add_test(test_platform7_library TIMEOUT 600 RUN_SERIAL TRUE)
 target_link_libraries(test_platform7_library PRIVATE Sicnu::experiment Sicnu::dataset SQLite::SQLite3)
-set_property(TARGET test_platform7_library PROPERTY RUN_SERIAL TRUE)
 
 # Platform 8.0 MLOps bridge core: execution→experiment lifecycle recording
 # (truthful states, pins, stale reconciliation). Light target; the workflow
@@ -4987,9 +4984,8 @@ target_link_libraries(test_mlops8_bridge PRIVATE Sicnu::experiment Sicnu::datase
 
 # Platform 8.0 scale probe: reconcile/scan boundedness at 20k stored runs
 # (RUN_SERIAL: it pays 20k single-row transactions by design).
-sicnu_add_test(test_mlops8_scale TIMEOUT 900)
+sicnu_add_test(test_mlops8_scale TIMEOUT 900 RUN_SERIAL TRUE)
 target_link_libraries(test_mlops8_scale PRIVATE Sicnu::experiment Sicnu::dataset SQLite::SQLite3)
-set_property(TARGET test_mlops8_scale PROPERTY RUN_SERIAL TRUE)
 
 # Platform 8.0 MLOps E2E: real tracked pipelines auto-recorded into the
 # ExperimentStore through the workflow→experiment adapter.
@@ -11239,8 +11235,7 @@ if(SICNU_EMBED_PYTHON)
   target_compile_definitions(test_workflow_resume_provenance PRIVATE SICNU_EMBED_PYTHON=1)
 endif()
 sicnu_link_jsoncpp(test_workflow_resume_provenance)
-set_target_properties(test_workflow_resume_provenance PROPERTIES RUN_SERIAL TRUE)
-sicnu_discover_tests(test_workflow_resume_provenance)
+sicnu_discover_tests(test_workflow_resume_provenance RUN_SERIAL TRUE)
 
 add_executable(test_workflow_run_coordinator test_workflow_run_coordinator.cpp)
 target_link_libraries(test_workflow_run_coordinator PRIVATE
@@ -12394,25 +12389,6 @@ sicnu_add_test(test_harness9_contracts)
 sicnu_link_jsoncpp(test_harness9_contracts)
 
 
-# Last TEST_INCLUDE_FILES entry: stamp PYTHONHOME / LD_LIBRARY_PATH / QT_IM_MODULE
-# onto every test after Catch PRE_TEST discovery has registered them (#730).
-sicnu_register_test_env_applier()
-
-
-
-# Geospatial I/O Foundation 4.0: Qt's deferred finalizer runs qmlimportscanner at
-# configure time for every executable. The test suite embeds no QML, and on the
-# Windows dev/CI hosts the scanner tool can fail to initialize (0xc0000139)
-# depending on DLL search-order pollution, breaking configure. No test imports
-# QML, so skip the scan for every test executable (property must be set before
-# the directory's deferred finalizer runs; this file's end is that point).
-get_property(_sicnu_test_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
-foreach(_sicnu_test_target IN LISTS _sicnu_test_targets)
-  get_target_property(_sicnu_test_target_type ${_sicnu_test_target} TYPE)
-  if(_sicnu_test_target_type STREQUAL "EXECUTABLE")
-    set_target_properties(${_sicnu_test_target} PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
-  endif()
-endforeach()
 
 # ── Unified Help System 6.0 ────────────────────────────────────────────────
 # Knowledge-layer tests: Qt Core + jsoncpp only (no GUI/qgis linkage), so the
@@ -15804,6 +15780,19 @@ sicnu_discover_tests(test_evidence_seam TEST_PREFIX "test_evidence_seam::")
 # ── Undergraduate Lab Cockpit projections (Catch2 + Sicnu::teaching) ──────
 # Qt-free leaf suite: course/timeline/readiness/autonomy/feedback/session.
 function(sicnu_add_teaching_test NAME)
+  cmake_parse_arguments(SAT "" "TEST_PREFIX;TEST_SPEC" "" ${ARGN})
+  if(SAT_UNPARSED_ARGUMENTS OR SAT_KEYWORDS_MISSING_VALUES)
+    message(FATAL_ERROR
+      "sicnu_add_teaching_test(${NAME}): unrecognized or incomplete arguments "
+      "${SAT_UNPARSED_ARGUMENTS} ${SAT_KEYWORDS_MISSING_VALUES}; only TEST_PREFIX and TEST_SPEC are supported")
+  endif()
+  set(_sat_discovery_args "")
+  if(SAT_TEST_PREFIX)
+    list(APPEND _sat_discovery_args TEST_PREFIX "${SAT_TEST_PREFIX}")
+  endif()
+  if(SAT_TEST_SPEC)
+    list(APPEND _sat_discovery_args TEST_SPEC "${SAT_TEST_SPEC}")
+  endif()
   add_executable(${NAME} ${NAME}.cpp)
   target_link_libraries(${NAME} PRIVATE
     Catch2::Catch2WithMain
@@ -15820,7 +15809,7 @@ function(sicnu_add_teaching_test NAME)
   set_target_properties(${NAME} PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
   )
-  sicnu_discover_tests(${NAME})
+  sicnu_discover_tests(${NAME} ${_sat_discovery_args})
 endfunction()
 
 sicnu_add_teaching_test(test_teaching_lab_cockpit)
@@ -21319,11 +21308,10 @@ add_test(NAME test_pi_p4_real_model
   COMMAND "${Python_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_pi_p4_real_model.py")
 set_tests_properties(test_pi_p4_real_model PROPERTIES TIMEOUT 3600 LABELS LONG_RUN RUN_SERIAL TRUE)
 
-find_package(Python3 COMPONENTS Interpreter QUIET)
-if(Python3_Interpreter_FOUND)
+if(Python_EXECUTABLE)
   add_executable(test_python_process_limits test_python_process_limits.cpp)
   target_link_libraries(test_python_process_limits PRIVATE Catch2::Catch2WithMain sicnu_sdk)
-  file(TO_CMAKE_PATH "${Python3_EXECUTABLE}" _python_mvp_interpreter)
+  file(TO_CMAKE_PATH "${Python_EXECUTABLE}" _python_mvp_interpreter)
   target_compile_definitions(test_python_process_limits PRIVATE SICNU_TEST_PYTHON_EXECUTABLE="${_python_mvp_interpreter}")
   sicnu_discover_tests(test_python_process_limits TIMEOUT 60 TEST_PREFIX "test_python_process_limits::")
 endif()
@@ -21487,8 +21475,8 @@ sicnu_discover_tests(test_r32_t06_selection_context_i18n
 # R31-T02 Pi, managed Python & agent product closure verification tests.
 sicnu_add_test(test_r31_t02_core TEST_PREFIX "r31_t02::")
 target_link_libraries(test_r31_t02_core PRIVATE sicnu_sdk GDAL::GDAL Qt6::Network)
-if(Python3_Interpreter_FOUND)
-  file(TO_CMAKE_PATH "${Python3_EXECUTABLE}" _r31_t02_python_exe)
+if(Python_EXECUTABLE)
+  file(TO_CMAKE_PATH "${Python_EXECUTABLE}" _r31_t02_python_exe)
   target_compile_definitions(test_r31_t02_core PRIVATE SICNU_TEST_PYTHON_EXECUTABLE="${_r31_t02_python_exe}")
 endif()
 
@@ -22367,3 +22355,107 @@ sicnu_add_test(test_processing_swarm_w1_34 TIMEOUT 300)
 target_link_libraries(test_processing_swarm_w1_34 PRIVATE
   GDAL::GDAL
 )
+
+# Issue sweep 2026-12-08: lightweight static build/CI contract regressions.
+# These suites inspect repository text/config only; linking the full processing
+# stack would waste the shared build host and obscure the contract they guard.
+function(sicnu_add_buildci_static_test NAME)
+  add_executable(${NAME} ${NAME}.cpp)
+  target_link_libraries(${NAME} PRIVATE Catch2::Catch2WithMain Qt6::Core)
+  target_compile_definitions(${NAME} PRIVATE CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+  sicnu_discover_tests(${NAME})
+endfunction()
+
+foreach(_sicnu_w2b_test IN ITEMS
+    test_buildci_swarm_w2b_07
+    test_buildci_swarm_w2b_08
+    test_buildci_swarm_w2b_09
+    test_buildci_swarm_w2b_10
+    test_buildci_swarm_w2b_11
+    test_buildci_swarm_w2b_12
+    test_buildci_swarm_w2b_14
+    test_buildci_swarm_w2b_15
+    test_buildci_swarm_w2b_16
+    test_buildci_swarm_w2b_17
+    test_buildci_swarm_w2b_18
+    test_buildci_swarm_w2b_19
+    test_buildci_swarm_w2b_20
+    test_buildci_swarm_w2b_21
+    test_buildci_swarm_w2b_22
+    test_buildci_swarm_w2b_23
+    test_buildci_swarm_w2b_24
+    test_buildci_swarm_w2b_25
+    test_buildci_swarm_w2b_26
+    test_buildci_swarm_w2b_27
+    test_buildci_swarm_w2b_28
+    test_buildci_swarm_w2b_29
+    test_buildci_swarm_w2b_30
+    test_buildci_swarm_w2b_31
+    test_buildci_swarm_w2b_32
+    test_buildci_swarm_w2b_33
+)
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_sicnu_w2b_test}.cpp")
+    sicnu_add_buildci_static_test(${_sicnu_w2b_test})
+  endif()
+endforeach()
+
+# Issue sweep 2026-12-08: script gate wiring (clusters W2b-21/W2b-22/W2b-27).
+# These entries are intentionally ctest lanes rather than workflow-only steps:
+# they are deterministic, local, and run in the same build-pinned Python as the
+# other repository contract gates.
+if(Python_EXECUTABLE)
+  add_test(NAME test_curriculum_integrity
+    COMMAND ${Python_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_curriculum.py)
+  set_tests_properties(test_curriculum_integrity PROPERTIES TIMEOUT 60 LABELS FAST)
+  sicnu_set_test_env(test_curriculum_integrity)
+
+  add_test(NAME test_lab_registry_integrity
+    COMMAND ${Python_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_lab_registry.py)
+  set_tests_properties(test_lab_registry_integrity PROPERTIES TIMEOUT 60 LABELS FAST)
+  sicnu_set_test_env(test_lab_registry_integrity)
+
+
+  add_test(NAME test_launcher_static_parity
+    COMMAND ${Python_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_launcher_parity.py --check)
+  set_tests_properties(test_launcher_static_parity PROPERTIES TIMEOUT 60 LABELS FAST)
+  sicnu_set_test_env(test_launcher_static_parity)
+
+  add_test(NAME test_csv_golden_parity
+    COMMAND ${Python_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/gen_csv_golden.py --check)
+  set_tests_properties(test_csv_golden_parity PROPERTIES TIMEOUT 60 LABELS FAST)
+  sicnu_set_test_env(test_csv_golden_parity)
+
+  if(TARGET sicnu_geo_rs)
+    add_test(NAME test_mcp_stdio_contract
+      COMMAND ${Python_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_mcp_stdio.py
+              --exe $<TARGET_FILE:sicnu_geo_rs> --timeout 90)
+    set_tests_properties(test_mcp_stdio_contract PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE LABELS FAST)
+    sicnu_set_test_env(test_mcp_stdio_contract)
+  endif()
+endif()
+
+# Issue sweep 2026-12-08: determinism-census vocabulary gate (cluster W2b-13).
+sicnu_add_test(test_buildci_swarm_w2b_13)
+target_link_libraries(test_buildci_swarm_w2b_13 PRIVATE sicnu_contracts)
+sicnu_link_jsoncpp(test_buildci_swarm_w2b_13)
+
+
+# Last TEST_INCLUDE_FILES entry: stamp PYTHONHOME / LD_LIBRARY_PATH / QT_IM_MODULE
+# onto every test after Catch PRE_TEST discovery has registered them (#730).
+sicnu_register_test_env_applier()
+
+
+
+# Geospatial I/O Foundation 4.0: Qt's deferred finalizer runs qmlimportscanner at
+# configure time for every executable. The test suite embeds no QML, and on the
+# Windows dev/CI hosts the scanner tool can fail to initialize (0xc0000139)
+# depending on DLL search-order pollution, breaking configure. No test imports
+# QML, so skip the scan for every test executable (property must be set before
+# the directory's deferred finalizer runs; this file's end is that point).
+get_property(_sicnu_test_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(_sicnu_test_target IN LISTS _sicnu_test_targets)
+  get_target_property(_sicnu_test_target_type ${_sicnu_test_target} TYPE)
+  if(_sicnu_test_target_type STREQUAL "EXECUTABLE")
+    set_target_properties(${_sicnu_test_target} PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
+  endif()
+endforeach()

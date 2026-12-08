@@ -706,6 +706,19 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   `test_study_e2e`'s capsule-export failure is pre-existing on this machine
   (reproduces with the study change stashed).
 
+## W2b completion verification (2026-12-08)
+
+- Configure: `cmake --preset dev-default` passes.
+- Build: all `test_buildci_swarm_w2b_07..33` regression targets build.
+- Direct binaries: all 27 W2b-07..33 regression binaries pass after correcting
+  three over-broad static assertions in the tests themselves.
+- Registered script ctests pass: `test_curriculum_integrity`,
+  `test_lab_registry_integrity`, `test_launcher_static_parity`,
+  `test_csv_golden_parity`.
+- scripts/dev: 76 unittest tests pass; mutation checks pass 7/7.
+- `capability_enrichment --check` intentionally remains unregistered: it
+  currently reports missing authored enrichment for 42 newer operators.
+
 ## Resuming on another machine
 
 1. Fetch `WindWang2/exp-rs`, check out the PR branch (see the open PR).
@@ -736,8 +749,11 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   (vendored QGIS mesh dataset/setMinimumNumberInputs -> W2, remaining
   otb_binary_morphological CHANNEL, windowed raster streaming).
 - W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-23 COMPLETE.
-- W2b: agent data/capabilities/bench P2 (33 clusters) — W2b-01..06 complete,
-  W2b-07..33 pending.
+- W2b: agent data/capabilities/bench/build-ci P2 (33 clusters) — COMPLETE;
+  W2b-07..33 disposed 40 findings (37 fixed, 2 already-fixed, 1 cross-file).
+  The cross-file remainder is capability-enrichment domain data: 42 newer
+  operator sidecars lack authored enrichment, so the check cannot yet be a
+  truthful ctest gate.
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and

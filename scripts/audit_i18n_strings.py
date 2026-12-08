@@ -144,6 +144,10 @@ NON_TEXT_RE = re.compile(
     r"://|\.(png|svg|jpe?g|json|css|qss|csv|gpkg|geojson|shp|tiff?|qml|html?|md|txt|qml|qm|ts|py|xml|yaml|yml)\s*$",
     re.I,
 )
+# Lower-case identifier/resource-key shape ("export_csv", "icons/add.svg",
+# "org.sicnu.layer-tree"). Upper-case or punctuation outside this set makes a
+# single-word literal UI-copy shaped instead of key-shaped.
+RESOURCE_KEY_RE = re.compile(r"[a-z0-9_./:-]+")
 
 # A pure format template ("%1 — %2", "%1/%2") carries no words: every piece of
 # content comes from the .arg()/printf arguments, so there is nothing to
@@ -174,11 +178,11 @@ def looks_like_text(lit: str) -> bool:
         return False
     if is_pure_format_template(inner):
         return False
-    if not re.search(r"[A-Za-z0-9\u4e00-\u9fff]", inner):
+    if not re.search(r"[^\W\d_]", inner, re.UNICODE):
         return False
-    if " " not in inner and not HAN_RE.search(inner):
-        return False
-    return True
+    if " " in inner:
+        return True
+    return RESOURCE_KEY_RE.fullmatch(inner) is None
 
 
 def is_concat(stmt: str, api_pos: int) -> bool:
@@ -296,6 +300,20 @@ def selftest() -> int:
             and r2["counts"]["comment_zh"] == 2
         ):
             print(f"SELFTEST FAIL neg: {r2['counts']}")
+            ok = False
+        # Single-word UI copy is hard_en even without a space; a lower-case
+        # identifier/resource key remains exempt.
+        p9 = Path(td) / "single_word.cpp"
+        p9.write_text(
+            'void i() {\n'
+            '  label->setText( "Export" );\n'
+            '  label->setText( "export_csv" );\n'
+            '}\n',
+            encoding="utf-8",
+        )
+        r9 = classify_file(p9)
+        if r9["counts"]["hard_en"] != 1:
+            print(f"SELFTEST FAIL single_word: {r9['counts']}")
             ok = False
         # Concat: bare literal + number into setText → fmt_concat.
         p3 = Path(td) / "cat.cpp"

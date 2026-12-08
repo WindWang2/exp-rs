@@ -31,6 +31,20 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  scripts-dev-oracles:
+    name: Scripts/Dev Oracle Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Run scripts/dev unit tests
+        run: python3 -m unittest discover -s scripts/dev/tests -t scripts/dev
+
+      - name: Run mutation-proof checks
+        run: python3 scripts/dev/tests/mutation_checks.py
+
   # =========================================================================
   # Tier 1 — Fast Required Build & Contract Verification
   # =========================================================================
@@ -286,8 +300,10 @@ jobs:
           df -h /
 
       - name: Configure CMake with Sanitizers
-        # Python_EXECUTABLE: see the Tier 1 configure note (numpy lives on the
-        # system python, not the hostedtoolcache one FindPython picks up).
+        # Python_EXECUTABLE: pin the numpy-capable system interpreter for the
+        # general test harness (the bundled runtime is intentionally minimal).
+        # The managed-Python product lane below prepares its own offline runtime
+        # and runs the sanitizer-instrumented binary directly, mirroring Tier 1.
         # Keep line-table debug info without full Debug variable records: the
         # complete test population retains ASan/UBSan coverage and usable
         # stacks, while avoiding the 42 GiB output that exhausts the runner.
@@ -301,16 +317,16 @@ jobs:
 
       - name: Execute Sanitizer CTest Suite (ASan + UBSan)
         env:
-          LSAN_OPTIONS: "detect_leaks=1"
-          # Leak detection stays enabled: suppressing it hid real ownership bugs.
+          # Leak detection is deliberately OFF in this lane: the CTest harness
+          # forces detect_leaks=0 because QGIS/Qt/GDAL process-lifetime singletons
+          # are reported as leaks. Do not export detect_leaks=1 here — the per-test
+          # ENVIRONMENT_MODIFICATION wins anyway and the old comment lied about
+          # the effective coverage. ASan/UBSan heap and UB checks remain enabled.
           # detect_odr_violation=0: sicnu_data is a STATIC library linked into
-          # several shared libs (sicnu_processing, sicnu_operators, ...), so
-          # moc-generated staticMetaObjects for its classes legitimately exist
-          # in multiple .so files. ASan's ODR checker treats that as a violation
-          # and aborts every test binary; the duplication is benign (each .so
-          # uses its own copy consistently) and the sanitizer tier exists for
-          # heap/UB detection, so ODR detection is disabled.
-          ASAN_OPTIONS: "halt_on_error=1:detect_leaks=1:detect_odr_violation=0"
+          # several shared libs, so ASan's ODR checker aborts on benign moc
+          # duplication (heap/UB detection is unaffected).
+          LSAN_OPTIONS: "detect_leaks=0"
+          ASAN_OPTIONS: "halt_on_error=1:detect_leaks=0:detect_odr_violation=0"
           QT_QPA_PLATFORM: offscreen
           SICNU_MODELS_DIR: ${{ github.workspace }}/models
           # Tier 1 already fails golden SHA drift. Without this, tier 2
@@ -325,6 +341,20 @@ jobs:
           ctest --test-dir build-sanitizer -LE "SLOW|LONG_RUN|tier=platform" -j3 --output-on-failure || status=1
           ctest --test-dir build-sanitizer -L SLOW -LE LONG_RUN -j1 --output-on-failure || status=1
           exit "$status"
+
+      # The CTest harness intentionally pins SICNU_PYTHON_EXECUTABLE to the
+      # numpy-capable system interpreter for the general suite. The managed
+      # Python product contract instead requires the staged offline bundle, so
+      # run that sanitizer-instrumented binary directly with the same explicit
+      # override used by Tier 1; otherwise its real dependency cases only SKIP.
+      - name: Verify managed Python agent execution offline (sanitizers)
+        env:
+          QT_QPA_PLATFORM: offscreen
+          SICNU_TEST_PYTHON_ENV_ROOT: ${{ runner.temp }}/sicnu-python-agent-environments
+          SICNU_PYTHON_EXECUTABLE: ${{ github.workspace }}/build-sanitizer/python-runtime/libexec/sicnu-geo-rs/python/bin/python3
+        run: |
+          python3 scripts/prepare_python_runtime.py --destination build-sanitizer/python-runtime --cache-dir /tmp/sicnu-python-vendor-cache
+          build-sanitizer/test_python_agent_mvp --reporter compact
 
   # =========================================================================
   # Tier 3 — Cross-Platform Verification (Windows & macOS)

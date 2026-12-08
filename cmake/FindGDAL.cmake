@@ -30,9 +30,11 @@ if(NOT GDAL_FOUND)
       FIND_LIBRARY(GDAL_LIBRARY NAMES gdal gdal_i PATHS 
   	    "$ENV{LIB_DIR}/lib" $ENV{LIB} /usr/lib c:/msys/local/lib)
       IF (GDAL_LIBRARY)
-        SET (
-           GDAL_LIBRARY;odbc32;odbccp32 
-           CACHE STRING INTERNAL)
+        # Keep the discovered import-library path and append the two system
+        # ODBC libraries as a real CMake list. The historical unquoted
+        # `GDAL_LIBRARY;odbc32;odbccp32` form wrote the variable name itself
+        # into the cache entry and reduced the link line to bare system names.
+        SET(GDAL_LIBRARY "${GDAL_LIBRARY};odbc32;odbccp32" CACHE INTERNAL "GDAL library plus Windows ODBC dependencies")
       ENDIF (GDAL_LIBRARY)
     ENDIF (MSVC)
   

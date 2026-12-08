@@ -266,7 +266,9 @@ def clamp_parallelism(argv: list[str], cap: int) -> tuple[list[str], list[str]]:
     """Clamp known parallelism forms down to `cap`.
 
     Returns (new_argv, descriptions of what changed). Values already at or
-    below the cap are left untouched (a deliberate -j1 pin survives).
+    below the cap are left untouched (a deliberate -j1 pin survives). Zero,
+    negative and bare -j forms mean unlimited parallelism in make/ninja, so
+    they are clamped too rather than mistaken for safe small values.
     """
     out = list(argv)
     changes: list[str] = []
@@ -276,14 +278,14 @@ def clamp_parallelism(argv: list[str], cap: int) -> tuple[list[str], list[str]]:
             value = int(raw)
         except ValueError:
             return raw, False
-        if value > cap:
+        if value <= 0 or value > cap:
             return str(cap), True
         return raw, False
 
     i = 0
     while i < len(out):
         arg = out[i]
-        if arg in ("--parallel", "-j") and i + 1 < len(out):
+        if arg == "--parallel" and i + 1 < len(out):
             raw = out[i + 1]
             new, changed = clamp_value(raw)
             if changed:
@@ -291,12 +293,25 @@ def clamp_parallelism(argv: list[str], cap: int) -> tuple[list[str], list[str]]:
                 changes.append(f"{arg} {raw} -> {new}")
             i += 2
             continue
+        if arg == "-j":
+            if i + 1 < len(out) and re.fullmatch(r"[+-]?\d+", out[i + 1]):
+                raw = out[i + 1]
+                new, changed = clamp_value(raw)
+                if changed:
+                    out[i + 1] = new
+                    changes.append(f"{arg} {raw} -> {new}")
+                i += 2
+                continue
+            out[i] = f"-j{cap}"
+            changes.append(f"-j -> -j{cap}")
+            i += 1
+            continue
         if arg.startswith("--parallel="):
             new, changed = clamp_value(arg.split("=", 1)[1])
             if changed:
                 changes.append(f"--parallel={arg.split('=',1)[1]} -> {new}")
                 out[i] = f"--parallel={new}"
-        elif arg.startswith("-j") and arg[2:].isdigit():
+        elif arg.startswith("-j") and re.fullmatch(r"[+-]?\d+", arg[2:]):
             new, changed = clamp_value(arg[2:])
             if changed:
                 changes.append(f"-j{arg[2:]} -> -j{new}")

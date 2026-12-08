@@ -9,6 +9,21 @@
 
 include(ExternalProject)
 
+# The vendored dependency sources are large optional reference trees and are
+# not tracked in the repository. SICNU_VENDOR_GDAL=ON is an explicit contract,
+# so fail at configure time when a required tree is absent or incomplete
+# instead of registering ExternalProject targets that can only fail later
+# (or worse, reusing poisoned *_DIR cache entries from an earlier layout).
+foreach(_sicnu_vendor_dep IN ITEMS geos proj gdal)
+  set(_sicnu_vendor_source "${CMAKE_SOURCE_DIR}/vendor/${_sicnu_vendor_dep}_ref")
+  if(NOT EXISTS "${_sicnu_vendor_source}/CMakeLists.txt")
+    message(FATAL_ERROR
+      "SICNU_VENDOR_GDAL=ON requires vendored dependency sources. "
+      "Missing ${_sicnu_vendor_source}/CMakeLists.txt — provision vendor/geos_ref, "
+      "vendor/proj_ref and vendor/gdal_ref or configure with SICNU_VENDOR_GDAL=OFF.")
+  endif()
+endforeach()
+
 set(SICNU_VENDOR_PREFIX "${CMAKE_BINARY_DIR}/vendor_prefix")
 file(MAKE_DIRECTORY ${SICNU_VENDOR_PREFIX})
 
@@ -171,10 +186,12 @@ macro(sicnu_use_vendored_deps)
   set(CMAKE_FIND_ROOT_PATH "${SICNU_VENDOR_PREFIX};${CMAKE_FIND_ROOT_PATH}" CACHE STRING "" FORCE)
   set(ENV{PKG_CONFIG_PATH} "${SICNU_VENDOR_PREFIX}/lib/pkgconfig:$ENV{PKG_CONFIG_PATH}")
 
-  # Set *_DIR to vendored paths so find_package(CONFIG) skips system search
-  set(GDAL_DIR "${SICNU_VENDOR_PREFIX}/lib/cmake/gdal" CACHE PATH "" FORCE)
-  set(PROJ_DIR "${SICNU_VENDOR_PREFIX}/lib/cmake/proj" CACHE PATH "" FORCE)
-  set(GEOS_DIR "${SICNU_VENDOR_PREFIX}/lib/cmake/GEOS" CACHE PATH "" FORCE)
+  # Point find_package(CONFIG) at the vendored layouts without forcing cache
+  # entries: a stale forced *_DIR outlives the vendored tree and poisons later
+  # system configures. These are directory-scoped hints for this configure only.
+  set(GDAL_DIR "${SICNU_VENDOR_PREFIX}/lib/cmake/gdal")
+  set(PROJ_DIR "${SICNU_VENDOR_PREFIX}/lib/cmake/proj")
+  set(GEOS_DIR "${SICNU_VENDOR_PREFIX}/lib/cmake/GEOS")
 
   # Also unset any cached GDAL/PROJ/GEOS paths from previous system-configure
   unset(GDAL_INCLUDE_DIR CACHE)

@@ -34,14 +34,29 @@ export CTEST_PARALLEL_LEVEL=1
 #   "InvalidParameter: warpRaster: option construction failed"
 # which masquerades as a product defect. FOUND during R0.5 (see EVIDENCE.md
 # E-2b): 5 of the 6 red 11.0 suites were this single missing data path.
+# Native Windows PROJ/GDAL do not understand the MSYS /c/... spelling, so
+# drive-letter paths must be converted before they are exported.
+_exprs_native_path() {
+  case "$1" in
+    /[A-Za-z]/*)
+      local _exprs_drive="${1:1:1}"
+      local _exprs_rest="${1:2}"
+      _exprs_rest="${_exprs_rest//\//\\}"
+      printf '%s:%s' "${_exprs_drive^^}" "$_exprs_rest"
+      ;;
+    *)
+      printf '%s' "$1"
+      ;;
+  esac
+}
 _EXPRS_VCPKG="$(pwd)/build-v12/vcpkg_installed/x64-windows"
 if [ ! -d "$_EXPRS_VCPKG/share/proj" ]; then
   _EXPRS_VCPKG="/c/deps/vcpkg/installed/x64-windows"
 fi
 if [ -d "$_EXPRS_VCPKG/share/proj" ]; then
-  export PROJ_DATA="$_EXPRS_VCPKG/share/proj"
+  export PROJ_DATA="$(_exprs_native_path "$_EXPRS_VCPKG/share/proj")"
   export PROJ_LIB="$PROJ_DATA"
 fi
 if [ -d "$_EXPRS_VCPKG/share/gdal" ]; then
-  export GDAL_DATA="$_EXPRS_VCPKG/share/gdal"
+  export GDAL_DATA="$(_exprs_native_path "$_EXPRS_VCPKG/share/gdal")"
 fi

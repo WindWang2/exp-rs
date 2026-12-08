@@ -57,25 +57,42 @@ else
   BASE_MODE="${BASE_REF} tip (shallow history — merge-base unavailable; changes others landed on the base may be included)"
   echo "[clang-tidy-lane] WARNING: no merge-base with ${BASE_REF} — ${BASE_MODE}" >&2
 fi
-FILES="$(git diff --name-only --diff-filter=ACMR "${DIFF_BASE}" -- '*.cpp' '*.cc' '*.cxx' '*.h' '*.hpp')"
-# Lint only files this configured build tree can actually compile: optional
-# targets (Python host, platform-specific tests) are not always present in
-# compile_commands.json, and clang-tidy would otherwise fail the changed-file
-# gate on a missing header/unknown flag instead of linting the diff.
-FILES="$(printf '%s\n' "${FILES}" | python3 -c 'import json, os, sys
+RAW_FILES="$(git diff --name-only --diff-filter=ACMR "${DIFF_BASE}" -- '*.cpp' '*.cc' '*.cxx' '*.h' '*.hpp')"
+# compile_commands.json contains translation units, not headers. Split the raw
+# diff before filtering so a header-only change neither disappears nor leaves
+# the changed-header filter permanently empty.
+CHANGED_HEADERS="$(printf '%s\n' "${RAW_FILES}" | grep -E '\.(h|hpp)$' || true)"
+CHANGED_SOURCES="$(printf '%s\n' "${RAW_FILES}" | grep -E '\.(cpp|cc|cxx)$' || true)"
+# Lint only implementation files this configured build tree can actually
+# compile: optional targets (Python host, platform-specific tests) are not
+# always present in compile_commands.json, and clang-tidy would otherwise fail
+# the changed-file gate on a missing header/unknown flag instead of linting
+# the diff. A filter failure is not "no changes": fail closed.
+if ! FILES="$(printf '%s\n' "${CHANGED_SOURCES}" | python3 -c 'import json, os, sys
 db = json.load(open(sys.argv[1], encoding="utf-8"))
 known = {os.path.abspath(entry["file"]) for entry in db}
 for line in sys.stdin:
     path = line.strip()
     if path and os.path.abspath(path) in known:
-        print(path)' "${BUILD_DIR}/compile_commands.json")"
-if [ -z "${FILES}" ]; then
-  echo "[clang-tidy-lane] no changed C++ files with compile_commands entries vs ${BASE_MODE} — nothing to lint"
+        print(path)' "${BUILD_DIR}/compile_commands.json")"; then
+  echo "[clang-tidy-lane] ERROR: compile_commands filter failed; refusing to silently pass" >&2
+  exit 2
+fi
+LINT_FILES="${FILES}"
+if [ -n "${CHANGED_HEADERS}" ]; then
+  if [ -n "${LINT_FILES}" ]; then
+    LINT_FILES="${LINT_FILES}"$'\n'"${CHANGED_HEADERS}"
+  else
+    LINT_FILES="${CHANGED_HEADERS}"
+  fi
+fi
+if [ -z "${LINT_FILES}" ]; then
+  echo "[clang-tidy-lane] no changed C++ files with lintable translation units vs ${BASE_MODE} — nothing to lint"
   exit 0
 fi
 
 echo "[clang-tidy-lane] linting changed files vs ${BASE_MODE}:"
-echo "${FILES}"
+echo "${LINT_FILES}"
 # .clang-tidy's HeaderFilterRegex 'src/.*' matches ANY path containing
 # "/src/" — including the build tree's fetched third parties
 # (build*/_deps/catch2-src/src/...) and vendored refs/qgis/src/... With the
@@ -103,7 +120,6 @@ root_alternation() {
     printf '(%s|%s)' "$(escape_ere "${ROOT_LOGICAL}")" "$(escape_ere "${ROOT_PHYSICAL}")"
   fi
 }
-CHANGED_HEADERS="$(printf '%s\n' "${FILES}" | grep -E '\.(h|hpp)$' || true)"
 if [ -n "${CHANGED_HEADERS}" ]; then
   ROOT_RE="$(root_alternation)"
   HEADER_FILTER="^${ROOT_RE}/($(printf '%s\n' "${CHANGED_HEADERS}" | while IFS= read -r f; do escape_ere "${f}"; done | paste -sd '|' -))$"
@@ -152,34 +168,163 @@ fi
 # once; on older clang-tidy strip the GCC-only flag from a filtered copy of
 # the compile database instead (absolute paths are preserved, so clang-tidy
 # resolves the same sources).
+#
+# Headers have no compile_commands entries of their own. When headers changed,
+# write a copy of the database with one synthetic entry per header cloned
+# from the nearest/best-matching implementation TU. That keeps LLVM 18 able
+# to lint a header-only diff instead of silently selecting nothing.
 REMOVED_ARGS=()
 TIDY_DB_DIR="${BUILD_DIR}"
+DROP_MNO=0
 if clang-tidy --help 2>&1 | grep -q -- '--removed-arg='; then
   REMOVED_ARGS+=( "--removed-arg=-mno-direct-extern-access" )
 else
   echo "[clang-tidy-lane] clang-tidy lacks --removed-arg — filtering -mno-direct-extern-access from a compile-database copy" >&2
+  DROP_MNO=1
+fi
+if [ -n "${CHANGED_HEADERS}" ] || [ "${DROP_MNO}" = "1" ]; then
   TIDY_DB_DIR="$(mktemp -d)"
-  python3 - "${BUILD_DIR}/compile_commands.json" "${TIDY_DB_DIR}/compile_commands.json" <<'PYEOF'
+  printf '%s\n' "${CHANGED_HEADERS}" > "${TIDY_DB_DIR}/changed-headers.txt"
+  if ! python3 - "${BUILD_DIR}/compile_commands.json" "${TIDY_DB_DIR}/compile_commands.json" "${DROP_MNO}" "${TIDY_DB_DIR}/changed-headers.txt" <<'PYEOF'
 import json
+import os
+import shlex
 import sys
 
-src, dst = sys.argv[1], sys.argv[2]
+src, dst, drop_flag, headers_path = sys.argv[1:5]
 with open(src, encoding="utf-8") as fh:
     db = json.load(fh)
-drop = {"-mno-direct-extern-access"}
-for entry in db:
-    if "command" in entry:
-        entry["command"] = " ".join(
-            tok for tok in entry["command"].split() if tok not in drop
-        )
-    if "arguments" in entry:
-        entry["arguments"] = [tok for tok in entry["arguments"] if tok not in drop]
+
+drop = {"-mno-direct-extern-access"} if drop_flag == "1" else set()
+
+
+def split_command(command):
+    try:
+        return shlex.split(command)
+    except ValueError:
+        return command.split()
+
+
+if drop:
+    for entry in db:
+        if "command" in entry:
+            tokens = [tok for tok in split_command(entry["command"]) if tok not in drop]
+            entry["command"] = shlex.join(tokens)
+        if "arguments" in entry:
+            entry["arguments"] = [tok for tok in entry["arguments"] if tok not in drop]
+
+with open(headers_path, encoding="utf-8") as fh:
+    headers = [line.strip() for line in fh if line.strip()]
+
+
+def absolute_entry_file(entry):
+    path = entry.get("file", "")
+    if not path:
+        return ""
+    if not os.path.isabs(path):
+        path = os.path.join(entry.get("directory", os.getcwd()), path)
+    return os.path.abspath(path)
+
+
+def common_length(left, right):
+    try:
+        return len(os.path.commonpath((left, right)))
+    except ValueError:
+        return 0
+
+
+def input_index(tokens, entry, donor_path):
+    directory = entry.get("directory", os.getcwd())
+    raw_file = entry.get("file", "")
+
+    def matches(token):
+        if token == donor_path or token == raw_file:
+            return True
+        if token.startswith("-"):
+            return False
+        candidate = token if os.path.isabs(token) else os.path.join(directory, token)
+        return os.path.abspath(candidate) == donor_path
+
+    for index, token in enumerate(tokens[:-1]):
+        if token == "-c" and matches(tokens[index + 1]):
+            return index + 1
+    for index in range(len(tokens) - 1, -1, -1):
+        if matches(tokens[index]):
+            return index
+    return -1
+
+
+def clone_for_header(donor, donor_path, header_path, serial):
+    clone = dict(donor)
+    arguments_mode = "arguments" in donor and "command" not in donor
+    if arguments_mode:
+        tokens = list(donor["arguments"])
+    elif "command" in donor:
+        tokens = split_command(donor["command"])
+    else:
+        raise ValueError("donor compile entry has neither command nor arguments")
+
+    index = input_index(tokens, donor, donor_path)
+    if index < 0:
+        raise ValueError("donor compile command does not name its input file")
+    tokens[index] = header_path
+    # A .h input is ambiguous to some compiler drivers even when the donor TU
+    # is C++; make the language explicit at the position where it applies.
+    tokens[index:index] = ["-x", "c++"]
+    if arguments_mode:
+        clone["arguments"] = tokens
+    else:
+        clone["command"] = shlex.join(tokens)
+    clone["file"] = header_path
+    if isinstance(clone.get("output"), str):
+        clone["output"] = f"{clone['output']}.clang-tidy-header-{serial}.o"
+    return clone
+
+
+if headers:
+    source_entries = []
+    for entry in db:
+        path = absolute_entry_file(entry)
+        if path.lower().endswith((".cpp", ".cc", ".cxx")):
+            source_entries.append((entry, path))
+    if not source_entries:
+        print("[clang-tidy-lane] no implementation TUs in compile_commands for header interpolation", file=sys.stderr)
+        sys.exit(2)
+
+    errors = []
+    for serial, header in enumerate(headers):
+        header_path = os.path.abspath(header)
+        header_dir = os.path.dirname(header_path)
+        header_stem = os.path.splitext(os.path.basename(header_path))[0].lower()
+        donor_pair = None
+        donor_key = (-1, -1)
+        for candidate in source_entries:
+            candidate_dir = os.path.dirname(candidate[1])
+            candidate_stem = os.path.splitext(os.path.basename(candidate[1]))[0].lower()
+            key = (common_length(header_dir, candidate_dir), int(candidate_stem == header_stem))
+            if key > donor_key:
+                donor_key = key
+                donor_pair = candidate
+        try:
+            db.append(clone_for_header(donor_pair[0], donor_pair[1], header_path, serial))
+        except (TypeError, ValueError) as exc:
+            errors.append(f"{header}: {exc}")
+    if errors:
+        for error in errors:
+            print(f"[clang-tidy-lane] cannot synthesize compile command for {error}", file=sys.stderr)
+        sys.exit(2)
+    print(f"[clang-tidy-lane] added {len(headers)} synthetic header compile command(s)", file=sys.stderr)
+
 with open(dst, "w", encoding="utf-8") as fh:
     json.dump(db, fh)
 PYEOF
+  then
+    echo "[clang-tidy-lane] ERROR: could not prepare the clang-tidy compile database; refusing to silently pass" >&2
+    exit 2
+  fi
 fi
 # shellcheck disable=SC2086 — filenames from git cannot contain spaces here
 # (repo convention); xargs keeps the invocation one process per batch.
-echo "${FILES}" | xargs clang-tidy -p "${TIDY_DB_DIR}" --warnings-as-errors='*' \
+echo "${LINT_FILES}" | xargs clang-tidy -p "${TIDY_DB_DIR}" --warnings-as-errors='*' \
   "${REMOVED_ARGS[@]}" \
   "${EXTRA_ARGS[@]}" --header-filter="${HEADER_FILTER}"

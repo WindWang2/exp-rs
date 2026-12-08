@@ -34,12 +34,13 @@ Design rules (mirrors TEST_INFRA.md + docs/verification/PLATFORM_EVIDENCE.md):
 Usage:
     python3 scripts/verification_ladder.py --build-dir build \
         [--lanes L0,L1,L2] [--until L5] [--resume] [--json out.json] \
-        [--build-jobs 8] [--timeout-scale 1.0] [--list] [--strict]
+        [--build-jobs N] [--timeout-scale 1.0] [--list] [--strict]
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -225,6 +226,97 @@ def find_binary(build_dir: Path, name: str) -> Path | None:
     return None
 
 
+def _add_file_stat(digest: "hashlib._Hash", path: Path,
+                   root: Path | None = None) -> bool:
+    """Add a deterministic file identity fragment (path, size, mtime)."""
+    try:
+        stat = path.lstat()
+    except OSError:
+        return False
+    rel = path.relative_to(root).as_posix() if root else path.as_posix()
+    digest.update(rel.encode("utf-8", "surrogateescape") + b"\0")
+    digest.update(f"{stat.st_size}:{stat.st_mtime_ns}\0".encode("ascii"))
+    return True
+
+
+def _add_tree_stats(digest: "hashlib._Hash", root: Path) -> int:
+    """Fingerprint a build-artifact directory in deterministic order."""
+    count = 0
+    if not root.is_dir():
+        return count
+    for base, dirnames, filenames in os.walk(root):
+        dirnames.sort()
+        filenames.sort()
+        for filename in filenames:
+            if _add_file_stat(digest, Path(base) / filename, root):
+                count += 1
+    return count
+
+
+def binary_identity(binary: Path, current_sha: str) -> str:
+    digest = hashlib.sha256()
+    digest.update(f"binary\0{current_sha}\0".encode("ascii", "replace"))
+    _add_file_stat(digest, binary)
+    return digest.hexdigest()
+
+
+def target_identity(build_dir: Path, target: str, current_sha: str) -> str:
+    """Identity for a CMake target pass: source revision plus the target's
+    artifact/deps mtime set. This is intentionally not just the git SHA — a
+    rebuild at the same revision must invalidate the recorded compile pass."""
+    digest = hashlib.sha256()
+    digest.update(f"target\0{target}\0{current_sha}\0".encode("utf-8", "replace"))
+    _add_file_stat(digest, build_dir / "CMakeCache.txt")
+    artifact_count = 0
+    for root in (build_dir / "CMakeFiles" / f"{target}.dir",
+                 build_dir / "tests" / "CMakeFiles" / f"{target}.dir"):
+        artifact_count += _add_tree_stats(digest, root)
+    digest.update(f"artifacts:{artifact_count}\0".encode("ascii"))
+    return digest.hexdigest()
+
+
+def ctest_registration_identity(build_dir: Path, current_sha: str) -> str:
+    """Identity for a ctest pass: source revision plus the generated ctest
+    registration content (including Catch2 discovery include files)."""
+    digest = hashlib.sha256()
+    digest.update(f"ctest\0{current_sha}\0".encode("ascii", "replace"))
+    count = 0
+    for base, dirnames, filenames in os.walk(build_dir):
+        dirnames.sort()
+        filenames.sort()
+        for filename in filenames:
+            if filename != "CTestTestfile.cmake" and not filename.endswith("_include.cmake"):
+                continue
+            path = Path(base) / filename
+            try:
+                data = path.read_bytes()
+            except OSError:
+                continue
+            rel = path.relative_to(build_dir).as_posix()
+            digest.update(rel.encode("utf-8", "surrogateescape") + b"\0")
+            digest.update(str(len(data)).encode("ascii") + b"\0")
+            digest.update(data)
+            count += 1
+    digest.update(f"registrations:{count}\0".encode("ascii"))
+    return digest.hexdigest()
+
+
+def item_identity(kind: str, build_dir: Path, name: str, current_sha: str,
+                  asan_dir: Path | None = None) -> str | None:
+    """Identity a resumed pass must match, for every executable item kind."""
+    if kind in ("test", "bench"):
+        binary = find_binary(build_dir, name)
+        return binary_identity(binary, current_sha) if binary else None
+    if kind == "asan-test":
+        binary = find_binary(asan_dir, name) if asan_dir else None
+        return binary_identity(binary, current_sha) if binary else None
+    if kind == "target":
+        return target_identity(build_dir, name, current_sha)
+    if kind == "ctest":
+        return ctest_registration_identity(build_dir, current_sha)
+    return None
+
+
 def host_capabilities() -> dict:
     """Capability declarations for the executing host (Platform 11.0):
     reported verbatim in the results JSON and consulted by per-item
@@ -404,8 +496,8 @@ def load_state(path: Path) -> dict:
 
 def _default_build_jobs() -> int:
     """Shared-host memory governance (R13-I): an externally pinned
-    CMAKE_BUILD_PARALLEL_LEVEL always wins over the local heuristic, so a
-    caller's -j2 can never be silently amplified by this script."""
+    CMAKE_BUILD_PARALLEL_LEVEL always wins over the default, so a caller's
+    -j2 can never be silently amplified by this script."""
     env = os.environ.get("CMAKE_BUILD_PARALLEL_LEVEL")
     if env:
         try:
@@ -417,7 +509,7 @@ def _default_build_jobs() -> int:
             raise SystemExit(
                 f"CMAKE_BUILD_PARALLEL_LEVEL must be >= 1, got {env!r}")
         return value
-    return min(8, os.cpu_count() or 2)
+    return min(2, os.cpu_count() or 1)
 
 
 def main() -> int:
@@ -434,7 +526,8 @@ def main() -> int:
     parser.add_argument("--build-jobs", type=int, default=None,
                         help="parallel jobs for build targets (bounded; env "
                              "CMAKE_BUILD_PARALLEL_LEVEL sets the default; "
-                             "default without a pin: min(8, cpus))")
+                             "default without a pin: min(2, cpus); larger "
+                             "values are an explicit opt-in for larger hosts)")
     parser.add_argument("--ctest-jobs", type=int, default=1,
                         help="parallel jobs for the L8 ctest lane (default 1)")
     parser.add_argument("--timeout-scale", type=float, default=1.0,
@@ -500,8 +593,10 @@ def main() -> int:
     state_path = build_dir / "verification-ladder-state.json"
     state = load_state(state_path)
     try:
-        current_sha = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True,
-                                     text=True, timeout=15).stdout.strip()
+        repo_root = Path(__file__).resolve().parent.parent
+        sha_probe = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True,
+                                   text=True, timeout=15, cwd=repo_root)
+        current_sha = sha_probe.stdout.strip() if sha_probe.returncode == 0 else "unknown"
     except (subprocess.TimeoutExpired, OSError):
         current_sha = "unknown"
     env = governed_env(build_dir)
@@ -521,6 +616,7 @@ def main() -> int:
     # status stays honest, but the aggregate must not read "PASSED" for a run
     # that executed nothing.
     executed = 0
+    resumed = 0
     planned = 0
 
     for lane in lanes:
@@ -546,18 +642,13 @@ def main() -> int:
                 continue
             prior = state.get(f"{lane}:{label}")
             if args.resume and prior and prior.get("status") == "passed":
-                # A recorded pass is only reusable for the SAME binary and
-                # source state: a rebuilt executable invalidates the verdict.
-                import hashlib
-                binary = find_binary(build_dir, name) if kind in ("test", "bench") else None
-                prior_stale = False
-                if kind in ("test", "bench"):
-                    if binary is None:
-                        prior_stale = True
-                    elif prior.get("identity") != hashlib.sha1(
-                        f"{binary.stat().st_mtime_ns}:{current_sha}".encode()
-                    ).hexdigest():
-                        prior_stale = True
+                # A recorded pass is reusable only when the identity recorded
+                # for its item kind still matches. Missing identities (older
+                # state files, or kinds that used to be unchecked) fail closed.
+                asan_dir = Path(args.asan_build_dir).resolve() if args.asan_build_dir else None
+                identity = item_identity(kind, build_dir, name, current_sha, asan_dir)
+                prior_stale = (current_sha == "unknown" or identity is None
+                               or prior.get("identity") != identity)
                 if not prior_stale:
                     item.update(status="passed", note="resumed from state file",
                                 elapsed_s=0.0)
@@ -616,13 +707,10 @@ def main() -> int:
             print(f"  [{item['status']}] {label} ({item.get('elapsed_s', '-')}s)")
             lane_result["items"].append(item)
             entry = {"status": item["status"]}
-            if kind in ("test", "bench"):
-                import hashlib
-                binary = find_binary(build_dir, name)
-                if binary is not None:
-                    entry["identity"] = hashlib.sha1(
-                        f"{binary.stat().st_mtime_ns}:{current_sha}".encode()
-                    ).hexdigest()
+            asan_dir = Path(args.asan_build_dir).resolve() if args.asan_build_dir else None
+            identity = item_identity(kind, build_dir, name, current_sha, asan_dir)
+            if identity is not None:
+                entry["identity"] = identity
             state[f"{lane}:{label}"] = entry
             # persist per item: an interrupted run still resumes, and a
             # recorded pass is never older than the last completed item
@@ -643,14 +731,18 @@ def main() -> int:
         for _item in _lr["items"]:
             planned += 1
             if _item["status"] == "passed":
-                executed += 1
+                if _item.get("note") == "resumed from state file":
+                    resumed += 1
+                else:
+                    executed += 1
     results["executed_items"] = executed
+    results["resumed_items"] = resumed
     results["planned_items"] = planned
     if planned and executed == 0:
         overall_ok = False
         print("\nOVERALL NOTE: no item actually executed "
-              f"({planned} planned, 0 executed) — this run produced no "
-              "evidence and is not a pass.")
+              f"({planned} planned, 0 executed, {resumed} resumed) — this run produced no "
+              "new evidence and is not a pass.")
 
     results["overall"] = "passed" if overall_ok else "attention"
     if args.json:

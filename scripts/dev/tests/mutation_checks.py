@@ -137,14 +137,21 @@ def run_class(copy_root: Path, mutation: Mutation) -> subprocess.CompletedProces
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = list(argv or [])
     only = None
-    if argv and argv[0] == "--filter":
+    if argv:
+        if len(argv) != 2 or argv[0] != "--filter" or not argv[1]:
+            print("usage: mutation_checks.py [--filter <substring>]", file=sys.stderr)
+            return 2
         only = argv[1]
 
     results = []
+    skipped = []
+    matched = 0
     for mutation in MUTATIONS:
         if only and only not in mutation.name:
             continue
+        matched += 1
         with tempfile.TemporaryDirectory(prefix="devtools-mutation-") as tmp:
             copy_root = Path(tmp) / "repo"
             shutil.copytree(DEV_DIR, copy_root / "scripts" / "dev")
@@ -152,7 +159,7 @@ def main(argv: list[str] | None = None) -> int:
             text = tool.read_text(encoding="utf-8")
             if mutation.old not in text:
                 print(f"SKIP {mutation.name}: pattern no longer matches {mutation.tool}")
-                results.append((mutation.name, "skipped"))
+                skipped.append(mutation.name)
                 continue
             tool.write_text(text.replace(mutation.old, mutation.new, 1),
                             encoding="utf-8")
@@ -174,13 +181,22 @@ def main(argv: list[str] | None = None) -> int:
                 tail = "\n".join((mutated_run.stdout or "").splitlines()[-8:])
                 print("  mutated-run tail:\n    " + tail.replace("\n", "\n    "))
 
+    if matched == 0:
+        print("no mutation matched", file=sys.stderr)
+        return 2
+
     bad = [name for name, verdict in results if verdict != "pass"]
     print()
     print(f"mutation checks: {len(results) - len(bad)}/{len(results)} proved the "
-          f"tests can fail")
+          f"tests can fail; {len(skipped)} skipped")
     if bad:
         print("NOT PROVEN: " + ", ".join(bad))
+    if skipped:
+        print("SKIPPED (pattern drift; proof incomplete): " + ", ".join(skipped))
+    if bad:
         return 1
+    if skipped:
+        return 2
     return 0
 
 

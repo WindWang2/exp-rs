@@ -517,12 +517,11 @@ if(SICNU_BUILD_OTB)
     set(ITK_BUILD_DOCUMENTATION OFF CACHE BOOL "" FORCE)
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/itk_ref/CMakeLists.txt")
         add_subdirectory(itk_ref)
-    elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/itk_ref")
-        message(WARNING "SICNU_BUILD_OTB=ON but itk_ref/CMakeLists.txt is missing — skipping ITK")
-        set(_sicnu_otb_ok FALSE)
     else()
-        message(WARNING "SICNU_BUILD_OTB=ON but itk_ref/ is missing — skipping ITK (vendored OTB build will not work without it)")
-        set(_sicnu_otb_ok FALSE)
+        message(FATAL_ERROR
+            "SICNU_BUILD_OTB=ON requires the optional vendored ITK tree at "
+            "itk_ref/CMakeLists.txt. Provision itk_ref or configure with SICNU_BUILD_OTB=OFF; "
+            "silently skipping ITK would make the ci-full preset lie about OTB coverage.")
     endif()
 
     # Tell OTB where to find the built ITK
@@ -555,30 +554,31 @@ if(SICNU_BUILD_OTB)
     endforeach()
     set(Module_OTBTestKernel OFF CACHE BOOL "" FORCE)
 
-    # Tell OTB where to find GDAL
-    find_path(GDAL_INCLUDE_DIR gdal.h HINTS /usr/include/gdal)
-    find_library(GDAL_LIBRARY NAMES gdal)
-    set(GDAL_INCLUDE_DIRS "${GDAL_INCLUDE_DIR}" CACHE PATH "" FORCE)
-    set(GDAL_LIBRARIES "${GDAL_LIBRARY}" CACHE STRING "" FORCE)
-    set(GDAL_FOUND TRUE CACHE BOOL "" FORCE)
+    # Tell OTB where to find GDAL. The main project has already required
+    # GDAL::GDAL, but OTB consumes the legacy variables; derive them honestly
+    # and fail the explicit OTB build if they cannot be determined.
 
-    # OTB requires Boost (filesystem, serialization).
-    # Use vendored Boost headers + system Boost libraries
-    set(SICNU_BOOST_INCLUDE_DIR "${CMAKE_SOURCE_DIR}/refs/boost" CACHE PATH "Vendored Boost include directory")
-
-    # Find system Boost libraries
-    find_library(Boost_FILESYSTEM_LIBRARY NAMES boost_filesystem)
-    find_library(Boost_SERIALIZATION_LIBRARY NAMES boost_serialization)
+    # OTB requires Boost (filesystem, serialization). Headers must match the
+    # system runtime ABI; refs/boost is only one optional candidate and may be
+    # absent or carry a different minor version.
+    include(sicnu_boost)
+    sicnu_resolve_boost_for_otb(SICNU_BOOST_INCLUDE_DIR SICNU_BOOST_VERSION)
+    set(Boost_FILESYSTEM_LIBRARY "${SICNU_BOOST_FILESYSTEM_LIBRARY}")
+    set(Boost_SERIALIZATION_LIBRARY "${SICNU_BOOST_SERIALIZATION_LIBRARY}")
 
     if(Boost_FILESYSTEM_LIBRARY AND Boost_SERIALIZATION_LIBRARY)
         message(STATUS "Found system Boost libraries: ${Boost_FILESYSTEM_LIBRARY}")
         # Create imported targets
-        add_library(Boost::filesystem STATIC IMPORTED)
+        if(NOT TARGET Boost::filesystem)
+            add_library(Boost::filesystem STATIC IMPORTED)
+        endif()
         set_target_properties(Boost::filesystem PROPERTIES
             IMPORTED_LOCATION "${Boost_FILESYSTEM_LIBRARY}"
             INTERFACE_INCLUDE_DIRECTORIES "${SICNU_BOOST_INCLUDE_DIR}"
         )
-        add_library(Boost::serialization STATIC IMPORTED)
+        if(NOT TARGET Boost::serialization)
+            add_library(Boost::serialization STATIC IMPORTED)
+        endif()
         set_target_properties(Boost::serialization PROPERTIES
             IMPORTED_LOCATION "${Boost_SERIALIZATION_LIBRARY}"
             INTERFACE_INCLUDE_DIRECTORIES "${SICNU_BOOST_INCLUDE_DIR}"
@@ -594,8 +594,8 @@ if(SICNU_BUILD_OTB)
     set(Boost_INCLUDE_DIR "${SICNU_BOOST_INCLUDE_DIR}")
     set(Boost_FILESYSTEM_FOUND TRUE)
     set(Boost_SERIALIZATION_FOUND TRUE)
-    set(Boost_VERSION "1.84.0")
-    set(Boost_VERSION_STRING "1.84.0")
+    set(Boost_VERSION "${SICNU_BOOST_VERSION}")
+    set(Boost_VERSION_STRING "${SICNU_BOOST_VERSION}")
     set(Boost_USE_STATIC_LIBS ON)
     set(Boost_USE_MULTITHREADED ON)
     
@@ -636,6 +636,14 @@ if(SICNU_BUILD_OTB)
             find_library(GDAL_LIBRARY NAMES gdal PATHS /usr/lib /usr/local/lib)
         endif()
     endif()
+    if(NOT GDAL_INCLUDE_DIR OR NOT GDAL_LIBRARY)
+        message(FATAL_ERROR
+            "SICNU_BUILD_OTB=ON requires a resolvable GDAL include directory and library; "
+            "refusing to force GDAL_FOUND=TRUE for a NOTFOUND dependency")
+    endif()
+    set(GDAL_INCLUDE_DIRS "${GDAL_INCLUDE_DIR}")
+    set(GDAL_LIBRARIES "${GDAL_LIBRARY}")
+    set(GDAL_FOUND TRUE)
     # Skip GDAL config checking (try_run tests fail on Linux due to empty TEMP var)
     set(GDAL_CONFIG_CHECKING OFF CACHE BOOL "Tests to check gdal config." FORCE)
 
@@ -655,12 +663,11 @@ if(SICNU_BUILD_OTB)
     # TinyXML init skips find_package when pre-set.
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/otb_ref/CMakeLists.txt")
         add_subdirectory(otb_ref)
-    elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/otb_ref")
-        message(WARNING "SICNU_BUILD_OTB=ON but otb_ref/CMakeLists.txt is missing — skipping OTB")
-        set(_sicnu_otb_ok FALSE)
     else()
-        message(WARNING "SICNU_BUILD_OTB=ON but otb_ref/ is missing — skipping OTB")
-        set(_sicnu_otb_ok FALSE)
+        message(FATAL_ERROR
+            "SICNU_BUILD_OTB=ON requires the optional vendored OTB tree at "
+            "otb_ref/CMakeLists.txt. Provision otb_ref or configure with SICNU_BUILD_OTB=OFF; "
+            "silently skipping OTB would make the ci-full preset lie about OTB coverage.")
     endif()
 
     if(_sicnu_otb_ok)

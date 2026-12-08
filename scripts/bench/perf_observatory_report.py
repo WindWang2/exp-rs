@@ -5,7 +5,8 @@ The Performance Observatory writes one `sicnu-perf-observatory/1` JSON record
 per workload (see `tests/perf/perf_observatory.h`). This tool is the consumer
 side of that contract:
 
-  validate <dir>                 schema + required-field check (CI gate)
+  validate <dir> [--expect N]    schema + required-field + record-floor check
+                                 (CI gate)
   merge    <dir> --out f.json    fold a collection into one report
   compare  <before> <after>      machine-independent structural comparison
   report   <dir> --out f.md      Markdown that keeps MEASURED numbers,
@@ -15,8 +16,9 @@ side of that contract:
 Design rules that fall out of the harness contract:
 
   * Structural indicators (scale, counts, complexity rungs, filesystem
-    operation counts) must be IDENTICAL across runs on the same build. They
-    are what `compare` gates on.
+    operation counts) and the workload set itself must be IDENTICAL across
+    runs on the same build. They are what `compare` gates on; a workload
+    present on only one side is a structural divergence.
   * Timings (wall/cpu/rss/io) are machine-relative and never asserted equal;
     they are reported as deltas, never as gates.
   * A metric that is `null` with a reason stays null everywhere. No zeros are
@@ -32,6 +34,9 @@ import os
 import sys
 
 SCHEMA = "sicnu-perf-observatory/1"
+# The observatory catalog size. validate defaults to this floor so a truncated
+# run cannot report zero problems over zero evidence.
+EXPECTED_RECORDS = 13
 
 # Fields every record must carry for the schema to be usable by the report tool.
 REQUIRED = (
@@ -62,23 +67,36 @@ STRUCTURAL_KEYS = (
 )
 
 
-def load_dir(path: str) -> dict:
-    """Reads every `*.json` in `path`; keeps only well-formed observatory records."""
+def load_dir(path: str) -> tuple[dict, list[tuple[str, str]]]:
+    """Reads every `*.json` in `path`.
+
+    Returns (records, skipped). Files of another schema are foreign artifacts
+    and ignored; an unreadable file or an observatory record without a
+    workload key is evidence the collection is damaged, so it is reported in
+    `skipped` as (filename, reason) instead of vanishing silently.
+    """
     records = {}
+    skipped = []
     for fname in sorted(glob.glob(os.path.join(path, "*.json"))):
         try:
             with open(fname, encoding="utf-8") as fh:
                 rec = json.load(fh)
-        except (json.JSONDecodeError, OSError):
+        except (json.JSONDecodeError, OSError) as exc:
+            skipped.append((fname, "unreadable JSON: %s" % exc))
             continue
-        if isinstance(rec, dict) and rec.get("schema") == SCHEMA:
-            workload = rec.get("workload")
-            if not isinstance(workload, str) or not workload:
-                print("skip %s: observatory record has no workload key" % fname,
-                      file=sys.stderr)
-                continue
-            records[workload] = rec
-    return records
+        if not isinstance(rec, dict) or rec.get("schema") != SCHEMA:
+            continue
+        workload = rec.get("workload")
+        if not isinstance(workload, str) or not workload:
+            skipped.append((fname, "observatory record has no workload key"))
+            continue
+        records[workload] = rec
+    return records, skipped
+
+
+def _warn_skipped(command: str, skipped: list[tuple[str, str]]) -> None:
+    for fname, reason in skipped:
+        print("%s: skip %s: %s" % (command, fname, reason), file=sys.stderr)
 
 
 def _dig(rec: dict, path: tuple):
@@ -102,11 +120,16 @@ def _norm(value):
 # --------------------------------------------------------------------------- #
 
 def cmd_validate(args) -> int:
-    records = load_dir(args.dir)
-    problems = []
-    if not records:
-        print("validate: no observatory records found in %s" % args.dir)
+    if args.expect < 0:
+        print("validate: --expect must be >= 0", file=sys.stderr)
         return 2
+    records, skipped = load_dir(args.dir)
+    problems = []
+    for fname, reason in skipped:
+        problems.append("%s: skipped damaged record (%s)" % (fname, reason))
+    if len(records) < args.expect:
+        problems.append("record count %d is below the expected minimum %d"
+                        % (len(records), args.expect))
     for name, rec in sorted(records.items()):
         for field in REQUIRED:
             if field not in rec:
@@ -125,6 +148,9 @@ def cmd_validate(args) -> int:
         print("  SCHEMA  %s" % problem)
     print("validate: %d records, %d schema problems (schema %s)"
           % (len(records), len(problems), SCHEMA))
+    if not records:
+        print("validate: no observatory records found in %s" % args.dir)
+        return 2
     return 1 if problems else 0
 
 
@@ -133,7 +159,8 @@ def cmd_validate(args) -> int:
 # --------------------------------------------------------------------------- #
 
 def cmd_merge(args) -> int:
-    records = load_dir(args.dir)
+    records, skipped = load_dir(args.dir)
+    _warn_skipped("merge", skipped)
     if not records:
         print("merge: no records in %s" % args.dir, file=sys.stderr)
         return 2
@@ -154,8 +181,9 @@ def cmd_merge(args) -> int:
 # --------------------------------------------------------------------------- #
 
 def cmd_compare(args) -> int:
-    before = load_dir(args.before)
-    after = load_dir(args.after)
+    before, before_skipped = load_dir(args.before)
+    after, after_skipped = load_dir(args.after)
+    _warn_skipped("compare", before_skipped + after_skipped)
     if not before or not after:
         print("compare: empty collection (before=%d after=%d)" % (len(before), len(after)),
               file=sys.stderr)
@@ -206,9 +234,7 @@ def cmd_compare(args) -> int:
             print("  trend %-42s wall %8.1f -> %8.1f ms (%+.1f%%)"
                   % (name, bw, aw, pct))
 
-    if divergent:
-        return 1
-    return 0
+    return 1 if divergent or only_in else 0
 
 
 # --------------------------------------------------------------------------- #
@@ -224,7 +250,8 @@ def _fmt(value, unit=""):
 
 
 def cmd_report(args) -> int:
-    records = load_dir(args.dir)
+    records, skipped = load_dir(args.dir)
+    _warn_skipped("report", skipped)
     if not records:
         print("report: no records in %s" % args.dir, file=sys.stderr)
         return 2
@@ -364,6 +391,8 @@ def main(argv=None) -> int:
 
     p = sub.add_parser("validate")
     p.add_argument("dir")
+    p.add_argument("--expect", type=int, default=EXPECTED_RECORDS,
+                   help="minimum workload record count required (default: %(default)s)")
     p.set_defaults(func=cmd_validate)
 
     p = sub.add_parser("merge")
