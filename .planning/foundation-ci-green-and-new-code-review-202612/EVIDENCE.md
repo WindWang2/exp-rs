@@ -26,6 +26,13 @@
 | R2 | 子代理 #2 对抗审查 23 新文件（全读） | REVIEW_LOG Review #1：2×P1 + 3×P2 + 8×P3 + 1 suspect + 6 justified 复核成立 | R2-01/R2-02 回归：test_results_panel_wave3_modal_refresh / test_dialog_wave3_pool_marshal；R2-03/R2-13 锁：test_output_catalog 新增 2 用例 | 6823700f1c（P1×2 + P2 部分 + P3×5 + suspect；R2-04/10 → deferred-2265；R2-03 双站点 + R2-08/11 justified） | 待构建闭包后统一跑 | 6823700f1c | 构建后 |
 | R5/R6 | sleep 清偿 | 基线 128（`scan_sleep_assert.py --root .`）；池 = 全部非 PR 文件 | — | 21 文件、63 正向站点 → `waitUntil(谓词, 预算, 描述)`；负向 oracle（约 20 处，"窗口内无事发生"即 oracle）与 deadline 循环（3 处）保留并记录 | 复扫 `sleep_assert_sites=65`（≤68 达成；65 含 R1 排水提交再清的 2 处）；替换文件编译验证随闭包 | ca8ee4598b + 9ca6c7ce04 + a95c62737b | 数值达成；编译待验 |
 | R7 | 台账真相 | ADR `uniq -d` 空（唯一）；CHANGELOG 命中 0 → 补齐 | — | CHANGELOG 补 2 节 + 3 节标 PR 号 + sweep 节（命中 7 ≥ 3）；adr/README 补 196 行完整索引 + review/r6 链接（4 链接 test -e OK） | `ls docs/adr \| awk -F- '{print $1}' \| sort \| uniq -d` = 空；`grep -cE '2253\|…\|2261' CHANGELOG.md` = 7 | 8a8a5d6b53 | ✓ |
+| R1 | #3656 CI 转绿 | CI 证据（BASELINE §2）+ 机制互证（D-006）；修复 = terminal 观测后 `waitUntilIdleForTests()` 排水 + 起始等待条件化（a95c62737b，6 用例统一） | 无新增失败用例可写（修复前二进制未曾在本机构建——排水修复先于闭包完成，无法跑修复前 20 次对照；判定不依赖复现率，见 D-006） | a95c62737b + a95c 同族修正 9ca6c7ce04/760435f5b0/8c2d9e98d5 | `ctest -R "Classification Task Center" -j1 --repeat until-fail:20` → 100% / exit 0（6 用例 × 20 轮，32.5s）；`ctest -R test_workflow_crash_recovery_r4 -j1 --repeat until-fail:20` → exit 0（gate 1 字面命令，283s；此前一次失败系 `workflow_crash_helper` 未构建，补建后全绿） | a95c62737b | ✓ |
+| R8 | tier=platform + 复核 + 验证批次 | 子代理 #3 Standards 审查（REVIEW_LOG Review #3，11 发现全处置，3491a0841b） | 构建期发现并修复 4 处测试转换编译/逻辑错误（括号 ×11、plain-bool .load ×3、completed 声明、TTL 谓词驱动）| 9ca6c7ce04/760435f5b0/8c2d9e98d5 等见 git log | **V1** crash_recovery repeat20 exit 0；**V2** wave3 3/3；**V3** output_catalog+mcp_resources+results_panel 29/29；**V4** 20 个 R5 转换族 86/86（TTL 修复后补跑 4/4）；**V5 gate 2** `ctest -L tier=platform -j1 --timeout 600` → **100% (5/5) exit 0**（Windows 子集被跳过仅因 Tier 1 失败的证明） | 3491a0841b 等 | ✓ |
+
+### 构建期环境事实
+
+- gcc-16 (cachyos) Debug 全量调试信息下多次瞬时 `internal compiler error: Segmentation fault`（dwarf2out）与 `ld signal 11`——同轮重跑即恢复（对象缓存命中），非代码缺陷；`-j2` 全程未放宽，RSS 峰值 52%。
+- 首次构建 exit 2（ICE×69+ld×1），第二次重跑 exit 0；验证批次构建经 7 轮迭代收敛（每轮修 1-2 处转换错误 + 工具链瞬态）。
 
 ## OUT_OF_SCOPE
 

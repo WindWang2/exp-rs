@@ -19,7 +19,14 @@ Track: `zcode/foundation-ci-green-and-new-code-review-202612` · baseline `origi
 
 ## R1 根因与判定（抖动 vs 回归）
 
-（待构建后回填：本机 20 次重复复现记录 + 修复后 20 次全绿。）
+**机制**（代码路径互证，DECISIONS D-006）：CI 上 #3656 在 5 断言全过后以堆损坏中止；`getTaskInfo` 观测到 Canceled 的时刻在 `finishTerminal→notify` 内，而 JobEngine worker 线程此后仍要执行 runOperatorJob 尾部（executor/context 析构 + TaskCenter `flushPendingSignals` 堆操作）；测试函数随即返回（销毁捕获的 worker）并退出进程 → 进程退出静态析构与该尾部并发 → glibc 在下一次 malloc 检测到堆元数据损坏。排除项：watchdog 路径（默认 30s，0.34s 用例内不可能触发）、Trace statics（默认无 sink，`enabled()==false` 直接返回）。
+
+**修复**（tests/**，a95c62737b）：6 个用例统一在观测 terminal 后调用 `JobEngine::waitUntilIdleForTests()` 排水——引擎自身 343a6ed920 已写明的纪律（"callers releasing captured state must use the idle/shutdown helpers"）；两个取消用例的起始 `for+sleep(1ms)` 换成 `waitUntil` 条件等待。oracle 强度不变（原 5 断言全保留 + 有界排水断言）。`task_center.{cpp,h}` 属开放 PR #2263 → 生产侧加固指向该 PR。
+
+**本机验证**（构建闭包完成后）：
+- `ctest -R "Classification Task Center" -j1 --repeat until-fail:20` → **100% passed（6 用例 × 20 轮）exit 0**（32.5s）。
+- `ctest -R test_workflow_crash_recovery_r4 -j1 --repeat until-fail:20 --timeout 1800`（gate 1 字面命令）→ **exit 0**（283s）。注：修复前无法在本机跑该家族对照——排水修复先于构建闭包就位；首轮 V1 曾 2 例失败，根因是 `workflow_crash_helper` 辅助二进制未构建（execve 失败），补建后全绿，非产品缺陷。
+- 诚实声明：GOAL 原文所指 #5807（`edge: an empty DAG is refused...`）在 12-07 CI 运行日志中并无失败记录（BASELINE §2）；本 track 以断言原文 #3656 为准修复主干红，gate 1 的字面命令仍按原文执行并通过。
 
 ## 复审处置表（Review #1 — 子代理 #2，独立全库视角）
 
@@ -56,8 +63,25 @@ Track: `zcode/foundation-ci-green-and-new-code-review-202612` · baseline `origi
 
 ## Test evidence（local only — no CI）
 
-（待构建闭包后回填：configure/build/ctest 命令 + 退出码。）
+Configure（EVIDENCE E0.9）：`cmake --preset dev-default -DOpenCV_DIR=/home/kevin/.cache/exp-rs-agent/opencv5-prefix/lib/cmake/opencv5` → exit 0（首跑无 OpenCV_DIR exit 1，如实记录）。Generator: Unix Makefiles，Debug；`CMAKE_BUILD_PARALLEL_LEVEL=2`、`ctest -j1` 全程；RSS 峰值 52%、load 峰值 9.3（上限 24）——Build resources 硬约束未违反。gcc-16 Debug 下的多次瞬时 ICE/ld 段错误经同轮重跑恢复（非代码缺陷，EVIDENCE 构建期节）。
+
+验证批次（`QT_QPA_PLATFORM=offscreen`，全部 ctest 退出码为真实捕获）：
+
+| 验证 | 命令 | 结果 |
+| --- | --- | --- |
+| R1 主验证 | `ctest -R "Classification Task Center" -j1 --repeat until-fail:20` | **100% passed（6×20 轮）exit 0** |
+| R1 gate 1 字面命令 | `ctest -R test_workflow_crash_recovery_r4 -j1 --repeat until-fail:20 --timeout 1800` | **exit 0** |
+| wave3 回归（R2-01/R2-02） | `ctest -R "wave3" -j1` | 100% (3/3) exit 0 |
+| R2 修复族 | `ctest -R "test_output_catalog\|test_mcp_resources\|test_results_panel" -j1` | 100% (29/29) exit 0（含非 ASCII 导出、staging bait、blob symlink/manifest 新用例） |
+| R5 转换族（20 个家族） | `ctest -R "<R5 触及家族 regex>" -j1 --timeout 900` | 86/86（TTL 谓词修复后补跑 4/4）exit 0 |
+| **gate 2** | `ctest -L tier=platform -j1 --timeout 600` | **100% (5/5) exit 0**（Windows 子集在 CI 被跳过仅因 Tier 1 失败的证明） |
+| 存在性断言（runbook 6） | goal-template 两条命令 | 输出为空 → PASS |
+
+**Completion gate 终态**：1 ✓（含 #5807 家族 repeat20 全绿）· 2 ✓ · 3 ✓（`grep -cE '^\| (P1\|P2\|P3) \|' PR_BODY.md` = 13，open = 0）· 4 ✓（`sleep_assert_sites=65` ≤ 68）· 5 ✓（ADR `uniq -d` 空；CHANGELOG 7 命中）· 6 ✓（REVIEW_LOG `P0`/`P1 open` = 0；三份审查在位）· 7 ✓（不可判定词 0）。
 
 ## 剩余清单
 
-（收口时回填。）
+- `deferred-owned-by-2265`：R2-04（cog_remote 私网门不对称）、R2-10（verdict 非字符串 LogicError）——随 #2265。
+- `deferred-owned-by-2263`：R1 的生产侧加固（task_center 取消路径；本 PR 只动 tests/**）——随 #2263。
+- OUT_OF_SCOPE（EVIDENCE 节）：governance_tools/outputs_commands/mcp_resources 的 string→path ACP 统一；vendored QgsTask 未 start 即 cancel 的双 mutex release（src/core，只读）。
+- R5 保留站点（约 20 处负向 oracle + 3 处 deadline 循环）与 65 个残余 pair 的完整清单在 EVIDENCE/`scan_sleep_assert.py --json`。
