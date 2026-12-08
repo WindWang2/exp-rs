@@ -11,8 +11,10 @@
 //     classIds[k], classIds strictly ascending.
 //   * Per class c a binary sub-problem is built with target
 //     t = [label == classIds[c]].
-//   * Platt: logistic regression on the 1-D score, p = 1/(1+exp(A*s+B)),
-//     fitted by Newton iterations (deterministic, no RNG).
+//   * Platt: logistic regression on the 1-D score, p = 1/(1+exp(-(A*s+B)))
+//     — i.e. the standard sigmoid of (A*s+B) — fitted by Newton iterations
+//     (deterministic, no RNG). Mind the sign: the serialised (A, B) pair is
+//     only meaningful with exactly this formula.
 //   * Isotonic: pool-adjacent-violators on (score, target); application is
 //     monotone piecewise-linear interpolation between knot midpoints.
 //   * apply() normalises each output row to sum 1; a row whose transform
@@ -53,7 +55,9 @@ class QGIS_ANALYSIS_EXPORT RsCalibrationModel
     Method method = Method::None;
     /// Strictly ascending class ids — probability column order (RsClassOrder).
     QVector<int> classIds;
-    /// Platt per-class parameters: p = 1 / (1 + exp(A * s + B)).
+    /// Platt per-class parameters: p = 1 / (1 + exp(-(A * s + B))) — the
+    /// sigmoid of (A*s + B), matching apply(); negating the exponent would
+    /// compute 1-p.
     QVector<double> plattA;
     QVector<double> plattB;
     /// Isotonic per-class knots: monotone rates at knot scores. Knot x
@@ -69,6 +73,11 @@ class QGIS_ANALYSIS_EXPORT RsProbabilityCalibrator
     /// (column k ↔ classIds[k]); \a labels has N entries drawn from classIds.
     /// \a maxIter caps Newton iterations (default 100); convergence uses the
     /// gradient norm. Returns false (model untouched) on degenerate input.
+    /// Exhausting \a maxIter is NOT a failure: the iterate is still a
+    /// deterministic estimate (the gradient tolerance 1e-10 is tight enough
+    /// that benign problems can run out the cap, and separable data has no
+    /// finite MLE at all), so the fit accepts the parameters as long as they
+    /// are finite — only NaN/inf is rejected.
     static bool fitPlatt( std::span<const float> rawScores,
                           int sampleCount,
                           const QVector<int> &classIds,

@@ -2113,7 +2113,9 @@ QVariantMap McpServer::handleListAlgorithms(int limit, int cursor)
     if (limit > 0)
     {
         const int start = qMax(0, cursor);
-        const int end = qMin(totalCount, start + limit);
+        const int end = start >= totalCount
+                          ? totalCount
+                          : static_cast<int>( qMin<qint64>( totalCount, static_cast<qint64>( start ) + limit ) );
         QVariantList page;
         for (int i = start; i < end; ++i)
             page.append(algList.at(i));
@@ -2263,7 +2265,9 @@ QVariantMap McpServer::handleListOperators(int limit, int cursor)
     if (limit > 0)
     {
         const int start = qMax(0, cursor);
-        const int end = qMin(totalCount, start + limit);
+        const int end = start >= totalCount
+                          ? totalCount
+                          : static_cast<int>( qMin<qint64>( totalCount, static_cast<qint64>( start ) + limit ) );
         QVariantList page;
         for (int i = start; i < end; ++i)
             page.append(opList.at(i));
@@ -3776,7 +3780,11 @@ QVariantMap McpServer::handleAgentSession(const QVariantMap &arguments)
     const QString workspace =
         sicnu::agent::tool_catalog::containment::effectiveMcpWorkspaceRoot();
     if (sanitized.contains(QStringLiteral("refs"))) {
-        const QVariantMap refs = sanitized.value(QStringLiteral("refs")).toMap();
+        const QVariant rawRefs = sanitized.value(QStringLiteral("refs"));
+        if (rawRefs.metaType().id() != QMetaType::QVariantMap)
+            throw McpToolError(QStringLiteral("scientific:agent_session 'refs' must be an object"),
+                               QStringLiteral("INVALID_PARAMETER"), QStringLiteral("validation"));
+        const QVariantMap refs = rawRefs.toMap();
         QVariantMap resolvedRefs;
         for (auto it = refs.constBegin(); it != refs.constEnd(); ++it) {
             const QString &slot = it.key();

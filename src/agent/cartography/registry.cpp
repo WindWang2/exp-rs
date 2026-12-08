@@ -1184,6 +1184,27 @@ std::vector<std::string> validateTemplateFacets( const Json::Value &descriptor )
   return problems;
 }
 
+/// Byte-budget truncation that never slices a multibyte UTF-8 sequence:
+/// the budgeted end backs off to the last complete codepoint boundary, so
+/// summaries/diffs never carry invalid UTF-8 into tool JSON.
+std::string utf8SafeTruncate( const std::string &text, size_t maxBytes )
+{
+  if ( text.size() <= maxBytes )
+    return text;
+  size_t end = 0;
+  size_t i = 0;
+  while ( i < text.size() )
+  {
+    const unsigned char lead = static_cast<unsigned char>( text[i] );
+    const size_t len = lead < 0x80 ? 1 : lead < 0xE0 ? 2 : lead < 0xF0 ? 3 : 4;
+    if ( i + len > maxBytes )
+      break;
+    i += len;
+    end = i;
+  }
+  return text.substr( 0, end );
+}
+
 Json::Value compactTemplateSummary( const Json::Value &descriptor )
 {
   Json::Value out( Json::objectValue );
@@ -1192,7 +1213,7 @@ Json::Value compactTemplateSummary( const Json::Value &descriptor )
                               ? descriptor["description"].asString()
                               : std::string();
   if ( description.size() > 160 )
-    description = description.substr( 0, 157 ) + "...";
+    description = utf8SafeTruncate( description, 157 ) + "...";
   out["description"] = description;
   if ( descriptor.isMember( "page" ) && descriptor["page"].isObject() )
   {
@@ -1503,10 +1524,7 @@ Json::Value diffTemplates( const Json::Value &before, const Json::Value &after )
   const auto stringValue = []( const Json::Value &value, size_t maxLength ) {
     std::string text = Json::writeString( Json::StreamWriterBuilder(), value );
     if ( text.size() > maxLength )
-    {
-      text.resize( maxLength );
-      text += "...";
-    }
+      text = utf8SafeTruncate( text, maxLength ) + "...";
     return text;
   };
 
@@ -1741,7 +1759,10 @@ Json::Value upgradeTemplateDescriptor( const Json::Value &descriptor,
   const Json::Value slotList = descriptor.isMember( "slots" ) &&
                                    descriptor["slots"].isArray()
                                  ? descriptor["slots"]
-                                 : Json::Value( Json::arrayValue );
+                                 : ( descriptor.isMember( "required_slots" ) &&
+                                             descriptor["required_slots"].isArray()
+                                           ? descriptor["required_slots"]
+                                           : Json::Value( Json::arrayValue ) );
   for ( const auto &slot : slotList )
   {
     if ( !slot.isObject() || !slot.isMember( "role" ) || !slot["role"].isString() )

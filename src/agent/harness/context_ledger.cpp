@@ -148,8 +148,12 @@ void ContextLedger::cacheUnderstanding( const QString &keyToken,
   {
     if ( mUnderstandingKeys[i].asString() == key )
     {
-      mUnderstandingDocs[i] = understanding;
-      return;
+      // Refreshing a key is a use: move it to the newest end before the
+      // bounded eviction pass. Updating in place would make the freshest
+      // observation the next eviction victim whenever it was first cached.
+      mUnderstandingKeys.removeIndex( i, nullptr );
+      mUnderstandingDocs.removeIndex( i, nullptr );
+      break;
     }
   }
   mUnderstandingKeys.append( key );
@@ -187,6 +191,12 @@ void ContextLedger::recordAssetContext( const QString &path, const Json::Value &
       mAssetContexts[i]["entity"] = entity;
       mAssetContexts[i]["observed_key"] = observedKey.toStdString();
       mAssetContexts[i]["summary"] = summary;
+      const QFileInfo currentInfo( path );
+      if ( currentInfo.exists() )
+        mAssetContexts[i]["observed_stat_key"] =
+          ( path + QStringLiteral( "|f" ) + QString::number( currentInfo.size() ) +
+            QStringLiteral( "|" ) +
+            QString::number( currentInfo.lastModified().toMSecsSinceEpoch() ) ).toStdString();
       mAssetContexts[i]["recorded_at"] = nowIso().toStdString();
       return;
     }
@@ -203,6 +213,12 @@ void ContextLedger::recordAssetContext( const QString &path, const Json::Value &
       ? "revision"
       : "stat";
   record["summary"] = summary;
+  const QFileInfo currentInfo( path );
+  if ( currentInfo.exists() )
+    record["observed_stat_key"] =
+      ( path + QStringLiteral( "|f" ) + QString::number( currentInfo.size() ) +
+        QStringLiteral( "|" ) +
+        QString::number( currentInfo.lastModified().toMSecsSinceEpoch() ) ).toStdString();
   record["recorded_at"] = nowIso().toStdString();
   mAssetContexts.append( record );
   while ( mAssetContexts.size() > kMaxUnderstandingEntries )
@@ -216,7 +232,7 @@ namespace {
 /// authority is the catalog; only a vanished file can be detected here) and
 /// "<path>|f<size>|<mtimeMs>" for unregistered files (stat identity).
 bool assetContextStale( const std::string &path, const std::string &observedKey,
-                        const std::string &kind )
+                        const std::string &kind, const std::string &observedStatKey )
 {
   const QString qpath = QString::fromStdString( path );
   const QString key = QString::fromStdString( observedKey );
@@ -227,13 +243,18 @@ bool assetContextStale( const std::string &path, const std::string &observedKey,
   // timestamp stales the record. Same-size, same-granularity rewrites are
   // NOT detectable (documented limitation — the catalog revision is the
   // authority for registered assets).
+  const QString currentStat =
+    qpath + QStringLiteral( "|f" ) + QString::number( info.size() ) + QStringLiteral( "|" ) +
+    QString::number( info.lastModified().toMSecsSinceEpoch() );
   if ( kind == "stat" )
-  {
-    const QString expected =
-      qpath + QStringLiteral( "|f" ) + QString::number( info.size() ) + QStringLiteral( "|" ) +
-      QString::number( info.lastModified().toMSecsSinceEpoch() );
-    return expected != key;
-  }
+    return currentStat != key;
+  // Revision-keyed assets cannot query the catalog from this low-level
+  // ledger, but the record also keeps the stat identity observed when the
+  // context was recorded. Re-imports that rewrite the file therefore stale
+  // the context instead of riding forever on a revision snapshot this layer
+  // cannot resolve.
+  if ( kind == "revision" && !observedStatKey.empty() )
+    return currentStat != QString::fromStdString( observedStatKey );
   return false;
 }
 
@@ -254,7 +275,8 @@ Json::Value ContextLedger::assetContexts() const
     Json::Value entry = record;
     const std::string kind = record.get( "observed_kind", "stat" ).asString();
     entry["stale"] = assetContextStale( record.get( "path", "" ).asString(),
-                                        record.get( "observed_key", "" ).asString(), kind );
+                                        record.get( "observed_key", "" ).asString(), kind,
+                                        record.get( "observed_stat_key", "" ).asString() );
     out.append( entry );
   }
   return out;
@@ -320,12 +342,9 @@ void ContextLedger::recordRunSummary( const std::string &runId, const Json::Valu
     mRunSummaryTokens -= mRunSummaries[0].get( "approx_tokens", 1 ).asInt();
     mRunSummaries.removeIndex( 0, nullptr );
   }
-  if ( static_cast<int>( mRunSummaries.size() ) > kMaxRunSummaries )
-  {
-    // Degenerate single-oversized-summary case: keep the newest entry even
-    // when it alone exceeds the budget — the bound is never allowed to drop
-    // the only summary (callers bound their summaries; this is a backstop).
-  }
+  // Degenerate single-oversized-summary case: keep the newest entry even
+  // when it alone exceeds the budget — the bound is never allowed to drop
+  // the only summary (callers bound their summaries; this is a backstop).
 }
 
 Json::Value ContextLedger::runSummaries() const

@@ -38,6 +38,7 @@ struct NumericDomainContract
     NumericScaleRegime regime = NumericScaleRegime::UnitReflectance;
     double divisor = 1.0;        ///< stored / divisor → unit reflectance
     QString resolvedBy;          ///< provenance: "declared-metadata",
+                                 ///< "refused-declaration",
                                  ///< "dataset-statistics", "default-unit"
     double observedMaxAbs = 0.0; ///< evidence from the resolution pass
                                  ///< (0 when resolution used declarations)

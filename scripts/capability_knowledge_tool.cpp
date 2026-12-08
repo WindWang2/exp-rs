@@ -79,8 +79,8 @@ bool writeTextFile( const QString &path, const std::string &content )
   QFile file( path );
   if ( !file.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
     return false;
-  file.write( content.data(), static_cast<qint64>( content.size() ) );
-  return true;
+  return file.write( content.data(), static_cast<qint64>( content.size() ) )
+         == static_cast<qint64>( content.size() );
 }
 
 QString capabilityDir( const QString &root )
@@ -191,7 +191,16 @@ int cmdGenMeta( const QString &root )
   {
     const std::string fileName = sicnu::processing::AlgorithmMetaStore::idToFileName( desc->id );
     Json::Value existing;
-    readJsonFile( dir + QString::fromStdString( "/" + fileName ), existing );
+    const QString existingPath = dir + QString::fromStdString( "/" + fileName );
+    // A missing sidecar is a first-time generation; an unreadable or
+    // unparseable one means the authored enrichment cannot be merged, so
+    // regenerating over it would silently destroy hand-written content.
+    if ( QFileInfo::exists( existingPath ) && !readJsonFile( existingPath, existing ) )
+    {
+      std::cerr << "gen-meta: " << desc->id << ": existing sidecar " << fileName
+                << " is unreadable or corrupt — refusing to regenerate over authored content\n";
+      return 1;
+    }
 
     Json::Value authored = existing[ "capability" ];
     authored = seedFromKnowledgeMirror( authored, desc->id, knowledge );
@@ -227,7 +236,14 @@ int cmdGenMeta( const QString &root )
   // authored.
   const QString relationsPath = dir + "/capability_relations.json";
   Json::Value relations;
-  readJsonFile( relationsPath, relations );
+  // chains/exclusive are purely authored: resetting a corrupt relations doc
+  // to an empty object would silently destroy them.
+  if ( QFileInfo::exists( relationsPath ) && !readJsonFile( relationsPath, relations ) )
+  {
+    std::cerr << "gen-meta: capability_relations.json is unreadable or corrupt"
+                 " — refusing to regenerate over authored content\n";
+    return 1;
+  }
   if ( !relations.isObject() )
     relations = Json::Value( Json::objectValue );
   relations[ "schema_version" ] = 1;

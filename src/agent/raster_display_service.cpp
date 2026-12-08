@@ -653,6 +653,14 @@ Json::Value RasterDisplayService::setStretch( const Json::Value &params )
         result["errorMessage"] = "Upper percentile must be greater than lower percentile.";
         return result;
       }
+      // StretchSpec currently carries one symmetric total clip percent. Do
+      // not silently reshape an asymmetric request into a symmetric stretch.
+      if ( std::abs( ( 100.0 - upper ) - lower ) > 1e-9 )
+      {
+        result["status"] = "error";
+        result["errorMessage"] = "Asymmetric percent_clip is not supported; use complementary lower/upper percentiles.";
+        return result;
+      }
       const double totalClip = lower + ( 100.0 - upper );
       spec = rs::display::StretchSpec::percentClip( totalClip );
     }

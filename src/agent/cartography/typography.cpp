@@ -245,15 +245,11 @@ std::vector<size_t> breakableGaps( const std::vector<char32_t> &cps )
     while ( i < n && cps[i] != ' ' && !isFullwidthCodepoint( cps[i] ) &&
             static_cast<unsigned>( cps[i] ) <= 0x2E80 )
       ++i;
-    if ( i < n && cps[i] != ' ' )
-    {
-      // Word runs into CJK: gap between the two is breakable.
+    // Whether the word runs into CJK or into a space, the gap at the word
+    // end is the breakable one — one push covers both (dedup below handles
+    // adjacency).
+    if ( i < n )
       gaps.push_back( i );
-    }
-    else if ( i < n )
-    {
-      gaps.push_back( i );
-    }
   }
   std::sort( gaps.begin(), gaps.end() );
   gaps.erase( std::unique( gaps.begin(), gaps.end() ), gaps.end() );
@@ -360,11 +356,8 @@ std::vector<std::string> wrapParagraph( const std::string &text, double maxWidth
       while ( end < static_cast<int>( cps.size() ) &&
               measureLineMmPolicy( encode( begin, end ), sizePt, breakPolicy ) <= maxWidthMm )
         ++end;
-      if ( end == begin + 1 && end < static_cast<int>( cps.size() ) &&
-           measureLineMmPolicy( encode( begin, end ), sizePt, breakPolicy ) > maxWidthMm && lines.empty() )
-      {
-        // Single glyph wider than the box: still emit it (degrade honestly).
-      }
+      // A single glyph wider than the box is still emitted here (degrade
+      // honestly rather than dropping content or looping forever).
       lines.push_back( encode( begin, end ) );
       begin = end;
       gapIndex = 0;
@@ -477,6 +470,22 @@ TextFitReport fitTextIntoBox( const TextFitRequest &request )
         hi = mid;
       }
     }
+    // The binary search never evaluates the minPt endpoint itself (mid is
+    // always strictly inside (lo, hi)): when ONLY the floor fits, every
+    // probe fails and fits stays false even though the floor is
+    // representable. Evaluate the lower bound explicitly.
+    if ( !fits )
+    {
+      const std::vector<std::string> lines =
+        wrapTextMmBudgeted( request.text, usableWidth, minPt, nullptr, report.breakPolicyApplied );
+      const double height = lines.size() * lineHeightMm( minPt, request.lineHeightFactor );
+      if ( widestLineMm( lines, minPt, report.breakPolicyApplied ) <= usableWidth + 1e-9 &&
+           height <= usableHeight + 1e-9 )
+      {
+        chosen = minPt;
+        fits = true;
+      }
+    }
     // Also accept the declared size itself when it fits outright.
     {
       const std::vector<std::string> lines = wrapTextMmBudgeted(
@@ -491,8 +500,20 @@ TextFitReport fitTextIntoBox( const TextFitRequest &request )
     }
     report.fontPt = fits ? chosen : minPt;
     report.fontPolicy = !fits ? "floor" : ( chosen < declaredPt - 1e-9 ? "shrunk" : "declared" );
-    report.lines = wrapTextMmBudgeted( request.text, usableWidth, report.fontPt, nullptr,
+    bool shrinkBudgetHit = false;
+    report.lines = wrapTextMmBudgeted( request.text, usableWidth, report.fontPt, &shrinkBudgetHit,
                                        report.breakPolicyApplied );
+    if ( shrinkBudgetHit )
+    {
+      // Same honesty contract as the declared-font path: lines past the
+      // kMaxWrappedLines budget are not representable — report the
+      // truncation instead of claiming a clean fit.
+      report.truncated = true;
+      fits = false;
+      report.diagnostics.push_back(
+        "text exceeds the kMaxWrappedLines line budget; the remaining lines are "
+        "not representable and are reported, never dropped silently" );
+    }
     report.usedWidthMm = widestLineMm( report.lines, report.fontPt, report.breakPolicyApplied );
     report.usedHeightMm = report.lines.size() * lineHeightMm( report.fontPt, request.lineHeightFactor );
     report.fits = fits;
@@ -500,9 +521,10 @@ TextFitReport fitTextIntoBox( const TextFitRequest &request )
     {
       report.overflowWidthMm = std::max( 0.0, report.usedWidthMm - usableWidth );
       report.overflowHeightMm = std::max( 0.0, report.usedHeightMm - usableHeight );
-      report.diagnostics.push_back(
-        "shrink_to_fit reached the font floor (" + std::to_string( minPt ) +
-        " pt); the text still overflows the box" );
+      if ( !shrinkBudgetHit )
+        report.diagnostics.push_back(
+          "shrink_to_fit reached the font floor (" + std::to_string( minPt ) +
+          " pt); the text still overflows the box" );
     }
     else if ( report.fontPt < declaredPt - 1e-9 )
     {
@@ -546,20 +568,23 @@ TextFitReport fitTextIntoBox( const TextFitRequest &request )
             measureLineMmPolicy( last + "\xE2\x80\xA6", declaredPt,
                                  report.breakPolicyApplied ) > usableWidth + 1e-9 )
       last.pop_back();
-    // pop_back may split a UTF-8 sequence — re-decode cleanly.
-    while ( !last.empty() )
+    // pop_back may split a UTF-8 sequence — but the old backwards cleanup
+    // also removed a COMPLETE trailing multibyte glyph (continuation bytes
+    // of a finished sequence were popped, then their lead). Scan forward
+    // instead and keep exactly the longest prefix of complete codepoints:
+    // only a genuinely truncated trailing sequence is dropped.
+    size_t completeEnd = 0;
+    size_t scan = 0;
+    while ( scan < last.size() )
     {
-      const unsigned char tail = static_cast<unsigned char>( last.back() );
-      if ( tail >= 0x80 && tail < 0xC0 )
-        last.pop_back(); // continuation byte of a split sequence
-      else if ( tail >= 0x80 )
-      {
-        last.pop_back(); // a lone lead byte whose continuation was popped
-        break;
-      }
-      else
-        break;
+      const unsigned char lead = static_cast<unsigned char>( last[scan] );
+      const size_t len = lead < 0x80 ? 1 : lead < 0xE0 ? 2 : lead < 0xF0 ? 3 : 4;
+      if ( scan + len > last.size() )
+        break; // incomplete trailing sequence — dropped by the resize
+      scan += len;
+      completeEnd = scan;
     }
+    last.resize( completeEnd );
     if ( !last.empty() )
       last += "\xE2\x80\xA6";
     else

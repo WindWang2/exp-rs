@@ -100,11 +100,22 @@ std::unique_ptr<QgsGcpTransformerInterface> QgsRpcGcpTransformer::clone() const
   c->mDemPath = mDemPath;
   c->mZOffset = mZOffset;
   c->mUseGcpRefinement = mUseGcpRefinement;
-  c->mRefinementLonBias = mRefinementLonBias;
-  c->mRefinementLatBias = mRefinementLatBias;
   c->mDestinationCrs = mDestinationCrs;
   if ( mTransformArg )
+  {
     c->updateParametersFromGcps( {}, {} );
+    // updateParametersFromGcps is a fresh fit and resets the refinement
+    // bias; a clone reproduces the PARENT's fitted state, so the bias is
+    // re-applied to the fields and to the already-built wrapper.
+    c->mRefinementLonBias = mRefinementLonBias;
+    c->mRefinementLatBias = mRefinementLatBias;
+    if ( c->mTransformArg )
+    {
+      auto *w = static_cast<RpcBiasWrapper *>( c->mTransformArg );
+      w->lonBias = mRefinementLonBias;
+      w->latBias = mRefinementLatBias;
+    }
+  }
   return c;
 }
 
@@ -125,6 +136,13 @@ bool QgsRpcGcpTransformer::updateParametersFromGcps( const QVector<QgsPointXY> &
                                                      bool /*invertYAxis*/ )
 {
   freeTransformer();
+  // A re-fit starts from zero bias: the refinement below only writes the
+  // fields when the median-shift check ACCEPTS the improvement, so without
+  // the reset a rejected (or impossible, <3 GCP) refinement silently kept
+  // the previous fit's translation in the new wrapper. clone() re-applies
+  // the parent bias explicitly after its refit.
+  mRefinementLonBias = 0.0;
+  mRefinementLatBias = 0.0;
 
   if ( mSrc.isEmpty() )
   {

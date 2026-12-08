@@ -36,7 +36,7 @@ NumericDomainContract domainFromDeclaredScale( double declaredScale )
     else
     {
         contract.divisor = 1.0;
-        contract.resolvedBy = QStringLiteral( "default-unit" );
+        contract.resolvedBy = QStringLiteral( "refused-declaration" );
     }
     contract.regime = std::abs( contract.divisor - 1.0 ) > 1e-9
                           ? NumericScaleRegime::DnScale

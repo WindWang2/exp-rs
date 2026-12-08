@@ -128,11 +128,13 @@ Json::Value rowToJson( const QVariantMap &row )
     return out;
 }
 
-Json::Value pageToJson( const WorkspacePage &page )
+Json::Value pageToJson( const WorkspacePage &page, qint64 offset = 0 )
 {
     Json::Value out( Json::objectValue );
     out["total"] = ( Json::Int64 ) page.total;
+    out["offset"] = ( Json::Int64 ) offset;
     out["offsetReturned"] = ( Json::Int64 ) page.items.size();
+    out["limited"] = page.items.size() < page.total;
     Json::Value items( Json::arrayValue );
     for ( const QVariantMap &row : page.items )
         items.append( rowToJson( row ) );
@@ -325,7 +327,7 @@ class ProjectSearchTool final : public SpatialTool
         if ( input.isMember( "facetField" ) && input["facetField"].isString() )
             facetField = QString::fromStdString( input["facetField"].asString() );
 
-        return SpatialToolResult::ok( pageToJson( ws->query( query, facetField ) ) );
+        return SpatialToolResult::ok( pageToJson( ws->query( query, facetField ), query.offset ) );
     }
 };
 
@@ -571,10 +573,11 @@ class CollectionQueryTool final : public SpatialTool
         Json::Value out( Json::objectValue );
         if ( input.isMember( "smartCollectionId" ) && input["smartCollectionId"].isString() )
         {
+            const qint64 offset = clampOffset( input );
             const WorkspacePage page = ws->evaluateSmartCollection(
-                QString::fromStdString( input["smartCollectionId"].asString() ), clampOffset( input ),
+                QString::fromStdString( input["smartCollectionId"].asString() ), offset,
                 clampLimit( input ) );
-            out["members"] = pageToJson( page );
+            out["members"] = pageToJson( page, offset );
             return SpatialToolResult::ok( out );
         }
 

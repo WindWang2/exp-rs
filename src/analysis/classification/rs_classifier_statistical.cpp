@@ -44,6 +44,16 @@ bool RsClassifierMinDistance::fit( const cv::Mat &X, const cv::Mat &y )
 {
     if ( X.empty() || y.empty() || X.rows != y.rows )
         return false;
+    // at<int> on a non-CV_32S or multi-column label matrix is a type-punning
+    // read (same guard as RsClassifierKMeans::fit / RsMlpBackend::fit): 1.0f
+    // reads back as 1065353216 and every sample lands in a garbage class.
+    if ( y.type() != CV_32S || y.cols != 1 )
+    {
+        SICNU_LOG_ERROR( SicnuLogTags::Classification,
+                         QStringLiteral( "MinDistance::fit — label matrix must be single-column CV_32S: got %1x%2 (type %3)" )
+                           .arg( y.rows ).arg( y.cols ).arg( y.type() ) );
+        return false;
+    }
     m_classIds.clear();
     m_means.clear();
     const auto groups = classRowIndices( y );
@@ -101,6 +111,15 @@ bool RsClassifierMahalanobis::fit( const cv::Mat &X, const cv::Mat &y )
 {
     if ( X.empty() || y.empty() || X.rows != y.rows || X.rows < 2 )
         return false;
+    // Same type-punning guard as MinDistance::fit — classRowIndices() reads
+    // y via at<int>().
+    if ( y.type() != CV_32S || y.cols != 1 )
+    {
+        SICNU_LOG_ERROR( SicnuLogTags::Classification,
+                         QStringLiteral( "Mahalanobis::fit — label matrix must be single-column CV_32S: got %1x%2 (type %3)" )
+                           .arg( y.rows ).arg( y.cols ).arg( y.type() ) );
+        return false;
+    }
     const int bands = X.cols;
     const auto groups = classRowIndices( y );
 

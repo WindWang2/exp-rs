@@ -74,16 +74,14 @@ std::string uniqueNodeId( const WorkflowIr &ir, const std::string &base )
   }
 }
 
-/// The CRS authid of a facts document (mirrors facts::crsOf without pulling
-/// the whole band_facts surface in).
+/// The CRS authid of a facts document — the ONE normalizer every CRS
+/// comparison uses (workflow_ir::normalizedCrsAuthid), so repair decisions
+/// can never diverge from analysis on case or shape: this private copy
+/// neither case-folded nor fell back to crs_authid for an empty object
+/// authid, so repair and analysis could disagree about the same facts.
 std::string crsAuthidOf( const Json::Value &facts )
 {
-  const Json::Value &crs = facts.get( "crs", Json::Value() );
-  if ( crs.isString() )
-    return crs.asString();
-  if ( crs.isObject() )
-    return crs.get( "authid", "" ).asString();
-  return facts.get( "crs_authid", "" ).asString();
+  return normalizedCrsAuthid( facts );
 }
 
 bool factsHaveProductMetadata( const Json::Value &facts )
@@ -340,6 +338,7 @@ IrRepairOutcome planRepairs( const WorkflowIr &ir, const IrAnalysis &analysis,
       record.ruleId = kRuleReproject;
       record.issueCode = issue.code;
       record.insertedNode = newId;
+      record.consumerNode = consumerId;
       record.risk = repair_risk::kShapePreserving;
       record.factsUsed["target_crs"] = referenceCrs;
       record.factsUsed["slot"] = edge.input;
@@ -452,6 +451,7 @@ IrRepairOutcome planRepairs( const WorkflowIr &ir, const IrAnalysis &analysis,
         record.ruleId = kRuleAlign;
         record.issueCode = issue.code;
         record.insertedNode = newId;
+        record.consumerNode = consumerId;
         record.risk = repair_risk::kShapePreserving;
         record.factsUsed["reference_slot"] = referenceSlot;
         record.factsUsed["aligned_slot"] = edge.input;
@@ -724,6 +724,7 @@ IrRepairPlan planPreparedDecisions( const IrRepairOutcome &outcome )
                               ? static_cast<int>( record.factsUsed.size() )
                               : 0;
     decision.insertedNode = record.insertedNode;
+    decision.consumerNode = record.consumerNode;
     decision.params = record.params;
     decision.factsUsed = record.factsUsed;
     decision.whyZh = ruleWhyZh( record.ruleId );

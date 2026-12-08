@@ -602,9 +602,15 @@ void QgisDesktopWindow::setupDataManagerPanel()
         }
     } );
 
-    auto unloadOne = [this]( sicnu::data::AssetId assetId, bool confirm ) -> bool {
+    enum class UnloadOneResult
+    {
+        Success,
+        Failed,
+        Cancelled
+    };
+    auto unloadOne = [this]( sicnu::data::AssetId assetId, bool confirm ) -> UnloadOneResult {
         if ( !m_projectContext )
-            return false;
+            return UnloadOneResult::Failed;
         sicnu::data::DataManager &dataManager = m_projectContext->dataManager();
         const sicnu::data::UnloadPlan plan = dataManager.planUnload( assetId );
         if ( confirm )
@@ -620,33 +626,23 @@ void QgisDesktopWindow::setupDataManagerPanel()
                 this, tr( "Unload Data Assets" ), detail,
                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No );
             if ( choice != QMessageBox::Yes )
-                return false;
+                return UnloadOneResult::Cancelled;
         }
         const sicnu::data::UnloadPlan confirmed =
             plan.activeLeases().isEmpty() ? plan : plan.confirmedCascade();
-        return static_cast<bool>( dataManager.unload( confirmed ) );
+        return static_cast<bool>( dataManager.unload( confirmed ) )
+                   ? UnloadOneResult::Success
+                   : UnloadOneResult::Failed;
     };
 
     connect( m_dataManagerPanel, &sicnu::DataManagerPanel::unloadRequested,
              this, [this, unloadOne]( sicnu::data::AssetId assetId ) {
         if ( !m_projectContext )
             return;
-        // Confirm path: if the user accepts and unload fails, surface a warning.
-        sicnu::data::DataManager &dataManager = m_projectContext->dataManager();
-        const sicnu::data::UnloadPlan plan = dataManager.planUnload( assetId );
-        QString detail = tr( "Unload this data asset from the project?" );
-        if ( !plan.activeLeases().isEmpty() )
-        {
-            detail = tr( "This asset is referenced by %1 display / processing leases. Unloading removes the corresponding presentation.\n\n"
-                         "Continue with the cascading unload?" )
-                         .arg( plan.activeLeases().size() );
-        }
-        const auto choice = QMessageBox::question(
-            this, tr( "Unload Data Assets" ), detail,
-            QMessageBox::Yes | QMessageBox::No, QMessageBox::No );
-        if ( choice != QMessageBox::Yes )
-            return;
-        if ( !unloadOne( assetId, false ) )
+        // Confirm path: use the same confirmation/cascade construction as the
+        // batch path so the two cannot drift apart. If the user accepts and
+        // unload fails, surface a warning.
+        if ( unloadOne( assetId, true ) == UnloadOneResult::Failed )
         {
             QMessageBox::warning(
                 this, tr( "Unload Data Assets" ),
@@ -671,7 +667,7 @@ void QgisDesktopWindow::setupDataManagerPanel()
         int failed = 0;
         for ( const sicnu::data::AssetId &id : ids )
         {
-            if ( unloadOne( id, false ) )
+            if ( unloadOne( id, false ) == UnloadOneResult::Success )
                 ++ok;
             else
                 ++failed;

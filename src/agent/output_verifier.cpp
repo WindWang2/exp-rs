@@ -706,6 +706,16 @@ bool parseRulesImpl( const QString &path, LabRuleSet *rules, QString *error )
     p.text( params, "index", &hasIndex );
     std::vector<int> bands;
     bands = p.intArray( params, "bands" );
+    if ( hasBand && p.integer( params, "band" ) < 1 )
+      p.fail( "band is a 1-based band index (>= 1)" );
+    for ( const int band : bands )
+    {
+      if ( band < 1 )
+      {
+        p.fail( "bands entries are 1-based band indices (>= 1)" );
+        break;
+      }
+    }
 
     if ( a.kind == QLatin1String( "range" ) || a.kind == QLatin1String( "mean_sigma" ) )
     {
@@ -733,9 +743,11 @@ bool parseRulesImpl( const QString &path, LabRuleSet *rules, QString *error )
       }
       else
       {
-        bool hasMean = false, hasSigmaMin = false, hasSigmaMax = false;
+        bool hasMean = false, hasMeanTol = false, hasSigmaMin = false, hasSigmaMax = false;
         const double mean = p.number( params, "mean", &hasMean );
-        const double meanTol = p.number( params, "mean_tolerance", &hasMean );
+        const double meanTol = p.number( params, "mean_tolerance", &hasMeanTol );
+        if ( hasMean != hasMeanTol )
+          p.fail( "mean and mean_tolerance must be declared together" );
         p.number( params, "sigma_min", &hasSigmaMin );
         p.number( params, "sigma_max", &hasSigmaMax );
         const double sigmaTol = p.number( params, "sigma_tolerance" );
@@ -1100,7 +1112,7 @@ bool isNoData( const BandInfo &band, double v )
     {
         if ( band.noDataIsNaN )
             return std::isnan( v );
-        return v == band.noDataValue;
+        return sicnu::geo::bandSentinelMatches( band, v );
     }
     // Float bands without a declaration: NaN is data per the reader contract,
     // but non-finite values cannot carry a known answer — the grader skips
@@ -1521,11 +1533,11 @@ int firstMissingBand( const Json::Value &params, const RasterMetadata &meta )
     {
         for ( const auto &item : params["bands"] )
         {
-            if ( item.asInt() > meta.bandCount )
+            if ( item.asInt() < 1 || item.asInt() > meta.bandCount )
                 return item.asInt();
         }
     }
-    if ( params.isMember( "band" ) && params["band"].asInt() > meta.bandCount )
+    if ( params.isMember( "band" ) && ( params["band"].asInt() < 1 || params["band"].asInt() > meta.bandCount ) )
         return params["band"].asInt();
     return 0;
 }

@@ -1259,7 +1259,8 @@ class PreviewTemplateTool final : public SpatialTool
     {
       return "Instantiates a template into a MapSpec draft and reports what "
              "composition + preflight would say — without registering a "
-             "layout. Use to check slot content/params before committing.";
+             "layout. Use to check slot content/params before committing. "
+             "Input: {template, params?, condition_context?}.";
     }
     std::vector<std::string> tags() const override { return { "cartography", "templates", "preview" }; }
     Json::Value inputSchema() const override
@@ -1271,6 +1272,10 @@ class PreviewTemplateTool final : public SpatialTool
       Json::Value params( Json::objectValue );
       params["type"] = "object";
       props["params"] = params;
+      Json::Value conditionContext( Json::objectValue );
+      conditionContext["type"] = "object";
+      conditionContext["description"] = "Runtime context for visible_if/content_if/page_if conditions.";
+      props["condition_context"] = conditionContext;
       Json::Value required( Json::arrayValue );
       required.append( "template" );
       Json::Value schema( Json::objectValue );
@@ -1294,8 +1299,9 @@ class PreviewTemplateTool final : public SpatialTool
         id, input.get( "params", Json::Value() ), &error );
       if ( draft.isNull() )
         return SpatialToolResult::failure( error.toStdString(), "NOT_FOUND", "validation" );
-      const double margin = tokenNumber( resolveTokenSet( draft ), "spacing.margin_mm", 12.0 );
-      const Json::Value composition = resolveComposition( draft, margin ).toJson();
+      if ( input.isMember( "condition_context" ) && input["condition_context"].isObject() )
+        draft["condition_context"] = input["condition_context"];
+      const Json::Value composition = resolveCompositionPass( draft );
       Json::Value out( Json::objectValue );
       out["mapspec"] = draft;
       out["composition"] = composition;
@@ -1707,7 +1713,9 @@ class ExportTool final : public SpatialTool
              "REFUSE a declared page selection. The file is written to a temp file, verified, "
              "hashed (sha256) and renamed — a failed export leaves no partial file. Font "
              "substitutions are reported as diagnostics. Input: {layout, format, directory, "
-             "file_name?, dpi?, pages?} → {ok, path, sha256, bytes, diagnostics}.";
+             "file_name?, dpi?, pages?} → {ok, cancelled, path, sha256, bytes, page_paths, "
+             "diagnostics}. page_paths is the exact delivered-file list (multi-page png orders "
+             "it by page).";
     }
     std::vector<std::string> tags() const override
     {
@@ -1832,10 +1840,10 @@ class ExplainTool final : public SpatialTool
     std::string displayName() const override { return "Explain map geometry/quality"; }
     std::string description() const override
     {
-      return "Bounded explanation of WHY a document composes the way it does: for one item_id "
-             "(or one page), the solver decisions and violations that touch it, its unsat "
-             "cores, and its preflight findings. Pure evidence report — nothing is modified. "
-             "Input: {mapspec, item_id?} → {item_id, solver: {decisions, violated, "
+      return "Bounded explanation of WHY a document composes the way it does: for one item_id, "
+             "the solver decisions and violations that touch it, its unsat cores, and its "
+             "preflight findings. Pure evidence report — nothing is modified. "
+             "Input: {mapspec, item_id} → {item_id, solver: {decisions, violated, "
              "unsat_cores}, quality_issues}.";
     }
     std::vector<std::string> tags() const override
@@ -1854,6 +1862,7 @@ class ExplainTool final : public SpatialTool
       schema["properties"] = props;
       Json::Value required( Json::arrayValue );
       required.append( "mapspec" );
+      required.append( "item_id" );
       schema["required"] = required;
       return schema;
     }

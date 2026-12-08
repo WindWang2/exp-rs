@@ -149,7 +149,14 @@ bool QgsGuiVectorLayerTools::saveEdits( QgsVectorLayer *layer ) const
       // start-editing request); another view's lease leaves the layer out
       // of edit mode.
       if ( !coordinator->acquireEditLease( layer, /*showConflictWarning=*/false ) )
+      {
+        if ( QgsMessageBar *messageBar = QgisApp::instance()->messageBar() )
+          messageBar->pushMessage( tr( "Save Edits" ),
+            tr( "Edits saved for '%1', but another view is editing it now; this layer left edit mode." )
+              .arg( layer->name() ),
+            Qgis::MessageLevel::Warning );
         return res; // another view took the lease: stay out of edit mode
+      }
     }
     layer->startEditing();
   }

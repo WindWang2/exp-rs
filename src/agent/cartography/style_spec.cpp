@@ -50,8 +50,20 @@ bool parseJsonFile( const QString &path, Json::Value *out, QString *error )
       *error = QStringLiteral( "cannot read %1" ).arg( path );
     return false;
   }
-  const QByteArray bytes = file.readAll();
-  if ( bytes.size() > static_cast<qint64>( kMaxDocumentBytes ) )
+  // Cap before the bytes enter memory: check the filesystem size first,
+  // then read at most cap+1 bytes (the +1 detects an over-cap file whose
+  // size raced the metadata).
+  const qint64 cap = static_cast<qint64>( kMaxDocumentBytes );
+  if ( file.size() > cap )
+  {
+    if ( error )
+      *error = QStringLiteral( "%1 exceeds the %2 KB style-spec budget" )
+                 .arg( path )
+                 .arg( kMaxDocumentBytes / 1024 );
+    return false;
+  }
+  const QByteArray bytes = file.read( cap + 1 );
+  if ( bytes.size() > cap )
   {
     if ( error )
       *error = QStringLiteral( "%1 exceeds the %2 KB style-spec budget" )
@@ -938,6 +950,14 @@ std::vector<std::string> checkStyleContrast( const Json::Value &resolvedStyleSpe
                             " (< " + std::to_string( minText ).substr( 0, 4 ) + ")" );
     }
   }
+  else if ( !textColors.empty() )
+  {
+    // Silence is indistinguishable from a pass: when the background token
+    // is missing or unparseable, the contrast check never ran and the
+    // report must say so explicitly.
+    warnings.push_back( id + ": label contrast not evaluated (colors.background token missing "
+                        "or unparseable)" );
+  }
 
   // Consecutive class color pairs must stay distinguishable.
   const auto checkPairs = [ & ]( const char *where, const Json::Value &entries ) {
@@ -1127,7 +1147,9 @@ void StyleRegistry::ensureLoadedLocked() const
 {
   if ( mLoaded )
     return;
-  mLoaded = true;
+  // mLoaded flips only after the scan completes: an exception mid-load
+  // (bad_alloc on a hostile document) would otherwise leave the registry
+  // permanently half-populated with no way to retry.
   mStyles.clear();
   mLoadProblems.clear();
 
@@ -1158,6 +1180,7 @@ void StyleRegistry::ensureLoadedLocked() const
   }
   if ( mStyles.isEmpty() )
     loadEmbeddedDefaults();
+  mLoaded = true;
 }
 
 void StyleRegistry::loadEmbeddedDefaults() const

@@ -291,10 +291,16 @@ Json::Value VectorInspectTool::outputSchema() const
 
 SpatialToolResult VectorInspectTool::execute( const Json::Value &input )
 {
-  const std::string path = input.isMember( "path" ) ? input["path"].asString() : std::string();
+  if ( !input.isMember( "path" ) || !input["path"].isString() )
+    return SpatialToolResult::failure( "missing string parameter 'path'", "INVALID_PARAMETER",
+                                       "validation", false );
+  const std::string path = input["path"].asString();
   if ( path.empty() )
     return SpatialToolResult::failure( "Missing required parameter: path" );
 
+  if ( input.isMember( "layer" ) && !input["layer"].isString() )
+    return SpatialToolResult::failure( "parameter 'layer' must be a string", "INVALID_PARAMETER",
+                                       "validation", false );
   const std::string layerName = input.isMember( "layer" ) ? input["layer"].asString() : std::string();
   // Hard cap (#620): max_features drives per-layer full-attribute sampling
   // whose result is serialized into ONE stdio line - an unbounded value

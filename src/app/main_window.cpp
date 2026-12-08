@@ -66,6 +66,7 @@
 #include <QSettings>
 #include <QSplitter>
 #include <QStatusBar>
+#include <QToolBar>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -248,10 +249,16 @@ QgisDesktopWindow::QgisDesktopWindow(QWidget *parent)
             for ( QAction *action : plugin->menuActions() )
                 pluginsMenu->addAction( action );
         }
-        // Add plugin toolbar actions
-        for (QAction *action : plugin->toolbarActions()) {
-            statusBar()->showMessage(tr("Plugin '%1' loaded").arg(plugin->name()), 3000);
+        // Add plugin toolbar actions to the visible product toolbar. Simply
+        // iterating over them here used to drop every contribution silently.
+        const QList<QAction *> pluginToolbarActions = plugin->toolbarActions();
+        if ( m_mapToolsToolBar && !pluginToolbarActions.isEmpty() )
+        {
+            m_mapToolsToolBar->addSeparator();
+            for ( QAction *action : pluginToolbarActions )
+                m_mapToolsToolBar->addAction( action );
         }
+        statusBar()->showMessage(tr("Plugin '%1' loaded").arg(plugin->name()), 3000);
     }
 
     // ExpRS Developer Platform 3.0: bootstrap the plugin runtime, eagerly

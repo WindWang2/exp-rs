@@ -98,6 +98,12 @@ bool CurriculumProgress::markCompleted( Json::Value &doc, const std::string &lab
     if ( !doc.isObject() || !doc["schema"].isString() || doc["schema"].asString() != kSchema )
         return fail( "progress_invalid_doc", "schema",
                      std::string( "进度文档 schema 必须是 \"" ) + kSchema + "\"。" );
+    const std::vector<CurriculumProgressIssue> existingIssues = validateDoc( doc, knownLabIds );
+    if ( !existingIssues.empty() )
+    {
+        if ( issues ) issues->insert( issues->end(), existingIssues.begin(), existingIssues.end() );
+        return false;
+    }
     if ( labId.empty() ) return fail( "progress_unknown_lab", "lab_id", "lab_id 为空。" );
     if ( !knownLabIds.empty()
          && std::find( knownLabIds.begin(), knownLabIds.end(), labId ) == knownLabIds.end() )
@@ -224,11 +230,22 @@ Json::Value CurriculumProgress::summary( const Json::Value &doc, const Json::Val
         moduleArray.append( moduleOut );
     }
 
+    size_t recognizedDone = 0;
+    Json::Value unrecognized{ Json::arrayValue };
+    for ( const auto &labId : doneLabs )
+    {
+        if ( allLabs.count( labId ) )
+            ++recognizedDone;
+        else
+            unrecognized.append( labId );
+    }
     const int overall = allLabs.empty()
                             ? 0
-                            : static_cast<int>( std::floor( static_cast<double>( doneLabs.size() * 100 )
+                            : static_cast<int>( std::floor( static_cast<double>( recognizedDone * 100 )
                                                             / static_cast<double>( allLabs.size() ) ) );
     out["overall_percent"] = overall;
+    if ( !unrecognized.empty() )
+        out["unrecognized_completed_lab_ids"] = unrecognized;
 
     Json::Value completedIds{ Json::arrayValue };
     for ( const auto &labId : allLabs )

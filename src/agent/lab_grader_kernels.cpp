@@ -211,8 +211,13 @@ bool walkWithSides( const RasterReader &reader, const std::vector<int> &bands,
                     std::size_t maxBytes, Sink &&sink, QString *error )
 {
     const RasterMetadata &meta = reader.metadata();
+    // Artifact and side-raster windows are live at the same time. Split the
+    // caller's total budget across those concurrent streams; passing the full
+    // budget to every read would exceed it whenever a side raster is present.
+    const std::size_t streamCount = 1 + ( sideA ? 1 : 0 ) + ( sideB ? 1 : 0 );
+    const std::size_t streamBudget = maxBytes / streamCount;
     int tileW = 0, tileH = 0;
-    if ( !planTiles( meta.width, meta.height, static_cast<int>( bands.size() ), maxBytes,
+    if ( !planTiles( meta.width, meta.height, static_cast<int>( bands.size() ), streamBudget,
                      &tileW, &tileH, error ) )
         return false;
     RasterWindow full;
@@ -232,12 +237,12 @@ bool walkWithSides( const RasterReader &reader, const std::vector<int> &bands,
                 window.width = slice.width;
                 window.height = slice.height;
                 const std::vector<double> artifact =
-                  reader.readWindow( bands, window, maxBytes );
+                  reader.readWindow( bands, window, streamBudget );
                 std::vector<double> bufA, bufB;
                 if ( sideA )
-                    bufA = sideA->readWindow( sideABands, window, maxBytes );
+                    bufA = sideA->readWindow( sideABands, window, streamBudget );
                 if ( sideB )
-                    bufB = sideB->readWindow( sideBBands, window, maxBytes );
+                    bufB = sideB->readWindow( sideBBands, window, streamBudget );
                 sink( slice, artifact, bufA, bufB );
             }
         }
@@ -337,20 +342,26 @@ bool validateLabKernelParams( const QString &kind, const Json::Value &params, QS
             if ( !params.isMember( "references" ) || !params["references"].isArray()
                  || params["references"].empty() )
                 return fail( QStringLiteral( "spectral_signature requires a non-empty references array" ) );
-            if ( params.isMember( "bands" ) && params["bands"].isArray() )
+            if ( !params.isMember( "bands" ) || !params["bands"].isArray()
+                 || params["bands"].empty() )
+                return fail( QStringLiteral( "spectral_signature requires a non-empty bands array" ) );
+            const Json::ArrayIndex bandCount = params["bands"].size();
+            for ( const Json::Value &band : params["bands"] )
             {
-                const Json::ArrayIndex bandCount = params["bands"].size();
-                for ( const Json::Value &ref : params["references"] )
-                {
-                    if ( !ref.isObject() || !ref.isMember( "spectrum" )
-                         || !ref["spectrum"].isArray() || ref["spectrum"].empty() )
-                        return fail( QStringLiteral(
-                          "spectral_signature references entries need a non-empty spectrum array" ) );
-                    if ( ref["spectrum"].size() != bandCount )
-                        return fail( QStringLiteral(
-                          "spectral_signature: every reference spectrum must have exactly one "
-                          "value per declared band" ) );
-                }
+                if ( !band.isIntegral() || band.asInt() < 1 )
+                    return fail( QStringLiteral(
+                      "spectral_signature bands entries must be positive integers" ) );
+            }
+            for ( const Json::Value &ref : params["references"] )
+            {
+                if ( !ref.isObject() || !ref.isMember( "spectrum" )
+                     || !ref["spectrum"].isArray() || ref["spectrum"].empty() )
+                    return fail( QStringLiteral(
+                      "spectral_signature references entries need a non-empty spectrum array" ) );
+                if ( ref["spectrum"].size() != bandCount )
+                    return fail( QStringLiteral(
+                      "spectral_signature: every reference spectrum must have exactly one "
+                      "value per declared band" ) );
             }
             if ( params.isMember( "zone_reference" ) )
             {
@@ -454,6 +465,16 @@ bool validateLabKernelParams( const QString &kind, const Json::Value &params, QS
              && !params.isMember( "expected_valid_pixels" ) )
             return fail( QStringLiteral(
               "band_layout requires band_count, min_valid_fraction or expected_valid_pixels" ) );
+        if ( params.isMember( "bands" ) )
+        {
+            if ( !params["bands"].isArray() || params["bands"].empty() )
+                return fail( QStringLiteral( "band_layout bands must be a non-empty array" ) );
+            for ( const Json::Value &band : params["bands"] )
+            {
+                if ( !band.isIntegral() || band.asInt() < 1 )
+                    return fail( QStringLiteral( "band_layout bands entries must be positive integers" ) );
+            }
+        }
         return true;
     }
 
@@ -1077,7 +1098,7 @@ static bool runSeriesSeparation( const RasterReader &reader, const LabKernelSpec
             for ( std::size_t p = 0; p < plane; ++p )
             {
                 const double zone = zonesBuf[p];
-                if ( isNonFinite( zone ) )
+                if ( isNonFinite( zone ) || bandIsNoData( zonesBandInfo, zone ) )
                     continue;
                 if ( hasZonesNoData && zone == zonesNoData )
                     continue;
@@ -1279,8 +1300,22 @@ static bool runBandLayout( const RasterReader &reader, const LabKernelSpec &spec
     std::vector<int> bands;
     if ( params.isMember( "bands" ) )
     {
+        if ( !params["bands"].isArray() || params["bands"].empty() )
+        {
+            usageError = QStringLiteral( "Assertion \"%1\": bands must be a non-empty array" )
+                           .arg( spec.id );
+            return false;
+        }
         for ( const Json::Value &b : params["bands"] )
+        {
+            if ( !b.isIntegral() )
+            {
+                usageError = QStringLiteral( "Assertion \"%1\": bands entries must be integers" )
+                               .arg( spec.id );
+                return false;
+            }
             bands.push_back( b.asInt() );
+        }
     }
     else
     {
@@ -2305,6 +2340,13 @@ bool runLabFileChecks( const QString &artifactPath, const std::vector<LabKernelS
 {
     for ( const LabKernelSpec &spec : specs )
     {
+        QString validationError;
+        if ( !validateLabKernelParams( spec.kind, spec.params, &validationError ) )
+        {
+            if ( usageError )
+                *usageError = QStringLiteral( "Assertion \"%1\": %2" ).arg( spec.id, validationError );
+            return false;
+        }
         LabKernelOutcome outcome;
         if ( !runFileCheck( artifactPath, spec, rulesDir, outcome, usageError ) )
             return false;

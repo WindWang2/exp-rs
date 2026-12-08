@@ -36,6 +36,8 @@
 
 #include <json/json.h>
 
+#include <atomic>
+#include <mutex>
 #include <set>
 #include <string>
 #include <vector>
@@ -91,7 +93,8 @@ class CapabilityRelations {
     std::string defaultFilePath() const;
 
     std::string mFilePath;
-    bool mLoaded = false;
+    std::atomic<bool> mLoaded{false};
+    std::mutex mReloadMutex;                    ///< serializes first-load/reload publication
     std::vector<Json::Value> mChains;                              ///< edge objects in file order
     std::vector<std::pair<std::string, std::string>> mExclusive;   ///< sorted pairs
     std::set<std::string> mSharedGrid;

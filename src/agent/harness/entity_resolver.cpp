@@ -6,6 +6,8 @@
 #include "data/data_manager.h"
 
 #include <algorithm>
+#include <vector>
+
 #include <QDir>
 #include <QFileInfo>
 
@@ -149,11 +151,8 @@ std::optional<ResolvedDataset> resolveDatasetRef( const QString &rawRef, Harness
   if ( looksLikePath( ref ) )
   {
     const QString &candidate = ref;
-    if ( !fileExists( candidate ) && QDir::isRelativePath( candidate ) )
-    {
-      // Workspace-relative path resolution is the caller's (MCP) policy;
-      // here relative paths are tried as-is only.
-    }
+    // Workspace-relative path resolution is the caller's (MCP) policy;
+    // here relative paths are tried as-is only.
     if ( !fileExists( candidate ) )
     {
       Json::Value details( Json::objectValue );
@@ -273,18 +272,43 @@ Json::Value datasetCandidates( const QString &rawRef )
   QVector<sicnu::data::AssetSnapshot> all = manager->assets();
   std::sort( all.begin(), all.end(), []( const auto &a, const auto &b )
              { return a.displayName() < b.displayName(); } );
-  int listed = 0;
+  struct RankedSnapshot
+  {
+    sicnu::data::AssetSnapshot snapshot;
+    int score = 0;
+  };
+  std::vector<RankedSnapshot> ranked;
   for ( const auto &snapshot : all )
+  {
+    const QString name = snapshot.displayName();
+    const QString loweredName = name.toLower();
+    const int position = needle.isEmpty() ? 0 : loweredName.indexOf( needle );
+    if ( !needle.isEmpty() && position < 0 )
+      continue;
+    int score = position;
+    if ( !needle.isEmpty() && loweredName == needle )
+      score -= 1000;
+    else if ( position == 0 )
+      score -= 100;
+    ranked.push_back( { snapshot, score } );
+  }
+  std::stable_sort( ranked.begin(), ranked.end(), []( const RankedSnapshot &a,
+                                                      const RankedSnapshot &b ) {
+    if ( a.score != b.score )
+      return a.score < b.score;
+    return a.snapshot.displayName() < b.snapshot.displayName();
+  } );
+  int listed = 0;
+  for ( const RankedSnapshot &row : ranked )
   {
     if ( listed >= 8 )
       break;
-    const QString name = snapshot.displayName();
-    if ( !needle.isEmpty() && !name.toLower().contains( needle ) )
-      continue;
+    const QString name = row.snapshot.displayName();
     Json::Value candidate( Json::objectValue );
-    candidate["asset_id"] = snapshot.id().toString().toStdString();
+    candidate["asset_id"] = row.snapshot.id().toString().toStdString();
     candidate["display_name"] = name.toStdString();
-    candidate["path"] = snapshot.source().canonicalSource.toStdString();
+    candidate["path"] = row.snapshot.source().canonicalSource.toStdString();
+    candidate["match_score"] = row.score;
     candidates.append( candidate );
     ++listed;
   }

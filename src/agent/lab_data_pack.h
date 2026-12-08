@@ -125,8 +125,8 @@ class LabPackVerifier
 
     /// Load every `*.pack.json` in @p dir (sorted by filename bytes — the
     /// deterministic order, stable across locales/platforms). Returns packs
-    /// that loaded; @p problems receives one entry per unloadable file
-    /// ("<file>: <code> <message>", load order).
+    /// that loaded; @p problems receives one typed result per unloadable
+    /// file, in load order.
     static QVector<LabDataPack> loadPacksFromDir(
       const QString &dir, QVector<LabDataPackResult> *problems = nullptr );
 };

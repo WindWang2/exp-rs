@@ -74,12 +74,12 @@ PYBIND11_MODULE(_sicnu_operators, m) {
         return py::cast(arr.cast<cv::Mat>(), py::return_value_policy::automatic, arr);
     }, py::arg("mat"), "Convert a cv::Mat to a numpy ndarray (zero-copy).");
 
-    m.def("to_cv_mat", [](py::array_t<uint8_t, py::array::c_style | py::array::forcecast> arr) -> py::object {
+    m.def("to_cv_mat", [](py::array_t<uint8_t, py::array::c_style> arr) -> py::object {
         // The type_caster converts the numpy array to cv::Mat. The source array
         // is handed to the caster as the cast parent so the returned view keeps
         // it alive as its base instead of dangling once the source is collected.
         return py::cast(arr.cast<cv::Mat>(), py::return_value_policy::automatic, arr);
-    }, py::arg("array"), "Convert a numpy ndarray to a cv::Mat (zero-copy, C-contiguous uint8).");
+    }, py::arg("array"), "Return a zero-copy cv::Mat view of a C-contiguous uint8 ndarray as an ndarray.");
 
     // -------------------------------------------------------------------------
     // Operator registry introspection

@@ -30,16 +30,36 @@
 struct QGIS_ANALYSIS_EXPORT RsMultiresParams
 {
     double scale = 20.0;             ///< Scale parameter threshold S (> 0)
-    double shapeWeight = 0.2;        ///< Weight for shape heterogeneity w_shape in [0, 1] (w_color = 1 - w_shape)
-    double colorWeight = 0.8;        ///< Weight for spectral color heterogeneity w_color in [0, 1]
+    /// Weight for shape heterogeneity w_shape in [0, 1] (w_color = 1 - w_shape).
+    /// Precedence vs colorWeight: see effectiveShapeWeight().
+    double shapeWeight = 0.2;
+    /// Weight for spectral color heterogeneity w_color in [0, 1]. Honored as
+    /// the inverse alias of shapeWeight: when this field deviates from its
+    /// default and shapeWeight does not, effectiveShapeWeight() = 1 - colorWeight.
+    double colorWeight = 0.8;
     double compactnessWeight = 0.5;  ///< Weight for compactness w_comp in [0, 1] (w_smooth = 1 - w_comp)
     int minRegionSize = 1;           ///< Minimum mapping unit in pixels
     int minSegmentSize = 1;          ///< Alias for minRegionSize
     std::vector<double> bandWeights; ///< Per-band spectral weights (empty = uniform)
 
     /// Effective shape weight normalized to [0, 1].
+    ///
+    /// Both weight fields are plain members with defaults, so explicitness
+    /// is observed as deviation-from-default. Resolution order:
+    ///   1. a valid shapeWeight deviating from its 0.2 default wins;
+    ///   2. otherwise a valid colorWeight deviating from its 0.8 default
+    ///      yields 1 - colorWeight (the documented inverse alias);
+    ///   3. otherwise the valid shapeWeight (i.e. the default itself), or
+    ///      the 0.2 fallback for an out-of-range shapeWeight.
+    /// Setting shapeWeight = 0.2 or colorWeight = 0.8 explicitly is
+    /// indistinguishable from leaving the default — harmless, since the
+    /// resolved value IS the default. When both deviate, shapeWeight wins.
     double effectiveShapeWeight() const
     {
+        if ( shapeWeight >= 0.0 && shapeWeight <= 1.0 && shapeWeight != 0.2 )
+            return shapeWeight;
+        if ( colorWeight >= 0.0 && colorWeight <= 1.0 && colorWeight != 0.8 )
+            return 1.0 - colorWeight;
         if ( shapeWeight >= 0.0 && shapeWeight <= 1.0 )
             return shapeWeight;
         return 0.2;

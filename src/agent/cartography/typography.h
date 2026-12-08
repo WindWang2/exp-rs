@@ -76,9 +76,12 @@ double measureLineMm( const std::string &text, double sizePt );
 
 /// Greedy word wrap to `maxWidthMm` at `sizePt`. Hard \n breaks are honored.
 /// CJK text may break between any two fullwidth glyphs except where kinsoku
-/// rules forbid; Latin words are never broken mid-word. Returns at most
-/// kMaxWrappedLines lines; input producing more is wrapped to that budget
-/// (the caller sees truncated=true in the fit report).
+/// rules forbid; Latin words are never broken mid-word WHEN a breakable gap
+/// exists — a single unbreakable run wider than the box is hard-broken at
+/// the overflowing glyph as a last resort (dropping content or looping
+/// forever would be worse; the fit report surfaces the overflow honestly).
+/// Returns at most kMaxWrappedLines lines; input producing more is wrapped
+/// to that budget (the caller sees truncated=true in the fit report).
 std::vector<std::string> wrapTextMm( const std::string &text, double maxWidthMm, double sizePt );
 
 /// Same wrap, reporting whether the kMaxWrappedLines budget truncated the

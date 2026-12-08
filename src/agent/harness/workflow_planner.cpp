@@ -444,9 +444,23 @@ CompiledWorkflow compileWorkflow( const CompileWorkflowRequest &request, Harness
     ir.goal = request.goal;
   if ( !request.intent.empty() )
     ir.intent = request.intent;
-  // A derived ir_id is content-addressed; the overrides above changed the
-  // content, so re-derive (an EXPLICIT ir_id is an identity and stays).
-  if ( ir.irId.rfind( "wir-", 0 ) == 0 )
+  // A derived ir_id is content-addressed: exactly "wir-" + 32 lowercase hex
+  // chars (sha25616). The bare prefix check used to silently re-derive an
+  // EXPLICIT ir_id that merely started with "wir-" — an identity loss. Only
+  // re-derive when the id has the derived shape (an explicit id is an
+  // identity and stays).
+  const auto hasDerivedShape = []( const std::string &id ) {
+    if ( id.size() != 4 + 32 || id.rfind( "wir-", 0 ) != 0 )
+      return false;
+    for ( size_t i = 4; i < id.size(); ++i )
+    {
+      const char c = id[i];
+      if ( !( c >= '0' && c <= '9' ) && !( c >= 'a' && c <= 'f' ) )
+        return false;
+    }
+    return true;
+  };
+  if ( hasDerivedShape( ir.irId ) )
     ir.irId = deriveIrId( ir );
   if ( ir.irId.empty() )
     ir.irId = deriveIrId( ir );

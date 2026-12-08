@@ -2,7 +2,9 @@
 
 #include <utility>
 
+#include <QDebug>
 #include <QObject>
+#include <QStringList>
 
 #include <qgsmaplayer.h>
 #include <qgsproject.h>
@@ -345,8 +347,16 @@ void ProjectContext::adoptExternalLayer(QgsMapLayer *layer) {
 
   const data::RegisterResult registered =
       m_dataManager.registerSource(data::RegisterRequest{*source});
-  if (registered.assetId.isNull())
+  if (registered.assetId.isNull()) {
+    QStringList details;
+    details.reserve(registered.diagnostics.size());
+    for (const data::Diagnostic &diagnostic : registered.diagnostics)
+      details << QStringLiteral("%1: %2").arg(diagnostic.code, diagnostic.message);
+    qWarning() << "Failed to adopt external layer as a data asset:"
+               << layer->name() << source->canonicalSource
+               << details.join(QStringLiteral("; "));
     return;
+  }
 
   // Adopt the live QGIS layer as a Display Layer. Adoption is idempotent for
   // layers the Display Manager already owns.

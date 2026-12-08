@@ -28,6 +28,8 @@
 #include "qgssettingsentryimpl.h"
 #include "qgssettingsregistrycore.h"
 #include "qgsvectordataprovider.h"
+
+#include <memory>
 #include "qgsvectorlayer.h"
 #include "qgsvectorlayerutils.h"
 
@@ -180,8 +182,13 @@ QgsFeatureAction::AddFeatureResult QgsFeatureAction::addFeature(
     return AddFeatureResult::LayerStateError;
 
   QgsExpressionContext context = mLayer->createExpressionContext();
+  std::unique_ptr<QgsExpressionContextScope> dialogScope;
   if ( scope )
   {
+    // The creation context takes ownership of the caller's scope. Keep an
+    // independent copy for the attribute dialog, which outlives this frame
+    // in the non-modal path.
+    dialogScope = std::make_unique<QgsExpressionContextScope>( *scope );
     context.appendScope( scope.release() );
   }
 
@@ -239,13 +246,16 @@ QgsFeatureAction::AddFeatureResult QgsFeatureAction::addFeature(
   }
   else
   {
-    QgsAttributeDialog *dialog = newDialog( false );
+    // A non-modal dialog outlives both this call and, in the vector-layer
+    // tools path, the temporary feature object. Give that dialog its own
+    // feature copy; the modal path must keep editing the caller's feature.
+    QgsAttributeDialog *dialog = newDialog( !showModal );
     // delete the dialog when it is closed
     dialog->setAttribute( Qt::WA_DeleteOnClose );
     dialog->setMode( QgsAttributeEditorContext::AddFeatureMode );
     dialog->setEditCommandMessage( text() );
-    if ( scope )
-      dialog->setExtraContextScope( new QgsExpressionContextScope( *scope ) );
+    if ( dialogScope )
+      dialog->setExtraContextScope( dialogScope.release() );
     if ( highlight )
       dialog->setHighlight( highlight.release() );
 

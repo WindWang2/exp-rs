@@ -11,6 +11,8 @@
 #include "agent/agent_copilot_dock_widget.h"
 
 #include <QDateTime>
+#include <QDebug>
+#include <QFileInfo>
 #include <QFileSystemWatcher>
 
 #include "app/help/help_system_controller.h"
@@ -148,6 +150,13 @@ void openComparisonForPaths( QgisDesktopWindow *window, const QString &pathA,
         window->statusBar()->showMessage( QgisDesktopWindow::tr( "Cannot load the artifacts to compare." ), 4000 );
         return;
     }
+    const auto normalizedPath = []( const QString &path ) {
+        const QFileInfo info( path );
+        const QString canonical = info.canonicalFilePath();
+        return canonical.isEmpty() ? info.absoluteFilePath() : canonical;
+    };
+    const QString wantedA = normalizedPath( pathA );
+    const QString wantedB = normalizedPath( pathB );
     QgsRasterLayer *left = nullptr;
     QgsRasterLayer *right = nullptr;
     const QMap<QString, QgsMapLayer *> layers = QgsProject::instance()->mapLayers();
@@ -156,9 +165,10 @@ void openComparisonForPaths( QgisDesktopWindow *window, const QString &pathA,
         auto *raster = qobject_cast<QgsRasterLayer *>( layer );
         if ( !raster )
             continue;
-        if ( raster->source() == pathA )
+        const QString source = normalizedPath( raster->source() );
+        if ( source == wantedA )
             left = raster;
-        if ( raster->source() == pathB )
+        if ( source == wantedB )
             right = raster;
     }
     if ( !left || !right )
@@ -413,6 +423,12 @@ void QgisDesktopWindow::setupWorkbenchInfrastructure()
         QStringList compositionErrors;
         sicnu::app::HelpSystemController::instance().compose( *m_commandRegistry,
                                                               &compositionErrors );
+        if ( !compositionErrors.isEmpty() )
+        {
+            qWarning() << "Help knowledge base composition reported errors:"
+                       << compositionErrors.join( QStringLiteral( "; " ) );
+            statusBar()->showMessage( tr( "Help content is incomplete; see the application log for details." ), 6000 );
+        }
         sicnu::app::HelpSystemController::instance().attachCommandRegistry(
             *m_commandRegistry, [this] { return m_selectionContext->snapshot(); } );
         sicnu::app::HelpSystemController::instance().installF1Filter();

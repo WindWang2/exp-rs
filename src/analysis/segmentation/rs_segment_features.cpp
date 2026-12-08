@@ -176,7 +176,13 @@ RsSegmentFeatures::extract( const QString &rasterPath,
     };
 
     // Prepare accumulators: ensure sum vectors sized nBands lazily, but we can pre-size glcm vectors later
-    // Bounding box and perimeter depend only on labels (label geometry), not validMask.
+    // Bounding box and perimeter share the spectral validity mask: area is a
+    // valid-pixel count, so geometry measured over ALL label pixels mixed two
+    // masks inside every derived shape feature (shapeIndex, compactness,
+    // rectangularity, aspectRatio) — an object with interior NoData had its
+    // area shrunk while its perimeter/bbox were not, systematically
+    // distorting the shape descriptors. Under the shared mask, invalid
+    // pixels are skipped and the mask edge counts as object boundary.
     struct SegBBox
     {
         int minR = std::numeric_limits<int>::max();
@@ -202,6 +208,8 @@ RsSegmentFeatures::extract( const QString &rasterPath,
             const size_t idx = static_cast<size_t>(r) * static_cast<size_t>(w) + static_cast<size_t>(c);
             const quint32 segId = labels[static_cast<qsizetype>(idx)];
             if ( segId == 0 )
+                continue;
+            if ( !validMask[idx] )
                 continue;
 
             if ( useVector )
@@ -234,7 +242,10 @@ RsSegmentFeatures::extract( const QString &rasterPath,
                     break;
                 }
                 const size_t nIdx = static_cast<size_t>(nr) * static_cast<size_t>(w) + static_cast<size_t>(nc);
-                if ( labels[static_cast<qsizetype>(nIdx)] != segId )
+                // An invalid neighbour is boundary under the shared validity
+                // mask (the mask edge is the measured object's edge), exactly
+                // like a foreign-label neighbour.
+                if ( !validMask[nIdx] || labels[static_cast<qsizetype>(nIdx)] != segId )
                 {
                     isBoundary = true;
                     break;

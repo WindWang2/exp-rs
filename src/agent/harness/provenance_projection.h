@@ -54,8 +54,8 @@ Json::Value compilerProjection( const WorkflowIr &ir, const IrAnalysis &analysis
                                 const std::vector<IrRepairRecord> &repairs,
                                 const std::vector<IrRefusal> &refusals );
 
-/// SHA-256 (first 16 hex) over the canonical compact serialization — the
-/// stable identity a run record cites.
+/// SHA-256 (first 16 bytes / 32 hex chars) over the canonical compact
+/// serialization — the stable identity a run record cites.
 std::string projectionDigest( const Json::Value &projection );
 
 /// Attaches the projection to a workflow definition document under

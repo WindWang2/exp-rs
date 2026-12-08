@@ -221,7 +221,7 @@ Json::Value toolShortlist( const std::string &intent, const Json::Value &familie
     item.summary = tool->description().substr( 0, 200 );
     for ( const std::string &tag : tool->tags() )
     {
-      for ( const Json::Value &wanted : tags )
+      for ( const Json::Value &wanted : boundedTags )
       {
         if ( wanted.isString() && lowered( tag ) == lowered( wanted.asString() ) )
         {
@@ -262,7 +262,7 @@ Json::Value toolShortlist( const std::string &intent, const Json::Value &familie
         }
       }
     }
-    for ( const Json::Value &family : families )
+    for ( const Json::Value &family : boundedFamilies )
     {
       if ( family.isString() && capability.get( "family", "" ).asString() == family.asString() )
       {

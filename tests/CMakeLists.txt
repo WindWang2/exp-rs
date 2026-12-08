@@ -22459,6 +22459,11 @@ foreach(_sicnu_w4_static_test IN ITEMS
   endif()
 endforeach()
 
+# W4-57 executes the generator binary rather than only scanning its source.
+if(TARGET test_scripts_swarm_w4_57 AND TARGET capability_knowledge_tool)
+  add_dependencies(test_scripts_swarm_w4_57 capability_knowledge_tool)
+endif()
+
 # Issue sweep 2026-12-08: production P3 regression suites. These are
 # registered lazily because swarm agents create the cluster files while the
 # wave is in flight; the full-stack helper matches the existing model targets
@@ -22521,6 +22526,69 @@ foreach(_sicnu_w4_production_test IN ITEMS
     endif()
   endif()
 endforeach()
+
+# W4 cluster-specific link augmentations. The lazy registration above uses the
+# broad full-stack helper so agents do not race on central CMake; completed
+# clusters with narrower or extra library requirements are patched here after
+# target creation.
+foreach(_sicnu_w4_agent_json_test IN ITEMS
+    test_agent_swarm_w4_06
+    test_agent_swarm_w4_08
+    test_agent_swarm_w4_10
+    test_agent_swarm_w4_11
+    test_agent_swarm_w4_12
+)
+  if(TARGET ${_sicnu_w4_agent_json_test})
+    sicnu_link_jsoncpp(${_sicnu_w4_agent_json_test})
+  endif()
+endforeach()
+
+if(TARGET test_agent_swarm_w4_06)
+  target_link_libraries(test_agent_swarm_w4_06 PRIVATE
+    Sicnu::dataset
+    Sicnu::experiment
+    SQLite::SQLite3
+  )
+endif()
+
+if(TARGET test_analysis_swarm_w4_14)
+  target_link_libraries(test_analysis_swarm_w4_14 PRIVATE
+    qgis_analysis
+    GDAL::GDAL
+  )
+  if(SICNU_HAS_OPENCV)
+    target_compile_definitions(test_analysis_swarm_w4_14 PRIVATE SICNU_HAS_OPENCV=1)
+    target_link_libraries(test_analysis_swarm_w4_14 PRIVATE ${OpenCV_LIBS})
+    target_include_directories(test_analysis_swarm_w4_14 PRIVATE ${OpenCV_INCLUDE_DIRS})
+  endif()
+endif()
+
+if(TARGET test_app_swarm_w4_15)
+  target_link_libraries(test_app_swarm_w4_15 PRIVATE
+    qgis_analysis
+    sicnu_geo_rs_shell
+  )
+  target_include_directories(test_app_swarm_w4_15 PRIVATE
+    ${CMAKE_SOURCE_DIR}/src/app
+    ${CMAKE_SOURCE_DIR}/src/sdk
+    ${CMAKE_BINARY_DIR}/src/ui
+  )
+  sicnu_link_jsoncpp(test_app_swarm_w4_15)
+endif()
+
+if(TARGET test_operators_swarm_w4_36)
+  target_link_libraries(test_operators_swarm_w4_36 PRIVATE GDAL::GDAL)
+  sicnu_link_jsoncpp(test_operators_swarm_w4_36)
+endif()
+
+if(TARGET test_processing_swarm_w4_45)
+  target_link_libraries(test_processing_swarm_w4_45 PRIVATE
+    sicnu_core
+    Sicnu::Geospatial
+    GDAL::GDAL
+  )
+  sicnu_link_jsoncpp(test_processing_swarm_w4_45)
+endif()
 
 # Issue sweep 2026-12-08: script gate wiring (clusters W2b-21/W2b-22/W2b-27).
 # These entries are intentionally ctest lanes rather than workflow-only steps:

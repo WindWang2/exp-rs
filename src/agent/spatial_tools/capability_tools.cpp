@@ -12,6 +12,7 @@
 
 #include <qgsmapcanvas.h>
 #include <qgsmaplayer.h>
+#include <qgscoordinatereferencesystem.h>
 
 #include <algorithm>
 #include <cctype>
@@ -58,7 +59,7 @@ struct WorkspaceContext
 {
   std::vector<std::string> bandRoles;
   std::string crs;
-  double resolutionMeters = -1.0;
+  double resolutionCrsUnits = -1.0;
   long long pixelCount = 0;
   bool gpuAvailable = false;
 };
@@ -133,25 +134,18 @@ WorkspaceContext detectContext()
         }
         if ( raster->extent.valid && raster->width > 0 )
         {
-          const double widthMeters = raster->extent.maximumX - raster->extent.minimumX;
-          if ( widthMeters > 0 )
-            ctx.resolutionMeters = widthMeters / raster->width;
+          const double widthCrsUnits = raster->extent.maximumX - raster->extent.minimumX;
+          if ( widthCrsUnits > 0 )
+            ctx.resolutionCrsUnits = widthCrsUnits / raster->width;
         }
         if ( ctx.crs.empty() )
         {
           const QString wkt = raster->crsWkt;
           if ( !wkt.isEmpty() )
           {
-            // authid extraction without a heavy CRS construction when possible.
-            const int start = wkt.indexOf( QLatin1String( "EPSG" ) );
-            if ( start >= 0 )
-            {
-              QString id = wkt.mid( start, 15 );
-              id = id.section( ',', 0, 0 );
-              id.remove( '"' );
-              id.remove( ']' );
-              ctx.crs = id.toStdString();
-            }
+            const QgsCoordinateReferenceSystem rasterCrs( wkt );
+            if ( rasterCrs.isValid() && !rasterCrs.authid().isEmpty() )
+              ctx.crs = rasterCrs.authid().toStdString();
           }
         }
       }
@@ -436,7 +430,7 @@ class SearchCapabilitiesTool final : public SpatialTool
         roles.append( role );
       context["band_roles"] = roles;
       context["crs"] = ctx.crs;
-      context["resolution_meters"] = ctx.resolutionMeters;
+      context["resolution_crs_units"] = ctx.resolutionCrsUnits;
       context["gpu_available"] = ctx.gpuAvailable;
       out["context"] = context;
       return SpatialToolResult::ok( out );

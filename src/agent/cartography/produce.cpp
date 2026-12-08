@@ -27,6 +27,11 @@
 
 namespace sicnu::agent::cartography {
 
+// Defined in export.cpp (same library, external linkage). export.h is owned
+// by another sweep cluster, so the atlas branch forward-declares the shared
+// layout font scan here rather than duplicating it.
+QStringList fontSubstitutionDiagnostics( QgsPrintLayout *layout );
+
 namespace {
 
 /// Progress through the chain: stage fractions are fixed so a reporter can
@@ -350,6 +355,10 @@ ProduceResult produceMap( const ProduceRequest &request, const ProduceReporter &
         }
         result.mode = "atlas";
         result.page_count = static_cast<int>( atlas.pages.size() );
+        // The substitutions the layout declares are page-independent: scan
+        // them here so the atlas manifest environment records them just like
+        // the single-page path does.
+        result.font_diagnostics = fontSubstitutionDiagnostics( layout );
         // Chainable artifact path when no manifest is requested: the first
         // delivered page (the manifest is the canonical handle otherwise).
         if ( !atlas.pages.empty() )
@@ -381,10 +390,10 @@ ProduceResult produceMap( const ProduceRequest &request, const ProduceReporter &
         environment["qt_runtime"] = qVersion();
         environment["qgis_version"] = Qgis::version().toStdString();
         environment["os"] = QSysInfo::prettyProductName().toStdString();
-        // exportMapAtlas keeps per-page font diagnostics out of scope: the
-        // substitutions the layout declares are page-independent, reported
-        // by the single-page path (see below).
-        environment["font_substitutions"] = Json::Value( Json::arrayValue );
+        Json::Value atlasSubstitutions( Json::arrayValue );
+        for ( const QString &diagnostic : environmentFontDiagnostics( result.font_diagnostics ) )
+            atlasSubstitutions.append( diagnostic.toStdString() );
+        environment["font_substitutions"] = atlasSubstitutions;
         manifest.environment = environment;
 
         if ( request.write_manifest )
@@ -581,6 +590,8 @@ Json::Value produceResultToJson( const ProduceResult &result )
         out["error"] = result.error;
     if ( result.quality.isObject() )
         out["quality"] = result.quality;
+    else if ( result.quality.isArray() )
+        out["problems"] = result.quality;
     if ( result.mapspec.isObject() )
         out["mapspec"] = result.mapspec;
     if ( result.repair_iterations > 0 || result.repairs_applied > 0 )

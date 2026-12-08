@@ -327,7 +327,7 @@ class Wiring:
                         toks[0], {"script": s, "sources": [], "implicit": False})
                     harvest(entry, toks[1:], s)
                 elif name in ("sicnu_discover_tests", "catch_discover_tests", "add_test",
-                              "gtest_discover_tests", "catch_discover_tests"):
+                              "gtest_discover_tests"):
                     tname = _first_token(args)
                     if _is_target_name(tname) and "$" not in tname:
                         self.ctest_registered.add(tname)
@@ -416,14 +416,15 @@ class Wiring:
                                                  .relative_to(self.repo_root.resolve()).as_posix(),
                                                  True))
                         entry["implicit"] = True
-                    # bind the helper body's link list and harness registration
-                    # onto this call's target (sicnu_add_test links the
-                    # sicnu_* chain through ${NAME})
+                    # bind the helper body's link list onto this call's target;
+                    # harness registrations bind the call-site argument named by
+                    # each discovered parameter (usually ${NAME}, i.e. tname)
                     hinfo = self.helper_info.get(name, {})
                     subject = _resolve_alias(self, tname)
+                    call_tokens = args.split()
                     kw_values: dict[str, list[str]] = {}
                     current_kw = ""
-                    for tok in args.split()[1:]:
+                    for tok in call_tokens[1:]:
                         if re.fullmatch(r"[A-Z][A-Z0-9_]*", tok) and "$" not in tok:
                             current_kw = tok
                             continue
@@ -449,10 +450,14 @@ class Wiring:
                         propagates = "public" if scope in ("PUBLIC", "INTERFACE", "") else "private"
                         for v in resolved:
                             self.links.setdefault(subject, []).append((v, propagates))
+                    positional_values: dict[str, str] = {}
+                    for index, pname in enumerate(hinfo.get("params", [])[1:]):
+                        if index < len(call_tokens):
+                            positional_values[pname] = call_tokens[index]
                     for pname in hinfo.get("discovers", []):
-                        self.ctest_registered.add(tname)
-                        if pname != hinfo.get("param"):
-                            break
+                        registered = positional_values.get(pname, "")
+                        if _is_target_name(registered) and "$" not in registered:
+                            self.ctest_registered.add(registered)
                     # keyword groups at the call site (SOURCES/LIBS style):
                     # values of *_SOURCES-style groups are embed sources of
                     # this target (d17 test family convention)

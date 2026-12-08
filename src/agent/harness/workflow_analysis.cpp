@@ -213,22 +213,51 @@ bool roleSatisfiedByWavelength( const Json::Value &facts, const std::string &rol
 
 bool isGeographicCrs( const Json::Value &facts )
 {
-  const std::string authid = lowered( facts.get( "crs_authid", "" ).asString() );
-  if ( authid.empty() )
-  {
-    const Json::Value &crs = facts.get( "crs", Json::Value() );
-    if ( crs.isObject() )
-    {
-      const std::string wkt = crs.get( "wkt", "" ).asString();
-      return wkt.find( "GEOGCS" ) != std::string::npos &&
-             wkt.find( "PROJCS" ) == std::string::npos;
-    }
-    return false;
-  }
   // Shared closed list (facts::isGeographicAuthid, band_facts) so the
   // workflow requires_projected check and the preflight rule packs agree on
   // which CRS carry degree-based pixel sizes.
-  return isGeographicAuthid( authid );
+  const std::string authid = lowered( facts.get( "crs_authid", "" ).asString() );
+  if ( !authid.empty() )
+    return isGeographicAuthid( authid );
+  const Json::Value &crs = facts.get( "crs", Json::Value() );
+  if ( crs.isString() )
+  {
+    // Vector inspections emit crs as a bare string — an authid spelling or
+    // raw WKT text. Both shapes must answer the geographic question; an
+    // authid string used to fall through here and bypass requires_projected.
+    if ( isGeographicAuthid( lowered( crs.asString() ) ) )
+      return true;
+    const std::string text = crs.asString();
+    return text.find( "GEOGCS" ) != std::string::npos &&
+           text.find( "PROJCS" ) == std::string::npos;
+  }
+  if ( crs.isObject() )
+  {
+    const std::string objectAuthid = lowered( crs.get( "authid", "" ).asString() );
+    if ( !objectAuthid.empty() )
+      return isGeographicAuthid( objectAuthid );
+    const std::string wkt = crs.get( "wkt", "" ).asString();
+    return wkt.find( "GEOGCS" ) != std::string::npos &&
+           wkt.find( "PROJCS" ) == std::string::npos;
+  }
+  return false;
+}
+
+/// True when the facts carry any CRS declaration a requires_projected check
+/// can read — a crs string (authid or WKT), a crs object with authid/wkt, or
+/// the flat crs_authid key. normalizedCrsAuthid alone cannot see WKT-only
+/// documents, so the c8 guard must not use it as the presence test.
+bool hasCrsDeclaration( const Json::Value &facts )
+{
+  if ( !facts.get( "crs_authid", "" ).asString().empty() )
+    return true;
+  const Json::Value &crs = facts.get( "crs", Json::Value() );
+  if ( crs.isString() )
+    return !crs.asString().empty();
+  if ( crs.isObject() )
+    return !crs.get( "authid", "" ).asString().empty() ||
+           !crs.get( "wkt", "" ).asString().empty();
+  return false;
 }
 
 /// Shape-tolerant grid facts (review A-4): the inspect tools emit
@@ -728,6 +757,13 @@ IrAnalysis analyzeWorkflowIr( WorkflowIr &ir, const IrAnalysisInput &input )
   {
     builder.skip( "resource_over_budget", "no max_ram_mb declared in expectations" );
   }
+  else if ( totalEstimateMb <= 0 )
+  {
+    // A declared budget with zero estimated megabytes means no node carried
+    // an estimate at all — the comparison never happened, so this is an
+    // honest skip, not a pass.
+    builder.skip( "resource_over_budget", "no per-node resource estimates" );
+  }
   else
   {
     builder.pass( "resource_over_budget" );
@@ -839,7 +875,7 @@ IrAnalysis analyzeWorkflowIr( WorkflowIr &ir, const IrAnalysisInput &input )
         // expectations.output_dir at lowering; a declared output_dir makes
         // the required 'output' param satisfied-by-derivation.
         const bool derivableOutput =
-          name == "output" && ir.expectations.get( "output_dir", "" ).asString().empty() == false;
+          name == "output" && !ir.expectations.get( "output_dir", "" ).asString().empty();
         if ( !derivableOutput &&
              ( !node.params.isMember( name ) || node.params[name].isNull() ||
                ( node.params[name].isString() && node.params[name].asString().empty() ) ) )
@@ -1389,9 +1425,11 @@ IrAnalysis analyzeWorkflowIr( WorkflowIr &ir, const IrAnalysisInput &input )
              entry["crs"].get( "requires_projected", false ).asBool() )
         {
           // Every sibling that declares a CRS must be projected (review A-13).
+          // The presence test is any crs declaration, not normalizedCrsAuthid:
+          // a WKT-only document carries no authid yet isGeographicCrs reads it.
           for ( const Json::Value &sibling : siblingFacts )
           {
-            if ( normalizedCrsAuthid( sibling ).empty() )
+            if ( !hasCrsDeclaration( sibling ) )
               continue;
             crsChecked = true;
             if ( isGeographicCrs( sibling ) )
@@ -1415,24 +1453,48 @@ IrAnalysis analyzeWorkflowIr( WorkflowIr &ir, const IrAnalysisInput &input )
           catalog.requiresGrid( node.operatorId ) || relations.requiresGrid( node.operatorId );
         if ( needsSharedGrid && siblingFacts.size() >= 2 )
         {
-          const GridCompare verdict = compareGrids( siblingFacts[ 0 ], siblingFacts[ 1 ] );
-          if ( verdict == GridCompare::Conflict )
+          // Every input pair must share the one grid — comparing only the
+          // first two siblings missed conflicts on the third and later
+          // inputs. The first conflicting pair fails; any unknown pair
+          // degrades to an honest skip, never a faked pass.
+          bool sawUnknown = false;
+          bool sawConflict = false;
+          std::size_t conflictA = 0;
+          std::size_t conflictB = 0;
+          for ( std::size_t i = 0; i < siblingFacts.size() && !sawConflict; ++i )
+          {
+            for ( std::size_t j = i + 1; j < siblingFacts.size() && !sawConflict; ++j )
+            {
+              const GridCompare verdict = compareGrids( siblingFacts[ i ], siblingFacts[ j ] );
+              if ( verdict == GridCompare::Conflict )
+              {
+                sawConflict = true;
+                conflictA = i;
+                conflictB = j;
+              }
+              else if ( verdict == GridCompare::Unknown )
+              {
+                sawUnknown = true;
+              }
+            }
+          }
+          if ( sawConflict )
           {
             Json::Value details = emptyObject();
-            details["grid_a"] = gridSummary( siblingFacts[ 0 ] );
-            details["grid_b"] = gridSummary( siblingFacts[ 1 ] );
+            details["grid_a"] = gridSummary( siblingFacts[ conflictA ] );
+            details["grid_b"] = gridSummary( siblingFacts[ conflictB ] );
             builder.fail( "grid", error_codes::kGridMismatch, node.id, "",
                           node.operatorId +
                             " demands one shared grid (ADR 0098); inputs disagree",
                           true, details );
           }
-          else if ( verdict == GridCompare::Equal )
+          else if ( sawUnknown )
           {
-            builder.pass( "grid" );
+            builder.skip( "grid", "grid shapes unknown — never a faked pass (review A-4)" );
           }
           else
           {
-            builder.skip( "grid", "grid shapes unknown — never a faked pass (review A-4)" );
+            builder.pass( "grid" );
           }
         }
         else
@@ -1569,10 +1631,30 @@ IrAnalysis analyzeWorkflowIr( WorkflowIr &ir, const IrAnalysisInput &input )
                 input.modelContracts[ modelId ].isObject() )
       {
         const Json::Value &contract = input.modelContracts[ modelId ];
+        // The primary edge's facts come from the SAME already-built fact
+        // environment the sibling checks use — effectiveEdgeFacts would
+        // rebuild that environment per model-seam node (O(N^2) over the IR).
         Json::Value primaryFacts = emptyObject();
         if ( !node.inputs.empty() )
-          primaryFacts =
-            effectiveEdgeFacts( ir, node, node.inputs.front(), input );
+        {
+          const IrNodeInput &edge = node.inputs.front();
+          if ( !edge.node.empty() )
+          {
+            const auto upstream = env.nodeOutputs.find( edge.node );
+            if ( upstream != env.nodeOutputs.end() )
+            {
+              const auto port = upstream->second.find( edge.output );
+              if ( port != upstream->second.end() )
+                primaryFacts = port->second;
+            }
+          }
+          else
+          {
+            const auto slot = env.slotFacts.find( edge.input );
+            if ( slot != env.slotFacts.end() )
+              primaryFacts = slot->second;
+          }
+        }
         bool checked = false;
         if ( contract.isMember( "input_band_roles" ) && contract["input_band_roles"].isObject() &&
             primaryFacts.isObject() && !primaryFacts.empty() )
@@ -1799,14 +1881,17 @@ IrAnalysis analyzeWorkflowIr( WorkflowIr &ir, const IrAnalysisInput &input )
     builder.pass( "nondeterministic_chain" );
   }
 
-  // c15: fact conflicts recorded during merges.
+  // c15: fact conflicts recorded during merges. Conflict entries carry the
+  // input slot name under "slot" (never a node id), so the slot belongs in
+  // the message — the issue's node field stays empty (document level).
   for ( const Json::Value &conflict : conflicts )
   {
     Json::Value details = conflict;
     builder.warn( "fact_conflict", error_codes::kFactConflict,
-                  conflict.get( "node", "" ).asString(), "",
+                  "", "",
                   "Declared and observed facts disagree for '" +
-                    conflict.get( "key", "" ).asString() + "'; the observed value wins",
+                    conflict.get( "key", "" ).asString() + "' on input slot '" +
+                    conflict.get( "slot", "" ).asString() + "'; the observed value wins",
                   details );
   }
   if ( conflicts.empty() )

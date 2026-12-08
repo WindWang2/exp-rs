@@ -1175,10 +1175,9 @@ void InteractionToolRegistry::registerRasterTools( RasterDisplayService *service
 
 Json::Value InteractionToolRegistry::exportOpenAiToolDefinitions() const
 {
-  std::lock_guard<std::mutex> lock( m_mutex );
   Json::Value toolsArray( Json::arrayValue );
 
-  for ( const auto &[name, def] : m_tools )
+  for ( const auto &def : listTools() )
   {
     Json::Value toolObj( Json::objectValue );
     toolObj["type"] = "function";
@@ -1200,12 +1199,11 @@ Json::Value InteractionToolRegistry::exportOpenAiToolDefinitions() const
 
 std::string InteractionToolRegistry::exportSystemPromptCatalog() const
 {
-  std::lock_guard<std::mutex> lock( m_mutex );
   std::ostringstream ss;
   ss << "| Category | Tool Name | Description |\n";
   ss << "| :--- | :--- | :--- |\n";
 
-  for ( const auto &[name, def] : m_tools )
+  for ( const auto &def : listTools() )
   {
     ss << "| `" << def.category << "` | `" << def.name << "` | " << def.description << " |\n";
   }

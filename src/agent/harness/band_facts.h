@@ -15,6 +15,7 @@
 //
 
 #include <json/json.h>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -24,6 +25,9 @@ std::string lowered( std::string text );
 
 struct BandFacts {
   std::vector<std::string> roles;
+  /// Count of distinct bands satisfying each explicit/wavelength-derived
+  /// role (swir1/swir2 also count toward the aggregate "swir" role).
+  std::map<std::string, int> roleCounts;
   bool hasNir = false;
   bool hasRed = false;
   bool hasGreen = false;

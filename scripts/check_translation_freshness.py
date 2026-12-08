@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -70,6 +71,113 @@ def find_lupdate(explicit: str | None) -> str | None:
     return shutil.which("lupdate")
 
 
+def _cmake_bracket_open(text: str, at: int) -> tuple[str, int] | None:
+    """Return (closing delimiter, content start) for a CMake bracket open at `at`."""
+    if at >= len(text) or text[at] != "[":
+        return None
+    end = at + 1
+    while end < len(text) and text[end] == "=":
+        end += 1
+    if end < len(text) and text[end] == "[":
+        return "]" + "=" * (end - at - 1) + "]", end + 1
+    return None
+
+
+def _cmake_command_arguments(text: str, open_at: int) -> tuple[list[str], int] | None:
+    """Tokenize the CMake invocation whose `(` is at `open_at`.
+
+    Returns (arguments, closing-paren index), or None for unterminated input.
+    Quoted and bracket arguments may contain whitespace and `)`; backslash
+    escapes the next character and comments behave as whitespace. Unescaped
+    parentheses are not valid in unquoted CMake arguments, so the first
+    unquoted `)` is the invocation end.
+    """
+    tokens: list[str] = []
+    buf: list[str] = []
+    in_token = False
+    quoted = False
+    escaped = False
+    line_comment = False
+    i = open_at + 1
+
+    def finish() -> None:
+        nonlocal in_token
+        if in_token:
+            tokens.append("".join(buf))
+            buf.clear()
+            in_token = False
+
+    while i < len(text):
+        ch = text[i]
+        if line_comment:
+            if ch == "\n":
+                line_comment = False
+            i += 1
+            continue
+        if escaped:
+            escapes = {"n": "\n", "r": "\r", "t": "\t"}
+            buf.append(escapes.get(ch, ch))
+            escaped = False
+            in_token = True
+            i += 1
+            continue
+        if quoted:
+            if ch == "\\":
+                escaped = True
+            elif ch == '"':
+                quoted = False
+            else:
+                buf.append(ch)
+            in_token = True
+            i += 1
+            continue
+        if ch == "#":
+            finish()
+            bracket = _cmake_bracket_open(text, i + 1)
+            if bracket is not None:
+                closer, content_start = bracket
+                close_at = text.find(closer, content_start)
+                if close_at < 0:
+                    return None
+                i = close_at + len(closer)
+            else:
+                line_comment = True
+                i += 1
+            continue
+        if ch == "[":
+            bracket = _cmake_bracket_open(text, i)
+            if bracket is not None:
+                closer, content_start = bracket
+                close_at = text.find(closer, content_start)
+                if close_at < 0:
+                    return None
+                buf.append(text[content_start:close_at])
+                in_token = True
+                i = close_at + len(closer)
+                continue
+        if ch == "\\":
+            escaped = True
+            in_token = True
+            i += 1
+            continue
+        if ch == '"':
+            quoted = True
+            in_token = True
+            i += 1
+            continue
+        if ch.isspace():
+            finish()
+            i += 1
+            continue
+        if ch == ")":
+            finish()
+            return tokens, i
+        buf.append(ch)
+        in_token = True
+        i += 1
+    return None
+
+
 def lupdate_dirs_from_cmake(repo_root: Path) -> list[str] | None:
     """Extract the source-dir list from the sicnu_i18n_update target.
 
@@ -77,29 +185,53 @@ def lupdate_dirs_from_cmake(repo_root: Path) -> list[str] | None:
       COMMAND Qt6::lupdate -no-obsolete -locations none src/app src/gui ...
               -ts resources/translations/sicnu_zh_CN.ts
     Tokens before `-ts` that are not flag-like are the scanned directories.
+    The invocation is scanned with CMake quoting/comment rules: a `)` inside a
+    quoted argument must not truncate the token stream.
     """
     cmake = repo_root / "CMakeLists.txt"
     try:
         text = cmake.read_text(encoding="utf-8")
     except OSError:
         return None
-    at = text.find("add_custom_target(sicnu_i18n_update")
-    if at < 0:
-        return None
-    cmd_at = text.find("COMMAND", at)
-    end_at = text.find(")", cmd_at) if cmd_at >= 0 else -1
-    if cmd_at < 0 or end_at < 0:
-        return None
-    tokens = text[cmd_at:end_at].split()
-    dirs = []
-    skip = True  # skip the COMMAND + Qt6::lupdate tokens
-    # flags that CONSUME a following value token (which must not be mistaken
-    # for a scanned directory, e.g. "-locations none")
-    valued_flags = {"-locations", "-encoding", "-source-language", "-target-language"}
-    expect_value = False
-    for tok in tokens[1:]:
-        if tok == "-ts":
+
+    target_tokens: list[str] | None = None
+    for match in re.finditer(r"\badd_custom_target\s*\(", text, re.IGNORECASE):
+        parsed = _cmake_command_arguments(text, match.end() - 1)
+        if parsed is None:
+            continue
+        tokens = parsed[0]
+        if tokens and tokens[0] == "sicnu_i18n_update":
+            target_tokens = tokens
             break
+    if target_tokens is None:
+        return None
+
+    scope: list[str] | None = None
+    for command_at, tok in enumerate(target_tokens):
+        if tok != "COMMAND":
+            continue
+        try:
+            ts_at = target_tokens.index("-ts", command_at + 1)
+        except ValueError:
+            continue
+        command = target_tokens[command_at + 1:ts_at]
+        if command and "lupdate" in command[0]:
+            scope = command[1:]
+            break
+    if scope is None:
+        return None
+
+    inputs = []
+    # lupdate flags that CONSUME a following value token (which must not be
+    # mistaken for a scanned input, e.g. "-locations none" or "-I include").
+    valued_flags = {
+        "-I", "-locations", "-extensions", "-disable-heuristic", "-project",
+        "-pro", "-pro-out", "-source-language", "-target-language",
+        "-tr-function-alias", "-encoding", "-codecfortr", "-codecforsource",
+        "-markuntranslated", "-stripprefix",
+    }
+    expect_value = False
+    for tok in scope:
         if expect_value:
             expect_value = False
             continue
@@ -108,11 +240,8 @@ def lupdate_dirs_from_cmake(repo_root: Path) -> list[str] | None:
             continue
         if tok.startswith("-"):
             continue
-        if skip:
-            skip = False  # the binary token (Qt6::lupdate)
-            continue
-        dirs.append(tok)
-    return dirs or None
+        inputs.append(tok)
+    return inputs or None
 
 
 def parse_ts(path: Path) -> dict[tuple[str, str], dict]:

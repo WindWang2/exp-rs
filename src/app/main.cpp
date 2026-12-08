@@ -155,10 +155,15 @@ int main(int argc, char *argv[])
     sicnu::data::installGeospatialInputIdentityResolver();
 
     bool mcpMode = false;
+    bool toolQueryMode = false;
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--mcp") == 0) {
             mcpMode = true;
-            break;
+        }
+        else if (strcmp(argv[i], "--export-tools") == 0
+                 || strcmp(argv[i], "--export-openai-tools") == 0
+                 || strcmp(argv[i], "--list-tools") == 0) {
+            toolQueryMode = true;
         }
     }
 
@@ -166,8 +171,10 @@ int main(int argc, char *argv[])
     QGuiApplication::setHighDpiScaleFactorRoundingPolicy( Qt::HighDpiScaleFactorRoundingPolicy::PassThrough );
 
     // Create QGIS application (inherits QApplication, handles all Qt + QGIS init)
-    // Heap-allocated to avoid destructor crash during DSO cleanup
-    QgsApplication *app = new QgsApplication(argc, argv, !mcpMode);
+    // Heap-allocated to avoid destructor crash during DSO cleanup. Machine-readable
+    // tool queries must work on display-less hosts just like --mcp, so they use
+    // the non-GUI application path as well.
+    QgsApplication *app = new QgsApplication(argc, argv, !( mcpMode || toolQueryMode ));
     app->setApplicationName("SICNU GEO RS");
     app->setApplicationDisplayName(QStringLiteral("RS Studio"));
     app->setApplicationVersion("1.0");
@@ -280,14 +287,28 @@ int main(int argc, char *argv[])
         // this service. The store lives under the workspace root (or temp when
         // unset) so governed state survives MCP sessions per workspace.
         auto mcpWorkspaceService = std::make_unique<sicnu::workspace::WorkspaceService>();
+        bool mcpGovernanceStoreOpen = false;
         {
           const QString wsRoot = qEnvironmentVariable( "SICNU_MCP_WORKSPACE" );
           const QString storeDir = wsRoot.isEmpty()
               ? QDir::temp().filePath( QStringLiteral( "exp-rs-governance" ) )
               : QDir( wsRoot ).filePath( QStringLiteral( ".exp-rs-governance" ) );
-          QDir().mkpath( storeDir );
-          mcpWorkspaceService->openStore( QDir( storeDir ).filePath( QStringLiteral( "mcp.governance.db" ) ) );
-          mcpWorkspaceService->bindDataManager( mcpDataManager.get() );
+          const QString storePath = QDir( storeDir ).filePath( QStringLiteral( "mcp.governance.db" ) );
+          QString storeError;
+          if ( !QDir().mkpath( storeDir ) )
+          {
+            qWarning().noquote() << "MCP governance store directory cannot be created:" << storeDir;
+          }
+          else if ( !mcpWorkspaceService->openStore( storePath, &storeError ) )
+          {
+            qWarning().noquote() << "MCP governance store cannot be opened:" << storePath
+                                 << "-" << storeError;
+          }
+          else
+          {
+            mcpWorkspaceService->bindDataManager( mcpDataManager.get() );
+            mcpGovernanceStoreOpen = true;
+          }
         }
         // Revision-aware execution cache + provenance identity (#667): the
         // TaskCenter reads the catalog read-only, on this (owner) thread.
@@ -301,7 +322,8 @@ int main(int argc, char *argv[])
         // AgentServices; workflow-run summaries flow through the provider seam
         // (agent layer must not link the workflow engine).
         sicnu::agent::AgentServices::instance().setDataManager( mcpDataManager.get() );
-        sicnu::agent::AgentServices::instance().setWorkspaceService( mcpWorkspaceService.get() );
+        sicnu::agent::AgentServices::instance().setWorkspaceService(
+            mcpGovernanceStoreOpen ? mcpWorkspaceService.get() : nullptr );
         sicnu::agent::setWorkflowRunsProvider( [] {
           Json::Value runs( Json::arrayValue );
           for ( const auto &run : sicnu::workflow::WorkflowRunCoordinator::instance().runs() )
@@ -335,11 +357,17 @@ int main(int argc, char *argv[])
         // repair-capability provider) for the MCP host, the CLI session
         // command, and the desktop Control Center — productionAgentOpsDriver
         // owns the process-lifetime seams/driver/provider.
-        McpServer server;
-        server.setDataManager( mcpDataManager.get() );
-        server.setAgentOpsDriver( sicnu::agent::productionAgentOpsDriver() );
-        server.start(app);
-        int result = app->exec();
+        int result = 0;
+        {
+            McpServer server;
+            server.setDataManager( mcpDataManager.get() );
+            server.setAgentOpsDriver( sicnu::agent::productionAgentOpsDriver() );
+            server.start(app);
+            result = app->exec();
+            // The server owns the stdin reader/session worker and flushes the
+            // experiment monitor in its destructor. End its lifetime before
+            // shutting down the engines and before deleting QApplication.
+        }
         // #2233: join studio workers while TaskCenter/QGIS are still alive.
         // A hung provider must not turn into UAF during static destruction.
         if ( !sicnu::app::StudyThreadRegistry::instance().drain( std::chrono::seconds( 90 ) ) )
@@ -349,6 +377,16 @@ int main(int argc, char *argv[])
         }
         sicnu::TaskCenter::instance().shutdown();
         sicnu::jobs::JobEngine::instance().shutdown();
+        // Sever process-wide workspace/catalog seams before destroying their
+        // pointees. TaskCenter::shutdown already clears its catalog, and the
+        // explicit reset keeps the destruction-order contract visible at this
+        // host boundary; the temporal and AgentServices seams are raw pointers.
+        sicnu::TaskCenter::instance().setCatalog( nullptr );
+        sicnu::temporal::setWorkspaceCatalog( nullptr );
+        sicnu::agent::AgentServices::instance().setDataManager( nullptr );
+        sicnu::agent::AgentServices::instance().setWorkspaceService( nullptr );
+        mcpWorkspaceService.reset();
+        mcpDataManager.reset();
         delete app;
         return result;
     }

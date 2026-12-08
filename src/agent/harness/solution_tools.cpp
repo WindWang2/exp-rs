@@ -357,6 +357,7 @@ class InstantiateSolutionTool final : public SpatialTool
                                            error_codes::kInvalidParameter, "validation" );
       Json::Value stylesOut( Json::arrayValue );
       Json::Value styleRefs( Json::objectValue );
+      Json::Value styleProblems( Json::arrayValue );
       if ( solution.isMember( "style_spec" ) && solution["style_spec"].isObject() )
       {
         for ( const auto &role : solution["style_spec"].getMemberNames() )
@@ -365,7 +366,17 @@ class InstantiateSolutionTool final : public SpatialTool
           const Json::Value styleDoc =
             cart::StyleRegistry::instance().find( QString::fromStdString( styleId ) );
           if ( styleDoc.isNull() )
+          {
+            // An unresolvable style reference must not vanish silently: the
+            // caller would otherwise receive one fewer style with no way to
+            // tell the drop happened. Surface it like token_problems.
+            Json::Value problem( Json::objectValue );
+            problem["role"] = role;
+            problem["style_id"] = styleId;
+            problem["problem"] = "style id does not resolve in the style registry";
+            styleProblems.append( problem );
             continue;
+          }
           styleRefs[role] = styleId;
           // Token-resolution now, so post-run application cannot fail on a
           // dangling token reference.
@@ -393,6 +404,8 @@ class InstantiateSolutionTool final : public SpatialTool
       out["mapspec"] = mapspec;
       out["styles"] = stylesOut;
       out["style_refs"] = styleRefs;
+      if ( !styleProblems.empty() )
+        out["style_problems"] = styleProblems;
       out["expected_artifacts"] = solution.get( "expected_artifacts", Json::Value( Json::arrayValue ) );
       out["verification"] = solution.get( "verification", Json::Value() );
       out["limitations"] = solution.get( "limitations", Json::Value( Json::arrayValue ) );

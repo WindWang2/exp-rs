@@ -114,6 +114,8 @@ bool QgsSimplifyUserInputWidget::eventFilter( QObject *object, QEvent *ev )
     QKeyEvent *event = static_cast<QKeyEvent *>( ev );
     if ( event->key() == Qt::Key_Enter || event->key() == Qt::Key_Return )
     {
+      if ( !mButtonBox->button( QDialogButtonBox::Ok )->isEnabled() )
+        return true;
       emit accepted();
       return true;
     }
@@ -131,6 +133,8 @@ void QgsSimplifyUserInputWidget::keyReleaseEvent( QKeyEvent *event )
   }
   if ( event->key() == Qt::Key_Enter || event->key() == Qt::Key_Return )
   {
+    if ( !mButtonBox->button( QDialogButtonBox::Ok )->isEnabled() )
+      return;
     emit accepted();
     return;
   }

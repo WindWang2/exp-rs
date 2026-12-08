@@ -37,6 +37,14 @@ void QgsFixAttributeDialog::init( QgsVectorLayer *layer, const QgsAttributeEdito
   mUnfixedFeatures = mFeatures;
   mCurrentFeature = mFeatures.begin();
 
+  // An empty input means there is nothing to fix. Close as PasteValid once
+  // the dialog enters the event loop instead of dereferencing end() below.
+  if ( mFeatures.isEmpty() )
+  {
+    QMetaObject::invokeMethod( this, [this] { done( PasteValid ); }, Qt::QueuedConnection );
+    return;
+  }
+
   QGridLayout *infoLayout = new QGridLayout();
   QWidget *infoBox = new QWidget();
   infoBox->setLayout( infoLayout );

@@ -84,9 +84,16 @@ RsObjectClassifyResult RsObjectClassify::classify(
   }
 
   // Hungarian cluster→class remap for needsLabelRemap backends (KMeans).
+  // classify() is always a train+predict workflow (no training rows is
+  // already a hard error above), so a missing remap is never benign: raw
+  // cluster ids are arbitrary labels outside the training class space, and
+  // emitting them as classes with ok=true is mislabeled output. Any failure
+  // here — exception or a degenerate/empty assignment — is a hard typed
+  // error, not a silent fall-through.
   QHash<int, int> kmeansRemap;
   if ( backend.needsLabelRemap() )
   {
+    QString remapFailure;
     try
     {
       cv::Mat trainPred = backend.predict( fitX );
@@ -123,9 +130,25 @@ RsObjectClassifyResult RsObjectClassify::classify(
         }
       }
     }
+    catch ( const cv::Exception &ex )
+    {
+      remapFailure = QString::fromUtf8( ex.what() );
+    }
     catch ( ... )
     {
-      // keep kmeansRemap empty — raw cluster ids will be emitted
+      remapFailure = QStringLiteral( "unknown exception" );
+    }
+    if ( remapFailure.isEmpty() && kmeansRemap.isEmpty() )
+    {
+      remapFailure = QStringLiteral(
+        "training-set re-prediction produced no usable cluster→class assignment" );
+    }
+    if ( !remapFailure.isEmpty() )
+    {
+      result.errorMessage = QStringLiteral( "classify: label remap failed for a "
+                                            "needsLabelRemap backend — %1" )
+                              .arg( remapFailure );
+      return result;
     }
   }
 

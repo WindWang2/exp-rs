@@ -12,8 +12,11 @@
 #include <QString>
 
 #include <algorithm>
+#include <exception>
+#include <iomanip>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <set>
 #include <sstream>
 
@@ -80,6 +83,49 @@ const std::set<std::string> &knownSurfaces()
   return kSurfaces;
 }
 
+constexpr long long kMaxKnowledgeFileBytes = 4LL * 1024 * 1024;
+
+/// Bounded sidecar reader: enforce the byte cap before readAll(), cap jsoncpp
+/// recursion, and convert its depth exception into this file's load problem.
+bool readJsonFileBounded( QFile &file, Json::Value &parsed, std::string &problem )
+{
+  if ( file.size() > kMaxKnowledgeFileBytes )
+  {
+    problem = "exceeds the knowledge byte bound (" + std::to_string( file.size() ) + " > " +
+              std::to_string( kMaxKnowledgeFileBytes ) + ")";
+    return false;
+  }
+  const QByteArray raw = file.readAll();
+  if ( raw.size() > kMaxKnowledgeFileBytes )
+  {
+    problem = "exceeds the knowledge byte bound";
+    return false;
+  }
+  Json::CharReaderBuilder builder;
+  builder[ "stackLimit" ] = 128;
+  try
+  {
+    std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
+    std::string errors;
+    if ( !reader->parse( raw.constData(), raw.constData() + raw.size(), &parsed, &errors ) )
+    {
+      problem = errors.empty() ? "JSON parse failed" : errors;
+      return false;
+    }
+  }
+  catch ( const std::exception &e )
+  {
+    problem = std::string( "JSON parse exception: " ) + e.what();
+    return false;
+  }
+  catch ( ... )
+  {
+    problem = "JSON parse exception";
+    return false;
+  }
+  return true;
+}
+
 } // namespace
 
 CapabilityKnowledge &CapabilityKnowledge::instance()
@@ -132,18 +178,23 @@ std::string CapabilityKnowledge::defaultDirectory() const
 
 int CapabilityKnowledge::reload()
 {
+  // Concurrent first queries can both observe an empty catalog. Serialize
+  // the scan and publish through the atomic loaded bit only after all entry,
+  // revision, and digest writes are complete.
+  std::lock_guard<std::mutex> lock( mReloadMutex );
   const std::string dir = directory();
+  mLoaded.store( false, std::memory_order_release );
   mEntries = Json::Value( Json::objectValue );
   mFamilyDefaults = Json::Value( Json::objectValue );
   mOrder.clear();
   mLoadProblems.clear();
-  mLoaded = true;
 
   // A missing directory is a deployment problem, not an empty catalog —
   // surface it so tools can distinguish "no knowledge" from "broken install".
   if ( !QDir( QString::fromStdString( dir ) ).exists() )
   {
     mLoadProblems.push_back( "capabilities directory not found: " + dir );
+    mLoaded.store( true, std::memory_order_release );
     return 0;
   }
   QDirIterator it( QString::fromStdString( dir ), { QStringLiteral( "*.json" ) }, QDir::Files );
@@ -156,14 +207,11 @@ int CapabilityKnowledge::reload()
       mLoadProblems.push_back( it.fileName().toStdString() + ": unreadable" );
       continue;
     }
-    const QByteArray raw = file.readAll();
     Json::Value parsed;
-    Json::CharReaderBuilder builder;
-    std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
-    std::string errors;
-    if ( !reader->parse( raw.constData(), raw.constData() + raw.size(), &parsed, &errors ) )
+    std::string problem;
+    if ( !readJsonFileBounded( file, parsed, problem ) )
     {
-      mLoadProblems.push_back( it.fileName().toStdString() + ": " + errors );
+      mLoadProblems.push_back( it.fileName().toStdString() + ": " + problem );
       continue;
     }
 
@@ -231,22 +279,34 @@ int CapabilityKnowledge::reload()
   // caches keyed on revision() never churn on a same-content rescan.
   Json::StreamWriterBuilder digestBuilder;
   digestBuilder[ "indentation" ] = "";
-  std::ostringstream digestSeed;
+  std::uint64_t fnv = 14695981039346656037ULL;
+  const auto mixByte = [ &fnv ]( const unsigned char byte ) {
+    fnv ^= byte;
+    fnv *= 1099511628211ULL;
+  };
+  const auto mixText = [ &mixByte ]( const std::string &text ) {
+    for ( const char c : text )
+      mixByte( static_cast<unsigned char>( c ) );
+  };
+  const auto mixEntry = [ & ]( const std::string &id, const Json::Value &entryValue ) {
+    mixText( id );
+    mixByte( 0x1f );
+    mixText( Json::writeString( digestBuilder, entryValue ) );
+    mixByte( 0x1e );
+  };
   for ( const std::string &id : mOrder )
-  {
-    digestSeed << id << '\x1f' << Json::writeString( digestBuilder, mEntries[ id ] ) << '\x1e';
-  }
+    mixEntry( id, mEntries[ id ] );
   for ( const std::string &id : mFamilyDefaults.getMemberNames() )
-  {
-    digestSeed << id << '\x1f' << Json::writeString( digestBuilder, mFamilyDefaults[ id ] )
-               << '\x1e';
-  }
-  const std::string digest = digestSeed.str();
+    mixEntry( id, mFamilyDefaults[ id ] );
+  std::ostringstream digestHex;
+  digestHex << std::hex << std::setfill( '0' ) << std::setw( 16 ) << fnv;
+  const std::string digest = digestHex.str();
   if ( digest != mContentDigest )
   {
     ++mRevision;
     mContentDigest = digest;
   }
+  mLoaded.store( true, std::memory_order_release );
   return static_cast<int>( mOrder.size() );
 }
 
@@ -261,6 +321,11 @@ namespace {
 /// RecipeCatalog::recipe) so tool paths never answer from an empty catalog.
 void ensureLoaded( CapabilityKnowledge &knowledge )
 {
+  // The check itself must be inside the lock: two concurrent first queries
+  // otherwise both enter reload() and one can rescan while the other is
+  // already reading the first published catalog.
+  static std::mutex firstLoadMutex;
+  std::lock_guard<std::mutex> lock( firstLoadMutex );
   if ( !knowledge.loaded() )
     knowledge.reload();
 }
@@ -810,63 +875,19 @@ std::vector<std::string> CapabilityKnowledge::validateEntry( const Json::Value &
              !when.get( "values", Json::Value() ).isArray() )
           problems.push_back( "variants[" + std::to_string( index ) +
                               "] needs when:{param, values[]}" );
-        for ( const std::string &key : variant.getMemberNames() )
-        {
-          if ( key == "when" || knownKeys().count( key ) )
-            continue;
-          problems.push_back( "variants[" + std::to_string( index ) + "] unknown key '" + key +
-                              "'" );
-        }
-        // Variant payloads obey the same closed vocabularies as top-level
-        // keys — a variant cannot smuggle unknown intents, band roles, or
-        // verification checks past the merged entry's consumers.
-        for ( const Json::Value &candidate :
-              variant.get( "intents", Json::Value( Json::arrayValue ) ) )
-        {
-          if ( candidate.isString() && !kIntents.count( candidate.asString() ) )
-            problems.push_back( "variants[" + std::to_string( index ) +
-                                "] unknown intent '" + candidate.asString() + "'" );
-        }
-        const Json::Value &variantRoles = variant.get( "band_roles", Json::Value() );
-        if ( !variantRoles.isNull() )
-        {
-          if ( !variantRoles.isObject() )
-            problems.push_back( "variants[" + std::to_string( index ) +
-                                "] band_roles must be an object" );
-          else
-          {
-            for ( const std::string &role : variantRoles.getMemberNames() )
-            {
-              if ( !inVocabulary( kBandRoles, sizeof( kBandRoles ) / sizeof( kBandRoles[0] ),
-                                  lowered( role ) ) )
-                problems.push_back( "variants[" + std::to_string( index ) +
-                                    "] unknown band role '" + role + "'" );
-              else if ( !variantRoles[role].isInt() || variantRoles[role].asInt() < 1 )
-                problems.push_back( "variants[" + std::to_string( index ) +
-                                    "] band role '" + role +
-                                    "' needs a positive integer count" );
-            }
-          }
-        }
-        for ( const Json::Value &check : variant.get( "verification", Json::Value() ).get(
-                "checks", Json::Value( Json::arrayValue ) ) )
-        {
-          if ( check.isString() &&
-               !inVocabulary( kVerificationChecks,
-                              sizeof( kVerificationChecks ) / sizeof( kVerificationChecks[0] ),
-                              lowered( check.asString() ) ) )
-            problems.push_back( "variants[" + std::to_string( index ) +
-                                "] unknown verification check '" + check.asString() + "'" );
-        }
-        for ( const Json::Value &modality :
-              variant.get( "modality", Json::Value( Json::arrayValue ) ) )
-        {
-          if ( !modality.isString() ||
-               !inVocabulary( kModalities, sizeof( kModalities ) / sizeof( kModalities[0] ),
-                              lowered( modality.asString() ) ) )
-            problems.push_back( "variants[" + std::to_string( index ) +
-                                "] unknown modality" );
-        }
+        // Variant payloads obey exactly the same shape and closed-vocabulary
+        // rules as top-level entries: mergedEntry overlays them wholesale, so
+        // a malformed temporal/resource/radiometric block here reaches the
+        // same consumers. Validate a probe copy rather than maintaining a
+        // partial mirror; strip nested variants so a hostile document cannot
+        // recurse this validator indefinitely.
+        Json::Value probe = variant;
+        probe.removeMember( "when" );
+        probe.removeMember( "variants" );
+        probe["id"] = id.empty() ? "variant-probe" : id;
+        probe["family"] = family.empty() ? "unknown" : family;
+        for ( const std::string &problem : validateEntry( probe ) )
+          problems.push_back( "variants[" + std::to_string( index ) + "] " + problem );
       }
     }
   }

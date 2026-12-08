@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cctype>
 #include <memory>
+#include <mutex>
 #include <utility>
 
 namespace sicnu::agent::harness {
@@ -22,6 +23,11 @@ namespace {
 /// actually present.
 void ensureLoaded( LabGlossary &glossary )
 {
+  // Serialize the lazy first load: two concurrent term/status queries may
+  // otherwise both enter reload() and one can replace mByLower while the
+  // other is reading it.
+  static std::mutex firstLoadMutex;
+  std::lock_guard<std::mutex> lock( firstLoadMutex );
   if ( !glossary.loaded() )
     glossary.reload();
 }
@@ -116,6 +122,9 @@ int LabGlossary::reload()
   for ( const Json::Value &entry : root )
   {
     if ( !entry.isObject() )
+      continue;
+    if ( !entry.get( "en", Json::Value() ).isString() ||
+         !entry.get( "zh", Json::Value() ).isString() )
       continue;
     const std::string en = entry.get( "en", "" ).asString();
     const std::string zh = entry.get( "zh", "" ).asString();

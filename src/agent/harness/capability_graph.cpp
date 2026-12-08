@@ -104,9 +104,33 @@ const std::vector<CompoundRule> &compoundRules()
   return kRules;
 }
 
+bool asciiAlphaNum( const char c )
+{
+  const unsigned char byte = static_cast<unsigned char>( c );
+  return ( byte >= 'a' && byte <= 'z' ) || ( byte >= 'A' && byte <= 'Z' ) ||
+         ( byte >= '0' && byte <= '9' );
+}
+
+/// ASCII trigger terms match on token edges: "sar" inside "lensar" or "dem"
+/// inside "demosaic" is not evidence for the intent. Non-ASCII terms keep
+/// substring semantics because Chinese scientific terms do not use whitespace
+/// word boundaries.
 bool contains( const std::string &text, const std::string &term )
 {
-  return text.find( term ) != std::string::npos;
+  if ( term.empty() )
+    return false;
+  for ( size_t pos = text.find( term ); pos != std::string::npos;
+        pos = text.find( term, pos + 1 ) )
+  {
+    const bool leftBoundary = pos == 0 || !asciiAlphaNum( term.front() ) ||
+                              !asciiAlphaNum( text[pos - 1] );
+    const size_t end = pos + term.size();
+    const bool rightBoundary = end >= text.size() || !asciiAlphaNum( term.back() ) ||
+                               !asciiAlphaNum( text[end] );
+    if ( leftBoundary && rightBoundary )
+      return true;
+  }
+  return false;
 }
 
 } // namespace
@@ -265,16 +289,9 @@ Json::Value evaluateFeasibility( const Json::Value &capabilityEntry,
     const int minimum = CapabilityKnowledge::bandRoleMinimum( capabilityEntry, role );
     if ( minimum <= 0 )
       continue;
-    const bool present =
-      ( role == "nir" && datasetBands.hasNir ) ||
-      ( role == "red" && datasetBands.hasRed ) ||
-      ( role == "green" && datasetBands.hasGreen ) ||
-      ( role == "blue" && datasetBands.hasBlue ) ||
-      ( role == "swir" && datasetBands.hasSwir ) ||
-      ( role == "red_edge" && datasetBands.hasRedEdge ) ||
-      ( role != "nir" && role != "red" && role != "green" && role != "blue" &&
-        role != "swir" && role != "red_edge" &&
-        std::count( datasetBands.roles.begin(), datasetBands.roles.end(), role ) >= minimum );
+    const auto countIt = datasetBands.roleCounts.find( role );
+    const int available = countIt == datasetBands.roleCounts.end() ? 0 : countIt->second;
+    const bool present = available >= minimum;
     if ( !present )
     {
       block( error_codes::kBandRoleUnresolved,

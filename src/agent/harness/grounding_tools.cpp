@@ -401,7 +401,18 @@ class ContextTool final : public SpatialTool
         {},
         recentLimit );
 
-      const QString revision = contextRevision( state );
+      // Continuity slots are part of the context contract, so they must also
+      // be part of the revision input. Hashing only the raw workspace state
+      // makes a newly recorded decision/binding invisible to if_revision
+      // pollers.
+      Json::Value context = state;
+      context["plan_bindings"] = ContextLedger::instance().planBindings();
+      context["decisions"] = ContextLedger::instance().decisions();
+      context["asset_contexts"] = ContextLedger::instance().assetContexts();
+      context["model_contracts"] = ContextLedger::instance().modelContracts();
+      context["run_summaries"] = ContextLedger::instance().runSummaries();
+      context["run_summary_tokens"] = ContextLedger::instance().runSummaryTokens();
+      const QString revision = contextRevision( context );
       Json::Value out( Json::objectValue );
       out["revision"] = revision.toStdString();
       if ( input.isMember( "if_revision" ) && input["if_revision"].isString() )
@@ -414,21 +425,6 @@ class ContextTool final : public SpatialTool
         }
       }
       out["unchanged"] = false;
-      // Harness 7.0 continuity slots (Area E): plan/run bindings with
-      // verification status and the typed decision ledger ride on the same
-      // revision contract as the derived workspace state.
-      Json::Value context = state;
-      context["plan_bindings"] = ContextLedger::instance().planBindings();
-      context["decisions"] = ContextLedger::instance().decisions();
-      // Harness 8.0 (typed context 2.0): per-dataset typed facts with stale
-      // detection and the model contracts/readiness the harness observed.
-      context["asset_contexts"] = ContextLedger::instance().assetContexts();
-      context["model_contracts"] = ContextLedger::instance().modelContracts();
-      // Harness 9.0 (M6): bounded evidence-aware run summaries + their token
-      // cost, so a continuing conversation recalls verified outcomes without
-      // chat memory.
-      context["run_summaries"] = ContextLedger::instance().runSummaries();
-      context["run_summary_tokens"] = ContextLedger::instance().runSummaryTokens();
       out["context"] = context;
       return SpatialToolResult::ok( std::move( out ) );
     }
@@ -564,8 +560,11 @@ class DecisionRecordTool final : public SpatialTool
         if ( wrongType )
           return SpatialToolResult::failure( "parameter 'chosen' must be a string",
                                              error_codes::kInvalidParameter, "validation" );
+        if ( !ContextLedger::instance().resolveDecision( decisionId, chosen ) )
+          return SpatialToolResult::failure( "unknown or expired decision_id: " + decisionId,
+                                             error_codes::kInvalidParameter, "validation" );
         Json::Value out( Json::objectValue );
-        out["resolved"] = ContextLedger::instance().resolveDecision( decisionId, chosen );
+        out["resolved"] = true;
         return SpatialToolResult::ok( std::move( out ) );
       }
       if ( action == "list" )

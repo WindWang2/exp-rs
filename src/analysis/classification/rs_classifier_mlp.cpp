@@ -298,7 +298,16 @@ bool RsMlpBackend::load( const QString &path )
   if ( status == LS::Failed )
     return false;
   if ( status == LS::LegacyMissing )
+  {
+    // A legacy model carries no label mapping of its own. Whatever
+    // mClassLabels a previous fit()/load() left on this instance belongs to
+    // a DIFFERENT model — keeping it would map the new network's output
+    // columns through the old label space (and out of bounds when the new
+    // output layer is wider). Drop it: predict() then returns empty (the
+    // no-labels guard) instead of wrong labels, matching a fresh instance.
+    mClassLabels.release();
     return true;
+  }
   // F-S-analysis-03-03: the sidecar is external data. A short (stale, or
   // hand-paired) array must not be trusted: predict() indexes mClassLabels
   // by the network's output column, so a shorter array is an out-of-bounds

@@ -46,6 +46,12 @@ bool copyFeatureRow( const cv::Mat &srcRow, cv::Mat dstRow )
 
 bool RsSpatialCrossValidation::AuditReport::spatiallyClean() const
 {
+  // Not-audited is not clean: with neither coordinates nor group ids the
+  // per-fold values are vacuous defaults (infinite distance, zero overlap)
+  // and a true verdict would certify a spatial independence nothing ever
+  // measured.
+  if ( !audited )
+    return false;
   for ( const FoldAudit &f : folds )
   {
     if ( !( f.minTrainTestDistance > 0.0 ) )
@@ -273,6 +279,20 @@ RsSpatialCrossValidation::evaluate( const cv::Mat &X,
   }
   const bool hasCoords = static_cast<int>( coords.size() ) == 2 * X.rows;
   const bool hasGroups = static_cast<int>( groupIds.size() ) == X.rows;
+  // A non-empty but size-mismatched coords/groupIds vector is a caller bug,
+  // not an absent audit dimension: silently treating it as "not supplied"
+  // used to turn the audit vacuous while the caller believed it ran.
+  if ( !coords.empty() && !hasCoords )
+  {
+    result.errorMessage = QStringLiteral( "coords size mismatch: expected 2N entries for N samples" );
+    return result;
+  }
+  if ( !groupIds.empty() && !hasGroups )
+  {
+    result.errorMessage = QStringLiteral( "groupIds size mismatch: expected one entry per sample" );
+    return result;
+  }
+  result.audit.audited = hasCoords || hasGroups;
 
   for ( const Fold &fold : folds )
   {

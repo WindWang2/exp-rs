@@ -182,12 +182,32 @@ bool readAgentPlan( const Json::Value &doc, AgentPlan &plan, HarnessError &error
     error = HarnessError::make( error_codes::kInvalidPlan, "Unknown intent", details );
     return false;
   }
-  if ( doc.isMember( "inputs" ) && doc["inputs"].isArray() )
+  // Declared collection slots are schema-typed: a present non-array value is
+  // a malformed plan, not an empty declaration. Dropping it here cascaded
+  // into misleading downstream errors (for example pins naming an input slot
+  // that the reader had silently discarded).
+  if ( doc.isMember( "inputs" ) )
+  {
+    if ( !doc["inputs"].isArray() )
+    {
+      error = HarnessError::make( error_codes::kInvalidPlan,
+                                  "Plan 'inputs' must be an array" );
+      return false;
+    }
     plan.inputs = doc["inputs"];
+  }
   if ( doc.isMember( "steps" ) && doc["steps"].isArray() )
     plan.steps = doc["steps"];
-  if ( doc.isMember( "outputs" ) && doc["outputs"].isArray() )
+  if ( doc.isMember( "outputs" ) )
+  {
+    if ( !doc["outputs"].isArray() )
+    {
+      error = HarnessError::make( error_codes::kInvalidPlan,
+                                  "Plan 'outputs' must be an array" );
+      return false;
+    }
     plan.outputs = doc["outputs"];
+  }
   if ( doc.isMember( "verification" ) && doc["verification"].isObject() )
   {
     const Json::Value &verification = doc["verification"];
@@ -384,6 +404,20 @@ std::vector<AgentPlanIssue> validateAgentPlan( const AgentPlan &plan )
     else if ( !operatorExists( operatorId ) )
       addIssue( error_codes::kInvalidPlan, "Unknown operator id: " + operatorId, id, true,
                 "search_capabilities" );
+
+    // R4/WFC-1 parity: a present non-null params/arguments body that is not
+    // an object must not compile into an empty object — that would execute
+    // the step with defaults while the model asked for something else.
+    if ( step.isObject() )
+    {
+      for ( const char *key : { "params", "arguments" } )
+      {
+        if ( step.isMember( key ) && !step[key].isNull() && !step[key].isObject() )
+          addIssue( error_codes::kInvalidPlan,
+                    std::string( "Step '" ) + key + "' must be an object in step " + id,
+                    id, true, "fix_params" );
+      }
+    }
 
     // R4 (type confusion): vocabulary-typed step fields reject a wrong TYPE
     // as a structured issue instead of throwing on asString().

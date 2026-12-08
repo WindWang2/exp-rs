@@ -13,9 +13,11 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <exception>
 #include <limits>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <set>
 
 namespace sicnu::agent::harness {
@@ -406,6 +408,51 @@ Json::Value ioRow( const std::string &kind, const sicnu::processing::PortDescrip
   return row;
 }
 
+constexpr long long kMaxCapabilitySidecarBytes = 4LL * 1024 * 1024;
+
+/// Reads one catalog sidecar inside the loader's fail-closed contract: the
+/// byte bound is enforced before readAll(), nesting is capped, and jsoncpp's
+/// depth exception becomes a per-file problem instead of escaping reload().
+bool readJsonFileBounded( QFile &file, Json::Value &parsed, std::string &problem )
+{
+  if ( file.size() > kMaxCapabilitySidecarBytes )
+  {
+    problem = "exceeds the sidecar byte bound (" + std::to_string( file.size() ) + " > " +
+              std::to_string( kMaxCapabilitySidecarBytes ) + ")";
+    return false;
+  }
+  const QByteArray raw = file.readAll();
+  if ( raw.size() > kMaxCapabilitySidecarBytes )
+  {
+    problem = "exceeds the sidecar byte bound";
+    return false;
+  }
+
+  Json::CharReaderBuilder builder;
+  builder[ "stackLimit" ] = 128;
+  try
+  {
+    std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
+    std::string errors;
+    if ( !reader->parse( raw.constData(), raw.constData() + raw.size(), &parsed, &errors ) )
+    {
+      problem = errors.empty() ? "JSON parse failed" : errors;
+      return false;
+    }
+  }
+  catch ( const std::exception &e )
+  {
+    problem = std::string( "JSON parse exception: " ) + e.what();
+    return false;
+  }
+  catch ( ... )
+  {
+    problem = "JSON parse exception";
+    return false;
+  }
+  return true;
+}
+
 } // namespace
 
 const std::vector<std::string> &capabilityFamilies()
@@ -632,15 +679,21 @@ std::string CapabilityCatalog::defaultDirectory() const
 
 int CapabilityCatalog::reload()
 {
+  // First-use lazy loading can race when two tool threads observe an empty
+  // catalog together. Serialize the scan and publish it only after every
+  // member write is complete; readers use the atomic loaded bit as the
+  // happens-before gate.
+  std::lock_guard<std::mutex> lock( mReloadMutex );
   const std::string dir = directory();
+  mLoaded.store( false, std::memory_order_release );
   mEntries = Json::Value( Json::objectValue );
   mOrder.clear();
   mLoadProblems.clear();
-  mLoaded = true;
 
   if ( !QDir( QString::fromStdString( dir ) ).exists() )
   {
     mLoadProblems.push_back( "capability meta directory not found: " + dir );
+    mLoaded.store( true, std::memory_order_release );
     return 0;
   }
   QDirIterator it( QString::fromStdString( dir ), { QStringLiteral( "*.json" ) }, QDir::Files );
@@ -656,14 +709,11 @@ int CapabilityCatalog::reload()
       mLoadProblems.push_back( it.fileName().toStdString() + ": unreadable" );
       continue;
     }
-    const QByteArray raw = file.readAll();
     Json::Value parsed;
-    Json::CharReaderBuilder builder;
-    std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
-    std::string errors;
-    if ( !reader->parse( raw.constData(), raw.constData() + raw.size(), &parsed, &errors ) )
+    std::string problem;
+    if ( !readJsonFileBounded( file, parsed, problem ) )
     {
-      mLoadProblems.push_back( it.fileName().toStdString() + ": " + errors );
+      mLoadProblems.push_back( it.fileName().toStdString() + ": " + problem );
       continue;
     }
     const std::string where = it.fileName().toStdString();
@@ -699,12 +749,13 @@ int CapabilityCatalog::reload()
     mOrder.push_back( id );
   }
   std::sort( mOrder.begin(), mOrder.end() );
+  mLoaded.store( true, std::memory_order_release );
   return static_cast<int>( mOrder.size() );
 }
 
 bool CapabilityCatalog::loaded() const
 {
-  return mLoaded;
+  return mLoaded.load( std::memory_order_acquire );
 }
 
 std::vector<std::string> CapabilityCatalog::loadProblems() const

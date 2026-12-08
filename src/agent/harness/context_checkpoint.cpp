@@ -22,6 +22,7 @@
 #include <cmath>
 #include <limits>
 #include <map>
+#include <memory>
 
 namespace sicnu::agent::harness {
 
@@ -40,9 +41,16 @@ std::string compactText( const Json::Value &value )
 Json::Value parseText( const std::string &text, bool *ok )
 {
   Json::Value out;
-  Json::Reader reader;
-  *ok = reader.parse( text, out );
+  Json::CharReaderBuilder builder;
+  const std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
+  std::string errors;
+  *ok = reader->parse( text.data(), text.data() + text.size(), &out, &errors );
   return out;
+}
+
+bool isFinalSessionFile( const QFileInfo &info )
+{
+  return !info.fileName().endsWith( QStringLiteral( ".tmp.json" ) );
 }
 
 /// Filename-safety contract for session ids: they are interpolated into the
@@ -181,6 +189,12 @@ std::optional<HarnessSessionState> HarnessSessionState::fromJson( const Json::Va
   };
   if ( !doc.isObject() )
     return fail( "session document must be an object" );
+  for ( const char *key : { "kind", "schema_version", "session_id", "saved_at",
+                            "stage_cursor", "goal", "intent" } )
+  {
+    if ( doc.isMember( key ) && !doc[key].isString() )
+      return fail( std::string( "session field '" ) + key + "' must be a string" );
+  }
   if ( doc.get( "kind", "" ).asString() != "harness_session" )
     return fail( "document kind is not harness_session" );
   if ( doc.get( "schema_version", "" ).asString() != kHarnessSessionSchemaVersion )
@@ -204,6 +218,20 @@ std::optional<HarnessSessionState> HarnessSessionState::fromJson( const Json::Va
   state.decisions = doc.get( "decisions", Json::Value( Json::arrayValue ) );
   state.failedAttempts = doc.get( "failed_attempts", Json::Value( Json::arrayValue ) );
   state.factIdentities = doc.get( "fact_identities", Json::Value( Json::objectValue ) );
+  // Persisted checkpoints are untrusted input too. Keep the schema's typed
+  // containers typed: a corrupt scalar here would otherwise flow into resume,
+  // compaction, and staleness code as a silently empty/wrong-shaped value.
+  if ( !state.repairs.isArray() || !state.refusals.isArray() ||
+       !state.decisions.isArray() || !state.failedAttempts.isArray() )
+    return fail( "session arrays must be arrays" );
+  if ( !state.ir.isNull() && !state.ir.isObject() )
+    return fail( "session ir must be an object" );
+  if ( !state.analysis.isNull() && !state.analysis.isObject() )
+    return fail( "session analysis must be an object" );
+  if ( !state.planBinding.isNull() && !state.planBinding.isObject() )
+    return fail( "session plan_binding must be an object" );
+  if ( !state.factIdentities.isObject() )
+    return fail( "session fact_identities must be an object" );
   return state;
 }
 
@@ -317,10 +345,12 @@ QString HarnessSessionStore::saveSession( const HarnessSessionState &state, Harn
   }
   QFileInfoList sessions =
     dir.entryInfoList( QStringList() << "harness_session_*.json", QDir::Files, QDir::Time );
-  auto excess = sessions.size() - kMaxSessions;
+  auto excess = std::count_if( sessions.begin(), sessions.end(), isFinalSessionFile ) - kMaxSessions;
   const QString writtenPath = QFileInfo( finalPath ).absoluteFilePath();
   for ( auto it = sessions.crbegin(); it != sessions.crend() && excess > 0; ++it )
   {
+    if ( !isFinalSessionFile( *it ) )
+      continue;
     const QString candidate = it->absoluteFilePath();
     if ( candidate != writtenPath && QFile::remove( candidate ) )
       --excess;
@@ -382,6 +412,8 @@ Json::Value HarnessSessionStore::listSessions() const
                                                  QDir::Files, QDir::Time );
   for ( const QFileInfo &info : files )
   {
+    if ( !isFinalSessionFile( info ) )
+      continue;
     QFile file( info.absoluteFilePath() );
     if ( !file.open( QIODevice::ReadOnly ) )
       continue;

@@ -377,6 +377,11 @@ Json::Value resolveTokenSet( const Json::Value &specOrStyle )
   // "token:…" string. Problems surface in resolved.token_problems.
   std::vector<std::string> tokenProblems;
   tokens = deepResolveTokenDoc( tokens, tokens, tokenProblems );
+  // `resolved` is resolver-owned metadata. Unknown token/overrides keys are
+  // otherwise pass-through, so a caller-supplied scalar here must not make
+  // jsoncpp's object operator[] throw while the metadata is stamped.
+  if ( !tokens["resolved"].isObject() )
+    tokens["resolved"] = Json::Value( Json::objectValue );
   if ( !tokenProblems.empty() )
   {
     Json::Value problemArray( Json::arrayValue );

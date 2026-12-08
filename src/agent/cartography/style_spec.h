@@ -26,9 +26,20 @@
 //     vector?: { renderertype: simple|categorized|graduated|rule_based,
 //                field?, categories?: [{value,label,color,symbol?}],
 //                ramp?, classes?, symbols?: {width_mm?},
-//                labels?: {enabled, field?, size_pt?, color?, halo_mm?, priority?, scale_min?, scale_max?},
+//                labels?: {enabled, field?, size_pt?, color?, halo_mm?,
+//                    priority?, scale_min?, scale_max?   // declared but NOT applied:
+//                                                         // reported as such at apply time
+//                },
 //                scaledenominator?: {min?, max?}, opacity?, blend_mode? },
 //     semantics?: ["flood", …] }
+//
+// Naming contract (asymmetric but stable): per-category `symbol` (singular)
+// overrides one category's marker, while the vector-level `symbols` (plural)
+// block carries shared symbol properties such as width_mm. The keys are
+// distinct on purpose and neither may be renamed without a schema bump.
+// raster.gamma/resampling are likewise validated declarations this platform
+// version cannot map onto a renderer; apply reports them instead of
+// pretending they took effect.
 //
 // Any string value may carry a `token:<dotted-path>` reference resolved
 // against the referenced token set at apply time (Milestone E closes the

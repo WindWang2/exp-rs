@@ -36,14 +36,19 @@ bool RsClassifierNormalBayes::fit( const cv::Mat &X, const cv::Mat &y )
 
 bool RsClassifierNormalBayes::save( const QString &path ) const
 {
-  if ( !RsClassifierCvBackend<cv::ml::NormalBayesClassifier>::save( path ) )
-    return false;
   // Persist the probability column order alongside the model. Unlike the
   // RF/MLP sidecars this is fail-closed: a save without the sidecar means
   // the column-order guarantee is lost — and an EMPTY order must never be
   // written either, because "[]" would make every subsequent load() of this
-  // model file fail validation (self-poisoning legacy round-trip).
+  // model file fail validation (self-poisoning legacy round-trip). The check
+  // runs BEFORE any byte hits the disk: failing after the YAML was written
+  // used to leave a sidecar-less model file behind (the RF/MLP invariant
+  // "never leave a model without its stamped sidecar" applies to the empty
+  // refusal too), and overwriting a pre-existing file would have truncated
+  // it before the refusal.
   if ( mClassLabels.isEmpty() )
+    return false;
+  if ( !RsClassifierCvBackend<cv::ml::NormalBayesClassifier>::save( path ) )
     return false;
   // #1175: stamp the pair so a torn sidecar cannot load as "legacy empty".
   if ( !sicnu::classification::labels_sidecar::writePair(

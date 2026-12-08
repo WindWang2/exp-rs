@@ -9,9 +9,11 @@
 #include <QIODevice>
 
 #include <algorithm>
+#include <exception>
 #include <functional>
 #include <memory>
 #include <map>
+#include <mutex>
 
 namespace sicnu::agent::harness {
 
@@ -70,6 +72,63 @@ bool factsMatch( const Value &when, const Value &facts, std::string *missingKey 
     }
   }
   return true;
+}
+
+constexpr long long kMaxRelationsFileBytes = 4LL * 1024 * 1024;
+
+/// Bounded relations reader: enforce the byte cap before readAll(), cap
+/// jsoncpp recursion, and turn depth exceptions into a load problem.
+bool readJsonFileBounded( QFile &file, Value &parsed, std::string &problem )
+{
+  if ( file.size() > kMaxRelationsFileBytes )
+  {
+    problem = "exceeds the relations byte bound (" + std::to_string( file.size() ) + " > " +
+              std::to_string( kMaxRelationsFileBytes ) + ")";
+    return false;
+  }
+  const QByteArray raw = file.readAll();
+  if ( raw.size() > kMaxRelationsFileBytes )
+  {
+    problem = "exceeds the relations byte bound";
+    return false;
+  }
+  Json::CharReaderBuilder builder;
+  builder[ "stackLimit" ] = 128;
+  try
+  {
+    std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
+    std::string errors;
+    if ( !reader->parse( raw.constData(), raw.constData() + raw.size(), &parsed, &errors ) )
+    {
+      problem = errors.empty() ? "JSON parse failed" : errors;
+      return false;
+    }
+  }
+  catch ( const std::exception &e )
+  {
+    problem = std::string( "JSON parse exception: " ) + e.what();
+    return false;
+  }
+  catch ( ... )
+  {
+    problem = "JSON parse exception";
+    return false;
+  }
+  return true;
+}
+
+/// Serializes the catalog+relations first-load pair as one latch. Without
+/// the outer latch two concurrent compose/chain calls can both pass their
+/// unloaded checks and the second rescan can mutate catalog state while the
+/// first caller is already reading it.
+void ensureCapabilityGraphLoaded( CapabilityCatalog &catalog, CapabilityRelations &relations )
+{
+  static std::mutex firstLoadMutex;
+  std::lock_guard<std::mutex> lock( firstLoadMutex );
+  if ( !catalog.loaded() )
+    catalog.reload();
+  if ( !relations.loaded() )
+    relations.reload();
 }
 
 } // namespace
@@ -252,12 +311,15 @@ std::vector<std::string> validateRelations( const Value &doc,
 
 int CapabilityRelations::reload()
 {
+  // Serialize concurrent first-use scans; the atomic publication bit flips
+  // only after the graph members are fully populated.
+  std::lock_guard<std::mutex> lock( mReloadMutex );
+  mLoaded.store( false, std::memory_order_release );
   mChains.clear();
   mExclusive.clear();
   mSharedGrid.clear();
   mGridFixer = "rs:align";
   mLoadProblems.clear();
-  mLoaded = false;
 
   const std::string path = mFilePath.empty() ? defaultFilePath() : mFilePath;
   QFile file( QString::fromStdString( path ) );
@@ -271,14 +333,11 @@ int CapabilityRelations::reload()
     mLoadProblems.push_back( "relations file unreadable: " + path );
     return 0;
   }
-  const QByteArray raw = file.readAll();
   Value parsed;
-  Json::CharReaderBuilder builder;
-  std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
-  std::string errors;
-  if ( !reader->parse( raw.constData(), raw.constData() + raw.size(), &parsed, &errors ) )
+  std::string problem;
+  if ( !readJsonFileBounded( file, parsed, problem ) )
   {
-    mLoadProblems.push_back( "relations parse error: " + errors );
+    mLoadProblems.push_back( "relations parse error: " + problem );
     return 0;
   }
 
@@ -300,13 +359,13 @@ int CapabilityRelations::reload()
     mSharedGrid.insert( id.asString() );
   if ( parsed[ "grid_fixer" ].isString() )
     mGridFixer = parsed[ "grid_fixer" ].asString();
-  mLoaded = true;
+  mLoaded.store( true, std::memory_order_release );
   return static_cast<int>( mChains.size() );
 }
 
 bool CapabilityRelations::loaded() const
 {
-  return mLoaded;
+  return mLoaded.load( std::memory_order_acquire );
 }
 
 std::vector<std::string> CapabilityRelations::loadProblems() const
@@ -348,10 +407,7 @@ Json::Value chainFrom( const std::string &operatorId )
 {
   auto &relations = CapabilityRelations::instance();
   auto &catalog = CapabilityCatalog::instance();
-  if ( !catalog.loaded() )
-    catalog.reload();
-  if ( !relations.loaded() )
-    relations.reload();
+  ensureCapabilityGraphLoaded( catalog, relations );
 
   Value document( Json::objectValue );
   document[ "id" ] = operatorId;
@@ -392,10 +448,7 @@ Json::Value composeChain( const std::string &targetId, const Value &facts )
 {
   auto &relations = CapabilityRelations::instance();
   auto &catalog = CapabilityCatalog::instance();
-  if ( !catalog.loaded() )
-    catalog.reload();
-  if ( !relations.loaded() )
-    relations.reload();
+  ensureCapabilityGraphLoaded( catalog, relations );
 
   Value document( Json::objectValue );
   document[ "target" ] = targetId;
@@ -514,9 +567,16 @@ Json::Value composeChain( const std::string &targetId, const Value &facts )
     ordered.append( row );
     placed.insert( id );
   };
-  // The fixer always runs first when present.
+  // The fixer always runs first when present. Its outgoing chain edges are
+  // consumed at the same time; otherwise a relation edge fixer->X would leave
+  // X waiting for a fixer node the Kahn loop never dequeues.
   if ( steps.count( fixer ) )
+  {
     place( fixer, nullptr );
+    for ( const std::string &next : adjacency[ fixer ] )
+      if ( !placed.count( next ) && --indegree[ next ] == 0 && next != fixer )
+        ready.insert( next );
+  }
   while ( !ready.empty() )
   {
     const std::string id = *ready.begin();

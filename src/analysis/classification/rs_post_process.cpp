@@ -306,13 +306,13 @@ int modeOfWindow( const cv::Mat &labels, int r, int c, int k,
   // for >=9x9 windows on many-class maps (#612), biasing the mode.
   // Label 0 is the segmenters' NoData and does not vote: letting it
   // participate could grow NoData into valid areas.
-  struct FreqEntry
-  {
-    int val;
-    int count;
-  };
+  // Hash-keyed counts (same as borderNeighborMajority): a linear-scan
+  // vector made each window cell cost O(distinct) — worst case O(k^4) per
+  // output pixel on many-class maps. The mode tie-break below (higher
+  // count, then smaller label) is a total order, so the result is
+  // independent of the map's iteration order.
   const int maxEntries = k * k;
-  std::vector<FreqEntry> freq;
+  std::unordered_map<int, int> freq;
   freq.reserve( static_cast<size_t>( maxEntries ) );
 
   for ( int rr = r0; rr <= r1; ++rr )
@@ -323,20 +323,7 @@ int modeOfWindow( const cv::Mat &labels, int r, int c, int k,
       const int v = row[cc];
       if ( v == 0 || ( excludeNodata && v == nodataLabel ) )
         continue;
-      bool found = false;
-      for ( FreqEntry &e : freq )
-      {
-        if ( e.val == v )
-        {
-          ++e.count;
-          found = true;
-          break;
-        }
-      }
-      if ( !found )
-      {
-        freq.push_back( { v, 1 } );
-      }
+      ++freq[v];
     }
   }
 
@@ -353,12 +340,12 @@ int modeOfWindow( const cv::Mat &labels, int r, int c, int k,
 
   int bestVal = center;
   int bestCnt = -1;
-  for ( const FreqEntry &e : freq )
+  for ( const auto &kv : freq )
   {
-    if ( e.count > bestCnt || ( e.count == bestCnt && e.val < bestVal ) )
+    if ( kv.second > bestCnt || ( kv.second == bestCnt && kv.first < bestVal ) )
     {
-      bestCnt = e.count;
-      bestVal = e.val;
+      bestCnt = kv.second;
+      bestVal = kv.first;
     }
   }
   return bestVal;
@@ -718,7 +705,9 @@ bool RsPostProcess::saveLabelRaster( const QString &path, const cv::Mat &labels,
   if ( rio != CE_None )
   {
     GDALClose( ds );
-    QFile::remove( tmpPath );
+    // discardStaged over plain QFile::remove: a staged raster can carry
+    // sidecars (.aux.xml, world file) that a main-only delete would strand.
+    sicnu::geo::atomic_fs::discardStaged( tmpPath.toStdString() );
     setErr( err, QStringLiteral( "Failed to write label band: %1" ).arg( path ) );
     return false;
   }
@@ -851,7 +840,9 @@ bool RsPostProcess::polygonize( const QString &labelRasterPath, const QString &v
   {
     GDALClose( dst );
     GDALClose( src );
-    QFile::remove( tmpPath );
+    // A shapefile stage is a GROUP (.shp/.shx/.dbf/.prj/...) — removing only
+    // the main file strands the siblings as garbage next to the output.
+    sicnu::geo::atomic_fs::discardStaged( tmpPath.toStdString() );
     setErr( err, QStringLiteral( "Cannot create layer in %1" ).arg( vectorPath ) );
     return false;
   }
@@ -861,7 +852,7 @@ bool RsPostProcess::polygonize( const QString &labelRasterPath, const QString &v
   {
     GDALClose( dst );
     GDALClose( src );
-    QFile::remove( tmpPath );
+    sicnu::geo::atomic_fs::discardStaged( tmpPath.toStdString() );
     setErr( err, QStringLiteral( "Cannot create class field" ) );
     return false;
   }
@@ -872,9 +863,16 @@ bool RsPostProcess::polygonize( const QString &labelRasterPath, const QString &v
   // only diagonally is one object and must export as one polygon. GDAL's
   // default 4-connectivity split such objects in two (R26-S8).
   char *polygonizeOptions[2] = { const_cast<char *>( "8CONNECTED=8" ), nullptr };
+  // Mask with the band's own NoData-aware mask: with a null mask the
+  // unclassified/NoData background (the pipeline writes the unclassified
+  // sentinel as the GDAL NoData marker) was polygonized into spurious
+  // polygons carrying the sentinel value. The mask band — not a label>0
+  // test — is the right exclusion here because class 0 IS a legitimate
+  // class in this context (#409); it only drops genuine NoData. The mask
+  // is owned by the band and valid until GDALClose(src).
   const CPLErr perr = GDALPolygonize(
     band,
-    /*mask*/ nullptr,
+    band->GetMaskBand(),
     OGRLayer::ToHandle( layer ),
     fieldIndex,
     polygonizeOptions,
@@ -886,7 +884,7 @@ bool RsPostProcess::polygonize( const QString &labelRasterPath, const QString &v
 
   if ( perr != CE_None )
   {
-    QFile::remove( tmpPath );
+    sicnu::geo::atomic_fs::discardStaged( tmpPath.toStdString() );
     setErr( err, QStringLiteral( "GDALPolygonize failed for %1" ).arg( labelRasterPath ) );
     return false;
   }
@@ -894,14 +892,28 @@ bool RsPostProcess::polygonize( const QString &labelRasterPath, const QString &v
   // #1174: atomic_fs group publish (sidecars FIRST, main LAST, .bak rollback).
   // Never drv->Delete the previous output before publish — that destroyed the
   // last good group when the subsequent rename failed.
+  // Durability gate (atomic_fs.h contract, same discipline as
+  // RsClassRaster::polygonize): flush the staged main and every staged
+  // sidecar that exists BEFORE the group publish — GDALClose pushed bytes to
+  // the OS but not to stable storage, so a crash right after a successful
+  // rename could otherwise expose a truncated group. Existence-guarded:
+  // publishStagedGroup skips missing staged sidecars and the flush must not
+  // narrow that contract.
   try
   {
+    for ( const std::string &stagedSidecar :
+          sicnu::geo::atomic_fs::sidecarsFor( tmpPath.toStdString() ) )
+    {
+      if ( sicnu::geo::atomic_fs::fileExists( stagedSidecar ) )
+        sicnu::geo::atomic_fs::fsyncFile( stagedSidecar );
+    }
+    sicnu::geo::atomic_fs::fsyncFile( tmpPath.toStdString() );
     sicnu::geo::atomic_fs::publishStagedGroup( tmpPath.toStdString(), vectorPath.toStdString() );
     return true;
   }
   catch ( const sicnu::geo::GeoError &ex )
   {
-    drv->Delete( tmpPath.toUtf8().constData() );
+    sicnu::geo::atomic_fs::discardStaged( tmpPath.toStdString() );
     setErr( err, QStringLiteral( "Failed to move vector output into place: %1 (%2)" )
                    .arg( vectorPath, QString::fromUtf8( ex.what() ) ) );
     return false;

@@ -757,7 +757,12 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
 - W3: tests P2 (24 clusters) — COMPLETE; all 358 findings dispositioned
   across 24 exact fid-validated ledgers (276 fixed, 25 deferred, 37
   cross-file, 20 no-op for already-fixed/false-positive findings).
-- W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
+- W4: self-developed P3 — IN PROGRESS; 41/78 clusters have exact ledgers
+  (365 rows). W4-01..05, W4-07/09, W4-53..56 and W4-64..77 were committed
+  in earlier W4 batches; W4-06/08/10/11/12/14/15/36/45/57..63 are the
+  current validated production/scripts batch. Remaining: W4-13, W4-16..35,
+  W4-37..44, W4-46..52 and W4-78.
+- W5–W6b: remaining P3 waves (QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and
   #1800 are closed; #1751 is at 128 sleep-then-assert sites.
 
@@ -806,3 +811,28 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   runtime chunk boundary target after correcting the Catch2 exception matcher.
 - Full-suite validation remains for CI: 200+ existing test binaries were
   touched, so local validation was targeted rather than exhaustive.
+
+## W4 production/scripts batch verification (2026-12-08)
+
+- Current batch clusters W4-06, W4-08, W4-10, W4-11, W4-12, W4-14, W4-15,
+  W4-36, W4-45 and W4-57..63 validate exactly against their generated fid
+  sets: 327 rows, no missing/extra/duplicate rows; every `.done` marker exists.
+- Batch actions: 259 fixed, 9 cross-file, 18 deferred, 41 none. Verdicts:
+  285 confirmed, 25 already-fixed, 3 intended, 14 false-positive.
+- Production library gate passed for `sicnu_agent`, `qgis_analysis`,
+  `sicnu_processing` and `sicnu_operators`; the batch also repair-integrated
+  the cartography export helper linkage and workflow repair `consumerNode`
+  prepared-decision propagation.
+- Built and passed locally: `test_agent_swarm_w4_06` (62 assertions),
+  `test_agent_swarm_w4_08` (54), `test_agent_swarm_w4_10` (30),
+  `test_agent_swarm_w4_11` (24), `test_agent_swarm_w4_12` (18),
+  `test_analysis_swarm_w4_14` (25), `test_app_swarm_w4_15` (14),
+  `test_operators_swarm_w4_36` (52), `test_processing_swarm_w4_45` (60), and
+  `test_scripts_swarm_w4_57` through `test_scripts_swarm_w4_63`.
+- Integration fixes made after agent completion: QByteArray canonical JSON in
+  the W4-11 oracle, valid solution-template fixture inheritance, typography
+  floor arithmetic, experiment corrupt-row listing fixture, classifier backend
+  `name()` mock/ascending class-order oracle/factory fallback oracle,
+  source-note expression validation, filesystem-independent AppPaths prefix
+  normalization, QgsVectorLayer public `readOnly()` access, and the SDK include
+  path for the W4-15 app-shell target.

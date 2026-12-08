@@ -185,13 +185,13 @@ SpatialToolResult TemporalListCollectionsTool::execute( const Json::Value &input
   const auto records = dm->temporalCollections();
   const int offset = std::max( 0, intOr( input, "offset", 0 ) );
   int limit = intOr( input, "limit", kDefaultPageLimit );
-  limit = std::clamp( limit, 0, kMaxPageLimit );
+  limit = std::clamp( limit, 1, kMaxPageLimit );
 
   Json::Value out( Json::objectValue );
   out["total"] = static_cast<Json::Int>( records.size() );
   Json::Value collections( Json::arrayValue );
-  const int end = limit == 0 ? static_cast<int>( records.size() )
-                             : std::min<int>( records.size(), offset + limit );
+  const qint64 endCursor = static_cast<qint64>( offset ) + static_cast<qint64>( limit );
+  const int end = static_cast<int>( std::min<qint64>( records.size(), endCursor ) );
   for ( int i = offset; i < end; ++i )
   {
     const auto &record = records[i];
@@ -271,14 +271,19 @@ SpatialToolResult TemporalGetCollectionTool::execute( const Json::Value &input )
     record = dm->temporalCollection( *id );
   if ( !record )
   {
+    int displayNameMatches = 0;
     for ( const auto &candidate : dm->temporalCollections() )
     {
       if ( candidate.displayName == key )
       {
         record = candidate;
-        break;
+        ++displayNameMatches;
       }
     }
+    if ( displayNameMatches > 1 )
+      return SpatialToolResult::failure( "ambiguous temporal collection display name '" +
+                                             key.toStdString() + "'; use the collection id",
+                                         "TEMPORAL_AMBIGUOUS_COLLECTION", "validation" );
   }
   if ( !record )
     return SpatialToolResult::failure( "no temporal collection record '" + key.toStdString() + "'",
@@ -587,6 +592,10 @@ SpatialToolResult TemporalIngestStacTool::execute( const Json::Value &input )
     std::unique_ptr<Json::CharReader> reader( readerBuilder.newCharReader() );
     Json::Value parsed;
     std::string parseError;
+    constexpr qint64 kMaxStacResultBytes = 8LL * 1024LL * 1024LL;
+    if ( file.size() > kMaxStacResultBytes )
+      return SpatialToolResult::failure( "STAC result document exceeds the 8 MiB input bound",
+                                         "INVALID_PARAMETER", "validation" );
     const QByteArray raw = file.readAll();
     bool parsedOk = false;
     try

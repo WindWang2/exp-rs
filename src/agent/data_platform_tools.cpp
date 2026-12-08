@@ -67,6 +67,7 @@
 #include <QSet>
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <mutex>
 #include <stdexcept>
@@ -98,8 +99,6 @@ int pageLimit( const QVariant &value )
     bool ok = false;
     int limit = value.toInt( &ok );
     if ( !ok || limit <= 0 )
-        limit = kDefaultLimit;
-    if ( limit <= 0 )
         limit = kDefaultLimit;
     return qMin( limit, kMaxLimit );
 }
@@ -729,25 +728,33 @@ QVector<AuditSample> assembleAuditSamples( DatasetStore &store,
         item.contentDigest = provenance.value( QStringLiteral( "content_digest" ) ).toString();
         item.input.year = provenance.value( QStringLiteral( "year" ) ).toInt();
 
-        // Bounds from the payload footprint (window/patch stored WKT, point or
-        // pixel coordinates). Unknown bounds stay unknown — the audit's
-        // spatial checks then exclude the sample and the gap is quantified.
+        // Bounds from the payload footprint (window/patch/polygon stored WKT)
+        // or a point's ground coordinates. PixelSample carries only grid
+        // column/row; without a geotransform it correctly stays unknown.
         QString footprint;
         double width = 0.0;
         double height = 0.0;
+        double pointX = 0.0;
+        double pointY = 0.0;
+        bool hasPointBounds = false;
         struct PayloadVisitor
         {
             QString *footprint;
             double *width;
             double *height;
+            double *pointX;
+            double *pointY;
+            bool *hasPointBounds;
             void operator()( const PointSample &point ) const
             {
-                *footprint = QStringLiteral( "POINT(%1 %2)" ).arg( point.x ).arg( point.y );
+                if ( std::isfinite( point.x ) && std::isfinite( point.y ) )
+                {
+                    *pointX = point.x;
+                    *pointY = point.y;
+                    *hasPointBounds = true;
+                }
             }
-            void operator()( const PixelSample &pixel ) const
-            {
-                *footprint = QStringLiteral( "POINT(%1 %2)" ).arg( pixel.column ).arg( pixel.row );
-            }
+            void operator()( const PixelSample & ) const {}
             void operator()( const WindowSample &window )
             {
                 if ( !window.groundFootprintWkt.isEmpty() )
@@ -769,10 +776,17 @@ QVector<AuditSample> assembleAuditSamples( DatasetStore &store,
             void operator()( const MultiModalSample & ) {}
             void operator()( const std::monostate & ) {}
         };
-        std::visit( PayloadVisitor{ &footprint, &width, &height }, sample.payload() );
+        std::visit( PayloadVisitor{ &footprint, &width, &height, &pointX, &pointY, &hasPointBounds },
+                    sample.payload() );
         item.windowWidth = width;
         item.windowHeight = height;
-        if ( !footprint.isEmpty() )
+        if ( hasPointBounds )
+        {
+            item.input.minX = item.input.maxX = pointX;
+            item.input.minY = item.input.maxY = pointY;
+            item.input.validBounds = true;
+        }
+        else if ( !footprint.isEmpty() )
         {
             const auto bounds = parseWktBounds( footprint );
             if ( bounds && bounds.value().size() == 4 )
@@ -829,13 +843,20 @@ QVariantMap leakageAudit( const QVariantMap &args )
         for ( QString check : checks )
             config.checks.append( check.trimmed() );
     }
+    const auto numericThreshold = [ & ]( const char *key ) {
+        const QString name = QString::fromLatin1( key );
+        bool ok = false;
+        const double value = args.value( name ).toDouble( &ok );
+        if ( !ok )
+            fail( QStringLiteral( "%1 must be a number" ).arg( name ) );
+        return value;
+    };
     if ( args.contains( QStringLiteral( "distance_threshold" ) ) )
-        config.distanceThreshold = args.value( QStringLiteral( "distance_threshold" ) ).toDouble();
+        config.distanceThreshold = numericThreshold( "distance_threshold" );
     if ( args.contains( QStringLiteral( "overlap_fraction_threshold" ) ) )
-        config.overlapFractionThreshold =
-            args.value( QStringLiteral( "overlap_fraction_threshold" ) ).toDouble();
+        config.overlapFractionThreshold = numericThreshold( "overlap_fraction_threshold" );
     if ( args.contains( QStringLiteral( "buffer_distance" ) ) )
-        config.bufferDistance = args.value( QStringLiteral( "buffer_distance" ) ).toDouble();
+        config.bufferDistance = numericThreshold( "buffer_distance" );
 
     int boundsUnknown = 0;
     const auto auditVersionId =
@@ -925,14 +946,18 @@ QVariantMap experimentInspect( const QVariantMap &args )
     QJsonObject data = experiment->toJson();
     const auto runPage = store->listRuns( experimentId, QString(), QString(), 0,
                                          sicnu::experiment::ExperimentStore::kMaxPageSize );
-    QJsonArray rows;
-    if ( runPage )
+    if ( !runPage )
     {
-        for ( const auto &run : runPage.value().second )
-            rows.append( runSummary( run ) );
-        data.insert( QStringLiteral( "runs" ), rows );
-        data.insert( QStringLiteral( "run_total" ), runPage.value().first );
+        const QString detail = runPage.diagnostics().isEmpty()
+                                   ? QStringLiteral( "unknown store error" )
+                                   : runPage.diagnostics().first().message;
+        fail( QStringLiteral( "run listing failed: %1" ).arg( detail ) );
     }
+    QJsonArray rows;
+    for ( const auto &run : runPage.value().second )
+        rows.append( runSummary( run ) );
+    data.insert( QStringLiteral( "runs" ), rows );
+    data.insert( QStringLiteral( "run_total" ), runPage.value().first );
     return toVariant( data );
 }
 
@@ -1466,8 +1491,6 @@ QVariantMap benchmarkInspect( const QVariantMap &args )
         QJsonObject item;
         item.insert( QStringLiteral( "result_id" ), result.resultId() );
         item.insert( QStringLiteral( "status" ), sicnu::experiment::benchmarkRunStatusToString( result.status() ) );
-        item.insert( QStringLiteral( "status" ),
-                     sicnu::experiment::benchmarkRunStatusToString( result.status() ) );
         item.insert( QStringLiteral( "model_id" ), result.modelId() );
         item.insert( QStringLiteral( "seed" ), qint64( result.seed() ) );
         item.insert( QStringLiteral( "reproducibility_complete" ),
@@ -1978,7 +2001,8 @@ const QList<DataPlatformToolDef> &dataPlatformToolDefs()
           "Structural comparability verdict of two runs plus metric deltas (only meaningful within the verdict).",
           { { "experiment_db", "string", "Path to the experiment store database", true },
             { "a", "string", "First run id", true },
-            { "b", "string", "Second run id", true } } },
+            { "b", "string", "Second run id", true },
+            { "dataset_db", "string", "Optional dataset store database for label-schema compatibility", false } } },
         { "reproducibility:inspect",
           "Replay-readiness of one run: per-dependency status (dataset version, split, artifacts; model/algorithm stay unknown without registry hooks) and an overall Exact/BestEffort/Impossible level.",
           { { "dataset_db", "string", "Path to the dataset store database", true },

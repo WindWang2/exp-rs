@@ -39,7 +39,14 @@ class QGIS_ANALYSIS_EXPORT RsJmSeparability
      *
      * \param xA Row-sample matrix for class A (N_A rows x d cols).
      * \param xB Row-sample matrix for class B (N_B rows x d cols).
-     * \return JM distance in [0, 2]; returns 0 if either matrix is empty.
+     * \return JM distance in [0, 2]; returns 0 if either matrix is empty or
+     * the column counts differ. Returns the sentinel -1.0 when JM is not
+     * computable: too few samples per band (rows <= cols makes both class
+     * covariances rank-deficient and JM would spuriously saturate to 2.0,
+     * #287), a non-positive-definite covariance, or a non-finite
+     * Bhattacharyya distance (#1550). Consumers must treat any negative
+     * return as "n/a" — the JM matrix widget renders it as a no-data cell
+     * rather than a separability value.
      */
     static double pairJm( const cv::Mat &xA, const cv::Mat &xB );
 

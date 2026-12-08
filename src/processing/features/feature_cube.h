@@ -23,6 +23,8 @@
 #include <QStringList>
 #include <QVector>
 
+#include <limits>
+
 #include <json/json.h>
 
 class GdalDatasetWrapper;

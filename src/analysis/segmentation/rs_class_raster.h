@@ -13,7 +13,10 @@ struct QGIS_ANALYSIS_EXPORT RsClassRasterResult
 {
     bool ok = false;
     QString errorMessage;
-    int totalPixels = 0;
+    /// Classified pixel count. 64-bit so a large raster cannot wrap the
+    /// count (paint() accumulates quint64 internally); same widening as the
+    /// classification pipeline's #1056 fix.
+    qint64 totalPixels = 0;
     QString outputPath;
 };
 

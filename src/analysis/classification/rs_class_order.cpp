@@ -62,11 +62,17 @@ bool RsClassOrder::fromJsonArray( const QJsonArray &arr, QVector<int> &classIds 
   for ( const auto &v : arr )
   {
     if ( !v.isDouble() )
+    {
+      classIds.clear();
       return false;
+    }
     const double d = v.toDouble();
     const int id = static_cast<int>( d );
     if ( static_cast<double>( id ) != d )
+    {
+      classIds.clear();
       return false;
+    }
     classIds.append( id );
   }
   if ( !isValid( classIds ) )

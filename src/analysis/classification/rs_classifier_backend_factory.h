@@ -31,15 +31,24 @@ class QGIS_ANALYSIS_EXPORT RsClassifierBackendFactory
 {
   public:
     /// Map a method-name string to a backend. Matching is case-insensitive
-    /// substring matching that preserves the historical sniffs:
-    ///   * contains "bayes"  → RsClassifierNormalBayes
-    ///   * contains "kmeans" → RsClassifierKMeans
-    ///   * anything else     → RsClassifierSvm (fallback)
+    /// substring matching, evaluated in this order (first match wins):
+    ///   * contains "mlp" / "ann" / "neural"          → RsMlpBackend
+    ///   * exactly "rf", or contains "forest"/"rtrees" → RsRandomForestBackend
+    ///   * contains "bayes"                           → RsClassifierNormalBayes
+    ///   * contains "isodata"                         → RsClassifierIsodata
+    ///   * contains "kmeans"                          → RsClassifierKMeans
+    ///   * contains "knn" / "nearest"                 → RsClassifierKnn
+    ///   * contains "mahalanobis"                     → RsClassifierMahalanobis
+    ///   * contains "min_distance" / "mindistance" / "minimum"
+    ///                                                → RsClassifierMinDistance
+    ///   * anything else                              → RsClassifierSvm (fallback)
     /// The "bayes" rule reproduces the pipeline predict-only sidecar sniff
     /// and the adapters' canonical vocabulary ("svm" / "normal_bayes").
     /// "kmeans" strings now construct the K-Means backend (previously the
     /// fallback SVM); K-Means has no load(), so a predict-only reload still
-    /// fails cleanly with Error::ModelOpenFailed.
+    /// fails cleanly with Error::ModelOpenFailed. The bare "rf" token matches
+    /// exactly — as a substring it would hijack unrelated names containing
+    /// the letters (e.g. "mrf"/"crf").
     static std::unique_ptr<RsClassifierBackend> create( const QString &methodName );
 
     /// Same name resolution with explicit hyperparameters (RandomForest /

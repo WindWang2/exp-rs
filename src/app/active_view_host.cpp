@@ -571,20 +571,22 @@ void ActiveViewHost::removeSelectedDisplayLayers()
 
 void ActiveViewHost::zoomToLayer( QgsMapLayer *layer )
 {
-    if ( !m_mapCanvas )
+    QgsMapCanvas *canvas = activeMapCanvas();
+    if ( !canvas )
         return;
 
     QgsMapLayer *target = layer ? layer : activeLayer();
     if ( !target )
         return;
 
-    setCanvasExtentReprojected( m_mapCanvas, target );
-    m_mapCanvas->refresh();
+    setCanvasExtentReprojected( canvas, target );
+    canvas->refresh();
 }
 
 void ActiveViewHost::zoomToNativeResolution( QgsMapLayer *layer )
 {
-    if ( !m_mapCanvas )
+    QgsMapCanvas *canvas = activeMapCanvas();
+    if ( !canvas )
         return;
 
     QgsMapLayer *target = layer ? layer : activeLayer();
@@ -608,12 +610,12 @@ void ActiveViewHost::zoomToNativeResolution( QgsMapLayer *layer )
     QgsRectangle ext = rl->extent();
     double cx = ( ext.xMinimum() + ext.xMaximum() ) / 2.0;
     double cy = ( ext.yMinimum() + ext.yMaximum() ) / 2.0;
-    double w = m_mapCanvas->width() * xRes;
-    double h = m_mapCanvas->height() * yRes;
-    setCanvasExtentTransformed( m_mapCanvas,
+    double w = canvas->width() * xRes;
+    double h = canvas->height() * yRes;
+    setCanvasExtentTransformed( canvas,
                                 QgsRectangle( cx - w / 2.0, cy - h / 2.0, cx + w / 2.0, cy + h / 2.0 ),
                                 rl->crs() );
-    m_mapCanvas->refresh();
+    canvas->refresh();
 }
 
 void ActiveViewHost::refreshCanvasLayers()

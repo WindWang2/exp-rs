@@ -698,7 +698,23 @@ void QgisDesktopWindow::saveEdits()
             return;
         }
     }
-    vlayer->startEditing();
+    if ( !vlayer->startEditing() )
+    {
+        // The save itself succeeded, but a provider/read-only refusal here
+        // must not leave the re-acquired lease stranded or report the edit
+        // session as active. rollbackEditLease may relocate the layer, so
+        // re-resolve before updating the UI (same contract as toggleEditing).
+        const QString restartLayerId = vlayer->id();
+        const QString restartLayerName = vlayer->name();
+        rollbackEditLease( vlayer );
+        vlayer = qobject_cast<QgsVectorLayer *>(
+            QgsProject::instance()->mapLayer( restartLayerId ) );
+        updateEditingUI( vlayer );
+        statusBar()->showMessage(
+            tr( "Edits saved for %1 — editing could not be restarted" )
+                .arg( restartLayerName ), 5000 );
+        return;
+    }
     statusBar()->showMessage(tr("Edits saved for %1").arg(vlayer->name()), 3000);
 }
 
@@ -808,6 +824,30 @@ void QgisDesktopWindow::setAssetLayersReadOnly( const sicnu::data::AssetId &asse
     if ( assetId.isNull() )
         return;
 
+    const QString assetKey = assetId.toString();
+    if ( readOnly )
+    {
+        auto &priorStates = m_editLeasePriorReadOnly[assetKey];
+        for ( QgsMapLayer *layer : QgsProject::instance()->mapLayers() )
+        {
+            auto *otherVector = qobject_cast<QgsVectorLayer *>( layer );
+            if ( !otherVector || otherVector == exceptLayer )
+                continue;
+            const auto otherAsset = sicnu::data::AssetId::fromString(
+                otherVector->customProperty( QStringLiteral( "sicnu/assetId" ) ).toString() );
+            if ( otherAsset && *otherAsset == assetId )
+            {
+                priorStates.emplace( otherVector->id(), otherVector->readOnly() );
+                otherVector->setReadOnly( true );
+            }
+        }
+        return;
+    }
+
+    const auto statesIt = m_editLeasePriorReadOnly.find( assetKey );
+    if ( statesIt == m_editLeasePriorReadOnly.end() )
+        return;
+
     for ( QgsMapLayer *layer : QgsProject::instance()->mapLayers() )
     {
         auto *otherVector = qobject_cast<QgsVectorLayer *>( layer );
@@ -816,8 +856,13 @@ void QgisDesktopWindow::setAssetLayersReadOnly( const sicnu::data::AssetId &asse
         const auto otherAsset = sicnu::data::AssetId::fromString(
             otherVector->customProperty( QStringLiteral( "sicnu/assetId" ) ).toString() );
         if ( otherAsset && *otherAsset == assetId )
-            otherVector->setReadOnly( readOnly );
+        {
+            const auto priorIt = statesIt->second.find( otherVector->id() );
+            if ( priorIt != statesIt->second.end() )
+                otherVector->setReadOnly( priorIt->second );
+        }
     }
+    m_editLeasePriorReadOnly.erase( statesIt );
 }
 
 bool QgisDesktopWindow::acquireEditLease( QgsVectorLayer *vlayer,

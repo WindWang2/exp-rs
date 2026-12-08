@@ -189,11 +189,31 @@ bool RsFeatureScaler::fromJson( const QJsonObject &obj )
 
   for ( int i = 0; i < size; ++i )
   {
-    mMean[i] = meanArr[i].toDouble();
+    // Element validation, same fail-closed discipline as the length checks:
+    // toDouble() coerces a non-numeric entry (string/bool/null in a corrupt
+    // or foreign sidecar) to 0.0 and the scaler would rescale every band
+    // with fabricated statistics. fit() writes only finite numbers and a
+    // strictly positive stddev (cv::meanStdDev is non-negative and the zero
+    // case is clamped to 1.0), so anything else is corruption. max == min is
+    // NOT rejected: the constant-band clamp min+1.0 collapses onto min for
+    // huge-magnitude bands in double arithmetic, and transform()'s range
+    // fallback already treats that span as 1.0.
+    if ( !meanArr[i].isDouble() || !stdArr[i].isDouble()
+         || !minArr[i].isDouble() || !maxArr[i].isDouble() )
+      return false;
+    const double meanV = meanArr[i].toDouble();
     const double s = stdArr[i].toDouble();
+    const double minV = minArr[i].toDouble();
+    const double maxV = maxArr[i].toDouble();
+    if ( !std::isfinite( meanV ) || !std::isfinite( s )
+         || !std::isfinite( minV ) || !std::isfinite( maxV ) )
+      return false;
+    if ( s <= 0.0 )
+      return false;
+    mMean[i] = meanV;
     mStd[i] = ( s < kMinStd ) ? 1.0 : s;
-    mMin[i] = minArr[i].toDouble();
-    mMax[i] = maxArr[i].toDouble();
+    mMin[i] = minV;
+    mMax[i] = maxV;
   }
   mFitted = true;
   return true;

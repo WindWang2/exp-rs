@@ -196,6 +196,11 @@ class InstantiateRecipeTool final : public SpatialTool
         out["estimates"] = estimates;
         out["next"] = "harness:execute_plan {plan}";
       }
+      else
+      {
+        out["error"] = readError.summary;
+        out["error_code"] = readError.code;
+      }
       return SpatialToolResult::ok( std::move( out ) );
     }
 };

@@ -273,16 +273,28 @@ void QgsMapToolTrimExtendFeature::canvasReleaseEvent( QgsMapMouseEvent *e )
           if ( auto *lLayer = match.layer() )
           {
             lLayer->beginEditCommand( tr( "Trim/Extend feature" ) );
-            lLayer->changeGeometry( match.featureId(), mGeom );
-            if ( QgsProject::instance()->topologicalEditing() )
+            if ( !lLayer->changeGeometry( match.featureId(), mGeom ) )
             {
-              lLayer->addTopologicalPoints( mIntersection );
-              mLimitLayer->addTopologicalPoints( mIntersection );
+              lLayer->destroyEditCommand();
+              emit messageEmitted( tr( "Couldn't trim or extend the feature." ), Qgis::MessageLevel::Critical );
             }
-            lLayer->endEditCommand();
-            lLayer->triggerRepaint();
+            else
+            {
+              bool topologicalError = false;
+              if ( QgsProject::instance()->topologicalEditing() )
+              {
+                topologicalError = lLayer->addTopologicalPoints( mIntersection ) == 1;
+                if ( mLimitLayer )
+                  topologicalError = mLimitLayer->addTopologicalPoints( mIntersection ) == 1 || topologicalError;
+              }
+              lLayer->endEditCommand();
+              lLayer->triggerRepaint();
 
-            emit messageEmitted( tr( "Feature trimmed/extended." ) );
+              if ( topologicalError )
+                emit messageEmitted( tr( "Feature trimmed/extended, but topological points could not be added." ), Qgis::MessageLevel::Warning );
+              else
+                emit messageEmitted( tr( "Feature trimmed/extended." ) );
+            }
           }
         }
         else

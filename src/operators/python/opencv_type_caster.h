@@ -67,10 +67,17 @@ public:
         }
 
         // Require row-major (C-contiguous) layout. OpenCV rows must be
-        // contiguously laid out in memory.
+        // contiguously laid out in memory, and the intra-row pixel/channel
+        // steps must match the dense ndarray layout as well. Checking only
+        // strides[0] would accept sliced or transposed arrays whose bytes do
+        // not form the cv::Mat plane the header claims to view.
         const size_t elemSize = cv::Mat(1, 1, cvType).elemSize();
         const size_t expectedRowStride = cols * elemSize;
-        if (info.strides.empty() || info.strides[0] != static_cast<ssize_t>(expectedRowStride)) {
+        const size_t expectedChannelStride = elemSize / static_cast<size_t>(channels);
+        if (info.strides.size() < static_cast<size_t>(info.ndim) ||
+            info.strides[0] != static_cast<ssize_t>(expectedRowStride) ||
+            info.strides[1] != static_cast<ssize_t>(elemSize) ||
+            (info.ndim == 3 && info.strides[2] != static_cast<ssize_t>(expectedChannelStride))) {
             throw std::runtime_error("cv::Mat only supports C-contiguous numpy arrays");
         }
 

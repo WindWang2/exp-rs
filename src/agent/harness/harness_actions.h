@@ -39,7 +39,7 @@ struct HarnessActionSpec
     std::string kind;
 };
 
-/// The closed action table (sorted by key; deterministic order for drift).
+/// The closed action table (grouped by semantic family; deterministic order for drift).
 const std::vector<HarnessActionSpec> &harnessActionTable();
 
 /// True when `key` is part of the vocabulary.

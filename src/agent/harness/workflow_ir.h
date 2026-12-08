@@ -173,6 +173,7 @@ struct IrRepairRecord
     std::string ruleId;
     std::string issueCode;
     std::string insertedNode;
+    std::string consumerNode;      ///< node whose input the repair feeds ("" = document level)
     std::string risk;              ///< "shape_preserving" | "radiometric"
     Json::Value factsUsed{Json::objectValue};
     Json::Value params{Json::objectValue}; ///< parameters the inserted node carries (11.0)
@@ -207,8 +208,9 @@ std::vector<AgentPlanIssue> validateIrStructure( const WorkflowIr &ir );
 void normalizeWorkflowIr( WorkflowIr &ir );
 
 /// Canonical compact serialization of the normalized IR's scientific content
-/// (excludes ir_id/expectations bookkeeping), SHA-256 first 16 hex — the same
-/// discipline as planFingerprint. Identical science -> identical bytes.
+/// (excludes ir_id/expectations bookkeeping), SHA-256 truncated to the first
+/// 16 digest bytes (32 hex chars) — the same discipline as planFingerprint.
+/// Identical science -> identical bytes.
 std::string workflowIrFingerprint( const WorkflowIr &ir );
 
 /// Emits the canonical IR document (round-trips through readWorkflowIr).

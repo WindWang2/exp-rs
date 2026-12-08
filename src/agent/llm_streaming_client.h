@@ -11,6 +11,8 @@
 #include <QString>
 #include <QUrl>
 
+#include <map>
+
 #include "llm_config_manager.h"
 #include "sicnu_agent_export.h"
 

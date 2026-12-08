@@ -668,14 +668,23 @@ void QgisDesktopWindow::onProjectWrite(QDomDocument &doc)
                 const quint64 liveTimelineRevision = m_missionRuntime.timeline.revision();
                 const quint64 liveEventSeq = m_missionRuntime.timeline.lastEventSeq();
 
-                if ( !disk.timeline.missionId().isEmpty() && !m_mission.missionId.isEmpty()
-                     && disk.timeline.missionId() != m_mission.missionId )
+                const bool missionIdConflict =
+                    !disk.timeline.missionId().isEmpty() && !m_mission.missionId.isEmpty()
+                    && disk.timeline.missionId() != m_mission.missionId;
+                if ( missionIdConflict )
                 {
                     // Different mission on disk (project switched under us):
-                    // keep this window's live mission, do not mix them.
-                    qWarning( "mission save: disk mission %s != live mission %s",
+                    // neither mission may overwrite the other. The project
+                    // itself still saves; only the mission block is refused.
+                    qWarning( "mission save refused: disk mission %s != live mission %s",
                               qPrintable( disk.timeline.missionId() ),
                               qPrintable( m_mission.missionId ) );
+                    QMessageBox::warning(
+                        this, tr( "Mission Context" ),
+                        tr( "Project saved, but the mission runtime was NOT persisted: "
+                           "the project on disk belongs to mission %1, while this window "
+                           "holds mission %2. No mission data was overwritten." )
+                            .arg( disk.timeline.missionId(), m_mission.missionId ) );
                 }
                 else if ( !disk.authorityLoaded && disk.timeline.missionId().isEmpty() )
                 {
@@ -695,42 +704,45 @@ void QgisDesktopWindow::onProjectWrite(QDomDocument &doc)
                     m_missionRuntime.timeline = disk.timeline;
                 }
 
-                // #1228 / #1186 item 34: poisoned-open clears m_mission to {}
-                // (F3). After an external sidecar repair the reload succeeds;
-                // publishing the empty window context would destroy the
-                // repaired context half. Also adopt disk.context when the
-                // agent advanced the timeline past this window's cache —
-                // F2 already reloads the timeline for the same reason.
-                if ( m_mission.missionId.isEmpty() && disk.authorityLoaded
-                     && !disk.context.missionId.isEmpty() )
+                if ( !missionIdConflict )
                 {
-                    m_mission = disk.context;
-                }
-                else if ( disk.authorityLoaded && !disk.context.missionId.isEmpty()
-                          && m_mission.missionId == disk.context.missionId
-                          && ( disk.timeline.revision() > liveTimelineRevision
-                               || ( disk.timeline.revision() == liveTimelineRevision
-                                    && disk.timeline.lastEventSeq() > liveEventSeq ) ) )
-                {
-                    m_mission = disk.context;
-                }
+                    // #1228 / #1186 item 34: poisoned-open clears m_mission to {}
+                    // (F3). After an external sidecar repair the reload succeeds;
+                    // publishing the empty window context would destroy the
+                    // repaired context half. Also adopt disk.context when the
+                    // agent advanced the timeline past this window's cache —
+                    // F2 already reloads the timeline for the same reason.
+                    if ( m_mission.missionId.isEmpty() && disk.authorityLoaded
+                         && !disk.context.missionId.isEmpty() )
+                    {
+                        m_mission = disk.context;
+                    }
+                    else if ( disk.authorityLoaded && !disk.context.missionId.isEmpty()
+                              && m_mission.missionId == disk.context.missionId
+                              && ( disk.timeline.revision() > liveTimelineRevision
+                                   || ( disk.timeline.revision() == liveTimelineRevision
+                                        && disk.timeline.lastEventSeq() > liveEventSeq ) ) )
+                    {
+                        m_mission = disk.context;
+                    }
 
-                if ( m_mission.projectRef.isEmpty() && !projectPath.isEmpty() )
-                    m_mission.projectRef = projectPath;
-                sicnu::app::ensureMissionId( m_mission );
-                m_missionRuntime.context = m_mission;
-                QString missionErr;
-                if ( !sicnu::app::saveMissionRuntime( projectPath, doc, m_missionRuntime,
-                                                      &missionErr ) )
-                {
-                    QMessageBox::warning(
-                        this, tr( "Mission Context" ),
-                        tr( "Project saved, but mission runtime persistence failed:\n%1" )
-                            .arg( missionErr ) );
-                }
-                else
-                {
-                    m_mission = m_missionRuntime.context;
+                    if ( m_mission.projectRef.isEmpty() && !projectPath.isEmpty() )
+                        m_mission.projectRef = projectPath;
+                    sicnu::app::ensureMissionId( m_mission );
+                    m_missionRuntime.context = m_mission;
+                    QString missionErr;
+                    if ( !sicnu::app::saveMissionRuntime( projectPath, doc, m_missionRuntime,
+                                                          &missionErr ) )
+                    {
+                        QMessageBox::warning(
+                            this, tr( "Mission Context" ),
+                            tr( "Project saved, but mission runtime persistence failed:\n%1" )
+                                .arg( missionErr ) );
+                    }
+                    else
+                    {
+                        m_mission = m_missionRuntime.context;
+                    }
                 }
             }
         }

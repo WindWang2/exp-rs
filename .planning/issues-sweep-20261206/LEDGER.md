@@ -68,6 +68,16 @@ Totals: 358 dispositions; 338 confirmed, 18 already-fixed, 2 false-positive;
 Cross-file rows deliberately identify production-owned follow-ups rather than
 adding deliberate red tests.
 
+## W4 self-P3 production/scripts batch summary (2026-12-08)
+
+Canonical per-finding rows are the exact JSONL ledgers for W4-06, W4-08,
+W4-10, W4-11, W4-12, W4-14, W4-15, W4-36, W4-45 and W4-57..63 under
+`.planning/issues-sweep-20261206/ledgers/`. This batch disposes 327 findings:
+285 confirmed, 25 already-fixed, 3 intended and 14 false-positive; actions are
+259 fixed, 9 cross-file, 18 deferred and 41 no-op. The local compile/runtime
+gate and the integration repairs are recorded in `STATE.md` under “W4
+production/scripts batch verification”.
+
 ## Dispositions in this PR
 
 | finding | issue | severity | verdict | action | test | note |
