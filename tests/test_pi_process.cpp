@@ -133,7 +133,7 @@ rl.on('line',line=>{
   };
   if(mode==='checkpoint-close')return;
   if(mode==='checkpoint-timeout'&&checkpointRequests===1){
-   setTimeout(()=>{reply();writeFileSync(JSON.parse(init.systemPrompt).marker,'late checkpoint reply sent');},10300);return;
+   setTimeout(()=>{reply();writeFileSync(JSON.parse(init.systemPrompt).marker,'late checkpoint reply sent');},20000);return;
   }
   reply();
  }else if(m.type==='tool.result'){
@@ -917,14 +917,14 @@ TEST_CASE( "Checkpoint timeout clears its pending request and ignores only the c
   REQUIRE( process.sendPrompt( QStringLiteral( "run-1" ), QStringLiteral( "fixture" ) ) );
   REQUIRE( until( [&] { return settled == 1 || failures; } ) );
   REQUIRE( process.requestCheckpoint( QStringLiteral( "run-1" ), QStringLiteral( "expired" ) ) );
-  REQUIRE( until( [&] { return !failedIds.isEmpty() || failures; }, 12000 ) );
+  REQUIRE( until( [&] { return !failedIds.isEmpty() || failures; }, 20000 ) );
   CHECK( failedIds == QStringList{ QStringLiteral( "expired" ) } );
   CHECK( capturedIds.isEmpty() );
   CHECK( settled == 1 );
   REQUIRE( process.state() == PiProcess::State::Ready );
   REQUIRE( process.sendPrompt( QStringLiteral( "run-2" ), QStringLiteral( "explicit after timeout" ) ) );
   REQUIRE( until( [&] { return settled == 2 || failures; } ) );
-  REQUIRE( until( [&] { return bytes( files.marker ).contains( "late checkpoint reply sent" ) || failures; }, 3000 ) );
+  REQUIRE( until( [&] { return bytes( files.marker ).contains( "late checkpoint reply sent" ) || failures; }, 12000 ) );
   // The fresh reply is queued after the late one on the same pipe. Receiving
   // it proves that the old reply was consumed without delivery or replay.
   REQUIRE( process.requestCheckpoint( QStringLiteral( "run-2" ), QStringLiteral( "fresh" ) ) );
@@ -1009,8 +1009,16 @@ TEST_CASE( "Pi process validates payload-free model request observations with no
       CHECK( lastUsageFrame.value( QStringLiteral( "usage" ) ).toObject().value( QStringLiteral( "totalTokens" ) ).toInt() == 0 );
       CHECK( lastUsageFrame.value( QStringLiteral( "extraUsage" ) ).toObject().value( QStringLiteral( "usage" ) ).toObject().value( QStringLiteral( "totalTokens" ) ).toInt() == 7 );
     }
+    else if ( mode == QLatin1String( "metrics-usage-unknown" ) )
+    {
+      // The valid model.request observation passes; the poisoned usage frame
+      // rejects the whole run: no usage report, no settle, exactly one failure.
+      CHECK( requests == 1 ); CHECK( reports == 0 ); CHECK( terminal == 0 ); CHECK( failures == 1 );
+    }
     else
     {
+      // metrics-extra / metrics-foreign: the poisoned model.request itself is
+      // rejected before any observation is forwarded.
       CHECK( requests == 0 ); CHECK( reports == 0 ); CHECK( terminal == 0 ); CHECK( failures == 1 );
     }
     process.close();

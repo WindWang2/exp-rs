@@ -521,7 +521,7 @@ struct PiProcess::Private
       { QStringLiteral( "tool.request" ), { QStringLiteral( "callId" ), QStringLiteral( "canonicalId" ), QStringLiteral( "name" ), QStringLiteral( "arguments" ), QStringLiteral( "toolRevision" ) } },
       { QStringLiteral( "tool.cancel" ), { QStringLiteral( "callId" ) } },
       { QStringLiteral( "model.request" ), {} },
-      { QStringLiteral( "usage" ), { QStringLiteral( "usage" ), QStringLiteral( "cumulativeUsage" ) } },
+      { QStringLiteral( "usage" ), { QStringLiteral( "usage" ), QStringLiteral( "cumulativeUsage" ), QStringLiteral( "extraUsage" ) } },
       { QStringLiteral( "compaction" ), { QStringLiteral( "stage" ), QStringLiteral( "reason" ) } },
       { QStringLiteral( "settled" ), { QStringLiteral( "aborted" ), QStringLiteral( "status" ), QStringLiteral( "errorCode" ) } },
       { QStringLiteral( "checkpoint" ), { QStringLiteral( "checkpointId" ), QStringLiteral( "checkpoint" ) } },
@@ -640,17 +640,30 @@ struct PiProcess::Private
       }
       else if ( type == QLatin1String( "usage" ) )
       {
-        for ( const QString &field : { QStringLiteral( "usage" ), QStringLiteral( "cumulativeUsage" ) } )
-        {
-          if ( !event.value( field ).isObject() ) { fail( QStringLiteral( "protocol_schema_mismatch" ) ); return; }
-          const auto usage = event.value( field ).toObject();
-          if ( usage.size() != 5 ) { fail( QStringLiteral( "protocol_schema_mismatch" ) ); return; }
+        const auto validateUsageMap = [&]( const QJsonValue &source ) {
+          if ( !source.isObject() ) return false;
+          const auto usage = source.toObject();
+          if ( usage.size() != 5 ) return false;
           for ( const QString &key : { QStringLiteral( "input" ), QStringLiteral( "output" ), QStringLiteral( "cacheRead" ), QStringLiteral( "cacheWrite" ), QStringLiteral( "totalTokens" ) } )
           {
             const double value = usage.value( key ).toDouble( -1 );
             if ( value < 0 || !std::isfinite( value ) || std::floor( value ) != value || value > 9007199254740991.0 )
-            { fail( QStringLiteral( "protocol_schema_mismatch" ) ); return; }
+              return false;
           }
+          return true;
+        };
+        for ( const QString &field : { QStringLiteral( "usage" ), QStringLiteral( "cumulativeUsage" ) } )
+          if ( !validateUsageMap( event.value( field ) ) ) { fail( QStringLiteral( "protocol_schema_mismatch" ) ); return; }
+        // pi.appendUsage() records ride as an optional { usage: <strict map> };
+        // the transport enforces the same integer contract (defense in depth
+        // with the metrics layer's own re-validation).
+        if ( event.contains( QStringLiteral( "extraUsage" ) ) )
+        {
+          const auto extra = event.value( QStringLiteral( "extraUsage" ) );
+          const auto extraObject = extra.toObject();
+          if ( !extra.isObject() || extraObject.size() != 1
+               || !validateUsageMap( extraObject.value( QStringLiteral( "usage" ) ) ) )
+          { fail( QStringLiteral( "protocol_schema_mismatch" ) ); return; }
         }
       }
       else if ( type == QLatin1String( "compaction" ) )

@@ -174,7 +174,7 @@ QJsonObject extraUsage( int input, int output )
     { QStringLiteral( "usage" ), QJsonObject{
       { QStringLiteral( "input" ), input }, { QStringLiteral( "output" ), output },
       { QStringLiteral( "cacheRead" ), 0 }, { QStringLiteral( "cacheWrite" ), 0 },
-      { QStringLiteral( "totalTokens" ), input + output } } } } };
+      { QStringLiteral( "totalTokens" ), input + output } } } } } };
 }
 }
 

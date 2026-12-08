@@ -354,7 +354,10 @@ void PiConversationRuntime::receiveEvent( const QJsonObject &event )
     emit modelRequestStarted( run );
   else if ( type == QLatin1String( "usage" ) )
   {
-    m_responseAfterUsage = true;
+    // Extra pi.appendUsage() records are not a model response: they must not
+    // prime the response-started latch the way a completion usage frame does.
+    if ( !event.contains( QStringLiteral( "extraUsage" ) ) )
+      m_responseAfterUsage = true;
     QJsonObject envelope{ { QStringLiteral( "usage" ), event.value( QStringLiteral( "usage" ) ) },
       { QStringLiteral( "cumulativeUsage" ), event.value( QStringLiteral( "cumulativeUsage" ) ) } };
     // pi.appendUsage() records arrive as an optional extraUsage field on the

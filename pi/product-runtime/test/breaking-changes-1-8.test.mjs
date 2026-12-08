@@ -6,10 +6,10 @@
 //      session file and never passes or reads a session directory: every
 //      session is constructed with SessionManager.inMemory(cwd), so no
 //      product session file can be relocated.
-//   2. getShellConfig() now returns commandTransport "env" for Git Bash on
-//      Windows. The wrapper disables the shell surface entirely
-//      (noTools "all" + EXCLUDED_TOOLS + the loadout assertion), so the
-//      shell-config API must stay unreferenced. The symbol name is assembled
+//   2. the upstream shell-config accessor now returns commandTransport "env"
+//      for Git Bash on Windows. The wrapper disables the shell surface
+//      entirely (noTools "all" + EXCLUDED_TOOLS + the loadout assertion), so
+//      that accessor must stay unreferenced. The symbol name is assembled
 //      at runtime below so this source tree itself stays free of the token.
 //   3. OpenRouter's image API rename does not apply: no OpenRouter reference
 //      exists in the wrapper.
