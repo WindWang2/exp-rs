@@ -22223,6 +22223,9 @@ sicnu_link_jsoncpp(test_buildci_swarm_w2b_03)
 # Issue sweep 2026-12-07: model manifest data (cluster W2b-04).
 sicnu_add_test(test_buildci_swarm_w2b_04)
 
+# Issue sweep 2026-12-07: pi E2E/checkpoint data (cluster W2b-05).
+sicnu_add_test(test_buildci_swarm_w2b_05)
+
 # Issue sweep 2026-12-07: app/georeferencer regression cases (cluster W1-10).
 # Registration cloned from test_app_swarm_p2_georef.
 add_executable(test_app_swarm_w1_10 test_app_swarm_w1_10.cpp app_swarm_main.cpp)
