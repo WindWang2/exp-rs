@@ -326,7 +326,7 @@ void QgsRelationReferenceWidget::showIndeterminateState()
 
 QVariant QgsRelationReferenceWidget::foreignKey() const
 {
-  QVariantList fkeys;
+  const QVariantList fkeys = mComboBox->identifierValues();
   if ( fkeys.isEmpty() )
     return QgsVariantUtils::createNullVariant( QMetaType::Type::Int );
   else
@@ -499,7 +499,7 @@ void QgsRelationReferenceWidget::init()
 
     if ( mChainFilters && mFeature.isValid() )
     {
-      for ( int i = 0; i < mFilterFields.size(); i++ )
+      for ( int i = 0; i < mFilterFields.size() && i < mFilterComboBoxes.size(); i++ )
       {
         QVariant v = mFeature.attribute( mFilterFields[i] );
         QString f = QgsVariantUtils::isNull( v ) ? nullValue.toString() : v.toString();

@@ -45,7 +45,7 @@ QgsRangeConfigDlg::QgsRangeConfigDlg( QgsVectorLayer *vl, int fieldIdx, QWidget 
 
   minimumDoubleSpinBox->setMinimum( std::numeric_limits<double>::lowest() );
   minimumDoubleSpinBox->setMaximum( std::numeric_limits<double>::max() );
-  minimumDoubleSpinBox->setValue( std::numeric_limits<double>::min() );
+  minimumDoubleSpinBox->setValue( std::numeric_limits<double>::lowest() );
 
   maximumDoubleSpinBox->setMinimum( std::numeric_limits<double>::lowest() );
   maximumDoubleSpinBox->setMaximum( std::numeric_limits<double>::max() );

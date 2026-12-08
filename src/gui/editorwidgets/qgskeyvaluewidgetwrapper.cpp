@@ -33,6 +33,8 @@ QVariant QgsKeyValueWidgetWrapper::value() const
 
 void QgsKeyValueWidgetWrapper::showIndeterminateState()
 {
+  if ( !mWidget )
+    return;
   mWidget->setMap( QVariantMap() );
 }
 

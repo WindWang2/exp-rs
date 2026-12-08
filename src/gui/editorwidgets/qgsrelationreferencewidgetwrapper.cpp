@@ -331,7 +331,7 @@ void QgsRelationReferenceWidgetWrapper::parentFormValueChanged( const QString &a
 
   // Check if the change might affect the filter expression and the cache needs updates
   if ( QgsValueRelationFieldFormatter::expressionRequiresParentFormScope( mWidget->filterExpression() )
-       && QgsValueRelationFieldFormatter::expressionParentFormAttributes( mExpression ).contains( attribute ) )
+       && QgsValueRelationFieldFormatter::expressionParentFormAttributes( mWidget->filterExpression() ).contains( attribute ) )
   {
     mWidget->setParentFormFeature( context().parentFormFeature() );
   }

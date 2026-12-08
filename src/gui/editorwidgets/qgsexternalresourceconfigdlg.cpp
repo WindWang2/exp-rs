@@ -233,7 +233,7 @@ void QgsExternalResourceConfigDlg::setConfig( const QVariantMap &config )
   {
     mFileWidgetGroupBox->setChecked( config.value( u"FileWidget"_s ).toBool() );
   }
-  if ( config.contains( u"FileWidget"_s ) )
+  if ( config.contains( u"FileWidgetButton"_s ) )
   {
     mFileWidgetButtonGroupBox->setChecked( config.value( u"FileWidgetButton"_s ).toBool() );
   }

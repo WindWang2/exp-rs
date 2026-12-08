@@ -29,6 +29,9 @@
 #include <QString>
 #include <QTextStream>
 
+#include <algorithm>
+#include <functional>
+
 #include "moc_qgsvaluemapconfigdlg.cpp"
 
 using namespace Qt::StringLiterals;
@@ -153,25 +156,22 @@ void QgsValueMapConfigDlg::vCellChanged( int row, int column )
 
 void QgsValueMapConfigDlg::removeSelectedButtonPushed()
 {
-  QList<QTableWidgetItem *> list = tableWidget->selectedItems();
+  const QList<QTableWidgetItem *> list = tableWidget->selectedItems();
   QSet<int> rowsToRemove;
-  int removed = 0;
-  int i;
-  for ( i = 0; i < list.size(); i++ )
+  for ( int i = 0; i < list.size(); i++ )
   {
     if ( list[i]->column() == 0 )
     {
-      const int row = list[i]->row();
-      if ( !rowsToRemove.contains( row ) )
-      {
-        rowsToRemove.insert( row );
-      }
+      rowsToRemove.insert( list[i]->row() );
     }
   }
-  for ( const int rowToRemoved : rowsToRemove )
+  // QSet iteration order is unspecified; remove the highest rows first so the
+  // remaining indices stay valid (removing a row shifts the ones below it).
+  QList<int> rows = rowsToRemove.values();
+  std::sort( rows.begin(), rows.end(), std::greater<int>() );
+  for ( const int rowToRemove : rows )
   {
-    tableWidget->removeRow( rowToRemoved - removed );
-    removed++;
+    tableWidget->removeRow( rowToRemove );
   }
   emit changed();
 }
@@ -336,6 +336,8 @@ void QgsValueMapConfigDlg::copySelectionToClipboard()
   QAbstractItemModel *model = tableWidget->model();
   QItemSelectionModel *selection = tableWidget->selectionModel();
   const QModelIndexList indexes = selection->selectedIndexes();
+  if ( indexes.isEmpty() )
+    return;
 
   QString clipboardText;
   QModelIndex previous = indexes.first();

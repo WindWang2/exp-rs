@@ -61,7 +61,9 @@ QgsAuthConfigEdit::QgsAuthConfigEdit( QWidget *parent, const QString &authcfg, c
     mAuthNotifyLayout->addWidget( mAuthNotify );
 
     mAuthCfg.clear(); // otherwise will continue to try authenticate (and fail) after save
-    buttonBox->button( QDialogButtonBox::Save )->setEnabled( false );
+    // The generated UI (and its buttonBox) only exists in the else branch.
+    if ( buttonBox )
+      buttonBox->button( QDialogButtonBox::Save )->setEnabled( false );
   }
   else
   {

@@ -89,6 +89,13 @@ void QgsHistoryWidget::currentItemChanged( const QModelIndex &selected, const QM
     }
     if ( newWidget )
     {
+      // Only one detail page is kept; replace and release the previous one.
+      if ( mContainerStackedWidget->count() > 1 )
+      {
+        QWidget *previousWidget = mContainerStackedWidget->widget( 1 );
+        mContainerStackedWidget->removeWidget( previousWidget );
+        previousWidget->deleteLater();
+      }
       mContainerStackedWidget->addWidget( newWidget );
       mContainerStackedWidget->setCurrentWidget( newWidget );
     }
@@ -99,7 +106,9 @@ void QgsHistoryWidget::currentItemChanged( const QModelIndex &selected, const QM
     //remove current widget, if any
     if ( mContainerStackedWidget->count() > 1 )
     {
-      mContainerStackedWidget->removeWidget( mContainerStackedWidget->widget( 1 ) );
+      QWidget *previousWidget = mContainerStackedWidget->widget( 1 );
+      mContainerStackedWidget->removeWidget( previousWidget );
+      previousWidget->deleteLater();
       mContainerStackedWidget->setCurrentIndex( 0 );
     }
   }

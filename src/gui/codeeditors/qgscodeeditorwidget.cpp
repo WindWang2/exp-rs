@@ -664,13 +664,14 @@ void QgsCodeEditorWidget::replaceSelection()
     return;
 
   const QString replacement = mLineEditReplace->text();
+  const QByteArray replacementData = replacement.toLocal8Bit();
 
   mEditor->SendScintilla( QsciScintilla::SCI_SETTARGETRANGE, selectionStart, selectionEnd );
 
   if ( mRegexButton->isChecked() )
-    mEditor->SendScintilla( QsciScintilla::SCI_REPLACETARGETRE, replacement.size(), replacement.toLocal8Bit().constData() );
+    mEditor->SendScintilla( QsciScintilla::SCI_REPLACETARGETRE, replacementData.size(), replacementData.constData() );
   else
-    mEditor->SendScintilla( QsciScintilla::SCI_REPLACETARGET, replacement.size(), replacement.toLocal8Bit().constData() );
+    mEditor->SendScintilla( QsciScintilla::SCI_REPLACETARGET, replacementData.size(), replacementData.constData() );
 
   // set the cursor to the end of the replaced text
   const long postReplacementEnd = mEditor->SendScintilla( QsciScintilla::SCI_GETTARGETEND );
@@ -687,11 +688,20 @@ void QgsCodeEditorWidget::replaceAll()
     return;
   }
 
+  // A zero-length regular expression match cannot be replaced without moving
+  // the search position; replacing it in the loop below would never finish.
+  if ( mEditor->SendScintilla( QsciScintilla::SCI_GETSELECTIONEND ) - mEditor->SendScintilla( QsciScintilla::SCI_GETSELECTIONSTART ) <= 0 )
+  {
+    return;
+  }
+
   mEditor->SendScintilla( QsciScintilla::SCI_BEGINUNDOACTION );
   replaceSelection();
 
   while ( findText( true, false ) )
   {
+    if ( mEditor->SendScintilla( QsciScintilla::SCI_GETSELECTIONEND ) - mEditor->SendScintilla( QsciScintilla::SCI_GETSELECTIONSTART ) <= 0 )
+      break;
     replaceSelection();
   }
 
@@ -724,10 +734,11 @@ void QgsCodeEditorWidget::addSearchHighlights()
     searchFlags |= QsciScintilla::SCFIND_WHOLEWORD;
   mEditor->SendScintilla( QsciScintilla::SCI_SETSEARCHFLAGS, searchFlags );
   int matchCount = 0;
+  const QByteArray searchData = searchString.toLocal8Bit();
   while ( true )
   {
     mEditor->SendScintilla( QsciScintilla::SCI_SETTARGETRANGE, startPos, docEnd );
-    const int fstart = mEditor->SendScintilla( QsciScintilla::SCI_SEARCHINTARGET, searchString.length(), searchString.toLocal8Bit().constData() );
+    const int fstart = mEditor->SendScintilla( QsciScintilla::SCI_SEARCHINTARGET, searchData.size(), searchData.constData() );
     if ( fstart < 0 )
       break;
 

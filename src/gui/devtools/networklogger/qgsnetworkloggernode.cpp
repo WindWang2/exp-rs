@@ -270,7 +270,7 @@ void QgsNetworkLoggerRequestGroup::setReply( const QgsNetworkReplyContent &reply
 
   mTotalTime = mTimer.elapsed();
   mHttpStatus = reply.attribute( QNetworkRequest::HttpStatusCodeAttribute ).toInt();
-  mContentType = reply.rawHeader( "Content - Type" );
+  mContentType = reply.rawHeader( "Content-Type" );
   mReplyFromCache = reply.attribute( QNetworkRequest::SourceIsFromCacheAttribute ).toBool();
 
   auto replyGroup = std::make_unique<QgsNetworkLoggerReplyGroup>( reply );

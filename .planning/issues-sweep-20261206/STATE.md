@@ -286,6 +286,19 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   cover the changes.
 
 
+- **W2-18 complete (vendored QGIS gui editor widgets/labeling P2, same
+  stacked branch)**: 19 findings fixed. The auth dialog guards its
+  not-yet-built button box; code editor replace/search pass byte lengths
+  and refuse zero-length regex matches; the network logger reads
+  Content-Type; editor config dialogs restore FileWidgetButton, seed the
+  lowest double and guard empty selections/unordered row removal; HTML and
+  QML expression bridges are reused instead of leaked per feature; the
+  key-value wrapper guards a null widget; relation filtering uses
+  filterExpression and bounded chain filter loops; the search menu
+  reorders only with >1 action; text edit guards mForm; the history
+  detail page is replaced and freed; labeling rule/callout creation
+  handles ownership and a missing callout. New suite:
+  `tests/test_gui_swarm_w2_18.cpp` (4 cases).
 - **W2-17 complete (vendored QGIS gui canvas/dialogs/tabs P2, same stacked
   branch)**: 22 findings — 21 fixed, 1 already fixed. Legend-patch menu
   actions are menu-owned; the numeric delegate guards the cast result; OWS
@@ -594,8 +607,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   `.done` markers (01–42); W1-42 recorded the cross-wave follow-ups
   (vendored QGIS mesh dataset/setMinimumNumberInputs -> W2, remaining
   otb_binary_morphological CHANNEL, windowed raster streaming).
-- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-17 complete,
-  W2-18..23 pending.
+- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-18 complete,
+  W2-19..23 pending.
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and

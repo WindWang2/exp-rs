@@ -29,7 +29,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #1938 | data | 40 (4/36) | 4 | 1 | 2 | 1 | 36 |
 | #1940 | experiment | 26 (3/23) | 3 | 0 | 3 | 0 | 23 |
 | #1941 | geospatial | 53 (12/41) | 12 | 3 | 9 | 0 | 41 |
-| #1942 | gui | 553 (145/408) | 44 | 42 | 2 | 0 | 509 |
+| #1942 | gui | 553 (145/408) | 63 | 61 | 2 | 0 | 490 |
 | #1944 | operators | 116 (37/79) | 37 | 21 | 11 | 1 | 79 |
 | #1945 | plugins | 16 (6/10) | 6 | 4 | 1 | 0 | 10 |
 | #1946 | processing | 200 (48/152) | 48 | 20 | 18 | 7 | 152 |
@@ -51,7 +51,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #2170 | tests | 878 (273/605) | 0 | 0 | 0 | 0 | 878 |
 | #2171 | build-ci | 233 (86/147) | 0 | 0 | 0 | 0 | 233 |
 | #2172 | vendored | 29 (5/24) | 0 | 0 | 0 | 0 | 29 |
-| **total** | | **5478** | **855** | **706** | **99** | **40** | **4623** |
+| **total** | | **5478** | **874** | **725** | **99** | **40** | **4604** |
 
 `remaining` counts every finding not dispositioned in this PR; the issue stays
 open with that count. The resumable work packets are the 311 file-disjoint
@@ -679,7 +679,26 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-geospatial-P2-12` | #1941 | P2 | confirmed | fixed | — | Iteration uses its own error_code via it.increment(ec); each remove uses a fresh removeEc, so one failure no longer aborts clearing the rest. No unit test: a deterministic unremovable entry needs an OS-level permission/lock failure that is not portable across the CI filesystems. |
 | `R1-gui-P2-01` | #1942 | P2 | confirmed | fixed | — | The handler is now parented to the map tool. Annotation tool suites pass. |
 | `R1-gui-P2-02` | #1942 | P2 | confirmed | fixed | — | The loop uses rowToId(i). Attribute table model suites pass. |
+| `R1-gui-P2-04` | #1942 | P2 | confirmed | fixed | — | The Save-button disable is guarded by buttonBox. Auth suites pass. |
+| `R1-gui-P2-05` | #1942 | P2 | confirmed | fixed | — | Replacement and search strings are converted once to local 8-bit and their byte size is passed. Code editor suites pass. |
+| `R1-gui-P2-06` | #1942 | P2 | confirmed | fixed | — | replaceAll refuses to start on a zero-length match and stops the loop when the next match is zero-length. Code editor suites pass. |
+| `R1-gui-P2-07` | #1942 | P2 | confirmed | fixed | — | The lookup uses "Content-Type". Network logger suites pass. |
+| `R1-gui-P2-08` | #1942 | P2 | confirmed | fixed | — | The check uses mWidget->filterExpression() directly and the dead member is removed. Relation wrappers suites pass. |
+| `R1-gui-P2-09` | #1942 | P2 | confirmed | fixed | `external resource config keeps FileWidgetButton separate [R1-gui-P2-09]` | The condition now checks FileWidgetButton. The case sets only that key and reads it back through config(). |
+| `R1-gui-P2-10` | #1942 | P2 | confirmed | fixed | — | A single bridge is created on first use, parented to the wrapper and its context updated on later calls. HTML widget suites pass. |
 | `R1-gui-P2-101` | #1942 | P2 | confirmed | fixed | — | A null symbol now ignores the drop instead of dereferencing. Symbol button suites pass. |
+| `R1-gui-P2-11` | #1942 | P2 | confirmed | fixed | — | The bridge is created once, parented to the wrapper, registered with the root context and reused. QML widget suites pass. |
+| `R1-gui-P2-12` | #1942 | P2 | confirmed | fixed | `value map clipboard copy tolerates an empty selection [R1-gui-P2-12]` | An empty selection returns before touching the clipboard. The case clears the selection and invokes the private slot. |
+| `R1-gui-P2-13` | #1942 | P2 | confirmed | fixed | — | It now reads identifierValues() from the combo. Relation reference suites pass. |
+| `R1-gui-P2-14` | #1942 | P2 | confirmed | fixed | — | The loop stops at the smaller container. Relation reference suites pass. |
+| `R1-gui-P2-15` | #1942 | P2 | confirmed | fixed | — | The reorder runs only when at least one other action (an exclusive flag) exists. Search widget suites pass. |
+| `R1-gui-P2-16` | #1942 | P2 | confirmed | fixed | — | The warning is emitted only when mForm exists. Text edit wrapper suites pass. |
+| `R1-gui-P2-17` | #1942 | P2 | confirmed | fixed | `value map row removal removes exactly the selected rows [R1-gui-P2-17]` | Rows are sorted descending and removed without an offset. The case selects rows 0 and 2 of three and checks only b survives. |
+| `R1-gui-P2-18` | #1942 | P2 | confirmed | fixed | — | The slot returns when mWidget is null, matching value()/setEnabled(). Key-value wrapper suites pass. |
+| `R1-gui-P2-19` | #1942 | P2 | confirmed | fixed | `range config minimum seeds the lowest double [R1-gui-P2-19]` | It uses lowest(), matching the spin box minimum. The case reads the spin value after construction. |
+| `R1-gui-P2-20` | #1942 | P2 | confirmed | fixed | — | The rule is held in a unique_ptr until displayType() is read. Labeling rules suites pass. |
+| `R1-gui-P2-21` | #1942 | P2 | confirmed | fixed | — | A new detail page replaces and deleteLater()s the previous one; the clear branch deletes the detached page too. History suites pass. |
+| `R1-gui-P2-22` | #1942 | P2 | confirmed | fixed | — | The callout settings are applied only when a callout was created. Labeling GUI suites pass. |
 | `R1-gui-P2-60` | #1942 | P2 | confirmed | fixed | — | The watcher now tracks mMLineEdit. Advanced-digitizing suites pass. |
 | `R1-gui-P2-61` | #1942 | P2 | confirmed | fixed | `attribute editor context applies a distance area without a layer [R1-gui-P2-61]` | The setter assigns unconditionally (callers already configure the CRS) and the dead mLayer member is removed. The case sets a WGS84 distance area and reads it back. |
 | `R1-gui-P2-62` | #1942 | P2 | confirmed | fixed | — | A null join layer now returns before any dereference. Attribute form suites pass. |

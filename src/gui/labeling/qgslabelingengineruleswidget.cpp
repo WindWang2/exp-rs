@@ -281,7 +281,10 @@ void QgsLabelingEngineRulesWidget::createTypesMenu()
     if ( !QgsApplication::labelingEngineRuleRegistry()->isAvailable( id ) )
       continue;
 
-    QAction *action = new QAction( QgsApplication::labelingEngineRuleRegistry()->create( id )->displayType() );
+    std::unique_ptr<QgsAbstractLabelingEngineRule> rule( QgsApplication::labelingEngineRuleRegistry()->create( id ) );
+    if ( !rule )
+      continue;
+    QAction *action = new QAction( rule->displayType() );
     connect( action, &QAction::triggered, this, [this, id] { createRule( id ); } );
     actions << action;
   }
