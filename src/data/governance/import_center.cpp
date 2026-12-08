@@ -4,6 +4,7 @@
 #include "workspace_service.h"
 
 #include "data_manager.h"
+#include "geospatial/remote/offline_gate.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -128,6 +129,14 @@ ImportScanReport ImportCenter::importRemote( const QStringList &urls )
         const bool isHttp = lowered.startsWith( QLatin1String( "http://" ) )
                             || lowered.startsWith( QLatin1String( "https://" ) );
         const QString normalized = isHttp ? QStringLiteral( "/vsicurl/" ) + url : url;
+        // OCR-D-006: refuse private/loopback/cloud-metadata http(s) at import
+        // time (same deny-by-default as safeRemoteRasterPath). Actual opens
+        // go through the GDAL provider's safeRemoteRasterPath path.
+        if ( isHttp && sicnu::geo::offline::isPrivateHost( url.toStdString() ) )
+        {
+            ++report.failed;
+            continue;
+        }
         const bool known = m_service.store().assetByPath( url ).has_value()
                            || m_service.store().assetByPath( normalized ).has_value()
                            || m_dataManager->findByPath( url ).has_value();

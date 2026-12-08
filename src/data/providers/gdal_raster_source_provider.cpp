@@ -19,6 +19,10 @@
 #include "data/offline_mode.h"
 #include "data/providers/remote_source_cache.h"
 #include "gdal_runtime.h"
+#include "geospatial/remote/offline_gate.h"
+#include "geospatial/remote/process_network_policy.h"
+#include "geospatial/remote/range_cache.h"
+#include "geospatial/remote/safe_remote_open.h"
 
 namespace sicnu::data::providers
 {
@@ -397,8 +401,58 @@ Result<internal::ResolvedSource> GdalRasterSourceProvider::resolve(
   if ( remote )
     configureRemoteHttpDefaults();
 
+  // OCR-D-006: http(s)/vsicurl remote opens go through safeRemoteRasterPath
+  // (same authority as RemoteDatasetPool). Non-http cloud VSI prefixes keep
+  // the historical direct open under the process network policy hooks.
+  QString openPath = normalizedPath;
+  if ( remote && isNetworkRasterSource( normalizedPath ) )
+  {
+    const bool httpLike =
+      normalizedPath.startsWith( QLatin1String( "http://" ), Qt::CaseInsensitive )
+      || normalizedPath.startsWith( QLatin1String( "https://" ), Qt::CaseInsensitive )
+      || normalizedPath.startsWith( QLatin1String( "/vsicurl/" ), Qt::CaseInsensitive )
+      || normalizedPath.startsWith( QLatin1String( "/vsicurl_streaming/" ), Qt::CaseInsensitive );
+    if ( httpLike )
+    {
+      // Always refuse private/loopback/cloud-metadata (deny-by-default), even
+      // when the process policy is off — matches safeRemoteRasterPath.
+      if ( sicnu::geo::offline::isPrivateHost( normalizedPath.toStdString() ) )
+      {
+        resolved.state = AssetState::Missing;
+        resolved.capabilities = AssetCapability::Relocatable;
+        return Result<internal::ResolvedSource>::success(
+          std::move( resolved ),
+          { Diagnostic{ QStringLiteral( "remote.open.private_target" ),
+                        QStringLiteral( "private/loopback/cloud-metadata remote raster refused" ),
+                        DiagnosticSeverity::Warning } } );
+      }
+      // When the process policy is engaged (or a cache is already installed),
+      // open only through the guarded safe path. Otherwise keep the
+      // historical /vsicurl/ spelling for library callers that have not
+      // engaged the policy (tests / embedders); desktop always engages it.
+      if ( sicnu::geo::offline::blockPrivateNetworks()
+           || sicnu::geo::RemoteRangeCache::installed() )
+      {
+        sicnu::geo::network_policy::ensureGuardedRangeCacheInstalled();
+        const auto safe =
+          sicnu::geo::remote::safeRemoteRasterPath( normalizedPath.toStdString() );
+        if ( !safe.ok() )
+        {
+          resolved.state = AssetState::Missing;
+          resolved.capabilities = AssetCapability::Relocatable;
+          return Result<internal::ResolvedSource>::success(
+            std::move( resolved ),
+            { Diagnostic{ QString::fromUtf8( safe.code() ),
+                          QString::fromStdString( safe.message ),
+                          DiagnosticSeverity::Warning } } );
+        }
+        openPath = QString::fromStdString( safe.path );
+      }
+    }
+  }
+
   CPLPushErrorHandler( CPLQuietErrorHandler );
-  GDALDatasetH dataset = GDALOpen( normalizedPath.toUtf8().constData(), GA_ReadOnly );
+  GDALDatasetH dataset = GDALOpen( openPath.toUtf8().constData(), GA_ReadOnly );
   CPLPopErrorHandler();
 
   if ( dataset == nullptr )

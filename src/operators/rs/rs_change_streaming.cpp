@@ -366,7 +366,27 @@ MaskDerivation writeMaskFromMagnitude( const std::string &magPath, const GdalDat
     // Full-resolution mask (the mask path's pre-existing behavior): threshold
     // the magnitude tile-by-tile into a byte mask.
     const size_t pixelCount = static_cast<size_t>( width ) * height;
-    std::vector<uint8_t> mask( pixelCount, 0 );
+    // OCR-D-007: fail-closed before a multi-gigabyte allocation. Matches the
+    // int32 pixel ceiling used by the other mask-producing path in this file.
+    if ( pixelCount == 0
+         || pixelCount > static_cast<size_t>( std::numeric_limits<std::int32_t>::max() ) )
+    {
+        throw RSOperatorError(
+            ErrorCode::InvalidParameter,
+            "full-resolution change mask exceeds the 2^31 pixel budget "
+            "(or has empty geometry); refuse rather than allocate" );
+    }
+    std::vector<uint8_t> mask;
+    try
+    {
+        mask.assign( pixelCount, 0 );
+    }
+    catch ( const std::bad_alloc & )
+    {
+        throw RSOperatorError(
+            ErrorCode::InvalidParameter,
+            "full-resolution change mask allocation failed (raster too large)" );
+    }
     std::vector<uint8_t> tileMask( maxTilePixels );
     for ( int y = 0; y < height; y += tile )
     {

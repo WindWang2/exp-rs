@@ -218,13 +218,16 @@ void installHooks()
   // first and the process-wide callback second), so returning nullptr here
   // still means "fall through to the default network layer".
   //
-  // Residual gap, disclosed rather than hidden: a thread that pushes its own
-  // contextual callback shadows this one (GDAL walks the thread-local stack
-  // first and stops at the first non-null result). QgsCPLHTTPFetchOverrider
-  // does exactly that from OGR provider code, so while such an overrider is
-  // alive the private-host check has to live in that callback's own chain —
-  // combining them requires editing src/core/qgscplhttpfetchoverrider.cpp,
-  // which is outside this change's file set.
+  // Residual gap (OCR-D-004), disclosed rather than hidden: a thread that
+  // pushes its own contextual callback shadows this one (GDAL walks the
+  // thread-local stack first and stops at the first non-null result).
+  // QgsCPLHTTPFetchOverrider does exactly that from OGR provider code, so
+  // while such an overrider is alive the private-host check has to live in
+  // that callback's own chain — combining them requires editing vendored
+  // src/core/qgscplhttpfetchoverrider.cpp. First-party remote opens
+  // (STAC/COG/GDAL provider/HTTP inference) now prefer safeRemoteRasterPath /
+  // httpFetch and no longer depend on this process callback alone; the
+  // overrider edit stays deferred to keep the vendored QGIS surface stable.
   CPLHTTPSetFetchCallback( policyFetch, nullptr );
 }
 
@@ -244,6 +247,17 @@ void disengageProcessPrivateNetworkBlocking()
 bool processPrivateNetworkBlockingEngaged()
 {
   return offline::blockPrivateNetworks();
+}
+
+void ensureGuardedRangeCacheInstalled()
+{
+  if ( !offline::blockPrivateNetworks() )
+    return;
+  if ( RemoteRangeCache::installed() )
+    return;
+  RangeCacheConfig config;
+  config.blockPrivateNetworks = true;
+  RemoteRangeCache::install( config );
 }
 
 } // namespace sicnu::geo::network_policy

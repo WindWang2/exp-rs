@@ -9,6 +9,7 @@
 #include <QJsonValue>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <cstdlib>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "operators/framework/model_catalog.h"
@@ -85,6 +86,12 @@ QByteArray float32Bytes( float value )
 // Layer 1: the shared codec, isolated.
 // ---------------------------------------------------------------------------
 
+
+namespace {
+struct HttpAllowPrivateEnv {
+  HttpAllowPrivateEnv() { setenv("SICNU_HTTP_ALLOW_PRIVATE", "1", 1); }
+} gHttpAllowPrivateEnv;
+}
 TEST_CASE( "wire protocol typing distinguishes omitted from mistyped", "[models][wire][r33t02]" )
 {
   QJsonObject ok;

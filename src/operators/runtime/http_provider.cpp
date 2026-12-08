@@ -1,32 +1,64 @@
-// src/operators/runtime/http_provider.cpp — HTTP provider implementation
-// (Qt6::Network). The #ifdef keeps the no-Network build honest: framework
-// "http" stays catalog-visible but surfaces runtime_unavailable.
+// src/operators/runtime/http_provider.cpp — HTTP provider implementation.
+// Dispatch goes through geospatial httpFetch (redirectGuard + DNS pinning)
+// so inference shares the same egress choke point as STAC/GDAL remotes.
+// The #ifdef keeps the no-Network build honest: framework "http" stays
+// catalog-visible but surfaces runtime_unavailable.
 #include "operators/runtime/http_provider.h"
 
+#include "geospatial/common.h"
+#include "geospatial/remote/http_fetch.h"
 #include "geospatial/remote/offline_gate.h"
 #include "operators/runtime/model_runtime.h"
 #include "operators/runtime/provider_wire.h"
 
-#include <QEventLoop>
 #include <QFileInfo>
 #include <QJsonDocument>
-#include <QNetworkAccessManager>
-#include <QNetworkReply>
-#include <QNetworkRequest>
-#include <QThread>
-#include <QTimer>
 #include <QUrl>
 
+#include <algorithm>
 #include <atomic>
+#include <cstdint>
+#include <cctype>
+#include <cstdlib>
 #include <memory>
 #include <mutex>
 #include <stdexcept>
+#include <string>
 
 namespace sicnu::operators::runtime {
 
 #ifdef SICNU_WITH_HTTP_PROVIDER
 
 namespace {
+
+/// SICNU_HTTP_ALLOW_PRIVATE mirrors SICNU_STAC_ALLOW_PRIVATE / SICNU_COG_ALLOW_PRIVATE:
+/// loopback fixtures opt in explicitly; production leaves the flag unset so
+/// private/loopback/link-local/cloud-metadata endpoints are fail-closed.
+bool httpAllowPrivateFromEnv()
+{
+  const char *raw = std::getenv( "SICNU_HTTP_ALLOW_PRIVATE" );
+  if ( raw == nullptr )
+    return false;
+  std::string value;
+  for ( const char *c = raw; *c; ++c )
+  {
+    if ( *c == ' ' || *c == '\t' )
+      continue;
+    value += static_cast<char>( std::tolower( static_cast<unsigned char>( *c ) ) );
+  }
+  return value == "1" || value == "true" || value == "yes" || value == "on";
+}
+
+/// Empty = allowed. Non-empty = typed refusal reason (stable UI/test text).
+std::string httpInferenceEgressError( const std::string &url )
+{
+  if ( httpAllowPrivateFromEnv() )
+    return {};
+  if ( sicnu::geo::offline::isPrivateHost( url ) )
+    return "Private / loopback / link-local HTTP inference endpoints are blocked "
+           "(set SICNU_HTTP_ALLOW_PRIVATE=1 to allow)";
+  return {};
+}
 
 /// One HTTP inference endpoint session. The remote service owns the weights;
 /// the local artifact file (when any) exists for the content-digest session
@@ -59,100 +91,59 @@ class HttpRuntimeSession final : public IModelRuntime
       if ( inputs.empty() )
         throw std::runtime_error( "multi-input inference needs at least one input tensor" );
 
-      // The exchange below drives a QNetworkAccessManager through THIS
-      // thread's event dispatcher (socket notifiers + the QTimer). JobEngine
-      // workers are plain std::threads with no dispatcher: there the timer
-      // never fires and the loop can never return — the request would hang
-      // FOREVER and the m_timeoutMs contract is void. Refuse typed instead
-      // of hanging; the caller routes HTTP models onto a dispatcher thread.
-      if ( !QThread::currentThread()->eventDispatcher() )
-        throw std::runtime_error( "HTTP inference requires a Qt event-dispatcher thread "
-                                  "(this worker thread has none — the request could never "
-                                  "be answered or time out; route the call onto a thread "
-                                  "with an event loop)" );
-
-      // Offline gate (goal D7): this provider carries its own QNetworkAccess
-      // HTTP stack and therefore bypasses geospatial's httpFetch choke point —
-      // refuse before any request can be dispatched.
+      // Offline + private-network egress (OCR-D-001): refuse before any
+      // socket opens. Dispatch then goes through geospatial httpFetch so
+      // redirects share the same choke point (redirectGuard + DNS pin).
       if ( sicnu::geo::offline::enabled() )
         throw std::runtime_error( sicnu::geo::offline::refusalMessage( m_endpoint ) );
+      if ( const std::string egress = httpInferenceEgressError( m_endpoint ); !egress.empty() )
+      {
+        recordFailure( egress );
+        throw std::runtime_error( egress );
+      }
 
       const QJsonObject request = encodeInferRequest( inputs, outputNames, m_artifact, m_digest );
       const QByteArray payload = QJsonDocument( request ).toJson( QJsonDocument::Compact );
 
-      QNetworkAccessManager manager;
-      QNetworkRequest httpRequest( QUrl( QString::fromStdString( m_endpoint ) ) );
-      httpRequest.setHeader( QNetworkRequest::ContentTypeHeader, QStringLiteral( "application/json" ) );
-      httpRequest.setTransferTimeout( m_timeoutMs );
+      sicnu::geo::HttpFetchOptions fetchOptions;
+      // Whole-request budget: convert ms → seconds (ceil, at least 1).
+      fetchOptions.timeoutSeconds = std::max( 1, ( m_timeoutMs + 999 ) / 1000 );
+      fetchOptions.connectTimeoutSeconds = std::min( 5, fetchOptions.timeoutSeconds );
+      fetchOptions.maxRetries = 0; // inference is not an idempotent probe
+      fetchOptions.maxResponseBytes = static_cast<std::uintmax_t>( m_maxBodyBytes );
+      fetchOptions.headers.push_back( "Content-Type: application/json" );
+      fetchOptions.postBody.assign( payload.constData(), static_cast<size_t>( payload.size() ) );
+      fetchOptions.redirectGuard = []( const std::string &hopUrl ) {
+        return httpInferenceEgressError( hopUrl );
+      };
 
-      QEventLoop loop;
-      QTimer timeout;
-      timeout.setSingleShot( true );
-      QObject::connect( &timeout, &QTimer::timeout, &loop, &QEventLoop::quit );
-      QNetworkReply *reply = manager.post( httpRequest, payload );
-
-      // #1056: enforce max_body_mb DURING the transfer, not after
-      // readAll() has already buffered the full body — a hostile or broken
-      // provider must hit a typed refusal at the threshold and have its
-      // connection aborted, never balloon host memory while the timeout
-      // runs. readyRead delivers only the bytes that arrived, so each
-      // append is bounded; the guard fires as soon as the accumulated body
-      // crosses the cap.
-      QByteArray body;
-      bool oversized = false;
-      QObject::connect(
-        reply, &QNetworkReply::readyRead, &loop, [ & ] {
-          body += reply->readAll();
-          if ( static_cast<qint64>( body.size() ) > m_maxBodyBytes )
-          {
-            oversized = true;
-            reply->abort(); // finished fires with OperationCanceledError
-            loop.quit();
-          }
-        } );
-      QObject::connect( reply, &QNetworkReply::finished, &loop, [ & ] {
-        // Drain whatever arrived between the last readyRead and finished —
-        // still capped (the guard below re-fires if it crosses).
-        body += reply->readAll();
-        if ( static_cast<qint64>( body.size() ) > m_maxBodyBytes )
-          oversized = true;
-        loop.quit();
-      } );
-      timeout.start( m_timeoutMs );
-      loop.exec();
-      timeout.stop();
-
-      if ( oversized )
+      sicnu::geo::HttpFetchResult fetch;
+      try
       {
-        if ( !reply->isFinished() )
-          reply->abort();
+        fetch = sicnu::geo::httpFetchStatus( m_endpoint, fetchOptions );
+      }
+      catch ( const sicnu::geo::GeoError &error )
+      {
+        const std::string detail = error.what();
+        recordFailure( detail );
+        throw std::runtime_error( detail );
+      }
+
+      if ( fetch.sizeGuardHit || fetch.truncated
+           || static_cast<qint64>( fetch.body.size() ) > m_maxBodyBytes )
+      {
         recordFailure( "provider response exceeds the runtime.provider.max_body_mb guard" );
-        reply->deleteLater();
         throw std::runtime_error( "provider response exceeds the runtime.provider.max_body_mb "
                                   "guard (output invalid)" );
       }
-      if ( !reply->isFinished() )
+      if ( !fetch.reachedServer && fetch.httpStatus == 0 )
       {
-        reply->abort();
-        recordFailure( "no response from provider: request timed out" );
-        reply->deleteLater();
-        throw std::runtime_error( "no response from provider: request timed out" );
+        recordFailure( "connection refused or reset: transport failure" );
+        throw std::runtime_error( "connection refused or reset: transport failure" );
       }
-
-      const QNetworkReply::NetworkError transportError = reply->error();
-      const int statusCode =
-        reply->attribute( QNetworkRequest::HttpStatusCodeAttribute ).isValid()
-          ? reply->attribute( QNetworkRequest::HttpStatusCodeAttribute ).toInt()
-          : 0;
-      reply->deleteLater();
-
-      if ( transportError != QNetworkReply::NoError && statusCode == 0 )
-      {
-        // Transport-level failure: the endpoint never answered.
-        const std::string detail = transportErrorToString( transportError );
-        recordFailure( "connection refused or reset: " + detail );
-        throw std::runtime_error( "connection refused or reset: " + detail );
-      }
+      const int statusCode = fetch.httpStatus;
+      const QByteArray body( reinterpret_cast<const char *>( fetch.body.data() ),
+                             static_cast<int>( fetch.body.size() ) );
       if ( statusCode < 200 || statusCode >= 300 )
       {
         std::string detail;
@@ -163,12 +154,6 @@ class HttpRuntimeSession final : public IModelRuntime
                        + ( detail.empty() ? std::string() : ": " + detail ) );
         throw std::runtime_error( "provider error HTTP " + std::to_string( statusCode )
                                   + ( detail.empty() ? std::string() : ": " + detail ) );
-      }
-      if ( static_cast<qint64>( body.size() ) > m_maxBodyBytes )
-      {
-        recordFailure( "provider response exceeds the runtime.provider.max_body_mb guard" );
-        throw std::runtime_error( "provider response exceeds the runtime.provider.max_body_mb "
-                                  "guard (output invalid)" );
       }
 
       QJsonParseError parseError{};
@@ -245,19 +230,6 @@ class HttpRuntimeSession final : public IModelRuntime
     }
 
   private:
-    static const char *transportErrorToString( QNetworkReply::NetworkError error )
-    {
-      switch ( error )
-      {
-        case QNetworkReply::ConnectionRefusedError: return "connection refused";
-        case QNetworkReply::RemoteHostClosedError: return "remote host closed the connection";
-        case QNetworkReply::HostNotFoundError: return "host not found";
-        case QNetworkReply::TimeoutError: return "request timed out";
-        case QNetworkReply::OperationCanceledError: return "request aborted";
-        default: return "transport failure";
-      }
-    }
-
     void recordFailure( const std::string &what )
     {
       m_failures.fetch_add( 1, std::memory_order_relaxed );
@@ -284,6 +256,13 @@ ModelRuntimePtr makeHttpRuntime( const ModelInfo &model, const ModelHardwareCapa
   {
     if ( errorMessage )
       *errorMessage = "framework 'http' requires runtime.provider.url";
+    return nullptr;
+  }
+  if ( const std::string egress = httpInferenceEgressError( model.runtime.provider.url );
+       !egress.empty() )
+  {
+    if ( errorMessage )
+      *errorMessage = egress;
     return nullptr;
   }
   return std::make_shared<HttpRuntimeSession>( model.runtime.provider.url,

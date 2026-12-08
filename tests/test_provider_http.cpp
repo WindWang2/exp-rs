@@ -8,6 +8,7 @@
 
 #include "operators/framework/model_catalog.h"
 #include "operators/framework/rs_operator_error.h"
+#include "operators/runtime/http_provider.h"
 #include "operators/runtime/model_runtime.h"
 #include "operators/runtime/provider_wire.h"
 
@@ -55,6 +56,8 @@ QCoreApplication &ensureApp()
   // deletes QCoreApplication::instance() in ordered teardown; a value static
   // here would be atexit-registered AND heap-deleted — double ownership.
   static QCoreApplication *app = new QCoreApplication( argc, argv );
+  // Loopback QTcpServer fixtures need the HTTP egress opt-in (OCR-D-001).
+  qputenv( "SICNU_HTTP_ALLOW_PRIVATE", "1" );
   return *app;
 }
 
@@ -543,4 +546,29 @@ TEST_CASE( "http provider times out a silent endpoint", "[models][http][r31t01]"
   CHECK( timedOut );
   CHECK( server.requestsServed >= 1 ); // the request did reach the wire
   CHECK( session->health().failures >= 1 );
+}
+
+
+TEST_CASE( "http provider refuses private endpoints without SICNU_HTTP_ALLOW_PRIVATE",
+           "[models][http][egress][ocr-d-001]" )
+{
+  ( void )ensureApp();
+  ModelRuntimeRegistry::instance().releaseAll();
+  sicnu::operators::runtime::registerHttpProvider( ModelRuntimeRegistry::instance() );
+
+  const QByteArray saved = qgetenv( "SICNU_HTTP_ALLOW_PRIVATE" );
+  qunsetenv( "SICNU_HTTP_ALLOW_PRIVATE" );
+
+  QTemporaryDir dir;
+  REQUIRE( dir.isValid() );
+  auto model = makeHttpModel( dir, "http://127.0.0.1:9/infer", "private" );
+  std::string error;
+  const auto session = ModelRuntimeRegistry::instance().acquire( model, &error );
+  CHECK_FALSE( session );
+  CHECK( error.find( "Private" ) != std::string::npos );
+
+  if ( saved.isNull() )
+    qunsetenv( "SICNU_HTTP_ALLOW_PRIVATE" );
+  else
+    qputenv( "SICNU_HTTP_ALLOW_PRIVATE", saved );
 }
