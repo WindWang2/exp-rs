@@ -907,3 +907,7 @@ r6_dev.cmd
 !.planning/issues-sweep-20261206/
 .planning/issues-sweep-20261206/*
 !.planning/issues-sweep-20261206/*.md
+# Pi SDK 1.8.0 integration track planning notes (markdown only; logs stay local).
+!.planning/pi-sdk-1-8-integration/
+.planning/pi-sdk-1-8-integration/*
+!.planning/pi-sdk-1-8-integration/*.md
