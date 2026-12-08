@@ -29,7 +29,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #1938 | data | 40 (4/36) | 4 | 1 | 2 | 1 | 36 |
 | #1940 | experiment | 26 (3/23) | 3 | 0 | 3 | 0 | 23 |
 | #1941 | geospatial | 53 (12/41) | 12 | 3 | 9 | 0 | 41 |
-| #1942 | gui | 553 (145/408) | 0 | 0 | 0 | 0 | 553 |
+| #1942 | gui | 553 (145/408) | 22 | 21 | 1 | 0 | 531 |
 | #1944 | operators | 116 (37/79) | 37 | 21 | 11 | 1 | 79 |
 | #1945 | plugins | 16 (6/10) | 6 | 4 | 1 | 0 | 10 |
 | #1946 | processing | 200 (48/152) | 48 | 20 | 18 | 7 | 152 |
@@ -51,7 +51,7 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #2170 | tests | 878 (273/605) | 0 | 0 | 0 | 0 | 878 |
 | #2171 | build-ci | 233 (86/147) | 0 | 0 | 0 | 0 | 233 |
 | #2172 | vendored | 29 (5/24) | 0 | 0 | 0 | 0 | 29 |
-| **total** | | **5478** | **811** | **664** | **97** | **40** | **4667** |
+| **total** | | **5478** | **833** | **685** | **98** | **40** | **4645** |
 
 `remaining` counts every finding not dispositioned in this PR; the issue stays
 open with that count. The resumable work packets are the 311 file-disjoint
@@ -677,6 +677,27 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-geospatial-P2-07` | #1941 | P2 | confirmed | fixed | `stage sweep keeps a live transaction's sidecars [R1-geospatial-P2-07]` | After reading the ledgers the sweep expands liveStagedPaths through atomic_fs::sidecarsFor() into liveSidecarPaths and exempts those paths whether pass 1 called them staged_file or pass 2 called them staged_sidecar. The regression creates a live staged GTiff plus its .aux.xml and asserts both survive remove=true. |
 | `R1-geospatial-P2-08` | #1941 | P2 | confirmed | fixed | — | Same defect as F-S-geospatial-07-01 (fallback reset HTTP timeouts to nullptr and dropped #809 for the rest of the probe); fixed once in probe.cpp by saving/restoring the scope values around the fallback open. |
 | `R1-geospatial-P2-12` | #1941 | P2 | confirmed | fixed | — | Iteration uses its own error_code via it.increment(ec); each remove uses a fresh removeEc, so one failure no longer aborts clearing the rest. No unit test: a deterministic unremovable entry needs an OS-level permission/lock failure that is not portable across the CI filesystems. |
+| `R1-gui-P2-60` | #1942 | P2 | confirmed | fixed | — | The watcher now tracks mMLineEdit. Advanced-digitizing suites pass. |
+| `R1-gui-P2-61` | #1942 | P2 | confirmed | fixed | `attribute editor context applies a distance area without a layer [R1-gui-P2-61]` | The setter assigns unconditionally (callers already configure the CRS) and the dead mLayer member is removed. The case sets a WGS84 distance area and reads it back. |
+| `R1-gui-P2-62` | #1942 | P2 | confirmed | fixed | — | A null join layer now returns before any dereference. Attribute form suites pass. |
+| `R1-gui-P2-63` | #1942 | P2 | confirmed | fixed | — | Each widget is skipped when its field index is invalid, and a missing additional field skips the widget before the parallel value lists are built. Attribute form suites pass. |
+| `R1-gui-P2-64` | #1942 | P2 | confirmed | fixed | — | The guard now tests directoryItem. Browser suites pass. |
+| `R1-gui-P2-65` | #1942 | P2 | confirmed | fixed | — | Top-level menu actions are parented to mMenu and the All Ramps actions to mAllRampsMenu, whose clear() now deletes them. Color ramp suites pass. |
+| `R1-gui-P2-66` | #1942 | P2 | confirmed | fixed | — | The max edit now tests DefaultMaximum. Legend node suites pass. |
+| `R1-gui-P2-67` | #1942 | P2 | confirmed | fixed | — | The document is held by std::unique_ptr (the cursor and printer use it through get()). Shortcut dialog suites pass. |
+| `R1-gui-P2-68` | #1942 | P2 | confirmed | fixed | — | The page is deleted and the list row is taken and deleted, keeping both lists aligned. Data source manager suites pass. |
+| `R1-gui-P2-69` | #1942 | P2 | confirmed | fixed | — | The index is validated against the scheme list itself and setScheme is skipped for an empty list. Color dialog suites pass. |
+| `R1-gui-P2-70` | #1942 | P2 | confirmed | fixed | `dockable widget helper restores the stored y coordinate [R1-gui-P2-70]` | The attribute is d_y. The case reads d_x=10/d_y=20 and checks the written XML keeps both. |
+| `R1-gui-P2-71` | #1942 | P2 | confirmed | fixed | — | prepare() now receives the local context. Expression line edit suites pass. |
+| `R1-gui-P2-72` | #1942 | P2 | confirmed | fixed | — | The last-item save still runs first, then a null item returns. Expression builder suites pass. |
+| `R1-gui-P2-73` | #1942 | P2 | confirmed | fixed | — | Open and write failures now warn with distinct messages and return; close only follows a successful write. Expression builder suites pass. |
+| `R1-gui-P2-74` | #1942 | P2 | confirmed | fixed | — | Both paths diagnose and return when no expression is configured. External storage suites pass. |
+| `R1-gui-P2-75` | #1942 | P2 | confirmed | fixed | — | The forward now calls keyPressEvent. Feature list combo suites pass. |
+| `R1-gui-P2-76` | #1942 | P2 | confirmed | fixed | `encoding dialog tolerates an empty filter list [R1-gui-P2-76]` | The first-filter selection is skipped for an empty list. The case constructs the dialog with no filter. |
+| `R1-gui-P2-77` | #1942 | P2 | confirmed | fixed | `QgsDial emits one variant change per base change [R1-gui-P2-77]` | The connection now lives in the constructor; update() only recomputes the range. The case performs three updates and asserts one emission. |
+| `R1-gui-P2-78` | #1942 | P2 | confirmed | fixed | — | A null load result logs and returns nullptr. Form annotation suites pass. |
+| `R1-gui-P2-79` | #1942 | P2 | confirmed | fixed | — | The destructor deletes the joined gatherer explicitly and clears the pointer. Field values suites pass. |
+| `R1-gui-P2-82` | #1942 | P2 | confirmed | fixed | — | The dialog is now a stack object; exec() is modal and the result is read before it goes out of scope. GUI utils suites pass. |
 | `R1-operators-P2-04` | #1944 | P2 | confirmed | fixed | — | The bundle PATH entry was joined with a hardcoded ':' — on Windows the list separator is ';', so the bundle bin directory never resolved. Now QDir::listSeparator(). |
 | `R1-operators-P2-05` | #1944 | P2 | confirmed | fixed | — | Every output close now checks GDALClose != CE_None, leaves outGuard uncommitted (its destructor removes the partial file) and throws FileNotWritable. No unit test: provoking a GDAL flush failure requires disk-full/I/O injection. The same finding cites rs_continuum_removal_operator.cpp:350, which this cluster does not own — cross-file proposal: wrap that GDALClose with the same CE_None check and remove the output on failure. |
 | `R1-operators-P2-09` | #1944 | P2 | confirmed | fixed | — | The close-first hook is registered immediately after both wrappers exist and before any later create, so every throw path closes whatever is open before the guard removes paths. No unit test: on POSIX removing an open file succeeds, so the old and new behaviour differ only on Windows sharing semantics. |
@@ -826,6 +847,7 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `R1-geospatial-P2-09` | #1941 | P2 | already-fixed | none | — | The deadline-exhausted throw path frees the CURLOPT_RESOLVE slist, request headers and the easy handle before throwing (http_fetch.cpp:740-749), and the post-perform path frees them before the timeout throw at line 811-817. curl_easy_cleanup never owns a CURLOPT_RESOLVE list, which the code comments and handles on both throws. |
 | `R1-geospatial-P2-10` | #1941 | P2 | already-fixed | none | `display redacts percent-encoded credential query keys [R1-geospatial-P2-10]` | credentialQueryKey() percent-decodes the raw key before the denylist match (resource_uri.cpp:272-282), so '%74oken=SECRET' and 'X-Amz%2DSignature' are redacted; redactQuery matches through that helper. The new case pins the encoded-key redaction and leaves a benign pair intact. |
 | `R1-geospatial-P2-11` | #1941 | P2 | already-fixed | none | — | The closed check and worker registration are in the SAME gDetachedMutex critical section: the thread is created, then adopted under the lock only when !gDetachedClosed, otherwise joined outside it (stac_client.cpp:873-893). A drain can no longer observe an empty registry between the check and registration. |
+| `R1-gui-P2-03` | #1942 | P2 | already-fixed | none | — | src/gui/antigravity_qgsgui_stubs.c now contains a single ABI-typed false return so events are not swallowed. Pin test would add no coverage. |
 | `R1-operators-P2-01` | #1944 | P2 | already-fixed | none | — | rs_json_params.cpp:66-88 tryNarrowToInt narrows through isInt64()+range check or a finite double range check, so asInt64()/asInt() are never called out of domain (the jsoncpp 1.9.6 assertion path). |
 | `R1-operators-P2-02` | #1944 | P2 | already-fixed | none | — | model_catalog.cpp:1100-1112 guards the ensemble max_concurrent_members cast with isfinite + whole-number + int-domain checks before static_cast<int> (comment names the UB). |
 | `R1-operators-P2-06` | #1944 | P2 | already-fixed | none | — | opencv_filter_operators.cpp:99-104 computes mask.rows*mask.cols in int64 (maskPixelArea) and checks the int domain before any int use. |

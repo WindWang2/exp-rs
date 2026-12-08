@@ -49,24 +49,24 @@ namespace QgsGuiUtils
     }
     else //we have to use non-native dialog to add cancel all button
     {
-      QgsEncodingFileDialog *openFileDialog = new QgsEncodingFileDialog( nullptr, title, lastUsedDir, filters, QString() );
+      QgsEncodingFileDialog openFileDialog( nullptr, title, lastUsedDir, filters, QString() );
 
       // allow for selection of more than one file
-      openFileDialog->setFileMode( QFileDialog::ExistingFiles );
+      openFileDialog.setFileMode( QFileDialog::ExistingFiles );
 
       if ( !lastUsedFilter.isEmpty() )
       {
-        openFileDialog->selectNameFilter( lastUsedFilter );
+        openFileDialog.selectNameFilter( lastUsedFilter );
       }
-      openFileDialog->addCancelAll();
-      if ( openFileDialog->exec() == QDialog::Accepted )
+      openFileDialog.addCancelAll();
+      if ( openFileDialog.exec() == QDialog::Accepted )
       {
-        selectedFiles = openFileDialog->selectedFiles();
+        selectedFiles = openFileDialog.selectedFiles();
       }
       else
       {
         //cancel or cancel all?
-        if ( openFileDialog->cancelAll() )
+        if ( openFileDialog.cancelAll() )
         {
           return true;
         }

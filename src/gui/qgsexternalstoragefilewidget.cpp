@@ -192,6 +192,12 @@ void QgsExternalStorageFileWidget::setSelectedFileNames( QStringList fileNames )
   // store files first, update filePath later
   if ( mExternalStorage )
   {
+    if ( !mStorageUrlExpression )
+    {
+      QgsDebugError( u"Cannot store external files without a storage URL expression"_s );
+      return;
+    }
+
     if ( !mStorageUrlExpression->prepare( &mExpressionContext ) )
     {
       if ( messageBar() )
@@ -225,6 +231,14 @@ void QgsExternalStorageFileWidget::storeExternalFiles( QStringList fileNames, QS
 
   Q_ASSERT( mScope );
   mScope->setVariable( QStringLiteral( FILEPATH_VARIABLE ), filePath );
+
+  if ( !mStorageUrlExpression )
+  {
+    QgsDebugError( u"Cannot evaluate a storage URL without an expression"_s );
+    mStoreInProgress = false;
+    updateLayout();
+    return;
+  }
 
   QVariant url = mStorageUrlExpression->evaluate( &mExpressionContext );
   if ( !url.isValid() )

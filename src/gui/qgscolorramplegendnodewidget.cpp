@@ -47,7 +47,7 @@ QgsColorRampLegendNodeWidget::QgsColorRampLegendNodeWidget( QWidget *parent, Cap
   {
     mMinLabelLineEdit->setShowClearButton( false );
   }
-  if ( capabilities.testFlag( Capability::DefaultMinimum ) )
+  if ( capabilities.testFlag( Capability::DefaultMaximum ) )
   {
     mMaxLabelLineEdit->setPlaceholderText( tr( "Default" ) );
   }

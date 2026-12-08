@@ -40,6 +40,8 @@
 #include <QTextTableCellFormat>
 #include <QTextTableFormat>
 
+#include <memory>
+
 #include "moc_qgsconfigureshortcutsdialog.cpp"
 
 using namespace Qt::StringLiterals;
@@ -668,8 +670,8 @@ void QgsConfigureShortcutsDialog::saveShortcutsPdf()
     fileName += ".pdf"_L1;
   }
 
-  QTextDocument *document = new QTextDocument;
-  QTextCursor cursor( document );
+  std::unique_ptr<QTextDocument> document = std::make_unique<QTextDocument>();
+  QTextCursor cursor( document.get() );
 
   QTextTableFormat tableFormat;
   tableFormat.setBorder( 0 );

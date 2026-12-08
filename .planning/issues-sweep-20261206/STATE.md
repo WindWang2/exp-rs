@@ -286,6 +286,23 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   cover the changes.
 
 
+- **W2-16 complete (vendored QGIS gui widgets/dialogs P2, same stacked
+  branch)**: 22 findings — 21 fixed, 1 already fixed. The M focus watcher
+  tracks M; the attribute editor context applies a provided distance area
+  (dead mLayer removed); updateIcon guards a missing join layer and both
+  attribute-update loops bounds-check field indices; the browser cast
+  result is null-checked; color ramp menu actions are owned by their menus;
+  the max-label edit tests DefaultMaximum; the compound colour dialog
+  clamps the scheme index; the shortcuts PDF document is RAII-owned; data
+  source pages and list rows are deleted together; QgsDial connects its
+  base signal once; readXml reads d_y; empty filter lists are tolerated;
+  the expression builder guards a null item and reports write failures;
+  validation prepares with the generated context; the external storage
+  widget refuses a missing URL expression; the feature combo forwards key
+  presses correctly; the field-values gatherer is deleted after join;
+  malformed .ui loads are refused; the cancel-all dialog is stack-owned.
+  The leftover GUI event-filter stub already returns a typed false.
+  New suite: `tests/test_gui_swarm_w2_16.cpp` (4 cases).
 - **W2-15 complete (vendored QGIS core vector tile P2, same stacked
   branch)**: 14 findings fixed. Mapbox Point expressions read the Y
   component; sprite zoom stops use each intermediate stop; label stops use
@@ -561,8 +578,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   `.done` markers (01–42); W1-42 recorded the cross-wave follow-ups
   (vendored QGIS mesh dataset/setMinimumNumberInputs -> W2, remaining
   otb_binary_morphological CHANNEL, windowed raster streaming).
-- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-15 complete,
-  W2-16..23 pending.
+- W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-16 complete,
+  W2-17..23 pending.
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and

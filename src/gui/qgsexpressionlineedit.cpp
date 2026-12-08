@@ -240,6 +240,6 @@ bool QgsExpressionLineEdit::isExpressionValid( const QString &expressionStr )
   QgsExpression expression( expressionStr );
 
   const QgsExpressionContext context = mExpressionContextGenerator ? mExpressionContextGenerator->createExpressionContext() : mExpressionContext;
-  expression.prepare( &mExpressionContext );
+  expression.prepare( &context );
   return !expression.hasParserError();
 }

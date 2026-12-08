@@ -393,18 +393,29 @@ bool QgsAttributeForm::saveEdits( QString *error )
             *error = tr( "JSON value for %1 is invalid and has not been saved" ).arg( eww->field().name() );
           return false;
         }
-        QVariantList dstVars = QVariantList() << dst.at( eww->fieldIdx() );
+        const int fieldIdx = eww->fieldIdx();
+        if ( fieldIdx < 0 || fieldIdx >= dst.size() )
+          continue;
+        QVariantList dstVars = QVariantList() << dst.at( fieldIdx );
         QVariantList srcVars = QVariantList() << eww->value();
-        QList<int> fieldIndexes = QList<int>() << eww->fieldIdx();
+        QList<int> fieldIndexes = QList<int>() << fieldIdx;
 
         // append additional fields
         const QStringList additionalFields = eww->additionalFields();
+        bool additionalFieldsValid = true;
         for ( const QString &fieldName : additionalFields )
         {
-          int idx = eww->layer()->fields().lookupField( fieldName );
+          const int idx = eww->layer()->fields().lookupField( fieldName );
+          if ( idx < 0 || idx >= dst.size() )
+          {
+            additionalFieldsValid = false;
+            break;
+          }
           fieldIndexes << idx;
           dstVars << dst.at( idx );
         }
+        if ( !additionalFieldsValid )
+          continue;
         srcVars.append( eww->additionalFieldValues() );
 
         Q_ASSERT( dstVars.count() == srcVars.count() );
@@ -553,18 +564,29 @@ QgsFeature QgsAttributeForm::getUpdatedFeature() const
     if ( !eww )
       continue;
 
-    QVariantList dstVars = QVariantList() << featureAttributes.at( eww->fieldIdx() );
+    const int fieldIdx = eww->fieldIdx();
+    if ( fieldIdx < 0 || fieldIdx >= featureAttributes.size() )
+      continue;
+    QVariantList dstVars = QVariantList() << featureAttributes.at( fieldIdx );
     QVariantList srcVars = QVariantList() << eww->value();
-    QList<int> fieldIndexes = QList<int>() << eww->fieldIdx();
+    QList<int> fieldIndexes = QList<int>() << fieldIdx;
 
     // append additional fields
     const QStringList additionalFields = eww->additionalFields();
+    bool additionalFieldsValid = true;
     for ( const QString &fieldName : additionalFields )
     {
-      int idx = eww->layer()->fields().lookupField( fieldName );
+      const int idx = eww->layer()->fields().lookupField( fieldName );
+      if ( idx < 0 || idx >= featureAttributes.size() )
+      {
+        additionalFieldsValid = false;
+        break;
+      }
       fieldIndexes << idx;
       dstVars << featureAttributes.at( idx );
     }
+    if ( !additionalFieldsValid )
+      continue;
     srcVars.append( eww->additionalFieldValues() );
 
     Q_ASSERT( dstVars.count() == srcVars.count() );
@@ -3521,6 +3543,8 @@ void QgsAttributeForm::updateIcon( QgsEditorWidgetWrapper *eww )
       const QgsVectorLayerJoinInfo *info = mLayer->joinBuffer()->joinForFieldIndex( eww->fieldIdx(), mLayer->fields(), srcFieldIndex );
 
       if ( !info )
+        return;
+      if ( !info->joinLayer() )
         return;
 
       if ( !info->isEditable() )

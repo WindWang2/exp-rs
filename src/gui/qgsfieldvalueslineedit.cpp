@@ -44,7 +44,11 @@ QgsFieldValuesLineEdit::~QgsFieldValuesLineEdit()
   if ( mGatherer )
   {
     mGatherer->stop();
-    mGatherer->wait(); // mGatherer is deleted when wait completes
+    mGatherer->wait();
+    // The thread's finished() signal is delivered through this object's
+    // event loop, which is not running while we are being destroyed.
+    delete mGatherer;
+    mGatherer = nullptr;
   }
 }
 

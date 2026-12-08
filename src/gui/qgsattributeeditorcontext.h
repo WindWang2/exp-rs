@@ -110,11 +110,9 @@ class GUI_EXPORT QgsAttributeEditorContext
      */
     inline void setDistanceArea( const QgsDistanceArea &distanceArea )
     {
-      if ( mLayer )
-      {
-        mDistanceArea = distanceArea;
-        mDistanceArea.setSourceCrs( mLayer->crs(), QgsProject::instance()->transformContext() );
-      }
+      // The context stores no layer pointer, so callers hand over a distance
+      // area already configured with the relevant layer CRS.
+      mDistanceArea = distanceArea;
     }
 
     /**
@@ -287,7 +285,6 @@ class GUI_EXPORT QgsAttributeEditorContext
 
   private:
     const QgsAttributeEditorContext *mParentContext = nullptr;
-    QgsVectorLayer *mLayer = nullptr;
     QgsVectorLayerTools *mVectorLayerTools = nullptr;
     QgsMapCanvas *mMapCanvas = nullptr;
     QgsMessageBar *mMainMessageBar = nullptr;

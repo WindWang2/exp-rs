@@ -557,6 +557,9 @@ void QgsExpressionBuilderWidget::cmbFileNames_currentItemChanged( QListWidgetIte
     }
   }
 
+  if ( !item )
+    return;
+
   if ( item->data( Qt::UserRole ) == "project"_L1 )
   {
     // Avoid making the project dirty when just loading functions
@@ -1210,12 +1213,18 @@ void QgsExpressionBuilderWidget::exportUserExpressions_pressed()
   QFile jsonFile( saveFileName );
 
   if ( !jsonFile.open( QFile::WriteOnly | QIODevice::Truncate ) )
+  {
     QMessageBox::warning( this, tr( "Export user expressions" ), tr( "Error while creating the expressions file." ) );
+    return;
+  }
 
-  if ( !jsonFile.write( exportJson.toJson() ) )
-    QMessageBox::warning( this, tr( "Export user expressions" ), tr( "Error while creating the expressions file." ) );
-  else
-    jsonFile.close();
+  if ( jsonFile.write( exportJson.toJson() ) < 0 )
+  {
+    QMessageBox::warning( this, tr( "Export user expressions" ), tr( "Error while writing the expressions file." ) );
+    return;
+  }
+
+  jsonFile.close();
 }
 
 void QgsExpressionBuilderWidget::importUserExpressions_pressed()

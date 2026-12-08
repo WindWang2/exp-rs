@@ -976,6 +976,9 @@ sicnu_add_test(test_core_swarm_w2_14)
 # Issue sweep 2026-12-07: vendored QGIS core vector tile (W2-15).
 sicnu_add_test(test_core_swarm_w2_15)
 
+# Issue sweep 2026-12-07: vendored QGIS gui widgets/dialogs (W2-16).
+sicnu_add_test(test_gui_swarm_w2_16)
+
 # R35-T03: catalog query admission, instrument parity, bounded JSON reads and
 # directory walks, checked tile math, single-open reader metadata.
 sicnu_add_io_test(test_r35_t03_data_io_catalog)
