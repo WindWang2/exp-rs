@@ -122,7 +122,9 @@
 
 ## Phase 9 — rebase/PR
 
-（待填）
+- 存在性断言（runbook 步骤 6，push 前终跑 2026-12-09）：两条命令输出均为空（无 MISSING 行，exit 0）——skills 路径与 docs/review/planning 引用路径全部存在。
+- rebase：`git fetch origin` exit 0；`git log origin/master -1` = `2ce21996d4`（基线后零新提交）→ 本分支 5 commits 均基于其上，rebase no-op。
+- push / PR：见下（执行后回填）。
 
 ## 存在性断言（runbook 步骤 6，最后提交前执行）
 
