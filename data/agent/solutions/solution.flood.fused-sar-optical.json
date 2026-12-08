@@ -42,8 +42,9 @@
  },
  "expected_artifacts": [
   {
-   "name": "sar_scene",
-   "kind": "raster"
+   "name": "fused",
+   "kind": "raster",
+   "from_output": "fused"
   }
  ],
  "quality_grade": "reviewed",

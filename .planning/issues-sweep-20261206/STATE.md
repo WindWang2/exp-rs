@@ -286,6 +286,22 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   cover the changes.
 
 
+- **W2b-01 complete (agent bench/capabilities/evals/recipes/benchmarks,
+  same stacked branch)**: 22 findings — 13 fixed, 2 already fixed,
+  2 cross-file, 5 deferred. The CRS-refusal case forbids map export;
+  orthorectification inherits the preprocess family; knowledge-budget
+  cases assert values; flood/optical-change recipes use before/after and
+  lowercase input/output; mosaic+clip passes a required AOI cutline;
+  terrain declares only the slope output; temporal extraction is a
+  report with no map_output; lab11 preflights training samples; the owned
+  fused solution expects the fused output; qa_scene_report describes the
+  product it builds. Cross-file: $tmp/<subpath> fixture substitution and
+  typed numeric recipe bindings (runner-side); remaining solution
+  artifacts. Deferred: shadowed twin recipe cleanup (28 files cross
+  cluster + loader rule), conditional index mask chaining, phenology
+  chain wiring, a missing union/max operator, and benchmark verdict/
+  model-selection policy. New suite:
+  `tests/test_buildci_swarm_w2b_01.cpp` (6 cases).
 - **W2-23 complete (vendored QGIS gui vector form/diagram/properties P2,
   same stacked branch)**: 10 findings fixed. Action names are deduplicated
   against the description column; form-layout MIME/drop paths own their
@@ -676,6 +692,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   (vendored QGIS mesh dataset/setMinimumNumberInputs -> W2, remaining
   otb_binary_morphological CHANNEL, windowed raster streaming).
 - W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-23 COMPLETE.
+- W2b: agent data/capabilities/bench P2 (33 clusters) — W2b-01 complete,
+  W2b-02..33 pending.
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and

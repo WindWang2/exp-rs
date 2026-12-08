@@ -188,8 +188,8 @@
         }
       ],
       "params": {
-        "input_a": "$outputs.water_extent",
-        "input_b": "$outputs.sar_water_extent",
+        "before": "$outputs.water_extent",
+        "after": "$outputs.sar_water_extent",
         "output": "$outputs.fused_disagreement"
       },
       "verification": "raster"

@@ -22208,6 +22208,10 @@ sicnu_discover_tests(test_app_swarm_w1_08)
 sicnu_add_test(test_agent_swarm_w1_05)
 sicnu_link_jsoncpp(test_agent_swarm_w1_05)
 
+# Issue sweep 2026-12-07: agent recipe/capability/case data (cluster W2b-01).
+sicnu_add_test(test_buildci_swarm_w2b_01)
+sicnu_link_jsoncpp(test_buildci_swarm_w2b_01)
+
 # Issue sweep 2026-12-07: app/georeferencer regression cases (cluster W1-10).
 # Registration cloned from test_app_swarm_p2_georef.
 add_executable(test_app_swarm_w1_10 test_app_swarm_w1_10.cpp app_swarm_main.cpp)

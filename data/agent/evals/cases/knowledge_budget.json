@@ -16,10 +16,14 @@
             "asserts": [
               {
                 "path": "truncated",
-                "exists": true
+                "equals": false
               },
               {
                 "path": "budget_bytes",
+                "equals": 8192
+              },
+              {
+                "path": "items[0].why_included",
                 "exists": true
               }
             ]
@@ -33,7 +37,7 @@
             "asserts": [
               {
                 "path": "all_within_budget",
-                "exists": true
+                "equals": true
               }
             ]
           }

@@ -21,7 +21,7 @@
   },
   "preflight" : 
   {
-    "required_assets" : [ "data/samples/landsat_sample.tif" ],
+    "required_assets" : [ "data/samples/landsat_sample.tif", "data/samples/training_samples.shp" ],
     "required_operators" : [ "rs:obia_classify", "rs:obia_segment" ]
   },
   "recipe_id" : "lab.lab11_obia_classification",
@@ -35,6 +35,16 @@
       {
         "must_exist" : true,
         "path" : "data/samples/landsat_sample.tif"
+      }
+    },
+    {
+      "id" : "asset_1",
+      "kind" : "vector",
+      "note" : "rs:obia_classify 使用的训练样本矢量。",
+      "predicate" : 
+      {
+        "must_exist" : true,
+        "path" : "data/samples/training_samples.shp"
       }
     }
   ],

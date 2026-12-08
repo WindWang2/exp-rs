@@ -24,6 +24,12 @@
       "kind": "raster",
       "description": "Second tile to merge.",
       "required": false
+    },
+    {
+      "name": "aoi",
+      "kind": "vector",
+      "description": "Area of interest used as the clip cutline.",
+      "required": true
     }
   ],
   "steps": [
@@ -47,14 +53,10 @@
       "operator_id": "gdal:clip",
       "params": {
         "input": "$outputs.mosaic",
+        "cutline": "$aoi.path",
         "output": "$outputs.clipped"
       },
-      "verification": "raster",
-      "when_param": "aoi",
-      "params_when_skipped": {
-        "input": "$outputs.mosaic",
-        "output": "$outputs.clipped"
-      }
+      "verification": "raster"
     }
   ],
   "outputs": [
