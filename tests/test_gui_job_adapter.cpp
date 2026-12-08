@@ -178,7 +178,7 @@ TEST_CASE("GuiJobHandle returns the submitted id even when the job is terminal o
     CHECK(sicnu_test::waitUntil(
         [&failureCalled]() {
             QCoreApplication::processEvents();
-            return failureCalled.load();
+            return failureCalled;
         },
         6000, [] { return "unknown-algorithm failure callback fires"; } ) );
     CHECK(failureCalled);
@@ -242,7 +242,7 @@ TEST_CASE("GuiJobHandle - cancel stays busy until the worker truly stops (#696)"
     CHECK(sicnu_test::waitUntil(
         [&failureCalled]() {
             QCoreApplication::processEvents();
-            return failureCalled.load();
+            return failureCalled;
         },
         6000, [] { return "failure callback fires after worker release"; } ) );
     CHECK(failureCalled);
