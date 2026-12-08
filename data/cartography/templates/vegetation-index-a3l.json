@@ -36,10 +36,23 @@
         338.0,
         30.0,
         70.0,
-        231.0
+        150.0
       ],
       "content": {
         "title": "图例"
+      }
+    },
+    {
+      "role": "chart.profile",
+      "accepts": "charts",
+      "rect_mm": [
+        338.0,
+        185.0,
+        70.0,
+        70.0
+      ],
+      "content": {
+        "title": "剖面"
       }
     },
     {

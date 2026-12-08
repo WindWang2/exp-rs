@@ -232,8 +232,9 @@
         "除零/开方负数需自行保护（NoData 语义按实现）"
       ],
       "keyParameters": [
+        "input",
         "expression",
-        "bands"
+        "output"
       ]
     },
     "related": [
@@ -350,7 +351,8 @@
         "多次散射/非线性混合时误差大"
       ],
       "keyParameters": [
-        "endmembers"
+        "bands",
+        "method"
       ]
     },
     "related": [
@@ -720,7 +722,7 @@
         "全局统计对流式场景代价高"
       ],
       "keyParameters": [
-        "componentCount"
+        "numComponents"
       ]
     },
     "related": [

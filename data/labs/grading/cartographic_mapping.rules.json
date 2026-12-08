@@ -32,7 +32,7 @@
       "severity": "normal",
       "params": {
         "exists": true,
-        "path": "carto_export_reference.png",
+        "path": "lab11_thematic_map.png",
         "png": {
           "page_width_mm": 297,
           "page_height_mm": 210,
@@ -49,7 +49,7 @@
       "severity": "normal",
       "params": {
         "exists": true,
-        "path": "carto_export_reference.png",
+        "path": "lab11_thematic_map.png",
         "min_bytes": 1000
       },
       "derivation": "K5（lab11 intent）：导出文件存在且非空（>= 1000 字节，排除损坏的零块文件）。"

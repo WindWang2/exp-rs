@@ -286,6 +286,20 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   cover the changes.
 
 
+- **W2b-02 complete (cartography/help/lab data, same stacked branch)**:
+  13 findings — 11 fixed, 2 cross-file. Chart bar variants write
+  defaults.chart.kind; the DEM style declares a percentile stretch; the
+  poster no longer recommends an unplaced chart; the A3L vegetation
+  template explicitly places chart.profile (and shortens the legend); the
+  dark print variant carries a full light palette; help key parameters
+  match operator schemas (numComponents, input/expression/output,
+  bands/method, cosine/c_correction/minnaert); lab12 gained six guided
+  steps; lab10 data-spec is 256x256 with 86/94/171/179 stripes; lab11
+  grading expects lab11_thematic_map.png; SAR grading requires
+  EPSG:32648/10 m; the OBIA pipeline uses training_samples.shp with
+  class_id. Cross-file: lab13/14 still need step merges and the SAR
+  ground-truth generator still writes a 4326 grid. New suite:
+  `tests/test_buildci_swarm_w2b_02.cpp` (5 cases).
 - **W2b-01 complete (agent bench/capabilities/evals/recipes/benchmarks,
   same stacked branch)**: 22 findings — 13 fixed, 2 already fixed,
   2 cross-file, 5 deferred. The CRS-refusal case forbids map export;
@@ -692,8 +706,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   (vendored QGIS mesh dataset/setMinimumNumberInputs -> W2, remaining
   otb_binary_morphological CHANNEL, windowed raster streaming).
 - W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-23 COMPLETE.
-- W2b: agent data/capabilities/bench P2 (33 clusters) — W2b-01 complete,
-  W2b-02..33 pending.
+- W2b: agent data/capabilities/bench P2 (33 clusters) — W2b-01..02 complete,
+  W2b-03..33 pending.
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and

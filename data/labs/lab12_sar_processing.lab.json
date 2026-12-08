@@ -112,5 +112,48 @@
     "若两景用了不同校准常数（A=100 与 A=80），对数比变化图会出现什么伪影？如何用直方图发现？\n提示：幅度系统差 → 全图单侧偏移 → Otsu 阈值失效",
     "#785 修复为什么坚持'UI 不得自动填充 lookAzimuthDeg'？自动填充在什么地形下会造成无法察觉的错误？\n提示：平地上错几何几乎无影响、山地 γ0 系统偏差且无报错——静默错误的危险",
     "平台拒绝'declared-dB 输入 + 默认 linear_power 域'的组合（typed refusal）。类比 #803，为什么'宁可拒绝、不可猜测'在 SAR 链里特别重要？\n提示：两个缺陷都与'隐式语义'有关：域（线性/对数）与 NoData 归属"
+  ],
+  "steps": [
+    {
+      "id": "s1",
+      "title": "辐射定标",
+      "detail": "对前/后时相 DN 影像用同一校准常数 A=100 定标到 σ0（linear power）。检查统计：水体区 ≈ -22 dB，森林区 ≈ -16 dB。强调两景必须同常数，否则幅度系统差会被当成变化。",
+      "operator_id": "rs:sar_calibrate",
+      "headless_note": "pipeline 步骤 cal_before / cal_after"
+    },
+    {
+      "id": "s2",
+      "title": "相干斑抑制",
+      "detail": "对两景 σ0 各做 Lee 5×5 滤波。评价：在水体均匀区计算 ENL，对比滤波前后（ENL 应提升 ≥ 1.5×）并检查均值保持（|Δ|≤10%）。",
+      "operator_id": "rs:sar_speckle",
+      "headless_note": "pipeline 步骤 speckle_before / speckle_after"
+    },
+    {
+      "id": "s3",
+      "title": "变化检测",
+      "detail": "以滤波后两景为输入（同极化配对 + 严格配准是硬前置条件），linear power 域进入对数比，Otsu 自动阈值，输出 UInt8 变化掩膜。对照植入变化区计算检出率与虚警率。",
+      "operator_id": "rs:sar_change",
+      "headless_note": "pipeline 步骤 change"
+    },
+    {
+      "id": "s4",
+      "title": "多波段 NoData 验证（#803）",
+      "detail": "对双波段 DN 栈（band2 含 20×20 NoData 洞）执行 band=0 全波段 Lee 滤波。验证：band2 的洞保持 NoData，band1 全幅有效——修复前 band1 会被 band2 的 NoData 污染。",
+      "operator_id": "rs:sar_speckle",
+      "headless_note": "pipeline 步骤 speckle_stack_allbands"
+    },
+    {
+      "id": "s5",
+      "title": "视角几何验证（#785）",
+      "detail": "对前时相 σ0 + DEM 做地形校正：incidenceDeg=35、headingDeg=190、lookDirection=right（视线方位角 = 190+90 = 280°）、flagIncidence=true。检查输出含 γ0、有效掩膜与本地入射角波段；理解为什么'哪一侧视'写错会让山地 γ0 系统性偏差。",
+      "operator_id": "rs:sar_terrain_correction",
+      "headless_note": "pipeline 步骤 terrain_correction"
+    },
+    {
+      "id": "s6",
+      "title": "综合判读",
+      "detail": "把变化掩膜叠加回影像，结合 dB 幅值解释变化方向（本实验为采伐迹地变亮：残余双次散射）。讨论：若跳过滤波直接做变化检测，Otsu 阈值会被斑噪声推向何处？",
+      "headless_note": "无需算子，属于结果解读"
+    }
   ]
 }

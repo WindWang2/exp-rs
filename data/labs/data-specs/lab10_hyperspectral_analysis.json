@@ -9,8 +9,8 @@
   "scene_count": 1,
   "epochs": { "count": 1, "dates": ["2025-06-10"], "cadence": "single scene" },
   "grid": {
-    "width": 128,
-    "height": 128,
+    "width": 256,
+    "height": 256,
     "crs": "EPSG:4326",
     "pixel_size_deg": "x: 0.001, y: 0.001（D3 临时数据 y 向用 0.002 仅覆盖率不同，D1 可统一为 0.001）",
     "origin_hint": "左上角 (102.5, 30.5)"
@@ -33,11 +33,11 @@
     "description": "三种纯地物端元（来自光谱库）+ 线性混合过渡带：左 1/3 水体，中段植被，右 1/3 裸土；两处 8 像元宽线性丰度渐变过渡带（水体→植被、植被→裸土）",
     "endmembers": "光谱库 data/labs/spectral-library/lab10_sicnu_library.json 的三条 spectrum",
     "layout_px": {
-      "water": "x ∈ [0,40)",
-      "mix_water_veg": "x ∈ [40,48)，植被丰度 0→1 线性",
-      "vegetation": "x ∈ [48,84)",
-      "mix_veg_soil": "x ∈ [84,92)，土壤丰度 0→1 线性",
-      "bare_soil": "x ∈ [92,128)"
+      "water": "x ∈ [0,86)",
+      "mix_water_veg": "x ∈ [86,94)，植被丰度 0→1 线性",
+      "vegetation": "x ∈ [94,171)",
+      "mix_veg_soil": "x ∈ [171,179)，土壤丰度 0→1 线性",
+      "bare_soil": "x ∈ [179,256)"
     },
     "noise": "每波段独立高斯噪声 σ = 0.004（约半个量化步长）"
   },

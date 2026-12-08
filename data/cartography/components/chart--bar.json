@@ -55,8 +55,10 @@
     {
       "id": "stacked",
       "description": "Stacked bars; data entries carry {label, parts: [{label, value}]}.",
-      "parameters": {
-        "kind": "stacked_bar"
+      "defaults": {
+        "chart": {
+          "kind": "stacked_bar"
+        }
       }
     }
   ]

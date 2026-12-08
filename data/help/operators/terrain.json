@@ -152,8 +152,8 @@
       },
       {
         "name": "method",
-        "meaning": "correction 模型：cosine（简单余弦）、c（经验 C）、scs+c（太阳-冠层-传感器）、minnaert（非朗伯参数）。",
-        "recommended": "植被区常用 scs+c；minnaert 参数按波段回归。"
+        "meaning": "correction 模型：cosine（简单余弦）、c_correction（经验 C）、minnaert（非朗伯参数）。",
+        "recommended": "植被区常用 c_correction；minnaert 参数按波段回归。"
       },
       {
         "name": "solar_azimuth",
