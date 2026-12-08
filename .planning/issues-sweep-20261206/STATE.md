@@ -286,6 +286,14 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   cover the changes.
 
 
+- **W2b-06 complete (cartography hist/processing/gui, same stacked
+  branch)**: 6 findings — 3 fixed, 3 cross-file. The raster map tip
+  template loads as plain text (verbatim round-trip, fixes the P1) and
+  vector geometry statistics fetch no attributes and bound the walk with
+  an explicit sample note. Cross-file: TokenSetRegistry loadProblems,
+  AlgRunnerTask caller-context transfer (header owned elsewhere) and the
+  history provider stub. New suite: `tests/test_mixed_swarm_w2b_06.cpp`
+  (2 cases).
 - **W2b-05 complete (pi E2E/checkpoint, same stacked branch)**: 2
   findings — 1 fixed, 1 cross-file. The restart-durable E2E now probes
   both build-dev and build for surface_mcp_host. The checkpoint
@@ -728,8 +736,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   (vendored QGIS mesh dataset/setMinimumNumberInputs -> W2, remaining
   otb_binary_morphological CHANNEL, windowed raster streaming).
 - W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-23 COMPLETE.
-- W2b: agent data/capabilities/bench P2 (33 clusters) — W2b-01..05 complete,
-  W2b-06..33 pending.
+- W2b: agent data/capabilities/bench P2 (33 clusters) — W2b-01..06 complete,
+  W2b-07..33 pending.
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and

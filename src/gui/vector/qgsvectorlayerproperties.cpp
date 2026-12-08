@@ -1685,20 +1685,28 @@ void QgsVectorLayerProperties::populateStatistics()
     {
       double totalLength = 0;
       double totalArea = 0;
-      QgsFeatureIterator it = mLayer->getFeatures();
+      // Geometry aggregates need the geometries only; avoid fetching every
+      // attribute, and bound the walk for very large layers while saying so.
+      constexpr int MAX_GEOMETRY_STATS_FEATURES = 100000;
+      QgsFeatureIterator it = mLayer->getFeatures( QgsFeatureRequest().setNoAttributes() );
       QgsFeature f;
-      while ( it.nextFeature( f ) )
+      int counted = 0;
+      while ( counted < MAX_GEOMETRY_STATS_FEATURES && it.nextFeature( f ) )
       {
+        ++counted;
         if ( f.hasGeometry() )
         {
           totalLength += f.geometry().length();
           totalArea += f.geometry().area();
         }
       }
+      const QString sampledSuffix = counted >= MAX_GEOMETRY_STATS_FEATURES
+                                      ? tr( " (first %1 features)" ).arg( counted )
+                                      : QString();
       if ( mLayer->geometryType() == Qgis::GeometryType::Line )
-        geomLayout->addRow( tr( "Total Length:" ), new QLabel( QString::number( totalLength, 'f', 2 ), mGeomStatsGroup ) );
+        geomLayout->addRow( tr( "Total Length:" ), new QLabel( QString::number( totalLength, 'f', 2 ) + sampledSuffix, mGeomStatsGroup ) );
       else
-        geomLayout->addRow( tr( "Total Area:" ), new QLabel( QString::number( totalArea, 'f', 2 ), mGeomStatsGroup ) );
+        geomLayout->addRow( tr( "Total Area:" ), new QLabel( QString::number( totalArea, 'f', 2 ) + sampledSuffix, mGeomStatsGroup ) );
     }
     else
     {

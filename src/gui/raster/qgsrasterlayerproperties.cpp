@@ -861,7 +861,9 @@ void QgsRasterLayerProperties::sync()
   updateInformationContent();
 
   mEnableMapTips->setChecked( mRasterLayer->mapTipsEnabled() );
-  mMapTipWidget->setText( mRasterLayer->mapTipTemplate() );
+  // setPlainText avoids interpreting an HTML map tip template as rich text;
+  // paired with toPlainText() on apply this round-trips the template verbatim.
+  mMapTipWidget->setPlainText( mRasterLayer->mapTipTemplate() );
 
   //WMS print layer
   QVariant wmsPrintLayer = mRasterLayer->customProperty( u"WMSPrintLayer"_s );
