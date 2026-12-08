@@ -89,6 +89,11 @@ bool isRemotePath( const std::string &path )
 
 void doctorSidecars( const std::string &path, Json::Value &findings )
 {
+  if ( isRemotePath( path ) )
+  {
+    addFinding( findings, "sidecars", "info", "Sidecars are not checked for remote paths" );
+    return;
+  }
   std::vector<std::string> present;
   for ( const std::string &sidecar : atomic_fs::sidecarsFor( path ) )
   {
@@ -211,6 +216,26 @@ DoctorReport runDoctorImpl( const std::string &path, const InspectOptions &optio
   }
 
   // ── readability ──────────────────────────────────────────────────────────
+  // A bare network-VSI prefix ("/vsicurl/", "/vsis3/", ...) has no payload.
+  // Refuse it before GDALOpenEx: some GDAL builds dereference the empty
+  // remainder inside their VSI handler instead of returning CE_Failure.
+  const ResourceUri inputUri = ResourceUri::parse( path );
+  if ( inputUri.kind == ResourceKind::VsiRemote &&
+       ( inputUri.path.empty() || inputUri.path == "/" ) )
+  {
+    report.readable = false;
+    report.kind = "unreadable";
+    Json::Value details;
+    details["path"] = inputUri.display();
+    details["reason"] = "network VSI prefix has no remote payload";
+    addFinding( report.findings, "readability", "error",
+                "Cannot open dataset: network VSI prefix has no remote payload", details );
+    addFinding( report.findings, "existence", "info",
+                "Existence is not checked with local filesystem semantics for remote paths" );
+    finalizeDoctorReport( report );
+    return report;
+  }
+
   Json::Value canonicalJson;
   try
   {
@@ -223,7 +248,9 @@ DoctorReport runDoctorImpl( const std::string &path, const InspectOptions &optio
     report.readable = false;
     report.kind = "unreadable";
     addFinding( report.findings, "readability", "error", error.what(), error.details() );
-    if ( !atomic_fs::fileExists( path ) )
+    if ( isRemotePath( path ) )
+      addFinding( report.findings, "existence", "info", "Existence is not checked with local filesystem semantics for remote paths" );
+    else if ( !atomic_fs::fileExists( path ) )
       addFinding( report.findings, "existence", "error", "File does not exist at the given path" );
     // Remediation rides the early exit too — unreadable inputs deserve
     // advice, not a bare failure.
@@ -484,6 +511,7 @@ DoctorReport runDoctorImpl( const std::string &path, const InspectOptions &optio
                     ( axesBounded > 0 ? " (some truncated at the capture bound)" : "" ),
                   axes );
     }
+    doctorSidecars( path, report.findings );
   }
 
   DOCTOR_CHECKPOINT();
@@ -495,7 +523,8 @@ DoctorReport runDoctorImpl( const std::string &path, const InspectOptions &optio
     {
       const RemoteSourceValidator validator = RemoteSourceValidator::probe( path );
       report.remote = validator.identity().toJson();
-      const bool healthy = validator.identity().state != RemoteSourceState::Offline;
+      const bool healthy = validator.identity().state == RemoteSourceState::Fresh ||
+                           validator.identity().state == RemoteSourceState::Stale;
       addFinding( report.findings, "remote_access", healthy ? "ok" : "warning",
                   std::string( "Remote identity: " ) + remoteSourceStateName( validator.identity().state ) +
                     ( validator.identity().lastError.empty() ? "" : " (" + validator.identity().lastError + ")" ) );

@@ -176,8 +176,12 @@ CogValidationReport validateCog( const std::string &path )
       GDALGetBlockSize( overview, &ox, &oy );
       if ( !isPowerOfTwo( ox ) || !isPowerOfTwo( oy ) || ox < 128 || oy < 128 )
         overviewsTiled = false;
-      smallestX = GDALGetRasterBandXSize( overview );
-      smallestY = GDALGetRasterBandYSize( overview );
+      const int overviewX = GDALGetRasterBandXSize( overview );
+      const int overviewY = GDALGetRasterBandYSize( overview );
+      if ( overviewX < smallestX )
+        smallestX = overviewX;
+      if ( overviewY < smallestY )
+        smallestY = overviewY;
     }
   }
   const bool needsOverviews = width > 512 || height > 512;

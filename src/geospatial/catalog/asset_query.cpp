@@ -77,14 +77,14 @@ bool temporalOverlap( const AssetRecord &record, const std::string &startUtc, co
     {
       const InstantParse s = parseIso8601Instant( record.startUtc );
       const InstantParse e = parseIso8601Instant( endUtc );
-      if ( s.ok && e.ok && s.epochNanos > e.epochNanos )
+      if ( !s.ok || !e.ok || s.epochNanos > e.epochNanos )
         return false;
     }
     if ( !startUtc.empty() && !record.endUtc.empty() )
     {
       const InstantParse e = parseIso8601Instant( record.endUtc );
       const InstantParse s = parseIso8601Instant( startUtc );
-      if ( e.ok && s.ok && e.epochNanos < s.epochNanos )
+      if ( !e.ok || !s.ok || e.epochNanos < s.epochNanos )
         return false;
     }
     return true;
@@ -153,12 +153,20 @@ AssetRecord AssetRecord::fromJson( const Json::Value &json )
   record.startUtc = json["start_utc"].asString();
   record.endUtc = json["end_utc"].asString();
   record.hasBbox = json["has_bbox"].asBool();
-  if ( record.hasBbox && json["bbox"].isArray() && json["bbox"].size() == 4 )
+  if ( record.hasBbox )
   {
-    record.minX = json["bbox"][0].asDouble();
-    record.minY = json["bbox"][1].asDouble();
-    record.maxX = json["bbox"][2].asDouble();
-    record.maxY = json["bbox"][3].asDouble();
+    const Json::Value &bbox = json["bbox"];
+    if ( !bbox.isArray() || bbox.size() != 4 ||
+         !bbox[0].isNumeric() || !bbox[1].isNumeric() ||
+         !bbox[2].isNumeric() || !bbox[3].isNumeric() )
+    {
+      throw GeoError( ErrorCode::InvalidMetadata,
+                      "asset record has_bbox=true but bbox is missing or malformed" );
+    }
+    record.minX = bbox[0].asDouble();
+    record.minY = bbox[1].asDouble();
+    record.maxX = bbox[2].asDouble();
+    record.maxY = bbox[3].asDouble();
   }
   record.hasCloudCover = json["has_cloud_cover"].asBool();
   if ( record.hasCloudCover )
@@ -264,65 +272,91 @@ AssetQueryPage queryAssets( const std::vector<AssetRecord> &records, const Asset
   if ( options.limit == 0 || options.hardCap == 0 )
     throw GeoError( ErrorCode::InvalidArgument, "queryAssets: limit and hardCap must be positive" );
 
-  // Match + (optional) order + bounded page. One pass to match; ordering is
-  // stable so equal keys keep input order (deterministic pages).
+  const auto throwCapExceeded = []( std::size_t observedMatches, std::size_t hardCap ) {
+    Json::Value details;
+    details["matches_at_least"] = static_cast<Json::UInt64>( observedMatches );
+    details["hard_cap"] = static_cast<Json::UInt64>( hardCap );
+    throw GeoError( ErrorCode::ResourceExhausted,
+                    "queryAssets: match count exceeds the declared hard cap", details );
+  };
+
+  AssetQueryPage page;
+  page.offset = options.offset;
+
+  // Unsorted pages stream in input order: only the requested window is
+  // materialized. In count-off mode the scan stops at hardCap + 1 matches;
+  // because the query then fails, exact totalMatches is intentionally not
+  // computed for the unbounded tail.
+  if ( query.sortByTemporal.empty() )
+  {
+    std::size_t totalMatches = 0;
+    for ( const AssetRecord &record : records )
+    {
+      if ( !query.matches( record ) )
+        continue;
+      if ( totalMatches >= options.offset && page.records.size() < options.limit )
+        page.records.push_back( record );
+      ++totalMatches;
+      if ( !options.countMatches && totalMatches > options.hardCap )
+        throwCapExceeded( totalMatches, options.hardCap );
+    }
+
+    page.totalMatches = totalMatches;
+    const std::size_t begin = std::min( options.offset, totalMatches );
+    const std::size_t pageCount = std::min( options.limit, totalMatches - begin );
+    page.hasMore = begin + pageCount < totalMatches;
+    return page;
+  }
+
+  // Temporal ordering intrinsically needs the complete matching sequence:
+  // the last input record may sort first. Ordering is stable so equal keys
+  // keep input order (deterministic pages).
   std::vector<const AssetRecord *> matches;
-  matches.reserve( records.size() );
   for ( const AssetRecord &record : records )
   {
     if ( query.matches( record ) )
+    {
       matches.push_back( &record );
+      if ( !options.countMatches && matches.size() > options.hardCap )
+        throwCapExceeded( matches.size(), options.hardCap );
+    }
   }
 
-  if ( !query.sortByTemporal.empty() )
-  {
-    const bool descending = query.sortByTemporal == "desc";
-    std::stable_sort( matches.begin(), matches.end(),
-                      [ descending ]( const AssetRecord *a, const AssetRecord *b ) {
-                        // Undated records sort LAST in both directions.
-                        const std::string aKey = !a->datetimeUtc.empty() ? a->datetimeUtc
-                                                 : ( !a->startUtc.empty() ? a->startUtc : std::string() );
-                        const std::string bKey = !b->datetimeUtc.empty() ? b->datetimeUtc
-                                                 : ( !b->startUtc.empty() ? b->startUtc : std::string() );
-                        if ( aKey.empty() != bKey.empty() )
-                          return bKey.empty(); // dated < undated
-                        if ( aKey == bKey )
-                          return false; // stable: keep input order
-                        // 9.0 review: compare by PARSED instant — the string
-                        // form keeps fractional seconds ("…00.250Z" sorts
-                        // before "…00Z" lexicographically though it is later).
-                        const InstantParse aInstant = parseIso8601Instant( aKey );
-                        const InstantParse bInstant = parseIso8601Instant( bKey );
-                        if ( aInstant.ok != bInstant.ok )
-                          return bInstant.ok; // dated-parseable < unparseable
-                        if ( aInstant.ok && bInstant.ok && aInstant.epochNanos != bInstant.epochNanos )
-                        {
-                          const bool aFirst = aInstant.epochNanos < bInstant.epochNanos;
-                          return descending ? !aFirst : aFirst;
-                        }
-                        // Both unparseable or equal instants: keep input order.
-                        return false;
-                      } );
-  }
+  const bool descending = query.sortByTemporal == "desc";
+  std::stable_sort( matches.begin(), matches.end(),
+                    [ descending ]( const AssetRecord *a, const AssetRecord *b ) {
+                      // Undated records sort LAST in both directions.
+                      const std::string aKey = !a->datetimeUtc.empty() ? a->datetimeUtc
+                                               : ( !a->startUtc.empty() ? a->startUtc : std::string() );
+                      const std::string bKey = !b->datetimeUtc.empty() ? b->datetimeUtc
+                                               : ( !b->startUtc.empty() ? b->startUtc : std::string() );
+                      if ( aKey.empty() != bKey.empty() )
+                        return bKey.empty(); // dated < undated
+                      if ( aKey == bKey )
+                        return false; // stable: keep input order
+                      // 9.0 review: compare by PARSED instant — the string
+                      // form keeps fractional seconds ("…00.250Z" sorts
+                      // before "…00Z" lexicographically though it is later).
+                      const InstantParse aInstant = parseIso8601Instant( aKey );
+                      const InstantParse bInstant = parseIso8601Instant( bKey );
+                      if ( aInstant.ok != bInstant.ok )
+                        return bInstant.ok; // dated-parseable < unparseable
+                      if ( aInstant.ok && bInstant.ok && aInstant.epochNanos != bInstant.epochNanos )
+                      {
+                        const bool aFirst = aInstant.epochNanos < bInstant.epochNanos;
+                        return descending ? !aFirst : aFirst;
+                      }
+                      // Both unparseable or equal instants: keep input order.
+                      return false;
+                    } );
 
   const std::size_t totalMatches = matches.size();
-  if ( totalMatches > options.hardCap && !options.countMatches )
-  {
-    Json::Value details;
-    details["matches"] = static_cast<Json::UInt64>( totalMatches );
-    details["hard_cap"] = static_cast<Json::UInt64>( options.hardCap );
-    throw GeoError( ErrorCode::ResourceExhausted,
-                    "queryAssets: match count exceeds the declared hard cap", details );
-  }
-
-  AssetQueryPage page;
   page.totalMatches = totalMatches;
-  page.offset = options.offset;
   const std::size_t begin = std::min( options.offset, totalMatches );
-  const std::size_t end = std::min( begin + options.limit, totalMatches );
-  for ( std::size_t i = begin; i < end; ++i )
+  const std::size_t pageCount = std::min( options.limit, totalMatches - begin );
+  for ( std::size_t i = begin; i < begin + pageCount; ++i )
     page.records.push_back( *matches[i] );
-  page.hasMore = end < totalMatches;
+  page.hasMore = begin + pageCount < totalMatches;
   return page;
 }
 
@@ -362,31 +396,36 @@ AssetQuerySummary summarizeAssets( const std::vector<AssetRecord> &records, cons
     std::string effective = record.datetimeUtc;
     if ( effective.empty() )
       effective = record.startUtc;
-    if ( effective.empty() )
-    {
-      summary.withoutDatetime += 1;
-    }
-    else
+    const std::string latestEffective = !record.endUtc.empty() ? record.endUtc : effective;
+    bool hasTemporalFact = false;
+    if ( !effective.empty() )
     {
       const InstantParse parsed = parseIso8601Instant( effective );
       if ( parsed.ok )
       {
+        hasTemporalFact = true;
         if ( !hasEarliest || parsed.epochNanos < earliestNanos )
         {
           earliestNanos = parsed.epochNanos;
           hasEarliest = true;
         }
+      }
+    }
+    if ( !latestEffective.empty() )
+    {
+      const InstantParse parsed = parseIso8601Instant( latestEffective );
+      if ( parsed.ok )
+      {
+        hasTemporalFact = true;
         if ( !hasLatest || parsed.epochNanos > latestNanos )
         {
           latestNanos = parsed.epochNanos;
           hasLatest = true;
         }
       }
-      else
-      {
-        summary.withoutDatetime += 1;
-      }
     }
+    if ( !hasTemporalFact )
+      summary.withoutDatetime += 1;
     if ( record.hasBbox )
     {
       if ( !summary.hasSpatialExtent )

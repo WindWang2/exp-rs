@@ -412,7 +412,12 @@ PrefetchLocalityReport prefetchAccessPattern( const VirtualCube &cube,
             read.yOff = mapped.window.yOff;
             read.x1 = mapped.window.xOff + mapped.window.width - 1;
             read.y1 = mapped.window.yOff + mapped.window.height - 1;
-            read.band = window.band > 0 ? window.band : 1;
+            if ( window.band <= 0 )
+            {
+                ++report.skippedNoOverview;
+                continue;
+            }
+            read.band = window.band;
             read.overview = window.overview > 0 ? window.overview : 0;
             reads.push_back( read );
         }

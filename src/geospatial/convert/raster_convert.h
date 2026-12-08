@@ -44,7 +44,6 @@ struct TranslateOptions
     int targetWidth = 0;                           ///< 0 = keep
     int targetHeight = 0;
     std::string exportCrs;                         ///< -a_srs (explicit; empty = keep, never guess)
-    bool strictNoGuess = true;                     ///< anchors the no-guessing policy
 };
 
 struct WarpOptions

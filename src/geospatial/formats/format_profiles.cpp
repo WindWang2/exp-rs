@@ -342,7 +342,7 @@ std::vector<FormatProfile> buildDeclaredProfiles()
     p.id = "Remote-HTTP";
     p.displayName = "Remote datasets (/vsicurl/, /vsis3/, /vsigs/, /vsiaz/)";
     p.family = FormatFamily::Container;
-    p.driverNames = { "VSICURL", "VSIS3" };
+    p.driverNames = {};
     p.extensions = {};
     p.certification = Certification::Accessible;
     p.supportsRead = true;
@@ -455,7 +455,9 @@ ResolvedCapabilities resolveDatasetCapabilities( const std::string &path )
   if ( GDALDriverH driver = GDALGetDatasetDriver( dataset ) )
     resolved.driver = GDALGetDriverShortName( driver );
 
-  if ( resolved.driver == "COG" )
+  const char *layout = GDALGetMetadataItem( dataset, "LAYOUT", "IMAGE_STRUCTURE" );
+  if ( resolved.driver == "COG" ||
+       ( resolved.driver == "GTiff" && layout != nullptr && std::string( layout ) == "COG" ) )
     resolved.isCog = true;
 
   const int bandCount = GDALGetRasterCount( dataset );

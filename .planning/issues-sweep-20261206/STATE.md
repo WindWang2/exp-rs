@@ -757,11 +757,11 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
 - W3: tests P2 (24 clusters) — COMPLETE; all 358 findings dispositioned
   across 24 exact fid-validated ledgers (276 fixed, 25 deferred, 37
   cross-file, 20 no-op for already-fixed/false-positive findings).
-- W4: self-developed P3 — IN PROGRESS; 44/78 clusters have exact ledgers
-  (434 rows). W4-01..15, W4-18, W4-26, W4-36, W4-45 and W4-53..77 are
-  complete. W4-17, W4-28, W4-29 and W4-31 are actively assigned; remaining
-  unclosed clusters are W4-16..17, W4-19..25, W4-27..35, W4-37..44,
-  W4-46..52 and W4-78.
+- W4: self-developed P3 — IN PROGRESS; 45/78 clusters have exact ledgers
+  (479 rows). W4-01..15, W4-18, W4-26, W4-31, W4-36, W4-45 and W4-53..77
+  are complete. W4-16/17/19/25/28/29 are actively assigned; remaining
+  unclosed clusters are W4-16..17, W4-19..25, W4-27..30, W4-32..35,
+  W4-37..44, W4-46..52 and W4-78.
 - W5–W6b: remaining P3 waves (QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and
   #1800 are closed; #1751 is at 128 sleep-then-assert sites.
@@ -812,6 +812,27 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
 - Full-suite validation remains for CI: 200+ existing test binaries were
   touched, so local validation was targeted rather than exhaustive.
 
+
+
+## W4 geospatial batch verification (2026-12-08)
+
+- W4-31 validates exactly against its generated fid set: 45 rows, no
+  missing/extra/duplicate rows; `.done` exists. Actions: 33 fixed,
+  1 cross-file, 7 deferred, 4 none. Verdicts: 41 confirmed, 4 already-fixed.
+- `test_geospatial_swarm_w4_31` was moved to the lightweight
+  `sicnu_add_io_test` registration pattern and passes locally: 30 assertions /
+  11 cases.
+- Existing affected geospatial suites all pass locally:
+  `test_io_catalog_query` (50 assertions), `test_io_cog` (16),
+  `test_io_crs_policy` (47), `test_io_grid_descriptor` (61),
+  `test_io_doctor` (59), `test_env_doctor` (92), `test_io_fabric_plan` (98),
+  `test_io_mirror_maintenance` (99), `test_r33_t03_prefetch` (5161) and
+  `test_io_fabric_cube` (93).
+- Integration repairs: bare network-VSI prefixes are refused in the owned
+  doctor layer before GDALOpenEx because the system GDAL crashes inside its
+  VSI handler for `/vsicurl/`; the W4-13 approval regression oracle was also
+  updated to use shape-valid 64-hex MAC digests under the strengthened
+  approval contract.
 
 ## W4 agent/editing/data batch verification (2026-12-08)
 

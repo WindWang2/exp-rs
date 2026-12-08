@@ -1285,7 +1285,7 @@ TEST_CASE("repair approval tokens bind findings, coordinator and clock window",
     tampered["expires_at_ms"] = Json::Int64(999999);
     REQUIRE(verify(tampered, findings, 7, 2000) == approval_check::kTampered);
     Json::Value digestFlip = token;
-    digestFlip["digest"] = "0000000000000000";
+    digestFlip["digest"] = "0000000000000000000000000000000000000000000000000000000000000000";
     REQUIRE(verify(digestFlip, findings, 7, 2000) == approval_check::kTampered);
     REQUIRE(verify(Json::Value(), findings, 7, 2000) == approval_check::kMalformed);
 
@@ -1305,7 +1305,7 @@ TEST_CASE("repair approval tokens bind findings, coordinator and clock window",
                                   secret).isNull());
     Json::Value fatWindow = token;
     fatWindow["expires_at_ms"] = Json::Int64(1000 + kRepairApprovalMaxTtlMs + 1);
-    fatWindow["digest"] = "0000000000000000"; // shape-valid hex, MAC wrong anyway
+    fatWindow["digest"] = "0000000000000000000000000000000000000000000000000000000000000000"; // shape-valid hex, MAC wrong anyway
     REQUIRE(std::string(validateRepairApprovalTokenShape(fatWindow)) == std::string(approval_check::kTtlExcessive));
     REQUIRE(verify(fatWindow, findings, 7, 2000) == approval_check::kTtlExcessive);
 }

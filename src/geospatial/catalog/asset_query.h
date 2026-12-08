@@ -115,11 +115,10 @@ struct AssetQueryOptions
                                      ///< countMatches is false — see below)
     bool countMatches = true;        ///< full match count (skippable for
                                      ///< huge sets; hasMore stays honest)
-    bool summary = false;            ///< only bounded aggregate facts, no records
 };
 
 /// Lightweight aggregate over the MATCHES (bounded output regardless of set
-/// size): count, temporal extent, spatial extent, collection histogram cap.
+/// size): count, temporal extent and spatial extent.
 struct AssetQuerySummary
 {
     std::uint64_t totalMatches = 0;

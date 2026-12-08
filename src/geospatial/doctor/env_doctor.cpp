@@ -302,7 +302,7 @@ void checkProj( EnvDoctorReport &report, const EnvCheckOptions &options )
   pd["probed"] = probed;
   if ( projDb.empty() )
   {
-    emitFinding( report, "error", "proj.db",
+    emitFinding( report, "warning", "proj.db",
           "proj.db not found (probed " + std::to_string( probedPaths.size() )
             + " candidates: " + joinStrings( probedPaths, ", " ) + ")",
           pd, "diagnostic.env.proj_db_missing" );
@@ -373,8 +373,7 @@ void checkRuntimeData( EnvDoctorReport &report, const EnvCheckOptions &options )
     std::filesystem::path dir( start );
     for ( int i = 0; i < 32; ++i )
     {
-      if ( std::filesystem::is_directory( dir / "data", ec )
-           || std::filesystem::exists( dir / "CMakeLists.txt", ec ) )
+      if ( std::filesystem::is_directory( dir / "data", ec ) )
       {
         found = dir.string();
         return true;
