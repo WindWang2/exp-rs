@@ -32,7 +32,7 @@ Second pass over the five phase-1 surfaces:批量体检、报告导出、CLI 面
   `descriptionLocale {en, zh}` (authored zh with en fallback);
   `prompts/get` returns the same `arguments[]` projection; the Pi bridge
   tool descriptions name the schema fields.
-- **Translations**: 20 new zh_CN messages for the three touched dialogs.
+- **Translations**: 25 new zh_CN messages for the three touched dialogs.
 
 ## [Unreleased] - Foundation Hardening (zcode/foundation-hardening-202612)
 

@@ -88,6 +88,9 @@ class DataDoctorDialog : public QWidget
 
   private:
     void deliverResult( std::vector<sicnu::geo::DoctorBatchItem> items );
+    /// Honest terminal state when the pool task body itself unwinds: resets
+    /// the busy state and reports the failure instead of a silent stuck panel.
+    void deliverExaminationInternalError();
     void populateFindings( const std::vector<sicnu::geo::DoctorBatchItem> &items );
     void selectFindingRow( int row );
     void updateButtons();

@@ -12,7 +12,9 @@ sicnu_geo_rs_cli data-doctor report <in> --format html|json --out <path>
 ```
 
 Global output flags (`--json`, `--json-lines`, `--quiet`, `--progress-json`)
-apply to both subcommands.
+are stripped from the argument list by both subcommands; `--json` and
+`--json-lines` switch the stdout envelope, `--quiet`/`--progress-json` are
+accepted and currently carry no additional behavior on this command.
 
 ## `run`
 
@@ -56,7 +58,7 @@ HTML-escaped, including hostile finding text). The input must be a
 | code | when |
 | --- | --- |
 | 0 | the batch or the re-render finished — **data-quality verdicts live in the report** (`summary.errors`/`summary.warnings`), not in the exit code; scripts tell "bad data" from "failed tool" via the document |
-| 4 | interrupted (SIGINT/SIGTERM) mid-batch |
+| 4 | the run was interrupted (SIGINT/SIGTERM) — in BOTH output modes; inputs already examined ride along in the report (partial results are honest results) |
 | 6 | usage error: no/unknown subcommand, no paths, `--timeout` outside 1–120, missing/unreadable/`<in>` not a doctor-report document, missing `--out`, unwritable `--out` |
 
 Errors carry the four-tuple (`[E-6:INVALID_INPUT] …` line, and `error_details`

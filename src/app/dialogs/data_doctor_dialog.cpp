@@ -349,25 +349,39 @@ void DataDoctorDialog::startExamination()
   const void *ownerKey = static_cast<const void *>( this );
   const quint64 generation = m_generation;
   pool.pool().start( [self, ownerKey, generation, stdPaths = std::move( stdPaths ), options]() {
-    const std::vector<DoctorBatchItem> items = sicnu::geo::runBatchConcurrent(
-      stdPaths, options,
-      [generation, ownerKey]( const std::string & ) {
-        // Address-only use: isStale reads the pool's owner record, which the
-        // pool erases through its destroyed hook when this dialog dies.
-        return RsScanPool::instance().isStale( generation, ownerKey );
-      },
-      2 );
-    marshalTo( self.data(), [self, generation, items]() {
-      if ( !self )
-        return;
-      // A CANCELED generation's landing IS the honest final report (partial
-      // items marked cancelled); only a superseded generation's landing is
-      // dropped. isStale() cannot distinguish those two — it treats a
-      // canceled generation as stale — so compare generation tokens instead.
-      if ( generation != self->activeGeneration() )
-        return;
-      self->deliverResult( items );
-    } );
+    // va_source discipline: the task body must ALWAYS land something — a
+    // dead examination must never leave m_busy stuck true with the buttons
+    // disabled and no error reported (review A-2).
+    try
+    {
+      const std::vector<DoctorBatchItem> items = sicnu::geo::runBatchConcurrent(
+        stdPaths, options,
+        [generation, ownerKey]( const std::string & ) {
+          // Address-only use: isStale reads the pool's owner record, which the
+          // pool erases through its destroyed hook when this dialog dies.
+          return RsScanPool::instance().isStale( generation, ownerKey );
+        },
+        2 );
+      marshalTo( self.data(), [self, generation, items]() {
+        if ( !self )
+          return;
+        // A CANCELED generation's landing IS the honest final report (partial
+        // items marked cancelled); only a superseded generation's landing is
+        // dropped. isStale() cannot distinguish those two — it treats a
+        // canceled generation as stale — so compare generation tokens instead.
+        if ( generation != self->activeGeneration() )
+          return;
+        self->deliverResult( items );
+      } );
+    }
+    catch ( ... )
+    {
+      marshalTo( self.data(), [self, generation]() {
+        if ( !self || generation != self->activeGeneration() )
+          return;
+        self->deliverExaminationInternalError();
+      } );
+    }
   } );
 }
 
@@ -451,6 +465,15 @@ void DataDoctorDialog::deliverResult( std::vector<DoctorBatchItem> items )
   m_summaryLabel->setText( m_summary );
   updateButtons();
   emit examinationFinished( completed, cancelledCount, timedOut );
+}
+
+void DataDoctorDialog::deliverExaminationInternalError()
+{
+  m_busy = false;
+  m_summaryLabel->setText( tr( "Examination failed: an internal error ended the batch. "
+                               "No verdicts were produced." ) );
+  updateButtons();
+  emit examinationFinished( 0, 0, 0 );
 }
 
 void DataDoctorDialog::populateFindings( const std::vector<DoctorBatchItem> &items )

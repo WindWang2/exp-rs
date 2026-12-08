@@ -766,8 +766,9 @@ The dialog is on the thin-client scan list (`test_ui_task_center_contract`).
 Phase 2 (feature-platform-capabilities-phase2) extends the same shape: the
 panel runs the batch through the concurrent kernel entry
 `runBatchConcurrent` (bounded at 2 workers, results in input order,
-identical per-file semantics; the sequential `runBatch` stays for the CLI
-and phase-1 parity). Report export writes the panel's landed result as a
+identical per-file semantics; the sequential `runBatch` remains for
+phase-1 parity — the CLI's `data-doctor run` uses the same concurrent
+entry). Report export writes the panel's landed result as a
 `sicnu.doctor-report/1` document (`inputs[] / findings[] / summary /
 generatedAt` epoch ms) or its escaped HTML rendering — both rendered by the
 Qt-free `data_doctor_report_render.*` so the CLI `data-doctor report`

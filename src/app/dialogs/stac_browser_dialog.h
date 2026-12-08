@@ -106,6 +106,9 @@ private:
     // scan pool + marshal, so no extra locking is needed for these members).
     void launchCogBatch(const QStringList &urls);
     void deliverCogBatch(const QByteArray &batchJson);
+    /// Honest terminal state when the pool task body itself unwinds (review
+    /// A-2): resets the running state instead of a silent stuck panel.
+    void deliverCogBatchInternalError();
     bool m_cogBatchRunning = false;
     quint64 m_cogBatchGeneration = 0;
     QVariantMap m_lastCogBatchReport;  // parsed kind "cog_batch" document

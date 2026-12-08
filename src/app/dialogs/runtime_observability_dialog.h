@@ -97,6 +97,7 @@ class RuntimeObservabilityDialog : public QWidget
     QStringList m_knownFaultNames;
     std::deque<std::pair<qint64, QStringList>> m_faultWindow;
     QStringList m_activeAlerts;
+    QString m_lastAlertKey;  ///< edge detection: notify only on set changes
 };
 
 } // namespace sicnu::app

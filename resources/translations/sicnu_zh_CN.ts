@@ -1547,6 +1547,10 @@ ternary conditionals (b1 &gt; x ? true : false) and math functions (sin/cos/exp/
 <context>
     <name>DataDoctorDialog</name>
     <message>
+        <source>Examination failed: an internal error ended the batch. No verdicts were produced.</source>
+        <translation>检查失败:内部错误终止了批量检查,未产生任何结论。</translation>
+    </message>
+    <message>
         <source>Export Report (JSON)…</source>
         <translation>导出报告(JSON)…</translation>
     </message>
@@ -95836,6 +95840,18 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
 </context>
 <context>
     <name>StacBrowserDialog</name>
+    <message>
+        <source>COG checks are still running — start the batch once they finish.</source>
+        <translation>COG 校验仍在进行,请在结束后再启动批量校验。</translation>
+    </message>
+    <message>
+        <source>COG batch superseded by a new search.</source>
+        <translation>COG 批量校验已被新搜索取代。</translation>
+    </message>
+    <message>
+        <source>COG batch failed: an internal error ended the batch. No verdicts were produced.</source>
+        <translation>COG 批量校验失败:内部错误终止了批量,未产生任何结论。</translation>
+    </message>
     <message>
         <source>cancelled</source>
         <translation>已取消</translation>

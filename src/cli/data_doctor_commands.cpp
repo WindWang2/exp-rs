@@ -48,13 +48,19 @@ constexpr const char *kRunUsage =
 constexpr const char *kReportUsage =
     "usage: data-doctor report <in> --format html|json --out <path>";
 
-/// Reads @p path as a strict single JSON document; false when unreadable/unparseable.
+/// Reads @p path as a strict single JSON document; false when unreadable,
+/// over the size budget, or unparseable.
 bool readJsonDocument( const QString &path, Json::Value &doc )
 {
     QFile file( path );
     if ( path.isEmpty() || !file.open( QIODevice::ReadOnly ) )
         return false;
     const QByteArray bytes = file.readAll();
+    // `report` re-renders run outputs, which live in the low KiB range; a
+    // 50 MiB budget is generous headroom, not a data plane (review C-2).
+    constexpr qint64 kMaxInputBytes = 50 * 1024 * 1024;
+    if ( bytes.size() > kMaxInputBytes )
+        return false;
     std::istringstream stream( std::string( bytes.constData(), static_cast<std::size_t>( bytes.size() ) ) );
     Json::CharReaderBuilder builder;
     std::string errors;
@@ -77,12 +83,18 @@ int runSubcommand( const QStringList &paths, int timeoutSeconds, const CliIO &io
         []( const std::string & ) { return cliIsInterrupted(); }, 2 );
 
     const Json::Value report = sicnu::geo::renderDoctorReportJson( items );
-    const bool interrupted =
-        report["summary"]["cancelled"].asInt() == static_cast<Json::Int>( items.size() ) &&
-        cliIsInterrupted();
+    // Exit 4 speaks about the PROCESS (SIGINT/cooperative stop), not about
+    // how far the batch got: a partially completed batch interrupted by the
+    // operator still returns Cancelled — the completed reports ride along in
+    // the document (review S1: the mapping must hold in --json mode too,
+    // which is exactly the mode scripts consume).
+    const bool interrupted = cliIsInterrupted();
 
     if ( io.json || io.jsonLines )
-        return io.finish( true, "data-doctor", report, exprs_ns::exitCodeValue( exprs_ns::ExitCode::Ok ) );
+        return io.finish( !interrupted, "data-doctor", report,
+                          interrupted
+                              ? exprs_ns::exitCodeValue( exprs_ns::ExitCode::Cancelled )
+                              : exprs_ns::exitCodeValue( exprs_ns::ExitCode::Ok ) );
 
     // Text report: one honest line per state-bearing row, then the summary.
     for ( const Json::Value &finding : report["findings"] )
@@ -124,11 +136,29 @@ int reportSubcommand( const QString &inputPath, const QString &format, const QSt
                            "produce one with: data-doctor run <path…> --json > report.json" );
     }
 
+    // A structurally hostile document (object/array where the renderer wants
+    // string/int) must answer exit 6 like any other unusable input — the
+    // same threat model the MCP surface guards at its dispatch (review C-1):
+    // jsoncpp raises LogicError on typed member access, and an uncaught one
+    // would abort the process instead of answering the contract.
     std::string payload;
-    if ( format == QLatin1String( "html" ) )
-        payload = sicnu::geo::renderDoctorReportHtmlFromDoc( doc );
-    else
-        payload = Json::writeString( Json::StreamWriterBuilder(), doc ); // normalized passthrough
+    try
+    {
+        if ( format == QLatin1String( "html" ) )
+            payload = sicnu::geo::renderDoctorReportHtmlFromDoc( doc );
+        else
+            payload = Json::writeString( Json::StreamWriterBuilder(), doc ); // normalized passthrough
+    }
+    catch ( const Json::LogicError &e )
+    {
+        return usageError( io, "data-doctor report",
+                           std::string( "input document is not a usable sicnu.doctor-report/1 "
+                                        "document (type mismatch): " ) +
+                               e.what(),
+                           "a well-typed sicnu.doctor-report/1 document",
+                           inputPath.toStdString(),
+                           "produce one with: data-doctor run <paths> --json > report.json" );
+    }
 
     std::ofstream out( outPath.toStdString(), std::ios::binary );
     if ( !out.is_open() )
@@ -164,9 +194,12 @@ int reportSubcommand( const QString &inputPath, const QString &format, const QSt
 
 int commandDataDoctor( QStringList args, const CliIO &io )
 {
-    const bool asJson = io.json || io.jsonLines;
-    if ( asJson )
-        args.removeAll( QStringLiteral( "--json" ) ); // consumed by main's CliIO wiring
+    // All four global envelope flags must leave the argument list before
+    // subcommand parsing (review S2): --json-lines/--quiet/--progress-json
+    // would otherwise fall into the unknown-argument path as usage errors.
+    // extractGlobalFlags is the shared inline in cli_commands.h (the same
+    // idiom the session/lab/dataset command families use).
+    extractGlobalFlags( args );
 
     if ( args.isEmpty() )
         return usageError( io, "data-doctor", "no data-doctor subcommand given",

@@ -267,6 +267,19 @@ void StacBrowserDialog::populateResults(const QVariantList &features, bool appen
     if (!append) {
         m_resultsTable->setRowCount(0);
         m_featureData.clear();
+        // A fresh page invalidates the row mapping an in-flight batch would
+        // land against (review A-4): stop the batch and supersede its
+        // generation so a late landing can never paint stale verdicts onto
+        // same-URL rows of the new page.
+        cancelCogBatch();
+        m_cogBatchGeneration = sicnu::app::RsScanPool::instance().nextGeneration(this);
+        if (m_cogBatchRunning) {
+            m_cogBatchRunning = false;
+            m_batchCancelButton->hide();
+            m_batchPageButton->setEnabled(true);
+            m_batchItemButton->setEnabled(true);
+            m_batchProgressLabel->setText(tr("COG batch superseded by a new search."));
+        }
     }
     const int startRow = m_featureData.size();
     m_resultsTable->setRowCount(startRow + features.size());
@@ -553,15 +566,26 @@ QStringList StacBrowserDialog::collectItemCogUrls( int row ) const
 
 void StacBrowserDialog::validatePageCogs()
 {
-    if ( m_cogBatchRunning )
+    // The GOAL's cap of 4 concurrent COG validations covers the batch AND the
+    // automatic per-row checks together (review A-3): a launch during
+    // in-flight per-row work would stack 4 batch workers on top of them.
+    if ( m_cogBatchRunning || m_cogValidationsInFlight > 0 )
+    {
+        m_batchProgressLabel->setText(
+            tr( "COG checks are still running — start the batch once they finish." ) );
         return;
+    }
     launchCogBatch( collectPageCogUrls() );
 }
 
 void StacBrowserDialog::validateSelectedItemCogs()
 {
-    if ( m_cogBatchRunning )
+    if ( m_cogBatchRunning || m_cogValidationsInFlight > 0 )
+    {
+        m_batchProgressLabel->setText(
+            tr( "COG checks are still running — start the batch once they finish." ) );
         return;
+    }
     const int row = m_resultsTable->currentRow();
     if ( row < 0 || row >= m_featureData.size() )
     {
@@ -622,39 +646,64 @@ void StacBrowserDialog::launchCogBatch( const QStringList &urls )
         stdUrls.push_back( url.toStdString() );
 
     pool.pool().start( [self, generation, ownerKey, stdUrls = std::move( stdUrls )]() {
-        sicnu::geo::CogBatchOptions options; // GOAL budgets: 4 workers, 20 s / asset
-        options.perAsset.timeoutSeconds = 20;
-        const std::vector<sicnu::geo::CogBatchItem> items = sicnu::geo::validateCogBatch(
-            stdUrls, options,
-            [generation, ownerKey]( const std::string & ) {
-                return sicnu::app::RsScanPool::instance().isStale( generation, ownerKey );
-            },
-            [self, generation]( int done, int total ) {
-                // Progress from the kernel's worker threads lands on the GUI
-                // thread; a superseded/hidden batch stops painting.
-                sicnu::app::ui_callback::marshalTo(
-                    self.data(), [self, generation, done, total]() {
-                        if ( !self || generation != self->m_cogBatchGeneration )
-                            return;
-                        self->m_batchProgressLabel->setText(
-                            StacBrowserDialog::tr( "Validating %1/%2 asset(s)…" )
-                                .arg( done )
-                                .arg( total ) );
-                    } );
-            } );
+        // va_source discipline: the task body must ALWAYS land something — a
+        // dead batch must never leave m_cogBatchRunning stuck true with the
+        // buttons disabled and no error reported (review A-2).
+        try
+        {
+            sicnu::geo::CogBatchOptions options; // GOAL budgets: 4 workers, 20 s / asset
+            options.perAsset.timeoutSeconds = 20;
+            const std::vector<sicnu::geo::CogBatchItem> items = sicnu::geo::validateCogBatch(
+                stdUrls, options,
+                [generation, ownerKey]( const std::string & ) {
+                    return sicnu::app::RsScanPool::instance().isStale( generation, ownerKey );
+                },
+                [self, generation]( int done, int total ) {
+                    // Progress from the kernel's worker threads lands on the GUI
+                    // thread; a superseded/hidden batch stops painting.
+                    sicnu::app::ui_callback::marshalTo(
+                        self.data(), [self, generation, done, total]() {
+                            if ( !self || generation != self->m_cogBatchGeneration )
+                                return;
+                            self->m_batchProgressLabel->setText(
+                                StacBrowserDialog::tr( "Validating %1/%2 asset(s)…" )
+                                    .arg( done )
+                                    .arg( total ) );
+                        } );
+                } );
 
-        Json::Value doc = sicnu::geo::cogBatchReportToJson( items );
-        Json::StreamWriterBuilder builder;
-        builder["indentation"] = "";
-        const QByteArray json(
-            QString::fromStdString( Json::writeString( builder, doc ) ).toUtf8() );
-        sicnu::app::ui_callback::marshalTo(
-            self.data(), [self, generation, json]() {
-                if ( !self || generation != self->m_cogBatchGeneration )
-                    return; // superseded by a newer batch or a hidden dialog
-                self->deliverCogBatch( json );
-            } );
+            Json::Value doc = sicnu::geo::cogBatchReportToJson( items );
+            Json::StreamWriterBuilder builder;
+            builder["indentation"] = "";
+            const QByteArray json(
+                QString::fromStdString( Json::writeString( builder, doc ) ).toUtf8() );
+            sicnu::app::ui_callback::marshalTo(
+                self.data(), [self, generation, json]() {
+                    if ( !self || generation != self->m_cogBatchGeneration )
+                        return; // superseded by a newer batch or a hidden dialog
+                    self->deliverCogBatch( json );
+                } );
+        }
+        catch ( ... )
+        {
+            sicnu::app::ui_callback::marshalTo(
+                self.data(), [self, generation]() {
+                    if ( !self || generation != self->m_cogBatchGeneration )
+                        return;
+                    self->deliverCogBatchInternalError();
+                } );
+        }
     } );
+}
+
+void StacBrowserDialog::deliverCogBatchInternalError()
+{
+    m_cogBatchRunning = false;
+    m_batchCancelButton->hide();
+    m_batchPageButton->setEnabled( true );
+    m_batchItemButton->setEnabled( true );
+    m_batchProgressLabel->setText(
+        tr( "COG batch failed: an internal error ended the batch. No verdicts were produced." ) );
 }
 
 void StacBrowserDialog::deliverCogBatch( const QByteArray &batchJson )

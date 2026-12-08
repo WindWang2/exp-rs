@@ -6,6 +6,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <exception>
 #include <thread>
 #include <utility>
 
@@ -41,7 +42,29 @@ CogBatchItem runOneAsset( const std::string &url, const CogBatchOptions &options
 
   CogBatchItem item;
   item.url = url;
-  item.report = validateCogRemote( url, assetOptions );
+  // validateCogRemote catches its own GeoError layer, but the concurrent
+  // runner must keep its "one usable report per asset" promise against any
+  // other unwinding (transport/allocator) too — an exception escaping a bare
+  // std::thread worker would terminate the whole process (review A-1; same
+  // hardening the doctor batch carries in runOneFile).
+  try
+  {
+    item.report = validateCogRemote( url, assetOptions );
+  }
+  catch ( const std::exception &e )
+  {
+    item.report = CogRemoteReport{};
+    item.report.url = url;
+    item.report.state = "unreachable";
+    item.report.reason = std::string( "validation aborted by an internal exception: " ) + e.what();
+  }
+  catch ( ... )
+  {
+    item.report = CogRemoteReport{};
+    item.report.url = url;
+    item.report.state = "unreachable";
+    item.report.reason = "validation aborted by an unknown internal exception";
+  }
   item.state = item.report.state;
   item.reason = item.report.reason;
 

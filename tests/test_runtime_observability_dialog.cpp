@@ -167,7 +167,10 @@ TEST_CASE( "RuntimeObservabilityDialog exports the most recent metrics records",
     CHECK( doc["records"][4]["run"].asString() == "run-6" ); // most recent last
   }
 
-  // Honest refusals: nothing exported without a sink / with an empty path.
+  // Honest refusals: nothing exported without a sink / with an empty path /
+  // with an unknown format (closed format set, review S4).
+  CHECK_FALSE( dialog.exportMetrics( dir.filePath( QStringLiteral( "x.yaml" ) ),
+                                     QStringLiteral( "yaml" ), 5 ) );
   trace::Trace::install( nullptr );
   CHECK_FALSE( dialog.exportMetrics( dir.filePath( QStringLiteral( "none.csv" ) ),
                                      QStringLiteral( "csv" ), 5 ) );

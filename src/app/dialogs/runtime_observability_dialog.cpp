@@ -47,9 +47,14 @@ constexpr int kPollIntervalMs = 1000;
 /// preferences/observability/*; absent keys keep the GOAL defaults.
 int observabilityPreference( const char *key, int fallback )
 {
-  return QSettings().value( QStringLiteral( "preferences/observability/%1" ).arg( QLatin1String( key ) ),
-                            fallback )
-    .toInt();
+  const QVariant value =
+    QSettings().value( QStringLiteral( "preferences/observability/%1" ).arg( QLatin1String( key ) ),
+                       fallback );
+  // A corrupted/non-numeric key would read as 0 and silently flip every
+  // threshold into its "disabled" sentinel (review D-1): fall back instead.
+  bool ok = false;
+  const int parsed = value.toInt( &ok );
+  return ok ? parsed : fallback;
 }
 
 /// GOAL budget: one export carries the most recent N records (cap 10,000 in
@@ -428,19 +433,22 @@ void RuntimeObservabilityDialog::evaluateAlerts()
 
   QStringList rendered;
   for ( const sicnu::runtime::observability::ObservabilityAlert &alert : alerts )
-  {
     rendered << QString::fromStdString( alert.code ) + QStringLiteral( ": " ) +
       QString::fromStdString( alert.message );
-    emit observabilityAlertRaised( QString::fromStdString( alert.code ),
-                                   QString::fromStdString( alert.message ) );
+  // Edge detection (review D-2): a steady condition must not re-emit the same
+  // alert every poll tick — notify (signal + status bar) only when the alert
+  // set changed. The summary label always reflects the current set.
+  const QString alertKey = rendered.join( QStringLiteral( "\n" ) );
+  if ( alertKey != m_lastAlertKey )
+  {
+    for ( const sicnu::runtime::observability::ObservabilityAlert &alert : alerts )
+      emit observabilityAlertRaised( QString::fromStdString( alert.code ),
+                                     QString::fromStdString( alert.message ) );
     // Status-bar notice on the host window when the panel is docked into one
     // (offscreen tests have no host window — they read activeAlertsForTests).
-    if ( QMainWindow *host = qobject_cast<QMainWindow *>( window() ) )
-      host->statusBar()->showMessage(
-        QStringLiteral( "[%1] %2" )
-          .arg( QString::fromStdString( alert.code ),
-                QString::fromStdString( alert.message ) ),
-        5000 );
+    if ( QMainWindow *host = qobject_cast<QMainWindow *>( window() ); host && !rendered.isEmpty() )
+      host->statusBar()->showMessage( rendered.join( QStringLiteral( "; " ) ), 5000 );
+    m_lastAlertKey = alertKey;
   }
   m_activeAlerts = rendered;
   m_alertSummary->setText( rendered.isEmpty()
@@ -481,6 +489,11 @@ bool RuntimeObservabilityDialog::exportMetrics( const QString &filePath, const Q
     records.push_back( std::move( entry ) );
   }
 
+  // Closed format set (review S4 — same discipline as exportReport): an
+  // unknown format refuses honestly instead of falling back to JSON under
+  // the wrong extension.
+  if ( format != QLatin1String( "csv" ) && format != QLatin1String( "json" ) )
+    return false;
   const std::vector<sicnu::runtime::observability::ObservabilityExportRecord> recent =
     sicnu::runtime::observability::recentExportRecords( records, limit );
   std::ofstream out( filePath.toStdString(), std::ios::binary );

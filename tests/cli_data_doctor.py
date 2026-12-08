@@ -15,9 +15,11 @@ Checked families (gate: run --json 非空 / 缺参 = E-6 / report 双向 / 转�
 """
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 
 EXIT_OK = 0
 EXIT_INVALID_INPUT = 6
@@ -172,6 +174,95 @@ def main():
         code, _, _, _ = run_cli(cli, "data-doctor", "report", text_report,
                                 "--format", "json", "--out", os.path.join(tmp, "y.json"))
         check("report non-JSON input exits 6", code == EXIT_INVALID_INPUT, f"exit={code}")
+
+        # Type-hostile document: kind matches, but fields carry the wrong
+        # JSON types (review C-1). The renderer must answer exit 6, never an
+        # uncaught jsoncpp LogicError (which would abort the process).
+        hostile_types = {"kind": "sicnu.doctor-report", "schema": "sicnu.doctor-report/1",
+                         "generatedAt": 1765267200000,
+                         "summary": {"total": {"n": 1}, "completed": 0, "cancelled": 0,
+                                     "timeout": 0, "errors": 0, "warnings": 0},
+                         "inputs": [], "findings": "not-an-array"}
+        hostile_types_path = os.path.join(tmp, "hostile_types.json")
+        with open(hostile_types_path, "w") as f:
+            json.dump(hostile_types, f)
+        code, _, _, _ = run_cli(cli, "data-doctor", "report", hostile_types_path,
+                                "--format", "html", "--out", os.path.join(tmp, "z.html"))
+        check("report type-hostile input exits 6 (no abort)", code == EXIT_INVALID_INPUT, f"exit={code}")
+
+        # --json-lines is one of the four global flags: it must be stripped
+        # from the argument list, not answered as an unknown argument (S2).
+        code, env, _, _ = run_cli(cli, "data-doctor", "run", garbage, "--json-lines")
+        check("run --json-lines accepted (envelope ok)", code == EXIT_OK
+              and bool(env) and env.get("ok") is True, f"exit={code}")
+
+        # SIGINT mid-batch -> exit 4 in --json mode too (review S1): a big
+        # enough batch is still running when the signal lands; the inputs
+        # examined so far ride along in the envelope's report. Two attempts
+        # with different signal delays keep the timing robust across host
+        # speeds (only "batch finished before the signal" counts as a failed
+        # attempt; the contract assertion itself never weakens).
+        slow_dir = os.path.join(tmp, "slow")
+        os.makedirs(slow_dir, exist_ok=True)
+        # Minimal but VALID 32x32 8-bit TIFFs (struct-packed by hand — no
+        # third-party dependency): a real doctor pass over each one costs
+        # milliseconds, so an 8000-file batch runs for tens of seconds and
+        # the signal reliably lands mid-batch on any host.
+        import struct as _struct
+
+        def make_tiff(path, w=32, h=32):
+            ifd_size = 2 + 10 * 12 + 4
+            strip_offset = 8 + ifd_size
+            data_len = w * h
+            ifd = _struct.pack("<H", 10)
+            for tag in (256, 257, 258, 259, 262):
+                ifd += _struct.pack("<HHI", tag, 3, 1) + _struct.pack("<HH", {256: w, 257: h, 258: 8, 259: 1, 262: 1}[tag], 0)
+            ifd += _struct.pack("<HHII", 273, 4, 1, strip_offset)
+            ifd += _struct.pack("<HHI", 277, 3, 1) + _struct.pack("<HH", 1, 0)
+            ifd += _struct.pack("<HHI", 278, 3, 1) + _struct.pack("<HH", h, 0)
+            ifd += _struct.pack("<HHII", 279, 4, 1, data_len)
+            ifd += _struct.pack("<HHI", 284, 3, 1) + _struct.pack("<HH", 1, 0)
+            ifd += _struct.pack("<I", 0)
+            strip = (bytes(range(256)) * ((data_len // 256) + 1))[:data_len]
+            with open(path, "wb") as f:
+                f.write(_struct.pack("<2sHI", b"II", 42, 8) + ifd + strip)
+
+        for i in range(2000):
+            make_tiff(os.path.join(slow_dir, f"g{i}.tif"))
+        # `run` treats each argument as one path and does NOT expand
+        # directories — the batch inputs are the files themselves.
+        slow_files = sorted(os.path.join(slow_dir, f) for f in os.listdir(slow_dir))
+        sigint_ok = False
+        envelope = None
+        for delay in (2.0, 1.0):
+            proc = subprocess.Popen(
+                [cli, "data-doctor", "run", *slow_files, "--json"],
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+            time.sleep(delay)
+            proc.send_signal(signal.SIGINT)
+            try:
+                out, _ = proc.communicate(timeout=300)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                out, _ = proc.communicate()
+            envelope = None
+            for line in (out or "").splitlines():
+                line = line.strip()
+                if line.startswith("{"):
+                    try:
+                        envelope = json.loads(line)
+                    except json.JSONDecodeError:
+                        pass
+            if proc.returncode == 4 and envelope is not None:
+                sigint_ok = True
+                break
+            # exit 0 = the batch outran the signal: retry with a shorter delay
+        check("SIGINT mid-batch exits 4 in --json mode", sigint_ok,
+              f"exit={proc.returncode}")
+        check("SIGINT envelope reports not-ok with partial report",
+              sigint_ok and envelope.get("ok") is False
+              and (envelope.get("data") or {}).get("summary", {}).get("total", 0) == 2000,
+              f"ok={envelope and envelope.get('ok')}")
 
     finally:
         import shutil

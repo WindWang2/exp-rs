@@ -95,3 +95,26 @@ TDD 红灯记录:首跑 10/12,两红灯 → (1) 测试断言过严(转义后惰�
 ## 存在性断言(runbook 6;goal-template 命令逐字)
 
 断言 1(skills 路径):输出空 → PASS。断言 2(docs/review/planning 路径):输出空 → PASS。
+
+## Phase 7 — 交叉复核
+
+| 项 | 结果 |
+| --- | --- |
+| 子代理 #2(对抗审查,Explore 只读,2.21M tokens) | 完成:1×P2(C-1)+ 8×P3(A-1..A-4/C-2/D-1/D-2),Face 2(HTML 注入)与 Face 5(schema 一致性)零发现,无 P0/P1;报告全文回填 REVIEW_LOG 审查 #1 |
+| 子代理 #3(Standards 审查,Explore 只读,4.02M tokens) | 完成:1×P1(S1)+ 1×P2(S2)+ 7×P3;gate 10 条复核 9 PASS(gate 9 前置条件随回填满额);报告全文回填 REVIEW_LOG 审查 #2 |
+| 子代理 #3(基线审计,Phase 0) | 早已完成(BASELINE §6.1)——三份独立审查齐备 |
+
+## Phase 8 — 复核发现修复(2026-12-09)
+
+全部 20 项发现处置:P0/P1 = 0;P2×3 与 P3×14 fixed,P3×3 justified(S3 信号零消费者/S5 基线缺译补齐/E-1 zh 数据面)。逐项见 REVIEW_LOG 三表。
+
+修复文件:`data_doctor_commands.cpp`(S1 退出码/S2 extractGlobalFlags/C-1 try-catch/C-2 50 MiB 预算)、`cog_batch.{h,cpp}`(A-1 catch-all/S8 注释)、`data_doctor_dialog.{h,cpp}`(A-2 内部错误终态)、`stac_browser_dialog.{h,cpp}`(A-2/A-3/A-4)、`runtime_observability_dialog.{h,cpp}`(D-1/D-2/S4)、`docs/ui-architecture.md`(S9)、`docs/cli/data-doctor.md`(S1/S2 措辞)、`CHANGELOG.md`(S6)、`.ts`(+4 新串)。
+
+| 复验 | 结果 |
+| --- | --- |
+| 受影响 C++ 套件 | doctor_dialog 6/6 · runtime_observability_dialog 6/6 · stac_cog_batch 7/7 · observability_export 7/7 |
+| `cli_data_doctor` | **100%**(22 检查;SIGINT 用例:2000 个手工构造有效 TIFF,3 处真缺陷修复后通过——目录不展开改为文件清单传参/24000 垃圾文件仍过快改有效 TIFF/SIGINT 延迟参数化) |
+| gate 6 组合 | **47/47 = 100%** |
+| node --test / 翻译门 / gate 9 / gate 10 / 面板禁词 / cli_commands +行数 | 3/3 · PASS · 0 · 0 · 0 · 6 |
+
+git status --porcelain(Phase 8 提交前):7 文件修改 + 测试 2 文件 + 规划 3 文件,全部属于上述修复清单;提交后为空。

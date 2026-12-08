@@ -10,8 +10,9 @@
     from an atomic index; results are placed back in input order
   * per-asset wall-clock budget (GOAL: ≤ 20 s): enforced at the phase
     boundaries the kernel exposes through its cancelled predicate — an asset
-    whose budget runs out reports state "unreachable" with detail "timeout"
-    and NEVER blocks the remaining assets (GOAL failure-handling default)
+    whose budget runs out reports state "unreachable" with the distinguishing
+    reason "Per-asset budget of N s exhausted at a phase boundary…" and NEVER
+    blocks the remaining assets (GOAL failure-handling default)
   * @p cancelled(url) is the batch-level stop predicate, invoked concurrently
     from worker threads (thread-safe callers only, e.g. RsScanPool::isStale);
     a cancelled asset reports state "cancelled" with no open performed
