@@ -2989,6 +2989,35 @@ target_include_directories(test_mcp_prompts PRIVATE
 set_target_properties(test_mcp_prompts PROPERTIES AUTOMOC ON RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 sicnu_discover_tests(test_mcp_prompts TEST_PREFIX "test_mcp_prompts::")
 
+# Phase-2 WP E — prompts argument schemas + localized descriptions (same
+# in-process compile pattern as test_mcp_prompts).
+add_executable(test_mcp_prompts_schema agent/test_mcp_prompts_schema.cpp ../src/agent/mcp_server.cpp ../src/app/shell/processing_job_adapter.cpp)
+target_link_libraries(test_mcp_prompts_schema PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  qgis_gui
+  sicnu_processing
+  sicnu_task_center
+  sicnu_data
+  sicnu_agent
+  Sicnu::experiment
+  Sicnu::experiment_bridge
+  GDAL::GDAL
+  Sicnu::agent_ops
+  jsoncpp
+)
+target_compile_definitions(test_mcp_prompts_schema PRIVATE CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_include_directories(test_mcp_prompts_schema PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_mcp_prompts_schema PROPERTIES AUTOMOC ON RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+sicnu_discover_tests(test_mcp_prompts_schema TEST_PREFIX "test_mcp_prompts_schema::")
+
 # R14-C: run_workflow / resume_workflow server-side cancellation over the
 # real protocol entry (same compile-in-process pattern as test_mcp_server).
 add_executable(test_r14_C_mcp_workflow_cancel test_r14_C_mcp_workflow_cancel.cpp ../src/agent/mcp_server.cpp ../src/app/shell/processing_job_adapter.cpp)

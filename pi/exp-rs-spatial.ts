@@ -1060,7 +1060,7 @@ export default async function (pi: ExtensionAPI) {
       name: "exprs_list_prompts",
       label: "exp-rs exprs_list_prompts",
       description:
-        "[exp-rs exprs_list_prompts] List the harness recipe catalog as MCP prompts: each entry is { name: 'recipe/<id>', title, description, arguments } with the recipe's declared slots as arguments. Opt-in pagination: limit (clamped to 1-100, default 50) + numeric cursor continuation.",
+        "[exp-rs exprs_list_prompts] List the harness recipe catalog as MCP prompts: each entry is { name: 'recipe/<id>', title, description, descriptionLocale: { en, zh }, arguments } with the recipe's declared slots as arguments; each argument carries { name, description, required, schema } where schema is the machine-readable JSON-Schema contract for the slot binding (type string + x-sicnu-slot-kind). Opt-in pagination: limit (clamped to 1-100, default 50) + numeric cursor continuation.",
       parameters: {
         type: "object",
         properties: {
@@ -1083,7 +1083,7 @@ export default async function (pi: ExtensionAPI) {
       name: "exprs_get_prompt",
       label: "exp-rs exprs_get_prompt",
       description:
-        "[exp-rs exprs_get_prompt] Render one recipe prompt. name must be 'recipe/<recipe_id>'; arguments keys must match the recipe's declared slots (required slots must be bound). Returns the rendered user message (path-safe text, max 64 KiB). Unknown prompt / unknown argument / missing required slot is a typed -32602 error.",
+        "[exp-rs exprs_get_prompt] Render one recipe prompt. name must be 'recipe/<recipe_id>'; arguments keys must match the recipe's declared slots (required slots must be bound — each slot's schema is in the prompts/list entry, type string + x-sicnu-slot-kind). Returns the rendered user message (path-safe text, max 64 KiB) plus arguments[] carrying { name, description, required, schema } per slot. Unknown prompt / unknown argument / missing required slot is a typed -32602 error.",
       parameters: {
         type: "object",
         properties: {

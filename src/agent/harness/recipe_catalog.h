@@ -98,10 +98,27 @@ class RecipeCatalog {
     // its own and cannot duplicate the harness's resolver semantics.
 
     /// MCP prompt descriptors, sorted by name: [{name: "recipe/<recipe_id>",
-    /// title, description, arguments: [{name, description, required}]}]
-    /// (arguments = the recipe's declared slots). Empty array when the
-    /// catalog is not loaded.
+    /// title, description, descriptionLocale: {en, zh}, arguments:
+    /// [{name, description, required, schema}]}] (arguments = the recipe's
+    /// declared slots). `descriptionLocale.en` is the catalog description,
+    /// `zh` the recipe-declared zh description when present (fallback en).
+    /// Each argument's `schema` is the single JSON-Schema document this build
+    /// can honestly state for a slot binding (see slotArgumentSchema).
+    /// Empty array when the catalog is not loaded.
     Json::Value promptSummaries() const;
+
+    /// The per-argument schema projection (phase-2 WP E): slot bindings are
+    /// dataset reference strings, so the schema is {"type": "string"} plus
+    /// the slot's kind under the "x-sicnu-slot-kind" extension key and the
+    /// slot description. @p slot must be a recipe slot object {name, kind?,
+    /// description?, required?}.
+    static Json::Value slotArgumentSchema( const Json::Value &slot );
+
+    /// Phase-2 WP E: the arguments array for the prompts/get surface —
+    /// [{name, description, required, schema}] projected from the recipe's
+    /// declared slots (the same projection promptSummaries carries). Returns
+    /// an empty array with a typed @p error for an unknown prompt name.
+    Json::Value promptArguments( const std::string &promptName, HarnessError &error ) const;
 
     /// Renders the prompts/get message text for "recipe/<recipe_id>" with
     /// caller-supplied argument values echoed verbatim. @p arguments keys

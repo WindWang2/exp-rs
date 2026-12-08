@@ -438,6 +438,19 @@ bool parsePromptName( const std::string &promptName, std::string &recipeId )
 
 } // namespace
 
+Json::Value RecipeCatalog::slotArgumentSchema( const Json::Value &slot )
+{
+  // Slot bindings are dataset reference strings end to end (instantiateRecipe
+  // binds them as strings; the resolver dereferences at execution time), so
+  // the one honest JSON-Schema statement is "string" — the declared kind and
+  // description ride along as metadata, never as invented validation rules.
+  Json::Value schema( Json::objectValue );
+  schema["type"] = "string";
+  schema["x-sicnu-slot-kind"] = slot.get( "kind", "" ).asString();
+  schema["description"] = slot.get( "description", "" ).asString();
+  return schema;
+}
+
 Json::Value RecipeCatalog::promptSummaries() const
 {
   Json::Value prompts( Json::arrayValue );
@@ -452,7 +465,20 @@ Json::Value RecipeCatalog::promptSummaries() const
     prompt["name"] = "recipe/" + id;
     prompt["title"] = recipe.get( "title", "" ).asString();
     const std::string description = recipe.get( "description", "" ).asString();
-    prompt["description"] = description.empty() ? recipe.get( "intent", "" ).asString() : description;
+    const std::string english =
+      description.empty() ? recipe.get( "intent", "" ).asString() : description;
+    prompt["description"] = english;
+    // Phase-2 WP E: localized description projection. zh comes from the
+    // recipe's declared zh fields when authored; en is always present and zh
+    // falls back to it (never a guess, never an empty locale entry).
+    Json::Value locale( Json::objectValue );
+    locale["en"] = english;
+    const std::string zh = recipe.get( "description_zh", "" ).asString();
+    locale["zh"] = zh.empty() ? recipe.get( "intent_zh", "" ).asString() : zh;
+    if ( locale["zh"].asString().empty() )
+      locale["zh"] = english;
+    prompt["descriptionLocale"] = locale;
+
     Json::Value arguments( Json::arrayValue );
     for ( const auto &slot : recipe.get( "slots", Json::Value( Json::arrayValue ) ) )
     {
@@ -460,12 +486,42 @@ Json::Value RecipeCatalog::promptSummaries() const
       argument["name"] = slot.get( "name", "" ).asString();
       argument["description"] = slot.get( "description", "" ).asString();
       argument["required"] = slot.get( "required", true ).asBool();
+      argument["schema"] = slotArgumentSchema( slot );
       arguments.append( argument );
     }
     prompt["arguments"] = arguments;
     prompts.append( prompt );
   }
   return prompts;
+}
+
+Json::Value RecipeCatalog::promptArguments( const std::string &promptName,
+                                            HarnessError &error ) const
+{
+  std::string recipeId;
+  if ( !parsePromptName( promptName, recipeId ) )
+  {
+    error = HarnessError::make( error_codes::kInvalidParameter,
+                                "prompt name must be \"recipe/<recipe_id>\", got: " + promptName );
+    return {};
+  }
+  const Json::Value recipe = this->recipe( recipeId );
+  if ( recipe.isNull() )
+  {
+    error = HarnessError::make( error_codes::kToolNotFound, "Unknown prompt: " + promptName );
+    return {};
+  }
+  Json::Value arguments( Json::arrayValue );
+  for ( const auto &slot : recipe.get( "slots", Json::Value( Json::arrayValue ) ) )
+  {
+    Json::Value argument( Json::objectValue );
+    argument["name"] = slot.get( "name", "" ).asString();
+    argument["description"] = slot.get( "description", "" ).asString();
+    argument["required"] = slot.get( "required", true ).asBool();
+    argument["schema"] = slotArgumentSchema( slot );
+    arguments.append( argument );
+  }
+  return arguments;
 }
 
 /// Projected recipe prose on one line: a newline inside a catalog-authored

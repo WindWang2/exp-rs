@@ -3030,6 +3030,15 @@ QVariantMap McpServer::handlePromptsGet(const QString &name, const QVariantMap &
     QVariantMap result;
     result[QStringLiteral("description")] = QStringLiteral("Recipe prompt: ") + name;
     result[QStringLiteral("messages")] = QVariantList{ message };
+    // Phase-2 WP E: machine-readable argument contracts ride along so the
+    // model never guesses parameter shapes from prose — the same projection
+    // prompts/list carries (single source: RecipeCatalog).
+    sicnu::agent::harness::HarnessError argumentsError;
+    const Json::Value argumentDescriptors =
+        catalog.promptArguments(name.toStdString(), argumentsError);
+    if (argumentsError.summary.empty())
+        result[QStringLiteral("arguments")] =
+            sicnu::processing::jsonValueToVariant(argumentDescriptors);
     return result;
 }
 
