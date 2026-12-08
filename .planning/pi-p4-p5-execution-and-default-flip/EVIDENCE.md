@@ -43,15 +43,45 @@
 
 ### git status --porcelain（首次 commit 前）
 
-（commit 后回填）
+```text
+ M .gitignore
+?? .planning/pi-p4-p5-execution-and-default-flip/
+```
 
-## Phase 1 — 工作包 A：三 stage（2026-12-09）
+## Phase 1 — 工作包 A：三 stage（2026-12-09，Linux 形态）
 
-（Phase 1 执行后回填）
+| stage | 准备命令 | 退出码 | receipt / 结果 |
+| --- | --- | --- | --- |
+| Node 归档输入 | 复用本机既有归档（1.8 track 缓存）+ `sha256sum` 比对 master 锁 | 0 | `node-v24.22.3-linux-x64.tar.gz` = `061ec3e3062115705b56b51fa9cc330ab50d34b6969387d4e4b1a50c6809acc2` == `vendor/node/runtime.lock.json` x86_64-unknown-linux-gnu pin（零下载） |
+| Pi SDK（linux） | `python3 scripts/prepare_pi_runtime.py --destination build-logs/pi17-stages/sdk-linux --cache-dir build-logs/pi-vendor-cache --node-archive <上述归档>`（日志 `build-logs/stage-sdk-linux-1.log`） | 0 | `Prepared Pi 1.7.0 / Node 24.22.3`；receipt `build-logs/pi17-stages/sdk-linux/share/sicnu-geo-rs/pi-runtime.json` |
+| Pi product（linux） | `python3 scripts/prepare_pi_product.py --destination build-logs/pi17-stages/product-linux --sdk-stage build-logs/pi17-stages/sdk-linux` | 0 | `Prepared Pi product wrapper`；receipt `build-logs/pi17-stages/product-linux/share/sicnu-geo-rs/pi-product.json` |
+| Pi product verify | `prepare_pi_product.py --verify-stage … --sdk-stage …`（日志 `stage-product-verify-1.log`） | 0 | `integrity and SDK receipt binding passed` |
+| Python（linux） | `python3 scripts/prepare_python_runtime.py --destination build-logs/pi17-stages/python-linux --cache-dir build-logs/python-vendor-cache`（锁定 python-build-standalone CPython 3.12.16 x86_64-unknown-linux-gnu + hash-locked geospatial wheels；autonomy #5 stage 准备通道；日志 `stage-python-linux-1.log`） | 0 | `Prepared Python 3.12.16 and offline geospatial wheels`；receipt `build-logs/pi17-stages/python-linux/share/sicnu-geo-rs/python-runtime.json` |
 
-## Phase 2 — 工作包 B：P5 探针（2026-12-09）
+**Phase 1 结论（gate 1）**：三 stage 在本机以 **Linux 形态全部备齐**并各有 receipt（Pi 1.7.0 / Node 24.22.3 / CPython 3.12.16）。注意：上一波 D7「受管 CPython 3.12.16 Linux 宿主不可离线准备」的前提在 autonomy #5 联网 stage 通道下已被改变——本机现具备受管 3.12.16（python-linux stage），python mask oracle 的宿主映射结论以 Phase 3 实测为准。Windows 形态 stage（P5 搬迁/打包消费方）仍 not-executed（D12）。
+| Windows 形态三 stage | — | — | **not-executed**：本机无 Windows 归档输入与 Windows 消费方（P5 探针本机不可运行，D3/D6/D12）；不下载 Windows 归档（autonomy #5 清单外） |
 
-（Phase 2 执行后回填）
+说明：本 track 夹具（Pi acceptance TEST_CASE）自分期前缀、不消费外部 stage；上述 linux stage 是 gate 1 的备齐取证并验证 1.7.0 vendor 锁/补丁链在本机可复现。nppm 闭包复用本机 npm 缓存，registry 访问限于既有脚本锁定清单（--ignore-scripts）。
+
+## Phase 2 — 工作包 B：P5 探针（2026-12-09，本机 not-executed）
+
+| 检查 | 命令 | 退出码 | 结果 |
+| --- | --- | --- | --- |
+| 探针实跑尝试 | `pwsh scripts/pi_p5_release_probe.ps1 -Language en -OutDir build-logs/pi-p5-2ce21996` | **127** | `zsh: command not found: pwsh` → 解释器缺失，探针未执行 |
+| 解释器存在性 | `command -v pwsh powershell pwsh-preview` | 非 0 | 均不存在（BASELINE §6） |
+| 静态 guard 引用（自证，非运行） | `scripts/pi_p5_release_probe.ps1:81-83` | — | pwsh < 7.4 → `Write-Host '…nothing was executed.'; exit 3` |
+| 静态 guard 引用（自证，非运行） | `scripts/pi_p5_release_probe.ps1:137-142` | — | `-not $IsWindows` → `New-Report -Status 'not-executed' -Executed $false` + exit 3 |
+| 门控测试默认跳过 | `ctest -R test_pi_p4_real_model -j1`（build-dev 内） | 0 | `OK (skipped=1)`、`100% tests passed out of 1`（无 `SICNU_PI_P4_REAL` 门控 → 默认 skip，语义 ✓） |
+
+- 归因（autonomy #2 分类）：**环境缺失**（非脚本缺陷、非包内容缺陷）——探针 Windows-only by design（脚本头注释与 windows-packaging.md「Exit codes: … 3 the host cannot run the probe (non-Windows …)」）。
+- 处置：不安装未授权工具链（D3）；不修改探针脚本（静态审读未发现新缺陷）；gate 2 的 `path_isolated/system_node_found/system_python_found` 断言**不可达**，如实标注 not-executed（不伪造 guard 运行报告——上一波撤回先例）。
+- 矩阵「离线·搬迁」行 → **not-executed**（命令与退出码缺位即证据）。
+
+### git status --porcelain（Phase 1+2 commit 前）
+
+```text
+ M .planning/pi-p4-p5-execution-and-default-flip/EVIDENCE.md
+```
 
 ## Phase 3 — 工作包 C：P4 夹具 / 真实采样（2026-12-09）
 
