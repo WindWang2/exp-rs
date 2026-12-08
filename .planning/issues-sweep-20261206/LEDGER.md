@@ -49,9 +49,9 @@ HEAD `e1808321`; the 65 findings already disposed by PR #2257 are out of scope.
 | #2168 | workflow | 85 (19/66) | 19 | 15 | 3 | 1 | 66 |
 | #2169 | longtail | 91 (11/80) | 11 | 10 | 0 | 1 | 80 |
 | #2170 | tests | 878 (273/605) | 0 | 0 | 0 | 0 | 878 |
-| #2171 | build-ci | 233 (86/147) | 50 | 36 | 2 | 12 | 183 |
+| #2171 | build-ci | 233 (86/147) | 51 | 37 | 2 | 12 | 182 |
 | #2172 | vendored | 29 (5/24) | 0 | 0 | 0 | 0 | 29 |
-| **total** | | **5478** | **1006** | **838** | **105** | **53** | **4472** |
+| **total** | | **5478** | **1007** | **839** | **105** | **53** | **4471** |
 
 `remaining` counts every finding not dispositioned in this PR; the issue stays
 open with that count. The resumable work packets are the 311 file-disjoint
@@ -97,6 +97,7 @@ cluster briefs described in `STATE.md` of the sweep scratch directory.
 | `F-O-data-processing-algorithm-meta-05-03` | #2171 | P2 | confirmed | fixed | `multi-raster capabilities require a shared grid [F-O-data-processing-algorithm-meta-05-03]` | requires_shared_grid is true; the dem/input port x-rs-contract is the generator-side follow-up. |
 | `F-O-data-products-01-01` | #2171 | P2 | confirmed | fixed | `sensor profiles use published identifiers and real FWHM data [F-O-data-products-01-01]` | The fabricated fwhm_nm entries are removed (matching the profiles that omit unpublished values). The validator check is a loader-side follow-up. |
 | `F-O-data-products-01-02` | #2171 | P2 | confirmed | fixed | `sensor profiles use published identifiers and real FWHM data [F-O-data-products-01-02]` | MUX uses B5-B8, WFI B13-B16 at 73 m, PAN B10. The loader's order-fallback for unmatched numeric ids remains a code-side follow-up. |
+| `F-O-models-01-01` | #2171 | P2 | confirmed | fixed | `yolo airplane template declares its detection contract [F-O-models-01-01]` | The manifest now declares 640x640 input, resize to_input and an xywh_objectness detection contract (0.25 confidence, 0.45 NMS, 100000 max detections, airplane class). The yolo-building twin is owned by another cluster and needs the same fields (cross-file); a catalog-time detection-contract check is the code-side follow-up. |
 | `F-S-agent-04-01` | #2163 | P2 | confirmed | fixed | `artifact_read pages agree on the digest and a rewrite invalidates it [F-S-agent-04-01]` | artifact_read hashed the whole file on every page, so a cursor walk over an N-byte artifact read O(N²) bytes on the MCP loop. The whole-file digest is now cached by (canonical path, size, mtime), bounded to 8 entries, and a cache hit reads only the requested page; a rewrite changes size or mtime so a stale digest is never served. |
 | `F-S-agent-cartography-01-02` | #2163 | P2 | confirmed | fixed | `export tool: a non-integer pages entry is refused, not dropped [F-S-agent-cartography-01-02]` | Both dispatch layers silently skipped non-integer entries: {pages:[2,"3"]} exported page 2 only, and an all-string selection exported every page (empty pages reads as no selection, so pdf never refused it). Both now reject a non-array pages and any non-integer entry (tool: INVALID_PARAMETER failure; operator: RSOperatorError InvalidParameter). |
 | `F-S-agent-cartography-01-03` | #2163 | P2 | confirmed | fixed | `lint catalog: token and recipe references are live checks [F-S-agent-cartography-01-03]` | token_registry now validates every TokenSetRegistry document and resolves each component's style_tokens against the effective default set (the same P7 drift walk test_knowledge_drift uses); solution_references now resolves analysis_recipe through the authoritative harness RecipeCatalog instead of the no-op lambda. The shipped catalog stays clean (verified: all 101 recipe ids resolve; the platform5 problem_count==0 assertion is unaffected). |

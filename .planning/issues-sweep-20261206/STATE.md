@@ -286,6 +286,11 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   cover the changes.
 
 
+- **W2b-04 complete (model manifest, same stacked branch)**: 1 finding
+  fixed. The yolo-airplane template declares a 640x640 fixed input,
+  resize to_input and a full xywh_objectness detection contract. The
+  yolo-building twin needs the same fields (cross-file). New suite:
+  `tests/test_buildci_swarm_w2b_04.cpp` (1 case).
 - **W2b-03 complete (capability sidecars and sensor profiles, same
   stacked branch)**: 15 findings — 14 fixed, 1 cross-file. The change,
   feature-stack, interferogram, segment-stats and topographic-correction
@@ -718,8 +723,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   (vendored QGIS mesh dataset/setMinimumNumberInputs -> W2, remaining
   otb_binary_morphological CHANNEL, windowed raster streaming).
 - W2: vendored QGIS core/gui P2 (23 clusters) — W2-01..W2-23 COMPLETE.
-- W2b: agent data/capabilities/bench P2 (33 clusters) — W2b-01..03 complete,
-  W2b-04..33 pending.
+- W2b: agent data/capabilities/bench P2 (33 clusters) — W2b-01..04 complete,
+  W2b-05..33 pending.
 - W3: tests P2 (24 clusters).
 - W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and
