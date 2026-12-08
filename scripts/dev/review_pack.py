@@ -31,7 +31,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from dev_common import (  # noqa: E402
-    EXIT_FAILURE, EXIT_REFUSED, ToolError, emit, gh_json, git_ok, run_git,
+    EXIT_REFUSED, ToolError, emit, gh_json, git_ok, run_git,
 )
 from overlap_scan import collect_overlap_evidence  # noqa: E402
 

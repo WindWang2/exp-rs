@@ -20,8 +20,6 @@ sys.path.insert(0, str(_HERE))         # _fixtures lives beside this file
 
 from _fixtures import TRUNK, TempRepo, git, run_tool  # noqa: E402
 
-import os  # noqa: E402  # kept: identity env dict below
-
 _IDENTITY = {
     "GIT_AUTHOR_NAME": "Fixture",
     "GIT_AUTHOR_EMAIL": "fixture@example.invalid",

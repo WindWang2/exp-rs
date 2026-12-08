@@ -10,6 +10,13 @@ namespace sicnu::agent::commands {
 
 namespace {
 constexpr size_t kMaxHistory = 100;
+/// Bound on simultaneously OPEN transactions. An open transaction has no
+/// applied effects yet (the redo callbacks only run at commit), so one that
+/// is never committed is pure leak: the map would grow without bound for
+/// the process lifetime. Past the cap the stalest open transaction is
+/// evicted — a later commit of it fails cleanly as "unknown transaction",
+/// same as committing a never-opened id.
+constexpr size_t kMaxOpenTransactions = 100;
 }
 
 WorkspaceCommandStack &WorkspaceCommandStack::instance()
@@ -21,9 +28,19 @@ WorkspaceCommandStack &WorkspaceCommandStack::instance()
 QString WorkspaceCommandStack::beginTransaction( const QString &label )
 {
   QMutexLocker lock( &mMutex );
-  const QString id = QStringLiteral( "txn-%1" ).arg( mNextTransactionId++ );
+  while ( static_cast<size_t>( mOpenTransactions.size() ) >= kMaxOpenTransactions )
+  {
+    auto oldest = mOpenTransactions.begin();
+    for ( auto it = mOpenTransactions.begin(); it != mOpenTransactions.end(); ++it )
+      if ( it->order < oldest->order )
+        oldest = it;
+    mOpenTransactions.erase( oldest );
+  }
+  const int order = mNextTransactionId++;
+  const QString id = QStringLiteral( "txn-%1" ).arg( order );
   Transaction transaction;
   transaction.label = label;
+  transaction.order = order;
   mOpenTransactions.insert( id, transaction );
   return id;
 }
@@ -84,11 +101,16 @@ bool WorkspaceCommandStack::commit( const QString &transactionId, QString *error
 
 bool WorkspaceCommandStack::undo()
 {
+  return undoDetailed() == WorkspaceReplayResult::Applied;
+}
+
+WorkspaceReplayResult WorkspaceCommandStack::undoDetailed()
+{
   Transaction transaction;
   {
     QMutexLocker lock( &mMutex );
     if ( mUndoStack.empty() )
-      return false;
+      return WorkspaceReplayResult::Empty;
     transaction = mUndoStack.back();
     mUndoStack.pop_back();
   }
@@ -104,16 +126,21 @@ bool WorkspaceCommandStack::undo()
   // not land on the redo stack as if it were redoable.
   if ( ok )
     mRedoStack.push_back( std::move( transaction ) );
-  return ok;
+  return ok ? WorkspaceReplayResult::Applied : WorkspaceReplayResult::Failed;
 }
 
 bool WorkspaceCommandStack::redo()
+{
+  return redoDetailed() == WorkspaceReplayResult::Applied;
+}
+
+WorkspaceReplayResult WorkspaceCommandStack::redoDetailed()
 {
   Transaction transaction;
   {
     QMutexLocker lock( &mMutex );
     if ( mRedoStack.empty() )
-      return false;
+      return WorkspaceReplayResult::Empty;
     transaction = mRedoStack.back();
     mRedoStack.pop_back();
   }
@@ -128,7 +155,7 @@ bool WorkspaceCommandStack::redo()
   // undoable.
   if ( ok )
     mUndoStack.push_back( std::move( transaction ) );
-  return ok;
+  return ok ? WorkspaceReplayResult::Applied : WorkspaceReplayResult::Failed;
 }
 
 Json::Value WorkspaceCommandStack::history( int limit ) const
@@ -197,9 +224,13 @@ class WorkspaceUndoTool final : public SpatialTool
     }
     SpatialToolResult execute( const Json::Value & ) override
     {
-      const bool ok = WorkspaceCommandStack::instance().undo();
-      if ( !ok )
+      const WorkspaceReplayResult result = WorkspaceCommandStack::instance().undoDetailed();
+      if ( result == WorkspaceReplayResult::Empty )
         return SpatialToolResult::failure( "Nothing to undo", "EMPTY", "runtime", false );
+      if ( result == WorkspaceReplayResult::Failed )
+        return SpatialToolResult::failure(
+          "Undo failed: the transaction was only partially rolled back and has been discarded",
+          "UNDO_FAILED", "runtime", false );
       Json::Value out( Json::objectValue );
       out["undone"] = true;
       return SpatialToolResult::ok( out );
@@ -230,9 +261,13 @@ class WorkspaceRedoTool final : public SpatialTool
     }
     SpatialToolResult execute( const Json::Value & ) override
     {
-      const bool ok = WorkspaceCommandStack::instance().redo();
-      if ( !ok )
+      const WorkspaceReplayResult result = WorkspaceCommandStack::instance().redoDetailed();
+      if ( result == WorkspaceReplayResult::Empty )
         return SpatialToolResult::failure( "Nothing to redo", "EMPTY", "runtime", false );
+      if ( result == WorkspaceReplayResult::Failed )
+        return SpatialToolResult::failure(
+          "Redo failed: the transaction was only partially re-applied and has been discarded",
+          "REDO_FAILED", "runtime", false );
       Json::Value out( Json::objectValue );
       out["redone"] = true;
       return SpatialToolResult::ok( out );

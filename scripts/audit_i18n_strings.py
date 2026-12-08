@@ -61,8 +61,6 @@ MSGBOX_RE = re.compile(
 )
 STRING_LIT_RE = re.compile(r'"(?:[^"\\\n]|\\.)*"')
 HAN_RE = re.compile(r"[\u4e00-\u9fff]")
-LINE_COMMENT_RE = re.compile(r"//[^\n]*")
-BLOCK_COMMENT_RE = re.compile(r"/\*.*?\*/", re.S)
 
 
 def strip_comments(text: str) -> tuple[str, list[tuple[int, str]]]:
@@ -416,12 +414,21 @@ def main() -> int:
 
     if args.auto:
         import subprocess
-        out = subprocess.run(
-            ["rg", "-l", "[\\x{4e00}-\\x{9fff}]", "src", "-g", "*.cpp"],
-            capture_output=True, text=True, check=True)
+        try:
+            out = subprocess.run(
+                ["rg", "-l", "[\\x{4e00}-\\x{9fff}]", "src", "-g", "*.cpp"],
+                capture_output=True, text=True)
+        except FileNotFoundError:
+            print("error: --auto requires ripgrep (rg) on PATH", file=sys.stderr)
+            return 2
+        # rg exits 1 when nothing matches — the burn-down goal state of zero
+        # Chinese literals is an empty audit, not a crash.
+        if out.returncode not in (0, 1):
+            print(f"error: rg exited {out.returncode}: {out.stderr.strip()}", file=sys.stderr)
+            return 2
         files = sorted(l.strip() for l in out.stdout.splitlines() if l.strip())
     elif args.files:
-        files = [l.strip() for l in open(args.files, encoding="utf-8") if l.strip()]
+        files = [l.strip() for l in Path(args.files).read_text(encoding="utf-8").splitlines() if l.strip()]
     else:
         files = [l.strip() for l in sys.stdin if l.strip()]
     results = [classify_file(Path(f)) for f in files]

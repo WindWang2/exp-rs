@@ -279,19 +279,17 @@ def main():
         generated_tmp("data/labs/_tmp/hyperspectral/hsi_zones.tif", "truth", HYPER_TRUTH, HYPER_GENERATOR),
     ]
     lib = committed(os.path.join("data", "labs", "spectral-library", "lab10_sicnu_library.json"))
-    if lib:
-        lib["role"] = "aux"
-        lib["sensor_truth"] = "SICNU spectral library (ADR 0081) — class endmembers"
-        hyper.append(lib)
+    lib["role"] = "aux"
+    lib["sensor_truth"] = "SICNU spectral library (ADR 0081) — class endmembers"
+    hyper.append(lib)
     mspec = committed(os.path.join("data", "labs", "mapspecs", "lab11_thematic_map.mapspec.json"))
     packs["hyperspectral_analysis"] = base_pack("hyperspectral_analysis", hyper)
 
     carto = list(temporal)
-    if mspec:
-        mspec = dict(mspec)
-        mspec["role"] = "aux"
-        mspec["sensor_truth"] = "map layout spec (thematic map composition)"
-        carto.append(mspec)
+    mspec = dict(mspec)
+    mspec["role"] = "aux"
+    mspec["sensor_truth"] = "map layout spec (thematic map composition)"
+    carto.append(mspec)
     packs["cartographic_mapping"] = base_pack("cartographic_mapping", carto)
 
     # The grading corpus is its own deployment unit: every committed fixture

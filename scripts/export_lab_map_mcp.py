@@ -108,7 +108,8 @@ def main():
 
         composed = client.call("tools/call", {
             "name": "cartography:compose", "arguments": {"mapspec": mapspec}})
-        payload = composed.get("content", [{}])[0].get("text", "{}")
+        content = (composed or {}).get("content") or []
+        payload = content[0].get("text", "{}") if content else "{}"
         layout = json.loads(payload).get("layout")
         if not layout:
             sys.exit("compose returned no layout id — check that layer "
@@ -121,6 +122,8 @@ def main():
                           "dpi": args.dpi}},
             timeout=300)
         print(json.dumps(result, ensure_ascii=False, indent=2))
+    except BrokenPipeError:
+        sys.exit("export failed: MCP server closed stdin")
     finally:
         proc.terminate()
 

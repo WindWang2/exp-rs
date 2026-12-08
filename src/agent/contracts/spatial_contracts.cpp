@@ -3,6 +3,8 @@
 #include "agent/harness/harness_actions.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstdint>
 
 #include <json/writer.h>
 
@@ -23,10 +25,15 @@ Json::Value stringArray( std::initializer_list<const char *> values )
 Json::Value makeEnvelope( const std::string &kind, Json::Value payload )
 {
   Json::Value doc( Json::objectValue );
-  doc["schema_version"] = kContractsSchemaVersion;
-  doc["kind"] = kind;
   for ( const auto &key : payload.getMemberNames() )
     doc[key] = payload[key];
+  // The envelope's reserved keys are written AFTER the payload copy: a
+  // payload carrying its own "kind"/"schema_version" member must never
+  // smuggle past the envelope — otherwise the produced document could
+  // misreport its kind (or fail checkEnvelope downstream) instead of the
+  // conflict being dropped at construction.
+  doc["schema_version"] = kContractsSchemaVersion;
+  doc["kind"] = kind;
   return doc;
 }
 
@@ -279,7 +286,12 @@ Json::Value makeCapabilityCandidate( const std::string &candidateId, const std::
   Json::Value c( Json::objectValue );
   c["candidate"] = candidateId;
   c["kind"] = kind;
-  c["compatibility"] = std::max( 0.0, std::min( 1.0, compatibility ) );
+  // Non-finite input is not a score at all: NaN fed through the min/max
+  // clamp came out as 1.0 — a perfect match — the worst direction for a
+  // ranking score to fail. Clamp finite values into [0,1]; anything else
+  // scores 0.
+  c["compatibility"] =
+    std::isfinite( compatibility ) ? std::max( 0.0, std::min( 1.0, compatibility ) ) : 0.0;
   c["reasons"] = reasons.isArray() ? reasons : Json::Value( Json::arrayValue );
   c["warnings"] = warnings.isArray() ? warnings : Json::Value( Json::arrayValue );
   c["estimated_cost"] = estimatedCost.isObject() ? estimatedCost : Json::Value( Json::objectValue );
@@ -301,9 +313,12 @@ std::vector<std::string> validateCapabilityCandidate( const Json::Value &candida
     problems.push_back( "missing string field 'kind'" );
   else if ( candidate["kind"].asString() != "algorithm" && candidate["kind"].asString() != "model" )
     problems.push_back( "'kind' must be 'algorithm' or 'model'" );
+  // NaN passes both range comparisons, so finiteness is checked explicitly —
+  // a non-finite score is invalid, never a perfect match.
   if ( !candidate.isMember( "compatibility" ) || !candidate["compatibility"].isNumeric() )
     problems.push_back( "missing numeric field 'compatibility'" );
-  else if ( candidate["compatibility"].asDouble() < 0.0 ||
+  else if ( !std::isfinite( candidate["compatibility"].asDouble() ) ||
+            candidate["compatibility"].asDouble() < 0.0 ||
             candidate["compatibility"].asDouble() > 1.0 )
     problems.push_back( "'compatibility' must be within [0,1]" );
   for ( const char *key : { "reasons", "warnings" } )
@@ -556,7 +571,11 @@ Json::Value paginate( const Json::Value &items, int offset, int limit )
 
   Json::Value page( Json::objectValue );
   Json::Value slice( Json::arrayValue );
-  const int end = std::min( total, offset + limit );
+  // offset + limit can overflow int (both are caller-controlled, e.g.
+  // limit == INT_MAX): widening to 64-bit keeps the sum exact; the result
+  // is clamped to total, which always fits int.
+  const int end = static_cast<int>(
+    std::min<int64_t>( total, static_cast<int64_t>( offset ) + static_cast<int64_t>( limit ) ) );
   for ( int i = offset; i < end; ++i )
     slice.append( items[i] );
   page["items"] = slice;

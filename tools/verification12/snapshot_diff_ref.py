@@ -93,15 +93,16 @@ def diff(recorded, live):
 
     lines = []
     if rs == GRAPH_SCHEMA:
-        if not all(k in recorded for k in ("nodes", "edges")) or \
-           not all(k in live for k in ("nodes", "edges")):
+        if not all(isinstance(recorded.get(k), list) for k in ("nodes", "edges")) or \
+           not all(isinstance(live.get(k), list) for k in ("nodes", "edges")):
             raise ValueError(f"document does not match schema {rs}")
         _diff_sets(_index_nodes(recorded["nodes"]),
                    _index_nodes(live["nodes"]), lines)
         _diff_sets(_index_edges(recorded["edges"]),
                    _index_edges(live["edges"]), lines)
     elif rs == CENSUS_SCHEMA:
-        if "entries" not in recorded or "entries" not in live:
+        if not isinstance(recorded.get("entries"), list) or \
+           not isinstance(live.get("entries"), list):
             raise ValueError(f"document does not match schema {rs}")
         _diff_sets(_index_entries(recorded["entries"]),
                    _index_entries(live["entries"]), lines)

@@ -98,8 +98,6 @@ def manifest(
             m[key] = value
     if uncertainty:
         m["output"]["uncertainty"] = uncertainty
-    if not m["output"].get("classes") and not tensor_names and not uncertainty:
-        pass
     return m
 
 

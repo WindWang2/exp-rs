@@ -22428,9 +22428,97 @@ foreach(_sicnu_w4_static_test IN ITEMS
     test_longtail_swarm_w4_03
     test_longtail_swarm_w4_04
     test_longtail_swarm_w4_05
+    test_longtail_swarm_w4_53
+    test_scripts_swarm_w4_54
+    test_scripts_swarm_w4_55
+    test_scripts_swarm_w4_56
+    test_scripts_swarm_w4_57
+    test_scripts_swarm_w4_58
+    test_scripts_swarm_w4_59
+    test_scripts_swarm_w4_60
+    test_scripts_swarm_w4_61
+    test_scripts_swarm_w4_62
+    test_scripts_swarm_w4_63
+    test_scripts_swarm_w4_64
+    test_scripts_swarm_w4_65
+    test_scripts_swarm_w4_66
+    test_scripts_swarm_w4_67
+    test_scripts_swarm_w4_68
+    test_scripts_swarm_w4_69
+    test_scripts_swarm_w4_70
+    test_scripts_swarm_w4_71
+    test_scripts_swarm_w4_72
+    test_scripts_swarm_w4_73
+    test_scripts_swarm_w4_74
+    test_scripts_swarm_w4_75
+    test_scripts_swarm_w4_76
+    test_scripts_swarm_w4_77
 )
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_sicnu_w4_static_test}.cpp")
     sicnu_add_buildci_static_test(${_sicnu_w4_static_test})
+  endif()
+endforeach()
+
+# Issue sweep 2026-12-08: production P3 regression suites. These are
+# registered lazily because swarm agents create the cluster files while the
+# wave is in flight; the full-stack helper matches the existing model targets
+# for the affected agent/app/analysis/operator/processing/workflow units.
+foreach(_sicnu_w4_production_test IN ITEMS
+    test_agent_swarm_w4_06
+    test_agent_swarm_w4_07
+    test_agent_swarm_w4_08
+    test_agent_swarm_w4_09
+    test_agent_swarm_w4_10
+    test_agent_swarm_w4_11
+    test_agent_swarm_w4_12
+    test_agent_swarm_w4_13
+    test_analysis_swarm_w4_14
+    test_app_swarm_w4_15
+    test_app_swarm_w4_16
+    test_app_swarm_w4_17
+    test_app_swarm_w4_18
+    test_app_swarm_w4_19
+    test_app_swarm_w4_20
+    test_app_swarm_w4_21
+    test_app_swarm_w4_22
+    test_mixed_swarm_w4_23
+    test_mixed_swarm_w4_24
+    test_mixed_swarm_w4_25
+    test_data_swarm_w4_26
+    test_data_swarm_w4_27
+    test_data_swarm_w4_28
+    test_experiment_swarm_w4_29
+    test_mixed_swarm_w4_30
+    test_geospatial_swarm_w4_31
+    test_geospatial_swarm_w4_32
+    test_geospatial_swarm_w4_33
+    test_mixed_swarm_w4_34
+    test_operators_swarm_w4_35
+    test_operators_swarm_w4_36
+    test_operators_swarm_w4_37
+    test_mixed_swarm_w4_38
+    test_operators_swarm_w4_39
+    test_mixed_swarm_w4_40
+    test_mixed_swarm_w4_41
+    test_processing_swarm_w4_42
+    test_processing_swarm_w4_43
+    test_processing_swarm_w4_44
+    test_processing_swarm_w4_45
+    test_processing_swarm_w4_46
+    test_processing_swarm_w4_47
+    test_mixed_swarm_w4_48
+    test_mixed_swarm_w4_49
+    test_mixed_swarm_w4_50
+    test_mixed_swarm_w4_51
+    test_mixed_swarm_w4_52
+    test_mixed_swarm_w4_78
+)
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_sicnu_w4_production_test}.cpp")
+    if(_sicnu_w4_production_test STREQUAL "test_agent_swarm_w4_07")
+      sicnu_add_autonomy_test(${_sicnu_w4_production_test})
+    else()
+      sicnu_add_test(${_sicnu_w4_production_test} TIMEOUT 300)
+    endif()
   endif()
 endforeach()
 
