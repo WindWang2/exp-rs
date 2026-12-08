@@ -51,7 +51,9 @@ Json::Value RsEditAgentTool::outputSchema() const
     Json::Value editing( Json::objectValue );
     editing["type"] = "object";
     Json::Value editingProps( Json::objectValue );
-    editingProps["dirty"] = Json::Value( "boolean" );
+    Json::Value dirty( Json::objectValue );
+    dirty["type"] = "boolean";
+    editingProps["dirty"] = dirty;
     Json::Value layers( Json::objectValue );
     layers["type"] = "array";
     editingProps["layers"] = layers;

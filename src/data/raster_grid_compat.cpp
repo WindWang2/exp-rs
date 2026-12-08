@@ -98,14 +98,26 @@ std::optional<SpatialExtent> RasterGrid::extent() const
   // Corners of the affine transform; rotation-aware.
   const double x0 = geoTransform[0];
   const double y0 = geoTransform[3];
-  const double x1 = x0 + width * geoTransform[1] + height * geoTransform[2];
-  const double y1 = y0 + width * geoTransform[4] + height * geoTransform[5];
+  const std::array<double, 4> xs{
+    x0,
+    x0 + width * geoTransform[1],
+    x0 + height * geoTransform[2],
+    x0 + width * geoTransform[1] + height * geoTransform[2],
+  };
+  const std::array<double, 4> ys{
+    y0,
+    y0 + width * geoTransform[4],
+    y0 + height * geoTransform[5],
+    y0 + width * geoTransform[4] + height * geoTransform[5],
+  };
+  const auto [minX, maxX] = std::minmax_element( xs.begin(), xs.end() );
+  const auto [minY, maxY] = std::minmax_element( ys.begin(), ys.end() );
 
   SpatialExtent e;
-  e.minimumX = std::min( x0, x1 );
-  e.maximumX = std::max( x0, x1 );
-  e.minimumY = std::min( y0, y1 );
-  e.maximumY = std::max( y0, y1 );
+  e.minimumX = *minX;
+  e.maximumX = *maxX;
+  e.minimumY = *minY;
+  e.maximumY = *maxY;
   e.valid = e.maximumX > e.minimumX && e.maximumY > e.minimumY;
   return e;
 }

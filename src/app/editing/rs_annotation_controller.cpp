@@ -108,14 +108,14 @@ QgsMapTool *RsAnnotationController::createPointTextTool( QgsMapCanvas *canvas, Q
 
 QgsMapTool *RsAnnotationController::modifyTool( QgsMapCanvas *canvas, QgsAdvancedDigitizingDockWidget *cadDock )
 {
-    if ( !canvas )
+    if ( !canvas || !cadDock )
         return nullptr;
     return new QgsMapToolModifyAnnotation( canvas, cadDock );
 }
 
 QgsMapTool *RsAnnotationController::selectTool( QgsMapCanvas *canvas, QgsAdvancedDigitizingDockWidget *cadDock )
 {
-    if ( !canvas )
+    if ( !canvas || !cadDock )
         return nullptr;
     return new QgsMapToolSelectAnnotation( canvas, cadDock );
 }

@@ -20,20 +20,50 @@ bool keyLooksSecret(const std::string &key)
     // #1762 (AS-010): normalize separators before needle matching — the
     // wire carries both "api_key" and "api-key"/"x-api-key" spellings for
     // the same secret slot, and the underscore-only needles let the
-    // hyphen forms through unredacted.
-    std::string k = lower(key);
-    std::transform(k.begin(), k.end(), k.begin(),
-                   [](unsigned char c) { return c == '-' ? '_' : c; });
+    // hyphen forms through unredacted. Insert a separator at camelCase
+    // humps too, so accessToken normalizes to access_token.
+    std::string normalized;
+    normalized.reserve(key.size() + 4);
+    for (std::size_t i = 0; i < key.size(); ++i)
+    {
+        const unsigned char c = static_cast<unsigned char>(key[i]);
+        if (c == '-')
+        {
+            normalized.push_back('_');
+            continue;
+        }
+        if (std::isupper(c) && i > 0 &&
+            (std::islower(static_cast<unsigned char>(key[i - 1])) ||
+             std::isdigit(static_cast<unsigned char>(key[i - 1]))))
+            normalized.push_back('_');
+        normalized.push_back(static_cast<char>(std::tolower(c)));
+    }
+    const std::string k = normalized;
     static const char *needles[] = {
-        "password", "passwd", "secret", "token", "api_key", "apikey",
+        "password", "passwd", "pwd", "passphrase", "secret", "api_key", "apikey",
         "authorization", "auth_header", "private_key", "access_key",
-        "refresh_token", "client_secret", "bearer", "credential",
+        "refresh_token", "client_secret", "bearer", "credential", "cookie",
+        "set_cookie", "signature",
     };
     for (const char *n : needles)
     {
         if (k.find(n) != std::string::npos)
             return true;
     }
+    // "token" is a secret only as a standalone credential slot. Usage and
+    // budget metadata (max_tokens, token_count, prompt_tokens, ...) is not a
+    // credential and must remain visible in the evidence trace.
+    static const char *tokenMetadata[] = {
+        "max_tokens", "token_count", "prompt_tokens", "completion_tokens",
+        "total_tokens", "tokens_per_second",
+    };
+    bool tokenMetadataKey = false;
+    for (const char *metadata : tokenMetadata)
+        tokenMetadataKey = tokenMetadataKey || k == metadata;
+    const bool tokenCredential = k == "token" ||
+                                 (k.size() > 6 && k.compare(k.size() - 6, 6, "_token") == 0);
+    if (!tokenMetadataKey && tokenCredential)
+        return true;
     // camelCase accessKey / privateKey lowercases to accesskey / privatekey,
     // which the underscore needles miss. Collapse separators for those two
     // names only so unrelated keys stay visible.
@@ -58,11 +88,23 @@ bool valueLooksSecret(const std::string &s)
 {
     if (s.size() < 16)
         return false;
+    // AWS access-key ids are exactly 20 uppercase alphanumeric characters;
+    // in particular ASIA temporary keys must not make ordinary prose such as
+    // "asia-pacific" vanish from an evidence trace.
+    const auto awsAccessKeyId = [&s](const char *prefix) {
+        if (s.size() != 20 || s.rfind(prefix, 0) != 0)
+            return false;
+        return std::all_of(s.begin(), s.end(), [](unsigned char c) {
+            return (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+        });
+    };
+    if (awsAccessKeyId("AKIA") || awsAccessKeyId("ASIA"))
+        return true;
     const std::string k = lower(s);
     static const char *prefixes[] = {
         "bearer ", "basic ", "ghp_", "gho_", "ghu_", "ghs_", "ghr_",
         "github_pat_", "sk-", "sk_", "xoxb-", "xoxa-", "xoxp-", "xoxs-",
-        "xapp-", "xoxe-", "akia", "asia", "-----begin openssl private key-----",
+        "xapp-", "xoxe-", "-----begin openssl private key-----",
         "-----begin private key-----", "-----begin rsa private key-----",
         "-----begin ec private key-----", "-----begin openssh private key-----",
     };

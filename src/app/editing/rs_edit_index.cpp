@@ -6,11 +6,21 @@
 
 #include <QtGlobal>
 
+#include <cmath>
+
 namespace
 {
-QgsRectangle geometryBounds( const QgsGeometry &geom )
+bool indexableGeometryBounds( const QgsGeometry &geom, QgsRectangle *out )
 {
-    return geom.isNull() ? QgsRectangle() : geom.boundingBox();
+    if ( !out || geom.isNull() || geom.isEmpty() )
+        return false;
+    const QgsRectangle box = geom.boundingBox();
+    if ( box.isNull() || box.xMinimum() > box.xMaximum() || box.yMinimum() > box.yMaximum()
+         || !std::isfinite( box.xMinimum() ) || !std::isfinite( box.xMaximum() )
+         || !std::isfinite( box.yMinimum() ) || !std::isfinite( box.yMaximum() ) )
+        return false;
+    *out = box;
+    return true;
 }
 } // namespace
 
@@ -61,13 +71,25 @@ bool RsEditIndex::attach( QgsVectorLayer *layer, QString *error,
 
     mIndex = QgsSpatialIndex();
     mBoxes.clear();
-    mBoxes.reserve( static_cast<int>( std::min<qlonglong>( count, 1 << 26 ) ) );
+    if ( count > 0 )
+        mBoxes.reserve( static_cast<int>( std::min<qlonglong>( count, 1 << 26 ) ) );
     mIndexSize = 0;
 
     QgsFeature f;
     QgsFeatureIterator it = layer->getFeatures();
+    qlonglong scanned = 0;
     while ( it.nextFeature( f ) )
     {
+        ++scanned;
+        if ( scanned > maxFeatures )
+        {
+            mIndex = QgsSpatialIndex();
+            mBoxes.clear();
+            mIndexSize = 0;
+            return fail( QStringLiteral( "layer exceeds the index cap %1 "
+                                         "(feature count was unknown or under-reported)" )
+                         .arg( maxFeatures ) );
+        }
         if ( isCanceled && isCanceled() )
         {
             mIndex = QgsSpatialIndex();
@@ -77,7 +99,9 @@ bool RsEditIndex::attach( QgsVectorLayer *layer, QString *error,
         }
         if ( !f.hasGeometry() )
             continue;
-        const QgsRectangle box = geometryBounds( f.geometry() );
+        QgsRectangle box;
+        if ( !indexableGeometryBounds( f.geometry(), &box ) )
+            continue;
         mIndex.addFeature( f.id(), box );
         mBoxes.insert( f.id(), box );
         ++mIndexSize;
@@ -114,7 +138,9 @@ void RsEditIndex::onFeatureAdded( QgsFeatureId fid )
     QgsFeature f = mLayer->getFeature( fid );
     if ( !f.hasGeometry() )
         return;
-    const QgsRectangle box = geometryBounds( f.geometry() );
+    QgsRectangle box;
+    if ( !indexableGeometryBounds( f.geometry(), &box ) )
+        return;
     mIndex.addFeature( fid, box );
     mBoxes.insert( fid, box );
     ++mIndexSize;
@@ -141,7 +167,14 @@ void RsEditIndex::onGeometryChanged( QgsFeatureId fid, const QgsGeometry &geomet
         return;
     }
     mIndex.deleteFeature( fid, *it );
-    const QgsRectangle newBox = geometryBounds( geometry );
+    QgsRectangle newBox;
+    if ( !indexableGeometryBounds( geometry, &newBox ) )
+    {
+        mBoxes.erase( it );
+        --mIndexSize;
+        emit changed();
+        return;
+    }
     mIndex.addFeature( fid, newBox );
     *it = newBox;
     emit changed();

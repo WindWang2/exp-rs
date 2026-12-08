@@ -102,8 +102,8 @@ std::optional< DecisionRecord > DecisionRecord::fromJson( const Json::Value &doc
         if ( record.inputs.isMember( field ) && !record.inputs[ field ].isString() )
             return fail( std::string( "decision record: inputs." ) + field + " must be a string" );
 
-    if ( !doc.isMember( "selected" ) || !doc[ "selected" ].isObject() )
-        return fail( "decision record: selected must be an object" );
+    if ( !doc.isMember( "selected" ) || !doc[ "selected" ].isObject() || doc[ "selected" ].empty() )
+        return fail( "decision record: selected must be a non-empty object" );
     record.selected = doc[ "selected" ];
     for ( const char *field : { "action", "plan_id" } )
         if ( record.selected.isMember( field ) && !record.selected[ field ].isString() )

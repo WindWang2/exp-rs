@@ -757,11 +757,11 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
 - W3: tests P2 (24 clusters) — COMPLETE; all 358 findings dispositioned
   across 24 exact fid-validated ledgers (276 fixed, 25 deferred, 37
   cross-file, 20 no-op for already-fixed/false-positive findings).
-- W4: self-developed P3 — IN PROGRESS; 41/78 clusters have exact ledgers
-  (365 rows). W4-01..05, W4-07/09, W4-53..56 and W4-64..77 were committed
-  in earlier W4 batches; W4-06/08/10/11/12/14/15/36/45/57..63 are the
-  current validated production/scripts batch. Remaining: W4-13, W4-16..35,
-  W4-37..44, W4-46..52 and W4-78.
+- W4: self-developed P3 — IN PROGRESS; 44/78 clusters have exact ledgers
+  (434 rows). W4-01..15, W4-18, W4-26, W4-36, W4-45 and W4-53..77 are
+  complete. W4-17, W4-28, W4-29 and W4-31 are actively assigned; remaining
+  unclosed clusters are W4-16..17, W4-19..25, W4-27..35, W4-37..44,
+  W4-46..52 and W4-78.
 - W5–W6b: remaining P3 waves (QGIS / tests / build-ci).
 - 34 umbrella issues stay open with per-issue remaining counts; #1682 and
   #1800 are closed; #1751 is at 128 sleep-then-assert sites.
@@ -811,6 +811,25 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   runtime chunk boundary target after correcting the Catch2 exception matcher.
 - Full-suite validation remains for CI: 200+ existing test binaries were
   touched, so local validation was targeted rather than exhaustive.
+
+
+## W4 agent/editing/data batch verification (2026-12-08)
+
+- W4-13, W4-18 and W4-26 validate exactly against their generated fid sets:
+  69 rows, no missing/extra/duplicate rows; every `.done` marker exists.
+- Batch actions: 58 fixed, 1 cross-file, 4 deferred, 6 none. Verdicts:
+  60 confirmed, 8 already-fixed, 1 intended.
+- Built and passed locally: `test_agent_swarm_w4_13` (89 assertions / 15
+  cases), `test_app_swarm_w4_18` (27 assertions / 5 cases) and
+  `test_data_swarm_w4_26` (85 assertions / 16 cases).
+- Integration repairs: the W4-13 regression includes `agent_loop/fake_seams.h`
+  before Qt headers because `FakeScenario` intentionally has a `slots` member;
+  W4-18 links narrow editing TUs rather than the monolithic shell archive
+  (lld crashed on unrelated compressed debug info); W4-26 qualifies the test
+  seam's `sicnu::data::Result` type and links SQLite directly.
+- W4-18 defers only lifecycle-policy work that needs explicit product
+  semantics (destructor rollback ownership and save debouncing); W4-26 defers
+  the two architectural data-store repairs recorded in its ledger.
 
 ## W4 production/scripts batch verification (2026-12-08)
 

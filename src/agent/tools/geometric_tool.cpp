@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <exception>
 #include <memory>
 #include <numeric>
 #include <vector>
@@ -715,44 +716,50 @@ QJsonObject GeometricTool::stackRegister(const QJsonArray& sceneIds,
 QJsonObject GeometricTool::execute(const QJsonObject& params)
 {
     const QString action = params.value("action").toString();
-    if (action == QLatin1String("audit_residuals")) {
-        return auditGcpResiduals(params.value("gcps").toArray(),
-                                 params.value("rmse_threshold").toDouble(1.0));
+    try {
+        if (action == QLatin1String("audit_residuals")) {
+            return auditGcpResiduals(params.value("gcps").toArray(),
+                                     params.value("rmse_threshold").toDouble(1.0));
+        }
+        if (action == QLatin1String("recommend_model")) {
+            return recommendOptimalModel(params.value("active_gcp_count").toInt(0),
+                                         params.value("terrain_roughness").toDouble(0.0),
+                                         params.value("coverage_ratio").toDouble(0.0));
+        }
+        if (action == QLatin1String("inspect_misalignment")) {
+            return inspectMisalignment(params.value("source_image_path").toString(),
+                                       params.value("reference_image_path").toString());
+        }
+        if (action == QLatin1String("multimodal_register")) {
+            return multimodalRegister(params.value("source_image_path").toString(),
+                                      params.value("reference_image_path").toString(),
+                                      params.value("metric").toString(QStringLiteral("auto")),
+                                      params.value("window_size").toInt(0),
+                                      params.value("search_radius").toInt(0));
+        }
+        if (action == QLatin1String("select_model")) {
+            return selectModel(params.value("gcps").toArray(),
+                               params.value("folds").toInt(0),
+                               params.value("min_improvement").toDouble(-1.0));
+        }
+        if (action == QLatin1String("stack_register")) {
+            return stackRegister(params.value("scene_ids").toArray(),
+                                 params.value("observations").toArray(),
+                                 params.value("reference_id").toString());
+        }
+        if (action.isEmpty()) {
+            return envelope(false, QString(),
+                            QStringLiteral("Missing required parameter: action."));
+        }
+        return envelope(false, action,
+                        QStringLiteral("Unknown action: supported actions are audit_residuals, "
+                                       "recommend_model, inspect_misalignment, multimodal_register, "
+                                       "select_model, stack_register."));
+    } catch (const std::exception& e) {
+        return envelope(false, action, QStringLiteral("internal error: %1").arg(e.what()));
+    } catch (...) {
+        return envelope(false, action, QStringLiteral("internal error: unknown exception"));
     }
-    if (action == QLatin1String("recommend_model")) {
-        return recommendOptimalModel(params.value("active_gcp_count").toInt(0),
-                                     params.value("terrain_roughness").toDouble(0.0),
-                                     params.value("coverage_ratio").toDouble(0.0));
-    }
-    if (action == QLatin1String("inspect_misalignment")) {
-        return inspectMisalignment(params.value("source_image_path").toString(),
-                                   params.value("reference_image_path").toString());
-    }
-    if (action == QLatin1String("multimodal_register")) {
-        return multimodalRegister(params.value("source_image_path").toString(),
-                                  params.value("reference_image_path").toString(),
-                                  params.value("metric").toString(QStringLiteral("auto")),
-                                  params.value("window_size").toInt(0),
-                                  params.value("search_radius").toInt(0));
-    }
-    if (action == QLatin1String("select_model")) {
-        return selectModel(params.value("gcps").toArray(),
-                           params.value("folds").toInt(0),
-                           params.value("min_improvement").toDouble(-1.0));
-    }
-    if (action == QLatin1String("stack_register")) {
-        return stackRegister(params.value("scene_ids").toArray(),
-                             params.value("observations").toArray(),
-                             params.value("reference_id").toString());
-    }
-    if (action.isEmpty()) {
-        return envelope(false, QString(),
-                        QStringLiteral("Missing required parameter: action."));
-    }
-    return envelope(false, action,
-                    QStringLiteral("Unknown action: supported actions are audit_residuals, "
-                                   "recommend_model, inspect_misalignment, multimodal_register, "
-                                   "select_model, stack_register."));
 }
 
 } // namespace rs::agent

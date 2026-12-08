@@ -1104,6 +1104,23 @@ bool ExperimentStudioDock::openLiveStoreAtPath( const QString &path )
     const bool sameStore = !canonicalOld.isEmpty() && !canonicalNew.isEmpty()
                            && canonicalOld == canonicalNew;
     m_liveStore = store;
+    // Capsule pins and bundle dataset re-attachment need the companion
+    // DatasetStore. The studio convention is datasets.db beside the selected
+    // experiment store; open only an existing file because DatasetStore::open
+    // creates missing databases and store opening must not invent data.
+    if ( m_liveDatasets )
+    {
+        m_liveDatasets->close();
+        const QString datasetPath = QFileInfo( path ).dir().filePath( QStringLiteral( "datasets.db" ) );
+        if ( QFileInfo::exists( datasetPath ) )
+        {
+            QString datasetError;
+            if ( !m_liveDatasets->open( datasetPath, &datasetError ) )
+                logTypedFailure( m_designerLog, QStringLiteral( "open dataset store" ),
+                                 QStringLiteral( "experiment_studio.dataset_store_open_failed" ),
+                                 datasetError );
+        }
+    }
     if ( !sameStore )
     {
         m_session.referenceRunId.clear();
@@ -1676,7 +1693,7 @@ void ExperimentStudioDock::runLiveStudy()
                          designIssues.join( QStringLiteral( "; " ) ) );
         return;
     }
-    m_liveSpatialEpsilon = 0.0;
+    m_liveSpatialEpsilon = spec.spatialEpsilon;
 
     // Sampling happens on the UI thread (pure, bounded); a typed refusal
     // never reaches the worker. Safe to hand the same points to
@@ -1982,8 +1999,15 @@ void ExperimentStudioDock::compareSelectedSpatial()
         m_spatialLog->setPlainText( tr( "Select exactly two runs in Run Matrix, then compare again." ) );
         return;
     }
-    const QString leftId = m_matrixTable->item( selected[0].row(), 0 )->text();
-    const QString rightId = m_matrixTable->item( selected[1].row(), 0 )->text();
+    const auto *leftItem = m_matrixTable->item( selected[0].row(), 0 );
+    const auto *rightItem = m_matrixTable->item( selected[1].row(), 0 );
+    if ( !leftItem || !rightItem )
+    {
+        m_spatialLog->setPlainText( tr( "The selected matrix rows no longer have run ids; reselect two runs." ) );
+        return;
+    }
+    const QString leftId = leftItem->text();
+    const QString rightId = rightItem->text();
     if ( leftId == rightId )
     {
         m_spatialLog->setPlainText( tr( "Select runs from two different points." ) );
@@ -2284,10 +2308,21 @@ void ExperimentStudioDock::exportBundle()
     }
     bundle.csvRunTable = studyRunTableToCsv( m_lastStudyReport );
 
+    // Pick the destination BEFORE writing capsule side effects. Canceling the
+    // dialog must leave no capsule artifacts behind.
+    const QString path = QFileDialog::getSaveFileName(
+        this, tr( "Export Studio bundle" ), QStringLiteral( "studio-export.json" ),
+        tr( "JSON (*.json)" ) );
+    if ( path.isEmpty() )
+        return;
+
     // LIVE capsules: build/export/reload through the real Capsule APIs for
     // the recorded divergence runs. The bundle and session carry the REFS
     // (paths) only — a capsule body never enters either.
     QStringList capsuleLogLines;
+    if ( liveBusy() )
+        capsuleLogLines.append( QStringLiteral(
+            "capsule export skipped — study run in progress; re-export after it finishes" ) );
     if ( m_liveStore && !liveBusy() )
     {
         QStringList capsuleRunIds;
@@ -2346,15 +2381,19 @@ void ExperimentStudioDock::exportBundle()
         }
     }
 
-    const QString path = QFileDialog::getSaveFileName(
-        this, tr( "Export Studio bundle" ), QStringLiteral( "studio-export.json" ),
-        tr( "JSON (*.json)" ) );
-    if ( path.isEmpty() )
-        return;
     const auto written = writeStudioExportJson( bundle, path );
     if ( !written )
     {
-        m_exportLog->setPlainText( tr( "Export failed" ) );
+        QString code = QStringLiteral( "failed" );
+        QString message = QStringLiteral( "failed without a diagnostic" );
+        if ( !written.diagnostics().isEmpty() )
+        {
+            const auto &diagnostic = written.diagnostics().first();
+            code = diagnostic.code;
+            message = diagnostic.message;
+        }
+        m_exportLog->setPlainText(
+            tr( "Export failed — %1: %2" ).arg( code, message ) );
         return;
     }
     m_session.lastExportPath = path;
@@ -2364,7 +2403,8 @@ void ExperimentStudioDock::exportBundle()
             "capsule refs: %2" )
             .arg( path )
             .arg( bundle.capsuleRefs.isEmpty()
-                      ? QStringLiteral( "(none — no live store)" )
+                      ? ( liveBusy() ? QStringLiteral( "(none — study run in progress)" )
+                                     : QStringLiteral( "(none — no live store)" ) )
                       : bundle.capsuleRefs.join( QStringLiteral( ", " ) ) ) );
     for ( const QString &line : capsuleLogLines )
         m_exportLog->appendPlainText( line );

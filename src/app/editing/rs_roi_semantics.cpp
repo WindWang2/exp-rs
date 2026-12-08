@@ -141,7 +141,23 @@ RsRoiStatsResult RsRoiSemantics::bandStatsPreview(
     }
 
     // Center-of-pixel footprint via the analysis-layer oracle, windowed.
-    const QSet<quint64> windowIndices = RsPixelRasterizer::rasterize( inRasterCrs, win.gt, win.width, win.height );
+    // Infrastructure failure and cancellation are distinct from genuinely
+    // empty coverage; both fail closed before statistics are interpreted.
+    bool rasterizeOk = false;
+    bool rasterizeCancelled = false;
+    const QSet<quint64> windowIndices = RsPixelRasterizer::rasterize(
+      inRasterCrs, win.gt, win.width, win.height, &rasterizeOk, isCanceled,
+      &rasterizeCancelled );
+    if ( rasterizeCancelled )
+    {
+        result.error = QStringLiteral( "canceled" );
+        return result;
+    }
+    if ( !rasterizeOk )
+    {
+        result.error = QStringLiteral( "roi rasterization failed" );
+        return result;
+    }
     result.pixelCount = windowIndices.size();
     if ( result.pixelCount == 0 )
     {
@@ -171,7 +187,8 @@ RsRoiStatsResult RsRoiSemantics::bandStatsPreview(
       win.gt[3] );
 
     result.bands.reserve( bandNumbers.size() );
-    qlonglong validMaskCount = -1;
+    QSet<quint64> validIntersection;
+    bool firstValidBand = true;
 
     for ( const int band : bandNumbers )
     {
@@ -204,6 +221,7 @@ RsRoiStatsResult RsRoiSemantics::bandStatsPreview(
         double maxV = 0.0;
         qlonglong valid = 0;
         qlonglong polled = 0;
+        QSet<quint64> bandValidIndices;
 
         for ( auto it = windowIndices.constBegin(); it != windowIndices.constEnd(); ++it )
         {
@@ -232,6 +250,7 @@ RsRoiStatsResult RsRoiSemantics::bandStatsPreview(
             }
             sum += v;
             ++valid;
+            bandValidIndices.insert( idx );
         }
 
         // No valid pixel in this band (whole ROI NoData / outside coverage):
@@ -271,8 +290,16 @@ RsRoiStatsResult RsRoiSemantics::bandStatsPreview(
         }
         stats.mean = mean;
         stats.stddev = std::sqrt( std::max( 0.0, centralSumSq / valid ) );
-        result.validPixelCount = validMaskCount < 0 ? valid : std::min( result.validPixelCount, valid );
-        validMaskCount = result.validPixelCount;
+        if ( firstValidBand )
+        {
+            validIntersection = bandValidIndices;
+            firstValidBand = false;
+        }
+        else
+        {
+            validIntersection.intersect( bandValidIndices );
+        }
+        result.validPixelCount = validIntersection.size();
         result.bands.append( stats );
     }
 

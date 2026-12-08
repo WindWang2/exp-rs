@@ -335,6 +335,7 @@ void ImportSession::verifyFacts()
     {
         if ( item.state != ImportSessionItemState::Skipped )
             continue;
+        const QString originalMessage = item.message;
         QString base = stripFactNotes( item.message );
         if ( !QFile::exists( item.path ) )
         {
@@ -352,7 +353,13 @@ void ImportSession::verifyFacts()
         probeOptions.probeDedup = false;
         const ImportPreflightReport fresh =
             ImportPreflight::inspect( item.path, nullptr, probeOptions );
-        if ( !fresh.identityToken.isEmpty() && fresh.identityToken != item.identityToken )
+        if ( fresh.identityToken.isEmpty() )
+        {
+            // An unprovable fresh identity is not evidence of recovery: keep
+            // the previously recorded fact warning rather than healing it by omission.
+            item.message = originalMessage;
+        }
+        else if ( fresh.identityToken != item.identityToken )
         {
             item.message = base.isEmpty()
                                ? noteReplaced

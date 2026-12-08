@@ -94,8 +94,11 @@ QString RsEditSession::detachLayer( const QString &layerId, bool rollbackDirty )
         {
             // Default deleteBuffer=true: discards changes AND exits edit mode,
             // leaving the layer in a consistent non-editing state (the header
-            // contract — also for clean layers).
-            layer->rollBack();
+            // contract — also for clean layers). A provider refusal must keep
+            // the session attached; dropping tracking here would strand the
+            // edit buffer with no authority watching it.
+            if ( !layer->rollBack() )
+                return QStringLiteral( "rollback failed while detaching layer: %1" ).arg( layer->name() );
         }
     }
     dropLayer( layerId );
@@ -284,6 +287,8 @@ bool RsEditSession::rollback( const QString &layerId, QString *error )
         return true;
     }
     const bool ok = layer->rollBack(); // discards changes and stops editing
+    if ( !ok && error )
+        *error = QStringLiteral( "rollback rejected by layer: %1" ).arg( layer->name() );
     refresh( layerId );
     emit stateChanged();
     return ok;

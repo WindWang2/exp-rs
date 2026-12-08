@@ -60,6 +60,7 @@ QStringList allowedPrefixTable()
         QStringLiteral( "layer:" ),  // agent interaction layer tools
         QStringLiteral( "raster:" ), // agent raster display tools
         QStringLiteral( "data:" ),   // data manager tools
+        QStringLiteral( "editing:" ), // read-only editing session facts (Platform 11.0)
         QStringLiteral( "spatial:" ), // spatial inspection/catalog tools (ADR 0122)
         QStringLiteral( "layout:" ),  // cartographic layout tools (Layout Studio)
         QStringLiteral( "temporal:" ), // temporal collection discovery/preflight tools

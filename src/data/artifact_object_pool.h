@@ -23,6 +23,7 @@
 #include <QString>
 #include <QVector>
 
+#include <atomic>
 #include <optional>
 
 namespace sicnu::data
@@ -65,6 +66,11 @@ class ArtifactObjectPool
     /// staged copy matches the source.
     std::optional<PoolObject> put( const QString &filePath, bool declared );
 
+    /// Best-effort cleanup for objects copied by an execution that failed
+    /// before metadata recording completed. Objects still referenced by any
+    /// metadata row (including a trash row awaiting eviction) are left in place.
+    void removeUnrecordedObjects( const QVector<PoolObject> &objects );
+
     /// Records a complete execution (declared + produced objects + payload).
     /// Atomic per record; a partially-recorded execution is never returned by
     /// lookupExecution (completeness is part of the record contract).
@@ -105,7 +111,6 @@ class ArtifactObjectPool
     void setEvictionGraceMs( qint64 graceMs ) { m_evictionGraceMs = graceMs; }
 
   private:
-    struct Counters;
     bool m_enabled = false;
     QString m_root;
     QString m_objectsDir;
@@ -114,7 +119,7 @@ class ArtifactObjectPool
     /// Incremental storage accounting (issue #758-5): -1 = unknown; otherwise
     /// the last known objects-dir total, maintained by put() additions and
     /// eviction removals so the under-budget fast path skips the tree walk.
-    mutable qint64 m_cachedTotalBytes = -1;
+    mutable std::atomic<qint64> m_cachedTotalBytes{ -1 };
 };
 
 } // namespace sicnu::data

@@ -47,9 +47,8 @@ struct RsRoiStatsResult
     bool ok = false;
     QString error;                 // fail-closed reason when ok == false
     qlonglong pixelCount = 0;      // covered pixels inside the raster extent
-    /// Covered pixels that carry data; when several bands are requested this
-    /// is the running MINIMUM of per-band valid counts (band-intersection
-    /// mask), never a sum.
+    /// Covered pixels that carry data in EVERY requested band (the exact
+    /// band-intersection mask), never a sum or a per-band minimum proxy.
     qlonglong validPixelCount = 0;
     QVector<RsRoiBandStats> bands;
 };

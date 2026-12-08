@@ -364,11 +364,12 @@ void DataManager::watchAssetSource( const QString &canonicalPath )
   }();
   if ( m_watchedContentStats.size() >= watchLimit )
     return; // bounded: very large catalogs fall back to stat-guarded caching
+  ensureContentWatcher();
+  if ( !m_contentWatcher->addPath( canonicalPath ) )
+    return; // do not spend the bounded stat budget on a path not being watched
   const QFileInfo info( canonicalPath );
   m_watchedContentStats.insert( canonicalPath,
                                 qMakePair( info.size(), info.lastModified().toMSecsSinceEpoch() ) );
-  ensureContentWatcher();
-  m_contentWatcher->addPath( canonicalPath );
 }
 
 void DataManager::unwatchAssetSource( const QString &canonicalPath )
@@ -450,6 +451,13 @@ void DataManager::scheduleWatchRearm( const QString &path )
 }
 
 RegisterResult DataManager::registerSource( const RegisterRequest &request )
+{
+  return registerSourceInternal( request, std::nullopt );
+}
+
+RegisterResult DataManager::registerSourceInternal(
+  const RegisterRequest &request,
+  const std::optional<VirtualRasterRecipe> &virtualRecipe )
 {
   if ( QThread::currentThread() != thread() )
     return RegisterResult{ {}, false, { wrongThreadDiagnostic() } };
@@ -559,7 +567,9 @@ RegisterResult DataManager::registerSource( const RegisterRequest &request )
                           source.displayName,
                           source.structure,
                           request.acquisitionTime };
-  m_impl->records.append( Impl::AssetRecord{ sourceKey, std::move( snapshot ) } );
+  Impl::AssetRecord record{ sourceKey, std::move( snapshot ) };
+  record.virtualRecipe = virtualRecipe;
+  m_impl->records.append( std::move( record ) );
   m_impl->publishSnapshot();
 
   emit assetAdded( id );
@@ -1495,7 +1505,8 @@ Result<AssetId> DataManager::createVirtualRaster(
   request.source = source;
   request.persistence = persistence;
   request.preparationProgress = preparationProgress;
-  const RegisterResult registered = registerSource( request );
+  const RegisterResult registered =
+    registerSourceInternal( request, std::optional<VirtualRasterRecipe>( recipe ) );
   if ( registered.assetId.isNull() )
     return Result<AssetId>::failure( registered.diagnostics );
 
@@ -1937,6 +1948,33 @@ ReapResult DataManager::reap( const ReapRequest &request )
       Diagnostic{ QStringLiteral( "reap.unknown_asset" ),
                   QStringLiteral( "The asset was removed while reaping was announced" ),
                   DiagnosticSeverity::Error } );
+    return result;
+  }
+
+  // The pre-emit policy and dependency gates must be revalidated too: a
+  // DirectConnection slot may have promoted the asset or attached a strong
+  // dependent while the unload announcement was being delivered.
+  if ( freshIt->snapshot.persistence() == PersistencePolicy::ProjectPersistent )
+  {
+    result.diagnostics.append(
+      Diagnostic{ QStringLiteral( "reap.persistent" ),
+                  QStringLiteral( "A ProjectPersistent asset cannot be reaped; "
+                                  "use unload to remove it from the catalog" ),
+                  DiagnosticSeverity::Error } );
+    return result;
+  }
+  const QVector<AssetId> freshDependents = strongDependentsOf( request.id );
+  if ( !freshDependents.isEmpty() )
+  {
+    for ( const AssetId &dependent : freshDependents )
+    {
+      result.diagnostics.append(
+        Diagnostic{ QStringLiteral( "reap.has_dependents" ),
+                    QStringLiteral( "The asset cannot be reaped: it is a strong "
+                                    "dependency of asset %1" )
+                      .arg( dependent.toString() ),
+                    DiagnosticSeverity::Error } );
+    }
     return result;
   }
 
@@ -2581,6 +2619,7 @@ Result<void> DataManager::unloadCollection( CollectionId id, bool cascade )
       // list prevents a dangling LeaseRecord on the erased asset.
       for ( const LeaseImpact &impact : m_impl->leaseImpacts( childId ) )
         revokeLease( impact.lease );
+      unwatchAssetSource( childIt->snapshot.source().canonicalSource );
       m_impl->records.erase( childId );
       pruneChildFromCollections( childId );
       pruneDependencyEdgesOf( childId );

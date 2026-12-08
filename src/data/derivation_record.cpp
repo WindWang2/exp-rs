@@ -42,7 +42,16 @@ QJsonObject inputToJson( const DerivationInput &input )
 
 Result<AssetId> assetIdFromJson( const QJsonObject &json, const QString &key )
 {
-  const QString text = json.value( key ).toString();
+  if ( !json.contains( key ) )
+    return Result<AssetId>::success( AssetId() );
+  const QJsonValue value = json.value( key );
+  if ( !value.isString() )
+  {
+    return Result<AssetId>::failure(
+      { QStringLiteral( "derivation.invalid" ),
+        QStringLiteral( "%1 must be a string Asset ID" ).arg( key ) } );
+  }
+  const QString text = value.toString();
   if ( text.isEmpty() )
     return Result<AssetId>::success( AssetId() );
   const std::optional<AssetId> assetId = AssetId::fromString( text );
@@ -65,8 +74,14 @@ Result<DerivationInput> inputFromJson( const QJsonObject &json )
   // toInteger() is signed. A negative number must not be cast to quint64:
   // that wrap is non-zero and AssetRevision::isValid() would accept it.
   const QJsonValue revisionValue = json.value( kRevision );
+  if ( !revisionValue.isDouble() )
+  {
+    return Result<DerivationInput>::failure(
+      { QStringLiteral( "derivation.invalid" ),
+        QStringLiteral( "revision is missing or not a number" ) } );
+  }
   const qint64 revision = revisionValue.toInteger();
-  if ( revisionValue.isDouble() && revision < 0 )
+  if ( revision < 0 )
   {
     return Result<DerivationInput>::failure(
       { QStringLiteral( "derivation.invalid" ),
@@ -124,11 +139,29 @@ Result<DerivationRecord> DerivationRecord::fromJson( const QJsonObject &json )
   DerivationRecord record;
   record.algorithmId = json.value( kAlgorithmId ).toString();
   record.algorithmVersion = json.value( kAlgorithmVersion ).toString();
+  if ( json.contains( kParameters ) && !json.value( kParameters ).isObject() )
+  {
+    return Result<DerivationRecord>::failure(
+      { QStringLiteral( "derivation.invalid" ),
+        QStringLiteral( "parameters must be a JSON object" ) } );
+  }
   record.parameters = json.value( kParameters ).toObject();
 
+  if ( json.contains( kInputs ) && !json.value( kInputs ).isArray() )
+  {
+    return Result<DerivationRecord>::failure(
+      { QStringLiteral( "derivation.invalid" ),
+        QStringLiteral( "inputs must be a JSON array" ) } );
+  }
   const QJsonArray inputsJson = json.value( kInputs ).toArray();
   for ( const auto &inputValue : inputsJson )
   {
+    if ( !inputValue.isObject() )
+    {
+      return Result<DerivationRecord>::failure(
+        { QStringLiteral( "derivation.invalid" ),
+          QStringLiteral( "inputs entries must be JSON objects" ) } );
+    }
     Result<DerivationInput> input = inputFromJson( inputValue.toObject() );
     if ( !input )
       return Result<DerivationRecord>::failure( input.diagnostics() );

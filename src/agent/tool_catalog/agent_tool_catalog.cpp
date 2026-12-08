@@ -13,6 +13,7 @@
 #include <cctype>
 #include <map>
 #include <sstream>
+#include <stdexcept>
 #include <unordered_set>
 
 namespace sicnu::agent::tool_catalog {
@@ -37,6 +38,46 @@ void appendCustomToolsSorted( const std::unordered_map<std::string, AgentTool> &
              []( const AgentTool *a, const AgentTool *b ) { return a->name < b->name; } );
   for ( const AgentTool *tool : refs )
     out.push_back( *tool );
+}
+
+Json::Value malformedInputSchemaFallback( const std::string &error )
+{
+  Json::Value schema( Json::objectValue );
+  schema["type"] = "object";
+  schema["properties"] = Json::Value( Json::objectValue );
+  schema["schemaError"] = error;
+  return schema;
+}
+
+AgentTool malformedSchemaFallbackTool( const AgentTool &tool, const std::string &error )
+{
+  AgentTool fallback = tool;
+  fallback.inputSchema = malformedInputSchemaFallback( error );
+  return fallback;
+}
+
+Json::Value openAiToolDefinitionOrFallback( const AgentTool &tool )
+{
+  try
+  {
+    return tool.toOpenAiToolDefinition();
+  }
+  catch ( const std::invalid_argument &error )
+  {
+    return malformedSchemaFallbackTool( tool, error.what() ).toOpenAiToolDefinition();
+  }
+}
+
+Json::Value mcpToolDefinitionOrFallback( const AgentTool &tool )
+{
+  try
+  {
+    return tool.toMcpToolDefinition();
+  }
+  catch ( const std::invalid_argument &error )
+  {
+    return malformedSchemaFallbackTool( tool, error.what() ).toMcpToolDefinition();
+  }
 }
 
 std::string toLower( const std::string &str )
@@ -651,7 +692,7 @@ Json::Value AgentToolCatalog::exportOpenAiToolDefinitions( const std::vector<Age
     Json::Value root( Json::arrayValue );
     for ( const auto &tool : tools )
     {
-      root.append( tool.toOpenAiToolDefinition() );
+      root.append( openAiToolDefinitionOrFallback( tool ) );
     }
     return root;
   }
@@ -686,7 +727,7 @@ Json::Value AgentToolCatalog::exportOpenAiToolDefinitions( const std::vector<Age
   Json::Value root( Json::arrayValue );
   for ( const auto &tool : mCachedTools )
   {
-    root.append( tool.toOpenAiToolDefinition() );
+    root.append( openAiToolDefinitionOrFallback( tool ) );
   }
   mCachedOpenAiDefs = root;
   return root;
@@ -699,7 +740,7 @@ Json::Value AgentToolCatalog::exportMcpTools( const std::vector<AgentTool> &tool
     Json::Value root( Json::arrayValue );
     for ( const auto &tool : tools )
     {
-      root.append( tool.toMcpToolDefinition() );
+      root.append( mcpToolDefinitionOrFallback( tool ) );
     }
     return root;
   }
@@ -731,7 +772,7 @@ Json::Value AgentToolCatalog::exportMcpTools( const std::vector<AgentTool> &tool
   Json::Value root( Json::arrayValue );
   for ( const auto &tool : mCachedTools )
   {
-    root.append( tool.toMcpToolDefinition() );
+    root.append( mcpToolDefinitionOrFallback( tool ) );
   }
   mCachedMcpTools = root;
   return root;

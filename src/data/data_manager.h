@@ -360,6 +360,13 @@ class DataManager : public QObject
     LeaseOutcome releaseLease( const LeaseRef &lease );
     void revokeLease( const LeaseRef &lease );
 
+    /// Registration body used by createVirtualRaster when the record must carry
+    /// its recipe before assetAdded is emitted; the public registerSource entry
+    /// point delegates here with no recipe.
+    RegisterResult registerSourceInternal(
+      const RegisterRequest &request,
+      const std::optional<VirtualRasterRecipe> &virtualRecipe );
+
     /// Regenerates one recipe-dependent virtual raster against its inputs'
     /// CURRENT snapshots through the shared layout→sidecar-publish→sweep
     /// authority (R30-T03 WP08; extracted from relocate, now also the

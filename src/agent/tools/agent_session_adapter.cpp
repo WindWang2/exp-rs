@@ -417,21 +417,38 @@ PlanDraft HarnessPlanner::plan( const PlanRequest &request )
             }
             else
             {
-                Json::Value pin( Json::objectValue );
-                if ( entity.isMember( "asset_entity_id" ) &&
-                     entity[ "asset_entity_id" ].isString() &&
-                     !entity[ "asset_entity_id" ].asString().empty() )
-                    pin[ "asset_entity_id" ] = entity[ "asset_entity_id" ];
-                if ( entity.isMember( "asset_id" ) && entity[ "asset_id" ].isString() &&
-                     !entity[ "asset_id" ].asString().empty() )
-                    pin[ "asset_id" ] = entity[ "asset_id" ];
-                if ( entity.isMember( "path" ) && entity[ "path" ].isString() )
-                    pin[ "path" ] = entity[ "path" ];
-                Json::Int64 revision = 0;
-                if ( entity.isMember( "revision" ) &&
-                     jsonInt64IfFits( entity[ "revision" ], revision ) && revision > 0 )
-                    pin[ "revision" ] = entity[ "revision" ];
-                pinDatasets[ name ] = pin;
+                const bool hasAssetEntityId =
+                    entity.isMember( "asset_entity_id" ) &&
+                    entity[ "asset_entity_id" ].isString() &&
+                    !entity[ "asset_entity_id" ].asString().empty();
+                const bool hasAssetId =
+                    entity.isMember( "asset_id" ) && entity[ "asset_id" ].isString() &&
+                    !entity[ "asset_id" ].asString().empty();
+                const bool hasPath =
+                    entity.isMember( "path" ) && entity[ "path" ].isString() &&
+                    !entity[ "path" ].asString().empty();
+                if ( !hasAssetEntityId && !hasAssetId && !hasPath )
+                {
+                    // An entity object without any usable identity is the same
+                    // degradation as a missing entity: the slot is unpinned and
+                    // that fact must travel with the plan.
+                    draft.missingFacts.append( "identity_unpinned:" + name );
+                }
+                else
+                {
+                    Json::Value pin( Json::objectValue );
+                    if ( hasAssetEntityId )
+                        pin[ "asset_entity_id" ] = entity[ "asset_entity_id" ];
+                    if ( hasAssetId )
+                        pin[ "asset_id" ] = entity[ "asset_id" ];
+                    if ( hasPath )
+                        pin[ "path" ] = entity[ "path" ];
+                    Json::Int64 revision = 0;
+                    if ( entity.isMember( "revision" ) &&
+                         jsonInt64IfFits( entity[ "revision" ], revision ) && revision > 0 )
+                        pin[ "revision" ] = entity[ "revision" ];
+                    pinDatasets[ name ] = pin;
+                }
             }
         }
         else
@@ -552,7 +569,20 @@ PreflightReport HarnessPreflight::check( const PlanDraft &plan,
             issue.severity = "error";
             issue.message = identityError.summary;
             report.issues.push_back( issue );
-            report.checks = identityError.details;
+            report.checks = Json::Value( Json::arrayValue );
+            report.checks.append( identityError.code + ": " + identityError.summary );
+            if ( identityError.details.isObject() )
+            {
+                Json::StreamWriterBuilder compact;
+                compact[ "indentation" ] = "";
+                for ( const std::string &key : identityError.details.getMemberNames() )
+                {
+                    const Json::Value &value = identityError.details[ key ];
+                    report.checks.append( key + "=" +
+                                          ( value.isString() ? value.asString()
+                                                             : Json::writeString( compact, value ) ) );
+                }
+            }
             return report;
         }
     }

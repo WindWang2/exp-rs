@@ -22551,6 +22551,11 @@ if(TARGET test_agent_swarm_w4_06)
   )
 endif()
 
+if(TARGET test_agent_swarm_w4_13)
+  sicnu_link_jsoncpp(test_agent_swarm_w4_13)
+  target_link_libraries(test_agent_swarm_w4_13 PRIVATE sicnu_agentbench)
+endif()
+
 if(TARGET test_analysis_swarm_w4_14)
   target_link_libraries(test_analysis_swarm_w4_14 PRIVATE
     qgis_analysis
@@ -22574,6 +22579,32 @@ if(TARGET test_app_swarm_w4_15)
     ${CMAKE_BINARY_DIR}/src/ui
   )
   sicnu_link_jsoncpp(test_app_swarm_w4_15)
+endif()
+
+if(TARGET test_data_swarm_w4_26)
+  target_link_libraries(test_data_swarm_w4_26 PRIVATE SQLite::SQLite3)
+endif()
+
+if(TARGET test_app_swarm_w4_18)
+  # Compile the narrow editing units directly. Linking the monolithic shell
+  # archive here makes ld.lld crash while decompressing unrelated debug info.
+  target_sources(test_app_swarm_w4_18 PRIVATE
+    ${CMAKE_SOURCE_DIR}/src/app/editing/rs_annotation_controller.cpp
+    ${CMAKE_SOURCE_DIR}/src/app/editing/rs_edit_agent_tool.cpp
+    ${CMAKE_SOURCE_DIR}/src/app/editing/rs_edit_index.cpp
+    ${CMAKE_SOURCE_DIR}/src/app/editing/rs_edit_session.cpp
+    ${CMAKE_SOURCE_DIR}/src/app/editing/rs_roi_semantics.cpp
+    ${CMAKE_SOURCE_DIR}/src/app/editing/rs_snapping_controller.cpp
+  )
+  target_link_libraries(test_app_swarm_w4_18 PRIVATE
+    qgis_analysis
+    GDAL::GDAL
+  )
+  target_include_directories(test_app_swarm_w4_18 PRIVATE
+    ${CMAKE_SOURCE_DIR}/src/app
+    ${CMAKE_BINARY_DIR}/src/ui
+  )
+  sicnu_link_jsoncpp(test_app_swarm_w4_18)
 endif()
 
 if(TARGET test_operators_swarm_w4_36)

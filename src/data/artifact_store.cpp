@@ -45,6 +45,22 @@ QJsonObject jsonFromCompact( const QString &text )
     return QJsonDocument::fromJson( text.toUtf8() ).object();
 }
 
+bool parseSchemaVersion( const QString &text, int *versionOut )
+{
+    bool ok = false;
+    const int version = text.toInt( &ok );
+    if ( !ok )
+        return false;
+    if ( versionOut )
+        *versionOut = version;
+    return true;
+}
+
+int currentSchemaVersion()
+{
+    return QString( kCurrentSchemaVersion ).toInt();
+}
+
 // Minimal sqlite3 helpers; every call site checks for SQLITE_OK / SQLITE_DONE.
 class Stmt
 {
@@ -241,15 +257,26 @@ struct ArtifactStore::Impl
         // version row yet, and re-check a newer existing stamp inside the
         // same transaction that would write: fail-closed, never stamp over.
         QString stamped;
+        bool stampPresent = false;
         {
             Stmt existing( db,
                            QStringLiteral( "SELECT value FROM store_meta WHERE key='schema_version'" ) );
             if ( existing && existing.stepRow() )
+            {
+                stampPresent = true;
                 stamped = existing.text( 0 );
+            }
         }
-        if ( !stamped.isEmpty() )
+        if ( stampPresent )
         {
-            if ( stamped.toInt() > QString( SICNU_ARTIFACT_STORE_SCHEMA_VERSION ).toInt() )
+            int stampedVersion = 0;
+            if ( !parseSchemaVersion( stamped, &stampedVersion ) )
+            {
+                if ( errorOut )
+                    *errorOut = QStringLiteral( "artifact store schema version unreadable: %1" ).arg( stamped );
+                return false;
+            }
+            if ( stampedVersion > currentSchemaVersion() )
             {
                 if ( errorOut )
                     *errorOut = QStringLiteral( "artifact store schema %1 is newer than supported %2" )
@@ -318,13 +345,25 @@ bool ArtifactStore::open( const QString &dbPath, QString *errorOut )
         // the probe does not own errorOut: a failed prepare here must not
         // leak "no such table" into the diagnostic of a SUCCESSFUL open.
         Stmt v( m_impl->db, "SELECT value FROM store_meta WHERE key='schema_version'" );
-        if ( v && v.stepRow() && v.text( 0 ).toInt() > QString( kCurrentSchemaVersion ).toInt() )
+        if ( v && v.stepRow() )
         {
-            if ( errorOut )
-                *errorOut = QStringLiteral( "artifact store schema %1 is newer than supported %2" )
-                                .arg( v.text( 0 ), QString( kCurrentSchemaVersion ) );
-            close();
-            return false;
+            const QString stamped = v.text( 0 );
+            int stampedVersion = 0;
+            if ( !parseSchemaVersion( stamped, &stampedVersion ) )
+            {
+                if ( errorOut )
+                    *errorOut = QStringLiteral( "artifact store schema version unreadable: %1" ).arg( stamped );
+                close();
+                return false;
+            }
+            if ( stampedVersion > currentSchemaVersion() )
+            {
+                if ( errorOut )
+                    *errorOut = QStringLiteral( "artifact store schema %1 is newer than supported %2" )
+                                    .arg( stamped, QString( kCurrentSchemaVersion ) );
+                close();
+                return false;
+            }
         }
         // A failed schema probe must not fall through to createSchema():
         // the version is UNKNOWN, and writing into a possibly-newer database
@@ -460,6 +499,7 @@ Result<ArtifactRecord> ArtifactStore::registerArtifact( const ArtifactRegistrati
     if ( artifactId.isEmpty() )
         artifactId = QUuid::createUuid().toString( QUuid::WithoutBraces );
 
+    const qint64 ts = nowMs();
     {
         Stmt s( m_impl->db,
                 "INSERT INTO artifacts(artifact_id, logical_key, version, producer_fingerprint,"
@@ -472,7 +512,6 @@ Result<ArtifactRecord> ArtifactStore::registerArtifact( const ArtifactRegistrati
             m_impl->exec( "ROLLBACK", nullptr );
             return Result<ArtifactRecord>::failure( diag( QStringLiteral( "artifact.db" ), lastError( m_impl->db ) ) );
         }
-        const qint64 ts = nowMs();
         s.bind( 1, artifactId );
         s.bind( 2, reg.logicalKey );
         s.bind( 3, nextVersion );
@@ -503,27 +542,25 @@ Result<ArtifactRecord> ArtifactStore::registerArtifact( const ArtifactRegistrati
                                                       lastError( m_impl->db ) ) );
     }
 
-    // Fetch exactly the version just inserted — artifact_id is shared across
-    // versions, so an id-only lookup may return an older row.
-    std::optional<ArtifactRecord> rec;
-    {
-        Stmt s( m_impl->db,
-                "SELECT artifact_id, logical_key, version, producer_fingerprint,"
-                " content_digest, storage_path, kind, size_bytes, mtime_ms, metadata_json,"
-                " lineage_json, state, created_at_ms, last_touch_ms FROM artifacts"
-                " WHERE logical_key=? AND version=?" );
-        if ( s )
-        {
-            s.bind( 1, reg.logicalKey );
-            s.bind( 2, nextVersion );
-            if ( s.stepRow() )
-                rec = m_impl->readRecord( s );
-        }
-    }
-    if ( !rec )
-        return Result<ArtifactRecord>::failure( diag( QStringLiteral( "artifact.db" ),
-                                                      QStringLiteral( "registered row vanished" ) ) );
-    return Result<ArtifactRecord>::success( *rec );
+    // COMMIT success means the row exists. Build the returned record from the
+    // exact values just written rather than doing a post-commit readback: a
+    // readback error must not misreport a committed registration as failed.
+    ArtifactRecord rec;
+    rec.artifactId = artifactId;
+    rec.logicalKey = reg.logicalKey;
+    rec.version = nextVersion;
+    rec.producerFingerprint = reg.producerFingerprint;
+    rec.contentDigest = reg.contentDigest;
+    rec.storagePath = reg.storagePath;
+    rec.kind = reg.kind;
+    rec.sizeBytes = size;
+    rec.mtimeMs = mtime;
+    rec.metadata = reg.metadata;
+    rec.lineage = reg.lineage;
+    rec.state = QStringLiteral( "live" );
+    rec.createdAtMs = ts;
+    rec.lastTouchMs = ts;
+    return Result<ArtifactRecord>::success( rec );
 }
 
 Result<void> ArtifactStore::updateContentDigest( const QString &artifactId, const QString &digest )
@@ -557,7 +594,7 @@ std::optional<ArtifactRecord> ArtifactStore::artifactById( const QString &artifa
     if ( !isOpen() || artifactId.isEmpty() )
         return std::nullopt;
     std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
-    Stmt s( m_impl->db, recordSelectSql( "WHERE artifact_id=?" ).c_str(), nullptr );
+    Stmt s( m_impl->db, recordSelectSql( "WHERE artifact_id=? ORDER BY version DESC LIMIT 1" ).c_str(), nullptr );
     if ( !s )
         return std::nullopt;
     s.bind( 1, artifactId );
@@ -668,20 +705,61 @@ Result<void> ArtifactStore::attachRef( const QString &artifactId, const QString 
     if ( !isOpen() || artifactId.isEmpty() || refKind.isEmpty() || refId.isEmpty() )
         return Result<void>::failure( diag( QStringLiteral( "artifact.invalid" ), QStringLiteral( "missing ref identity" ) ) );
     std::lock_guard<std::recursive_mutex> lock( m_impl->mutex );
-    Stmt s( m_impl->db, "INSERT OR IGNORE INTO artifact_refs(artifact_id, ref_kind, ref_id, created_at_ms)"
-                        " VALUES(?,?,?,?)",
-            nullptr );
-    if ( !s )
-        return Result<void>::failure( diag( QStringLiteral( "artifact.db" ), lastError( m_impl->db ) ) );
-    s.bind( 1, artifactId );
-    s.bind( 2, refKind );
-    s.bind( 3, refId );
-    s.bind( 4, nowMs() );
-    if ( !s.step() )
-        return Result<void>::failure( diag( QStringLiteral( "artifact.db" ), lastError( m_impl->db ) ) );
-    if ( sqlite3_changes( m_impl->db ) == 0 && !artifactById( artifactId ) )
+    if ( !m_impl->exec( "BEGIN IMMEDIATE", nullptr ) )
+        return Result<void>::failure( diag( QStringLiteral( "artifact.transaction" ),
+                                            lastError( m_impl->db ) ) );
+
+    bool artifactExists = false;
+    {
+        Stmt exists( m_impl->db, "SELECT 1 FROM artifacts WHERE artifact_id=? LIMIT 1", nullptr );
+        if ( !exists )
+        {
+            m_impl->exec( "ROLLBACK", nullptr );
+            return Result<void>::failure( diag( QStringLiteral( "artifact.db" ), lastError( m_impl->db ) ) );
+        }
+        exists.bind( 1, artifactId );
+        if ( exists.stepRow() )
+            artifactExists = true;
+        else if ( exists.stepFailed() )
+        {
+            m_impl->stepFailed = true;
+            m_impl->exec( "ROLLBACK", nullptr );
+            return Result<void>::failure( diag( QStringLiteral( "artifact.db" ), exists.error() ) );
+        }
+    }
+    if ( !artifactExists )
+    {
+        m_impl->exec( "ROLLBACK", nullptr );
         return Result<void>::failure( diag( QStringLiteral( "artifact.unknown" ),
                                             QStringLiteral( "no artifact %1" ).arg( artifactId ) ) );
+    }
+
+    {
+        Stmt s( m_impl->db, "INSERT OR IGNORE INTO artifact_refs(artifact_id, ref_kind, ref_id, created_at_ms)"
+                            " VALUES(?,?,?,?)",
+                nullptr );
+        if ( !s )
+        {
+            m_impl->exec( "ROLLBACK", nullptr );
+            return Result<void>::failure( diag( QStringLiteral( "artifact.db" ), lastError( m_impl->db ) ) );
+        }
+        s.bind( 1, artifactId );
+        s.bind( 2, refKind );
+        s.bind( 3, refId );
+        s.bind( 4, nowMs() );
+        if ( !s.step() )
+        {
+            const QString err = lastError( m_impl->db );
+            m_impl->exec( "ROLLBACK", nullptr );
+            return Result<void>::failure( diag( QStringLiteral( "artifact.db" ), err ) );
+        }
+    }
+    if ( !m_impl->exec( "COMMIT", nullptr ) )
+    {
+        m_impl->exec( "ROLLBACK", nullptr );
+        return Result<void>::failure( diag( QStringLiteral( "artifact.commit" ),
+                                            lastError( m_impl->db ) ) );
+    }
     return Result<void>::success();
 }
 

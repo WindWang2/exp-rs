@@ -193,11 +193,13 @@ inline DerivationRecord makeWorkflowDerivation( const QString &algorithmId,
 {
   DerivationRecord record;
   record.algorithmId = algorithmId;
+  record.algorithmVersion = QStringLiteral( "1.0" );
   record.parameters = parameters;
   record.workflowId = workflowId;
   record.workflowRunId = workflowRunId;
   record.stepId = stepId;
   record.taskReference = taskReference;
+  record.softwareVersion = QStringLiteral( "SICNU GEO RS 1.0" );
   record.inputs = std::move( inputs );
   record.unresolvedInputPaths = unresolvedInputPaths;
   record.completedAtUtc = QDateTime::currentDateTimeUtc();

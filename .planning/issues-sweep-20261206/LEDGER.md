@@ -78,6 +78,15 @@ W4-10, W4-11, W4-12, W4-14, W4-15, W4-36, W4-45 and W4-57..63 under
 gate and the integration repairs are recorded in `STATE.md` under “W4
 production/scripts batch verification”.
 
+## W4 agent/editing/data batch summary (2026-12-08)
+
+Canonical per-finding rows are the exact JSONL ledgers for W4-13, W4-18 and
+W4-26 under `.planning/issues-sweep-20261206/ledgers/`. This batch disposes
+69 findings: 60 confirmed, 8 already-fixed and 1 intended; actions are 58
+fixed, 1 cross-file, 4 deferred and 6 no-op. The local compile/runtime gate
+and integration repairs are recorded in `STATE.md` under “W4 agent/editing/data
+batch verification”.
+
 ## Dispositions in this PR
 
 | finding | issue | severity | verdict | action | test | note |
