@@ -305,7 +305,7 @@ TEST_CASE( "R30-T02: cancelling invocation A leaves invocation B untouched",
   // Wait until A's forward has ACTUALLY started (engine setup time is not
   // the axis under test) — then cancel mid-pass.
   REQUIRE( sicnu_test::waitUntil(
-      [&] { return runtime->forwardsEntered.load() >= 1; },
+      [&] { return runtime->forwardsEntered >= 1; },
       1000, [] { return "A's forward actually entered before cancel"; } ) );
   REQUIRE( runtime->forwardsEntered >= 1 );
   cancelA.store( true );

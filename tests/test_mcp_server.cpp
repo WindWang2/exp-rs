@@ -1168,6 +1168,7 @@ TEST_CASE( "McpServer run_workflow executes agent-generated pipelines", "[agent]
                == QStringLiteral( "rs:mcp_noop" ) );
 
     // Poll the aggregate workflow status to a terminal state.
+    bool completed = false;
     CHECK( sicnu_test::waitUntil(
         [&]() {
             const QVariantMap status = server.testGetWorkflowStatus( pipelineId );
