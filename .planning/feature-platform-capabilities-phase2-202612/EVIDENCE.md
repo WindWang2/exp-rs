@@ -77,3 +77,21 @@ TDD 红灯记录:首跑 10/12,两红灯 → (1) 测试断言过严(转义后惰�
 - PR #2265 引入的 `src/geospatial/remote/process_network_policy.{h,cpp}` 进程级私网策略:本 track 只读语义(徽标行为受其影响),不修改;若其未合入,批量校验在 master 语义下行为不变。
 - R3-6(OneShotJsonServer accept 超时):considered-not-taken(DECISIONS D-010)。
 - 一期 D-002 约束沿用:WP E 不改既有 recipe sidecar 文件,只新增投影代码。
+
+## 提交账目(runbook 3/4)
+
+| commit | 内容 |
+| --- | --- |
+| 6b914f9da8 | Phase 0 基线(规划七件套 + .gitignore 白名单) |
+| dc2946ee24 | WP A 并发内核 + report/1 渲染 + 审计 |
+| 921bc93fe2 | WP B CLI data-doctor + 文档 + 子进程测试 |
+| 7f579d0f96 | WP C observability_export + 面板导出/告警 |
+| b8487359f7 | WP D cog_batch + STAC 批量 |
+| f96a915748 | WP E prompts schema + 本地化 |
+| 53111ea43b | Phase 6 台账/翻译/文档(含 WP C 漏暂存测试的诚实补交) |
+
+各 Phase commit 后 `git status --porcelain` 均为空输出(工作树干净,0 行);`git fetch origin && git rebase origin/master` exit 0(最新)。
+
+## 存在性断言(runbook 6;goal-template 命令逐字)
+
+断言 1(skills 路径):输出空 → PASS。断言 2(docs/review/planning 路径):输出空 → PASS。
