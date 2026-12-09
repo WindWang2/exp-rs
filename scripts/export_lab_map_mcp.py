@@ -28,6 +28,27 @@ import sys
 import threading
 
 
+def tool_content_text(result):
+    """Extract human-readable text chunks from an MCP tool result."""
+    content = (result or {}).get("content") or []
+    parts = []
+    for item in content:
+        if isinstance(item, dict) and item.get("type") == "text":
+            text = item.get("text")
+            if text:
+                parts.append(text)
+    return "\n".join(parts)
+
+
+def raise_for_tool_error(method, params, result):
+    """MCP tool execution failures are result objects, not JSON-RPC errors."""
+    if method != "tools/call" or not isinstance(result, dict) or not result.get("isError"):
+        return
+    tool_name = (params or {}).get("name", "<unknown tool>")
+    detail = tool_content_text(result) or json.dumps(result, ensure_ascii=False)
+    raise RuntimeError(f"{tool_name} failed: {detail}")
+
+
 class McpClient:
     """Minimal newline-delimited JSON-RPC client for the --mcp stdio server."""
 
@@ -72,7 +93,9 @@ class McpClient:
                     msg = self.pending[rid].pop(0)
                     if "error" in msg:
                         raise RuntimeError(f"{method} failed: {msg['error']}")
-                    return msg.get("result")
+                    result = msg.get("result")
+                    raise_for_tool_error(method, params, result)
+                    return result
             time.sleep(0.1)
         raise TimeoutError(f"{method} timed out after {timeout}s")
 
@@ -124,8 +147,17 @@ def main():
         print(json.dumps(result, ensure_ascii=False, indent=2))
     except BrokenPipeError:
         sys.exit("export failed: MCP server closed stdin")
+    except RuntimeError as exc:
+        sys.exit(f"export failed: {exc}")
     finally:
         proc.terminate()
+        wait = getattr(proc, "wait", None)
+        if callable(wait):
+            try:
+                wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                wait(timeout=5)
 
 
 if __name__ == "__main__":

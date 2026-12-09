@@ -8,9 +8,10 @@ DEST="${ROOT}/vendor/boost_sys"
 # pacman's sync databases (world-readable) carry the expected digest for every
 # package in the enabled repos.
 SYNC_DIR="/var/lib/pacman/sync"
-# The full installed version (pkgrel included), not just upstream: the headers
-# must match the binary ABI of the installed boost-libs exactly, and pkgrel is
-# part of that.
+# The full installed version (pkgrel included) is needed to fetch the exact
+# Arch package. Header compatibility is an upstream major.minor contract, so
+# the already-extracted headers are compared after stripping epoch/pkgrel and
+# reducing both versions to major.minor below.
 FULL_VER="$(pacman -Q boost-libs 2>/dev/null | awk '{print $2}')"
 
 if [[ -z "${FULL_VER}" ]]; then
@@ -18,13 +19,30 @@ if [[ -z "${FULL_VER}" ]]; then
   exit 1
 fi
 
+boost_major_minor() {
+  printf '%s\n' "$1" | awk -F. 'NF >= 2 { print $1 "." $2 }'
+}
+
+INSTALLED_UPSTREAM="${FULL_VER#*:}"
+INSTALLED_UPSTREAM="${INSTALLED_UPSTREAM%%-*}"
+REQUIRED_MM="$(boost_major_minor "${INSTALLED_UPSTREAM}")"
+if [[ -z "${REQUIRED_MM}" ]]; then
+  echo "cannot derive boost major.minor from boost-libs version ${FULL_VER}" >&2
+  exit 1
+fi
+
 mkdir -p "${DEST}"
 cd "${DEST}"
 
 if [[ -f usr/include/boost/version.hpp ]]; then
-  HDR_VER=$(grep '#define BOOST_LIB_VERSION' usr/include/boost/version.hpp | sed 's/.*"\(.*\)"/\1/' | tr '_' '.')
-  echo "Headers already present (Boost ${HDR_VER})"
-  exit 0
+  HDR_VER=$(sed -n 's/^#define BOOST_LIB_VERSION "\(.*\)"$/\1/p' usr/include/boost/version.hpp | tr '_' '.')
+  HDR_MM="$(boost_major_minor "${HDR_VER}")"
+  if [[ -n "${HDR_MM}" && "${HDR_MM}" == "${REQUIRED_MM}" ]]; then
+    echo "Headers already present (Boost ${HDR_VER}, matches boost-libs ${FULL_VER})"
+    exit 0
+  fi
+  echo "Headers mismatch: found Boost ${HDR_VER:-unknown}, need ${REQUIRED_MM} from boost-libs ${FULL_VER}; refreshing" >&2
+  rm -rf usr .BUILDINFO .MTREE .PKGINFO
 fi
 
 # PSB-6 (swarm review 2026-11-04): this used to download a binary package from

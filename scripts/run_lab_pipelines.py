@@ -16,6 +16,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 
 PIPELINES = [
@@ -49,6 +50,23 @@ def newest_checkpoint(before_ts, operator_id):
     return best
 
 
+def atomic_json_dump(path, payload):
+    """Write a JSON sidecar atomically so verification never reads a partial harvest."""
+    directory = os.path.dirname(path) or "."
+    fd, tmp = tempfile.mkstemp(prefix=".harvest_", suffix=".tmp", dir=directory)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+            json.dump(payload, handle, indent=1)
+            handle.write("\n")
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
+
+
 def run_one(cli, pipeline, env, log_dir, name):
     ts = time.time()
     print(f"=== [{name}] {pipeline}")
@@ -80,6 +98,7 @@ def main():
         os.makedirs(f"data/labs/_tmp/out/{d}", exist_ok=True)
 
     failed = []
+    harvest_missed = []
     for name, pipeline in PIPELINES:
         ok, ts = run_one(args.cli, pipeline, env, log_dir, name)
         if not ok:
@@ -88,23 +107,29 @@ def main():
 
         if name == "hyperspectral":
             hit = newest_checkpoint(ts, "rs:endmember_extraction")
+            out = "data/labs/_tmp/out/lab10/ppi_result.json"
             if hit:
-                out = "data/labs/_tmp/out/lab10/ppi_result.json"
-                json.dump(hit[2], open(out, "w"), indent=1)
+                atomic_json_dump(out, hit[2])
                 print(f"    harvested {out} from {os.path.basename(hit[1])}")
             else:
-                print("    WARN: no PPI checkpoint payload found")
+                harvest_missed.append((name, out, "H2_ppi_endmembers"))
+                print("    WARN: no PPI checkpoint payload found; downstream H2_ppi_endmembers will fail")
         if name == "cartography":
             hit = newest_checkpoint(ts, "rs:threshold_raster")
+            out = "data/labs/_tmp/out/lab11/threshold_stats.json"
             if hit:
-                out = "data/labs/_tmp/out/lab11/threshold_stats.json"
-                json.dump(hit[2], open(out, "w"), indent=1)
+                atomic_json_dump(out, hit[2])
                 print(f"    harvested {out} from {os.path.basename(hit[1])}")
             else:
-                print("    WARN: no threshold checkpoint payload found")
+                harvest_missed.append((name, out, "K3_otsu_threshold_sanity"))
+                print("    WARN: no threshold checkpoint payload found; downstream K3_otsu_threshold_sanity will fail")
 
-    if failed:
-        print(f"\nFAILED pipelines: {failed}")
+    if failed or harvest_missed:
+        if failed:
+            print(f"\nFAILED pipelines: {failed}")
+        if harvest_missed:
+            missing = [f"{name}:{out}->{assertion}" for name, out, assertion in harvest_missed]
+            print(f"\nMISSING checkpoint harvests: {missing}")
         return 1
     print("\nAll four pipelines succeeded.")
     return 0

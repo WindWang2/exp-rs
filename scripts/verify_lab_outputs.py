@@ -236,12 +236,28 @@ def verify_hyperspectral():
           f"mixed_water={mixed_water:.3f} mean_err={np.nanmean(err):.4f}")
 
     pipe = json.load(open("data/labs/pipelines/lab10_hyperspectral_analysis.pipeline.json"))
+    expected_refs = [list(t) for t in truth]
     refs_ok = True
+    compared = 0
+    seen_keys = set()
+    length_failures = []
     for step in pipe["steps"]:
         for key in ("refs", "endmembers"):
             if key in step.get("params", {}):
-                refs_ok &= step["params"][key] == [list(t) for t in truth]
-    check(lab, "H6_zero_drift_refs", refs_ok, "pipeline refs == library spectra")
+                seen_keys.add(key)
+                compared += 1
+                candidate = step["params"][key]
+                if not isinstance(candidate, list) or len(candidate) != len(truth):
+                    length_failures.append(key)
+                    refs_ok = False
+                refs_ok &= candidate == expected_refs
+    missing_keys = sorted({"refs", "endmembers"} - seen_keys)
+    if compared == 0 or missing_keys:
+        refs_ok = False
+    check(lab, "H6_zero_drift_refs", refs_ok,
+          f"pipeline refs == library spectra; compared={compared} "
+          f"library_entries={len(truth)} missing_keys={missing_keys} "
+          f"length_failures={length_failures}")
 
 
 def verify_cartography():

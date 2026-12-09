@@ -343,9 +343,14 @@ def item_requirements_met(requires: dict | None, host: dict) -> tuple[bool, str]
     return True, ""
 
 
-def build_target(build_dir: Path, target: str, jobs: int) -> tuple[str, str]:
+def build_target(build_dir: Path, target: str, jobs: int,
+                 timeout: float) -> tuple[str, str]:
     cmd = ["cmake", "--build", str(build_dir), "--target", target, "--parallel", str(jobs)]
-    proc = subprocess.run(cmd, capture_output=True, text=True)
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True,
+                              timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return "timeout", f"exceeded {timeout:.0f}s build budget"
     if proc.returncode != 0:
         return "failed", (proc.stdout + proc.stderr)[-4000:]
     return "passed", ""
@@ -425,13 +430,20 @@ def run_executable(binary: Path, env: dict, timeout: float,
     elapsed = time.monotonic() - started
     if proc.returncode == 0:
         return "passed", "", elapsed
-    if proc.returncode == SKIP_EXIT_CODE or SKIP_SENTINEL in proc.stdout:
-        reason = next(
-            (line.strip() for line in proc.stdout.splitlines()
-             if line.strip().startswith(SKIP_SENTINEL)),
-            None,
-        )
+    reason = next(
+        (line.strip() for line in proc.stdout.splitlines()
+         if line.strip().startswith(SKIP_SENTINEL)),
+        None,
+    )
+    if proc.returncode == SKIP_EXIT_CODE:
+        # ADR 0153 deliberately permits exit 77 without a sentinel, but the
+        # detail still says so explicitly instead of inventing a reason.
         return "skipped", reason or "exit-77 without a reason code", elapsed
+    if SKIP_SENTINEL in proc.stdout:
+        return ("failed",
+                f"broken skip contract: stdout carries {SKIP_SENTINEL!r} "
+                f"but exit code is {proc.returncode}, not {SKIP_EXIT_CODE}",
+                elapsed)
     tail = (proc.stdout + "\n" + proc.stderr)[-4000:]
     return "failed", tail, elapsed
 
@@ -657,7 +669,8 @@ def main() -> int:
                     continue
 
             if kind == "target":
-                status, detail = build_target(build_dir, name, args.build_jobs)
+                status, detail = build_target(build_dir, name, args.build_jobs,
+                                              timeout)
                 item.update(status=status, detail=detail[-2000:] if detail else "")
             elif kind == "asan-test":
                 asan_dir = Path(args.asan_build_dir).resolve() if args.asan_build_dir else None

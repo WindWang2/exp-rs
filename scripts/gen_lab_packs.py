@@ -134,11 +134,11 @@ TEMPORAL_TRUTH = (
     "codes 1=evergreen 2=cropland 3=water 4=disturbance"
 )
 SAR_TRUTH = (
-    "C-bandlike sigma0 DN scenes 256x256; before/after pair plus 6-scene "
-    "stack; DEM in metres; change_groundtruth codes 0=no 1=change"
+    "C-bandlike sigma0 DN scenes 256x256; before/after pair plus 2-band "
+    "before/after stack; DEM in metres; change_groundtruth codes 0=no 1=change"
 )
 HYPER_TRUTH = (
-    "hyperspectral scene 256x256 with N bands in the VNIR range, reflectance "
+    "hyperspectral scene 128x128 with 10 bands in the VNIR range, reflectance "
     "[0,1]; hsi_zones.tif carries the class-truth codes used by grading"
 )
 
@@ -325,23 +325,35 @@ def main():
 
     os.makedirs(PACKS_DIR, exist_ok=True)
     drifted = []
+    expected_paths = set()
     for lab_id in sorted(packs):
         out = os.path.join(PACKS_DIR, f"{lab_id}.pack.json")
+        expected_paths.add(out)
         text = json.dumps(packs[lab_id], indent=2, ensure_ascii=False) + "\n"
         if args.check:
-            with open(out, "r", encoding="utf-8") as handle:
-                if handle.read() != text:
-                    drifted.append(out)
+            try:
+                with open(out, "r", encoding="utf-8") as handle:
+                    if handle.read() != text:
+                        drifted.append(out)
+            except FileNotFoundError:
+                drifted.append(out)
             continue
         with open(out, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
         print(f"wrote {out}")
     if args.check:
-        if drifted:
-            for path in drifted:
-                print(f"DRIFT {path}")
-            import sys
-
+        disk_paths = {
+            os.path.join(PACKS_DIR, name)
+            for name in os.listdir(PACKS_DIR)
+            if name.endswith(".pack.json")
+            and os.path.isfile(os.path.join(PACKS_DIR, name))
+        }
+        stale = sorted(disk_paths - expected_paths)
+        for path in drifted:
+            print(f"DRIFT {path}")
+        for path in stale:
+            print(f"STALE {path}")
+        if drifted or stale:
             sys.exit(1)
         print("packs in sync")
 
