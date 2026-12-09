@@ -179,7 +179,11 @@ QgsVectorTileRawData QgsMbTilesVectorTileDataProvider::readTile( const QgsTileMa
   dsUri.setEncodedUri( dataSourceUri() );
 
   QgsMbTiles mbReader( dsUri.param( u"url"_s ) );
-  mbReader.open();
+  if ( !mbReader.open() )
+  {
+    QgsDebugError( u"failed to open MBTiles file: "_s + dsUri.param( u"url"_s ) );
+    return QgsVectorTileRawData();
+  }
   return QgsVectorTileRawData( id, loadFromMBTiles( mbReader, id, feedback ) );
 }
 
@@ -191,7 +195,11 @@ QList<QgsVectorTileRawData> QgsMbTilesVectorTileDataProvider::readTiles( const Q
   dsUri.setEncodedUri( dataSourceUri() );
 
   QgsMbTiles mbReader( dsUri.param( u"url"_s ) );
-  mbReader.open();
+  if ( !mbReader.open() )
+  {
+    QgsDebugError( u"failed to open MBTiles file: "_s + dsUri.param( u"url"_s ) );
+    return QList<QgsVectorTileRawData>();
+  }
 
   QList<QgsVectorTileRawData> rawTiles;
   rawTiles.reserve( tiles.size() );

@@ -220,6 +220,11 @@ bool QgsVectorTileWriter::writeTiles( QgsFeedback *feedback )
           QgsZipUtils::encodeGzip( tileData, gzipTileData );
           int rowTMS = pow( 2, tileID.zoomLevel() ) - tileID.row() - 1;
           mbtiles->setTileData( tileID.zoomLevel(), tileID.column(), rowTMS, gzipTileData );
+          if ( mbtiles->tileData( tileID.zoomLevel(), tileID.column(), rowTMS ) != gzipTileData )
+          {
+            mErrorMessage = tr( "Failed to write tile %1 to MBTiles file: %2" ).arg( tileID.toString(), sourcePath );
+            return false;
+          }
         }
       }
     }
@@ -273,8 +278,17 @@ bool QgsVectorTileWriter::writeTileFileXYZ( const QString &sourcePath, QgsTileXY
     return false;
   }
 
-  f.write( tileData );
+  if ( f.write( tileData ) != tileData.size() )
+  {
+    mErrorMessage = tr( "Error writing file %1: %2" ).arg( filePath, f.errorString() );
+    return false;
+  }
   f.close();
+  if ( f.error() != QFileDevice::NoError )
+  {
+    mErrorMessage = tr( "Error writing file %1: %2" ).arg( filePath, f.errorString() );
+    return false;
+  }
   return true;
 }
 
@@ -293,7 +307,14 @@ QString QgsVectorTileWriter::mbtilesJsonSchema() const
       QString fieldTypeStr;
       if ( field.type() == QMetaType::Type::Bool )
         fieldTypeStr = u"Boolean"_s;
-      else if ( field.type() == QMetaType::Type::Int || field.type() == QMetaType::Type::Double )
+      else if ( field.type() == QMetaType::Type::Int
+                || field.type() == QMetaType::Type::UInt
+                || field.type() == QMetaType::Type::LongLong
+                || field.type() == QMetaType::Type::ULongLong
+                || field.type() == QMetaType::Type::Long
+                || field.type() == QMetaType::Type::ULong
+                || field.type() == QMetaType::Type::Double
+                || field.type() == QMetaType::Type::Float )
         fieldTypeStr = u"Number"_s;
       else
         fieldTypeStr = u"String"_s;

@@ -3379,11 +3379,8 @@ void QgsMapBoxGlStyleConverter::colorAsHslaComponents( const QColor &color, int 
 
 QString QgsMapBoxGlStyleConverter::interpolateExpression( double zoomMin, double zoomMax, QVariant valueMin, QVariant valueMax, double base, double multiplier, QgsMapBoxGlStyleConversionContext *contextPtr )
 {
-  QgsMapBoxGlStyleConversionContext context;
-  if ( contextPtr )
-  {
-    context = *contextPtr;
-  }
+  QgsMapBoxGlStyleConversionContext fallbackContext;
+  QgsMapBoxGlStyleConversionContext &context = contextPtr ? *contextPtr : fallbackContext;
 
   // special case where min = max !
   if ( valueMin.canConvert( QMetaType::Double ) && valueMax.canConvert( QMetaType::Double ) )
@@ -3616,8 +3613,10 @@ QString QgsMapBoxGlStyleConverter::parseExpression( const QVariantList &expressi
     else
     {
       QString caseString = u"CASE "_s;
+      bool hasBranch = false;
       for ( int i = 2; i < expression.size() - 2; i += 2 )
       {
+        QString whenString;
         if ( expression.at( i ).userType() == QMetaType::Type::QVariantList || expression.at( i ).userType() == QMetaType::Type::QStringList )
         {
           QStringList parts;
@@ -3627,19 +3626,32 @@ QString QgsMapBoxGlStyleConverter::parseExpression( const QVariantList &expressi
           }
 
           if ( parts.size() > 1 )
-            caseString += u"WHEN %1 IN (%2) "_s.arg( QgsExpression::quotedColumnRef( attribute ), parts.join( ", " ) );
-          else
-            caseString += u"WHEN %1 "_s.arg( QgsExpression::createFieldEqualityExpression( attribute, expression.at( i ).toList().value( 0 ) ) );
+            whenString = u"WHEN %1 IN (%2) "_s.arg( QgsExpression::quotedColumnRef( attribute ), parts.join( ", " ) );
+          else if ( !parts.isEmpty() )
+            whenString = u"WHEN %1 "_s.arg( QgsExpression::createFieldEqualityExpression( attribute, expression.at( i ).toList().value( 0 ) ) );
         }
         else if ( expression.at( i ).userType() == QMetaType::Type::QString
                   || expression.at( i ).userType() == QMetaType::Type::Int
                   || expression.at( i ).userType() == QMetaType::Type::Double
                   || expression.at( i ).userType() == QMetaType::Type::LongLong )
         {
-          caseString += u"WHEN (%1) "_s.arg( QgsExpression::createFieldEqualityExpression( attribute, expression.at( i ) ) );
+          whenString = u"WHEN (%1) "_s.arg( QgsExpression::createFieldEqualityExpression( attribute, expression.at( i ) ) );
         }
 
+        if ( whenString.isEmpty() )
+        {
+          context.pushWarning( QObject::tr( "%1: Skipping unsupported match input type" ).arg( context.layerId() ) );
+          continue;
+        }
+
+        caseString += whenString;
         caseString += u"THEN %1 "_s.arg( parseValue( expression.at( i + 1 ), context, colorExpected ) );
+        hasBranch = true;
+      }
+      if ( !hasBranch )
+      {
+        context.pushWarning( QObject::tr( "%1: Skipping unsupported expression" ).arg( context.layerId() ) );
+        return QString();
       }
       caseString += u"ELSE %1 END"_s.arg( parseValue( expression.last(), context, colorExpected ) );
       return caseString;
@@ -3781,7 +3793,13 @@ QImage QgsMapBoxGlStyleConverter::retrieveSprite( const QString &name, QgsMapBox
     return QImage();
   }
 
-  spriteSize = sprite.size() / spriteDefinition.value( u"pixelRatio"_s ).toDouble() * context.pixelSizeConversionFactor();
+  double pixelRatio = spriteDefinition.value( u"pixelRatio"_s, 1.0 ).toDouble();
+  if ( pixelRatio <= 0.0 )
+  {
+    context.pushWarning( QObject::tr( "%1: Sprite '%2' has an invalid pixel ratio, using 1" ).arg( context.layerId(), name ) );
+    pixelRatio = 1.0;
+  }
+  spriteSize = sprite.size() / pixelRatio * context.pixelSizeConversionFactor();
   return sprite;
 }
 

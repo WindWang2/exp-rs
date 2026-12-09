@@ -43,7 +43,7 @@ using namespace Qt::StringLiterals;
 QgsVectorTileLayerRenderer::QgsVectorTileLayerRenderer( QgsVectorTileLayer *layer, QgsRenderContext &context )
   : QgsMapLayerRenderer( layer->id(), &context )
   , mLayerName( layer->name() )
-  , mDataProvider( qgis::down_cast< const QgsVectorTileDataProvider * >( layer->dataProvider() )->clone() )
+  , mDataProvider( layer->dataProvider() ? qgis::down_cast< const QgsVectorTileDataProvider * >( layer->dataProvider() )->clone() : nullptr )
   , mRenderer( layer->renderer()->clone() )
   , mLayerBlendMode( layer->blendMode() )
   , mDrawTileBoundaries( layer->isTileBorderRenderingEnabled() )
@@ -71,7 +71,8 @@ QgsVectorTileLayerRenderer::QgsVectorTileLayerRenderer( QgsVectorTileLayer *laye
 
   mClippingRegions = QgsMapClippingUtils::collectClippingRegionsForLayer( *renderContext(), layer );
 
-  mDataProvider->moveToThread( nullptr );
+  if ( mDataProvider )
+    mDataProvider->moveToThread( nullptr );
 
   mPreparationTime = timer.elapsed();
 }
@@ -92,7 +93,7 @@ bool QgsVectorTileLayerRenderer::render()
 
   QgsRenderContext &ctx = *renderContext();
 
-  if ( ctx.renderingStopped() )
+  if ( ctx.renderingStopped() || !mDataProvider )
     return false;
 
   std::unique_ptr< QgsScopedRuntimeProfile > preparingProfile;

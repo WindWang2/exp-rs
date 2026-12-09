@@ -290,6 +290,33 @@ function(sicnu_add_qgis_core_contract_test NAME)
   sicnu_discover_tests(${NAME} TEST_PREFIX "${NAME}::")
 endfunction()
 
+# QGIS-GUI narrow contract lane for widget/gui sweep tests. This avoids the
+# application shell and processing/agent monoliths while still exposing real
+# QGIS GUI classes to behavioral tests.
+function(sicnu_add_qgis_gui_contract_test NAME)
+  add_executable(${NAME} ${NAME}.cpp)
+  target_link_libraries(${NAME} PRIVATE
+    Catch2::Catch2WithMain
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Widgets
+    qgis_core
+    qgis_gui
+  )
+  target_include_directories(${NAME} PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}/src/core
+    ${CMAKE_SOURCE_DIR}/src/gui
+    ${CMAKE_BINARY_DIR}
+    ${CMAKE_BINARY_DIR}/src/core
+    ${CMAKE_BINARY_DIR}/src/gui
+  )
+  target_compile_definitions(${NAME} PRIVATE
+    CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+  )
+  sicnu_discover_tests(${NAME} TEST_PREFIX "${NAME}::")
+endfunction()
+
 # Geospatial I/O Foundation 4.0: light test executables. Links only
 # Catch2 + sicnu_geospatial (GDAL + jsoncpp transitively) — no Qt, no QGIS —
 # so the I/O contract suites build and run without the full vendored chain.
@@ -22674,6 +22701,56 @@ foreach(_sicnu_w4_production_test IN ITEMS
       sicnu_add_science_contract_test(${_sicnu_w4_production_test})
     else()
       sicnu_add_test(${_sicnu_w4_production_test} TIMEOUT 300)
+    endif()
+  endif()
+endforeach()
+
+# Issue sweep 2026-12-08: W5 vendored core/gui P3 regression suites. These
+# lanes intentionally avoid the full application/processing monolith; agents
+# own production evidence while the orchestrator owns this narrow link seam.
+foreach(_sicnu_w5_core_test IN ITEMS
+    test_core_swarm_w5_01
+    test_core_swarm_w5_02
+    test_core_swarm_w5_03
+    test_core_swarm_w5_04
+    test_core_swarm_w5_05
+    test_core_swarm_w5_06
+    test_core_swarm_w5_07
+    test_core_swarm_w5_08
+    test_core_swarm_w5_09
+    test_core_swarm_w5_10
+    test_core_swarm_w5_11
+    test_core_swarm_w5_12
+    test_core_swarm_w5_13
+    test_core_swarm_w5_14
+    test_core_swarm_w5_15
+)
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_sicnu_w5_core_test}.cpp")
+    if(_sicnu_w5_core_test STREQUAL "test_core_swarm_w5_15")
+      sicnu_add_source_contract_test(${_sicnu_w5_core_test})
+    else()
+      sicnu_add_qgis_core_contract_test(${_sicnu_w5_core_test})
+    endif()
+  endif()
+endforeach()
+
+foreach(_sicnu_w5_gui_test IN ITEMS
+    test_gui_swarm_w5_16
+    test_gui_swarm_w5_17
+    test_gui_swarm_w5_18
+    test_gui_swarm_w5_19
+    test_gui_swarm_w5_20
+    test_gui_swarm_w5_21
+    test_gui_swarm_w5_22
+    test_gui_swarm_w5_23
+    test_gui_swarm_w5_24
+    test_gui_swarm_w5_25
+)
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_sicnu_w5_gui_test}.cpp")
+    if(_sicnu_w5_gui_test STREQUAL "test_gui_swarm_w5_25")
+      sicnu_add_source_contract_test(${_sicnu_w5_gui_test})
+    else()
+      sicnu_add_qgis_gui_contract_test(${_sicnu_w5_gui_test})
     endif()
   endif()
 endforeach()

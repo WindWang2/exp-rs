@@ -76,6 +76,7 @@ QgsArcGisVectorTileServiceDataProvider::QgsArcGisVectorTileServiceDataProvider( 
   mArcgisStyleConfiguration = other.mArcgisStyleConfiguration;
   mCrs = other.mCrs;
   mLayerMetadata = other.mLayerMetadata;
+  mTileMapUrl = other.mTileMapUrl;
 }
 
 Qgis::DataProviderFlags QgsArcGisVectorTileServiceDataProvider::flags() const
@@ -444,15 +445,11 @@ QString QgsArcGisVectorTileServiceDataProviderMetadata::encodeUri( const QVarian
 
 QString QgsArcGisVectorTileServiceDataProviderMetadata::absoluteToRelativeUri( const QString &uri, const QgsReadWriteContext & ) const
 {
-  QgsDataSourceUri dsUri;
-  dsUri.setEncodedUri( uri );
   return uri;
 }
 
 QString QgsArcGisVectorTileServiceDataProviderMetadata::relativeToAbsoluteUri( const QString &uri, const QgsReadWriteContext & ) const
 {
-  QgsDataSourceUri dsUri;
-  dsUri.setEncodedUri( uri );
   return uri;
 }
 

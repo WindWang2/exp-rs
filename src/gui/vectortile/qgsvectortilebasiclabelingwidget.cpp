@@ -379,12 +379,18 @@ void QgsVectorTileBasicLabelingWidget::setLayer( QgsVectorTileLayer *layer )
   {
     disconnect( mVTLayer, &QgsMapLayer::styleChanged, this, &QgsVectorTileBasicLabelingWidget::resyncToCurrentLayer );
   }
-  else if ( layer )
+  if ( layer && mVTLayer != layer )
   {
     connect( layer, &QgsMapLayer::styleChanged, this, &QgsVectorTileBasicLabelingWidget::resyncToCurrentLayer );
   }
 
   mVTLayer = layer;
+
+  viewStyles->setModel( nullptr );
+  delete mProxyModel;
+  mProxyModel = nullptr;
+  delete mModel;
+  mModel = nullptr;
 
   if ( mVTLayer && mVTLayer->labeling() && mVTLayer->labeling()->type() == "basic"_L1 )
   {
@@ -487,7 +493,7 @@ void QgsVectorTileBasicLabelingWidget::editStyleAtIndex( const QModelIndex &prox
     QList<QgsExpressionContextScope> scopes = context.additionalExpressionContextScopes();
     QgsExpressionContextScope tileScope;
     tileScope.setVariable( "zoom_level", zoom, true );
-    tileScope.setVariable( "vector_tile_zoom", mVTLayer ? mVTLayer->tileMatrixSet().scaleToZoom( mMapCanvas->scale() ) : QgsVectorTileUtils::scaleToZoom( mMapCanvas->scale() ), true );
+    tileScope.setVariable( "vector_tile_zoom", mVTLayer ? mVTLayer->tileMatrixSet().scaleToZoom( tileScale ) : QgsVectorTileUtils::scaleToZoom( tileScale ), true );
     scopes << tileScope;
     context.setAdditionalExpressionContextScopes( scopes );
   }

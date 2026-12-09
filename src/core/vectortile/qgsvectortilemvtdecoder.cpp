@@ -238,7 +238,10 @@ QgsVectorTileFeatures QgsVectorTileMVTDecoder::layerFeatures( const QMap<QString
         // parse geometry
         //
 
-        const int extent = static_cast<int>( layer.extent() );
+        // A missing extent defaults to 4096 according to the MVT specification.
+        // Treat an explicit zero or negative extent the same way rather than
+        // dividing by zero or producing invalid coordinates.
+        const int extent = layer.extent() > 0 ? static_cast<int>( layer.extent() ) : 4096;
         int cursorx = 0, cursory = 0;
 
         QVector<QgsPoint *> outputPoints;           // for point/multi-point

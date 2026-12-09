@@ -229,38 +229,12 @@ void QgsVectorTileBasicLabelProvider::registerTileFeatures( const QgsVectorTileR
     if ( !subProvider )
       continue; // sub-providers that failed to initialize are set to null
 
-    if ( layerStyle.layerName().isEmpty() )
+    for ( auto layerIt = tileData.constBegin(); layerIt != tileData.constEnd(); ++layerIt )
     {
-      // matching all layers
-      for ( const auto &features : tileData )
-      {
-        for ( const QgsFeature &f : features )
-        {
-          scope->setFeature( f );
-          if ( filterExpression.isValid() && !filterExpression.evaluate( &context.expressionContext() ).toBool() )
-            continue;
+      if ( !layerStyle.layerName().isEmpty() && layerIt.key() != layerStyle.layerName() )
+        continue;
 
-          const Qgis::GeometryType featureType = QgsWkbTypes::geometryType( f.geometry().wkbType() );
-          if ( featureType == layerStyle.geometryType() )
-          {
-            subProvider->registerFeature( f, context );
-          }
-          else if ( featureType == Qgis::GeometryType::Polygon && layerStyle.geometryType() == Qgis::GeometryType::Point )
-          {
-            // be tolerant and permit labeling polygons with a point layer style, as some style definitions use this approach
-            // to label the polygon center
-            QgsFeature centroid = f;
-            const QgsRectangle boundingBox = f.geometry().boundingBox();
-            centroid.setGeometry( f.geometry().poleOfInaccessibility( std::min( boundingBox.width(), boundingBox.height() ) / 20 ) );
-            subProvider->registerFeature( centroid, context );
-          }
-        }
-      }
-    }
-    else if ( tileData.contains( layerStyle.layerName() ) )
-    {
-      // matching one particular layer
-      for ( const QgsFeature &f : tileData[layerStyle.layerName()] )
+      for ( const QgsFeature &f : layerIt.value() )
       {
         scope->setFeature( f );
         if ( filterExpression.isValid() && !filterExpression.evaluate( &context.expressionContext() ).toBool() )
