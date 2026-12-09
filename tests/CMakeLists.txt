@@ -22755,6 +22755,21 @@ foreach(_sicnu_w5_gui_test IN ITEMS
   endif()
 endforeach()
 
+# Issue sweep 2026-12-08: W6b build-ci/script regression suites. These are
+# intentionally Qt-only source-contract lanes: most findings pin deterministic
+# script/CMake/data text contracts and must not link the application monolith.
+foreach(_sicnu_w6b_index RANGE 1 56)
+  if(_sicnu_w6b_index LESS 10)
+    set(_sicnu_w6b_suffix "0${_sicnu_w6b_index}")
+  else()
+    set(_sicnu_w6b_suffix "${_sicnu_w6b_index}")
+  endif()
+  set(_sicnu_w6b_test "test_buildci_swarm_w6b_${_sicnu_w6b_suffix}")
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_sicnu_w6b_test}.cpp")
+    sicnu_add_source_contract_test(${_sicnu_w6b_test})
+  endif()
+endforeach()
+
 # W4 cluster-specific link augmentations. The lazy registration above uses the
 # broad full-stack helper so agents do not race on central CMake; completed
 # clusters with narrower or extra library requirements are patched here after

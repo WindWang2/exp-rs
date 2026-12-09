@@ -47,6 +47,14 @@ done
 
 bundle_abs=$(CDPATH= cd -- "$bundle" && pwd)
 
+# Log redirections must never use predictable /tmp names: on a multi-user
+# host another user can pre-create them as symlinks and make this script write
+# through them. A private mktemp directory is created once and removed on exit.
+logdir=$(mktemp -d "${TMPDIR:-/tmp}/cleanroom-smoke.XXXXXX") \
+  || die "cannot create a private temporary log directory"
+trap 'rm -rf "$logdir"' EXIT
+trap 'exit 1' HUP INT TERM
+
 fail() { echo "CLEANROOM SMOKE FAIL: $*" >&2; exit 1; }
 
 proxy_hygiene='-u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u all_proxy -u ftp_proxy -u FTP_PROXY'
@@ -57,9 +65,9 @@ if [ "$mode" = "env-starve" ]; then
   # 1. integrity via the SHIPPED verifier only (no repo access in PATH).
   env -i $proxy_hygiene PATH=/usr/bin:/bin \
     QT_QPA_PLATFORM=offscreen SICNU_OFFLINE=1 \
-    /bin/sh "$bundle_abs/VERIFY.sh" > /tmp/cleanroom-verify.log 2>&1 \
-    || { cat /tmp/cleanroom-verify.log; fail "in-bundle verify failed"; }
-  tail -1 /tmp/cleanroom-verify.log
+    /bin/sh "$bundle_abs/VERIFY.sh" > "$logdir/cleanroom-verify.log" 2>&1 \
+    || { cat "$logdir/cleanroom-verify.log"; fail "in-bundle verify failed"; }
+  tail -1 "$logdir/cleanroom-verify.log"
 
   # 2. environment self-check through the shipped CLI, still env-starved.
   cli="$bundle_abs/bin/sicnu_geo_rs_cli"
@@ -67,13 +75,13 @@ if [ "$mode" = "env-starve" ]; then
   rc=0
   env -i $proxy_hygiene PATH=/usr/bin:/bin HOME=/tmp \
     QT_QPA_PLATFORM=offscreen SICNU_OFFLINE=1 \
-    "$cli" env-doctor > /tmp/cleanroom-env.log 2>&1 || rc=$?
-  cat /tmp/cleanroom-env.log
+    "$cli" env-doctor > "$logdir/cleanroom-env.log" 2>&1 || rc=$?
+  cat "$logdir/cleanroom-env.log"
   # exit 0 healthy; 2 means degraded/broken findings were reported — the
   # cleanroom harness REPORTS the verdict; it fails only when the doctor
   # itself could not run (exit > 2 would be a routing error).
   [ "$rc" = "0" ] || [ "$rc" = "2" ] || fail "env-doctor did not run cleanly (exit $rc)"
-  grep -q "^ENV DOCTOR " /tmp/cleanroom-env.log || fail "no env-doctor verdict line"
+  grep -q "^ENV DOCTOR " "$logdir/cleanroom-env.log" || fail "no env-doctor verdict line"
 
   echo "CLEANROOM SMOKE PASS (env-starve): shipped verifier + env-doctor ran"
   echo "with no proxy env, no repo PATH, offline gate engaged."
@@ -94,9 +102,9 @@ done
 netflag="--network=none"
 "$runtime" run --rm $netflag -v "$bundle_abs:/bundle:ro" "$container_image" \
   /bin/sh -c '/bundle/VERIFY.sh && echo CONTAINER VERIFY PASS' \
-  > /tmp/cleanroom-container.log 2>&1 \
-  || { cat /tmp/cleanroom-container.log; fail "container verify failed (image lacks python3? pass --container-image with python3)"; }
-tail -2 /tmp/cleanroom-container.log
+  > "$logdir/cleanroom-container.log" 2>&1 \
+  || { cat "$logdir/cleanroom-container.log"; fail "container verify failed (image lacks python3? pass --container-image with python3)"; }
+tail -2 "$logdir/cleanroom-container.log"
 
 echo "CLEANROOM SMOKE PASS (container): in-bundle verify passed with no network."
 echo "note: env-doctor inside the container needs the bundle's runtime closure;"

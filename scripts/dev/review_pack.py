@@ -15,14 +15,17 @@ Usage:
     python scripts/dev/review_pack.py --json          # payload only
 
 Exit codes: 0 pack written (or printed), 1 git/gh failure, 2 self-check
-failure (a required section is missing — the pack is incomplete and is NOT
-written).
+failure (a required section heading is missing or its body is empty — the
+pack is malformed and is NOT written). Generated PR bodies are drafts: their
+TODO placeholder sections are reported explicitly in JSON instead of being
+represented as complete required sections.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -187,9 +190,43 @@ def render_pr_body(data: dict, title: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _self_check(body: str) -> list[str]:
-    missing = [s for s in REQUIRED_SECTIONS if f"## {s}" not in body]
-    return missing
+def _section_body(body: str, section: str) -> str | None:
+    """Return the text below a required heading, or None when absent."""
+    marker = f"## {section}\n"
+    start = body.find(marker)
+    if start < 0:
+        return None
+    start += len(marker)
+    end = body.find("\n## ", start)
+    if end < 0:
+        end = len(body)
+    return body[start:end]
+
+
+def _self_check(body: str) -> dict[str, list[str]]:
+    """Classify required-section defects without equating drafts with completeness.
+
+    The renderer intentionally leaves human-fill TODO comments in several
+    sections.  Those headings are present and the draft may be written, but a
+    machine reader must be able to distinguish that state from completed
+    sections.  Empty non-placeholder bodies remain malformed and are refused.
+    """
+    missing: list[str] = []
+    empty: list[str] = []
+    placeholders: list[str] = []
+    for section in REQUIRED_SECTIONS:
+        text = _section_body(body, section)
+        if text is None:
+            missing.append(section)
+            continue
+        without_comments = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL).strip()
+        if without_comments:
+            continue
+        if "TODO" in text:
+            placeholders.append(section)
+        else:
+            empty.append(section)
+    return {"missing": missing, "empty": empty, "placeholders": placeholders}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -214,15 +251,18 @@ def main(argv: list[str] | None = None) -> int:
         return exc.exit_code
 
     body = render_pr_body(data, args.title)
-    missing = _self_check(body)
-    if missing:
-        print(f"refused: pack is incomplete, missing sections: {missing}",
+    check = _self_check(body)
+    malformed = check["missing"] + check["empty"]
+    if malformed:
+        print(f"refused: pack is malformed, missing/empty sections: {malformed}",
               file=sys.stderr)
         return EXIT_REFUSED
 
     payload = dict(data)
     payload["pr_body"] = body
-    payload["required_sections_present"] = True
+    payload["required_section_headings_present"] = not check["missing"]
+    payload["placeholder_sections"] = check["placeholders"]
+    payload["required_sections_present"] = not check["placeholders"]
     if args.out:
         Path(args.out).write_text(body, encoding="utf-8")
         print(f"review pack written to {args.out} "

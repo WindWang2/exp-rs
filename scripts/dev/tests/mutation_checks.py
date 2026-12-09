@@ -105,7 +105,7 @@ MUTATIONS = [
     if age is None or age < stale_after:
         return False, holder
     return True, holder''',
-        new='''    return True, holder''',
+        new='''    return True, _read_holder(path)''',
     ),
     Mutation(
         name="narrow-target-exact-match",
@@ -163,6 +163,11 @@ def main(argv: list[str] | None = None) -> int:
                 continue
             tool.write_text(text.replace(mutation.old, mutation.new, 1),
                             encoding="utf-8")
+            compile_run = subprocess.run(
+                [sys.executable, "-m", "py_compile", str(tool)],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True, encoding="utf-8", errors="replace", timeout=60,
+            )
             mutated_run = run_class(copy_root, mutation)
             # the pristine run uses the real tree, so it exercises the real guard
             pristine = subprocess.run(
@@ -171,12 +176,30 @@ def main(argv: list[str] | None = None) -> int:
                 cwd=str(DEV_DIR), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 text=True, encoding="utf-8", errors="replace", timeout=600,
             )
-            failed_as_required = mutated_run.returncode != 0
+            mutated_output = mutated_run.stdout or ""
+            # A nonzero rc is not proof by itself: an import error, syntax
+            # error, or undefined-name ERROR also exits nonzero without
+            # demonstrating that an oracle assertion caught the defect. The
+            # mutant must at least compile, and the targeted unittest run
+            # must fail through a test failure/assertion rather than an
+            # ERROR-level traceback.
+            assertion_failure = ("FAIL:" in mutated_output
+                                 or "AssertionError" in mutated_output)
+            error_traceback = "ERROR:" in mutated_output
+            failed_as_required = (compile_run.returncode == 0
+                                  and mutated_run.returncode != 0
+                                  and assertion_failure
+                                  and not error_traceback)
             passed_pristine = pristine.returncode == 0
             verdict = "pass" if (failed_as_required and passed_pristine) else "FAIL"
             results.append((mutation.name, verdict))
-            print(f"{verdict:4} {mutation.name}: mutated rc={mutated_run.returncode} "
-                  f"(required != 0), pristine rc={pristine.returncode} (required 0)")
+            print(f"{verdict:4} {mutation.name}: compile rc={compile_run.returncode} "
+                  f"(required 0), mutated rc={mutated_run.returncode} "
+                  f"(required != 0 with FAIL/AssertionError and no ERROR), "
+                  f"pristine rc={pristine.returncode} (required 0)")
+            if compile_run.returncode != 0:
+                compile_tail = "\n".join((compile_run.stderr or "").splitlines()[-4:])
+                print("  py_compile tail:\n    " + compile_tail.replace("\n", "\n    "))
             if verdict == "FAIL":
                 tail = "\n".join((mutated_run.stdout or "").splitlines()[-8:])
                 print("  mutated-run tail:\n    " + tail.replace("\n", "\n    "))

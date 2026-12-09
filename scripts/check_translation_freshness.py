@@ -6,13 +6,14 @@ the build uses (the argument list is parsed out of the
 `add_custom_target(sicnu_i18n_update ...)` command in the root CMakeLists.txt,
 so the gate and the build target cannot drift) into a TEMPORARY file — the
 tracked resources/translations/sicnu_zh_CN.ts is never rewritten — and then
-compares, per (context, source) key:
+compares, per message identity (context, source, comment, id), while
+preserving duplicate entries as a multiset:
 
   FAIL conditions (exit 1)
     - the tracked .ts carries more `type="unfinished"` messages than the
       tolerated baseline (--baseline-tolerance, default 0: a fully translated
       catalog is the steady state this repo is in);
-    - the regenerated catalog contains a (context, source) message the
+    - the regenerated catalog contains a message identity/multiplicity the
       tracked .ts does not have at all — i.e. a source string was added to
       the scanned directories without refreshing/Translating the .ts.
 
@@ -34,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 import os
+from collections import Counter, defaultdict
 import re
 import shutil
 import subprocess
@@ -244,10 +246,16 @@ def lupdate_dirs_from_cmake(repo_root: Path) -> list[str] | None:
     return inputs or None
 
 
-def parse_ts(path: Path) -> dict[tuple[str, str], dict]:
-    """(context, source) -> {text, unfinished, vanished} for one .ts file."""
+def parse_ts(path: Path) -> list[dict]:
+    """Return one entry per <message>, never collapsing duplicates.
+
+    Qt uses <comment> to disambiguate repeated source text in the same context
+    (and id-based catalogs carry a message id). A plain (context, source) dict
+    overwrite loses every duplicate but the last, so both unfinished counts and
+    new-message detection must operate on the full multiset of entries.
+    """
     root = ET.parse(path).getroot()
-    out: dict[tuple[str, str], dict] = {}
+    entries: list[dict] = []
     for context in root.findall("context"):
         name = (context.findtext("name") or "").strip()
         for message in context.findall("message"):
@@ -255,15 +263,44 @@ def parse_ts(path: Path) -> dict[tuple[str, str], dict]:
             if source is None:
                 continue
             translation = message.find("translation")
-            entry = {
+            comment = (message.findtext("comment") or "")
+            message_id = message.get("id") or ""
+            key = (name, source, comment, message_id)
+            entries.append({
+                "key": key,
+                "context": name,
+                "source": source,
+                "comment": comment,
+                "id": message_id,
                 "text": (translation.text or "") if translation is not None else "",
                 "unfinished": translation is not None
                 and translation.get("type") == "unfinished",
                 "vanished": translation is not None
                 and translation.get("type") == "vanished",
-            }
-            out[(name, source)] = entry
+            })
+    return entries
+
+
+def _key_counts(entries: list[dict]) -> Counter:
+    return Counter(entry["key"] for entry in entries)
+
+
+def _multiset_items(counts: Counter) -> list[tuple[str, str, str, str]]:
+    """Expand a multiset difference into one key per unmatched occurrence."""
+    out: list[tuple[str, str, str, str]] = []
+    for key, count in sorted(counts.items()):
+        out.extend([key] * count)
     return out
+
+
+def _format_key(key: tuple[str, str, str, str]) -> str:
+    context, source, comment, message_id = key
+    rendered = f"context='{context}' source='{source[:80]}'"
+    if comment:
+        rendered += f" comment='{comment[:60]}'"
+    if message_id:
+        rendered += f" id='{message_id}'"
+    return rendered
 
 
 def run_lupdate(lupdate: str, dirs: list[str], ts_out: Path, cwd: Path,
@@ -291,45 +328,59 @@ def run_lupdate(lupdate: str, dirs: list[str], ts_out: Path, cwd: Path,
         )
 
 
-def compare(tracked: dict, regen: dict, tolerance: int):
+def compare(tracked: list[dict], regen: list[dict], tolerance: int):
     failures: list[str] = []
     warnings: list[str] = []
 
-    unfinished = sorted(k for k, v in tracked.items() if v["unfinished"])
+    unfinished = sorted((entry for entry in tracked if entry["unfinished"]),
+                        key=lambda entry: entry["key"])
     if len(unfinished) > tolerance:
-        for ctx, src in unfinished[:20]:
+        for entry in unfinished[:20]:
             failures.append(
                 f"unfinished in tracked .ts (baseline tolerance {tolerance}): "
-                f"context='{ctx}' source='{src[:80]}'"
+                f"{_format_key(entry['key'])}"
             )
         if len(unfinished) > 20:
             failures.append(f"... and {len(unfinished) - 20} more unfinished entries")
 
-    new_messages = [k for k in regen if k not in tracked]
-    for ctx, src in sorted(new_messages)[:20]:
+    tracked_counts = _key_counts(tracked)
+    regen_counts = _key_counts(regen)
+    # Multiset difference: adding a second/third occurrence of an already
+    # known (context, source, comment, id) is still a new untranslated message.
+    new_messages = _multiset_items(regen_counts - tracked_counts)
+    for key in new_messages[:20]:
         failures.append(
             f"new untranslated message (missing from tracked .ts): "
-            f"context='{ctx}' source='{src[:80]}'"
+            f"{_format_key(key)}"
         )
     if len(new_messages) > 20:
         failures.append(f"... and {len(new_messages) - 20} more new messages")
 
-    regressed = [
-        k for k, v in regen.items()
-        if v["unfinished"] and k in tracked and not tracked[k]["unfinished"]
-    ]
-    for ctx, src in sorted(regressed)[:5]:
+    tracked_by_key = defaultdict(list)
+    regen_by_key = defaultdict(list)
+    for entry in tracked:
+        tracked_by_key[entry["key"]].append(entry)
+    for entry in regen:
+        regen_by_key[entry["key"]].append(entry)
+    regressed = []
+    for key in sorted(set(tracked_by_key) & set(regen_by_key)):
+        if (any(entry["unfinished"] for entry in regen_by_key[key])
+                and any(not entry["unfinished"] for entry in tracked_by_key[key])):
+            regressed.append(key)
+    for key in regressed[:5]:
         warnings.append(
             f"regen marks unfinished but tracked has a translation "
-            f"(toolchain oddity): context='{ctx}' source='{src[:80]}'"
+            f"(toolchain oddity): {_format_key(key)}"
         )
 
-    stale = [k for k in tracked if k not in regen]
+    # Stale detection uses the same multiset discipline in the opposite
+    # direction; otherwise removing only one duplicate would be invisible.
+    stale = _multiset_items(tracked_counts - regen_counts)
     if stale:
         warnings.append(
             f"{len(stale)} tracked entries not present in regeneration "
             f"(stale sources; -no-obsolete will drop them on the next update). "
-            f"First few: " + "; ".join(f"{c}/{s[:40]}" for c, s in sorted(stale)[:5])
+            f"First few: " + "; ".join(_format_key(key) for key in stale[:5])
         )
     return failures, warnings
 
@@ -369,7 +420,7 @@ def gate(repo_root: Path, lupdate: str, ts_path: Path, dirs: list[str],
         print(f"FRESHNESS GATE: FAIL ({len(failures)} problem(s))")
         return 1
     print("FRESHNESS GATE: PASS "
-          f"(unfinished={sum(1 for v in tracked.values() if v['unfinished'])}<= {tolerance}, "
+          f"(unfinished={sum(1 for entry in tracked if entry['unfinished'])}<= {tolerance}, "
           f"new messages=0)")
     return 0
 

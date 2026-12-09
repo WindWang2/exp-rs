@@ -213,15 +213,25 @@ guard_prefix() {
 # the decision is observable in the script's exit code.
 guard_prefix_into() {
     local __arr=$1; shift
-    # Command substitution (not a temp file, not process substitution): the
-    # exit status is observable here, in the shell that must decide, and there
-    # is no temp file to clean up under a sandboxed `rm`.
-    local out rc=0
+    # Bash 3.2 (the system bash on macOS) has no `local -n` nameref or
+    # `mapfile`. Indirect expansion through a validated variable name plus a
+    # current-shell read loop keeps the same line-oriented prefix contract
+    # without making build/test falsely report a lease failure on that host.
+    case "$__arr" in
+        ''|[0-9]*|*[!A-Za-z0-9_]*) return 2 ;;
+    esac
+    # Command substitution (not a temp file): the exit status is observable
+    # here, in the shell that must decide, and there is no temp file to clean
+    # up under a sandboxed `rm`.
+    local out rc=0 line
     out=$(guard_prefix "$@") || rc=$?
     if [ "$rc" -ne 0 ]; then return "$rc"; fi
-    local -n __dest=$__arr
-    __dest=()
-    if [ -n "$out" ]; then mapfile -t __dest <<<"$out"; fi
+    eval "$__arr=()"
+    if [ -n "$out" ]; then
+        while IFS= read -r line; do
+            eval "$__arr+=(\"\$line\")"
+        done <<< "$out"
+    fi
     return 0
 }
 

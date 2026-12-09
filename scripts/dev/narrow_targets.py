@@ -27,7 +27,7 @@ Mapping order per changed path:
 Usage:
     python scripts/dev/narrow_targets.py src/foo/x.cpp tests/test_x.cpp
     python scripts/dev/narrow_targets.py --base origin/master
-    python scripts/dev/narrow_targets.py ... --json [--build-dir build]
+    python scripts/dev/narrow_targets.py ... --json
 
 Exit codes: 0 mapped (possibly partially — check `unwired`/`weak` in the
 payload), 1 genuine failure, 2 refused (not a repo / no paths / bad base).

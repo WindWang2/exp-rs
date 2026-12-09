@@ -94,14 +94,24 @@ def _merged_prs_touching(repo: Path, files: list[str], limit: int,
     return {"count": len(hits), "pull_requests": hits[:5]}
 
 
+def _path_exists_at_ref(repo: Path, ref: str, path: str) -> bool:
+    """True when `path` is present in the tree of `ref`."""
+    return run_git(repo, ["cat-file", "-e", f"{ref}:{path}"]).returncode == 0
+
+
 def _unmerged_files(repo: Path, branch: str, trunk: str) -> list[str]:
     """Files present on the branch but entirely absent from the trunk."""
     proc = run_git(repo, ["diff", "--name-status", "--diff-filter=A",
                           f"{trunk}...{branch}"])
     if proc.returncode != 0:
         return []
-    return [ln.split("\t", 1)[1] for ln in proc.stdout.splitlines()
-            if ln.startswith("A\t")]
+    candidates = [ln.split("\t", 1)[1] for ln in proc.stdout.splitlines()
+                  if ln.startswith("A\t")]
+    # `trunk...branch` diffs the merge-base against the branch.  When both
+    # sides added the same path independently, the branch side is still an `A`
+    # in that diff even though the path is no longer absent from trunk.
+    return [path for path in candidates
+            if not _path_exists_at_ref(repo, trunk, path)]
 
 
 def classify(entry: dict, behind_threshold: int) -> tuple[str, str]:

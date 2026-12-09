@@ -336,8 +336,17 @@ def cmd_report(args) -> int:
 
     w("## Findings")
     w("")
+
+    def superlinear_exponent(rec):
+        # A measured null exponent is the schema's explicit "not enough data"
+        # value, not zero; comparing None with the threshold would abort the
+        # whole report with a TypeError.
+        exponent = (rec.get("complexity") or {}).get("exponent")
+        return (isinstance(exponent, (int, float)) and not isinstance(exponent, bool)
+                and exponent > 1.5)
+
     hotspots = [n for n, r in records.items()
-                if (r.get("complexity") or {}).get("exponent", 0) > 1.5
+                if superlinear_exponent(r)
                 or "hotspot" in (r.get("structural") or {})]
     if hotspots:
         for name in sorted(hotspots):

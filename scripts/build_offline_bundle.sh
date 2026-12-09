@@ -227,6 +227,15 @@ if [ "$skip_samples" -eq 0 ]; then
   if [ "$samples_reusable" -eq 0 ]; then
     "$gen_bin" --out="$bundle/data/samples"
   fi
+elif [ "$samples_reusable" -eq 0 ]; then
+  # The manifest contract requires a non-empty data/samples/ prefix even when
+  # generation is intentionally skipped. Keep that omission explicit and
+  # self-describing instead of letting final verify fail on an empty prefix.
+  cat > "$bundle/data/samples/.skip-samples" <<'EOF'
+Sample data was intentionally omitted by build_offline_bundle.sh --skip-samples.
+Run GENERATE_SAMPLES.cmd (or sicnu_generate_samples --out=data/samples) inside
+the bundle to materialize the deterministic seed-42 sample tree before grading.
+EOF
 fi
 
 echo "== copying data tree =="

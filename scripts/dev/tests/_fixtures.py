@@ -29,9 +29,29 @@ _FIXTURE_GIT_ENV = {
     "GIT_CONFIG_SYSTEM": os.devnull,
 }
 
+# Repository-selecting environment inherited from a hook, wrapper, or agent
+# shell is not configuration: it can redirect every fixture command at the
+# caller's real repository.  Strip it before subprocesses; an explicit per-call
+# env override may still intentionally restore one of these keys.
+_INHERITED_GIT_REPO_ENV_KEYS = (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_COMMON_DIR",
+    "GIT_NAMESPACE",
+)
+
+
+def _strip_inherited_git_repo_env(env: dict) -> None:
+    for key in _INHERITED_GIT_REPO_ENV_KEYS:
+        env.pop(key, None)
+
 
 def git(cwd: Path, *args: str, env: dict | None = None) -> subprocess.CompletedProcess:
     full_env = dict(os.environ)
+    _strip_inherited_git_repo_env(full_env)
     full_env.update(_FIXTURE_GIT_ENV)
     if env:
         full_env.update(env)
@@ -47,6 +67,10 @@ def _commit(cwd: Path, message: str, name: str = "Fixture") -> str:
         "GIT_AUTHOR_NAME": name, "GIT_AUTHOR_EMAIL": "fixture@example.invalid",
         "GIT_COMMITTER_NAME": name, "GIT_COMMITTER_EMAIL": "fixture@example.invalid",
     }
+    top = git(cwd, "rev-parse", "--show-toplevel", env=env)
+    assert top.returncode == 0, top.stderr
+    assert Path(top.stdout.strip()).resolve() == cwd.resolve(), (
+        f"fixture commit would target {top.stdout.strip()}, not {cwd}")
     proc = git(cwd, "commit", "-m", message, env=env)
     assert proc.returncode == 0, proc.stderr
     return git(cwd, "rev-parse", "HEAD").stdout.strip()
@@ -114,6 +138,7 @@ def run_tool(tool: str, args: list[str], cwd: Path, timeout: float = 120.0,
     """Run one of the scripts/dev tools as a subprocess, like an agent would."""
     import sys
     env = dict(os.environ)
+    _strip_inherited_git_repo_env(env)
     if extra_path:
         env["PATH"] = os.pathsep.join(extra_path) + os.pathsep + env.get("PATH", "")
     return subprocess.run(

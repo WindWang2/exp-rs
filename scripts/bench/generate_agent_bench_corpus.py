@@ -467,8 +467,8 @@ def main():
     suite = {
         "schema": SCHEMA_SUITE,
         "suite_id": "rs14-agent-bench-core",
-        "version": "1.1.0",
-        "description": "RS14 starter pack: 24 goal-level agent benchmark cases across six task families, plus 4 recorded-trajectory replays.",
+        "version": "1.1.1",
+        "description": "RS14 starter pack: 20 goal-level agent benchmark cases across six task families, plus 4 recorded-trajectory replays.",
         "cases": suite_entries,
     }
     write_json("suite.json", suite)

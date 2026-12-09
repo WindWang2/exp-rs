@@ -220,20 +220,10 @@ int cmdGenMeta( const QString &root )
     documents.emplace_back( desc, std::move( doc ) );
   }
 
-  for ( const auto &[ desc, doc ] : documents )
-  {
-    const std::string fileName = AlgorithmMetaStore::idToFileName( desc->id );
-    if ( !writeTextFile( dir + QString::fromStdString( "/" + fileName ),
-                         renderJson( doc ) + "\n" ) )
-    {
-      std::cerr << "gen-meta: failed to write " << fileName << "\n";
-      return 1;
-    }
-    ++written;
-  }
-
   // Refresh requires_shared_grid in the relations doc; chains/exclusive stay
-  // authored.
+  // authored. Build and validate the complete in-memory relations value before
+  // writing any sidecar: a validation failure must never leave regenerated
+  // sidecars next to the stale relations document they supersede.
   const QString relationsPath = dir + "/capability_relations.json";
   Json::Value relations;
   // chains/exclusive are purely authored: resetting a corrupt relations doc
@@ -263,6 +253,19 @@ int cmdGenMeta( const QString &root )
     std::cerr << "relations validation problem: " << problem << "\n";
     return 1;
   }
+
+  for ( const auto &[ desc, doc ] : documents )
+  {
+    const std::string fileName = AlgorithmMetaStore::idToFileName( desc->id );
+    if ( !writeTextFile( dir + QString::fromStdString( "/" + fileName ),
+                         renderJson( doc ) + "\n" ) )
+    {
+      std::cerr << "gen-meta: failed to write " << fileName << "\n";
+      return 1;
+    }
+    ++written;
+  }
+
   if ( !writeTextFile( relationsPath, renderJson( relations ) + "\n" ) )
   {
     std::cerr << "gen-meta: failed to write capability_relations.json\n";
