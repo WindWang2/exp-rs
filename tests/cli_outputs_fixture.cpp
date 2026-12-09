@@ -35,11 +35,12 @@
 namespace
 {
 
-QString syntheticSample( const QString &relative )
+QString syntheticSample( const QString &relative, int edge = 16 )
 {
     static QTemporaryDir dir;
     static QMap<QString, QString> cache;
-    auto it = cache.constFind( relative );
+    const QString cacheKey = relative + QLatin1Char( '@' ) + QString::number( edge );
+    auto it = cache.constFind( cacheKey );
     if ( it != cache.constEnd() )
         return it.value();
 
@@ -49,7 +50,7 @@ QString syntheticSample( const QString &relative )
     GDALDriverH driver = GDALGetDriverByName( "GTiff" );
     if ( !driver )
         return QString();
-    constexpr int W = 16, H = 16;
+    const int W = edge, H = edge;
     GDALDatasetH ds = GDALCreate( driver, path.toUtf8().constData(), W, H, 1, GDT_Float32, nullptr );
     if ( !ds )
         return QString();
@@ -69,9 +70,10 @@ QString syntheticSample( const QString &relative )
 
 sicnu::CommitResult commitOutput( const QString &fixtureDir, sicnu::OutputCommitter &committer,
                                   const QString &stableName, const QString &taskReference,
-                                  sicnu::data::PersistencePolicy persistence )
+                                  sicnu::data::PersistencePolicy persistence,
+                                  int sampleEdge = 16 )
 {
-    const QString scratch = syntheticSample( stableName );
+    const QString scratch = syntheticSample( stableName, sampleEdge );
     if ( scratch.isEmpty() )
         return sicnu::CommitResult::failure( sicnu::data::Diagnostic{
             QStringLiteral( "fixture.gdal_failed" ), QStringLiteral( "cannot synthesise sample" ),
@@ -141,6 +143,17 @@ int main( int argc, char *argv[] )
     if ( !temporary )
     {
         std::cerr << "fixture: temporary output failed\n";
+        return 3;
+    }
+    // Phase-2 (WP C) split/resume e2e fixture: one ~4 MiB committed artifact
+    // so `outputs export --split-size=1` produces real multi-volume output.
+    const sicnu::CommitResult big =
+        commitOutput( fixtureDir, committer, QStringLiteral( "big.tif" ),
+                      QStringLiteral( "task-105" ),
+                      sicnu::data::PersistencePolicy::ProjectPersistent, 1024 );
+    if ( !big )
+    {
+        std::cerr << "fixture: big output failed\n";
         return 3;
     }
     context->workspaceService().mirrorAllAssets();

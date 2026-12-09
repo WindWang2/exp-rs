@@ -27372,6 +27372,17 @@ Cancel these tasks and continue?</source>
     </message>
 </context>
 <context>
+    <name>QgsAbstractContentCache</name>
+    <message>
+        <source>%3 request failed [error: %1 - url: %2]</source>
+        <translation>%3 请求失败 [错误: %1 - url: %2]</translation>
+    </message>
+    <message>
+        <source>%4 request error [status: %1 - reason phrase: %2] for %3</source>
+        <translation>%4 请求错误 [状态: %1 - 原因短语: %2]（针对 %3）</translation>
+    </message>
+</context>
+<context>
     <name>QgsAbstractContentCacheBase</name>
     <message>
         <source>%3 request failed [error: %1 - url: %2]</source>
@@ -42856,9 +42867,6 @@ Saved scripts are auto loaded on QGIS startup.</source>
         <source>Expression</source>
         <translation>表达式</translation>
     </message>
-</context>
-<context>
-    <name>QgsFieldMappingModel::ExpressionContextGenerator</name>
     <message>
         <source>Field Mapping</source>
         <translation>字段映射</translation>
@@ -73246,6 +73254,17 @@ enhancement</source>
     </message>
 </context>
 <context>
+    <name>QgsProjectStoredObjectManagerModel</name>
+    <message>
+        <source>Rename Layout</source>
+        <translation>重命名布局</translation>
+    </message>
+    <message>
+        <source>There is already a layout named “%1”.</source>
+        <translation>已存在名为“%1”的布局。</translation>
+    </message>
+</context>
+<context>
     <name>QgsProjectStoredObjectManagerModelBase</name>
     <message>
         <source>Rename Layout</source>
@@ -90319,10 +90338,6 @@ Error was: %2</source>
         <source>Band %1</source>
         <translation>波段 %1</translation>
     </message>
-    <message>
-        <source>Superseded.</source>
-        <translation>已被取代。</translation>
-    </message>
 </context>
 <context>
     <name>RsAccuracyDialog</name>
@@ -95940,10 +95955,6 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
         <source>Failed to load COG from STAC asset.</source>
         <translation>从 STAC 资产加载 COG 失败。</translation>
     </message>
-    <message>
-        <source>Failed to register/display STAC COG via Data Manager.</source>
-        <translation>无法通过数据管理器注册/显示 STAC COG。</translation>
-    </message>
 </context>
 <context>
     <name>StandardCoordinateReferenceSystemsModel</name>
@@ -96019,25 +96030,6 @@ The median filter suppresses salt-and-pepper noise while preserving edges remark
     <message>
         <source>Unit</source>
         <translation>单位</translation>
-    </message>
-</context>
-<context>
-    <name>T</name>
-    <message>
-        <source>Rename Layout</source>
-        <translation>重命名布局</translation>
-    </message>
-    <message>
-        <source>There is already a layout named “%1”.</source>
-        <translation>已存在名为“%1”的布局。</translation>
-    </message>
-    <message>
-        <source>%3 request failed [error: %1 - url: %2]</source>
-        <translation>%3 请求失败 [错误: %1 - url: %2]</translation>
-    </message>
-    <message>
-        <source>%4 request error [status: %1 - reason phrase: %2] for %3</source>
-        <translation>%4 请求错误 [状态: %1 - 原因短语: %2]（针对 %3）</translation>
     </message>
 </context>
 <context>
@@ -99311,6 +99303,33 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
     </message>
 </context>
 <context>
+    <name>sicnu::agent::OutputPreviewWidget</name>
+    <message>
+        <source>Select an output to preview it.</source>
+        <translation>选择一项输出来预览。</translation>
+    </message>
+    <message>
+        <source>Generating thumbnail…</source>
+        <translation>正在生成缩略图…</translation>
+    </message>
+    <message>
+        <source>Thumbnail unavailable for this raster.</source>
+        <translation>该栅格无法生成缩略图。</translation>
+    </message>
+    <message>
+        <source>Preview file is not readable.</source>
+        <translation>预览文件不可读。</translation>
+    </message>
+    <message>
+        <source>(preview truncated at %1 KiB)</source>
+        <translation>（预览已截断至 %1 KiB）</translation>
+    </message>
+    <message>
+        <source>No preview for this output kind (%1).</source>
+        <translation>该输出类型（%1）暂无预览。</translation>
+    </message>
+</context>
+<context>
     <name>sicnu::agent::ResultsPanelModel</name>
     <message>
         <source>file missing</source>
@@ -99376,6 +99395,10 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
         <translation>丢弃</translation>
     </message>
     <message>
+        <source>Drop a folder here to export the selection (rows also drag into your file manager).</source>
+        <translation>将文件夹拖放到此处以导出所选内容（也可将行直接拖入文件管理器）。</translation>
+    </message>
+    <message>
         <source>%1 outputs in %2 runs</source>
         <translation>%1 个产物，来自 %2 次运行</translation>
     </message>
@@ -99390,6 +99413,54 @@ Workspace context is not shared until you enable it above. Write-shaped tool cal
     <message>
         <source>Cancel export</source>
         <translation>取消导出</translation>
+    </message>
+    <message>
+        <source>%1 — waiting</source>
+        <translation>%1 — 等待中</translation>
+    </message>
+    <message>
+        <source>Exporting %1 artifact(s)…</source>
+        <translation>正在导出 %1 个产物…</translation>
+    </message>
+    <message>
+        <source>exported (%1 bytes)</source>
+        <translation>已导出（%1 字节）</translation>
+    </message>
+    <message>
+        <source>cancelled</source>
+        <translation>已取消</translation>
+    </message>
+    <message>
+        <source>failed: %1</source>
+        <translation>失败：%1</translation>
+    </message>
+    <message>
+        <source>Export finished: %1 copied.</source>
+        <translation>导出完成：已复制 %1 个。</translation>
+    </message>
+    <message>
+        <source>Export partial: %1 copied, %2 missing.</source>
+        <translation>导出部分完成：已复制 %1 个，缺失 %2 个。</translation>
+    </message>
+    <message>
+        <source>Export failed: %1</source>
+        <translation>导出失败：%1</translation>
+    </message>
+    <message>
+        <source>Drag output rows OUT to your file manager; drop a FOLDER here to export into it.</source>
+        <translation>请将输出行拖出至文件管理器；将文件夹拖放到此处可导出至其中。</translation>
+    </message>
+    <message>
+        <source>Drop target is not a folder: %1</source>
+        <translation>拖放目标不是文件夹：%1</translation>
+    </message>
+    <message>
+        <source>No outputs to export.</source>
+        <translation>没有可导出的输出。</translation>
+    </message>
+    <message>
+        <source>An export is already running.</source>
+        <translation>已有导出任务正在运行。</translation>
     </message>
     <message>
         <source>Export</source>

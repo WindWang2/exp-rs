@@ -46,4 +46,30 @@ Every capability claim maps to a local command + exit code. No online CI was wai
 - WP C: `src/processing/framework/output_export.{h,cpp}` (split volumes + resume + `sicnu.output-split-manifest/1` + volume-aware `verifyExportedTree`), `src/cli/outputs_commands.cpp` (`--split-size`/`--resume`), `tests/test_output_export_split_resume.cpp`.
 - WP E (shell side): `pi/exp-rs-spatial.ts` (subscription tools + diff poll + `diffOutputResourceLists`/`splitOutputResourceUri` named exports), `pi/test/resources_subscribe_bridge.test.mjs` (**12/12 pass**, exit 0), `docs/agent/mcp-resources.md` (subscribe section + Pi delivery caveat). Adjacent pi regressions: `node --test test/resources_bridge.test.mjs` 6/6, `node --test test/no_drift.test.mjs test/surface_snapshot.test.mjs test/bridge_parity.test.mjs` 14/14.
 
+### Phase 4 (WP D) evidence
 
+| Step | Command | Result |
+| --- | --- | --- |
+| Build | `cmake --build build-dev --target test_results_panel_preview_dnd -- -j2` | exit 0 |
+| WP D test | `QT_QPA_PLATFORM=offscreen ./tests/test_results_panel_preview_dnd` | **5 cases / 74 assertions, all passed** |
+| Iteration fixes (each caught by tests) | — | (1) modal `QMessageBox` in the drop flow blocked offscreen runs → drop-initiated exports report inline only; (2) dropped folders cannot BE the destination (the atomic-publish contract requires a non-existent path) → export lands in a fresh `outputs-export-<timestamp>` child; (3) a failing test leaving an in-flight export crashed the next case at teardown → all green after (1)+(2). |
+| Docs | `docs/ui-architecture.md` §5.1 + information-architecture tree; `docs/cli/outputs.md` split/resume section; `docs/agent/mcp-resources.md` subscribe section | written |
+| i18n | `cmake --build build-dev --target sicnu_i18n_update` (24 new sources, 7 obsolete removed) then zh_CN translations filled | `python3 scripts/check_translation_freshness.py --repo-root .` → **PASS (unfinished=0, new messages=0)** |
+
+### Phase 3 CLI e2e fixture/e2e additions
+
+- `tests/cli_outputs_fixture.cpp`: third committed output `big.tif` (1024×1024 Float32 ≈ 4 MiB, task-105, ProjectPersistent) so `--split-size=1` produces real multi-volume output; phase-1 fixture assertions unaffected (task-scoped counts).
+- `tests/cli_outputs_split.py` (new, registered as CTest `cli_outputs_split`): usage refusals, plain vs split digest equality, volume size cap, per-volume sha256, volume-manifest schema, `outputs verify` on a split tree, resume from a manually interrupted staging tree, corrupted-volume `resume-rejected` with correct final reassembly.
+
+
+
+
+### Phase 6 gate runs (local, offscreen)
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| A/B/C/D families + CLI e2e | `ctest -R 'test_mcp_resources_subscribe\|test_output_catalog_index\|test_output_export_split_resume\|test_results_panel_preview_dnd\|cli_outputs_split' -j1` | **26/26 passed** (12.4 s) |
+| `cli_outputs_split` (direct) | `python3 tests/cli_outputs_split.py build-dev/sicnu_geo_rs_cli build-dev/cli-outputs-fixture` | exit 0, 21 checks incl. digest-equality reassembly + resume + resume-rejected |
+| Phase-1 CLI regression (extended fixture) | `python3 tests/cli_outputs.py …` (fresh fixture) | exit 0, 40 checks, 0 fails |
+| Translation freshness | `python3 scripts/check_translation_freshness.py --repo-root .` | **PASS** (unfinished=0, new=0) |
+| Existence assertions | `rg -c 'resources/subscribe\|resources/unsubscribe' src/agent/mcp_server.cpp` → 12; `rg -c subscribe docs/agent/mcp-resources.md` → 11; `rg -c 'sicnu.output-index/1' …` → 1 | satisfied |

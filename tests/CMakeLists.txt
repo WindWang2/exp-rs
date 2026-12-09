@@ -9383,6 +9383,22 @@ set_tests_properties(cli_outputs PROPERTIES
 )
 sicnu_set_test_env(cli_outputs)
 
+# Outputs management phase-2 (GOAL 05 二期 / WP-C): --split-size / --resume
+# e2e over the REAL CLI binary against the same governed-project fixture
+# (which carries a ~4 MiB committed artifact under task-105).
+add_test(
+  NAME cli_outputs_split
+  COMMAND ${_sicnu_py_cli_outputs}
+          ${CMAKE_CURRENT_SOURCE_DIR}/cli_outputs_split.py
+          $<TARGET_FILE:sicnu_geo_rs_cli>
+          "${CMAKE_BINARY_DIR}/cli-outputs-fixture"
+)
+set_tests_properties(cli_outputs_split PROPERTIES
+  FIXTURES_REQUIRED cli_outputs_fixture
+  TIMEOUT 600
+)
+sicnu_set_test_env(cli_outputs_split)
+
 # Spectral-index asset pipeline tests — first real caller of resolver + committer
 qt_add_executable(test_spectral_index_asset_pipeline
   test_spectral_index_asset_pipeline.cpp
