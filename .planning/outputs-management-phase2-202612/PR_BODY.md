@@ -30,6 +30,10 @@ Track: `zcode/outputs-management-phase2-202612` · baseline `origin/master@2ce21
 
 `python3 scripts/check_translation_freshness.py --repo-root .` → PASS（unfinished=0, new=0；本 track 新增 24 条 zh_CN 译文）；`ctest -R test_theme_selector_parity -j1` → 4 cases / 125 assertions 全绿。
 
+## 审查（详见 `REVIEW_LOG.md`）
+
+三份独立审查：主代理实现期自审（SELF-01…09——Qt coarse-timer 提前唤醒、libstdc++ ENOENT 语义、manifest 文件字段、模态框死锁、预览线程/析构竞态等，均带回归修复）+ 对抗性审查 + 规范/门禁审查（#2/#3 子代理超时后按 GOAL 回退内联完成，逐条处置见 REVIEW_LOG）。终态 **P0 = 0，P1 open = 0**；对抗性发现的两项 P2（分卷数量爆炸上限、伪造卷清单顺序/去重）已修并带回归测试；其余 P3 记 justified。
+
 ## 设计决策（详见 `.planning/outputs-management-phase2-202612/DECISIONS.md`）
 
 - 订阅目标两级：`exp-rs://outputs/{executionId}`（提交前订阅，客户端在运行产出新文件时被推送——mission 场景）与 `…/{assetId}`；`recent` 不可订阅（-32602）。

@@ -108,6 +108,10 @@ int main( int argc, char *argv[] )
         return 2;
     }
     const QString fixtureDir = QDir::fromNativeSeparators( QString::fromLocal8Bit( argv[1] ) );
+    // Hermetic fixture: a reused build directory must not accumulate
+    // governance state across runs (a stale gov.db made the task-scoped
+    // counts non-deterministic for the e2e scripts).
+    QDir( fixtureDir ).removeRecursively();
     QDir().mkpath( fixtureDir );
 
     QgsProject *project = QgsProject::instance();

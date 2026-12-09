@@ -123,3 +123,12 @@ An end-to-end stdio smoke of `resources/subscribe` against the DESKTOP binary (`
   domain), R2A-04 (`dropSession` transport-ready seam), R2A-05, R3S-01..03.
 - Gate 9 ledger check: `grep -cE '\| P0 \||\| P1 \|.*open' REVIEW_LOG.md`
   → **0**.
+
+### Phase 8 rerun fixes
+
+- CLI e2e fixture hermeticity (R2A-06): `cli_outputs_fixture` now removes its
+  directory first; `ctest -R '^cli_outputs' -j1` → 100% of 3 (setup +
+  cli_outputs 7.59 s + cli_outputs_split 3.39 s).
+- Final combined ctest batches recorded in `logs/ctest-final*.log`; the
+  earlier batch's 2 CLI failures were this stale-fixture state, reproduced
+  and fixed (each CLI e2e had passed individually on a clean directory).
