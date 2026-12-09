@@ -256,4 +256,9 @@ status: **not-executed**
 
 ## Phase 8 — Push 与 PR（2026-12-09）
 
-（push / PR 结果在操作后回填）
+| 步骤 | 命令 | 退出码 | 结果 |
+| --- | --- | --- | --- |
+| push | `git push -u origin zcode/pi-p4-p5-execution-and-default-flip` | **0** | `* [new branch] … -> origin/…`；跟踪分支已设置（无 hook/BLOCKED 错误，无需重试；未 force push） |
+| PR | `gh pr create --base master --head zcode/pi-p4-p5-execution-and-default-flip --title "feat(pi): P5 发布探针与 P4 真实采样实跑取证，达标后默认后端切换" --body-file .planning/pi-p4-p5-execution-and-default-flip/PR_BODY.md` | **0** | **https://github.com/WindWang2/exp-rs/pull/2324**（Do not merge；未等待远端检查——本 track 不做 CI 取证） |
+
+Track 终态：7 个 commit（`b890946973` → `d70b4c935c` + 本节记录 commit）叠加于 `origin/master@2ce21996`；worktree 保留至合并后移除（GOAL Exit 条款）。
