@@ -20,6 +20,12 @@ namespace {
 
 constexpr double kEps = 1e-9;
 
+bool sumMatchesWithinScale( double lhs, double rhs )
+{
+    const double scale = std::max( { 1.0, std::fabs( lhs ), std::fabs( rhs ) } );
+    return std::fabs( lhs - rhs ) <= kEps * scale;
+}
+
 bool stringMember( const Json::Value &doc, const char *key, std::string &out )
 {
     if ( !doc.isMember( key ) || !doc[key].isString() )
@@ -224,6 +230,12 @@ bool parseMetricExpectation( const Json::Value &doc, const std::string &path, Me
         }
     }
     if ( metric.isMember( "tolerance" ) ) {
+        if ( out.mode == MetricExpectation::Mode::Range ) {
+            error = makeError( GraderErrorCode::SchemaShapeInvalid,
+                               "metric.tolerance is not applicable to range mode",
+                               path + ".metric.tolerance" );
+            return false;
+        }
         if ( !finiteNumberMember( metric, "tolerance", out.tolerance ) || out.tolerance < 0.0 ) {
             error = makeError( GraderErrorCode::SchemaShapeInvalid, "metric.tolerance must be a finite number >= 0",
                                path + ".metric.tolerance" );
@@ -231,6 +243,12 @@ bool parseMetricExpectation( const Json::Value &doc, const std::string &path, Me
         }
     }
     if ( metric.isMember( "linearWindow" ) ) {
+        if ( out.mode == MetricExpectation::Mode::Equals || out.mode == MetricExpectation::Mode::Range ) {
+            error = makeError( GraderErrorCode::SchemaShapeInvalid,
+                               "metric.linearWindow is only applicable to at_least/at_most modes",
+                               path + ".metric.linearWindow" );
+            return false;
+        }
         const Json::Value &window = metric["linearWindow"];
         if ( !window.isObject() || !finiteNumberMember( window, "from", out.windowFrom ) ||
              !finiteNumberMember( window, "to", out.windowTo ) || !( out.windowTo > out.windowFrom ) ) {
@@ -637,12 +655,87 @@ bool GradingRubric::validate( GraderError &error ) const
                                        critPath + ".stage.minDistinct" );
                     return false;
                 }
-                stageKeys.insert( criterion.evidenceKey );
+                if ( !stageKeys.insert( criterion.evidenceKey ).second ) {
+                    error = makeError( GraderErrorCode::SchemaShapeInvalid,
+                                       "duplicate stage criterion evidenceKey: " + criterion.evidenceKey,
+                                       critPath + ".evidenceKey" );
+                    return false;
+                }
             }
-            if ( criterion.kind == CriterionKind::Metric && criterion.metric.mode == MetricExpectation::Mode::Equals &&
-                 criterion.metric.tolerance < 0.0 ) {
-                error = makeError( GraderErrorCode::SchemaShapeInvalid, "tolerance must be >= 0", critPath + ".metric.tolerance" );
-                return false;
+            if ( criterion.kind == CriterionKind::Metric ) {
+                const MetricExpectation &metric = criterion.metric;
+                if ( !std::isfinite( metric.value ) ||
+                     ( metric.mode == MetricExpectation::Mode::Range &&
+                       ( !std::isfinite( metric.valueMax ) || !( metric.valueMax > metric.value ) ) ) ) {
+                    error = makeError( GraderErrorCode::SchemaShapeInvalid,
+                                       "metric value/range bounds must be finite and ordered",
+                                       critPath + ".metric.value" );
+                    return false;
+                }
+                if ( !std::isfinite( metric.tolerance ) || metric.tolerance < 0.0 ||
+                     ( metric.mode == MetricExpectation::Mode::Range && metric.tolerance != 0.0 ) ) {
+                    error = makeError( GraderErrorCode::SchemaShapeInvalid,
+                                       "metric tolerance must be finite, >= 0, and applicable to the mode",
+                                       critPath + ".metric.tolerance" );
+                    return false;
+                }
+                if ( metric.hasLinearWindow ) {
+                    if ( metric.mode == MetricExpectation::Mode::Equals ||
+                         metric.mode == MetricExpectation::Mode::Range ||
+                         !std::isfinite( metric.windowFrom ) || !std::isfinite( metric.windowTo ) ||
+                         !( metric.windowTo > metric.windowFrom ) ||
+                         ( metric.mode == MetricExpectation::Mode::AtLeast &&
+                           !( metric.windowTo <= metric.value - metric.tolerance ) ) ||
+                         ( metric.mode == MetricExpectation::Mode::AtMost &&
+                           !( metric.windowFrom >= metric.value + metric.tolerance ) ) ) {
+                        error = makeError( GraderErrorCode::SchemaShapeInvalid,
+                                           "metric linearWindow must be finite, ordered, mode-applicable, and on the failing side",
+                                           critPath + ".metric.linearWindow" );
+                        return false;
+                    }
+                }
+            }
+            if ( criterion.kind == CriterionKind::Answer ) {
+                const AnswerExpectation &answer = criterion.answer;
+                if ( answer.questionId.empty() || ( answer.concepts.empty() && answer.misconceptions.empty() ) ) {
+                    error = makeError( GraderErrorCode::SchemaShapeInvalid,
+                                       "answer criterion requires questionId and at least one concept or misconception",
+                                       critPath + ".answer" );
+                    return false;
+                }
+                std::set<std::string> conceptIds;
+                for ( const AnswerConcept &answerConcept : answer.concepts ) {
+                    bool validConcept = !answerConcept.conceptId.empty() && std::isfinite( answerConcept.points ) &&
+                                        answerConcept.points > 0.0 && !answerConcept.keywordGroups.empty();
+                    for ( const auto &group : answerConcept.keywordGroups ) {
+                        if ( group.empty() )
+                            validConcept = false;
+                        for ( const std::string &keyword : group )
+                            if ( keyword.empty() )
+                                validConcept = false;
+                    }
+                    if ( !validConcept || !conceptIds.insert( answerConcept.conceptId ).second ) {
+                        error = makeError( GraderErrorCode::SchemaShapeInvalid,
+                                           "answer concepts require unique ids, positive finite points, and non-empty keyword groups",
+                                           critPath + ".answer.concepts" );
+                        return false;
+                    }
+                }
+                std::set<std::string> misconceptionIds;
+                for ( const AnswerMisconception &misconception : answer.misconceptions ) {
+                    bool validMisconception = !misconception.misconceptionId.empty() &&
+                                              std::isfinite( misconception.deductPoints ) &&
+                                              misconception.deductPoints >= 0.0 && !misconception.patterns.empty();
+                    for ( const std::string &pattern : misconception.patterns )
+                        if ( pattern.empty() )
+                            validMisconception = false;
+                    if ( !validMisconception || !misconceptionIds.insert( misconception.misconceptionId ).second ) {
+                        error = makeError( GraderErrorCode::SchemaShapeInvalid,
+                                           "answer misconceptions require unique ids, non-negative finite deductions, and non-empty patterns",
+                                           critPath + ".answer.misconceptions" );
+                        return false;
+                    }
+                }
             }
             if ( criterion.kind == CriterionKind::Fact && criterion.fact.minCount < 1 ) {
                 error = makeError( GraderErrorCode::SchemaShapeInvalid, "fact.minCount must be >= 1",
@@ -651,7 +744,7 @@ bool GradingRubric::validate( GraderError &error ) const
             }
         }
         // Duplicate-id detection has already run; compare sums with an epsilon.
-        if ( std::fabs( criteriaSum - dimension.weight ) > kEps ) {
+        if ( !sumMatchesWithinScale( criteriaSum, dimension.weight ) ) {
             error = makeError( GraderErrorCode::SchemaShapeInvalid,
                                "dimension weight (" + std::to_string( dimension.weight ) +
                                    ") must equal the sum of its criteria maxPoints (" + std::to_string( criteriaSum ) + ")",
@@ -661,7 +754,7 @@ bool GradingRubric::validate( GraderError &error ) const
         weightSum += dimension.weight;
     }
 
-    if ( std::fabs( weightSum - totalPoints ) > kEps ) {
+    if ( !sumMatchesWithinScale( weightSum, totalPoints ) ) {
         error = makeError( GraderErrorCode::SchemaShapeInvalid,
                            "dimension weights sum (" + std::to_string( weightSum ) + ") must equal totalPoints (" +
                                std::to_string( totalPoints ) + ")" );
@@ -748,6 +841,14 @@ bool GradingRubric::validate( GraderError &error ) const
                                path + ".fact.minCount" );
             return false;
         }
+        if ( constraint.mode == HardConstraint::Mode::ForbiddenEvidence &&
+             ( !constraint.fact.expectedState.empty() || !constraint.fact.requiredFacts.empty() ||
+               constraint.fact.minCount != 1 ) ) {
+            error = makeError( GraderErrorCode::SchemaShapeInvalid,
+                               "forbidden hard constraints do not accept a fact gate",
+                               path + ".fact" );
+            return false;
+        }
     }
 
     // Alternate pathways.
@@ -804,7 +905,12 @@ bool GradingRubric::validate( GraderError &error ) const
                 return false;
             }
         }
-        requiredOrder[requirement.stageKey] = requirement.orderedAfter;
+        if ( !requiredOrder.emplace( requirement.stageKey, requirement.orderedAfter ).second ) {
+            error = makeError( GraderErrorCode::SchemaShapeInvalid,
+                               "duplicate requiredStages stageKey: " + requirement.stageKey,
+                               path + ".stageKey" );
+            return false;
+        }
     }
     // D12: same cycle refusal as the criteria-level graph above.
     if ( orderedAfterGraphHasCycle( requiredOrder, cycleKey ) ) {
@@ -1228,6 +1334,11 @@ std::optional<GradingRubric> GradingRubric::fromJson( const Json::Value &doc, Gr
             }
             if ( hcJson.isMember( "explanation" ) )
                 stringMember( hcJson, "explanation", constraint.explanation );
+            if ( constraint.mode == HardConstraint::Mode::ForbiddenEvidence && hcJson.isMember( "fact" ) ) {
+                error = makeError( GraderErrorCode::SchemaShapeInvalid,
+                                   "forbidden hard constraints do not accept a fact gate", path + ".fact" );
+                return std::nullopt;
+            }
             if ( !parseFactExpectation( hcJson, path, "fact", constraint.fact, error ) )
                 return std::nullopt;
             rubric.hardConstraints.push_back( std::move( constraint ) );

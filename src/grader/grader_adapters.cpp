@@ -30,6 +30,21 @@ bool stringMember( const Json::Value &object, const char *key, std::string &out 
     return true;
 }
 
+/// Optional schema string with the adapter's hostile-type rule: absent is
+/// absence, but a present non-string is a typed refusal rather than a silent
+/// empty/default projection.
+bool optionalStringMemberStrict( const Json::Value &object, const char *key, std::string &out,
+                                 GraderError &error, const std::string &path )
+{
+    if ( !object.isMember( key ) )
+        return true;
+    if ( !object[key].isString() )
+        return fail( error, GraderErrorCode::SchemaShapeInvalid,
+                     std::string( key ) + " must be a string when present", path );
+    out = object[key].asString();
+    return true;
+}
+
 /// jsoncpp-safe bounded integer read (isInt() throws on overflow for
 /// hostile magnitudes in some builds; go through Int64 explicitly).
 bool boundedIntMember( const Json::Value &object, const char *key, int &out )
@@ -61,12 +76,17 @@ void copyMemberIfPresent( const Json::Value &from, const char *key, Json::Value 
 }
 
 /// Copies a recorded STRING member only when present and non-empty (keeps
-/// lean items for envelope noise like errorMessage = "").
-void copyNonEmptyString( const Json::Value &from, const char *key, Json::Value &into )
+/// lean items for envelope noise like errorMessage = ""). A present wrong
+/// type is hostile input, not absence.
+bool copyNonEmptyStringStrict( const Json::Value &from, const char *key, Json::Value &into,
+                               GraderError &error, const std::string &path )
 {
     std::string value;
-    if ( stringMember( from, key, value ) && !value.empty() )
+    if ( !optionalStringMemberStrict( from, key, value, error, path ) )
+        return false;
+    if ( !value.empty() )
         into[key] = value;
+    return true;
 }
 
 void appendEdgeFact( Json::Value &facts, const char *member, const std::string &nodeId )
@@ -214,9 +234,14 @@ std::vector<GradeEvidenceItem> provenanceToEvidence( const Json::Value &doc, Gra
             return fail( error, GraderErrorCode::SchemaShapeInvalid, "duplicate provenance node id: " + id,
                          "nodes." + id ),
                    items;
-        const Json::Value attributes =
-            node.isMember( "attributes" ) && node["attributes"].isObject() ? node["attributes"]
-                                                                           : Json::Value { Json::objectValue };
+        if ( node.isMember( "attributes" ) && !node["attributes"].isObject() )
+            return fail( error, GraderErrorCode::SchemaShapeInvalid,
+                         "provenance node attributes must be an object when present",
+                         "nodes." + id + ".attributes" ),
+                   items;
+        static const Json::Value kEmptyAttributes { Json::objectValue };
+        const Json::Value &attributes =
+            node.isMember( "attributes" ) ? node["attributes"] : kEmptyAttributes;
 
         GradeEvidenceItem item;
         item.facts = Json::Value { Json::objectValue };
@@ -232,11 +257,15 @@ std::vector<GradeEvidenceItem> provenanceToEvidence( const Json::Value &doc, Gra
             item.evidenceId = idNamespace + id;
             item.kind = EvidenceKind::Stage;
             std::string nodeKey;
-            if ( stringMember( attributes, "nodeId", nodeKey ) && !nodeKey.empty() )
+            if ( !optionalStringMemberStrict( attributes, "nodeId", nodeKey, error,
+                                               "nodes." + id + ".attributes.nodeId" ) ||
+                 !optionalStringMemberStrict( attributes, "state", item.state, error,
+                                               "nodes." + id + ".attributes.state" ) )
+                return items;
+            if ( !nodeKey.empty() )
                 item.key = nodeKey;
             else
                 item.key = stripIdPrefix( id, "node" );
-            stringMember( attributes, "state", item.state );
             for ( const char *member :
                   { "operatorId", "lineageSignature", "elapsedMs", "isCacheHit", "originNodeId", "errorMessage" } )
                 copyMemberIfPresent( attributes, member, item.facts );
@@ -246,7 +275,10 @@ std::vector<GradeEvidenceItem> provenanceToEvidence( const Json::Value &doc, Gra
             item.evidenceId = idNamespace + id;
             item.kind = EvidenceKind::ArtifactState;
             std::string artifactKey;
-            if ( stringMember( attributes, "path", artifactKey ) && !artifactKey.empty() )
+            if ( !optionalStringMemberStrict( attributes, "path", artifactKey, error,
+                                               "nodes." + id + ".attributes.path" ) )
+                return items;
+            if ( !artifactKey.empty() )
                 item.key = artifactKey;
             else
                 item.key = stripIdPrefix( id, "artifact" );
@@ -265,7 +297,15 @@ std::vector<GradeEvidenceItem> provenanceToEvidence( const Json::Value &doc, Gra
         items.push_back( std::move( item ) );
     }
 
-    // Walk 3: fold resolvable edges into artifact edge facts.
+    // Walk 3: fold resolvable edges into artifact edge facts. Index artifact
+    // items once: the old edge×item scan degenerated quadratically on large
+    // recorded graphs.
+    std::map<std::string, std::size_t> artifactItemByNodeId;
+    for ( std::size_t i = 0; i < items.size(); ++i ) {
+        if ( items[i].kind == EvidenceKind::ArtifactState &&
+             items[i].evidenceId.rfind( idNamespace, 0 ) == 0 )
+            artifactItemByNodeId[items[i].evidenceId.substr( idNamespace.size() )] = i;
+    }
     if ( doc.isMember( "edges" ) ) {
         if ( !doc["edges"].isArray() )
             return fail( error, GraderErrorCode::SchemaShapeInvalid, "provenance edges must be an array", "edges" ),
@@ -278,25 +318,29 @@ std::vector<GradeEvidenceItem> provenanceToEvidence( const Json::Value &doc, Gra
             std::string from;
             std::string to;
             std::string kind;
-            stringMember( edge, "from", from );
-            stringMember( edge, "to", to );
-            stringMember( edge, "kind", kind );
+            if ( !optionalStringMemberStrict( edge, "from", from, error, "edges.from" ) ||
+                 !optionalStringMemberStrict( edge, "to", to, error, "edges.to" ) ||
+                 !optionalStringMemberStrict( edge, "kind", kind, error, "edges.kind" ) )
+                return items;
             // A dangling endpoint projects NO edge fact (the relation cannot
             // be verified against the recorded nodes) — never a fabricated
             // producer.
             if ( from.empty() || to.empty() || nodeIds.count( from ) == 0 || nodeIds.count( to ) == 0 )
                 continue;
-            for ( GradeEvidenceItem &item : items ) {
-                if ( item.kind != EvidenceKind::ArtifactState ||
-                     item.evidenceId != idNamespace + to )
-                    continue;
-                if ( kind == "produced" )
-                    appendEdgeFact( item.facts, "producedBy", from );
-                else if ( kind == "consumed" )
-                    appendEdgeFact( item.facts, "consumedBy", from );
-                else if ( kind == "reusedFrom" )
-                    appendEdgeFact( item.facts, "reusedBy", from );
-            }
+            const auto artifactIt = artifactItemByNodeId.find( to );
+            if ( artifactIt == artifactItemByNodeId.end() )
+                continue;
+            GradeEvidenceItem &item = items[artifactIt->second];
+            if ( kind == "produced" )
+                appendEdgeFact( item.facts, "producedBy", from );
+            else if ( kind == "consumed" )
+                appendEdgeFact( item.facts, "consumedBy", from );
+            else if ( kind == "reusedFrom" )
+                appendEdgeFact( item.facts, "reusedBy", from );
+            else if ( !kind.empty() )
+                return fail( error, GraderErrorCode::SchemaShapeInvalid,
+                             "unknown provenance edge kind: " + kind, "edges.kind" ),
+                       items;
         }
     }
 
@@ -335,11 +379,14 @@ std::vector<GradeEvidenceItem> checkpointToEvidence( const Json::Value &doc, Gra
     run.evidenceId = "ckpt:" + runId + ":run";
     run.kind = EvidenceKind::Custom;
     run.key = runId;
-    stringMember( doc, "state", run.state );
+    if ( !optionalStringMemberStrict( doc, "state", run.state, error, "state" ) )
+        return items;
     run.facts = Json::Value { Json::objectValue };
-    copyNonEmptyString( doc, "workflowId", run.facts );
+    if ( !copyNonEmptyStringStrict( doc, "workflowId", run.facts, error, "workflowId" ) )
+        return items;
     copyMemberIfPresent( doc, "progress", run.facts );
-    copyNonEmptyString( doc, "errorMessage", run.facts );
+    if ( !copyNonEmptyStringStrict( doc, "errorMessage", run.facts, error, "errorMessage" ) )
+        return items;
     items.push_back( std::move( run ) );
 
     if ( !doc.isMember( "stepPlans" ) || !doc["stepPlans"].isArray() )
@@ -367,14 +414,17 @@ std::vector<GradeEvidenceItem> checkpointToEvidence( const Json::Value &doc, Gra
         item.evidenceId = "ckpt:" + runId + ":step:" + stepId;
         item.kind = EvidenceKind::Stage;
         item.key = stepId;
-        stringMember( step, "status", item.state );
+        if ( !optionalStringMemberStrict( step, "status", item.state, error, "stepPlans.status" ) )
+            return items;
         item.facts = Json::Value { Json::objectValue };
-        copyNonEmptyString( step, "operatorId", item.facts );
+        if ( !copyNonEmptyStringStrict( step, "operatorId", item.facts, error, "stepPlans.operatorId" ) ||
+             !copyNonEmptyStringStrict( step, "fingerprint", item.facts, error, "stepPlans.fingerprint" ) ||
+             !copyNonEmptyStringStrict( step, "outputDigest", item.facts, error, "stepPlans.outputDigest" ) )
+            return items;
         copyMemberIfPresent( step, "cacheHit", item.facts );
-        copyNonEmptyString( step, "fingerprint", item.facts );
-        copyNonEmptyString( step, "outputDigest", item.facts );
         copyMemberIfPresent( step, "outputSizeBytes", item.facts );
-        copyNonEmptyString( step, "errorMessage", item.facts );
+        if ( !copyNonEmptyStringStrict( step, "errorMessage", item.facts, error, "stepPlans.errorMessage" ) )
+            return items;
         items.push_back( std::move( item ) );
     }
     return items;
@@ -472,7 +522,9 @@ std::vector<GradeEvidenceItem> projectorSummaryToEvidence( const Json::Value &do
 
     // Run status.
     std::string status;
-    if ( stringMember( doc, "status", status ) && !status.empty() )
+    if ( !optionalStringMemberStrict( doc, "status", status, error, "status" ) )
+        return items;
+    if ( !status.empty() )
         pushCustom( items, idNamespace + "status", runId, status, Json::Value { Json::objectValue } );
 
     // Recorded dimension blocks: projected verbatim when present and

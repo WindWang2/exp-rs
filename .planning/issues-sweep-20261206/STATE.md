@@ -965,3 +965,11 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
 - W4-41: 30 rows exact (27 fixed, 1 cross-file, 2 none); source-contract
   regression passed 101 assertions / 18 cases. All 14 affected production
   translation units direct compile-checked successfully.
+
+## W4 grader/help/lab verification batch (2026-12-08)
+
+- W4-34: 38 rows exact (33 fixed, 3 deferred, 1 cross-file, 1 none);
+  source-contract regression passed 78 assertions / 9 cases. All Linux-compilable
+  affected production translation units direct compile-checked; integration
+  renamed a C++20 keyword-colliding local in `grader_types.cpp`. The Windows
+  native file has no Linux compile object and remains inspection-only.

@@ -233,7 +233,8 @@ SequenceVerdict checkSequencing( const std::string &key,
                                  const std::vector<const GradeEvidenceItem *> &candidates,
                                  const std::vector<std::string> &orderedAfter,
                                  const GradingRubric &rubric, const EvidenceIndex &index,
-                                 std::vector<const GradeEvidenceItem *> &cited )
+                                 std::vector<const GradeEvidenceItem *> &cited,
+                                 bool *sawValidInversion = nullptr )
 {
     if ( orderedAfter.empty() )
         return SequenceVerdict::Satisfied;
@@ -254,6 +255,7 @@ SequenceVerdict checkSequencing( const std::string &key,
     // cannot prove or disprove the declared order. Stamps compare as the
     // instants they denote — timezone-equivalent, fraction-aware (#1464).
     bool sawMissingStamp = false;
+    bool inversion = false;
     for ( const GradeEvidenceItem *candidate : candidates ) {
         const SequencingStamp candidateStamp = parseSequencingStamp( candidate->recordedAtUtc );
         if ( !candidateStamp.valid ) {
@@ -273,6 +275,7 @@ SequenceVerdict checkSequencing( const std::string &key,
                     afterThis = true;
                     break;
                 }
+                inversion = true;
             }
             if ( !afterThis ) {
                 afterAll = false;
@@ -286,6 +289,8 @@ SequenceVerdict checkSequencing( const std::string &key,
             return SequenceVerdict::Satisfied;
         }
     }
+    if ( sawValidInversion )
+        *sawValidInversion = inversion;
     return sawMissingStamp ? SequenceVerdict::Unprovable : SequenceVerdict::Violated;
 }
 
@@ -389,8 +394,10 @@ CriterionJudgment match::judgeStage( const Criterion &criterion, const EvidenceI
 
     if ( !criterion.stage.orderedAfter.empty() ) {
         std::vector<const GradeEvidenceItem *> cited;
+        bool sawValidInversion = false;
         const SequenceVerdict verdict =
-            checkSequencing( criterion.evidenceKey, matching, criterion.stage.orderedAfter, rubric, index, cited );
+            checkSequencing( criterion.evidenceKey, matching, criterion.stage.orderedAfter, rubric, index, cited,
+                             &sawValidInversion );
         for ( const GradeEvidenceItem *item : matching )
             judgment.evidenceIds.push_back( item->evidenceId );
         if ( verdict != SequenceVerdict::Satisfied ) {
@@ -406,7 +413,11 @@ CriterionJudgment match::judgeStage( const Criterion &criterion, const EvidenceI
         if ( verdict == SequenceVerdict::Unprovable ) {
             judgment.status = OutcomeStatus::Indeterminate;
             judgment.reasonCodes.push_back( "grader:stage-order-unprovable" );
+            if ( sawValidInversion )
+                judgment.reasonCodes.push_back( "grader:stage-order-violated-elsewhere" );
             judgment.explanation = "the declared stage order cannot be proven from the recorded timestamps";
+            if ( sawValidInversion )
+                judgment.explanation += "; another timestamped record contradicts that order";
             return judgment;
         }
         if ( verdict == SequenceVerdict::Violated ) {
@@ -1065,8 +1076,10 @@ StageOutcome match::judgeStageRequirement( const StageRequirement &requirement,
     }
 
     std::vector<const GradeEvidenceItem *> cited;
+    bool sawValidInversion = false;
     const SequenceVerdict verdict =
-        checkSequencing( requirement.stageKey, candidates, requirement.orderedAfter, rubric, index, cited );
+        checkSequencing( requirement.stageKey, candidates, requirement.orderedAfter, rubric, index, cited,
+                         &sawValidInversion );
     if ( verdict == SequenceVerdict::Satisfied ) {
         outcome.satisfied = true;
         for ( const GradeEvidenceItem *item : cited )
@@ -1080,6 +1093,8 @@ StageOutcome match::judgeStageRequirement( const StageRequirement &requirement,
     {
         outcome.explanation = "the declared order for stage '" + requirement.stageKey +
                               "' cannot be proven from the recorded timestamps";
+        if ( sawValidInversion )
+            outcome.explanation += "; another timestamped record contradicts that order";
     }
     else
     {

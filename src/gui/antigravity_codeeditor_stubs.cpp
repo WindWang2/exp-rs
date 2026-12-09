@@ -348,7 +348,12 @@ void QgsExpressionLineEdit::setExpectedOutputFormat( const QString &expected ) {
 void QgsExpressionLineEdit::setGeomCalculator( const QgsDistanceArea & ) {}
 void QgsExpressionLineEdit::setLayer( QgsVectorLayer *layer ) { mLayer = layer; }
 QString QgsExpressionLineEdit::expression() const { return property( "_qgs_expression" ).toString(); }
-bool QgsExpressionLineEdit::isValidExpression( QString * ) const { return true; }
+bool QgsExpressionLineEdit::isValidExpression( QString *expressionError ) const
+{
+  if ( expressionError )
+    *expressionError = tr( "Expression validation is unavailable in this trimmed build" );
+  return false;
+}
 void QgsExpressionLineEdit::registerExpressionContextGenerator( const QgsExpressionContextGenerator *g ) { mExpressionContextGenerator = g; }
 void QgsExpressionLineEdit::setExpression( const QString &expression )
 {
@@ -360,7 +365,7 @@ void QgsExpressionLineEdit::expressionEdited( const QString &expression ) { setE
 void QgsExpressionLineEdit::expressionEdited() {}
 void QgsExpressionLineEdit::editExpression() {}
 void QgsExpressionLineEdit::updateLineEditStyle( const QString & ) {}
-bool QgsExpressionLineEdit::isExpressionValid( const QString & ) { return true; }
+bool QgsExpressionLineEdit::isExpressionValid( const QString & ) { return false; }
 
 // --- QgsExpressionBuilderWidget ---
 #include "qgsexpressionbuilderwidget.h"
@@ -390,7 +395,7 @@ void QgsExpressionBuilderWidget::setExpressionText( const QString &expression )
 QString QgsExpressionBuilderWidget::expectedOutputFormat() { return property( "_qgs_expected_format" ).toString(); }
 void QgsExpressionBuilderWidget::setExpectedOutputFormat( const QString &expected ) { setProperty( "_qgs_expected_format", expected ); }
 void QgsExpressionBuilderWidget::setExpressionContext( const QgsExpressionContext &context ) { mExpressionContext = context; }
-bool QgsExpressionBuilderWidget::isExpressionValid() { return true; }
+bool QgsExpressionBuilderWidget::isExpressionValid() { return false; }
 void QgsExpressionBuilderWidget::setCustomPreviewGenerator( const QString &, const QList<QPair<QString, QVariant>> &, const std::function<QgsExpressionContext( const QVariant & )> & ) {}
 QgsExpressionTreeView *QgsExpressionBuilderWidget::expressionTree() const { return nullptr; }
 
@@ -663,7 +668,7 @@ QString QgsExpressionFinder::findAndSelectActiveExpression( QPlainTextEdit *, co
 
 // --- QgsExpressionBuilderWidget additional stubs ---
 void QgsExpressionBuilderWidget::showEvent( QShowEvent *e ) { QWidget::showEvent( e ); }
-bool QgsExpressionBuilderWidget::parserError() const { return false; }
+bool QgsExpressionBuilderWidget::parserError() const { return true; }
 const QList<QgsExpressionItem *> QgsExpressionBuilderWidget::findExpressions( const QString & ) { return {}; }
 void QgsExpressionBuilderWidget::autosave() {}
 void QgsExpressionBuilderWidget::editSelectedUserExpression() {}

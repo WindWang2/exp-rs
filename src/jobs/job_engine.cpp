@@ -459,7 +459,15 @@ std::string JobEngine::submitWithId( JobRequest req, const std::string &requeste
     // pre-registration.
     if ( !requestedId.empty() && m_jobs.count( requestedId ) > 0 )
       return std::string();
-    id = !requestedId.empty() ? requestedId : "job-" + std::to_string( m_nextId.fetch_add( 1 ) );
+    if ( !requestedId.empty() )
+      id = requestedId;
+    else
+    {
+      do
+      {
+        id = "job-" + std::to_string( m_nextId.fetch_add( 1 ) );
+      } while ( m_jobs.count( id ) > 0 );
+    }
     if ( m_shuttingDown || m_terminated )
     {
       JobRecord rec;
@@ -481,13 +489,19 @@ std::string JobEngine::submitWithId( JobRequest req, const std::string &requeste
       rec.state = JobState::Queued;
       rec.createdAtMs = nowUnixMs();
 
-      m_jobs.emplace( id, rec );
+      const auto inserted = m_jobs.emplace( id, rec );
+      if ( !inserted.second )
+        return std::string();
       if ( executor )
       {
         JobBody body;
         body.executor = std::move( executor );
         body.onCancel = std::move( onCancel );
-        m_jobBodies.emplace( id, std::move( body ) );
+        if ( !m_jobBodies.emplace( id, std::move( body ) ).second )
+        {
+          m_jobs.erase( id );
+          return std::string();
+        }
       }
       enqueueJobLocked( id, rec.request );
 
@@ -495,12 +509,29 @@ std::string JobEngine::submitWithId( JobRequest req, const std::string &requeste
       // for this sub-job. Raise transient capacity (bounded) and respawn so a
       // saturated pool can always still pick the sub-job — otherwise every
       // worker could block on a queue that no thread can drain.
+      bool transientBacked = false;
       if ( t_isWorkerThread && m_transientAllowance < kMaxTransientWorkers )
       {
         m_transientAllowance += 1;
         m_transientBacked.insert( id );
+        transientBacked = true;
       }
-      ensureWorkersLocked();
+      try
+      {
+        ensureWorkersLocked();
+      }
+      catch ( ... )
+      {
+        // A thread-spawn failure must not leave an owned queue entry whose
+        // caller believes was accepted. Roll the submission back atomically
+        // under the same mutex and use the established empty-id refusal.
+        dequeueJobLocked( id, rec.request );
+        if ( transientBacked && m_transientBacked.erase( id ) > 0 && m_transientAllowance > 0 )
+          m_transientAllowance -= 1;
+        m_jobBodies.erase( id );
+        m_jobs.erase( id );
+        return std::string();
+      }
       copy = m_jobs.at( id );
     }
   }
@@ -828,20 +859,30 @@ void JobEngine::ensureWorkersLocked()
     // joining blindly, and a worker stuck past the deadline simply keeps
     // unwinding on its own.
     m_liveWorkers.fetch_add( 1, std::memory_order_relaxed );
-    m_workers.emplace_back( [this, gen]
+    try
     {
-      workerLoop( gen );
-      m_liveWorkers.fetch_sub( 1, std::memory_order_release );
-      // Serialize against a shutdown() waiter's predicate check (empty
-      // critical section) so this notify can never land between "checked
-      // liveWorkers != 0" and "blocked" — the exit is observed immediately,
-      // not at the deadline.
+      m_workers.emplace_back( [this, gen]
       {
-        std::lock_guard<std::mutex> lock( m_mutex );
-      }
-      m_cv.notify_all();
-    } );
-    m_workers.back().detach();
+        workerLoop( gen );
+        m_liveWorkers.fetch_sub( 1, std::memory_order_release );
+        // Serialize against a shutdown() waiter's predicate check (empty
+        // critical section) so this notify can never land between "checked
+        // liveWorkers != 0" and "blocked" — the exit is observed immediately,
+        // not at the deadline.
+        {
+          std::lock_guard<std::mutex> lock( m_mutex );
+        }
+        m_cv.notify_all();
+      } );
+      m_workers.back().detach();
+    }
+    catch ( ... )
+    {
+      // std::thread construction is allowed to throw under resource pressure;
+      // the pre-reserved live count must not leak into shutdown accounting.
+      m_liveWorkers.fetch_sub( 1, std::memory_order_release );
+      throw;
+    }
   }
 }
 
@@ -945,7 +986,7 @@ void JobEngine::watchdogLoop()
       // operator still finishes the cancellation cooperatively.
       std::lock_guard<std::mutex> lock( m_mutex );
       auto it = m_jobs.find( fire );
-      if ( it != m_jobs.end() )
+      if ( it != m_jobs.end() && !isTerminalState( it->second.state ) )
         appendLog( it->second, JobLogLevel::Warning,
                    "Wall-clock budget elapsed; cancellation fired" );
     }
@@ -1048,10 +1089,9 @@ std::optional<std::string> JobEngine::tryPickJobLocked()
   if ( m_queuedCount == 0 || m_exclusiveRunning )
     return std::nullopt;
 
-  if ( !m_exclusiveQueue.empty() )
+  const bool exclusiveDrainHold = !m_exclusiveQueue.empty() && m_running > 0;
+  if ( !m_exclusiveQueue.empty() && !exclusiveDrainHold )
   {
-    if ( m_running > 0 )
-      return std::nullopt; // drain before exclusive
 
     // Reviewed P3 hardening: a stale entry (unreachable today — cancel
     // mutates record+buckets in one critical section) is DROPPED and the
@@ -1084,25 +1124,47 @@ std::optional<std::string> JobEngine::tryPickJobLocked()
   // High task runs behind everything staged before it. The priority buckets
   // (8.0) make this O(log P) instead of a full-queue scan per pick. Stale
   // entries are dropped and the scan advances (reviewed P3 hardening).
-  while ( !m_queueBuckets.empty() )
+  for ( auto bucket = m_queueBuckets.begin(); bucket != m_queueBuckets.end(); )
   {
-    auto bucket = m_queueBuckets.begin();
     auto &dq = bucket->second;
-    const std::string id = dq.front();
-    dq.pop_front();
-    if ( dq.empty() )
-      m_queueBuckets.erase( bucket );
-    m_queuedCount -= 1;
-
-    auto jit = m_jobs.find( id );
-    if ( jit == m_jobs.end() || jit->second.state != JobState::Queued )
-      continue;
-    jit->second.state = JobState::Running;
-    jit->second.startedAtMs = nowUnixMs();
-    m_running += 1;
-    if ( jit->second.request.exclusive )
-      m_exclusiveRunning = true;
-    return id;
+    bool picked = false;
+    for ( auto it = dq.begin(); it != dq.end(); )
+    {
+      const std::string id = *it;
+      auto jit = m_jobs.find( id );
+      if ( jit == m_jobs.end() || jit->second.state != JobState::Queued )
+      {
+        it = dq.erase( it );
+        m_queuedCount -= 1;
+        continue;
+      }
+      // During the exclusive drain, non-transient newcomers stay queued;
+      // worker-originated transient children are part of the in-flight work
+      // being drained and must remain schedulable or their parent deadlocks.
+      if ( exclusiveDrainHold && m_transientBacked.count( id ) == 0 )
+      {
+        ++it;
+        continue;
+      }
+      dq.erase( it );
+      m_queuedCount -= 1;
+      jit->second.state = JobState::Running;
+      jit->second.startedAtMs = nowUnixMs();
+      m_running += 1;
+      if ( jit->second.request.exclusive )
+        m_exclusiveRunning = true;
+      picked = true;
+      if ( dq.empty() )
+        m_queueBuckets.erase( bucket );
+      return id;
+    }
+    if ( !picked )
+    {
+      if ( dq.empty() )
+        bucket = m_queueBuckets.erase( bucket );
+      else
+        ++bucket;
+    }
   }
   return std::nullopt;
 }
@@ -1395,7 +1457,17 @@ void JobEngine::runOperatorJob( const std::string &jobId )
       it->second.progress = progress;
       if ( !message.empty() )
         it->second.statusMessage = message;
-      copy = it->second;
+      // Progress is a fields-only delta: copying the retained log window here
+      // reintroduced O(log-lines) cost on every high-frequency tick. An empty
+      // logLines/logLinesOffset pair means "no log update" to TaskCenter;
+      // streaming lines still travel through the log callback's exact delta.
+      copy.id = it->second.id;
+      copy.request = it->second.request;
+      copy.state = it->second.state;
+      copy.progress = it->second.progress;
+      copy.statusMessage = it->second.statusMessage;
+      copy.createdAtMs = it->second.createdAtMs;
+      copy.startedAtMs = it->second.startedAtMs;
     }
     notify( copy );
   } );

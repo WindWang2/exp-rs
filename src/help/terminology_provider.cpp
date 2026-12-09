@@ -91,6 +91,8 @@ TerminologyProvider::LoadResult TerminologyProvider::loadFromJson( const QByteAr
     // it as a typed load error instead of escaping this boundary —
     // composeHelpSystem calls loadFromResources on the startup path.
     builder[ "stackLimit" ] = 64;
+    builder[ "failIfExtra" ] = true;
+    builder[ "rejectDupKeys" ] = true;
     std::string jsonErrors;
     {
         const std::string raw = std::string( text.constData(), static_cast<size_t>( text.size() ) );
@@ -131,16 +133,29 @@ TerminologyProvider::LoadResult TerminologyProvider::loadFromJson( const QByteAr
         term.zh = readStringMember( entry, "zh", where, result.errors );
         term.definitionZh = readStringMember( entry, "definition_zh", where, result.errors );
         term.category = readStringMember( entry, "category", where, result.errors );
-        for ( const Json::Value &alias : entry.get( "alias", Json::nullValue ) )
-        {
-            if ( alias.isString() && strlen( alias.asCString() ) > 0 )
-                term.aliases << QString::fromUtf8( alias.asCString() );
-        }
-        for ( const Json::Value &rel : entry.get( "related", Json::nullValue ) )
-        {
-            if ( rel.isString() && strlen( rel.asCString() ) > 0 )
-                term.related << QString::fromUtf8( rel.asCString() );
-        }
+        const auto readStringList = [&]( const char *key, QStringList &out ) {
+            const Json::Value list = entry.get( key, Json::nullValue );
+            if ( list.isNull() )
+                return;
+            if ( !list.isArray() )
+            {
+                result.errors << QStringLiteral( "%1: '%2' must be an array of strings" )
+                                     .arg( where, QLatin1String( key ) );
+                return;
+            }
+            for ( const Json::Value &value : list )
+            {
+                if ( !value.isString() || value.asString().empty() )
+                {
+                    result.errors << QStringLiteral( "%1: '%2' entries must be non-empty strings" )
+                                         .arg( where, QLatin1String( key ) );
+                    continue;
+                }
+                out << QString::fromStdString( value.asString() );
+            }
+        };
+        readStringList( "alias", term.aliases );
+        readStringList( "related", term.related );
 
         if ( term.en.isEmpty() || term.zh.isEmpty() || term.definitionZh.isEmpty() )
         {
@@ -155,15 +170,38 @@ TerminologyProvider::LoadResult TerminologyProvider::loadFromJson( const QByteAr
         result.terms.append( term );
     }
 
-    // Duplicate en keys are glossary bugs (schema demands uniqueness).
-    QHash<QString, int> seen;
+    // Duplicate en keys remain a hard glossary bug even when the colliding
+    // spelling is the canonical key itself.
+    QHash<QString, int> seenEn;
     for ( const TermEntry &term : result.terms )
     {
         const QString key = term.en.toLower();
-        if ( seen.contains( key ) )
+        if ( seenEn.contains( key ) )
             result.errors << QStringLiteral( "%1: duplicate en term '%2'" ).arg( context, term.en );
         else
-            seen.insert( key, 1 );
+            seenEn.insert( key, 1 );
+    }
+
+    // Lookup-key collisions are glossary bugs: an alias/zh spelling must never
+    // silently re-point lookup at another term.
+    QHash<QString, QString> seenKeys;
+    for ( const TermEntry &term : result.terms )
+    {
+        QStringList keys;
+        keys << term.en << term.zh;
+        keys += term.aliases;
+        for ( const QString &key : keys )
+        {
+            const QString lowered = key.toLower();
+            if ( lowered.isEmpty() )
+                continue;
+            const QString owner = seenKeys.value( lowered );
+            if ( !owner.isEmpty() && owner != term.en )
+                result.errors << QStringLiteral( "%1: terminology lookup key '%2' conflicts between '%3' and '%4'" )
+                                     .arg( context, key, owner, term.en );
+            else if ( owner.isEmpty() )
+                seenKeys.insert( lowered, term.en );
+        }
     }
     return result;
 }
@@ -264,10 +302,13 @@ void TerminologyProvider::reindex()
     for ( int i = 0; i < m_terms.size(); ++i )
     {
         const TermEntry &term = m_terms[ i ];
-        m_index.insert( term.en.toLower(), i );
-        m_index.insert( term.zh.toLower(), i );
+        if ( !m_index.contains( term.en.toLower() ) )
+            m_index.insert( term.en.toLower(), i );
+        if ( !m_index.contains( term.zh.toLower() ) )
+            m_index.insert( term.zh.toLower(), i );
         for ( const QString &alias : term.aliases )
-            m_index.insert( alias.toLower(), i );
+            if ( !m_index.contains( alias.toLower() ) )
+                m_index.insert( alias.toLower(), i );
     }
 }
 

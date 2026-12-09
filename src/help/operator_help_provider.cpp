@@ -108,6 +108,9 @@ QVector<ParameterFact> OperatorHelpProvider::parameterFacts( const OperatorFact 
         const QString paramName = QString::fromStdString( it.key().asString() );
         const Json::Value &prop = *it;
 
+        if ( !prop.isObject() )
+            continue;
+
         ParameterFact pf;
         pf.name = paramName;
         pf.helpId = HelpId::parameterId( fact.id, paramName );
@@ -116,7 +119,7 @@ QVector<ParameterFact> OperatorHelpProvider::parameterFacts( const OperatorFact 
 
         QString type = QString::fromStdString( jsonStringOr( prop, "type" ) );
         const QString format = QString::fromStdString( jsonStringOr( prop, "format" ) );
-        if ( prop.isMember( "enum" ) ) {
+        if ( prop.isMember( "enum" ) && prop["enum"].isArray() ) {
             pf.type = QStringLiteral( "enum" );
             for ( const Json::Value &value : prop["enum"] )
                 if ( value.isString() )
@@ -126,7 +129,7 @@ QVector<ParameterFact> OperatorHelpProvider::parameterFacts( const OperatorFact 
         } else {
             pf.type = type;
         }
-        if ( prop.isMember( "items" ) )
+        if ( prop.isMember( "items" ) && prop["items"].isObject() )
             pf.type = QStringLiteral( "array<%1>" ).arg(
                 QString::fromStdString( jsonStringOr( prop["items"], "type" ) ) );
 
@@ -170,6 +173,7 @@ void OperatorHelpProvider::compose( const OperatorCatalogSource &source, const H
     };
 
     QSet<QString> covered;
+    const QVector<const HelpDescriptor *> parameterKnowledge = knowledge.byKind( HelpKind::Parameter );
     for ( const OperatorFact &fact : source.operators() ) {
         HelpDescriptor d;
         d.id = QStringLiteral( "operator.%1" ).arg( HelpId::domainForOperatorId( fact.id ) );
@@ -221,7 +225,7 @@ void OperatorHelpProvider::compose( const OperatorCatalogSource &source, const H
             if ( !out.upsertDescriptor( std::move( p ), &error ) )
                 report( error );
         }
-        for ( const HelpDescriptor *k : knowledge.byKind( HelpKind::Parameter ) ) {
+        for ( const HelpDescriptor *k : parameterKnowledge ) {
             if ( !k->id.startsWith( parameterPrefix ) )
                 continue;
             if ( !schemaParamIds.contains( k->id ) ) {

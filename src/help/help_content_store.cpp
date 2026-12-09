@@ -330,6 +330,8 @@ void HelpContentStore::loadJsonFile( const QString &path, HelpRegistry &out, QSt
     // violation by throwing, so the parse must be guarded to surface it as a
     // load error instead of crashing the caller.
     builder["stackLimit"] = 64;
+    builder["failIfExtra"] = true;
+    builder["rejectDupKeys"] = true;
     std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
     Json::Value document;
     Json::String parseErrors;

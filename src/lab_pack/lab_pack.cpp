@@ -400,8 +400,16 @@ PackLoadResult PackVerifier::load( const std::filesystem::path &path )
   if ( !file.is_open() )
     return PackLoadResult::failure( "lab.pack_unreadable",
                                     "cannot open " + u8( path ) );
-  std::string text( ( std::istreambuf_iterator<char>( file ) ),
-                    std::istreambuf_iterator<char>() );
+  constexpr std::size_t kMaxPackBytes = 1024 * 1024;
+  // Read at most cap+1 bytes regardless of concurrent file growth; the extra
+  // byte is the overflow witness, so memory stays bounded even under a race.
+  std::string text( kMaxPackBytes + 1, '\0' );
+  file.read( text.data(), static_cast<std::streamsize>( text.size() ) );
+  const std::streamsize bytesRead = file.gcount();
+  text.resize( static_cast<std::size_t>( bytesRead ) );
+  if ( bytesRead > static_cast<std::streamsize>( kMaxPackBytes ) )
+    return PackLoadResult::failure( "lab.pack_too_large",
+                                    u8( path ) + " exceeds the 1 MiB pack-document limit" );
   if ( file.bad() )
     return PackLoadResult::failure( "lab.pack_unreadable",
                                     "cannot read " + u8( path ) );
@@ -564,13 +572,16 @@ std::vector<PackDocument> PackVerifier::loadPacksFromDir(
     std::error_code statEc;
     if ( !std::filesystem::is_regular_file( entry, statEc ) || statEc )
       continue;
-    const std::string name = u8( entry );
+    const std::string name = u8( entry.filename() );
     if ( name.empty() || name.front() == '.' )
       continue; // hidden files never match the *.pack.json glob
     if ( name.size() <= 10 || name.rfind( ".pack.json" ) != name.size() - 10 )
       continue;
     entries.push_back( entry );
   }
+  if ( ec && problems )
+    problems->push_back( PackLoadResult::failure( "lab.pack_unreadable",
+                                                  "cannot enumerate " + u8( dir ) + ": " + ec.message() ) );
   std::sort( entries.begin(), entries.end(), []( const std::filesystem::path &a,
                                                  const std::filesystem::path &b ) {
     return utf8FromPath( a ) < utf8FromPath( b );

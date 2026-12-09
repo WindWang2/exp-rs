@@ -711,6 +711,11 @@ LabResult<LabSession> sessionFromJson( const Json::Value &doc )
       }
       result.attempt = node[ "attempt" ].asInt();
       result.seq = node[ "seq" ].asInt64();
+      if ( node.isMember( "evidence" ) && !node[ "evidence" ].isArray() )
+      {
+        diags.push_back( LabDiag{ "lab.session.schema", "evidence must be an array" } );
+        continue;
+      }
       if ( node[ "evidence" ].isArray() )
       {
         for ( const Json::Value &entry : node[ "evidence" ] )
@@ -815,6 +820,11 @@ LabResult<LabSession> sessionFromJson( const Json::Value &doc )
            !node[ "seq" ].isInt64() )
       {
         diags.push_back( LabDiag{ "lab.session.schema", "tool choice needs stage_id/operator_id/allowed/seq" } );
+        continue;
+      }
+      if ( node.isMember( "params_subset" ) && !node[ "params_subset" ].isObject() )
+      {
+        diags.push_back( LabDiag{ "lab.session.schema", "params_subset must be an object" } );
         continue;
       }
       if ( node[ "params_subset" ].isObject() )
