@@ -73,3 +73,13 @@ Every capability claim maps to a local command + exit code. No online CI was wai
 | Phase-1 CLI regression (extended fixture) | `python3 tests/cli_outputs.py …` (fresh fixture) | exit 0, 40 checks, 0 fails |
 | Translation freshness | `python3 scripts/check_translation_freshness.py --repo-root .` | **PASS** (unfinished=0, new=0) |
 | Existence assertions | `rg -c 'resources/subscribe\|resources/unsubscribe' src/agent/mcp_server.cpp` → 12; `rg -c subscribe docs/agent/mcp-resources.md` → 11; `rg -c 'sicnu.output-index/1' …` → 1 | satisfied |
+
+### Phase 6/8 final gate reruns (after SELF-09 preview-teardown fix)
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Phase-1 regression family (6) | `ctest -R 'test_output_catalog\|test_asset_output_tools\|test_mcp_resources\|test_results_panel\|cli_outputs\|test_output_retention\|test_theme_selector_parity' -j1` | **100% tests passed out of 64** |
+| New families rerun (A/B) after final edits | `test_mcp_resources_subscribe` → 163 asserts / 6 cases; `test_output_catalog_index` → 71 / 7 | all passed |
+| WP D after preview fixes | `test_results_panel_preview_dnd` → 74 asserts / 5 cases; phase-1 `test_results_panel` 4 consecutive clean runs (44 asserts) | all passed |
+| Theme parity (7) | `test_theme_selector_parity` | 125 assertions / 4 cases passed |
+| Gate 10 (unambiguous words) | `grep -E "尽量\|适当\|必要时\|合理\|充分\|酌情" GOAL.md \| grep -vc "grep -E"` | **0** |
