@@ -148,16 +148,43 @@ sicnu::data::Result<void> validateAnnotation( const AnnotationRecord &annotation
         return fail( QStringLiteral( "annotation confidence must be in [0,1] (or -1 unknown)" ) );
 
     const bool modelGenerated = annotation.sourceType() == AnnotationSourceType::Pseudo ||
-                                annotation.sourceType() == AnnotationSourceType::ModelAssisted;
+                                annotation.sourceType() == AnnotationSourceType::ModelAssisted ||
+                                annotation.sourceType() == AnnotationSourceType::Weak;
     if ( modelGenerated )
     {
         const QJsonObject &detail = annotation.sourceDetail();
         const QString modelId = detail.value( QStringLiteral( "model_id" ) ).toString();
         const QString modelDigest = detail.value( QStringLiteral( "model_digest" ) ).toString();
-        if ( modelId.isEmpty() || modelDigest.isEmpty() )
+        if ( modelId.isEmpty() )
         {
             return fail( QStringLiteral(
-                "pseudo/model-assisted annotations must record model_id and model_digest" ) );
+                "weak/pseudo/model-assisted annotations must record model_id" ) );
+        }
+        if ( modelDigest.isEmpty() )
+        {
+            return fail( QStringLiteral(
+                "weak/pseudo/model-assisted annotations must record model_digest" ) );
+        }
+        const QJsonValue thresholdValue = detail.value( QStringLiteral( "threshold" ) );
+        if ( !thresholdValue.isDouble() )
+        {
+            return fail( QStringLiteral(
+                "weak/pseudo/model-assisted annotations must record a numeric threshold" ) );
+        }
+        const double threshold = thresholdValue.toDouble();
+        if ( !std::isfinite( threshold ) || threshold < 0.0 || threshold > 1.0 )
+        {
+            return fail( QStringLiteral(
+                "weak/pseudo/model-assisted annotation threshold must be finite and in [0,1]" ) );
+        }
+        const QJsonValue generationConfig = detail.value( QStringLiteral( "generation_config" ) );
+        const bool nonEmptyObject = generationConfig.isObject() && !generationConfig.toObject().isEmpty();
+        const bool nonEmptyString = generationConfig.isString() &&
+                                    !generationConfig.toString().trimmed().isEmpty();
+        if ( !nonEmptyObject && !nonEmptyString )
+        {
+            return fail( QStringLiteral(
+                "weak/pseudo/model-assisted annotations must record a non-empty generation_config" ) );
         }
     }
     if ( !annotation.labelSchemaId().isEmpty() && annotation.labelSchemaVersion() == 0 )

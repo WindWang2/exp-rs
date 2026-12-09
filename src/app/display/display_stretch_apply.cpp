@@ -62,7 +62,11 @@ ApplyStretchResult DisplayStretchPipeline::apply( RasterDisplayTarget &target,
 
   BandStats stats;
   stats.hasMinMax = false;
-  const int band = spec.statsBand().value_or( defaultStatsBand );
+  const int inspectedGrayBand =
+    info.renderer == DisplayTargetInfo::RendererKind::SingleBandGray && info.grayBand >= 1
+      ? info.grayBand
+      : defaultStatsBand;
+  const int band = spec.statsBand().value_or( inspectedGrayBand );
 
   if ( needsBandStats( spec ) || needsMeanStd( spec ) ||
        ( spec.kind() == StretchKind::LinearMinMax && !spec.minValue().has_value() ) )

@@ -22521,7 +22521,7 @@ foreach(_sicnu_w4_production_test IN ITEMS
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_sicnu_w4_production_test}.cpp")
     if(_sicnu_w4_production_test STREQUAL "test_agent_swarm_w4_07")
       sicnu_add_autonomy_test(${_sicnu_w4_production_test})
-    elseif(_sicnu_w4_production_test STREQUAL "test_geospatial_swarm_w4_31")
+    elseif(_sicnu_w4_production_test MATCHES "^(test_geospatial_swarm_w4_31|test_app_swarm_w4_17|test_app_swarm_w4_21|test_data_swarm_w4_27|test_data_swarm_w4_28)$")
       sicnu_add_io_test(${_sicnu_w4_production_test})
     else()
       sicnu_add_test(${_sicnu_w4_production_test} TIMEOUT 300)
@@ -22585,6 +22585,26 @@ endif()
 
 if(TARGET test_data_swarm_w4_26)
   target_link_libraries(test_data_swarm_w4_26 PRIVATE SQLite::SQLite3)
+endif()
+
+if(TARGET test_app_swarm_w4_17)
+  target_link_libraries(test_app_swarm_w4_17 PRIVATE Qt6::Core)
+endif()
+
+if(TARGET test_app_swarm_w4_21)
+  target_link_libraries(test_app_swarm_w4_21 PRIVATE Qt6::Core)
+endif()
+
+if(TARGET test_data_swarm_w4_27)
+  target_link_libraries(test_data_swarm_w4_27 PRIVATE Sicnu::data Qt6::Core)
+endif()
+
+if(TARGET test_data_swarm_w4_28)
+  target_link_libraries(test_data_swarm_w4_28 PRIVATE
+    Sicnu::dataset
+    SQLite::SQLite3
+    Qt6::Core
+  )
 endif()
 
 if(TARGET test_app_swarm_w4_18)

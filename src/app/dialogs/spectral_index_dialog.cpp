@@ -199,6 +199,16 @@ void SpectralIndexDialog::populateInputAssets()
 
 void SpectralIndexDialog::onInputAssetChanged( int comboIndex )
 {
+  Q_UNUSED( comboIndex );
+  m_inputAssetRevision = 0;
+  if ( m_dataManager && m_inputAssetCombo )
+  {
+    if ( const auto assetId = sicnu::data::AssetId::fromString( m_inputAssetCombo->currentData().toString() ) )
+    {
+      if ( const auto snapshot = m_dataManager->asset( *assetId ) )
+        m_inputAssetRevision = snapshot->revision().value();
+    }
+  }
   populateBandCombos();
 }
 
@@ -263,18 +273,41 @@ void SpectralIndexDialog::populateBandCombos()
   m_blueCombo->setRaster( path );
   m_swirCombo->setRaster( path );
 
-  // BandRoleCombo items: index 0 = auto, index b = band b.
-  auto positional = []( BandRoleCombo *combo, int bandNumber, int count ) {
-    combo->setCurrentIndex( bandNumber <= count ? bandNumber : 1 );
+  // BandRoleCombo items: index 0 = auto, index b = band b. Positional
+  // prefill is safe only for the two layouts it actually describes: a
+  // four-band RGBN subset and the classic seven-band Landsat-5/7 arrangement.
+  // Other depths (notably Landsat-8/9 and Sentinel-2 stacks) have different
+  // positions, so leave Auto selected and require an explicit user choice in
+  // validateInputs instead of silently computing a plausible-looking wrong index.
+  bool hasRoleMetadata = false;
+  for ( BandRoleCombo *combo : { m_nirCombo, m_redCombo, m_greenCombo, m_blueCombo, m_swirCombo } )
+  {
+    for ( int i = 1; i < combo->count(); ++i )
+    {
+      const QVariant roleVariant = combo->itemData( i, Qt::UserRole + 1 );
+      if ( roleVariant.isValid()
+           && static_cast<sicnu::data::BandRole>( roleVariant.toInt() ) != sicnu::data::BandRole::Unknown )
+      {
+        hasRoleMetadata = true;
+        break;
+      }
+    }
+    if ( hasRoleMetadata )
+      break;
+  }
+  const bool documentedPositionalLayout = !hasRoleMetadata && ( bandCount == 4 || bandCount == 7 );
+  m_requireExplicitBandSelection = !hasRoleMetadata && !documentedPositionalLayout;
+
+  auto positional = []( BandRoleCombo *combo, int bandNumber ) {
+    combo->setCurrentIndex( bandNumber );
   };
   auto selectWithFallback = [&]( BandRoleCombo *combo, sicnu::data::BandRole role,
                                  int positionalBand ) {
     combo->selectBandByRole( role );
-    if ( combo->selectedBand() == 0 )
-      positional( combo, positionalBand, bandCount );
+    if ( combo->selectedBand() == 0 && documentedPositionalLayout && positionalBand <= bandCount )
+      positional( combo, positionalBand );
   };
 
-  // Default Landsat/Sentinel-style positional mapping (band 4/3/2/1, SWIR 5).
   selectWithFallback( m_nirCombo, sicnu::data::BandRole::NIR, 4 );
   selectWithFallback( m_redCombo, sicnu::data::BandRole::Red, 3 );
   selectWithFallback( m_greenCombo, sicnu::data::BandRole::Green, 2 );
@@ -283,8 +316,8 @@ void SpectralIndexDialog::populateBandCombos()
   m_swirCombo->selectBandByRole( sicnu::data::BandRole::SWIR1 );
   if ( m_swirCombo->selectedBand() == 0 )
     m_swirCombo->selectBandByRole( sicnu::data::BandRole::SWIR2 );
-  if ( m_swirCombo->selectedBand() == 0 )
-    positional( m_swirCombo, 5, bandCount );
+  if ( m_swirCombo->selectedBand() == 0 && documentedPositionalLayout && bandCount >= 5 )
+    positional( m_swirCombo, 5 );
 }
 
 void SpectralIndexDialog::updateBandVisibility()
@@ -310,6 +343,57 @@ void SpectralIndexDialog::updateBandVisibility()
 void SpectralIndexDialog::onIndexChanged( int /*index*/ )
 {
   updateBandVisibility();
+}
+
+bool SpectralIndexDialog::validateInputs()
+{
+  const bool assetMode = m_dataManager && m_inputAssetCombo
+                         && m_inputAssetCombo->isVisible()
+                         && m_inputAssetCombo->count() > 0;
+  if ( assetMode )
+  {
+    if ( outputPath().isEmpty() )
+    {
+      QMessageBox::warning( this, dialogTitle(), tr( "Specify the output file path." ) );
+      if ( m_outputEdit )
+        m_outputEdit->setFocus();
+      return false;
+    }
+    if ( inputRasterPath().isEmpty() )
+    {
+      QMessageBox::warning( this, dialogTitle(), tr( "Select a valid raster data asset." ) );
+      return false;
+    }
+  }
+  else if ( !RasterProcessingDialogBase::validateInputs() )
+  {
+    return false;
+  }
+
+  if ( m_requireExplicitBandSelection )
+  {
+    QList<BandRoleCombo *> required;
+    switch ( m_indexCombo ? m_indexCombo->currentIndex() : 0 )
+    {
+      case 1: required = { m_nirCombo, m_redCombo, m_blueCombo }; break;
+      case 3: required = { m_greenCombo, m_nirCombo }; break;
+      case 4: required = { m_swirCombo, m_nirCombo }; break;
+      case 5: required = { m_greenCombo, m_swirCombo }; break;
+      case 0:
+      case 2:
+      default: required = { m_nirCombo, m_redCombo }; break;
+    }
+    for ( const BandRoleCombo *combo : required )
+    {
+      if ( combo && combo->currentData().toInt() > 0 )
+        continue;
+      QMessageBox::warning( this, dialogTitle(), tr(
+        "This raster has no semantic band-role metadata and its band count does not match a documented positional layout. Select the required bands explicitly before running." ) );
+      return false;
+    }
+  }
+
+  return true;
 }
 
 void SpectralIndexDialog::onRun()
@@ -352,6 +436,14 @@ void SpectralIndexDialog::runFromAsset()
   if ( !snapshot )
   {
     QMessageBox::warning( this, dialogTitle(), tr( "The selected asset no longer exists." ) );
+    return;
+  }
+  if ( m_inputAssetRevision != 0 && snapshot->revision().value() != m_inputAssetRevision )
+  {
+    QMessageBox::warning( this, dialogTitle(), tr(
+      "The selected asset changed after its band mapping was prepared. Review the refreshed bands and run again." ) );
+    m_inputAssetRevision = snapshot->revision().value();
+    populateBandCombos();
     return;
   }
 

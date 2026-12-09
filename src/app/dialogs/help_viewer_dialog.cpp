@@ -252,8 +252,11 @@ void HelpViewerDialog::buildToc( const QString &markdown )
     else if ( line.startsWith( QLatin1String( "## " ) ) )
     {
       const QString title = line.mid( 3 ).trimmed();
-      QTreeWidgetItem *parent = lastH1 ? lastH1 : new QTreeWidgetItem( m_tocTree );
-      auto *item = new QTreeWidgetItem( parent );
+      // Documents without an H1 must not gain a synthetic blank top-level
+      // row. Promote the first H2 itself to the root; nested H3 entries still
+      // attach beneath it through lastH2.
+      auto *item = lastH1 ? new QTreeWidgetItem( lastH1 )
+                          : new QTreeWidgetItem( m_tocTree );
       item->setText( 0, title );
       item->setData( 0, Qt::UserRole, title );
       lastH2 = item;
@@ -261,8 +264,9 @@ void HelpViewerDialog::buildToc( const QString &markdown )
     else if ( line.startsWith( QLatin1String( "### " ) ) )
     {
       const QString title = line.mid( 4 ).trimmed();
-      QTreeWidgetItem *parent = lastH2 ? lastH2 : ( lastH1 ? lastH1 : new QTreeWidgetItem( m_tocTree ) );
-      auto *item = new QTreeWidgetItem( parent );
+      QTreeWidgetItem *parent = lastH2 ? lastH2 : lastH1;
+      auto *item = parent ? new QTreeWidgetItem( parent )
+                          : new QTreeWidgetItem( m_tocTree );
       item->setText( 0, title );
       item->setData( 0, Qt::UserRole, title );
     }

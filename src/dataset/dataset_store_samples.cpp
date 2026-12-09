@@ -293,14 +293,28 @@ sicnu::data::Result<void> DatasetStore::addSamples( const QVector<SampleRecord> 
         insert.bind( 8, nextOrder++ );
         if ( !insert.step() )
         {
-            // The PRIMARY KEY(version, sample_id) makes duplicates loud: a
-            // re-ingest must never silently overwrite a sample. Capture the
-            // sqlite error BEFORE rollback (ROLLBACK resets it).
+            // The PRIMARY KEY(version, sample_id) makes duplicates loud, but
+            // ONLY constraint failures are idempotency conflicts. IOERR/FULL/
+            // BUSY/CORRUPT are storage failures; mislabelling them as a
+            // duplicate would tell callers the batch can be treated as an
+            // already-ingested conflict. Capture sqlite state BEFORE rollback
+            // (ROLLBACK resets it).
+            const int sqliteCode = sqlite3_errcode( m_impl->db );
+            const int extendedSqliteCode = sqlite3_extended_errcode( m_impl->db );
             const QString message = insert.error( m_impl->db );
             m_impl->rollback();
-            return Result::failure( storeDiag( QStringLiteral( "dataset.conflict" ),
-                                               QStringLiteral( "sample %1 rejected: %2" )
-                                                   .arg( sample.sampleId(), message ) ) );
+            if ( ( sqliteCode & 0xff ) == SQLITE_CONSTRAINT && extendedSqliteCode != SQLITE_CONSTRAINT_TRIGGER )
+            {
+                return Result::failure( storeDiag(
+                    QStringLiteral( "dataset.conflict" ),
+                    QStringLiteral( "sample %1 duplicates an existing sample or violates"
+                                    " a constraint: %2" )
+                        .arg( sample.sampleId(), message ) ) );
+            }
+            return Result::failure( storeDiag(
+                QStringLiteral( "dataset.store_write_failed" ),
+                QStringLiteral( "sample %1 could not be stored: %2" )
+                    .arg( sample.sampleId(), message ) ) );
         }
     }
     if ( !m_impl->commit( nullptr ) )
@@ -585,6 +599,41 @@ sicnu::data::Result<void> DatasetStore::removeSample( const DatasetVersionId &ve
             return Result::failure( notDraft( versionId.toString() ) );
         }
     }
+    {
+        // Annotations are immutable evidence chains and are indexed by the
+        // sample they describe. Deleting the sample underneath them would
+        // create orphan rows that label QA cannot join back to the version;
+        // there is no cascade that can preserve that evidence, so removal is
+        // a typed conflict instead.
+        StoreStmt references( m_impl->db, QStringLiteral(
+            "SELECT 1 FROM annotations WHERE dataset_version_id=? AND target_sample_id=? LIMIT 1" ) );
+        if ( !references )
+        {
+            const QString message = references.error( m_impl->db );
+            m_impl->rollback();
+            return Result::failure( storeDiag( QStringLiteral( "dataset.store_query_failed" ),
+                                               message ) );
+        }
+        references.bind( 1, versionId.toString() );
+        references.bind( 2, sampleId.toString() );
+        const bool referenced = references.stepRow();
+        if ( !referenced && references.stepFailed() )
+        {
+            const QString message = references.error( m_impl->db );
+            m_impl->rollback();
+            return Result::failure( storeDiag( QStringLiteral( "dataset.store_query_failed" ),
+                                               message ) );
+        }
+        if ( referenced )
+        {
+            m_impl->rollback();
+            return Result::failure( storeDiag(
+                QStringLiteral( "dataset.sample_has_annotations" ),
+                QStringLiteral( "sample %1 in version %2 is referenced by annotations"
+                                " and cannot be removed" )
+                    .arg( sampleId.toString(), versionId.toString() ) ) );
+        }
+    }
     StoreStmt stmt( m_impl->db, QStringLiteral(
         "DELETE FROM samples WHERE dataset_version_id=? AND sample_id=?" ) );
     if ( !stmt )
@@ -692,11 +741,29 @@ sicnu::data::Result<void> DatasetStore::addAnnotation( const AnnotationRecord &a
         schemaStmt.bind( 1, annotation.labelSchemaId() );
         schemaStmt.bind( 2, static_cast<qint64>( annotation.labelSchemaVersion() ) );
         std::optional<LabelSchema> schema;
-        if ( schemaStmt.stepRow() )
+        const bool schemaRow = schemaStmt.stepRow();
+        if ( !schemaRow && schemaStmt.stepFailed() )
+        {
+            return Result::failure( storeDiag(
+                QStringLiteral( "dataset.store_query_failed" ),
+                QStringLiteral( "reading label schema %1@%2 failed: %3" )
+                    .arg( annotation.labelSchemaId() )
+                    .arg( annotation.labelSchemaVersion() )
+                    .arg( schemaStmt.error( m_impl->db ) ) ) );
+        }
+        if ( schemaRow )
         {
             const auto parsed = LabelSchema::fromJson( textToJson( schemaStmt.text( 0 ) ) );
             if ( parsed )
                 schema = std::move( parsed.value() );
+            else
+            {
+                return Result::failure( storeDiag(
+                    QStringLiteral( "dataset.corrupt_label_schema" ),
+                    QStringLiteral( "label schema %1@%2 is stored but not parseable" )
+                        .arg( annotation.labelSchemaId() )
+                        .arg( annotation.labelSchemaVersion() ) ) );
+            }
         }
         if ( !schema )
             return refuse( QStringLiteral( "annotation %1: label schema %2@%3 not found" )
@@ -767,6 +834,40 @@ sicnu::data::Result<void> DatasetStore::addAnnotation( const AnnotationRecord &a
             return Result::failure( notDraft( annotation.datasetVersionId() ) );
         }
     }
+    {
+        // Target integrity is part of the write transaction: the annotation
+        // names BOTH a version and a sample, so the sample row must exist in
+        // that same version when the insert commits. Checking outside the
+        // transaction (or not at all) lets removeSample cross the check and
+        // leaves invisible cross-version/orphan labels.
+        StoreStmt target( m_impl->db, QStringLiteral(
+            "SELECT 1 FROM samples WHERE dataset_version_id=? AND sample_id=?" ) );
+        if ( !target )
+        {
+            const QString message = target.error( m_impl->db );
+            m_impl->rollback();
+            return Result::failure( storeDiag( QStringLiteral( "dataset.store_query_failed" ),
+                                               message ) );
+        }
+        target.bind( 1, annotation.datasetVersionId() );
+        target.bind( 2, annotation.targetSampleId() );
+        const bool targetRow = target.stepRow();
+        if ( !targetRow && target.stepFailed() )
+        {
+            const QString message = target.error( m_impl->db );
+            m_impl->rollback();
+            return Result::failure( storeDiag( QStringLiteral( "dataset.store_query_failed" ),
+                                               message ) );
+        }
+        if ( !targetRow )
+        {
+            m_impl->rollback();
+            return Result::failure( storeDiag(
+                QStringLiteral( "dataset.sample_not_found" ),
+                QStringLiteral( "annotation target sample %1 is not in version %2" )
+                    .arg( annotation.targetSampleId(), annotation.datasetVersionId() ) ) );
+        }
+    }
     StoreStmt insert( m_impl->db, QStringLiteral(
         "INSERT INTO annotations(annotation_id, revision, target_sample_id,"
         " dataset_version_id, json, created_ms) VALUES(?,?,?,?,?,?)" ) );
@@ -835,8 +936,15 @@ QVector<AnnotationRecord> DatasetStore::annotationHistory( const QString &annota
     while ( stmt.stepRow() )
     {
         auto record = AnnotationRecord::fromJson( textToJson( stmt.text( 0 ) ) );
-        if ( record )
-            history.append( record.value() );
+        if ( !record )
+        {
+            noteScanError( scanError,
+                           record.diagnostics().isEmpty()
+                               ? QStringLiteral( "corrupt annotation row" )
+                               : record.diagnostics().first().message );
+            return {};
+        }
+        history.append( record.value() );
     }
     // R15-B (B07 tail, #1448/#1457): a scan that ended on an ERROR is not
     // "no more rows" — refuse the partial result instead of returning it.
@@ -874,8 +982,15 @@ QVector<AnnotationRecord> DatasetStore::annotationsOfSample( const QString &samp
     while ( stmt.stepRow() )
     {
         auto record = AnnotationRecord::fromJson( textToJson( stmt.text( 0 ) ) );
-        if ( record )
-            tips.append( record.value() );
+        if ( !record )
+        {
+            noteScanError( scanError,
+                           record.diagnostics().isEmpty()
+                               ? QStringLiteral( "corrupt annotation row" )
+                               : record.diagnostics().first().message );
+            return {};
+        }
+        tips.append( record.value() );
     }
     // R15-B (B07 tail, #1448/#1457): a scan that ended on an ERROR is not
     // "no more rows" — refuse the partial result instead of returning it.
@@ -918,7 +1033,13 @@ std::optional<AnnotationRecord> DatasetStore::latestAnnotationTip( const QString
     }
     const auto record = AnnotationRecord::fromJson( textToJson( stmt.text( 0 ) ) );
     if ( !record )
+    {
+        noteScanError( scanError,
+                       record.diagnostics().isEmpty()
+                           ? QStringLiteral( "corrupt annotation row" )
+                           : record.diagnostics().first().message );
         return std::nullopt;
+    }
     return record.value();
 }
 

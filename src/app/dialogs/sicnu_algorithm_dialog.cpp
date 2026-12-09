@@ -236,16 +236,33 @@ void SicnuAlgorithmDialog::buildParameterWidgets()
     mContext.setTransformContext( project->transformContext() );
   }
 
+  // Resolve the canvas explicitly from the hosting desktop window. A blind
+  // findChild() search depends on object-tree order and can bind parameter
+  // defaults to a secondary view in multi-view sessions; the processing
+  // toolbox is hosted by the primary window and uses its canonical canvas.
+  QgsMapCanvas *canvas = nullptr;
   QWidget *w = parentWidget();
-  while ( w )
+  while ( w && !canvas )
   {
-    if ( QgsMapCanvas *canvas = w->findChild<QgsMapCanvas *>() )
-    {
-      widgetContext.setMapCanvas( canvas );
-      widgetContext.setActiveLayer( canvas->currentLayer() );
-      break;
-    }
+    if ( auto *window = qobject_cast<QgisDesktopWindow *>( w ) )
+      canvas = window->mapCanvas();
     w = w->parentWidget();
+  }
+  if ( !canvas )
+  {
+    // Test and embedding seams may host the dialog outside QgisDesktopWindow;
+    // retain the old local-search behavior only as a fallback.
+    w = parentWidget();
+    while ( w && !canvas )
+    {
+      canvas = w->findChild<QgsMapCanvas *>();
+      w = w->parentWidget();
+    }
+  }
+  if ( canvas )
+  {
+    widgetContext.setMapCanvas( canvas );
+    widgetContext.setActiveLayer( canvas->currentLayer() );
   }
 
   auto *container = new QWidget();
@@ -640,8 +657,13 @@ void SicnuAlgorithmDialog::runAlgorithm()
   }
 
   // #339: worker owns its own context so dialog's mContext can be destroyed safely.
+  // Copy every thread-safe semantic setting (not merely the project pointer):
+  // transform context, expression context, units, geometry-validation policy,
+  // preferred formats, and provider overrides must match the GUI-thread
+  // checkParameterValues()/prepare() context or the worker can execute with
+  // different interpretation rules than validation used.
   state->context = std::make_unique<QgsProcessingContext>();
-  state->context->setProject( mContext.project() );
+  state->context->copyThreadSafeSettings( mContext );
   mRunState = state;
 
   sicnu::jobs::JobRequest req;

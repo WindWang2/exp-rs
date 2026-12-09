@@ -216,12 +216,14 @@ void RasterProcessingDialogBase::setupButtonBar( QVBoxLayout *layout )
   m_helpButton->setIcon( QIcon( QStringLiteral( ":/icons/hel_" ) ) );
   SicnuDialogHelp::tip( m_helpButton, tr( "View the documentation and usage tips for this feature." ) );
 
-  // Reset button (ResetRole)
+  // Reset button (ResetRole): the shared base implementation clears only
+  // the output path, so the visible contract must not promise parameter
+  // restoration that subclasses have not implemented.
   m_resetButton = m_buttonBox->addButton( tr( "Reset" ), QDialogButtonBox::ResetRole );
   m_resetButton->setObjectName( QStringLiteral( "rsDialogResetButton" ) );
   SicnuUi::markSecondary( m_resetButton );
   m_resetButton->setIcon( QIcon( QStringLiteral( ":/icons/refresh_view" ) ) );
-  SicnuDialogHelp::tip( m_resetButton, tr( "Restores all parameters to their defaults." ) );
+  SicnuDialogHelp::tip( m_resetButton, tr( "Clears the output path. Algorithm parameters are left unchanged." ) );
 
   // Cancel button (RejectRole)
   m_cancelButton = m_buttonBox->addButton( tr( "Cancel" ), QDialogButtonBox::RejectRole );

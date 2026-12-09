@@ -1216,18 +1216,21 @@ sicnu::data::Result<SplitManifest> SplitEngine::generateFolds( SplitManifest man
         case SplitMethod::LeaveOneYearOut:
         {
             // One fold per distinct key, keys sorted for determinism.
-            QMap<QString, QVector<int>> byKey;
+            // swarm-review F-S-dataset-04-07: built through keyTable so empty
+            // grouping keys get the documented `sample:<id>` own-group
+            // fallback (split.h) instead of being rejected — an ungrouped
+            // sample is a group of one, never a hard error. The year
+            // requirement stays a hard check: a missing year is absent data,
+            // not an absent grouping key.
             for ( int i = 0; i < inputs.size(); ++i )
             {
-                QString key = groupKeyOf( inputs.at( i ), config.method );
                 if ( config.method == SplitMethod::LeaveOneYearOut && inputs.at( i ).year <= 0 )
                     return Result::failure( splitError(
                         QStringLiteral( "leave_one_year_out requires a year on every sample" ) ) );
-                if ( key.isEmpty() )
-                    return Result::failure( splitError(
-                        QStringLiteral( "leave-one-out requires the grouping key on every sample" ) ) );
-                byKey[key].append( i );
             }
+            const auto byKey = keyTable( inputs, [&config]( const SplitInput &input ) {
+                return groupKeyOf( input, config.method );
+            } );
             const QList<QString> keys = byKey.keys();
             // One fold per distinct key: a single key would leave every
             // materialized split with an empty train side — a holdout

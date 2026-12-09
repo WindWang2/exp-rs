@@ -234,7 +234,9 @@ void StacBrowserDialog::populateResults(const QVariantList &features, bool appen
         const QVariantMap assets = feature.value(QStringLiteral("assets")).toMap();
 
         m_resultsTable->setItem(row, 0, new QTableWidgetItem(id));
-        m_resultsTable->setItem(row, 1, new QTableWidgetItem(m_collectionEdit->text()));
+        const QString collection = feature.value(QStringLiteral("collection")).toString();
+        m_resultsTable->setItem(row, 1, new QTableWidgetItem(
+          collection.isEmpty() ? m_collectionEdit->text() : collection));
         m_resultsTable->setItem(row, 2, new QTableWidgetItem(datetime));
         m_resultsTable->setItem(row, 3, new QTableWidgetItem(QString::number(assets.size())));
         m_resultsTable->setItem(row, 4, new QTableWidgetItem(tr("checking")));

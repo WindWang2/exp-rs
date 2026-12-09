@@ -147,6 +147,16 @@ Diagnostic displayDiagnostic(const QString &code, const QString &message) {
   return Diagnostic{code, message, DiagnosticSeverity::Error};
 }
 
+void applyEditLeaseReadOnly(data::DataManager *dataManager,
+                            const data::AssetId &assetId,
+                            QgsMapLayer *layer) {
+  if (!dataManager)
+    return;
+  if (auto *vectorLayer = qobject_cast<QgsVectorLayer *>(layer);
+      vectorLayer && dataManager->hasActiveEditLease(assetId))
+    vectorLayer->setReadOnly(true);
+}
+
 QString materializationSource(const data::AssetSnapshot &asset) {
   const data::SourceDescriptor &source = asset.source();
   if (source.subdataset.isEmpty())
@@ -717,6 +727,7 @@ QgisDisplayManager::cloneLayer(DisplayLayerId sourceLayerId,
             "The target layer store rejected the cloned QGIS layer")));
   }
   clonedLayer.release();
+  applyEditLeaseReadOnly(m_impl->dataManager, asset->id(), storedLayer);
 
   targetView->layerTree->insertLayer(0, storedLayer);
   Impl::syncViewCanvasLayers(targetView);
@@ -811,6 +822,7 @@ QgisDisplayManager::adoptLayer(DisplayViewId viewId, data::AssetId assetId,
                               layerId.toString());
   mapLayer->setCustomProperty(QStringLiteral("sicnu/displayViewId"),
                               viewId.toString());
+  applyEditLeaseReadOnly(m_impl->dataManager, assetId, mapLayer);
 
   auto record = std::make_unique<Impl::LayerRecord>(Impl::LayerRecord{
       DisplayLayerSnapshot{layerId, viewId, assetId, mapLayer->id()}, mapLayer,
@@ -900,8 +912,11 @@ data::Result<void> QgisDisplayManager::relocateLayer(DisplayLayerId layerId) {
   }
 
   QVector<Diagnostic> diagnostics;
+  AddLayerOptions relocationOptions;
+  if (!layerRecord->mapLayer.isNull())
+    relocationOptions.displayName = layerRecord->mapLayer->name();
   std::unique_ptr<QgsMapLayer> replacementLayer =
-      materializeLayer(*asset, AddLayerOptions{}, *m_impl->authResolver, diagnostics);
+      materializeLayer(*asset, relocationOptions, *m_impl->authResolver, diagnostics);
   if (!replacementLayer || !replacementLayer->isValid()) {
     if ( diagnostics.isEmpty() )
       diagnostics.append( displayDiagnostic(
@@ -939,6 +954,7 @@ data::Result<void> QgisDisplayManager::relocateLayer(DisplayLayerId layerId) {
         QStringLiteral("The layer store rejected the replacement QGIS layer")));
   }
   replacementLayer.release();
+  applyEditLeaseReadOnly(m_impl->dataManager, asset->id(), storedLayer);
 
   // Replace the tree node in place, preserving the original position.
   if (parentGroup && treeIndex >= 0) {

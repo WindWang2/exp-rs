@@ -1171,3 +1171,5 @@ batch verification”.
   remaining sites need per-site judgement (survival / negative waits keep a
   bounded fixed window) and stay tracked on the issue.
 
+- W4-17 — 43/43 rows exact; 34 fixed, 2 deferred, 4 cross-file, 3 none; regression passed (75 assertions / 20 cases).
+- W4-28 — 23/23 rows exact; 22 fixed, 1 cross-file; regression passed (157 assertions / 19 cases).

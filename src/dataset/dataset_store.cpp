@@ -74,6 +74,30 @@ std::optional<DatasetVersionRecord> recordFromRow( const Stmt &stmt )
     return record;
 }
 
+/// Rolls back a store transaction when an early return leaves it open.
+/// Successful paths dismiss the guard immediately before COMMIT (Impl::commit
+/// itself performs rollback-on-commit-failure).
+template <typename ImplT>
+class StoreTransactionRollback
+{
+  public:
+    explicit StoreTransactionRollback( ImplT *impl )
+        : m_impl( impl )
+    {
+    }
+    ~StoreTransactionRollback()
+    {
+        if ( m_impl )
+            m_impl->rollback();
+    }
+    StoreTransactionRollback( const StoreTransactionRollback & ) = delete;
+    StoreTransactionRollback &operator=( const StoreTransactionRollback & ) = delete;
+    void dismiss() { m_impl = nullptr; }
+
+  private:
+    ImplT *m_impl;
+};
+
 } // namespace
 
 DatasetStore::~DatasetStore()
@@ -637,13 +661,26 @@ sicnu::data::Result<DatasetVersionRecord> DatasetStore::createDraftVersion(
                                            QStringLiteral( "manifest requires valid ids" ) ) );
     const bool hasParent = canonicalId( manifest.parentVersionId(), &parentId );
 
+    // Existence, duplicate and lineage validation must observe the same
+    // write-serialized state as the INSERT. BEGIN IMMEDIATE is what stops a
+    // concurrent deleteDataset/commit on another connection from interleaving
+    // between those checks and the row insertion.
+    if ( !m_impl->begin( nullptr ) )
+        return Result::failure( storeDiag( QStringLiteral( "dataset.store_write_failed" ),
+                                           QStringLiteral( "cannot begin transaction" ) ) );
+    StoreTransactionRollback transactionRollback( m_impl );
+
     {
         Stmt exists( m_impl->db, QStringLiteral( "SELECT 1 FROM datasets WHERE id=?" ) );
         if ( !exists )
             return Result::failure( storeDiag( QStringLiteral( "dataset.store_query_failed" ),
                                                exists.error( m_impl->db ) ) );
         exists.bind( 1, datasetId );
-        if ( !exists.stepRow() )
+        const bool existsRow = exists.stepRow();
+        if ( !existsRow && exists.stepFailed() )
+            return Result::failure( storeDiag( QStringLiteral( "dataset.store_query_failed" ),
+                                               exists.error( m_impl->db ) ) );
+        if ( !existsRow )
             return Result::failure( storeDiag( QStringLiteral( "dataset.not_found" ),
                                                QStringLiteral( "dataset %1 does not exist" ).arg( datasetId ) ) );
     }
@@ -653,7 +690,11 @@ sicnu::data::Result<DatasetVersionRecord> DatasetStore::createDraftVersion(
             return Result::failure( storeDiag( QStringLiteral( "dataset.store_query_failed" ),
                                                duplicate.error( m_impl->db ) ) );
         duplicate.bind( 1, versionId );
-        if ( duplicate.stepRow() )
+        const bool duplicateRow = duplicate.stepRow();
+        if ( !duplicateRow && duplicate.stepFailed() )
+            return Result::failure( storeDiag( QStringLiteral( "dataset.store_query_failed" ),
+                                               duplicate.error( m_impl->db ) ) );
+        if ( duplicateRow )
             return Result::failure( storeDiag( QStringLiteral( "dataset.conflict" ),
                                                QStringLiteral( "version %1 already exists" ).arg( versionId ) ) );
     }
@@ -672,7 +713,11 @@ sicnu::data::Result<DatasetVersionRecord> DatasetStore::createDraftVersion(
                 return Result::failure( storeDiag( QStringLiteral( "dataset.store_query_failed" ),
                                                    parent.error( m_impl->db ) ) );
             parent.bind( 1, parentId );
-            if ( !parent.stepRow() )
+            const bool parentRow = parent.stepRow();
+            if ( !parentRow && parent.stepFailed() )
+                return Result::failure( storeDiag( QStringLiteral( "dataset.store_query_failed" ),
+                                                   parent.error( m_impl->db ) ) );
+            if ( !parentRow )
                 return Result::failure( storeDiag(
                     QStringLiteral( "dataset.parent_not_found" ),
                     QStringLiteral( "parent version %1 does not exist" ).arg( parentId ) ) );
@@ -700,7 +745,13 @@ sicnu::data::Result<DatasetVersionRecord> DatasetStore::createDraftVersion(
                 return Result::failure( storeDiag( QStringLiteral( "dataset.store_query_failed" ),
                                                    up.error( m_impl->db ) ) );
             up.bind( 1, cursor );
-            cursor = up.stepRow() ? up.text( 0 ) : QString();
+            const bool upRow = up.stepRow();
+            if ( !upRow && up.stepFailed() )
+                return Result::failure( storeDiag(
+                    QStringLiteral( "dataset.store_query_failed" ),
+                    QStringLiteral( "reading parent lineage of %1 failed: %2" )
+                        .arg( parentId, up.error( m_impl->db ) ) ) );
+            cursor = upRow ? up.text( 0 ) : QString();
         }
     }
 
@@ -737,13 +788,24 @@ sicnu::data::Result<DatasetVersionRecord> DatasetStore::createDraftVersion(
         // sequential path (risk A6).
         const int code = sqlite3_errcode( m_impl->db );
         const QString message = insert.error( m_impl->db );
-        if ( code == SQLITE_CONSTRAINT )
+        if ( ( code & 0xff ) == SQLITE_CONSTRAINT )
             return Result::failure( storeDiag(
                 QStringLiteral( "dataset.conflict" ),
                 QStringLiteral( "version %1 already exists" ).arg( versionId ) ) );
         return Result::failure( storeDiag( QStringLiteral( "dataset.store_write_failed" ),
                                            message ) );
     }
+    if ( insert.changes( m_impl->db ) != 1 )
+    {
+        return Result::failure( storeDiag(
+            QStringLiteral( "dataset.store_write_failed" ),
+            QStringLiteral( "inserting draft version %1 did not write exactly one row" )
+                .arg( versionId ) ) );
+    }
+    transactionRollback.dismiss();
+    if ( !m_impl->commit( nullptr ) )
+        return Result::failure( storeDiag( QStringLiteral( "dataset.store_write_failed" ),
+                                           QStringLiteral( "cannot commit draft version" ) ) );
     return Result::success( record );
 }
 

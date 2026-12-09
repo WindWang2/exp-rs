@@ -199,6 +199,19 @@ QVector<LabelQualityFinding> labelQualityAudit( const QVector<LabelQaItem> &item
                 }
             }
 
+            // Duplicate detection is independent of whether the annotation
+            // carries geometry: repeated class-only tips are the same evidence
+            // twice and must not disappear from QA merely because their WKT is
+            // empty (or invalid).
+            const QString signature = classCode + QLatin1Char( '|' ) + wkt;
+            if ( seenSignatures.contains( signature ) )
+            {
+                add( DiagnosticSeverity::Warning,
+                     QStringLiteral( "label.duplicate_annotation" ), item.sampleId,
+                     annotationId, QStringLiteral( "identical annotation already present" ) );
+            }
+            seenSignatures.insert( signature );
+
             // Geometry checks.
             if ( !wkt.isEmpty() )
             {
@@ -254,15 +267,8 @@ QVector<LabelQualityFinding> labelQualityAudit( const QVector<LabelQaItem> &item
                                               : QStringLiteral( "geometry extends beyond the raster extent" ) );
                         }
                     }
-                    // Duplicate detection: same class + geometry signature.
-                    const QString signature = classCode + QLatin1Char( '|' ) + wkt;
-                    if ( seenSignatures.contains( signature ) )
-                    {
-                        add( DiagnosticSeverity::Warning,
-                             QStringLiteral( "label.duplicate_annotation" ), item.sampleId,
-                             annotationId, QStringLiteral( "identical annotation already present" ) );
-                    }
-                    seenSignatures.insert( signature );
+                    // Duplicate detection runs before the geometry-specific
+                    // branch so class-only annotations are covered too.
                 }
             }
         }

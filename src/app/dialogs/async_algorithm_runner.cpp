@@ -99,7 +99,14 @@ void AsyncAlgorithmRunner::run(const QgsProcessingAlgorithm *algorithm,
 
 void AsyncAlgorithmRunner::cancel()
 {
-    if (m_task) {
-        m_task->cancel();
+    if (!m_task) {
+        return;
     }
+    // Mirror the destructor: cancellation is a terminal Task Center state,
+    // not merely a QgsTask request. Marking it here is idempotent and keeps
+    // the later executed(false) callback from overwriting the row as Failed.
+    if (m_centerTaskId > 0) {
+        sicnu::TaskCenter::instance().markTaskCanceled(m_centerTaskId);
+    }
+    m_task->cancel();
 }

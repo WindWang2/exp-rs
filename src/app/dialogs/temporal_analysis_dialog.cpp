@@ -387,7 +387,7 @@ void TemporalAnalysisDialog::addScenes()
     auto *modalityItem = new QTableWidgetItem( modalityText );
     modalityItem->setFlags( modalityItem->flags() & ~Qt::ItemIsEditable );
     m_sceneTable->setItem( row, ColModality, modalityItem );
-    auto *statusItem = new QTableWidgetItem();
+    auto *statusItem = new QTableWidgetItem( err.isEmpty() ? QString() : tr( "Inspect: %1" ).arg( err ) );
     statusItem->setFlags( statusItem->flags() & ~Qt::ItemIsEditable );
     m_sceneTable->setItem( row, ColStatus, statusItem );
     // remember the automatically resolved time source for status display
@@ -583,10 +583,17 @@ bool TemporalAnalysisDialog::validateInputs()
   }
   for ( int row = 0; row < m_sceneTable->rowCount(); ++row )
   {
-    if ( m_sceneTable->item( row, ColTime )->text().trimmed().isEmpty() )
+    const QString timeText = m_sceneTable->item( row, ColTime )->text().trimmed();
+    if ( timeText.isEmpty() )
     {
       QMessageBox::warning( this, dialogTitle(),
                             tr( "Row %1 is missing an acquisition time (not parsed from product metadata / file name; enter it manually)." ).arg( row + 1 ) );
+      return false;
+    }
+    if ( !sicnu::temporal::parseAcquisitionTime( timeText ).valid )
+    {
+      QMessageBox::warning( this, dialogTitle(),
+                            tr( "Row %1 has an unparsable acquisition time: %2" ).arg( row + 1, timeText ) );
       return false;
     }
   }

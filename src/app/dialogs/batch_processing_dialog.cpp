@@ -98,6 +98,24 @@ bool isBatchableRsOperator( const AlgorithmDescriptor &desc )
   if ( mainInput.empty() )
     return false;
 
+  // Batch substitution can derive exactly one destination path. Operators
+  // with two required output* parameters used to receive the same path for
+  // both destinations, silently overwriting one product with the other.
+  // They need a dedicated multi-output UI; optional secondary outputs remain
+  // absent here and are therefore safe.
+  int requiredOutputParameters = 0;
+  bool hasRequiredOutputParameter = false;
+  for ( const auto &in : desc.inputs )
+  {
+    if ( in.name.rfind( "output", 0 ) == 0 && in.required )
+    {
+      ++requiredOutputParameters;
+      hasRequiredOutputParameter = hasRequiredOutputParameter || in.name == "output";
+    }
+  }
+  if ( requiredOutputParameters != 1 || !hasRequiredOutputParameter )
+    return false;
+
   for ( const auto &in : desc.inputs )
   {
     // Spectral reference-input operators (unmixing, SAM, detection,
@@ -487,48 +505,63 @@ void BatchProcessingDialog::onRun()
 
 void BatchProcessingDialog::submitNextBatchItem()
 {
-    if (m_canceled) {
-        m_batchErrors.append(tr("Batch processing was cancelled by the user"));
-        finishBatch();
-        return;
-    }
-    if (m_batchIndex >= m_batchFiles.size()) {
-        finishBatch();
-        return;
-    }
+    // Immediate submission failures must advance by iteration, not recursive
+    // re-entry: a batch whose every item is rejected synchronously would
+    // otherwise grow the C++ stack once per file. The normal asynchronous
+    // success path returns here and is continued once by onBatchTaskUpdated.
+    while (true) {
+        if (m_canceled) {
+            m_batchErrors.append(tr("Batch processing was cancelled by the user"));
+            finishBatch();
+            return;
+        }
+        if (m_batchIndex >= m_batchFiles.size()) {
+            finishBatch();
+            return;
+        }
 
-    const QString inputFile = m_batchFiles.at(m_batchIndex);
-    m_statusLabel->setText(tr("Processing %1...").arg(QFileInfo(inputFile).fileName()));
-    const QString outputPath = uniqueOutputPath(inputFile);
+        const QString inputFile = m_batchFiles.at(m_batchIndex);
+        m_statusLabel->setText(tr("Processing %1...").arg(QFileInfo(inputFile).fileName()));
+        const QString outputPath = uniqueOutputPath(inputFile);
+        if (outputPath.isEmpty()) {
+            m_batchFail++;
+            m_batchErrors.append(tr("%1: no unused output filename is available in the output directory")
+                                     .arg(QFileInfo(inputFile).fileName()));
+            ++m_batchIndex;
+            m_progressBar->setValue(m_batchIndex);
+            continue;
+        }
 
-    sicnu::jobs::JobRequest request;
-    request.algorithmId = QStringLiteral("batch:%1").arg(m_batchAlgorithmId).toStdString();
-    request.title = tr("Batch: %1").arg(QFileInfo(inputFile).fileName()).toStdString();
-    request.source = "batch_dialog";
+        sicnu::jobs::JobRequest request;
+        request.algorithmId = QStringLiteral("batch:%1").arg(m_batchAlgorithmId).toStdString();
+        request.title = tr("Batch: %1").arg(QFileInfo(inputFile).fileName()).toStdString();
+        request.source = "batch_dialog";
 
-    // The executor wraps the (unchanged) synchronous item runner; parameter
-    // checks throw before any work, matching the old try/catch reporting.
-    const QString algorithmId = m_batchAlgorithmId;
-    const QVariantMap overrides = m_batchOverrides;
-    sicnu::TaskCenter::JobExecutor executor =
-        [algorithmId, inputFile, outputPath, overrides](
-            const sicnu::jobs::JobRequest &, sicnu::operators::RSOperatorContext & ) -> Json::Value {
-            QString itemError;
-            if (!runBatchItemImpl(algorithmId, inputFile, outputPath, &itemError, overrides))
-                throw std::runtime_error(
-                    itemError.isEmpty() ? "Invalid parameters" : itemError.toStdString());
-            Json::Value result(Json::objectValue);
-            result["output"] = outputPath.toStdString();
-            return result;
-        };
+        // The executor wraps the (unchanged) synchronous item runner; parameter
+        // checks throw before any work, matching the old try/catch reporting.
+        const QString algorithmId = m_batchAlgorithmId;
+        const QVariantMap overrides = m_batchOverrides;
+        sicnu::TaskCenter::JobExecutor executor =
+            [algorithmId, inputFile, outputPath, overrides](
+                const sicnu::jobs::JobRequest &, sicnu::operators::RSOperatorContext & ) -> Json::Value {
+                QString itemError;
+                if (!runBatchItemImpl(algorithmId, inputFile, outputPath, &itemError, overrides))
+                    throw std::runtime_error(
+                        itemError.isEmpty() ? "Invalid parameters" : itemError.toStdString());
+                Json::Value result(Json::objectValue);
+                result["output"] = outputPath.toStdString();
+                return result;
+            };
 
-    m_batchTaskId = sicnu::TaskCenter::instance().submitJob(request, executor);
-    if (m_batchTaskId <= 0) {
+        m_batchTaskId = sicnu::TaskCenter::instance().submitJob(request, executor);
+        if (m_batchTaskId > 0)
+            return;
+
         m_batchFail++;
         m_batchErrors.append(tr("%1: task submission failed")
                                  .arg(QFileInfo(inputFile).fileName()));
         ++m_batchIndex;
-        submitNextBatchItem();
+        m_progressBar->setValue(m_batchIndex);
     }
 }
 
@@ -608,16 +641,19 @@ QString BatchProcessingDialog::uniqueOutputPath(const QString &inputFile) const
     const QString baseName = QFileInfo(inputFile).completeBaseName();
     const QString nameWithoutExt = baseName + QStringLiteral("_processed");
     QString outputPath = m_outputDir + QStringLiteral("/") + nameWithoutExt + m_batchOutputExt;
-    if (QFileInfo::exists(outputPath)) {
-        int suffix = 1;
-        QString candidate;
-        do {
-            candidate = m_outputDir + QStringLiteral("/") + nameWithoutExt
-                        + QStringLiteral("_%1").arg(suffix++) + m_batchOutputExt;
-        } while (QFileInfo::exists(candidate) && suffix < 10000);
-        outputPath = candidate;
+    if (!QFileInfo::exists(outputPath))
+        return outputPath;
+
+    // Never return a path whose final existence check did not pass. After
+    // the bounded suffix range is exhausted the item must fail explicitly;
+    // returning the last candidate here would overwrite an existing product.
+    for (int suffix = 1; suffix < 10000; ++suffix) {
+        const QString candidate = m_outputDir + QStringLiteral("/") + nameWithoutExt
+                                  + QStringLiteral("_%1").arg(suffix) + m_batchOutputExt;
+        if (!QFileInfo::exists(candidate))
+            return candidate;
     }
-    return outputPath;
+    return QString();
 }
 
 void BatchProcessingDialog::onAlgorithmChanged(int index)

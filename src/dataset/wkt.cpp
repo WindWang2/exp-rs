@@ -4,6 +4,7 @@
 #include <QRegularExpression>
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 
 namespace sicnu::dataset
@@ -34,6 +35,12 @@ std::optional<QPointF> parseCoordinate( QStringView text )
     const double x = parts.at( 0 ).toDouble( &okX );
     const double y = parts.at( 1 ).toDouble( &okY );
     if ( !okX || !okY )
+        return std::nullopt;
+    // QString::toDouble honours the C99 nan/inf spellings (and overflow like
+    // 1e999 yields inf with ok=true): a non-finite vertex must be a parse
+    // failure, never a geometry whose containment tests silently go false
+    // and whose bounding box carries NaN (F-S-dataset-05-01).
+    if ( !std::isfinite( x ) || !std::isfinite( y ) )
         return std::nullopt;
     return QPointF( x, y );
 }

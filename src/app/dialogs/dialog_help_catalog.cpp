@@ -99,6 +99,7 @@ const QHash<QString, Entry> &catalog()
         { QStringLiteral( "contrast_stretch" ),
           { QT_TRANSLATE_NOOP( "SicnuDialogHelp", "Contrast stretching to improve display and downstream analysis" ),
             QT_TRANSLATE_NOOP( "SicnuDialogHelp", "[Method]\n"
+            "• Custom Photoshop Levels: interactively adjust shadows, highlights and gamma on the histogram panel\n"
             "• Linear: min–max linear stretch to the output range\n"
             "• Percentage Clip: clips Clip% at both tails before stretching, suppressing extremes\n"
             "• Std Dev: stretch to mean±K×std dev\n"
@@ -126,6 +127,9 @@ const QHash<QString, Entry> &catalog()
             "[Method]\n"
             "• Difference: later − earlier\n"
             "• Normalized Difference: (later − earlier)/(later + earlier)\n"
+            "• Ratio: later / earlier\n"
+            "• Change Vector Analysis (CVA): multiband change-vector magnitude\n"
+            "• Multivariate Alteration Detection (MAD): canonical-correlation multivariate change detection\n"
             "• Change Mask: binary change mask where the difference exceeds the threshold\n"
             "[Threshold] Change Mask only: the change threshold (same scale as the DN).\n"
             "[Output] Difference or mask GeoTIFF." ) } },
@@ -163,9 +167,9 @@ const QHash<QString, Entry> &catalog()
             "[Output] Enhanced result GeoTIFF." ) } },
         { QStringLiteral( "band_math" ),
           { QT_TRANSLATE_NOOP( "SicnuDialogHelp", "Band Math Expression" ),
-            QT_TRANSLATE_NOOP( "SicnuDialogHelp", "[Expression] Arithmetic expression; bands are b1, b2, ... (starting at 1).\n"
-            "Examples: (b1-b2)/(b1+b2) is an NDVI-style operation; b1*0.0001 rescales.\n"
-            "Supports + − * / and parentheses.\n"
+            QT_TRANSLATE_NOOP( "SicnuDialogHelp", "[Expression] Per-pixel expression; bands are b1, b2, ... (starting at 1).\n"
+            "Examples: (b1-b2)/(b1+b2) is an NDVI-style operation; b1*0.0001 rescales; sqrt(b1*b1+b2*b2) computes a magnitude.\n"
+            "Supports + − * /, parentheses, comparisons, logical operators, ternary conditionals, and math functions such as sin/cos/exp/ln/sqrt/abs/pow/min/max.\n"
             "[Output] Single-band computation result." ) } },
         { QStringLiteral( "apply_mask" ),
           { QT_TRANSLATE_NOOP( "SicnuDialogHelp", "Apply Mask: set obscured pixels to NoData with a binary / QA mask" ),

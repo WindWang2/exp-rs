@@ -5,6 +5,11 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
 
 ## Where things stand
 
+- **W4-17/W4-28 complete**: app dialogs/display hardening (43 rows) and
+  dataset-store/annotation/sample/split/WKT correctness (23 rows) are disposed;
+  narrow regression lanes `test_app_swarm_w4_17` and `test_data_swarm_w4_28`
+  pass locally.
+
 - **Phase 1 (merged)**: PR #2261 merged into master as `2ce21996` — 76
   dispositions, plus repairs of three pre-existing master reds (surface
   snapshot, D8 capability sidecar, cli_outputs partial export) and the

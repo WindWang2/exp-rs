@@ -233,6 +233,30 @@ bool applyNoData( const PatchGeneratorConfig &config,
     return true;
 }
 
+/// Converts an anchor ground center into the top-left pixel of a candidate
+/// window. Finite inputs can still overflow the qint64 conversion after the
+/// geotransform division/subtraction, so representability is part of the
+/// validity gate rather than an assumption.
+bool anchoredWindowOrigin( const PatchAnchor &anchor, const GeoTransform &transform,
+                           const PatchGeneratorConfig &config, qint64 &x, qint64 &y )
+{
+    if ( !std::isfinite( anchor.centerX ) || !std::isfinite( anchor.centerY ) )
+        return false;
+    const double pixelX = ( anchor.centerX - transform.values[0] ) / transform.values[1];
+    const double pixelY = ( anchor.centerY - transform.values[3] ) / transform.values[5];
+    const double left = std::floor( pixelX - double( config.windowWidth ) / 2.0 );
+    const double top = std::floor( pixelY - double( config.windowHeight ) / 2.0 );
+    constexpr double kInt64Min = -9223372036854775808.0;
+    constexpr double kInt64ExclusiveMax = 9223372036854775808.0;
+    if ( !std::isfinite( left ) || !std::isfinite( top ) ||
+         left < kInt64Min || left >= kInt64ExclusiveMax ||
+         top < kInt64Min || top >= kInt64ExclusiveMax )
+        return false;
+    x = static_cast<qint64>( left );
+    y = static_cast<qint64>( top );
+    return true;
+}
+
 } // namespace
 
 sicnu::data::Result<QVector<GeneratedPatch>> PatchGenerator::generate(
@@ -266,14 +290,27 @@ sicnu::data::Result<QVector<GeneratedPatch>> PatchGenerator::generate(
             QStringLiteral( "dataset.patch_config_invalid" ),
             QStringLiteral( "geotransform pixel size must be non-zero on both axes" ),
             DiagnosticSeverity::Error } );
-    if ( ( config.strategy == PatchStrategy::RoiCentered ||
-           config.strategy == PatchStrategy::ObjectCentered ||
-           config.strategy == PatchStrategy::Stratified ) &&
-         anchors.isEmpty() )
+    const bool anchorStrategy = config.strategy == PatchStrategy::RoiCentered ||
+                                config.strategy == PatchStrategy::ObjectCentered ||
+                                config.strategy == PatchStrategy::Stratified;
+    if ( anchorStrategy && anchors.isEmpty() )
     {
         return Result::failure( Diagnostic{ QStringLiteral( "dataset.patch_config_invalid" ),
                                             QStringLiteral( "anchor strategies require anchors" ),
                                             DiagnosticSeverity::Error } );
+    }
+    if ( anchorStrategy )
+    {
+        for ( const PatchAnchor &anchor : anchors )
+        {
+            if ( !std::isfinite( anchor.centerX ) || !std::isfinite( anchor.centerY ) )
+            {
+                return Result::failure( Diagnostic{
+                    QStringLiteral( "dataset.patch_config_invalid" ),
+                    QStringLiteral( "patch anchor centers must be finite coordinates" ),
+                    DiagnosticSeverity::Error } );
+            }
+        }
     }
     // NoData policies that decide per patch are meaningless without the
     // fraction source: the old code kept every patch and marked it valid
@@ -432,14 +469,16 @@ sicnu::data::Result<QVector<GeneratedPatch>> PatchGenerator::generate(
                 {
                     const PatchAnchor &anchor = bucket.at( i );
                     // Center the window on the anchor's ground position.
-                    const double pixelX = ( anchor.centerX - transform.values[0] ) /
-                                          ( transform.values[1] != 0.0 ? transform.values[1] : 1.0 );
-                    const double pixelY = ( anchor.centerY - transform.values[3] ) /
-                                          ( transform.values[5] != 0.0 ? transform.values[5] : 1.0 );
-                    const qint64 x = qint64( std::floor(
-                        pixelX - double( config.windowWidth ) / 2.0 ) );
-                    const qint64 y = qint64( std::floor(
-                        pixelY - double( config.windowHeight ) / 2.0 ) );
+                    qint64 x = 0;
+                    qint64 y = 0;
+                    if ( !anchoredWindowOrigin( anchor, transform, config, x, y ) )
+                    {
+                        return Result::failure( Diagnostic{
+                            QStringLiteral( "dataset.patch_config_invalid" ),
+                            QStringLiteral( "patch anchor '%1' is outside the representable pixel grid" )
+                                .arg( anchor.sampleId ),
+                            DiagnosticSeverity::Error } );
+                    }
                     emitPatch( PixelWindow{ x, y, config.windowWidth, config.windowHeight },
                                anchor.sampleId, anchor.classCode );
                 }
@@ -451,14 +490,16 @@ sicnu::data::Result<QVector<GeneratedPatch>> PatchGenerator::generate(
         {
             for ( const PatchAnchor &anchor : anchors )
             {
-                const double pixelX = ( anchor.centerX - transform.values[0] ) /
-                                      ( transform.values[1] != 0.0 ? transform.values[1] : 1.0 );
-                const double pixelY = ( anchor.centerY - transform.values[3] ) /
-                                      ( transform.values[5] != 0.0 ? transform.values[5] : 1.0 );
-                const qint64 x = qint64(
-                    std::floor( pixelX - double( config.windowWidth ) / 2.0 ) );
-                const qint64 y = qint64(
-                    std::floor( pixelY - double( config.windowHeight ) / 2.0 ) );
+                qint64 x = 0;
+                qint64 y = 0;
+                if ( !anchoredWindowOrigin( anchor, transform, config, x, y ) )
+                {
+                    return Result::failure( Diagnostic{
+                        QStringLiteral( "dataset.patch_config_invalid" ),
+                        QStringLiteral( "patch anchor '%1' is outside the representable pixel grid" )
+                            .arg( anchor.sampleId ),
+                        DiagnosticSeverity::Error } );
+                }
                 emitPatch( PixelWindow{ x, y, config.windowWidth, config.windowHeight },
                            anchor.sampleId, anchor.classCode );
             }

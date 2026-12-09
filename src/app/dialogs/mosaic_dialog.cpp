@@ -6,6 +6,7 @@
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QFrame>
+#include <QLayout>
 #include <QLabel>
 #include <QListWidget>
 #include <QFileDialog>
@@ -29,7 +30,9 @@ void MosaicDialog::setupUi()
   inputGroup->setToolTip(
     tr( "Add at least 2 raster files; a common spatial reference and resolution are recommended. Overlaps are merged with the default strategy." ) );
 
-  auto *groupLayout = static_cast<QVBoxLayout *>( inputGroup->layout() );
+  QLayout *groupLayout = inputGroup ? inputGroup->layout() : nullptr;
+  if ( !groupLayout )
+    return;
 
   m_inputList = new QListWidget( inputGroup );
   m_inputList->setObjectName( QStringLiteral( "mosaicInputList" ) );
@@ -51,7 +54,7 @@ void MosaicDialog::setupUi()
   SicnuDialogHelp::tip( removeBtn, tr( "Removes the selected raster files from the mosaic input list." ) );
   connect( removeBtn, &QPushButton::clicked, this, &MosaicDialog::removeInputFile );
   btnRow->addWidget( removeBtn );
-  groupLayout->addLayout( btnRow );
+  groupLayout->addItem( btnRow );
 
   groupLayout->addWidget( SicnuUi::makeHintLabel(
     inputGroup, tr( "Tip: align all images to the same CRS and pixel resolution before mosaicking." ) ) );
