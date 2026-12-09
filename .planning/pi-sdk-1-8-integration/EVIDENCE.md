@@ -124,7 +124,22 @@
 
 - 存在性断言（runbook 步骤 6，push 前终跑 2026-12-09）：两条命令输出均为空（无 MISSING 行，exit 0）——skills 路径与 docs/review/planning 引用路径全部存在。
 - rebase：`git fetch origin` exit 0；`git log origin/master -1` = `2ce21996d4`（基线后零新提交）→ 本分支 5 commits 均基于其上，rebase no-op。
-- push / PR：见下（执行后回填）。
+- push：`git push -u origin zcode/pi-sdk-1-8-integration` → **exit 0**（new branch，无 hook/BLOCKED；重试机制未触发）。force push 零发生。
+- PR：`gh pr create --base master --head zcode/pi-sdk-1-8-integration --title "feat(pi): 产品运行时 SDK 1.7.0 → 1.8.0、破坏性变更适配与外部桥接对齐" --body-file .planning/pi-sdk-1-8-integration/PR_BODY.md` → **https://github.com/WindWang2/exp-rs/pull/2268**（未合并；不等待 checks——本 GOAL 禁 CI）。
+
+### 9 项 Completion gate 终复核（2026-12-09，push 后、PR 创建后）
+
+| # | Gate | 终态证据 |
+| --- | --- | --- |
+| 1 | 版本常量 | 1a=0 命中 ✓；1b=7（≥4）✓ |
+| 2 | 离线重建 + red/green | 离线 exit 0 且与在线 16,199 文件 sha256 全一致 ✓；auth-context 绿（补丁闭包 0 ambient）✓ |
+| 3 | BC 断言 | 3a sessionDir=4（≥2）✓；3b getShellConfig=0 ✓ |
+| 4 | 全套件 | Node 66/66（0 fail 0 skip）✓；C++ 40/40（0 skip，provisioned faithful 等价，字面语义偏差已记）✓ |
+| 5 | 打包 + notices | Python 25/25 OK ✓；notices 含 pi-schema（green stage :306-310）✓ |
+| 6 | 桥接 | r41 exit 0（2/2 pass 0 skip）✓；npm test exit 0（104 pass 0 fail 1 诚实 skip）✓；no_drift 4/4 exit 0 ✓；mcp.schema.json=1 ✓ |
+| 7 | 研究记录 | `test -s docs/research/2026-12-08-pi-1-8-upstream.md` exit 0 ✓ |
+| 8 | 审查闭环 | gate 正则 = 0（本次实测 g8=0）✓ |
+| 9 | 不可判定词 | = 0（g9=0 实测）✓ |
 
 ## 存在性断言（runbook 步骤 6，最后提交前执行）
 
