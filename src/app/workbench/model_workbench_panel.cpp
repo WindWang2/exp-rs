@@ -188,12 +188,18 @@ void ModelWorkbenchPanel::reloadCatalog()
 void ModelWorkbenchPanel::rebuildModelTable()
 {
     const auto models = sicnu::operators::ModelCatalog::instance().models();
+    QString previousSelection;
+    if ( const QTableWidgetItem *current = m_modelTable->currentItem() )
+        if ( const QTableWidgetItem *nameItem = m_modelTable->item( current->row(), 0 ) )
+            previousSelection = nameItem->text();
     const QString needle = m_search->text().trimmed();
     const QString deviceMode = m_backendCombo->currentData().toString();
     const bool wantCuda = deviceMode == QLatin1String( "cuda" );
     const bool cpuOnly = deviceMode == QLatin1String( "cpu" );
 
     m_modelNames.clear();
+    m_modelTable->clearContents();
+    m_modelTable->setRowCount( 0 );
     for ( const auto &model : models )
     {
         if ( !needle.isEmpty() )
@@ -241,6 +247,31 @@ void ModelWorkbenchPanel::rebuildModelTable()
         m_modelTable->setItem( row, 4,
                                new QTableWidgetItem( model->gpu ? tr( "GPU/CPU" ) : tr( "CPU" ) ) );
         m_modelTable->setItem( row, 5, new QTableWidgetItem( weightSummary( *model ) ) );
+    }
+
+    int restoreRow = -1;
+    if ( !previousSelection.isEmpty() )
+    {
+        for ( int row = 0; row < static_cast<int>( m_modelNames.size() ); ++row )
+        {
+            if ( QString::fromStdString( m_modelNames[row] ) == previousSelection )
+            {
+                restoreRow = row;
+                break;
+            }
+        }
+    }
+    if ( restoreRow >= 0 )
+    {
+        m_modelTable->selectRow( restoreRow ); // selectionChanged republishes details/context
+    }
+    else
+    {
+        m_modelTable->clearSelection();
+        m_manifestView->clear();
+        m_testInferenceBtn->setEnabled( false );
+        if ( !previousSelection.isEmpty() )
+            emit modelSelectionChanged( {} );
     }
 }
 

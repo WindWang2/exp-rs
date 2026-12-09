@@ -114,43 +114,44 @@ QAction *CommandRegistry::action( const QString &id, bool installShortcut )
 {
     if ( !m_commands.contains( id ) )
         return nullptr;
-    if ( m_actions.contains( id ) )
-        return m_actions[id];
 
     const CommandDefinition &def = m_commands[id];
-    QAction *act = new QAction( def.title, this );
-    act->setObjectName( QStringLiteral( "cmd_%1" ).arg( id ) );
-    act->setToolTip( def.description );
-    act->setStatusTip( def.description );
-    act->setWhatsThis( def.description );
-    act->setCheckable( def.checkable );
-    if ( !def.iconName.isEmpty() )
-        act->setIcon( QIcon( QStringLiteral( ":/icons/" ) + def.iconName ) );
+    QAction *act = m_actions.value( id, nullptr );
+    if ( !act )
+    {
+        act = new QAction( def.title, this );
+        act->setObjectName( QStringLiteral( "cmd_%1" ).arg( id ) );
+        act->setToolTip( def.description );
+        act->setStatusTip( def.description );
+        act->setWhatsThis( def.description );
+        act->setCheckable( def.checkable );
+        if ( !def.iconName.isEmpty() )
+            act->setIcon( QIcon( QStringLiteral( ":/icons/" ) + def.iconName ) );
+        connect( act, &QAction::triggered, this, [this, id] {
+            const CommandDefinition *d = definition( id );
+            if ( !d )
+                return;
+            const SelectionContextSnapshot snap = currentSnapshot();
+            if ( d->availability && !d->availability( snap ) )
+                return; // stale click between refreshes — never run unavailable
+            d->handler();
+        } );
+        m_actions.insert( id, act );
+        updateAction( id );
+    }
+
     if ( installShortcut )
     {
         // #792: one installation per command — enforced per-id without ever
-        // aborting the process. The old single-owner assert fired when a
-        // SECOND command installed its own canonical shortcut, making the
-        // intended multi-command model impossible in debug builds. (The
-        // projection cache above already guarantees a command reaches this
-        // path once; the set documents and defends ownership.)
+        // aborting the process. This deliberately runs for cached actions too:
+        // shortcut ownership is a property of the requested projection, not of
+        // whichever surface happened to materialize the QAction first.
         if ( !def.shortcut.isEmpty() && !m_shortcutOwners.contains( id ) )
         {
             act->setShortcut( def.shortcut );
             m_shortcutOwners.insert( id );
         }
     }
-    connect( act, &QAction::triggered, this, [this, id] {
-        const CommandDefinition *d = definition( id );
-        if ( !d )
-            return;
-        const SelectionContextSnapshot snap = currentSnapshot();
-        if ( d->availability && !d->availability( snap ) )
-            return; // stale click between refreshes — never run unavailable
-        d->handler();
-    } );
-    m_actions.insert( id, act );
-    updateAction( id );
     return act;
 }
 
@@ -171,7 +172,11 @@ QString CommandRegistry::unavailabilityReason( const QString &id ) const
     const SelectionContextSnapshot snap = currentSnapshot();
     if ( !d->availability || d->availability( snap ) )
         return QString();
-    return d->explain ? d->explain( snap ) : ContextRules::unavailabilityReason( snap, id );
+    const QString reason = d->explain ? d->explain( snap ) : ContextRules::unavailabilityReason( snap, id );
+    // availability=false is itself an authoritative fact. A missing/empty
+    // explanation must degrade to a generic refusal, never to the empty string
+    // that palette and tooltip code interpret as "available".
+    return reason.isEmpty() ? QObject::tr( "This command is currently unavailable." ) : reason;
 }
 
 bool CommandRegistry::trigger( const QString &id )

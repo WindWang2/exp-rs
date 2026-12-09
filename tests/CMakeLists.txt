@@ -180,6 +180,26 @@ function(sicnu_add_test NAME)
   endif()
 endfunction()
 
+# Source-contract sweep tests: read production text but link no production
+# library. This lane is deliberately narrower than sicnu_add_io_test so an
+# in-flight cluster's half-edit in geospatial/data/experiment cannot make an
+# already-completed static regression unbuildable.
+function(sicnu_add_source_contract_test NAME)
+  add_executable(${NAME} ${NAME}.cpp)
+  target_link_libraries(${NAME} PRIVATE
+    Catch2::Catch2WithMain
+    Qt6::Core
+  )
+  target_include_directories(${NAME} PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_BINARY_DIR}
+  )
+  target_compile_definitions(${NAME} PRIVATE
+    CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+  )
+  sicnu_discover_tests(${NAME} TEST_PREFIX "${NAME}::")
+endfunction()
+
 # Geospatial I/O Foundation 4.0: light test executables. Links only
 # Catch2 + sicnu_geospatial (GDAL + jsoncpp transitively) — no Qt, no QGIS —
 # so the I/O contract suites build and run without the full vendored chain.
@@ -22523,6 +22543,8 @@ foreach(_sicnu_w4_production_test IN ITEMS
       sicnu_add_autonomy_test(${_sicnu_w4_production_test})
     elseif(_sicnu_w4_production_test MATCHES "^(test_geospatial_swarm_w4_31|test_app_swarm_w4_17|test_app_swarm_w4_21|test_data_swarm_w4_27|test_data_swarm_w4_28)$")
       sicnu_add_io_test(${_sicnu_w4_production_test})
+    elseif(_sicnu_w4_production_test STREQUAL "test_mixed_swarm_w4_23")
+      sicnu_add_source_contract_test(${_sicnu_w4_production_test})
     else()
       sicnu_add_test(${_sicnu_w4_production_test} TIMEOUT 300)
     endif()

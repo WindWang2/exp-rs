@@ -6,6 +6,7 @@
 #include <QFileInfo>
 
 #include <algorithm>
+#include <utility>
 
 namespace sicnu::app
 {
@@ -20,26 +21,34 @@ void ProcessingHistoryModel::setEntries( const QVector<HistoryEntry> &entries )
     beginResetModel();
     // Newest first. The caller supplies fresh re-queries of the authoritative
     // sources, so ordering is ours to define: started time desc, then task id.
+    const qsizetype inputCount = entries.size();
     QVector<HistoryEntry> sorted = entries;
-    std::stable_sort( sorted.begin(), sorted.end(),
-                      []( const HistoryEntry &a, const HistoryEntry &b ) {
-                          if ( a.started == b.started )
-                              return a.taskId > b.taskId;
-                          return a.started > b.started;
-                      } );
+    const auto newestFirst = []( const HistoryEntry &a, const HistoryEntry &b ) {
+        if ( a.started == b.started )
+            return a.taskId > b.taskId;
+        return a.started > b.started;
+    };
     const bool droppedRows = sorted.size() > kMaxRows;
     if ( droppedRows )
     {
-        m_droppedCount += sorted.size() - kMaxRows;
+        // Select the newest cap rows in O(N log cap), rather than sorting an
+        // unbounded history only to discard almost all of it.
+        std::partial_sort( sorted.begin(), sorted.begin() + kMaxRows, sorted.end(), newestFirst );
         sorted.resize( kMaxRows );
     }
+    else
+    {
+        std::stable_sort( sorted.begin(), sorted.end(), newestFirst );
+    }
+    // Dropped-count is a fact of THIS projection, not a cumulative counter:
+    // recounting the same truncated rows every 250 ms would grow forever.
+    m_droppedCount = droppedRows ? static_cast<long long>( inputCount - kMaxRows ) : 0;
     m_entries = sorted;
     refilter();
     endResetModel();
     // Emit only once the model is no longer mid-reset: a listener that
     // re-queries rowCount/data in response must see the settled model.
-    if ( droppedRows )
-        emit droppedCountChanged( m_droppedCount );
+    emit droppedCountChanged( m_droppedCount );
 }
 
 void ProcessingHistoryModel::setStateFilter( const QString &stateSubstring )

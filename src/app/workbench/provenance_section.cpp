@@ -278,12 +278,12 @@ void ProvenanceSection::populate( const SelectionContextSnapshot &snapshot )
             for ( const QString &unresolved : record->unresolvedInputPaths )
                 quality += warningLine(
                     tr( "Input path %1 did not resolve to a registered asset (unregistered or spelled differently)." )
-                        .arg( escapeCell( unresolved ) ) );
+                        .arg( unresolved ) );
 
             if ( record->collectionId )
                 provenance += row( tr( "Time Series Collection" ),
                                    QStringLiteral( "%1（r%2）" )
-                                       .arg( record->collectionId->toString(),
+                                       .arg( escapeCell( record->collectionId->toString() ),
                                              QString::number( record->collectionRevision ) ) );
         }
         else

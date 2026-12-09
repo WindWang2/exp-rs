@@ -16,6 +16,11 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   experiment reproducibility, verifier adapters, and workflow durability. Their
   narrow regression lanes all build and pass locally.
 
+- **W4-23 complete**: workbench shell/commands, mission/model/history,
+  provenance/scientific/selection, and temporal projection correctness (45 rows)
+  are disposed. The source-contract regression lane passes and every edited
+  translation unit was object-compiled individually.
+
 - **Phase 1 (merged)**: PR #2261 merged into master as `2ce21996` — 76
   dispositions, plus repairs of three pre-existing master reds (surface
   snapshot, D8 capability sidecar, cli_outputs partial export) and the

@@ -54,7 +54,10 @@ void InspectorHost::attachSelectionContext( SelectionContext *context )
 {
     if ( !context )
         return;
-    connect( context, &SelectionContext::changed, this, &InspectorHost::onContextChanged );
+    // UniqueConnection makes re-attachment idempotent: a second attach call
+    // must not invoke onContextChanged twice for every selection change.
+    connect( context, &SelectionContext::changed, this, &InspectorHost::onContextChanged,
+             Qt::UniqueConnection );
     onContextChanged( context->snapshot() );
 }
 

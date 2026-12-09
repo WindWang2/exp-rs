@@ -4,12 +4,18 @@
 #include "app/map_tools/swipe_map_tool.h"
 
 #include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QDoubleSpinBox>
 #include <QEvent>
+#include <QFileDialog>
+#include <QFormLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QSplitter>
+#include <QPushButton>
 #include <QTableWidget>
 #include <QToolBar>
 #include <QVBoxLayout>
@@ -21,8 +27,11 @@
 #include <qgsrasterlayer.h>
 #include <qgsrectangle.h>
 #include <qgsrubberband.h>
+#include <qgsvertexmarker.h>
 
 #include <cmath>
+
+#include <QHash>
 
 namespace rs::app {
 
@@ -41,6 +50,18 @@ rs::algorithms::TransformModel modelForIndex(int index)
     case 4: return rs::algorithms::TransformModel::Polynomial3;
     default: return rs::algorithms::TransformModel::Projective;
     }
+}
+
+struct CrosshairMarkers
+{
+    QgsVertexMarker *source = nullptr;
+    QgsVertexMarker *reference = nullptr;
+};
+
+QHash<GeorefDualWindow *, CrosshairMarkers> &crosshairRegistry()
+{
+    static QHash<GeorefDualWindow *, CrosshairMarkers> registry;
+    return registry;
 }
 
 } // namespace
@@ -73,6 +94,9 @@ GeorefDualWindow::GeorefDualWindow(QWidget* parent)
 
 GeorefDualWindow::~GeorefDualWindow()
 {
+    const auto crosshair = crosshairRegistry().take( this );
+    delete crosshair.source;
+    delete crosshair.reference;
     // Destroy the swipe tool while the canvas scene is still alive: its
     // destructor deletes a canvas item owned by that scene, so it must not
     // outlive QgsMapCanvas teardown (deleteLater would run too late).
@@ -105,6 +129,64 @@ void GeorefDualWindow::buildUi()
     connect(mModelCombo, &QComboBox::currentIndexChanged,
             this, &GeorefDualWindow::onTransformModelChanged);
     controlsLayout->addWidget(mModelCombo);
+
+    auto* loadSourceBtn = new QPushButton(tr("Load Source..."), controls);
+    connect(loadSourceBtn, &QPushButton::clicked, this, [this] {
+        const QString path = QFileDialog::getOpenFileName(
+            this, tr("Load source image"), QString(),
+            tr("Raster Files (*.tif *.tiff *.img *.dat *.vrt);;All Files (*)"));
+        if (!path.isEmpty())
+            loadSourceImage(path);
+    });
+    controlsLayout->addWidget(loadSourceBtn);
+    auto* loadReferenceBtn = new QPushButton(tr("Load Reference..."), controls);
+    connect(loadReferenceBtn, &QPushButton::clicked, this, [this] {
+        const QString path = QFileDialog::getOpenFileName(
+            this, tr("Load reference image"), QString(),
+            tr("Raster Files (*.tif *.tiff *.img *.dat *.vrt);;All Files (*)"));
+        if (!path.isEmpty())
+            loadReferenceImage(path);
+    });
+    controlsLayout->addWidget(loadReferenceBtn);
+
+    auto* addGcpBtn = new QPushButton(tr("Add GCP Pair..."), controls);
+    connect(addGcpBtn, &QPushButton::clicked, this, [this] {
+        QDialog dialog(this);
+        dialog.setWindowTitle(tr("Add GCP pair"));
+        auto* form = new QFormLayout(&dialog);
+        const auto makeSpin = [&dialog] {
+            auto* spin = new QDoubleSpinBox(&dialog);
+            spin->setRange(-1e12, 1e12);
+            spin->setDecimals(6);
+            return spin;
+        };
+        auto* sx = makeSpin(); auto* sy = makeSpin();
+        auto* rx = makeSpin(); auto* ry = makeSpin();
+        form->addRow(tr("Source X"), sx);
+        form->addRow(tr("Source Y"), sy);
+        form->addRow(tr("Reference X"), rx);
+        form->addRow(tr("Reference Y"), ry);
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+        form->addRow(buttons);
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        if (dialog.exec() == QDialog::Accepted)
+            onAddGcpPoint(QgsPointXY(sx->value(), sy->value()), QgsPointXY(rx->value(), ry->value()));
+    });
+    controlsLayout->addWidget(addGcpBtn);
+    auto* deleteGcpBtn = new QPushButton(tr("Delete Selected GCP"), controls);
+    connect(deleteGcpBtn, &QPushButton::clicked, this, [this] {
+        if (mGcpTable && mGcpTable->currentRow() >= 0)
+            onDeleteGcpPoint(mGcpTable->currentRow());
+    });
+    controlsLayout->addWidget(deleteGcpBtn);
+    auto* warpBtn = new QPushButton(tr("Execute Warp"), controls);
+    connect(warpBtn, &QPushButton::clicked, this, &GeorefDualWindow::onExecuteWarpClicked);
+    controlsLayout->addWidget(warpBtn);
+    auto* swipeBtn = new QPushButton(tr("Swipe"), controls);
+    swipeBtn->setCheckable(true);
+    connect(swipeBtn, &QPushButton::toggled, this, &GeorefDualWindow::onToggleSwipeComparison);
+    controlsLayout->addWidget(swipeBtn);
 
     mRmseLabel = new QLabel(tr("RMSE: -"), controls);
     controlsLayout->addWidget(mRmseLabel);
@@ -236,11 +318,28 @@ void GeorefDualWindow::updateCrosshair(QgsMapCanvas* moved, const QgsPointXY& po
 {
     if (!moved)
         return;
+    QgsMapCanvas* target = nullptr;
     if (moved == mSourceCanvas) {
+        target = mReferenceCanvas;
         emit crosshairPositionChanged(point, QgsPointXY());
-    } else {
+    } else if (moved == mReferenceCanvas) {
+        target = mSourceCanvas;
         emit crosshairPositionChanged(QgsPointXY(), point);
     }
+    if (!target)
+        return;
+    CrosshairMarkers &markers = crosshairRegistry()[this];
+    QgsVertexMarker *&marker = target == mReferenceCanvas ? markers.reference : markers.source;
+    if (!marker) {
+        marker = new QgsVertexMarker(target);
+        marker->setIconType(QgsVertexMarker::ICON_CROSS);
+        marker->setIconSize(14);
+        marker->setColor(QColor(0, 220, 120));
+        marker->setPenWidth(2);
+    }
+    marker->setCenter(point);
+    marker->show();
+    target->refresh();
 }
 
 void GeorefDualWindow::scheduleExtentSync(bool fromSource)
@@ -338,10 +437,21 @@ void GeorefDualWindow::refitTransform()
             mDisplayedRmse = mGcpManager.computeGlobalRmse();
         }
     }
+    if (!mFitted.success) {
+        // A failed/underspecified fit has no residual field. Clear the prior
+        // solve's values so neither the table nor the rubber band presents
+        // stale evidence as current.
+        for (rs::core::GcpPoint point : mGcpManager.allPoints()) {
+            point.residualX = 0.0;
+            point.residualY = 0.0;
+            point.residualTotal = 0.0;
+            mGcpManager.updatePoint(point);
+        }
+    }
     if (mRmseLabel) {
-        // "RMSE: 0.0000 px" with no fit (too few GCPs / failed solve) would
-        // claim a zero-pixel error that was never computed.
-        if (mFitted.success && mDisplayedRmse > 0.0)
+        // Zero is a legitimate exact fit; only the absence of a successful
+        // solve is "no fit".
+        if (mFitted.success)
             mRmseLabel->setText(tr("RMSE: %1 px").arg(mDisplayedRmse, 0, 'f', 4));
         else
             mRmseLabel->setText(tr("RMSE: — (no fit)"));
@@ -368,11 +478,12 @@ void GeorefDualWindow::refreshGcpTable()
         cell(2, QString::number(point.sourceY, 'f', 3));
         cell(3, QString::number(point.targetX, 'f', 3));
         cell(4, QString::number(point.targetY, 'f', 3));
-        auto* residualItem = cell(5, QString::number(point.residualTotal, 'f', 4));
+        auto* residualItem = cell(5, mFitted.success ? QString::number(point.residualTotal, 'f', 4)
+                                                      : QStringLiteral("—"));
         // Gross-blunder highlight: residual beyond three sigma of the fit.
         // Base brush comes from the palette (theme-correct under dark QSS;
         // hardcoded white used to glare there).
-        if (point.enabled && rmse > 0.0 && point.residualTotal > 3.0 * rmse)
+        if (mFitted.success && point.enabled && rmse > 0.0 && point.residualTotal > 3.0 * rmse)
             residualItem->setBackground(Qt::red);
         else
             residualItem->setBackground(mGcpTable->palette().base());
@@ -390,6 +501,10 @@ void GeorefDualWindow::updateResidualBand()
     }
     mResidualBand->reset(Qgis::GeometryType::Line);
     if (mResidualAmplification <= 0.0) {
+        mReferenceCanvas->refresh();
+        return;
+    }
+    if (!mFitted.success) {
         mReferenceCanvas->refresh();
         return;
     }

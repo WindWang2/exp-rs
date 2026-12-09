@@ -323,11 +323,6 @@ bool missionContextFromJson( const QJsonObject &doc, MissionContext &out, QStrin
 
 QString missionContentFingerprint( const MissionContext &ctx )
 {
-    if ( ctx.isNull() && ctx.datasets.isEmpty() && ctx.assets.isEmpty() && ctx.layers.isEmpty()
-         && ctx.results.isEmpty() && ctx.activeWorkflow.isNull() )
-    {
-        // Still hash empty scientific payload for stability of "blank mission".
-    }
     const QJsonObject canonical = canonicalForFingerprint( ctx );
     const QByteArray bytes = QJsonDocument( canonical ).toJson( QJsonDocument::Compact );
     const QByteArray hash = QCryptographicHash::hash( bytes, QCryptographicHash::Sha256 );
@@ -364,7 +359,8 @@ QJsonObject missionSummaryJson( const MissionContext &ctx, int maxListItems )
     o.insert( QStringLiteral( "visible_layers" ), truncateArray( refsToJson( ctx.layers ), maxListItems ) );
     o.insert( QStringLiteral( "recent_results" ), truncateArray( refsToJson( ctx.results ), maxListItems ) );
     o.insert( QStringLiteral( "datasets" ), truncateArray( refsToJson( ctx.datasets ), maxListItems ) );
-    o.insert( QStringLiteral( "pending_failures" ), QJsonArray() ); // filled by run observers later
+    // No run-observer feed reaches this value type. Omit pending_failures
+    // entirely rather than reporting an empty array as a false "no failures" fact.
     return o;
 }
 
