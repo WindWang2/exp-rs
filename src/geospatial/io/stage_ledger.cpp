@@ -108,6 +108,46 @@ bool endsWith( const std::string &text, const char *suffix )
   return text.size() >= length && text.compare( text.size() - length, length, suffix ) == 0;
 }
 
+/// Canonical comparison key for ledger paths. weakly_canonical resolves the
+/// existing parent while still supporting the not-yet-published final file;
+/// lexically_normal is the fallback for paths that cannot be resolved.
+fs::path normalizedLedgerPath( const std::string &path )
+{
+  fs::path native = sicnu::portable::pathFromUtf8( path );
+  if ( native.empty() )
+    return native;
+  std::error_code ec;
+  if ( native.is_relative() )
+  {
+    const fs::path absolute = fs::absolute( native, ec );
+    if ( !ec )
+      native = absolute;
+  }
+  ec.clear();
+  const fs::path canonical = fs::weakly_canonical( native, ec );
+  return ( ec ? native.lexically_normal() : canonical.lexically_normal() );
+}
+
+std::string ledgerPathKey( const std::string &path )
+{
+  const std::u8string u8 = normalizedLedgerPath( path ).generic_u8string();
+  return std::string( reinterpret_cast<const char *>( u8.data() ), u8.size() );
+}
+
+/// F7 read-side recheck: the ledger itself is untrusted input. It must name
+/// the requested final path, and staged/final files must be same-directory
+/// rename partners before any attach/finalize/discard operation may act on
+/// them.
+bool ledgerPathsValidForTarget( const StageRecord &record, const std::string &finalPath )
+{
+  if ( record.finalPath.empty() || record.stagedPath.empty() || finalPath.empty() )
+    return false;
+  const fs::path finalKey = normalizedLedgerPath( record.finalPath );
+  const fs::path requestedKey = normalizedLedgerPath( finalPath );
+  const fs::path stagedKey = normalizedLedgerPath( record.stagedPath );
+  return finalKey == requestedKey && finalKey.parent_path() == stagedKey.parent_path();
+}
+
 AttachCheck attachCheckFrom( const StageRecord &record, const std::vector<AttachIssue> &issues )
 {
   AttachCheck check;
@@ -276,6 +316,12 @@ AttachCheck attachExisting( const std::string &finalPath )
     return attachCheckFrom( record, issues );
   }
 
+  if ( !ledgerPathsValidForTarget( record, finalPath ) )
+  {
+    issues.push_back( AttachIssue{ "ledger_invalid",
+                                   "ledger paths violate the same-target/same-directory staging invariant" } );
+    return attachCheckFrom( record, issues );
+  }
   if ( record.state != "staged" )
   {
     issues.push_back( AttachIssue{ "state_not_staged", "ledger state is '" + record.state + "'"
@@ -314,7 +360,9 @@ AttachCheck attachExisting( const std::string &finalPath )
     Json::Value details;
     details["declared"] = record.driver;
     details["opened"] = openedDriver;
-    issues.push_back( AttachIssue{ "driver_mismatch", "staged dataset driver differs from the ledger declaration" } );
+    issues.push_back( AttachIssue{ "driver_mismatch",
+                                   "staged dataset driver differs from the ledger declaration (declared '" +
+                                     record.driver + "', opened '" + openedDriver + "')" } );
   }
   if ( record.width > 0 || record.height > 0 || record.bandCount > 0 )
   {
@@ -323,7 +371,12 @@ AttachCheck attachExisting( const std::string &finalPath )
       Json::Value details;
       details["declared_width"] = record.width;
       details["opened_width"] = openedWidth;
-      issues.push_back( AttachIssue{ "shape_mismatch", "staged dataset shape differs from the ledger declaration" } );
+      issues.push_back( AttachIssue{ "shape_mismatch",
+                                     "staged dataset shape differs from the ledger declaration (declared " +
+                                       std::to_string( record.width ) + "x" + std::to_string( record.height ) +
+                                       "x" + std::to_string( record.bandCount ) + ", opened " +
+                                       std::to_string( openedWidth ) + "x" + std::to_string( openedHeight ) +
+                                       "x" + std::to_string( openedBands ) + ")" } );
     }
   }
   return attachCheckFrom( record, issues );
@@ -379,6 +432,9 @@ void discardAttached( const std::string &finalPath )
   {
     return; // nothing journaled → nothing to discard
   }
+  if ( !ledgerPathsValidForTarget( record, finalPath ) )
+    throw GeoError( ErrorCode::InvalidMetadata,
+                    "stage ledger: refusing to discard paths that violate the staging invariant" );
   if ( record.state != "staged" )
   {
     Json::Value details;
@@ -446,7 +502,8 @@ std::vector<StrayStaging> sweepOrphans( const std::string &directory, bool remov
   // ledger that still describes an OPEN transaction with a LIVING staged
   // file is a LIVE transaction (another process may be mid-run): it is
   // reported as such and never swept.
-  std::set<std::string> liveStagedPaths;
+  std::set<std::string> liveStagedPathKeys;
+  std::vector<std::string> liveStagedPaths;
   static const char *kOurSuffixes[] = { kStageLedgerSuffix, kFinalizeManifestSuffix };
   for ( const fs::directory_entry &entry : fs::directory_iterator( sicnu::portable::pathFromUtf8( directory ) ) )
   {
@@ -487,7 +544,9 @@ std::vector<StrayStaging> sweepOrphans( const std::string &directory, bool remov
         const StageRecord live = readStageLedger( mainPath );
         if ( live.state == "staged" && atomic_fs::fileExists( live.stagedPath ) )
         {
-          liveStagedPaths.insert( live.stagedPath );
+          const std::string key = ledgerPathKey( live.stagedPath );
+          if ( liveStagedPathKeys.insert( key ).second )
+            liveStagedPaths.push_back( live.stagedPath );
           stray.kind = "live_staged";
         }
         else
@@ -508,19 +567,19 @@ std::vector<StrayStaging> sweepOrphans( const std::string &directory, bool remov
   std::set<std::string> liveSidecarPaths;
   for ( const std::string &liveMain : liveStagedPaths )
     for ( const std::string &sidecar : atomic_fs::sidecarsFor( liveMain ) )
-      liveSidecarPaths.insert( sidecar );
+      liveSidecarPaths.insert( ledgerPathKey( sidecar ) );
 
   if ( remove )
   {
     for ( StrayStaging &stray : strays )
     {
       if ( stray.kind == "live_staged"
-           || ( stray.kind == "staged_file" && liveStagedPaths.count( stray.path ) )
+           || ( stray.kind == "staged_file" && liveStagedPathKeys.count( ledgerPathKey( stray.path ) ) )
            // A companion of a live staged main may itself be staged-shaped
            // (its name embeds ".tmp"); it is still part of the in-flight
            // transaction and must never be swept.
            || ( ( stray.kind == "staged_file" || stray.kind == "staged_sidecar" ) &&
-                liveSidecarPaths.count( stray.path ) ) )
+                liveSidecarPaths.count( ledgerPathKey( stray.path ) ) ) )
       {
         stray.removed = false; // a living transaction is never swept
         continue;

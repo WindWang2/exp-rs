@@ -225,9 +225,12 @@ class StacClient
     /// Runs one bounded page request on a detached worker thread. The
     /// transport, bounds, typed errors and egress policy are EXACTLY the
     /// synchronous path's — only the scheduling differs. The callback fires
-    /// exactly once from the worker thread; the CALLER owns cross-thread
-    /// marshalling (the Qt adapter does the UI-thread hop). Destroying the
-    /// caller is safe: the worker owns a private client copy.
+    /// exactly once. Fetches that actually start invoke it from the worker
+    /// thread; early refusal shapes that never start a worker (empty request,
+    /// client-copy construction failure, or post-shutdown submission) invoke
+    /// it synchronously on the calling thread. The CALLER owns cross-thread
+    /// marshalling either way (the Qt adapter does the UI-thread hop).
+    /// Destroying the caller is safe: the worker owns a private client copy.
     /// #1456: the fetch is now REGISTERED rather than abandoned, so
     /// drainDetachedRequests() can join it — see below.
     void requestPageDetached( const StacRequest &request, const PageCallback &onDone ) const;
@@ -347,11 +350,6 @@ class StacClient
     mutable std::uint64_t mCacheMisses = 0;
     mutable std::uint64_t mCacheEvictions = 0;
 };
-
-/// Temporal collection adapter (task C seam): orders items into a series by
-/// effective datetime (item datetime, else start/end range, else item id —
-/// never dropped silently; undated entries sort last and keep item order).
-std::vector<StacSeriesEntry> buildTemporalSeries( const std::vector<StacItem> &items );
 
 } // namespace sicnu::geo
 

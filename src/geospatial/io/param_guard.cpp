@@ -5,6 +5,7 @@
 
 #include "geospatial/io/param_guard.h"
 
+#include <cctype>
 #include <filesystem>
 #include <system_error>
 #include "platform/portable.h"
@@ -25,6 +26,23 @@ CheckedPath buildChecked( const ResourceUri &uri )
   checked.isRemote = uri.isRemote();
   checked.longPathSpelling = ResourceUri::toWindowsLongPath( checked.gdalTarget );
   return checked;
+}
+
+bool hasWindowsDriveLetter( const std::string &path )
+{
+  return path.size() >= 2 && path[1] == ':' &&
+         std::isalpha( static_cast<unsigned char>( path[0] ) ) != 0;
+}
+
+/// Output targets are allowed to be absent. The URI parser deliberately
+/// keeps that input semantic in its own contract, so the guard recognizes the
+/// same local-path shapes syntactically instead of keying control flow off a
+/// human-readable parseReason string.
+bool looksLikeLocalTargetPath( const std::string &path )
+{
+  if ( path.empty() || path.find( '\0' ) != std::string::npos )
+    return false;
+  return path[0] == '/' || path[0] == '\\' || hasWindowsDriveLetter( path );
 }
 
 } // namespace
@@ -54,7 +72,7 @@ CheckedPath checkTargetPath( const std::string &raw )
     // The parser's existence requirement is an INPUT semantic: an output
     // target legitimately does not exist yet. A local path that is absent
     // classifies by shape here; anything else stays a refusal.
-    if ( uri.parseReason != "local path does not exist" )
+    if ( !looksLikeLocalTargetPath( raw ) )
     {
       Json::Value details;
       details["reason"] = uri.parseReason;
@@ -62,6 +80,7 @@ CheckedPath checkTargetPath( const std::string &raw )
       throw GeoError( ErrorCode::InvalidArgument, "target path parameter cannot be classified", details );
     }
     uri.kind = ResourceKind::LocalFile;
+    uri.path = raw;
   }
   if ( uri.kind == ResourceKind::LocalFile || uri.kind == ResourceKind::LocalDirectory )
   {

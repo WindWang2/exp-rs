@@ -1057,7 +1057,10 @@ VectorMetadata inspectVector( const std::string &path, const InspectOptions &opt
     if ( OGR_L_GetExtent( layer, &envelope, 0 ) == OGRERR_NONE )
     {
       info.hasExtent = true;
-      info.extentExact = true;
+      // bForce=FALSE is a driver-declared/cheap cached envelope. It may be
+      // exact, but the API cannot prove that without scanning geometries;
+      // conservative metadata never upgrades it to an exact extent.
+      info.extentExact = false;
       info.minX = envelope.MinX;
       info.minY = envelope.MinY;
       info.maxX = envelope.MaxX;
@@ -1073,14 +1076,12 @@ VectorMetadata inspectVector( const std::string &path, const InspectOptions &opt
   return meta;
 }
 
-MultidimMetadata inspectMultidim( const std::string &path, const InspectOptions &options )
+namespace
 {
-  if ( path.empty() )
-    throw GeoError( ErrorCode::InvalidArgument, "inspectMultidim: empty path" );
 
-  GdalDatasetGuard guard( openReadOnlyOrThrow( path, GDAL_OF_MULTIDIM_RASTER, "inspectMultidim" ) );
-  GDALDatasetH handle = guard.get();
-
+MultidimMetadata multidimMetadataFromDataset( GDALDatasetH handle, const std::string &path,
+                                              const InspectOptions &options )
+{
   MultidimMetadata meta;
   meta.path = path;
   GDALDriverH driver = GDALGetDatasetDriver( handle );
@@ -1323,6 +1324,26 @@ MultidimMetadata inspectMultidim( const std::string &path, const InspectOptions 
 
   GDALGroupRelease( rootGroup );
   return meta;
+}
+
+} // namespace
+
+MultidimMetadata inspectMultidim( const std::string &path, const InspectOptions &options )
+{
+  if ( path.empty() )
+    throw GeoError( ErrorCode::InvalidArgument, "inspectMultidim: empty path" );
+
+  GdalDatasetGuard guard( openReadOnlyOrThrow( path, GDAL_OF_MULTIDIM_RASTER, "inspectMultidim" ) );
+  return multidimMetadataFromDataset( guard.get(), path, options );
+}
+
+MultidimMetadata inspectOpenMultidim( void *gdalDatasetHandle, const std::string &path,
+                                      const InspectOptions &options )
+{
+  GDALDatasetH handle = static_cast<GDALDatasetH>( gdalDatasetHandle );
+  if ( !handle )
+    throw GeoError( ErrorCode::InvalidArgument, "inspectOpenMultidim: null dataset handle" );
+  return multidimMetadataFromDataset( handle, path, options );
 }
 
 Json::Value inspectAny( const std::string &path, const InspectOptions &options )

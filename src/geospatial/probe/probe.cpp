@@ -42,6 +42,29 @@ bool headStartsWith( const std::vector<char> &head, const char *magic, std::size
   return std::memcmp( head.data(), magic, length ) == 0;
 }
 
+/// Unambiguous binary byte-signature families and their format profile. Zip,
+/// JSON, XML and plain text are containers/textual shapes rather than one
+/// geospatial driver family, so they intentionally have no mapping here.
+const FormatProfile *profileForSignature( FileSignature signature )
+{
+  const FormatRegistry &registry = FormatRegistry::instance();
+  switch ( signature )
+  {
+    case FileSignature::Tiff:
+    case FileSignature::BigTiff:
+      return registry.find( "GeoTIFF" );
+    case FileSignature::Gpkg:
+      return registry.find( "GeoPackage" );
+    case FileSignature::Hdf5:
+    case FileSignature::Hdf4:
+      return registry.find( "HDF" );
+    case FileSignature::Netcdf:
+      return registry.find( "NetCDF" );
+    default:
+      return nullptr;
+  }
+}
+
 } // namespace
 
 const char *probeStageName( ProbeStage stage )
@@ -421,10 +444,31 @@ ProbeResult probeResource( const std::string &path, const ProbeOptions &options 
     }
     else if ( result.signature != FileSignature::Unknown )
     {
-      // A known signature family that GDAL refuses → corrupt or truncated.
+      // A known binary signature family whose driver is absent from this
+      // GDAL build is unsupported, not corrupt. Corruption is only the
+      // answer when the needed driver exists but still refuses the bytes.
+      if ( const FormatProfile *profile = profileForSignature( result.signature ) )
+      {
+        if ( !FormatRegistry::instance().driverAvailable( *profile ) )
+        {
+          Json::Value details;
+          details["signature"] = fileSignatureName( result.signature );
+          details["profile"] = profile->id;
+          throw GeoError( ErrorCode::UnsupportedFormat,
+                          "signature " + std::string( fileSignatureName( result.signature ) ) +
+                            " requires a GDAL driver unavailable in this build: " + uri.display(),
+                          details );
+        }
+      }
       throw GeoError( ErrorCode::CorruptData,
                       "signature " + std::string( fileSignatureName( result.signature ) ) +
                         " present but GDAL cannot open: " + uri.display() );
+    }
+    else if ( uri.isLocalPayload() )
+    {
+      // A local payload neither claimed by GDAL nor recognized by signature
+      // is not a successful empty probe: identification failed, typed.
+      throw GeoError( ErrorCode::OpenFailed, "GDAL cannot identify the resource: " + uri.display() );
     }
     else
     {

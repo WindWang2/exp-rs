@@ -646,8 +646,16 @@ std::vector<double> RasterReader::readWindowResampled( const std::vector<int> &b
     if ( level > 0 && band != nullptr )
     {
       GDALRasterBandH overview = GDALGetOverview( band, level - 1 );
-      if ( overview != nullptr )
-        band = overview;
+      if ( overview == nullptr )
+      {
+        Json::Value details;
+        details["band"] = effectiveBands[b];
+        details["level"] = level;
+        details["overview_count"] = GDALGetOverviewCount( band );
+        throw GeoError( ErrorCode::Unsupported,
+                        "readWindowResampled: overview level is absent on a requested band", details );
+      }
+      band = overview;
     }
     if ( band == nullptr )
       throw GeoError( ErrorCode::InvalidArgument, "readWindowResampled: band out of range" );

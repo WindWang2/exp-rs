@@ -31,6 +31,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <system_error>
+#include <charconv>
 
 namespace sicnu::geo
 {
@@ -48,7 +50,31 @@ bool containsIgnoreCase( const std::string &haystack, const char *needle )
   return lowered.find( needle ) != std::string::npos;
 }
 
+bool parseStrictUint( const std::string &text, std::uintmax_t &out )
+{
+  if ( text.empty() )
+    return false;
+  for ( const unsigned char c : text )
+  {
+    if ( !std::isdigit( c ) )
+      return false;
+  }
+  std::uintmax_t parsed = 0;
+  const char *first = text.data();
+  const char *last = first + text.size();
+  const auto result = std::from_chars( first, last, parsed );
+  if ( result.ec != std::errc() || result.ptr != last )
+    return false;
+  out = parsed;
+  return true;
+}
+
 } // namespace
+
+// Defined in http_fetch.cpp as the transport-level implementation of the
+// documented probe-only HEAD mode; intentionally absent from the public
+// fetch header.
+HttpFetchResult httpFetchHeadStatus( const std::string &url, const HttpFetchOptions &options );
 
 Json::Value RemoteProbeResult::toJson() const
 {
@@ -96,14 +122,16 @@ RemoteProbeResult probeRemote( const std::string &url, const RemoteProbeOptions 
                     "probeRemote: private / loopback / link-local hosts are blocked", details );
   }
 
+  const bool headOnly = options.maxProbeBytes == 0;
   const std::uintmax_t probeBytes =
-    options.maxProbeBytes == 0 ? 1 : std::min<std::uintmax_t>( options.maxProbeBytes, 1024 * 1024 );
+    headOnly ? 0 : std::min<std::uintmax_t>( options.maxProbeBytes, 1024 * 1024 );
   HttpFetchOptions fetchOptions;
   fetchOptions.timeoutSeconds = options.timeoutSeconds;
   fetchOptions.connectTimeoutSeconds = options.connectTimeoutSeconds;
   fetchOptions.maxRetries = options.maxRetries;
-  fetchOptions.maxResponseBytes = probeBytes;
-  fetchOptions.range = "bytes=0-" + std::to_string( probeBytes - 1 );
+  fetchOptions.maxResponseBytes = headOnly ? 1 : probeBytes;
+  if ( !headOnly )
+    fetchOptions.range = "bytes=0-" + std::to_string( probeBytes - 1 );
   if ( blockPrivate )
   {
     fetchOptions.redirectGuard = []( const std::string &hopUrl ) -> std::string {
@@ -114,7 +142,8 @@ RemoteProbeResult probeRemote( const std::string &url, const RemoteProbeOptions 
   // httpFetchStatus: transport failures (dispatch, timeout, per-hop policy
   // refusals) throw typed GeoErrors; HTTP error statuses come back
   // structured so the probe's own 404/410 vs >=400 mapping stays intact.
-  const HttpFetchResult result = httpFetchStatus( target, fetchOptions );
+  const HttpFetchResult result =
+    headOnly ? httpFetchHeadStatus( target, fetchOptions ) : httpFetchStatus( target, fetchOptions );
 
   RemoteProbeResult probe;
   probe.httpStatus = result.httpStatus;
@@ -134,14 +163,7 @@ RemoteProbeResult probeRemote( const std::string &url, const RemoteProbeOptions 
     const std::size_t slash = value.rfind( '/' );
     if ( slash != std::string::npos )
     {
-      try
-      {
-        declaredLengthBytes = std::stoull( value.substr( slash + 1 ) );
-        declaredLength = true;
-      }
-      catch ( const std::exception & )
-      {
-      }
+      declaredLength = parseStrictUint( value.substr( slash + 1 ), declaredLengthBytes );
     }
   }
   if ( const std::string value = result.headerValue( "accept-ranges" ); !value.empty() && !rangeRewritten )
@@ -152,14 +174,7 @@ RemoteProbeResult probeRemote( const std::string &url, const RemoteProbeOptions 
     {
       // Content-Range carries the authoritative full size; a plain
       // Content-Length on a ranged answer would only be the slice size.
-      try
-      {
-        declaredLengthBytes = std::stoull( value );
-        declaredLength = true;
-      }
-      catch ( const std::exception & )
-      {
-      }
+      declaredLength = parseStrictUint( value, declaredLengthBytes );
     }
   }
   if ( const std::string value = result.headerValue( "content-type" ); !value.empty() )

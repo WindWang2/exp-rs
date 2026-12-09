@@ -906,3 +906,18 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   pipeline-mode `commitSucceeded` scope in `chunked_run.cpp`.
 - W4-37: 45 rows (37 fixed, 4 cross-file, 1 deferred, 3 none); regression
   passed 106 assertions / 11 cases.
+
+## W4 geospatial verification batch (2026-12-08)
+
+- W4-32 and W4-33 validate exactly against their generated fid sets: 70 rows,
+  exact key order and sweep vocabulary; every `.done` marker exists.
+- W4-32: 35 rows (31 fixed, 4 none); regression passed 112 assertions / 35
+  cases after correcting brittle source needles, forging the invalid stage
+  ledger at the read-side trust boundary, and using PNG as the runtime
+  CreateCopy-only driver because this GDAL build advertises Create for COG.
+- W4-33: 35 rows (29 fixed, 6 none); regression passed 81 assertions / 25
+  cases.
+- Existing geospatial collateral gates passed: raster contract (2132/16),
+  remote range (27/7), STAC client (300/42), vector contract (100351/14), and
+  remote validator (232/27). Integration closed a real malformed-IPv6
+  fail-open path in the offline private-host gate.

@@ -24,7 +24,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cctype>
+#include <charconv>
+#include <limits>
 #include <set>
+#include <system_error>
 #include <utility>
 
 namespace sicnu::geo
@@ -92,7 +95,22 @@ VectorReader VectorReader::open( const std::string &path, const std::string &lay
     for ( const char c : layerSelector )
       allDigits = allDigits && std::isdigit( static_cast<unsigned char>( c ) );
     if ( allDigits )
-      layer = GDALDatasetGetLayer( handle, std::atoi( layerSelector.c_str() ) );
+    {
+      long long parsedIndex = 0;
+      const char *first = layerSelector.data();
+      const char *last = first + layerSelector.size();
+      const auto parsed = std::from_chars( first, last, parsedIndex );
+      if ( parsed.ec != std::errc() || parsed.ptr != last ||
+           parsedIndex > std::numeric_limits<int>::max() )
+      {
+        GDALClose( handle );
+        Json::Value details;
+        details["layer_selector"] = layerSelector;
+        throw GeoError( ErrorCode::InvalidArgument,
+                        "VectorReader::open: numeric layer selector is out of range", details );
+      }
+      layer = GDALDatasetGetLayer( handle, static_cast<int>( parsedIndex ) );
+    }
     else
       layer = GDALDatasetGetLayerByName( handle, layerSelector.c_str() );
   }
@@ -220,12 +238,15 @@ void VectorReader::setTargetCrs( const Crs &target )
 
 bool VectorReader::nextBatch( std::vector<VectorFeature> &out, std::size_t maxFeatures )
 {
-  if ( !mLayer || mStreamExhausted || maxFeatures == 0 )
+  if ( !mLayer )
+    throw GeoError( ErrorCode::InvalidArgument, "nextBatch: reader is closed" );
+  if ( mStreamExhausted || maxFeatures == 0 )
     return false;
   OGRLayerH layer = layerOf( mLayer );
   std::size_t taken = 0;
   while ( taken < maxFeatures )
   {
+    CPLErrorReset();
     OGRFeatureH feature = OGR_L_GetNextFeature( layer );
     if ( !feature )
     {
@@ -458,7 +479,21 @@ VectorFieldStatistics VectorReader::fieldStatistics( const std::string &fieldNam
     sql += " WHERE " + whereClause;
 
   QuietCplErrors quiet;
-  OGRLayerH result = GDALDatasetExecuteSQL( datasetOf( mHandle ), sql.c_str(), nullptr, nullptr );
+  // OGR's generic SQL engine installs and then clears filters on the source
+  // layer and resets its read position. The contract says statistics leave
+  // the live stream untouched, so evaluate the aggregate on an independent
+  // read-only handle to the same dataset instead of mutating mLayer.
+  const char *description = GDALGetDescription( datasetOf( mHandle ) );
+  if ( description == nullptr || *description == char(0) )
+    throw GeoError( ErrorCode::OpenFailed,
+                    "fieldStatistics: dataset has no reopenable description for an independent aggregate handle" );
+  atomic_fs::throwIfInterruptedPublish( description );
+  GdalDatasetGuard statsDataset(
+    GDALOpenEx( description, GDAL_OF_READONLY | GDAL_OF_VECTOR, nullptr, nullptr, nullptr ) );
+  if ( !statsDataset )
+    throw GeoError( ErrorCode::OpenFailed,
+                    "fieldStatistics: could not reopen the dataset for a stream-independent aggregate" );
+  OGRLayerH result = GDALDatasetExecuteSQL( statsDataset.get(), sql.c_str(), nullptr, nullptr );
   if ( !result )
   {
     const char *lastError = CPLGetLastErrorMsg();
@@ -480,7 +515,7 @@ VectorFieldStatistics VectorReader::fieldStatistics( const std::string &fieldNam
     if ( !isNull( 4 ) ) { stats.hasMean = true; stats.mean = OGR_F_GetFieldAsDouble( row, 4 ); }
     OGR_F_Destroy( row );
   }
-  GDALDatasetReleaseResultSet( datasetOf( mHandle ), result );
+  GDALDatasetReleaseResultSet( statsDataset.get(), result );
   return stats;
 }
 

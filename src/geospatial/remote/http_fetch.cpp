@@ -164,7 +164,7 @@ RemoteTarget resolveRemoteTarget( const std::string &url )
 /// Shared bounded fetch. `throwHttpErrors` selects between the strict wrapper
 /// (typed errors for HTTP >= 400) and the raw variant used by revalidation.
 HttpFetchResult fetchImpl( const std::string &url, const HttpFetchOptions &options,
-                           bool throwHttpErrors )
+                           bool throwHttpErrors, bool headRequest = false )
 {
   // Offline gate (goal D7): typed refusal before any request is dispatched.
   // This is the single HTTP choke point of the layer (ADR 0139), so STAC,
@@ -206,6 +206,8 @@ HttpFetchResult fetchImpl( const std::string &url, const HttpFetchOptions &optio
     if ( !combined.empty() )
       optionStrings.push_back( "HEADERS=" + combined );
   }
+  if ( headRequest )
+    optionStrings.push_back( "NO_BODY=YES" );
   if ( !options.postBody.empty() )
     optionStrings.push_back( "POSTFIELDS=" + options.postBody );
   std::vector<const char *> optionKeys;
@@ -563,6 +565,7 @@ std::string resolveRedirectTarget( const std::string &base, const std::string &l
   std::vector<std::string> segments;
   std::size_t cursor = 0;
   int guard = 0;
+  bool completed = false;
   while ( cursor <= path.size() && guard++ < 512 )
   {
     std::size_t next = path.find( '/', cursor );
@@ -577,9 +580,15 @@ std::string resolveRedirectTarget( const std::string &base, const std::string &l
     else if ( segment != "." )
       segments.push_back( segment );
     if ( next == path.size() )
+    {
+      completed = true;
       break;
+    }
     cursor = next + 1;
   }
+  if ( !completed )
+    throw GeoError( ErrorCode::NetworkError,
+                    "httpFetch: redirect target path exceeds the dot-segment resolution bound" );
   std::string normalized;
   for ( const std::string &segment : segments )
     normalized += ( normalized.empty() ? "" : "/" ) + segment;
@@ -591,7 +600,7 @@ std::string resolveRedirectTarget( const std::string &base, const std::string &l
 /// The redirect-controlling transport. Mirrors fetchImpl's contract (typed
 /// errors, budgets, truncation semantics, display URL) hop for hop.
 HttpFetchResult guardedFetchImpl( const std::string &url, const HttpFetchOptions &options,
-                                  bool throwHttpErrors )
+                                  bool throwHttpErrors, bool headRequest = false )
 {
   const RemoteTarget remote = resolveRemoteTarget( url );
   const ResourceUri &uri = remote.uri;
@@ -716,6 +725,8 @@ HttpFetchResult guardedFetchImpl( const std::string &url, const HttpFetchOptions
     curl_easy_setopt( handle, CURLOPT_NOSIGNAL, 1L );
     curl_easy_setopt( handle, CURLOPT_USERAGENT, "SICNU-Geo-HTTP/7.0" );
     curl_easy_setopt( handle, CURLOPT_HTTPHEADER, requestHeaders );
+    if ( headRequest )
+      curl_easy_setopt( handle, CURLOPT_NOBODY, 1L );
     // Same proxy/CA posture as the CPL transport this guards against
     // divergence from: CPLHTTPFetch honors the GDAL_HTTP_* options the
     // application configures globally, and an egress-guarded fetch that
@@ -736,8 +747,8 @@ HttpFetchResult guardedFetchImpl( const std::string &url, const HttpFetchOptions
     if ( options.timeoutSeconds > 0 )
     {
       const long remaining = static_cast<long>(
-        std::chrono::duration_cast<std::chrono::seconds>( deadline -
-                                                          std::chrono::steady_clock::now() )
+        std::chrono::ceil<std::chrono::seconds>( deadline -
+                                                 std::chrono::steady_clock::now() )
           .count() );
       if ( remaining <= 0 )
       {
@@ -785,8 +796,8 @@ HttpFetchResult guardedFetchImpl( const std::string &url, const HttpFetchOptions
       if ( options.timeoutSeconds > 0 )
       {
         const long retryRemaining = static_cast<long>(
-          std::chrono::duration_cast<std::chrono::seconds>( deadline -
-                                                            std::chrono::steady_clock::now() )
+          std::chrono::ceil<std::chrono::seconds>( deadline -
+                                                   std::chrono::steady_clock::now() )
             .count() );
         if ( retryRemaining <= 0 )
         {
@@ -904,6 +915,14 @@ namespace
 /// is kept as is (it is already the stricter, caller-specific policy).
 const HttpFetchOptions &effectiveOptions( const HttpFetchOptions &options, HttpFetchOptions &storage )
 {
+  if ( options.timeoutSeconds <= 0 )
+  {
+    Json::Value details;
+    details["timeout_seconds"] = options.timeoutSeconds;
+    throw GeoError( ErrorCode::InvalidArgument,
+                    "httpFetch: timeoutSeconds must be positive (the wall-clock budget is mandatory)",
+                    details );
+  }
   if ( options.redirectGuard || !offline::blockPrivateNetworks() )
     return options;
   storage = options;
@@ -930,6 +949,18 @@ HttpFetchResult httpFetchStatus( const std::string &url, const HttpFetchOptions 
   if ( options.redirectGuard )
     return guardedFetchImpl( url, options, false );
   return fetchImpl( url, options, false );
+}
+
+// Internal HEAD probe transport used by probe_remote's documented maxProbeBytes=0
+// mode. It is deliberately not part of the public header: the bounded GET
+// contract remains the only general-purpose fetch API.
+HttpFetchResult httpFetchHeadStatus( const std::string &url, const HttpFetchOptions &requested )
+{
+  HttpFetchOptions storage;
+  const HttpFetchOptions &options = effectiveOptions( requested, storage );
+  if ( options.redirectGuard )
+    return guardedFetchImpl( url, options, false, true );
+  return fetchImpl( url, options, false, true );
 }
 
 Json::Value httpFetchJson( const std::string &url, const HttpFetchOptions &requested )

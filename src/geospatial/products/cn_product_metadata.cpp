@@ -71,6 +71,19 @@ std::string trimText( const std::string &text )
   return text.substr( begin, end - begin );
 }
 
+/// CN sidecars use both numeric band ordinals and native alphanumeric ids.
+/// Numeric ordinals canonicalize to B<n> in every parser generation so the
+/// registry role tables key on one vocabulary.
+std::string normalizeCnBandId( const std::string &band )
+{
+  const std::string trimmed = trimText( band );
+  char *endChar = nullptr;
+  const long index = std::strtol( trimmed.c_str(), &endChar, 10 );
+  if ( endChar && *endChar == '\0' && index > 0 )
+    return "B" + std::to_string( index );
+  return trimmed;
+}
+
 std::string baseNameOf( const std::string &path )
 {
   const std::size_t slash = path.find_last_of( "/\\" );
@@ -824,7 +837,7 @@ ProductMetadata parseCresdaXml( const std::string &xmlPath, const CnProductIdent
                                               ? kNoBandIds
                                               : bandIdIt->second;
   for ( const std::string &band : bandIds )
-    product.declaredBandIds.push_back( band );
+    product.declaredBandIds.push_back( normalizeCnBandId( band ) );
   if ( product.declaredBandIds.empty() )
   {
     const std::string bandsText = scanText( scan, "bands" );
@@ -837,12 +850,7 @@ ProductMetadata parseCresdaXml( const std::string &xmlPath, const CnProductIdent
         const std::string trimmed = trimText( item );
         if ( trimmed.empty() )
           continue;
-        char *endChar = nullptr;
-        const long index = std::strtol( trimmed.c_str(), &endChar, 10 );
-        if ( endChar && *endChar == '\0' && index > 0 )
-          product.declaredBandIds.push_back( "B" + std::to_string( index ) );
-        else
-          product.declaredBandIds.push_back( trimmed );
+        product.declaredBandIds.push_back( normalizeCnBandId( trimmed ) );
       }
     }
   }
@@ -868,9 +876,23 @@ ProductMetadata parseCresdaXml( const std::string &xmlPath, const CnProductIdent
       }
     };
     readRecord( "gain", calibration.hasGain, calibration.gain );
-    readRecord( "offset", calibration.hasBias, calibration.bias );
-    if ( !calibration.hasBias )
-      readRecord( "bias", calibration.hasBias, calibration.bias );
+    bool hasOffsetTag = false;
+    bool hasBiasTag = false;
+    double offsetValue = 0.0;
+    double biasValue = 0.0;
+    readRecord( "offset", hasOffsetTag, offsetValue );
+    readRecord( "bias", hasBiasTag, biasValue );
+    if ( hasOffsetTag && hasBiasTag && offsetValue != biasValue )
+    {
+      Json::Value details;
+      details["band"] = calibration.band;
+      details["offset"] = offsetValue;
+      details["bias"] = biasValue;
+      throw GeoError( ErrorCode::InvalidMetadata,
+                      "BandCalibration declares conflicting Offset and Bias additive terms", details );
+    }
+    calibration.hasBias = hasOffsetTag || hasBiasTag;
+    calibration.bias = hasOffsetTag ? offsetValue : biasValue;
     if ( calibration.hasGain || calibration.hasBias )
       product.bandCalibration.push_back( calibration );
   }
@@ -1326,15 +1348,7 @@ ProductMetadata parseCbersInpeXml( const std::string &xmlPath, const CnProductId
   {
     for ( const std::string &band : bandIdIt->second )
     {
-      // Numeric <BandID> entries normalize to the canonical "B<n>" ids, the
-      // same contract as the comma-list path below (otherwise BandID-style
-      // INPE sidecars would silently lose every band-role match).
-      char *endChar = nullptr;
-      const long index = std::strtol( trimText( band ).c_str(), &endChar, 10 );
-      if ( endChar && *endChar == '\0' && index > 0 )
-        product.declaredBandIds.push_back( "B" + std::to_string( index ) );
-      else
-        product.declaredBandIds.push_back( band );
+      product.declaredBandIds.push_back( normalizeCnBandId( band ) );
     }
   }
   if ( product.declaredBandIds.empty() )
@@ -1351,12 +1365,7 @@ ProductMetadata parseCbersInpeXml( const std::string &xmlPath, const CnProductId
         const std::string trimmed = trimText( item );
         if ( trimmed.empty() )
           continue;
-        char *endChar = nullptr;
-        const long index = std::strtol( trimmed.c_str(), &endChar, 10 );
-        if ( endChar && *endChar == '\0' && index > 0 )
-          product.declaredBandIds.push_back( "B" + std::to_string( index ) );
-        else
-          product.declaredBandIds.push_back( trimmed );
+        product.declaredBandIds.push_back( normalizeCnBandId( trimmed ) );
       }
       if ( !product.declaredBandIds.empty() )
         break;

@@ -12,6 +12,7 @@
 #include "geospatial/util/time_normalization.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -283,11 +284,13 @@ Json::Value StacItem::toJson() const
     properties["gsd"] = gsd;
   if ( !epsg.empty() && epsg.rfind( "EPSG:", 0 ) == 0 )
   {
-    // A non-numeric authority code is omitted (proj:epsg = 0 is a lie, not
-    // a fallback).
-    char *end = nullptr;
-    const long code = std::strtol( epsg.c_str() + 5, &end, 10 );
-    if ( end != nullptr && *end == char(0) && code > 0 )
+    // A non-numeric or out-of-range authority code is omitted (proj:epsg = 0
+    // — or a truncated integer — is a lie, not a fallback).
+    int code = 0;
+    const char *first = epsg.data() + 5;
+    const char *last = epsg.data() + epsg.size();
+    const auto parsedCode = std::from_chars( first, last, code );
+    if ( parsedCode.ec == std::errc() && parsedCode.ptr == last && code > 0 )
       properties["proj:epsg"] = static_cast<Json::Int>( code );
   }
   if ( !polarizations.empty() )

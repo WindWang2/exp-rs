@@ -282,16 +282,23 @@ RasterMetadata inspectRaster( const std::string &path, const InspectOptions &opt
 RasterMetadata inspectOpenRaster( void *gdalDatasetHandle, const std::string &path,
                                   const InspectOptions &options = {} );
 
-/// Inspect a vector source. Layer schema + cheap counts only; a full extent
-/// scan happens only when the driver cannot declare an extent (and is then
-/// flagged extentExact=false... true means scanned-or-declared exact; the flag
-/// records whether a scan was required — see implementation notes).
+/// Inspect a vector source. Layer schema + cheap counts only; extent probing
+/// is cheap-only too (OGR GetExtent with bForce=FALSE), so any returned extent
+/// is a driver-declared/cached envelope and is conservatively reported with
+/// extentExact=false. Callers that need scan-proven geometry bounds must use a
+/// scanning reader contract explicitly.
 VectorMetadata inspectVector( const std::string &path, const InspectOptions &options = {} );
 
 /// Inspect a multidimensional source (GDAL MDArray groups). Read-only, lazy:
 /// enumerates groups/dimensions/variables/attributes, never reads array data.
 /// Throws GeoError(Unsupported) when the driver exposes no multidim API.
 MultidimMetadata inspectMultidim( const std::string &path, const InspectOptions &options = {} );
+
+/// Inspect an ALREADY-OPEN read-only multidimensional dataset — the same
+/// single-open/file-generation contract as inspectOpenRaster. The handle is
+/// not taken over; `path` is only recorded as metadata provenance.
+MultidimMetadata inspectOpenMultidim( void *gdalDatasetHandle, const std::string &path,
+                                      const InspectOptions &options = {} );
 
 /// Convenience: inspect whatever the path holds (raster first, then vector,
 /// then multidim). Returns JSON with "kind": raster|vector|multidimensional.

@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <exception>
 
 namespace sicnu::geo::io
 {
@@ -62,6 +63,37 @@ bool hasKey( const std::vector<std::string> &options, const std::string &key )
   return false;
 }
 
+std::string optionValue( const std::vector<std::string> &options, const std::string &key )
+{
+  const std::string needle = upperAscii( key ) + "=";
+  for ( const std::string &option : options )
+  {
+    const std::string upper = upperAscii( option );
+    if ( upper.rfind( needle, 0 ) == 0 )
+      return option.substr( key.size() + 1 );
+  }
+  return {};
+}
+
+bool parseStrictInt( const std::string &text, int &value )
+{
+  if ( text.empty() )
+    return false;
+  std::size_t consumed = 0;
+  try
+  {
+    const int parsed = std::stoi( text, &consumed );
+    if ( consumed != text.size() )
+      return false;
+    value = parsed;
+    return true;
+  }
+  catch ( const std::exception & )
+  {
+    return false;
+  }
+}
+
 Json::Value optionEntry( const std::string &key, const std::string &value, const char *source,
                          const char *reason )
 {
@@ -71,6 +103,20 @@ Json::Value optionEntry( const std::string &key, const std::string &value, const
   entry["source"] = source;
   entry["reason"] = reason;
   return entry;
+}
+
+void upsertOptionEntry( Json::Value &optionsArray, const Json::Value &entry )
+{
+  const std::string key = upperAscii( entry["key"].asString() );
+  for ( Json::ArrayIndex i = 0; i < optionsArray.size(); ++i )
+  {
+    if ( upperAscii( optionsArray[i]["key"].asString() ) == key )
+    {
+      optionsArray[i] = entry;
+      return;
+    }
+  }
+  optionsArray.append( entry );
 }
 
 } // namespace
@@ -103,73 +149,10 @@ CogProductionPlan planCogProduction( const CogProductionOptions &settings )
 
   Json::Value optionsArray( Json::arrayValue );
 
-  // 1) Blocksize override (validated before any GDAL call).
-  if ( settings.blocksize != 0 )
-  {
-    if ( settings.blocksize < 128 || settings.blocksize > 4096 || !isPowerOfTwo( settings.blocksize ) )
-    {
-      Json::Value details;
-      details["blocksize"] = settings.blocksize;
-      details["allowed"] = "power of two, 128..4096";
-      throw GeoError( ErrorCode::InvalidArgument, "COG blocksize outside the allowed range", details );
-    }
-    replaceOrAppend( plan.creationOptions, "BLOCKSIZE", std::to_string( settings.blocksize ) );
-    optionsArray.append( optionEntry( "BLOCKSIZE", std::to_string( settings.blocksize ), "override",
-                                      "explicit caller blocksize; must stay a power of two for tiled reads" ) );
-  }
-
-  // 2) Overview policy: COG driver chooses levels itself; explicit custom
-  //    levels are built AFTER publish by the caller (in-place buildOverviews
-  //    is the platform's one sanctioned in-place op).
-  if ( !settings.buildOverviews )
-  {
-    replaceOrAppend( plan.creationOptions, "OVERVIEWS", "NONE" );
-    optionsArray.append( optionEntry( "OVERVIEWS", "NONE", "override",
-                                      "caller declined overviews inside the COG" ) );
-  }
-  else
-  {
-    optionsArray.append( optionEntry( "OVERVIEWS", "AUTO", "preset",
-                                      "driver-chosen overview stack, tiled per the COG spec" ) );
-  }
-  plan.explanation["overviews"]["mode"] = settings.buildOverviews ? "AUTO" : "NONE";
-  plan.explanation["overviews"]["levels_hint"] = "driver-chosen under AUTO; build explicitly with "
-                                                 "io:build_overviews after publish for custom levels";
-
-  // 3) Determinism: pin worker count (and DEFLATE level where DEFLATE).
-  if ( settings.deterministic )
-  {
-    if ( settings.deflateLevel < 1 || settings.deflateLevel > 9 )
-    {
-      Json::Value details;
-      details["deflate_level"] = settings.deflateLevel;
-      throw GeoError( ErrorCode::InvalidArgument, "DEFLATE level outside 1..9", details );
-    }
-    replaceOrAppend( plan.creationOptions, "NUM_THREADS", "1" );
-    optionsArray.append( optionEntry( "NUM_THREADS", "1", "override",
-                                      "deterministic mode: single-threaded compression gives a stable byte layout" ) );
-    if ( hasKey( plan.creationOptions, "COMPRESS" ) )
-    {
-      const bool deflate = std::any_of( plan.creationOptions.begin(), plan.creationOptions.end(),
-                                        []( const std::string &option ) {
-                                          return upperAscii( option ) == "COMPRESS=DEFLATE";
-                                        } );
-      if ( deflate )
-      {
-        replaceOrAppend( plan.creationOptions, "LEVEL", std::to_string( settings.deflateLevel ) );
-        optionsArray.append( optionEntry( "LEVEL", std::to_string( settings.deflateLevel ), "override",
-                                          "deterministic mode: pinned DEFLATE level" ) );
-      }
-      else
-      {
-        plan.warnings.push_back(
-          "deterministic=true with a non-DEFLATE compressor: NUM_THREADS is pinned, but other "
-          "compressor settings may still vary the byte layout" );
-      }
-    }
-  }
-
-  // 4) Caller extras: replace-or-append with a warning per replaced key.
+  // 1) Caller extras merge first. Controlled keys are re-applied below and
+  // the FINAL merged key set is what legality validation sees — an extra can
+  // never smuggle an invalid BLOCKSIZE/LEVEL past the explicit-knob checks or
+  // undo deterministic/overview policy by arriving after them.
   for ( const std::string &extra : settings.extraCreationOptions )
   {
     const std::size_t eq = extra.find( '=' );
@@ -186,11 +169,109 @@ CogProductionPlan planCogProduction( const CogProductionOptions &settings )
     if ( !replaced.empty() )
     {
       plan.warnings.push_back( "creation option '" + key + "' overrides the preset value" );
-      optionsArray.append( optionEntry( key, value, "override", "caller creation option replaced the preset value" ) );
+      upsertOptionEntry( optionsArray, optionEntry( key, value, "override",
+                                                    "caller creation option replaced the preset value" ) );
     }
     else
     {
-      optionsArray.append( optionEntry( key, value, "caller", "additional driver creation option" ) );
+      upsertOptionEntry( optionsArray, optionEntry( key, value, "caller",
+                                                    "additional driver creation option" ) );
+    }
+  }
+
+  // 2) Blocksize override (validated before any GDAL call).
+  if ( settings.blocksize != 0 )
+  {
+    if ( settings.blocksize < 128 || settings.blocksize > 4096 || !isPowerOfTwo( settings.blocksize ) )
+    {
+      Json::Value details;
+      details["blocksize"] = settings.blocksize;
+      details["allowed"] = "power of two, 128..4096";
+      throw GeoError( ErrorCode::InvalidArgument, "COG blocksize outside the allowed range", details );
+    }
+    replaceOrAppend( plan.creationOptions, "BLOCKSIZE", std::to_string( settings.blocksize ) );
+    upsertOptionEntry( optionsArray, optionEntry( "BLOCKSIZE", std::to_string( settings.blocksize ), "override",
+                                                  "explicit caller blocksize; must stay a power of two for tiled reads" ) );
+  }
+
+  // 3) Overview policy is controlled by the planner: the COG driver chooses
+  // levels itself under AUTO; explicit custom levels are built AFTER publish
+  // by the caller (in-place buildOverviews is the platform's one sanctioned
+  // in-place op). Re-apply after extras so OVERVIEWS cannot be repudiated.
+  if ( !settings.buildOverviews )
+  {
+    replaceOrAppend( plan.creationOptions, "OVERVIEWS", "NONE" );
+    upsertOptionEntry( optionsArray, optionEntry( "OVERVIEWS", "NONE", "override",
+                                                  "caller declined overviews inside the COG" ) );
+  }
+  else
+  {
+    replaceOrAppend( plan.creationOptions, "OVERVIEWS", "AUTO" );
+    upsertOptionEntry( optionsArray, optionEntry( "OVERVIEWS", "AUTO", "preset",
+                                                  "driver-chosen overview stack, tiled per the COG spec" ) );
+  }
+  plan.explanation["overviews"]["mode"] = settings.buildOverviews ? "AUTO" : "NONE";
+  plan.explanation["overviews"]["levels_hint"] = "driver-chosen under AUTO; build explicitly with "
+                                                 "io:build_overviews after publish for custom levels";
+
+  // 4) Determinism: pin worker count (and DEFLATE level where DEFLATE),
+  // after extras so a caller-supplied NUM_THREADS cannot undo the contract.
+  if ( settings.deterministic )
+  {
+    if ( settings.deflateLevel < 1 || settings.deflateLevel > 9 )
+    {
+      Json::Value details;
+      details["deflate_level"] = settings.deflateLevel;
+      throw GeoError( ErrorCode::InvalidArgument, "DEFLATE level outside 1..9", details );
+    }
+    replaceOrAppend( plan.creationOptions, "NUM_THREADS", "1" );
+    upsertOptionEntry( optionsArray, optionEntry( "NUM_THREADS", "1", "override",
+                                                  "deterministic mode: single-threaded compression gives a stable byte layout" ) );
+    if ( hasKey( plan.creationOptions, "COMPRESS" ) )
+    {
+      const bool deflate = std::any_of( plan.creationOptions.begin(), plan.creationOptions.end(),
+                                        []( const std::string &option ) {
+                                          return upperAscii( option ) == "COMPRESS=DEFLATE";
+                                        } );
+      if ( deflate )
+      {
+        replaceOrAppend( plan.creationOptions, "LEVEL", std::to_string( settings.deflateLevel ) );
+        upsertOptionEntry( optionsArray, optionEntry( "LEVEL", std::to_string( settings.deflateLevel ), "override",
+                                                      "deterministic mode: pinned DEFLATE level" ) );
+      }
+      else
+      {
+        plan.warnings.push_back(
+          "deterministic=true with a non-DEFLATE compressor: NUM_THREADS is pinned, but other "
+          "compressor settings may still vary the byte layout" );
+      }
+    }
+  }
+
+  // 5) Validate the final merged key set. Extras are allowed to replace a
+  // preset, never to bypass the geometry/compression legality rules.
+  int finalBlocksize = 0;
+  if ( !parseStrictInt( optionValue( plan.creationOptions, "BLOCKSIZE" ), finalBlocksize )
+       || finalBlocksize < 128 || finalBlocksize > 4096 || !isPowerOfTwo( finalBlocksize ) )
+  {
+    Json::Value details;
+    details["blocksize"] = optionValue( plan.creationOptions, "BLOCKSIZE" );
+    details["allowed"] = "power of two, 128..4096";
+    throw GeoError( ErrorCode::InvalidArgument, "COG blocksize outside the allowed range", details );
+  }
+  const bool finalDeflate = std::any_of( plan.creationOptions.begin(), plan.creationOptions.end(),
+                                         []( const std::string &option ) {
+                                           return upperAscii( option ) == "COMPRESS=DEFLATE";
+                                         } );
+  if ( finalDeflate && hasKey( plan.creationOptions, "LEVEL" ) )
+  {
+    const std::string levelText = optionValue( plan.creationOptions, "LEVEL" );
+    int finalLevel = 0;
+    if ( !parseStrictInt( levelText, finalLevel ) || finalLevel < 1 || finalLevel > 9 )
+    {
+      Json::Value details;
+      details["deflate_level"] = levelText;
+      throw GeoError( ErrorCode::InvalidArgument, "DEFLATE level outside 1..9", details );
     }
   }
 

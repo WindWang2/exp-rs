@@ -40,6 +40,16 @@ struct ArrayLease
     }
 };
 
+struct ExtendedDataTypeLease
+{
+    GDALExtendedDataTypeH type = nullptr;
+    ~ExtendedDataTypeLease()
+    {
+      if ( type )
+        GDALExtendedDataTypeRelease( type );
+    }
+};
+
 GDALDataType requireRealDataType( GDALExtendedDataTypeH dataType )
 {
   if ( GDALExtendedDataTypeGetClass( dataType ) != GEDTC_NUMERIC )
@@ -114,7 +124,7 @@ MultidimView MultidimView::open( const std::string &path )
   view.mHandle = handle;
   try
   {
-    view.mMetadata = inspectMultidim( path );
+    view.mMetadata = inspectOpenMultidim( handle, path );
   }
   catch ( ... )
   {
@@ -217,7 +227,11 @@ MultidimGrid MultidimView::readSliceWindow( const std::string &variable,
   // bounds) or reject unused dimensions spuriously.
   std::map<std::string, std::int64_t> dimensionSizes;
   for ( const DimensionInfo &dim : mMetadata.dimensions )
-    dimensionSizes[dim.name] = dim.size;
+  {
+    if ( !dimensionSizes.emplace( dim.name, dim.size ).second )
+      throw GeoError( ErrorCode::InvalidMetadata,
+                      "Duplicate multidimensional dimension name '" + dim.name + "'; named slicing is ambiguous" );
+  }
 
   std::set<std::string> consumed;
   for ( std::size_t d = 0; d < dimCount; ++d )
@@ -301,9 +315,9 @@ MultidimGrid MultidimView::readSliceWindow( const std::string &variable,
     throw GeoError( ErrorCode::Unsupported, "Slice exceeds the declared cell budget", details );
   }
 
-  GDALExtendedDataTypeH dataType = GDALMDArrayGetDataType( lease.array );
-  const GDALDataType type = requireRealDataType( dataType );
-  GDALExtendedDataTypeRelease( dataType );
+  ExtendedDataTypeLease dataType;
+  dataType.type = GDALMDArrayGetDataType( lease.array );
+  const GDALDataType type = requireRealDataType( dataType.type );
 
   std::vector<GInt64> step( dimCount, 1 );
   std::vector<GPtrDiff_t> stride( dimCount, 1 );
@@ -496,23 +510,34 @@ MultidimGrid MultidimView::readTemporalOrLevelSlice( const std::string &variable
                                                      const std::string &dimensionName,
                                                      std::int64_t index, std::size_t maxCells )
 {
-  // The named dimension is the one SLICED at `index`; all remaining
-  // dimensions (including both spatial dims) stay free for readSlice.
-  std::vector<std::pair<std::string, std::int64_t>> slices;
-  bool namedFound = false;
+  // The named dimension is sliced at `index`; every OTHER non-spatial
+  // dimension defaults to index 0 (the documented convenience contract).
+  // The two trailing spatial dimensions always stay free.
+  const VariableInfo *variableInfo = nullptr;
   for ( const VariableInfo &candidate : mMetadata.variables )
   {
-    if ( candidate.name != variable )
-      continue;
-    for ( const std::string &dim : candidate.dimensionNames )
+    if ( candidate.name == variable )
     {
-      if ( dim == dimensionName )
-      {
-        slices.emplace_back( dim, index );
-        namedFound = true;
-      }
+      variableInfo = &candidate;
+      break;
     }
-    break;
+  }
+  if ( !variableInfo )
+    throw GeoError( ErrorCode::InvalidArgument, "Variable or sliced dimension not found: " + variable );
+
+  std::vector<std::pair<std::string, std::int64_t>> slices;
+  bool namedFound = false;
+  const std::size_t dimCount = variableInfo->dimensionNames.size();
+  for ( std::size_t d = 0; d + 2 < dimCount; ++d )
+  {
+    const std::string &dim = variableInfo->dimensionNames[d];
+    if ( dim == dimensionName )
+    {
+      slices.emplace_back( dim, index );
+      namedFound = true;
+    }
+    else
+      slices.emplace_back( dim, 0 );
   }
   if ( !namedFound )
     throw GeoError( ErrorCode::InvalidArgument, "Variable or sliced dimension not found: " + variable );
