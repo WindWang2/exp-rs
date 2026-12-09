@@ -3,6 +3,7 @@
 #include "algorithm_meta_store.h"
 
 #include "runtime_paths.h"
+#include "geospatial/util/atomic_fs.h"
 
 #include <QDir>
 #include <QFile>
@@ -11,7 +12,9 @@
 #include <QJsonObject>
 
 #include <cstdint>
+#include <fstream>
 #include <mutex>
+#include <system_error>
 
 namespace sicnu::processing {
 
@@ -318,23 +321,31 @@ int AlgorithmMetaStore::exportCatalog( const std::string &outDir,
     const auto catalog = generateCatalog( descriptors );
     for ( const auto &[filename, content] : catalog )
     {
-        QFile file( dir.filePath( QString::fromStdString( filename ) ) );
-        if ( !file.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
+        const std::string target = dir.filePath( QString::fromStdString( filename ) ).toStdString();
+        try
+        {
+            // Stage in the target directory and atomically publish per member.
+            // A failure in a later sidecar can no longer leave a truncated
+            // earlier sidecar at its final name (the crash window is the old
+            // file or the new file, never a half-written one).
+            sicnu::geo::atomic_fs::writeFileAtomic( target, [&content]( const std::string &staged ) {
+                std::ofstream out( staged, std::ios::binary | std::ios::trunc );
+                if ( !out )
+                    throw std::system_error( std::make_error_code( std::errc::io_error ),
+                                             "cannot open staged sidecar" );
+                out.write( content.data(), static_cast<std::streamsize>( content.size() ) );
+                out.flush();
+                if ( !out )
+                    throw std::system_error( std::make_error_code( std::errc::io_error ),
+                                             "short write to staged sidecar" );
+            } );
+        }
+        catch ( const std::exception &e )
         {
             if ( error )
-                *error = "Cannot write " + file.fileName().toStdString();
+                *error = "Cannot write " + target + ": " + e.what();
             return -1;
         }
-        const qint64 written = file.write( content.c_str(), static_cast<qint64>( content.size() ) );
-        const bool flushed = file.flush();
-        if ( written != static_cast<qint64>( content.size() ) || !flushed )
-        {
-            if ( error )
-                *error = "Short write: " + file.fileName().toStdString();
-            file.close();
-            return -1;
-        }
-        file.close();
     }
     return static_cast<int>( catalog.size() );
 }

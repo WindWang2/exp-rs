@@ -68,8 +68,12 @@ class StagedRasterOutput
       try
       {
         const std::string staged = m_staged.toStdString();
-        sicnu::geo::atomic_fs::fsyncFile( staged );
-        sicnu::geo::atomic_fs::publishStagedFile( staged, m_target.toStdString() );
+        // Publish the dataset GROUP, not only the main file: GDAL drivers may
+        // have written sidecars (.aux.xml, world files, .shx/.dbf/.prj, ...)
+        // beside the staged main file. publishStagedGroup fsyncs and publishes
+        // sidecars before the main-file completeness marker; discardStaged
+        // below owns cleanup of the same group on failure.
+        sicnu::geo::atomic_fs::publishStagedGroup( staged, m_target.toStdString() );
       }
       catch ( const sicnu::geo::GeoError &e )
       {

@@ -535,8 +535,8 @@ void TaskCenter::shutdown()
                 continue;
             auto &info = m_tasks[id];
             const bool wasCancelling = ( info.status == TaskStatus::Cancelling );
-            setTaskStatusLocked( info, TaskStatus::Canceled );
             info.cancelReason = sicnu::TaskCancelReason::Shutdown;
+            setTaskStatusLocked( info, TaskStatus::Canceled );
             info.errorMessage = wasCancelling ? QStringLiteral( "Canceled during shutdown" )
                                               : QStringLiteral( "Canceled: application is shutting down" );
             info.endTime = taskTimestampUtc();
@@ -2042,8 +2042,8 @@ long TaskCenter::submitJobImpl( const sicnu::jobs::JobRequest &request,
         {
             // Shutdown slipped between enqueue and arming: no launch will
             // ever happen. Finalize inline so callers/waiters resolve.
-            setTaskStatusLocked( *it, TaskStatus::Canceled );
             it->cancelReason = sicnu::TaskCancelReason::Shutdown;
+            setTaskStatusLocked( *it, TaskStatus::Canceled );
             it->errorMessage = QStringLiteral( "Canceled: application is shutting down" );
             it->endTime = taskTimestampUtc();
             queueTaskUpdatedLocked( taskId );
@@ -3462,6 +3462,13 @@ void TaskCenter::markTaskCompleted( long taskId,
                                             .arg( m_tasks[taskId].endTime.toString( QStringLiteral( "hh:mm:ss" ) ) ) );
 
         auto &task = m_tasks[taskId];
+        // A fused-chain head physically materializes only the TAIL output;
+        // its own declared intermediate path is never written. Do not retain
+        // that pre-declared path merely because it is non-empty: force the
+        // completion path below to re-resolve from the fused result payload
+        // (whose `output` is the tail artifact) or stay empty.
+        if ( m_fusedChains.contains( taskId ) )
+            task.outputLayerPath.clear();
         if ( task.outputLayerPath.isEmpty() && !results.isEmpty() )
         {
             if ( task.outputDeclarationResolved )
@@ -4435,9 +4442,12 @@ void TaskCenter::clearCompletedTasks()
             // 9.0 M1: drop both directions of the ownership index for the
             // pruned task (outgoing owner edges and incoming child edges).
             m_ownedChildren.remove( id );
-            const QList<long> ownedKeys = m_ownedChildren.keys( id );
-            for ( long childId : ownedKeys )
-                m_ownedChildren.remove( id, childId );
+            // keys(id) returns the OWNER ids for which this pruned task is a
+            // child. Remove those reverse edges as (owner, id); removing
+            // (id, owner) inverts the direction and leaves the index behind.
+            const QList<long> ownerIds = m_ownedChildren.keys( id );
+            for ( long ownerId : ownerIds )
+                m_ownedChildren.remove( ownerId, id );
             forgetDerivedTaskStateLocked( id );
             m_tasks.remove( id );
         }
@@ -5452,9 +5462,14 @@ bool materializeCachedArtifacts( const QList<ServeTransfer> &transfers,
     // temp file mid-flight. Identical fingerprints stage identical bytes, but
     // a distinct fingerprint serving the same destination is a legitimate
     // (last-writer-wins) user sequence, and its temp must stay its own.
+    // Isolation tokens identify the execution, not this materialization
+    // attempt: two identical serves (or two destinations mapped onto the same
+    // file) may race. Add a per-attempt unique component so no serve consumes
+    // another serve's half-copied temporary.
+    const QString attemptToken = QUuid::createUuid().toString( QUuid::WithoutBraces );
     const QString stagingSuffix = isolationToken.isEmpty()
-        ? QStringLiteral( ".cacheserve.tmp" )
-        : QStringLiteral( ".%1.cacheserve.tmp" ).arg( isolationToken );
+        ? QStringLiteral( ".%1.cacheserve.tmp" ).arg( attemptToken )
+        : QStringLiteral( ".%1.%2.cacheserve.tmp" ).arg( isolationToken, attemptToken );
     for ( const ServeTransfer &transfer : transfers )
     {
         ServeTransfer stagedTransfer = transfer;

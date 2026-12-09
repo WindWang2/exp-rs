@@ -56,11 +56,11 @@ DataType dataTypeFromString( const std::string &typeStr )
 DataType dataTypeFromFileFormat( const std::string &format )
 {
   const std::string f = toLower( format );
-  if ( f == "tif" || f == "tiff" || f == "gtiff" || f == "img" || f == "vrt" )
+  if ( f == "raster" || f == "tif" || f == "tiff" || f == "gtiff" || f == "img" || f == "vrt" )
     return DataType::Raster;
-  if ( f == "csv" || f == "tsv" )
+  if ( f == "table" || f == "csv" || f == "tsv" )
     return DataType::Table;
-  if ( f == "shp" || f == "geojson" || f == "gpkg" || f == "kml" || f == "geojsonl" )
+  if ( f == "vector" || f == "shp" || f == "geojson" || f == "gpkg" || f == "kml" || f == "geojsonl" )
     return DataType::Vector;
   if ( f == "json" )
     return DataType::Json;
@@ -264,7 +264,11 @@ Json::Value AgentMetadata::toJson() const
 
   if ( !taskFamily.empty() )
     root["task"] = taskFamily;
-  root["gpu"] = gpuAccelerated;
+  // Tri-state contract: only a declared sidecar/operator capability may
+  // serialize. Emitting gpu:false for undeclared metadata collapsed the
+  // unknown state into a positive "CPU-only" claim after every round trip.
+  if ( gpuDeclared )
+    root["gpu"] = gpuAccelerated;
   if ( accuracy >= 0.0 )
     root["accuracy"] = accuracy;
   if ( !notes.empty() )
@@ -311,15 +315,14 @@ AgentMetadata AgentMetadata::fromJson( const Json::Value &val )
   if ( val.isMember( "memoryPolicy" ) && val["memoryPolicy"].isString() )
     meta.memoryPolicy = val["memoryPolicy"].asString();
 
-  // ADR 0124: unknown grades fall back to the serial-safe default rather
-  // than propagating an unparsable value through the metadata surface.
+  // ADR 0124: an unknown grade is undeclared, never an optimistic bit-exact
+  // reproducibility promise. Validation remains free to reject the raw
+  // sidecar; the in-memory descriptor must not fabricate a stronger grade.
   if ( val.isMember( "determinism" ) && val["determinism"].isString() )
   {
     const std::string grade = val["determinism"].asString();
     if ( grade == "bit_exact" || grade == "tolerance" )
       meta.determinismGrade = grade;
-    else
-      meta.determinismGrade = "bit_exact";
   }
 
   if ( val.isMember( "execution" ) && val["execution"].isObject() )
@@ -407,11 +410,14 @@ Json::Value AlgorithmDescriptor::toToolCallDefinition() const
   root["type"] = "function";
 
   Json::Value funcObj( Json::objectValue );
-  // Function name normalized for LLM (replace ':' with '_')
+  // Function name normalized for LLM. ':' is not accepted by the common
+  // function-tool name grammar and becomes '_'; '-' IS accepted there and
+  // must not also fold to '_' (`rs:foo-bar` and `rs:foo_bar` used to export
+  // the same tool name).
   std::string normName = id;
   for ( auto &ch : normName )
   {
-    if ( ch == ':' || ch == '-' ) ch = '_';
+    if ( ch == ':' ) ch = '_';
   }
   funcObj["name"] = normName;
 

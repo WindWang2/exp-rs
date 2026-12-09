@@ -35,8 +35,17 @@ public:
   {
     if ( !wire.startsWith( QStringLiteral( "task-" ) ) )
       return std::nullopt;
+    // QString::toLong intentionally accepts leading whitespace and a sign;
+    // neither is part of the byte-frozen wire grammar. Validate digits
+    // ourselves before the range-checked conversion.
+    const QString digits = wire.mid( 5 );
+    if ( digits.isEmpty() )
+      return std::nullopt;
+    for ( const QChar c : digits )
+      if ( c < QLatin1Char( '0' ) || c > QLatin1Char( '9' ) )
+        return std::nullopt;
     bool ok = false;
-    const long id = wire.mid( 5 ).toLong( &ok );
+    const long id = digits.toLong( &ok );
     if ( !ok || id <= 0 )
       return std::nullopt;
     return ExecutionId( id );

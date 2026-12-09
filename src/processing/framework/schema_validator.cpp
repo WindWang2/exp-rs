@@ -32,11 +32,16 @@ bool parseNumericString( const Json::Value &v, double *out )
   if ( !v.isString() ) return false;
   const std::string s = v.asString();
   if ( s.empty() ) return false;
+  // std::stod inherits strtod's extensions (leading whitespace, nan/inf and
+  // hexadecimal floats). Numeric parameters use the JSON decimal grammar
+  // only; reject every extension byte before conversion.
+  if ( s.find_first_not_of( "+-0123456789.eE" ) != std::string::npos )
+    return false;
   std::size_t pos = 0;
   try
   {
     const double d = std::stod( s, &pos );
-    if ( pos != s.size() ) return false;
+    if ( pos != s.size() || !std::isfinite( d ) ) return false;
     if ( out ) *out = d;
     return true;
   }
@@ -117,7 +122,8 @@ bool validateValue( const PortDescriptor &port, const Json::Value &value,
           itemOk = item.isNumeric() ? isIntegralValue( item ) : parseIntegerString( item, nullptr );
           break;
         case DataType::Numeric:
-          itemOk = item.isNumeric() || parseNumericString( item, nullptr );
+          itemOk = ( item.isNumeric() && std::isfinite( item.asDouble() ) )
+                   || parseNumericString( item, nullptr );
           break;
         case DataType::Boolean:
           itemOk = item.isBool();
@@ -166,7 +172,8 @@ bool validateValue( const PortDescriptor &port, const Json::Value &value,
     case DataType::Numeric:
     {
       double d = 0.0;
-      valid = value.isNumeric() || parseNumericString( value, &d );
+      valid = ( value.isNumeric() && std::isfinite( value.asDouble() ) )
+              || parseNumericString( value, &d );
       if ( !valid )
       {
         addIssue( errors, "type_mismatch", path, "number", value,
@@ -224,13 +231,30 @@ bool validateValue( const PortDescriptor &port, const Json::Value &value,
       break;
     }
     case DataType::BoundingBox:
-      valid = value.isArray() && value.size() >= 4;
+    {
+      valid = value.isArray() && value.size() == 4;
+      if ( valid )
+        for ( Json::ArrayIndex i = 0; i < 4; ++i )
+          if ( !value[i].isNumeric() || !std::isfinite( value[i].asDouble() ) )
+          {
+            valid = false;
+            break;
+          }
+      if ( valid )
+      {
+        const double xmin = value[0].asDouble();
+        const double ymin = value[1].asDouble();
+        const double xmax = value[2].asDouble();
+        const double ymax = value[3].asDouble();
+        valid = xmin <= xmax && ymin <= ymax;
+      }
       if ( !valid )
       {
-        addIssue( errors, "type_mismatch", path, "array of 4 numbers", value,
-                  "Parameter '" + path + "' must be an extent array [xmin, ymin, xmax, ymax]." );
+        addIssue( errors, "type_mismatch", path, "array of 4 finite ordered numbers", value,
+                  "Parameter '" + path + "' must be an extent array [xmin, ymin, xmax, ymax] with finite ordered numbers." );
       }
       break;
+    }
     case DataType::Json:
       valid = value.isObject();
       if ( !valid )
@@ -275,7 +299,8 @@ bool validateValue( const PortDescriptor &port, const Json::Value &value,
 
   // Numeric range constraints.
   double numeric = 0.0;
-  bool hasNumeric = value.isNumeric() || parseNumericString( value, &numeric );
+  bool hasNumeric = ( value.isNumeric() && std::isfinite( value.asDouble() ) )
+                    || parseNumericString( value, &numeric );
   if ( hasNumeric && value.isNumeric() ) numeric = value.asDouble();
   if ( hasNumeric )
   {

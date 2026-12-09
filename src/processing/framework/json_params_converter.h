@@ -128,10 +128,14 @@ inline Json::Value variantToJsonValue( const QVariant &value )
     case QMetaType::Bool:
       return Json::Value( value.toBool() );
     case QMetaType::Int:
-    case QMetaType::UInt:
     case QMetaType::LongLong:
-    case QMetaType::ULongLong:
       return Json::Value( static_cast<Json::Int64>( value.toLongLong() ) );
+    case QMetaType::UInt:
+      return Json::Value( static_cast<Json::UInt64>( value.toUInt() ) );
+    case QMetaType::ULongLong:
+      // Preserve the unsigned domain: converting uint64 > INT64_MAX through
+      // toLongLong()/Int64 used to wrap or clamp before jsoncpp saw it.
+      return Json::Value( static_cast<Json::UInt64>( value.toULongLong() ) );
     case QMetaType::Double:
     case QMetaType::Float:
       return Json::Value( value.toDouble() );

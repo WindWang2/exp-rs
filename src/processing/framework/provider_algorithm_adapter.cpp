@@ -121,15 +121,29 @@ static AlgorithmDescriptor buildDescriptor( const QgsProcessingAlgorithm &alg )
     if ( def.isValid() && !def.isNull() )
       port.defaultValue = def.toString().toStdString();
 
-    // Enum options
+    // Enum options. QGIS enums can be multi-select; expose that cardinality
+    // instead of silently describing the parameter as one scalar enum.
     if ( port.type == DataType::Enum )
     {
       if ( const auto *enumParam = dynamic_cast<const QgsProcessingParameterEnum *>( param ) )
       {
+        port.isArray = enumParam->allowMultiple();
+        port.itemType = DataType::Enum;
         const QStringList opts = enumParam->options();
         port.enumOptions.reserve( opts.size() );
         for ( const QString &opt : opts )
           port.enumOptions.push_back( opt.toStdString() );
+      }
+    }
+    else if ( port.type == DataType::Integer )
+    {
+      // Raster-band parameters likewise have a multi-select mode; their item
+      // type remains integer and the wire representation is a JSON array.
+      if ( const auto *bandParam = dynamic_cast<const QgsProcessingParameterBand *>( param ) )
+      {
+        port.isArray = bandParam->allowMultiple();
+        if ( port.isArray )
+          port.itemType = DataType::Integer;
       }
     }
 
@@ -182,8 +196,7 @@ static AlgorithmDescriptor buildDescriptor( const QgsProcessingAlgorithm &alg )
   // must match what providers deliberately document).
   const QVariantMap meta = alg.metadata();
   const QString metaPurpose = meta.value( QStringLiteral( "purpose" ) ).toString();
-  desc.agentMetadata.purpose = metaPurpose.contains( QStringLiteral( "band algebra" ) )
-                                       || !metaPurpose.isEmpty()
+  desc.agentMetadata.purpose = !metaPurpose.isEmpty()
                                    ? metaPurpose.toStdString()
                                    : desc.description;
   const QStringList tags = alg.tags();

@@ -189,6 +189,11 @@ Json::Value runInLocalWorker( const QString &workerProgram,
         }
         if ( op == "result" && frame["jobId"].asString() == jobId )
         {
+            // Same completion contract as LocalWorkerPool: a result that
+            // raced the cancel request must not surface as success after the
+            // caller stopped wanting it.
+            if ( cancelRequested )
+                throw std::runtime_error( "worker cancelled" );
             const Json::Value payload = frame["payload"];
             if ( !workerWriteLine( process, sicnu::runtime::worker::makeShutdownRequest() ) )
                 process.kill();

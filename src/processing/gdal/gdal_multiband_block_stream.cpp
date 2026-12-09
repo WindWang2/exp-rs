@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <limits>
+#include <stdexcept>
 
 // ---------------------------------------------------------------------------
 // GdalMultibandBlockStream
@@ -16,26 +17,33 @@
 GdalMultibandBlockStream::GdalMultibandBlockStream( const GdalDatasetWrapper &ds,
                                                     int bandCount,
                                                     int tileWidth, int tileHeight )
-  : GdalMultibandBlockStream( ds, std::vector<int>{}, tileWidth, tileHeight )
+  : m_ds( ds )
+  , m_tileWidth( std::max( 1, tileWidth ) )
+  , m_tileHeight( std::max( 1, tileHeight ) )
+  , m_rasterWidth( ds.width() )
+  , m_rasterHeight( ds.height() )
 {
-    // Delegating ctor builds geometry with an empty band list; fill 1..bandCount.
-    m_bandList.clear();
     const int n = std::max( 1, bandCount );
     m_bandList.reserve( n );
     for ( int b = 1; b <= n; ++b )
         m_bandList.push_back( b );
+    buildTiles();
 }
 
 GdalMultibandBlockStream::GdalMultibandBlockStream( const GdalDatasetWrapper &ds,
                                                     const std::vector<int> &bandList,
                                                     int tileWidth, int tileHeight )
   : m_ds( ds )
-  , m_bandList( bandList.empty() ? std::vector<int>{ 1 } : bandList )
+  , m_bandList( bandList )
   , m_tileWidth( std::max( 1, tileWidth ) )
   , m_tileHeight( std::max( 1, tileHeight ) )
   , m_rasterWidth( ds.width() )
   , m_rasterHeight( ds.height() )
 {
+    // Header contract: the subset list must be non-empty. Silently replacing
+    // it with band 1 made a caller bug read the WRONG data rather than fail.
+    if ( m_bandList.empty() )
+        throw std::invalid_argument( "GdalMultibandBlockStream: bandList must be non-empty" );
     buildTiles();
 }
 
@@ -73,6 +81,11 @@ void GdalMultibandBlockStream::buildTiles()
             t.yOffset = yOffset;
             t.width = width;
             t.height = height;
+            t.halo = 0;
+            t.bufferWidth = width;
+            t.bufferHeight = height;
+            t.rasterWidth = m_rasterWidth;
+            t.rasterHeight = m_rasterHeight;
             t.index = idx;
             t.totalTiles = total;
             m_tiles.push_back( t );

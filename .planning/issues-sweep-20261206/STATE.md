@@ -929,3 +929,8 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   needles to the actual function definition and dead-condition shape.
 - W4-42: 45 rows exact (38 fixed, 1 cross-file, 6 none); source-contract
   regression passed 77 assertions / 13 cases.
+
+## W4 processing-framework verification (2026-12-08)
+
+- W4-46: 42 rows exact (32 fixed, 2 cross-file, 2 deferred, 6 none);
+  regression passed 65 assertions / 14 cases.
