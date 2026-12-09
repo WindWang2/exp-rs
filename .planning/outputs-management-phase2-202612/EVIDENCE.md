@@ -132,3 +132,9 @@ An end-to-end stdio smoke of `resources/subscribe` against the DESKTOP binary (`
 - Final combined ctest batches recorded in `logs/ctest-final*.log`; the
   earlier batch's 2 CLI failures were this stale-fixture state, reproduced
   and fixed (each CLI e2e had passed individually on a clean directory).
+
+### FINAL combined gate run (after all Phase 8 fixes)
+
+`ctest -R 'test_mcp_resources_subscribe|test_output_catalog_index|test_output_catalog$|test_output_catalog::|test_output_export_split_resume|test_results_panel_preview_dnd|cli_outputs|test_asset_output_tools|test_mcp_resources$|test_mcp_resources::|test_results_panel$|test_results_panel::|test_output_retention|test_theme_selector_parity|test_output_committer' -j1`
+
+→ **100% tests passed out of 71** (log `logs/ctest-final3.log`). `git status --porcelain` at this point: (pasted below, then committed).
