@@ -28,7 +28,7 @@
 | 白名单自检 | `git check-ignore -v .planning/pi-p4-p5-execution-and-default-flip/GOAL.md` | 1（无输出） | 通过（runbook 第 2 步） |
 | 工具链 | `cmake --version`；`ninja --version`；`g++ --version`；`ccache -s` | 0 | cmake/ninja/g++ 16.2.1/ccache 热（36.5% 命中率，53.3 万次调用） |
 | stage 遗留 | `ls ~/projects/rs-studio/pi18-stages/` | 0 | 仅 1.8.0 形态（green/offline/product/product-full），属 03 未合入分支 → 本 track 不消费（D1） |
-| gate 9 预验 | `grep -E "尽量\|适当\|必要时\|合理\|充分\|酌情" .planning/.../GOAL.md \| grep -vc "grep -E"` | 0 | 0 命中 |
+| gate 9 预验 | `grep -E "尽量\|适当\|必要时\|合理\|充分\|酌情" .planning/.../GOAL.md \| grep -vc "grep -E"` | 1（计数 0 时 grep -vc 以退出码 1 结束——首版误记 0，子代理 #1 P3-1 修正；「0 命中」结论不变） | 0 命中 |
 
 ### 版本漂移静态发现（Phase 3 实跑复现预案，BASELINE §8 / DECISIONS D8）
 
@@ -36,7 +36,7 @@
 | --- | --- | --- |
 | 产品钉值 | `rg -n '1\.7\.0' src/agent/runtime/pi_process.cpp` | `:265`（verify）、`:266`（node）、`:557`（handshake） |
 | 夹具旧值 | `rg -n '1\.5\.2' tests/test_python_agent_gui_delivery.cpp` | `:693/:734/:908/:1218/:1498` |
-| 旧 lock 引用 | `rg -n 'runtime\.lock\.json' tests/test_python_agent_gui_delivery.cpp` | `:657`（kRecipeKeys 引 `vendor/pi/runtime.lock.json`） |
+| 旧 lock 引用 | `rg -n 'runtime\.lock\.json' tests/test_python_agent_gui_delivery.cpp` | `:657` = `vendor/node/runtime.lock.json`（有效，非缺陷）；**`:663`** = kRecipeKeys 引 `vendor/pi/runtime.lock.json`（过期，缺陷）——首版证据行号错置于 `:657`，子代理 #1（P2-1）复核后修正 |
 | lock 现名 | `ls vendor/pi/` | `pi-1.7.0-runtime.lock.json`（`runtime.lock.json` 不存在） |
 | 对照组（已同步） | `rg -n '1\.7\.0\|pi-1\.7\.0-runtime' tests/test_r31_t02_gui.cpp` | `:223/:253/:294/:465` |
 | 读文件失败点 | `piAcceptanceReadFile`（`:595-600`） | `REQUIRE(file.open)` → staging 即失败（fails-loud） |
@@ -58,7 +58,9 @@
 | Pi product verify | `prepare_pi_product.py --verify-stage … --sdk-stage …`（日志 `stage-product-verify-1.log`） | 0 | `integrity and SDK receipt binding passed` |
 | Python（linux） | `python3 scripts/prepare_python_runtime.py --destination build-logs/pi17-stages/python-linux --cache-dir build-logs/python-vendor-cache`（锁定 python-build-standalone CPython 3.12.16 x86_64-unknown-linux-gnu + hash-locked geospatial wheels；autonomy #5 stage 准备通道；日志 `stage-python-linux-1.log`） | 0 | `Prepared Python 3.12.16 and offline geospatial wheels`；receipt `build-logs/pi17-stages/python-linux/share/sicnu-geo-rs/python-runtime.json` |
 
-**Phase 1 结论（gate 1）**：三 stage 在本机以 **Linux 形态全部备齐**并各有 receipt（Pi 1.7.0 / Node 24.22.3 / CPython 3.12.16）。注意：上一波 D7「受管 CPython 3.12.16 Linux 宿主不可离线准备」的前提在 autonomy #5 联网 stage 通道下已被改变——本机现具备受管 3.12.16（python-linux stage），python mask oracle 的宿主映射结论以 Phase 3 实测为准。Windows 形态 stage（P5 搬迁/打包消费方）仍 not-executed（D12）。
+**Phase 1 补记 — Python stage smoke（2026-12-09）**：`python3 scripts/prepare_python_runtime.py --smoke build-logs/pi17-stages/python-linux --cache-dir build-logs/python-vendor-cache` → 退出码 **0**（日志 `build-logs/stage-python-smoke-1.log`）：`{"python": "3.12.16", "packages": {numpy 2.3.5, rasterio 1.4.4, pandas 3.1.1, scipy 1.18.1, matplotlib 3.11.2, pyproj 3.8.0, shapely 2.2.0}, "valid_pixels": 9, "changed_pixels": 4, "connected_components": 2}` → **方案第 9 节 NDVI 行的 9 有效/4 变化 oracle 在 Linux 本机首次实际跑通**（受管 3.12.16 + 离线 wheel，搬迁 smoke 通过）。上一波 D7 的「Linux 不可准备」前提就此被 autonomy #5 联网 stage 通道改写。
+
+**Phase 1 结论（gate 1）**：三 stage 在本机以 **Linux 形态全部备齐**并各有 receipt（Pi 1.7.0 / Node 24.22.3 / CPython 3.12.16）。Windows 形态 stage（P5 搬迁/打包消费方）仍 not-executed（D12）。
 | Windows 形态三 stage | — | — | **not-executed**：本机无 Windows 归档输入与 Windows 消费方（P5 探针本机不可运行，D3/D6/D12）；不下载 Windows 归档（autonomy #5 清单外） |
 
 说明：本 track 夹具（Pi acceptance TEST_CASE）自分期前缀、不消费外部 stage；上述 linux stage 是 gate 1 的备齐取证并验证 1.7.0 vendor 锁/补丁链在本机可复现。nppm 闭包复用本机 npm 缓存，registry 访问限于既有脚本锁定清单（--ignore-scripts）。

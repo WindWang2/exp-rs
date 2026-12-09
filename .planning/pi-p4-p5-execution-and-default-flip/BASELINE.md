@@ -80,18 +80,21 @@
 
 ## 8. 静态发现（Phase 3 待实跑复现的版本漂移缺陷）
 
-master 现状：`pi_process.cpp` 钉 1.7.0（verify + handshake 双处），`vendor/pi/runtime.lock.json` 已改名 `vendor/pi/pi-1.7.0-runtime.lock.json`，`tests/test_r31_t02_gui.cpp` 已同步 1.7.0（`:223/253/294/465`）。但 #2254 交付的 P4 验收夹具仍是 1.5.2 + 旧 lock 名：
+master 现状：`pi_process.cpp` 钉 1.7.0（verify + handshake 双处）并引入平台化 `SICNU_PI_NATIVE_TARGET`/`SICNU_PI_NODE_EXECUTABLE`（`:44-54`：Linux → `x86_64-unknown-linux-gnu` / `node`），`vendor/pi/runtime.lock.json` 已改名 `vendor/pi/pi-1.7.0-runtime.lock.json`，`tests/test_r31_t02_gui.cpp` 已同步 1.7.0 + 平台条件常量（`:192-202/:223/:253/:294/:465`）。但 #2254 交付的 P4 验收夹具仍是 1.5.2 + 旧 lock 名 + 硬编码 Windows target/node.exe。1.5.2 时代 verify 无 target/版本钉值（`git show c728cf9a80:src/agent/runtime/pi_process.cpp` 中无 `SICNU_PI_NATIVE_TARGET`）——这是上一波夹具在 Linux 能绿、当前必红的原因：
 
 | 位置 | 现值 | master 期望 | 失败方式 |
 | --- | --- | --- | --- |
 | `tests/test_python_agent_gui_delivery.cpp:663`（kRecipeKeys） | `vendor/pi/runtime.lock.json` | `vendor/pi/pi-1.7.0-runtime.lock.json` | `piAcceptanceReadFile` 的 `REQUIRE(file.open)` 失败（`:595-600`），staging 即中止 |
+| `:676` staged node 文件名 | `libexec/.../node/node.exe`（硬编码） | `SICNU_PI_NODE_EXECUTABLE`（Linux = `node`） | verify 文件/布局失配（修复项，扩展发现） |
+| `:692` sdkReceipt `target` | `x86_64-pc-windows-msvc`（硬编码） | `SICNU_PI_NATIVE_TARGET`（Linux = `x86_64-unknown-linux-gnu`） | `pi_process.cpp:264` → `runtime_recipe_mismatch`（扩展发现） |
 | `:693` sdkReceipt `pi_version` | `1.5.2` | `1.7.0` | `pi_process.cpp:265` → `runtime_recipe_mismatch` |
+| `:733` requires_sdk `target` | `x86_64-pc-windows-msvc` | 同 sdk target | 同上（扩展发现） |
 | `:734` requires_sdk `pi_version` | `1.5.2` | `1.7.0` | 同上（`required.pi_version` 须等于 sdk 的） |
 | `:908` main.mjs ready metadata `piVersion` | `'1.5.2'` | `'1.7.0'` | `pi_process.cpp:557` → `protocol_handshake_mismatch` |
 | `:1218` / `:1498` 证据 JSON `pi_version` | `1.5.2` | `1.7.0` | 证据失实（信息性） |
 | `scripts/pi_p4_acceptance.py:209` 报告 `sdk.pi_version` | `1.5.2` | `1.7.0` | 报告失实（信息性） |
 
-处置预案（D8）：Phase 3 先以当前 master 实跑取得失败复现（红），再做上述最小修复（绿），复跑取证。归因：#2256（1.7 升级）合入后未同步 #2254 的验收夹具常量——脚本/夹具缺陷，非环境残留；修复依据 autonomy #2（脚本缺陷可改、附复现）+ 工作包 C「夹具路径验证」。
+处置预案（D8，扩展后 10 项）：Phase 3 先以当前 master 实跑取得失败复现（红），再按 `test_r31_t02_gui.cpp:192-202` 的平台条件常量模式做上述最小修复（绿），复跑取证。归因：#2256（1.7 升级）合入后未同步 #2254 的验收夹具常量——脚本/夹具缺陷，非环境残留；修复依据 autonomy #2（脚本缺陷可改、附复现）+ 工作包 C「夹具路径验证」。
 
 ## 9. 上一波四项 not-executed 原因（#2254，供对照）
 
