@@ -241,6 +241,19 @@ status: **not-executed**
 | O4 | `scripts/pi_p5_release_probe.ps1:95` `New-Report` 无条件写 `platform='windows'`——非 Windows guard 生成的 not-executed 报告也会误写平台（pre-existing，#2254 引入；本 track 未运行探针，不产生假通过） | `scripts/pi_p5_release_probe.ps1` 原文（子代理 #2 P3-11） | P3（交探针后续维护；本 track 未实跑暴露，不改） |
 | O5 | P4 验收夹具与驱动硬编码 SDK `1.7.0`（测试 6 处 + `scripts/pi_p4_acceptance.py:210`）——03（#2268，1.8.0）合入后 lock 将改名 `pi-1.8.0-runtime.lock.json` 且 verify/handshake 升 1.8.0，夹具会再次失配并要求重跑 | `rg -n '1\.7\.0' tests/test_python_agent_gui_delivery.cpp scripts/pi_p4_acceptance.py`；03 分支未同步夹具（REVIEW_LOG #1 C 节） | P2 后续义务（写入口 PR_BODY「后续风险」与台账对照节） |
 
-## 存在性断言（runbook 第 6 步）
+## 存在性断言（runbook 第 6 步，2026-12-09 最终提交前执行）
 
-（Phase 8 执行后回填）
+照 `docs/agents/goal-template.md`「存在性断言」节两条命令（`<本 GOAL.md>` = `.planning/pi-p4-p5-execution-and-default-flip/GOAL.md`，worktree 根执行）：
+
+1. 技能引用存在性（`grep -ohE '\.agents/skills/[a-z-]+/SKILL\.md'` 遍历 6 个文件 → `sort -u` → 逐个 `test -e`）→ **输出为空**（无 MISSING 行），通过。
+2. 文档/规划路径存在性（`grep -ohE '`docs/agents/…`|`review/…`|`\.planning/…`'` → `tr -d '`'` → 逐个 `test -e`）→ **输出为空**，通过。
+
+### git status --porcelain（Phase 8 提交前）
+
+```text
+（工作树已 clean：6 个 commit 全部就绪，无未提交修改）
+```
+
+## Phase 8 — Push 与 PR（2026-12-09）
+
+（push / PR 结果在操作后回填）
