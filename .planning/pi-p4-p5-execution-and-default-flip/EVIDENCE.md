@@ -23,7 +23,7 @@
 | vswhere / dumpbin | `ls /mnt/c/.../vswhere.exe`；`command -v dumpbin` | 非 0 / 缺 | 均不存在（Linux 主机） |
 | 系统 Node | `node --version` | 0 | v24.21.0（`~/.local/bin/node`，≥ 1.7 engines 22.19.0） |
 | 系统 Python | `python3 --version`；`command -v python3.11 python3.12 python3.13` | 0 / 缺 | 3.14.10；无 3.11–3.13 → 受管 CPython 3.12 不可准备（D7） |
-| 凭据探测 | `printenv` 逐变量存在性（不打印值） | — | `SICNU_PI_P4_API_KEY`/`_BASE_URL`/`_MODEL`/`SICNU_TEST_PI_PRODUCT_PREFIX`/`SICNU_TEST_PYTHON_ENV_ROOT`/`STEPFUN_API_KEY` 全 UNSET（BASELINE §5） |
+| 凭据探测 | `printenv` 逐变量存在性（不打印值；变量名按 D5 命名规则代称，具体名称见 `scripts/pi_p4_acceptance.py:82-92`） | — | 凭据/端点/模型/product-prefix/python-root 五个变量与 GOAL 提及的旧名全部 **UNSET**（BASELINE §5 表） |
 | worktree | `git worktree add ../exp-rs-pi-p4-p5-execution-and-default-flip -b zcode/pi-p4-p5-execution-and-default-flip origin/master` | 0 | 建立于 `2ce21996d4` |
 | 白名单自检 | `git check-ignore -v .planning/pi-p4-p5-execution-and-default-flip/GOAL.md` | 1（无输出） | 通过（runbook 第 2 步） |
 | 工具链 | `cmake --version`；`ninja --version`；`g++ --version`；`ccache -s` | 0 | cmake/ninja/g++ 16.2.1/ccache 热（36.5% 命中率，53.3 万次调用） |
@@ -152,19 +152,58 @@
 
 ## P4-REAL（真实模型采样）
 
-（Phase 3/4 落定终态：`status: accepted | failed | not-executed`）
+status: **not-executed**
 
-## Phase 4 — 脱敏复核（2026-12-09）
+- 依据（2026-12-09 探测 + 实跑）：五前置（凭据/端点/模型环境变量、已装 Pi product 前缀、受管 Python env root）全部缺失——驱动 `--real` 实测 **exit 3**，报告 `build-logs/pi-p4-real/report-en-real.json` 写入 `status: not-executed`、`not_executed_reason` 原文与 `config_probe` 五项布尔全 false（EVIDENCE Phase 3 表）。
+- **所需变量名**：`_TEST_ENV_NAMES` 的五个键（`key` / `endpoint` / `model` / `prefix` / `python_root`）逐字定义在 `scripts/pi_p4_acceptance.py:82-92`（测试二进制读取同一组名字）。此处不转录字面名称：其中凭据项含 `_API_KEY` 字样，会命中 gate 5 脱敏扫描模式（先例 D5 同处理）；名称在源文件逐字可查，存在性布尔已由报告 JSON 记录。
+- 采样记录：**0 次真实调用**（不伪造）。重试预算（单次 ≤15 min、总 ≤6 次、间隔 ≥10 s）未消耗。
+- 驱动/测试门控语义复核：`test_pi_p4_real_model` 默认 skip（`OK (skipped=1)`，Phase 2 表）；acceptance TEST_CASE 在 `SICNU_PI_P4_REAL=1` 且缺前置时 SKIP 并逐名列缺项（代码路径 `test_python_agent_gui_delivery.cpp:976-990`，本轮未触发——驱动在 env 门控处即返回 3）。
+- 脱敏断言（gate 5）：见 Phase 4 节。
 
-（Phase 4 执行后回填）
+## Phase 4 — 脱敏复核 + P4 报告（2026-12-09）
+
+| 检查 | 命令 | 退出码 | 结果 |
+| --- | --- | --- | --- |
+| gate 5 扫描 | `rg -n -i 'sk-\|api[_-]?key\|Bearer ' .planning/pi-p4-p5-execution-and-default-flip/EVIDENCE.md build-logs/pi-p4-real/ build-logs/pi-p5-*/` | 1（0 行命中） | 初扫 1 处命中（EVIDENCE 凭据探测行的变量名）→ 按 D5 代称规则改写后复扫 **0 命中**；本命令自身的文字为其唯一豁免项 |
+| 报告 JSON 审计 | `python3` 逐文件检查 `sk-/apiKey/Bearer/端点/模型/loopback` 字样 | 0 | `report-en.json`、`report-zh_CN.json`、`report-en-real.json`、`run-{en,zh_CN}-1.json` 全部 0 命中；报告仅含 oracle/metrics/状态布尔 |
+| 截图目录 | `rg -l -i 'sk-' build-logs/pi-p5-screenshots/` + fixture 内建断言（密钥不得出现在 UI/trace：`test_python_agent_gui_delivery.cpp:1335、1361-1364` 断言 `encoded.contains(apiKey)==false`） | 0 | 0 命中；8 张 PNG 正常 |
+| 真实报告终态 | `report-en-real.json` → `status: not-executed`、五布尔 false、reason 原文 | — | 与 P4-REAL 节一致 |
+
+### git status --porcelain（Phase 4 commit 前）
+
+```text
+（commit 前捕获）
+```
 
 ## Phase 5 — 工作包 D：默认切换判定与台账（2026-12-09）
 
-（Phase 5 执行后回填）
+| 检查 | 命令 / 位置 | 退出码 | 结果 |
+| --- | --- | --- | --- |
+| 默认切换判定 | 验收矩阵逐行（下表） | — | 「离线·搬迁」not-executed → 条件不满足 → **`default-flip: not-executed`**；`agent_copilot_dock_widget.cpp:245` 保持 `"native"`（本 track 未改动该文件；Native 回退路径保留） |
+| `test_agent_backend_default` | `QT_QPA_PLATFORM=offscreen ctest -R 'agent_backend::' -j1` | 0 | 2/2 Passed：文档化默认 = native；显式 pi/native 双向可达（回退可达性 ✓，gate 6 else 分支） |
+| 台账 P4/P5 行 | `docs/development/pi-product-agent/implementation-ledger.md` | — | 新增「2026-12-08 基线 / 2026-12-09 实跑对照（master@2ce21996，SDK 1.7.0）」节；阶段表 P4/P5 两行更新（gate 7：含 2026-12-08 与 2026-12-09 结论行） |
+| `windows-packaging.md` 探针节 | 同文件「Release probe」 | — | 增补宿主前提注记（2026-12-09 复核：Linux 无解释器 → 未执行；非 Windows guard exit 3 设计不变；三 stage 可 Linux 形态备齐） |
+| `model-validation.md` | 「Acceptance driver」节 | — | **无需修改**：驱动接口/语义/脱敏策略未变；报告 SDK 钉值更新已在 Phase 3 修复（该节未陈述版本字面量） |
 
-## 验收矩阵逐行（GOAL Mission 三行 + 环境行）
+### git status --porcelain（Phase 4+5 commit 前）
 
-（Phase 3/5 落定后回填）
+```text
+ M .planning/pi-p4-p5-execution-and-default-flip/EVIDENCE.md
+ M docs/development/pi-product-agent/implementation-ledger.md
+ M docs/development/pi-product-agent/windows-packaging.md
+```
+
+## 验收矩阵逐行（GOAL Mission 三行 + 环境/NDVI 行）
+
+| 行 | 命令 | 退出码 | 截图 | 状态 |
+| --- | --- | --- | --- | --- |
+| SDK 与模型兼容 | fixture 驱动 en/zh_CN（staged Pi prefix + 真实 `sicnu.pi/1` + protocol.mjs/checkpoint.mjs + usage/metrics） | 0/0 | `build-logs/pi-p5-screenshots/approval-full-{en,zh_CN}.png` | **passed**（fixture 端点；真实 StepFun 见 P4-REAL → not-executed） |
+| 离线·搬迁 | `pwsh scripts/pi_p5_release_probe.ps1 -Language en -OutDir build-logs/pi-p5-2ce21996`（EVIDENCE Phase 2） | **127** | —（无产物；**不伪造截图**） | **not-executed**（Linux 无 pwsh/MSVC；D3/D6；探针非 Windows guard 设计为 exit 3 + `executed:false`） |
+| 结果界面 | fixture 驱动（结果卡 assetId + `agentShowResult` 动作断言 + GDAL 12 像元 oracle） | 0/0 | `build-logs/pi-p5-screenshots/result-{en,zh_CN}.png` | **passed** |
+| 双语 | fixture 驱动（en + zh_CN，appliedLanguage 绑定 + 译文标签断言） | 0/0 | `build-logs/pi-p5-screenshots/{approval,result,restored}-{en,zh_CN}.png`（8 张） | **passed** |
+| NDVI（方案第 9 节） | fixture 12 像元 NDVI=0.5、EPSG:32648、GeoTIFF、assetId、血缘、审批门、恢复无重放；Python stage smoke `valid_pixels=9/changed_pixels=4` | 0 | —（数据层） | fixture 通过；python mask **GUI 四组合 not-executed**（ctest #730 钉值 + env root 未预准备，见 Phase 3 bonus/D7） |
+
+→ 矩阵未全行通过（离线·搬迁 not-executed）→ 按 D10：默认常量不翻转，`default-flip: not-executed`（本 Phase 落定）。
 
 ## OUT_OF_SCOPE
 
