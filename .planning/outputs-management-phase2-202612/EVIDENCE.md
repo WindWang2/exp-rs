@@ -138,3 +138,14 @@ An end-to-end stdio smoke of `resources/subscribe` against the DESKTOP binary (`
 `ctest -R 'test_mcp_resources_subscribe|test_output_catalog_index|test_output_catalog$|test_output_catalog::|test_output_export_split_resume|test_results_panel_preview_dnd|cli_outputs|test_asset_output_tools|test_mcp_resources$|test_mcp_resources::|test_results_panel$|test_results_panel::|test_output_retention|test_theme_selector_parity|test_output_committer' -j1`
 
 → **100% tests passed out of 71** (log `logs/ctest-final3.log`). `git status --porcelain` at this point: (pasted below, then committed).
+
+## Phase 9 — rebase / push / PR (final)
+
+| Step | Command | Result |
+| --- | --- | --- |
+| Rebase | `git fetch origin --prune && git rebase origin/master` | origin/master unchanged (`2ce21996`); branch up to date |
+| Existence assertions (re-run) | goal-template two commands | both **empty output** (PASS) |
+| Push | `git push -u origin zcode/outputs-management-phase2-202612` | exit 0, new branch tracked |
+| PR | `gh pr create --base master --head zcode/outputs-management-phase2-202612 --title "feat: 产物管理二期——MCP 资源订阅推送、反向索引、分卷与续传导出、预览与拖放" --body-file …/PR_BODY.md` | **https://github.com/WindWang2/exp-rs/pull/2323** |
+
+Runbook terminal state: PR created, **not merged**; worktree retained until merge.
