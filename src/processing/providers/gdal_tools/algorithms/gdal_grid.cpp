@@ -4,6 +4,7 @@
 #include <processing/qgsprocessingparameters.h>
 #include <qgsvectorlayer.h>
 
+#include <cmath>
 void GdalGridAlgorithm::initAlgorithm(const QVariantMap &configuration)
 {
     addInputVectorLayerParameter("INPUT", "Input point vector layer");
@@ -84,13 +85,18 @@ QStringList GdalGridAlgorithm::buildArgs(const QVariantMap &parameters,
 
     if (parameters.contains("PIXEL_SIZE") && !parameters.value("PIXEL_SIZE").toString().isEmpty()) {
         double pixelSize = parameters.value("PIXEL_SIZE").toDouble();
-        if (pixelSize > 0) {
-            if (!extentProvided) {
-                throw QgsProcessingException(
-                    QObject::tr("PIXEL_SIZE requires EXTENT to be specified (-tr needs -txe/-tye)"));
-            }
-            args << "-tr" << QString::number(pixelSize, 'g', 15) << QString::number(pixelSize, 'g', 15);
+        if (!std::isfinite(pixelSize) || pixelSize <= 0.0) {
+            // gdal_grid's implicit raster size is an implementation default,
+            // not a user-declared analysis grid. Refuse it instead of writing
+            // a silently arbitrary-resolution product.
+            throw QgsProcessingException(
+                QObject::tr("PIXEL_SIZE must be a finite value greater than zero"));
         }
+        if (!extentProvided) {
+            throw QgsProcessingException(
+                QObject::tr("PIXEL_SIZE requires EXTENT to be specified (-tr needs -txe/-tye)"));
+        }
+        args << "-tr" << QString::number(pixelSize, 'g', 15) << QString::number(pixelSize, 'g', 15);
     }
 
     args << vectorLayerSource(parameters.value("INPUT"));

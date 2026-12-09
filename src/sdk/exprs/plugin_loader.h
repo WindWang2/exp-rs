@@ -83,6 +83,10 @@ struct LoadedPlugin
     /// take() so a transferred handle still honours the shutdown contract.
     bool initialized = false;
     bool shutdownCalled = false;
+    /// Per-load HostServices facade passed to initialize(). Plugins commonly
+    /// retain the reference they receive, so ownership travels with the
+    /// loaded plugin through take() and is released only by unload().
+    std::shared_ptr<HostServicesV1> hostServices;
 };
 
 class PluginLoader
@@ -103,6 +107,10 @@ public:
     /// On success returns true and stores the handle; the instance is
     /// owned by the loader (see take()).
     bool load( const PluginRecord &record, HostServicesV1 &services,
+               PluginContributionSink &sink, PluginDiagnosticLog &log );
+    /// Shared-ownership form: the per-load facade keeps @p services alive as
+    /// long as the loaded plugin may retain the initialize() reference.
+    bool load( const PluginRecord &record, std::shared_ptr<HostServicesV1> services,
                PluginContributionSink &sink, PluginDiagnosticLog &log );
 
     /// Calls shutdown() and unloads the library.

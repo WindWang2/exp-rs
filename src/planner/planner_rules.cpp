@@ -7,17 +7,12 @@ namespace sicnu::planner {
 
 namespace {
 
-// Staged spine per goal kind: import → (alignment gate) → (calibration gate)
-// → analyze → verify → publish. Conditional gates are inserted by the core
-// only when their condition fires (grid mismatch / numeric-domain bridge).
-const std::vector<RuleStage> kCommonSpine = {
-    { "import", "data_import", true },
-    { "preprocess", "alignment", false },   // gate: cross-scene grid mismatch
-    { "preprocess", "calibration", false }, // gate: numeric-domain bridge needed
-    { "analyze", "analysis", true },
-    { "verify", "verification", false },    // gate: acceptance criteria / quality requirements
-    { "publish", "publication", true },
-};
+// NOTE: the ruleStagesForGoalKind spine skeleton was removed — it had no
+// callers: buildCandidatePlan in the planner core materializes the
+// import/align/calibrate/analyze/verify/publish sequence directly (with the
+// conditional gates inlined at their conditions). A "single definition"
+// nothing reads is not a definition; when the spine becomes data-driven the
+// table returns here WITH its consumer.
 
 const std::map<std::string, std::vector<std::string>> kAnalysisOutputs = {
     { "measurement", { "index", "probability", "count", "table" } },
@@ -30,21 +25,6 @@ const std::map<std::string, std::vector<std::string>> kAnalysisOutputs = {
 };
 
 } // namespace
-
-const std::vector<RuleStage> &ruleStagesForGoalKind( const std::string &goalKind )
-{
-    // Every known goal kind currently shares the common spine; the map keyed
-    // lookup keeps per-kind divergence possible without reshaping callers.
-    static const std::map<std::string, std::vector<RuleStage>> kSpines = {
-        { "measurement", kCommonSpine },  { "classification", kCommonSpine },
-        { "change", kCommonSpine },       { "monitoring", kCommonSpine },
-        { "detection", kCommonSpine },    { "temporal_analysis", kCommonSpine },
-        { "map_product", kCommonSpine },
-    };
-    static const std::vector<RuleStage> kEmpty;
-    const auto it = kSpines.find( goalKind );
-    return it == kSpines.end() ? kEmpty : it->second;
-}
 
 const std::vector<std::string> &allowedAnalysisOutputsForGoalKind( const std::string &goalKind )
 {

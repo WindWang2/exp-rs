@@ -13,6 +13,10 @@
 #include <qgsspatialindex.h>
 #include <qgswkbtypes.h>
 #include <cmath>
+#include <algorithm>
+#include <map>
+#include <utility>
+#include <vector>
 
 const QString VectorDistanceMatrixAlgorithm::INPUT = QStringLiteral( "INPUT" );
 const QString VectorDistanceMatrixAlgorithm::TARGET_LAYER = QStringLiteral( "TARGET_LAYER" );

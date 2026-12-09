@@ -130,7 +130,7 @@ QString ToolPathManager::otbToolPath(const QString &appName) const
     if ( const QString appBinPath = findInAppDir( "tools/otb/bin", cliName ); !appBinPath.isEmpty() )
         return appBinPath;
 
-    // 5. App directory relative to binary (for development builds)
+    // 4. App directory relative to binary (for development builds)
     QString appDir = QCoreApplication::applicationDirPath();
     for ( const QString &devDir : {
               QDir( appDir ).filePath( QStringLiteral( "tools/otb" ) ),
@@ -144,19 +144,19 @@ QString ToolPathManager::otbToolPath(const QString &appName) const
             return QDir::cleanPath( devPath );
     }
 
-    // 6. Environment variable
+    // 5. Environment variable
     if ( const QString envPath = findInEnv( "SICNU_OTB_PATH", cliName ); !envPath.isEmpty() )
         return envPath;
     const QString envDir = QProcessEnvironment::systemEnvironment().value( QStringLiteral( "SICNU_OTB_PATH" ) );
     if ( const QString envBinPath = findOtbCliInDirectory( envDir, cliName ); !envBinPath.isEmpty() )
         return envBinPath;
 
-    // 7. Build-tree bin/ (otbcli_* emitted next to otbApplicationLauncherCommandLine)
+    // 6. Build-tree bin/ (otbcli_* emitted next to otbApplicationLauncherCommandLine)
     const QString buildBin = QDir( QCoreApplication::applicationDirPath() ).filePath( QStringLiteral( "../bin" ) );
     if ( const QString devTool = findOtbCliInDirectory( buildBin, cliName ); !devTool.isEmpty() )
         return QDir::cleanPath( devTool );
 
-    // 8. System PATH (fallback)
+    // 7. System PATH (fallback)
     return findInSystemPath(cliName);
 }
 

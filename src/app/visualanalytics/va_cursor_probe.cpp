@@ -8,7 +8,6 @@
 
 #include <QDateTime>
 #include <QMetaType>
-#include <QPointer>
 #include <QTimer>
 
 #include <qgscoordinatetransform.h>
@@ -19,20 +18,37 @@
 #include <qgsrasterlayer.h>
 
 #include <cmath>
+#include <memory>
+#include <mutex>
 
 #include "geospatial/raster/raster_reader.h"
 
 namespace sicnu::app::va
 {
 
+struct VaCursorProbe::CompletionState
+{
+    std::mutex mutex;
+    bool alive = true;
+};
+
 VaCursorProbe::VaCursorProbe( RasterProvider provider, QObject *parent )
     : QObject( parent )
+    , m_completionState( std::make_shared<CompletionState>() )
     , m_provider( std::move( provider ) )
 {
 }
 
 VaCursorProbe::~VaCursorProbe()
 {
+    // Close the completion gate before teardown begins. A worker which is
+    // already inside marshalTo() finishes while the object is still alive;
+    // every later worker observes alive=false and never dereferences the raw
+    // receiver pointer it carries only as an opaque hand-off.
+    {
+        const std::lock_guard<std::mutex> lock( m_completionState->mutex );
+        m_completionState->alive = false;
+    }
     cancel();
 }
 
@@ -123,9 +139,10 @@ void VaCursorProbe::startPending()
         return RsScanPool::instance().isStale( generation, this );
     };
 
-    QPointer<VaCursorProbe> self( this );
+    VaCursorProbe *probe = this;
+    const std::shared_ptr<CompletionState> completionState = m_completionState;
     RsScanPool::instance().pool().start(
-      [self, generation, pathUtf8, x, y, band, stale]() {
+      [probe, completionState, generation, pathUtf8, x, y, band, stale]() {
           // Pool thread: 1×1 read through the geospatial contract seam.
           QString message;
           bool ok = false;
@@ -220,19 +237,27 @@ void VaCursorProbe::startPending()
               message = QString::fromUtf8( e.what() );
           }
 
+          // Never dereference a guarded pointer on the pool thread to obtain
+          // the marshaling receiver: the object may be destroyed between that
+          // check and invokeMethod(). The shared gate is destructor-synchronized;
+          // while it is held the probe either is alive or is known to be gone.
+          // Once invokeMethod() has accepted the queued call, Qt discards it if
+          // the receiver is destroyed before delivery, so the callback itself
+          // can only run on the living probe's own thread.
+          const std::lock_guard<std::mutex> completionLock( completionState->mutex );
+          if ( !completionState->alive )
+              return;
           ui_callback::marshalTo(
-            self.data(), [self, generation, ok, noData, value, band, message]() {
-                if ( !self )
-                    return;
-                if ( RsScanPool::instance().isStale( generation, self.data() ) )
+            probe, [probe, generation, ok, noData, value, band, message]() {
+                if ( RsScanPool::instance().isStale( generation, probe ) )
                 {
-                    ++self->m_stats.staleDrops;
+                    ++probe->m_stats.staleDrops;
                     return;
                 }
-                self->m_busy.store( false, std::memory_order_release );
-                ++self->m_stats.delivered;
-                emit self->sampled( ok, value, band, noData, message );
-                self->startPending(); // drain a request folded in meanwhile
+                probe->m_busy.store( false, std::memory_order_release );
+                ++probe->m_stats.delivered;
+                emit probe->sampled( ok, value, band, noData, message );
+                probe->startPending(); // drain a request folded in meanwhile
             } );
       } );
 }

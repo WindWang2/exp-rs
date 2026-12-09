@@ -121,14 +121,37 @@ QVariantMap VectorExtractByLocationAlgorithm::processAlgorithm( const QVariantMa
 
         auto candidateIds = spatialIndex.intersects( feat.geometry().boundingBox() );
 
+        const auto geometryForId = [&intersectGeometries]( QgsFeatureId fid ) -> const QgsGeometry & {
+            const auto geomIt = intersectGeometries.find( fid );
+            if ( geomIt == intersectGeometries.end() )
+                throw QgsProcessingException( QObject::tr( "Spatial index returned an unknown intersect feature id" ) );
+            return geomIt->second;
+        };
+        const auto predicateResult = [this]( QgsGeometry inputGeom, const QgsGeometry &otherGeom, int idx ) -> bool {
+            bool result = false;
+            switch ( idx )
+            {
+                case 0: result = inputGeom.intersects( otherGeom ); break;
+                case 1: result = inputGeom.contains( otherGeom ); break;
+                case 2: result = inputGeom.within( otherGeom ); break;
+                case 3: result = inputGeom.equals( otherGeom ); break;
+                case 4: result = inputGeom.touches( otherGeom ); break;
+                case 5: result = inputGeom.overlaps( otherGeom ); break;
+                case 6: result = inputGeom.crosses( otherGeom ); break;
+                case 7: result = !inputGeom.intersects( otherGeom ); break;
+            }
+            if ( !result && !inputGeom.lastError().isEmpty() )
+                throw QgsProcessingException( QObject::tr( "Location predicate evaluation failed: %1" ).arg( inputGeom.lastError() ) );
+            return result;
+        };
+
         bool match = false;
         if ( predicateIdx == 7 ) // disjoint
         {
             match = true;
             for ( QgsFeatureId fid : candidateIds )
             {
-                const QgsGeometry &interGeom = intersectGeometries[fid];
-                if ( feat.geometry().intersects( interGeom ) )
+                if ( !predicateResult( feat.geometry(), geometryForId( fid ), 7 ) )
                 {
                     match = false;
                     break;
@@ -139,17 +162,7 @@ QVariantMap VectorExtractByLocationAlgorithm::processAlgorithm( const QVariantMa
         {
             for ( QgsFeatureId fid : candidateIds )
             {
-                const QgsGeometry &interGeom = intersectGeometries[fid];
-                switch ( predicateIdx )
-                {
-                    case 0: match = feat.geometry().intersects( interGeom ); break;
-                    case 1: match = feat.geometry().contains( interGeom ); break;
-                    case 2: match = feat.geometry().within( interGeom ); break;
-                    case 3: match = feat.geometry().equals( interGeom ); break;
-                    case 4: match = feat.geometry().touches( interGeom ); break;
-                    case 5: match = feat.geometry().overlaps( interGeom ); break;
-                    case 6: match = feat.geometry().crosses( interGeom ); break;
-                }
+                match = predicateResult( feat.geometry(), geometryForId( fid ), predicateIdx );
                 if ( match )
                     break;
             }

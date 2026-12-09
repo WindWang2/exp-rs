@@ -13,6 +13,13 @@
 // InvalidInputData, runtime verdict → InvalidInputData, load →
 // ComputationError) and the cancellation behavior are inherited verbatim from
 // the historical rs:infer implementation.
+//
+// The implementation additionally publishes product metadata beyond that
+// inherited key list — classPixelCounts + classes for Labels/Mask products,
+// inputGrids grid provenance, ensemble_members provenance, provider selection
+// trails and batchReductions. Those keys are additive (no consumer of the
+// compatibility keys can break), but they ARE part of the emitted payload:
+// treat this comment's key list as the inherited floor, not the ceiling.
 #pragma once
 
 #include "operators/framework/model_catalog.h"

@@ -4,6 +4,8 @@
 #include <processing/qgsprocessingparameters.h>
 #include <qgsrasterlayer.h>
 
+#include <cmath>
+
 void GdalFillNodataAlgorithm::initAlgorithm(const QVariantMap &configuration)
 {
     addInputRasterLayerParameter("INPUT", "Input raster layer");
@@ -31,11 +33,15 @@ QStringList GdalFillNodataAlgorithm::buildArgs(const QVariantMap &parameters,
 
     QStringList args;
 
-    if (parameters.contains("MAX_DISTANCE") && !parameters.value("MAX_DISTANCE").toString().isEmpty()) {
-        double maxDist = parameters.value("MAX_DISTANCE").toDouble();
-        if (maxDist > 0) {
-            args << "-md" << QString::number(maxDist);
+    if (parameters.contains("MAX_DISTANCE") && !parameters.value("MAX_DISTANCE").isNull()
+        && !parameters.value("MAX_DISTANCE").toString().isEmpty()) {
+        const double maxDist = parameters.value("MAX_DISTANCE").toDouble();
+        if (!std::isfinite(maxDist) || maxDist < 0.0) {
+            throw QgsProcessingException(QObject::tr("MAX_DISTANCE must be a finite, non-negative value"));
         }
+        // Zero is an explicit user choice and must reach the tool; omitting
+        // -md silently reverts gdal_fillnodata to its own default (100 px).
+        args << "-md" << QString::number(maxDist, 'g', 15);
     }
 
     if (parameters.contains("SMOOTH_ITERATIONS") && !parameters.value("SMOOTH_ITERATIONS").toString().isEmpty()) {

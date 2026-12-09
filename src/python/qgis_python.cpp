@@ -741,14 +741,23 @@ bool QgisPython::evalString(const QString &expression, QString &result, QString 
 
     // Convert result to string
     PyObject *strResult = PyObject_Str(pyResult);
+    bool converted = false;
     if (strResult) {
         const char *str = PyUnicode_AsUTF8(strResult);
         if (str) {
             result = QString::fromUtf8(str);
+            converted = true;
         }
         Py_DECREF(strResult);
     }
     Py_DECREF(pyResult);
+
+    if (!converted) {
+        PyErr_Clear();
+        PyGILState_Release(gilState);
+        error = "Python result could not be converted to a UTF-8 string";
+        return false;
+    }
 
     PyGILState_Release(gilState);
     return true;
@@ -822,7 +831,16 @@ bool QgisPython::runFile(const QString &filePath, QString &error)
             error = "Script is not valid " + codecName + ": " + filePath;
             return false;
         }
-        utf8Source = decoded.toUtf8();
+        // The bytes handed to PyCompileString are UTF-8 after transcoding.
+        // Rewrite the PEP 263 cookie as well; otherwise CPython's tokenizer
+        // honors the stale codec name and decodes those UTF-8 bytes a second
+        // time, producing mojibake string literals.
+        QString rewritten = decoded;
+        QString cookieLine = headLines.at( line );
+        QString utf8CookieLine = cookieLine;
+        utf8CookieLine.replace( codecName, QStringLiteral( "utf-8" ) );
+        rewritten.replace( cookieLine, utf8CookieLine );
+        utf8Source = rewritten.toUtf8();
         break;
     }
 
@@ -922,6 +940,9 @@ bool QgisPython::importPackage(const QString &packageName)
 {
     if (!m_initialized)
         return false;
+    static const QRegularExpression packageNameRE( QStringLiteral( "^[A-Za-z_]\\w*(\\.[A-Za-z_]\\w*)*$" ) );
+    if ( !packageNameRE.match( packageName ).hasMatch() )
+        return false;
 
     QString code = QString("import %1").arg(packageName);
     QString error;
@@ -931,6 +952,9 @@ bool QgisPython::importPackage(const QString &packageName)
 bool QgisPython::isPackageAvailable(const QString &packageName) const
 {
     if (!m_initialized)
+        return false;
+    static const QRegularExpression packageNameRE( QStringLiteral( "^[A-Za-z_]\\w*(\\.[A-Za-z_]\\w*)*$" ) );
+    if ( !packageNameRE.match( packageName ).hasMatch() )
         return false;
 
     // Expression form only — evalString uses Py_eval_input (no statements/imports).

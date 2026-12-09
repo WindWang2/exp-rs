@@ -139,7 +139,9 @@ struct ExprsDlState
 
 inline ExprsDlState &exprsDlState()
 {
-    static ExprsDlState state;
+    // POSIX dlerror() state is per-thread. A process-global slot would let
+    // concurrent loaders overwrite or consume one another's error strings.
+    static thread_local ExprsDlState state;
     return state;
 }
 

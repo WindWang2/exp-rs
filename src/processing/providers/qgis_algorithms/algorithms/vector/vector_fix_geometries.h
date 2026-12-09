@@ -49,6 +49,7 @@ protected:
         long long total = source->featureCount();
         long long current = 0;
         long long fixedCount = 0;
+        long long failedCount = 0;
 
         while (it.nextFeature(feat)) {
             if (feedback->isCanceled()) break;
@@ -59,9 +60,18 @@ protected:
                 QgsGeometry geom = feat.geometry();
                 if (!geom.isGeosValid()) {
                     QgsGeometry fixed = geom.makeValid();
-                    if (!fixed.isNull()) {
+                    if (!fixed.isNull() && fixed.isGeosValid()) {
                         feat.setGeometry(fixed);
                         fixedCount++;
+                    } else {
+                        // Do not present an unrepairable geometry as if the
+                        // output had been fixed. Count it in feedback and skip
+                        // it rather than silently exporting broken geometry.
+                        failedCount++;
+                        if (!fixed.lastError().isEmpty())
+                            feedback->reportError(QObject::tr("Failed to make feature %1 valid: %2")
+                                                      .arg(feat.id()).arg(fixed.lastError()));
+                        continue;
                     }
                 }
             }
@@ -70,6 +80,8 @@ protected:
         }
 
         feedback->pushInfo(QObject::tr("Fixed %1 geometries").arg(fixedCount));
+        if (failedCount > 0)
+            feedback->pushWarning(QObject::tr("%1 invalid geometry(ies) could not be repaired and were omitted").arg(failedCount));
 
         QVariantMap results;
         results[QStringLiteral("OUTPUT")] = dest;

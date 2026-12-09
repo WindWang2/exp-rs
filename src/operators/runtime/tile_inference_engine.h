@@ -61,12 +61,31 @@ struct GridProvenance
 /// grid; safe to narrow: the return value is always <= INT_MAX.
 int checkedTileCount( int rasterW, int rasterH, int tileSize );
 
+/// Raster-task output mode (Platform 4.0, manifest `output.format`).
+/// Probability keeps the historical float32 per-class stack; the derived
+/// modes collapse the class planes of the FIRST head into ONE band.
+/// (Declared before TileInferenceStats: the stats carry the RESOLVED mode.)
+enum class RasterOutputMode
+{
+  Probability, ///< "" | "probability": float32 class stack (default; the regression/embedding path)
+  Labels,      ///< "labels": argmax → label raster (Byte ≤255 classes, else UInt16) + palette metadata
+  Mask,        ///< "mask": binary 0/1 Byte (C==1: plane ≥ threshold; C>1: argmax ≠ 0)
+  Confidence   ///< "confidence": float32 top-1 probability band
+};
+
 /// Geometry + counters describing one engine run (also feeds estimates).
 struct TileInferenceStats
 {
   int tileSize = 0;       ///< core tile edge used (px)
   int halo = 0;           ///< halo radius per side (px)
   int batchSize = 1;
+  /// The output mode the engine actually executed — AFTER the contract
+  /// resolver fell the defaulting request (Probability-as-auto) back to the
+  /// manifest's output.format. Consumers that key product semantics off the
+  /// mode (class naming, pixel counts) must read THIS, not the raw request:
+  /// a manifest-defaulted Labels run used to publish its class domain
+  /// nameless because the request token still read Probability.
+  RasterOutputMode outputMode = RasterOutputMode::Probability;
   int tilesPlanned = 0;
   int tilesProcessed = 0;
   int tilesSkippedNoData = 0; ///< tiles whose forward pass was skipped (all core pixels nodata, #705)
@@ -98,17 +117,6 @@ struct TileInferenceStats
   /// grid facts the engine verified — or advisories it recorded). Null when
   /// the manifest declares no `eo` section.
   Json::Value eoPreflight;
-};
-
-/// Raster-task output mode (Platform 4.0, manifest `output.format`).
-/// Probability keeps the historical float32 per-class stack; the derived
-/// modes collapse the class planes of the FIRST head into ONE band.
-enum class RasterOutputMode
-{
-  Probability, ///< "" | "probability": float32 class stack (default; the regression/embedding path)
-  Labels,      ///< "labels": argmax → label raster (Byte ≤255 classes, else UInt16) + palette metadata
-  Mask,        ///< "mask": binary 0/1 Byte (C==1: plane ≥ threshold; C>1: argmax ≠ 0)
-  Confidence   ///< "confidence": float32 top-1 probability band
 };
 
 /// Typed preflight for derived output modes against the head-0 contract
@@ -325,8 +333,11 @@ class TileInferenceEngine
     static int effectiveHalo( const ModelInfo &model );
 
     /// Platform 3.0: budget-aware batch size. Clamps the manifest batch by the
-    /// VRAM budget (GPU) / a conservative RAM share (CPU) given the per-sample
-    /// working set; never returns < 1.
+    /// VRAM budget (GPU) given the per-sample working set; never returns < 1.
+    /// CPU execution is deliberately NOT clipped here — host-RAM admission is
+    /// the TaskCenter/estimateExecution seam's authority (this function's
+    /// arithmetic only answers the device-memory question, and inventing a
+    /// second RAM share would double-count the admission).
     static int effectiveBatchSize( const ModelInfo &model,
                                    const ModelHardwareCapabilities &hw,
                                    int tilePx, int fedChannels );
@@ -392,8 +403,12 @@ class TileInferenceEngine
                                                const std::string &tensorName );
 
     /// True when the pending batch holds at least one tile and every tile has
-    /// zero valid (finite in all bands) core pixels — the forward pass can be
-    /// skipped and NoData written directly (#705).
+    /// zero valid core pixels — the forward pass can be skipped and NoData
+    /// written directly (#705). "Valid" here is the engine's deliberate
+    /// ANY-band-finite semantics (a core pixel is invalid only when no fed
+    /// band sees a finite non-sentinel value there), NOT all-bands-finite:
+    /// the coverage gate and the skip accounting in run()/runMultiInput use
+    /// the same definition.
     static bool batchIsAllNoData( const std::vector<int> &validPixelCounts );
 
     // --- Platform 9.0 (M3): feed identity fingerprint ------------------------

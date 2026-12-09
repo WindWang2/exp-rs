@@ -297,9 +297,11 @@ private:
 class PluginServicesFacade : public HostServicesV1
 {
 public:
-    PluginServicesFacade( HostServicesV1 &base, std::string pluginDirectory )
+    PluginServicesFacade( HostServicesV1 &base, std::string pluginDirectory,
+                          std::shared_ptr<HostServicesV1> baseOwner = {} )
         : mBase( base )
         , mPluginDirectory( std::move( pluginDirectory ) )
+        , mBaseOwner( std::move( baseOwner ) )
     {
     }
     std::string tempDirectory() const override { return mBase.tempDirectory(); }
@@ -314,6 +316,9 @@ public:
 private:
     HostServicesV1 &mBase;
     std::string mPluginDirectory;
+    // Optional owner for callers that hold services collectively. The facade
+    // itself may be retained by plugin code for the whole loaded lifetime.
+    std::shared_ptr<HostServicesV1> mBaseOwner;
 };
 
 } // namespace
@@ -359,10 +364,15 @@ bool PluginLoader::probeEntrypoint( const std::string &libraryPath, std::string 
     if ( !handle )
         return false;
     void *symbol = findSymbol( handle, kPluginEntryPointV1 );
-    closeLibrary( handle );
+    const bool closed = closeLibrary( handle );
     if ( !symbol )
     {
         error = "entrypoint symbol '" + std::string( kPluginEntryPointV1 ) + "' not found";
+        return false;
+    }
+    if ( !closed )
+    {
+        error = "library probe could not close the mapped library cleanly";
         return false;
     }
     return true;
@@ -372,9 +382,34 @@ bool PluginLoader::load( const PluginRecord &record, HostServicesV1 &services,
                          PluginContributionSink &sink, PluginDiagnosticLog &log )
 {
     // The facade adds HostServicesV1::pluginDirectory() for this record.
-    PluginServicesFacade servicesFacade( services, record.directory );
+    // Ownership is published into LoadedPlugin on success: plugin code is
+    // ABI-entitled to retain the HostServicesV1& passed to initialize(), so
+    // a stack-local facade would dangle as soon as load() returned.
+    auto servicesFacade = std::make_shared<PluginServicesFacade>( services, record.directory );
     mLoadedSink = &sink;
-    return loadImpl( record, servicesFacade, sink, log );
+    if ( !loadImpl( record, *servicesFacade, sink, log ) )
+        return false;
+    mLoaded.hostServices = std::move( servicesFacade );
+    return true;
+}
+
+bool PluginLoader::load( const PluginRecord &record, std::shared_ptr<HostServicesV1> services,
+                         PluginContributionSink &sink, PluginDiagnosticLog &log )
+{
+    if ( !services )
+    {
+        log.add( makeError( PluginDiagnosticCode::InitializationFailed, record.id(),
+                            "host services are not available" ) );
+        return false;
+    }
+    HostServicesV1 &baseServices = *services;
+    auto servicesFacade =
+        std::make_shared<PluginServicesFacade>( baseServices, record.directory, std::move( services ) );
+    mLoadedSink = &sink;
+    if ( !loadImpl( record, *servicesFacade, sink, log ) )
+        return false;
+    mLoaded.hostServices = std::move( servicesFacade );
+    return true;
 }
 
 bool PluginLoader::loadImpl( const PluginRecord &record, HostServicesV1 &services,
@@ -397,10 +432,10 @@ bool PluginLoader::loadImpl( const PluginRecord &record, HostServicesV1 &service
     // Load-time containment re-check (#756): validation and load read the
     // filesystem at different times, so the entrypoint is re-canonicalized
     // and re-confined immediately before the library is mapped. Fail closed.
+    std::string libraryPath;
     {
-        std::string resolvedLibrary;
         const PathPolicyRejection rejection = PathPolicy::checkPayloadInsideRoot(
-            record.directory, record.manifest.entrypoint, resolvedLibrary );
+            record.directory, record.manifest.entrypoint, libraryPath );
         if ( rejection != PathPolicyRejection::Accepted )
         {
             log.add( makeError( PluginDiagnosticCode::EntrypointOutsideRoot, record.id(),
@@ -411,8 +446,6 @@ bool PluginLoader::loadImpl( const PluginRecord &record, HostServicesV1 &service
             return false;
         }
     }
-
-    const std::string libraryPath = record.directory + "/" + record.manifest.entrypoint;
     std::string loadError;
     void *handle = openLibrary( libraryPath, loadError );
     if ( !handle )
@@ -458,10 +491,34 @@ bool PluginLoader::loadImpl( const PluginRecord &record, HostServicesV1 &service
         return false;
     }
 
-    if ( instance->pluginId() != record.manifest.id )
+    std::string reportedId;
+    bool pluginIdThrew = false;
+    try
+    {
+        reportedId = instance->pluginId();
+    }
+    catch ( const std::exception &exception )
+    {
+        pluginIdThrew = true;
+        log.add( makeError( PluginDiagnosticCode::InitializationFailed, record.id(),
+                            std::string( "pluginId() threw: " ) + exception.what() ) );
+    }
+    catch ( ... )
+    {
+        pluginIdThrew = true;
+        log.add( makeError( PluginDiagnosticCode::InitializationFailed, record.id(),
+                            "pluginId() threw an unknown exception" ) );
+    }
+    if ( pluginIdThrew )
+    {
+        delete instance;
+        closeLibrary( handle );
+        return false;
+    }
+    if ( reportedId != record.manifest.id )
     {
         log.add( makeError( PluginDiagnosticCode::InitializationFailed, record.id(),
-                            "plugin reports id '" + instance->pluginId()
+                            "plugin reports id '" + reportedId
                                 + "' but the manifest declares '" + record.manifest.id + "'" ) );
         delete instance;
         closeLibrary( handle );

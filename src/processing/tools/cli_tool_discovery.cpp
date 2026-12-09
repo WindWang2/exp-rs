@@ -247,7 +247,10 @@ QStringList discoverOtbApplicationNames()
     const QSet<QString> customCommands = customToolCommands();
     for ( const QString &fileName : uniqueSorted( found ) )
     {
-        const QRegularExpressionMatch match = pattern.match( fileName );
+        QString normalizedFileName = fileName;
+        if ( normalizedFileName.endsWith( QStringLiteral( ".exe" ), Qt::CaseInsensitive ) )
+            normalizedFileName.chop( 4 );
+        const QRegularExpressionMatch match = pattern.match( normalizedFileName );
         if ( !match.hasMatch() )
             continue;
 
@@ -284,6 +287,8 @@ QStringList discoverGdalToolNames()
         QString baseName = toolName;
         if ( baseName.endsWith( QStringLiteral( ".py" ), Qt::CaseInsensitive ) )
             baseName.chop( 3 );
+        if ( baseName.endsWith( QStringLiteral( ".exe" ), Qt::CaseInsensitive ) )
+            baseName.chop( 4 );
 
         if ( isExcludedGdalTool( toolName ) || isExcludedGdalTool( baseName )
              || skip.contains( toolName ) || skip.contains( baseName ) )

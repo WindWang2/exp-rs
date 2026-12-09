@@ -50,7 +50,8 @@ QVariantMap VectorAttributeQueryAlgorithm::processAlgorithm( const QVariantMap &
     QgsExpressionContext exprContext;
     exprContext.appendScope( QgsExpressionContextUtils::globalScope() );
     exprContext.appendScope( QgsExpressionContextUtils::projectScope( context.project() ) );
-    expression.prepare( &exprContext );
+    if ( !expression.prepare( &exprContext ) )
+        throw QgsProcessingException( QObject::tr( "Expression preparation error: %1" ).arg( expression.evalErrorString() ) );
 
     QgsFeatureIterator it = source->getFeatures();
     QgsFeature feat;
@@ -69,7 +70,9 @@ QVariantMap VectorAttributeQueryAlgorithm::processAlgorithm( const QVariantMap &
         exprContext.setFeature( feat );
 
         QVariant result = expression.evaluate( &exprContext );
-        if ( !expression.hasEvalError() && result.toBool() )
+        if ( expression.hasEvalError() )
+            throw QgsProcessingException( QObject::tr( "Evaluation error: %1" ).arg( expression.evalErrorString() ) );
+        if ( result.toBool() )
             if ( !sink->addFeature( feat, QgsFeatureSink::FastInsert ) )
                 throw QgsProcessingException( writeFeatureError( sink.get(), parameters, QString() ) );
     }

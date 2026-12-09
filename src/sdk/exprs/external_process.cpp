@@ -543,7 +543,13 @@ std::vector<wchar_t> environmentBlock( const ExternalProcessRequest &request )
         block.push_back( L'\0' );
     }
     if ( block.empty() )
-        return block;
+    {
+        // CreateProcessW interprets a null environment pointer as "inherit
+        // the parent's whole environment". The spawn contract's filtered
+        // environment is explicit even when it contains no entries, so hand
+        // over a real empty block (terminating NULs) instead of nullptr.
+        block.push_back( L'\0' );
+    }
     block.push_back( L'\0' );
     return block;
 }
@@ -729,10 +735,10 @@ ExternalProcessResult ExternalProcess::run( const ExternalProcessRequest &reques
     // Job object: the whole tree dies together (kill-on-close) — the Windows
     // counterpart of the POSIX setsid()+process-group kill.
     HANDLE job = ::CreateJobObjectW( nullptr, nullptr );
-    if ( !job && request.memoryLimitBytes > 0 )
+    if ( !job )
     {
         const DWORD jobError = ::GetLastError();
-        result.error = "memory limit Job Object creation failed with error "
+        result.error = "Job Object creation failed with error "
                        + std::to_string( jobError );
         for ( HANDLE handle : { stdoutRead, stdoutWrite, stderrRead, stderrWrite } )
             ::CloseHandle( handle );
@@ -750,10 +756,10 @@ ExternalProcessResult ExternalProcess::run( const ExternalProcessRequest &reques
         }
         const BOOL limitsApplied = ::SetInformationJobObject(
             job, JobObjectExtendedLimitInformation, &limits, sizeof( limits ) );
-        if ( !limitsApplied && request.memoryLimitBytes > 0 )
+        if ( !limitsApplied )
         {
             const DWORD limitError = ::GetLastError();
-            result.error = "memory limit Job Object configuration failed with error "
+            result.error = "Job Object configuration failed with error "
                            + std::to_string( limitError );
             for ( HANDLE handle : { stdoutRead, stdoutWrite, stderrRead, stderrWrite, job } )
                 ::CloseHandle( handle );
@@ -844,7 +850,7 @@ ExternalProcessResult ExternalProcess::run( const ExternalProcessRequest &reques
 
     // The job holds the process reference for kill-on-close; assigning a
     // suspended process leaves no window where the tree escapes.
-    const auto refuseLimitedChild = [&]( const std::string &message ) {
+    const auto refuseUnsafeChild = [&]( const std::string &message ) {
         result.error = message;
         ::TerminateProcess( processInfo.hProcess, 1 );
         ::WaitForSingleObject( processInfo.hProcess, 5000 );
@@ -855,20 +861,20 @@ ExternalProcessResult ExternalProcess::run( const ExternalProcessRequest &reques
         if ( job )
             ::CloseHandle( job );
     };
-    const BOOL assigned = job ? ::AssignProcessToJobObject( job, processInfo.hProcess ) : FALSE;
-    if ( !assigned && request.memoryLimitBytes > 0 )
+    const bool jobAssigned = job && ::AssignProcessToJobObject( job, processInfo.hProcess ) != 0;
+    if ( !jobAssigned )
     {
         const DWORD assignError = ::GetLastError();
-        refuseLimitedChild( "memory limit Job Object assignment failed with error "
-                            + std::to_string( assignError ) );
+        refuseUnsafeChild( "Job Object assignment failed with error "
+                           + std::to_string( assignError ) );
         return result;
     }
     const DWORD resumeResult = ::ResumeThread( processInfo.hThread );
-    if ( resumeResult == static_cast<DWORD>( -1 ) && request.memoryLimitBytes > 0 )
+    if ( resumeResult == static_cast<DWORD>( -1 ) )
     {
         const DWORD resumeError = ::GetLastError();
-        refuseLimitedChild( "memory limit child resume failed with error "
-                            + std::to_string( resumeError ) );
+        refuseUnsafeChild( "child resume failed with error "
+                           + std::to_string( resumeError ) );
         return result;
     }
     ::CloseHandle( processInfo.hThread );
@@ -878,7 +884,11 @@ ExternalProcessResult ExternalProcess::run( const ExternalProcessRequest &reques
     BoundedSink stdoutSink( result.stdOut, request.stdoutLimitBytes, result.truncatedStdout );
     BoundedSink stderrSink( result.stdErr, request.stderrLimitBytes, result.truncatedStderr );
 
-    const int timeoutSeconds = request.timeoutSeconds > 0 ? request.timeoutSeconds : 3600;
+    const int timeoutSeconds = request.timeoutSeconds > 0
+                                   ? request.timeoutSeconds
+                                   : ( request.timeoutSeconds == 0
+                                           ? std::numeric_limits<int>::max()
+                                           : 3600 );
     const auto deadline = startTime + std::chrono::seconds( timeoutSeconds );
 
     bool cancelled = false;
@@ -894,6 +904,8 @@ ExternalProcessResult ExternalProcess::run( const ExternalProcessRequest &reques
     // always returns (documented: tail output beyond the grace is lost).
     std::chrono::steady_clock::time_point postExitDrainDeadline{};
 
+    try
+    {
     while ( !exited || stdoutOpen || stderrOpen )
     {
         if ( stdoutOpen && !drainPipe( stdoutRead, stdoutSink ) )
@@ -929,7 +941,7 @@ ExternalProcessResult ExternalProcess::run( const ExternalProcessRequest &reques
                 // No SIGTERM equivalent for arbitrary console processes:
                 // forced kill of the whole tree (documented difference).
                 killed = true;
-                if ( job )
+                if ( jobAssigned )
                     ::TerminateJobObject( job, 9 );
                 else
                     ::TerminateProcess( processInfo.hProcess, 9 );
@@ -943,6 +955,27 @@ ExternalProcessResult ExternalProcess::run( const ExternalProcessRequest &reques
             break;
         if ( exited && std::chrono::steady_clock::now() >= postExitDrainDeadline )
             break;
+    }
+    }
+    catch ( ... )
+    {
+        // Caller-supplied output/cancel callbacks must never bypass process
+        // cleanup: force the tree down, wait for the leader, and release
+        // every handle before the exception continues to the caller.
+        if ( !exited )
+        {
+            if ( jobAssigned )
+                ::TerminateJobObject( job, 9 );
+            else
+                ::TerminateProcess( processInfo.hProcess, 9 );
+            ::WaitForSingleObject( processInfo.hProcess, 5000 );
+        }
+        ::CloseHandle( stdoutRead );
+        ::CloseHandle( stderrRead );
+        ::CloseHandle( processInfo.hProcess );
+        if ( job )
+            ::CloseHandle( job );
+        throw;
     }
 
     ::CloseHandle( stdoutRead );
@@ -1007,15 +1040,22 @@ int execvpeCompat( const char *file, char *const argv[], char *const envp[] )
     if ( !pathVal || !pathVal[0] )
         pathVal = "/usr/bin:/bin";
 
-    std::string pathCopy( pathVal );
-    char *save = nullptr;
-    for ( char *dir = strtok_r( pathCopy.data(), ":", &save ); dir;
-          dir = strtok_r( nullptr, ":", &save ) )
+    const std::string pathCopy( pathVal );
+    // strtok_r would skip empty PATH elements, but POSIX gives them meaning:
+    // an empty element is the current working directory ("./program").
+    size_t elementStart = 0;
+    for ( ;; )
     {
-        std::string candidate = std::string( dir ) + "/" + file;
+        const size_t colon = pathCopy.find( ':', elementStart );
+        const size_t elementEnd = colon == std::string::npos ? pathCopy.size() : colon;
+        const std::string dir = pathCopy.substr( elementStart, elementEnd - elementStart );
+        const std::string candidate = ( dir.empty() ? "." : dir ) + "/" + file;
         ::execve( candidate.c_str(), argv, envp );
         if ( errno != ENOENT && errno != ENOTDIR )
             return -1;
+        if ( colon == std::string::npos )
+            break;
+        elementStart = colon + 1;
     }
     errno = ENOENT;
     return -1;
@@ -1421,7 +1461,11 @@ ExternalProcessResult ExternalProcess::run( const ExternalProcessRequest &reques
     // misreported as timedOut (issue #1041, mirrors the Windows
     // kPostExitDrainGraceMs).
     std::chrono::steady_clock::time_point postExitDrainDeadline{};
-    const int timeoutSeconds = request.timeoutSeconds > 0 ? request.timeoutSeconds : 3600;
+    const int timeoutSeconds = request.timeoutSeconds > 0
+                                   ? request.timeoutSeconds
+                                   : ( request.timeoutSeconds == 0
+                                           ? std::numeric_limits<int>::max()
+                                           : 3600 );
     const auto deadline = startTime + std::chrono::seconds( timeoutSeconds );
 
     auto reapStatus = [&]( int status ) {
@@ -1457,6 +1501,8 @@ ExternalProcessResult ExternalProcess::run( const ExternalProcessRequest &reques
         recordUnavailableStatus();
     };
 
+    try
+    {
     while ( true )
     {
         // Drain child output; closed descriptors stop being polled.
@@ -1613,6 +1659,25 @@ ExternalProcessResult ExternalProcess::run( const ExternalProcessRequest &reques
             break;
         }
     }
+    }
+    catch ( ... )
+    {
+        // Caller-supplied output/cancel callbacks must never escape while
+        // the child is still supervised only by this frame: kill the whole
+        // group, reap the leader, and close every pipe before rethrowing.
+        for ( int fd : readFds )
+        {
+            if ( fd >= 0 )
+                ::close( fd );
+        }
+        if ( !reaped )
+        {
+            if ( !exited )
+                signalOwnedProcessGroup( pid, SIGKILL );
+            reapBlocking();
+        }
+        throw;
+    }
 
     for ( int fd : readFds )
     {
@@ -1635,6 +1700,7 @@ ExternalProcessResult ExternalProcess::run( const ExternalProcessRequest &reques
             }
             else
             {
+                result.started = false;
                 result.error = "failed to start '" + request.argv.front() + "'"
                                + ( execFailure ? ": " + std::string( std::strerror( execFailure ) )
                                                : "" );

@@ -149,7 +149,7 @@ protected:
         // Apply z-factor
         if ( std::abs( zFactor - 1.0 ) > 1e-6 )
         {
-            for ( int i = 0; i < demData.size(); ++i )
+            for ( qsizetype i = 0; i < demData.size(); ++i )
             {
                 if ( demData[i] != nodata && !std::isnan( demData[i] ) )
                     demData[i] *= static_cast<float>( zFactor );

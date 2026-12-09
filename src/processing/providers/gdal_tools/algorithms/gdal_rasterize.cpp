@@ -90,6 +90,9 @@ QStringList GdalRasterizeAlgorithm::buildArgs(const QVariantMap &parameters,
             if (templateWkt && templateWkt[0])
                 args << "-a_srs" << QString::fromUtf8(templateWkt);
             GDALClose(hTmpl);
+        } else {
+            throw QgsProcessingException(
+                QObject::tr("Cannot open raster template: %1").arg(tmplSource));
         }
     } else {
         // Use extent and size. A QgsProcessingParameterExtent value can carry

@@ -245,6 +245,27 @@ function(sicnu_add_w4_44_algorithm_test NAME)
   sicnu_discover_tests(${NAME} TEST_PREFIX "${NAME}::")
 endfunction()
 
+# QGIS-core narrow contract lane for tests that exercise processing parameter
+# classes without linking the monolithic processing provider library.
+function(sicnu_add_qgis_core_contract_test NAME)
+  add_executable(${NAME} ${NAME}.cpp)
+  target_link_libraries(${NAME} PRIVATE
+    Catch2::Catch2WithMain
+    Qt6::Core
+    qgis_core
+  )
+  target_include_directories(${NAME} PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}/src/core
+    ${CMAKE_BINARY_DIR}
+    ${CMAKE_BINARY_DIR}/src/core
+  )
+  target_compile_definitions(${NAME} PRIVATE
+    CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+  )
+  sicnu_discover_tests(${NAME} TEST_PREFIX "${NAME}::")
+endfunction()
+
 # Geospatial I/O Foundation 4.0: light test executables. Links only
 # Catch2 + sicnu_geospatial (GDAL + jsoncpp transitively) — no Qt, no QGIS —
 # so the I/O contract suites build and run without the full vendored chain.
@@ -22617,10 +22638,12 @@ foreach(_sicnu_w4_production_test IN ITEMS
       sicnu_add_autonomy_test(${_sicnu_w4_production_test})
     elseif(_sicnu_w4_production_test MATCHES "^(test_geospatial_swarm_w4_31|test_geospatial_swarm_w4_32|test_geospatial_swarm_w4_33|test_app_swarm_w4_17|test_app_swarm_w4_21|test_data_swarm_w4_27|test_data_swarm_w4_28)$")
       sicnu_add_io_test(${_sicnu_w4_production_test})
-    elseif(_sicnu_w4_production_test MATCHES "^(test_mixed_swarm_w4_23|test_mixed_swarm_w4_24|test_mixed_swarm_w4_38|test_operators_swarm_w4_39|test_processing_swarm_w4_42|test_mixed_swarm_w4_34|test_mixed_swarm_w4_41|test_processing_swarm_w4_43|test_mixed_swarm_w4_51)$")
+    elseif(_sicnu_w4_production_test MATCHES "^(test_mixed_swarm_w4_23|test_mixed_swarm_w4_24|test_mixed_swarm_w4_38|test_operators_swarm_w4_39|test_mixed_swarm_w4_40|test_processing_swarm_w4_42|test_mixed_swarm_w4_34|test_mixed_swarm_w4_41|test_processing_swarm_w4_43|test_processing_swarm_w4_47|test_mixed_swarm_w4_48|test_mixed_swarm_w4_50|test_mixed_swarm_w4_51)$")
       sicnu_add_source_contract_test(${_sicnu_w4_production_test})
     elseif(_sicnu_w4_production_test STREQUAL "test_processing_swarm_w4_44")
       sicnu_add_w4_44_algorithm_test(${_sicnu_w4_production_test})
+    elseif(_sicnu_w4_production_test STREQUAL "test_mixed_swarm_w4_78")
+      sicnu_add_qgis_core_contract_test(${_sicnu_w4_production_test})
     elseif(_sicnu_w4_production_test STREQUAL "test_mixed_swarm_w4_30")
       sicnu_add_science_contract_test(${_sicnu_w4_production_test})
     else()

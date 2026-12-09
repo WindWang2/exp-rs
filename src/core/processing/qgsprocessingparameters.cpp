@@ -273,12 +273,12 @@ int QgsProcessingParameters::parameterAsInt( const QgsProcessingParameterDefinit
   if ( ok )
   {
     const double round = std::round( dbl );
-    if ( round > std::numeric_limits<int>::max() || round < -std::numeric_limits<int>::max() )
+    if ( round > std::numeric_limits<int>::max() || round < std::numeric_limits<int>::min() )
     {
       //double too large to fit in int
       return 0;
     }
-    return static_cast< int >( std::round( dbl ) );
+    return static_cast< int >( round );
   }
 
   return val.toInt();
@@ -472,7 +472,7 @@ int QgsProcessingParameters::parameterAsEnum( const QgsProcessingParameterDefini
 
   const int val = parameterAsInt( definition, value, context );
   const QgsProcessingParameterEnum *enumDef = dynamic_cast< const QgsProcessingParameterEnum *>( definition );
-  if ( enumDef && val >= enumDef->options().size() )
+  if ( enumDef && ( val < 0 || val >= enumDef->options().size() ) )
   {
     return enumDef->defaultValue().toInt();
   }
@@ -540,7 +540,7 @@ QList<int> QgsProcessingParameters::parameterAsEnums( const QgsProcessingParamet
   for ( const QVariant &var : constResultList )
   {
     const int resInt = var.toInt();
-    if ( !enumDef || resInt < enumDef->options().size() )
+    if ( !enumDef || ( resInt >= 0 && resInt < enumDef->options().size() ) )
     {
       result << resInt;
     }
@@ -6489,7 +6489,7 @@ bool QgsProcessingParameterFeatureSource::checkValueIsAcceptable( const QVariant
       return true;
     }
   }
-  if ( qobject_cast< QgsVectorLayer * >( qvariant_cast<QObject *>( input ) ) )
+  if ( qobject_cast< QgsVectorLayer * >( qvariant_cast<QObject *>( var ) ) )
   {
     return true;
   }
@@ -8376,7 +8376,7 @@ QgsProcessingParameterLayout *QgsProcessingParameterLayout::fromScriptCode( cons
 
 
 //
-// QString mParentLayerParameterName;
+// QgsProcessingParameterLayoutItem
 //
 
 QgsProcessingParameterLayoutItem::QgsProcessingParameterLayoutItem(

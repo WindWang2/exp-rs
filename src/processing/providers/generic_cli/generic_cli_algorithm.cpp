@@ -143,6 +143,11 @@ void GenericCliAlgorithm::initAlgorithm(const QVariantMap &)
             addParameter(new QgsProcessingParameterRasterDestination(name, desc));
         } else if (type == "output_vector") {
             addParameter(new QgsProcessingParameterFeatureSink(name, desc));
+        } else {
+            const QString err = QObject::tr("Unknown parameter type '%1' for parameter '%2' in tool '%3'")
+                                    .arg(type, name, displayName());
+            QgsMessageLog::logMessage(err, QStringLiteral("generic_cli"), Qgis::MessageLevel::Critical);
+            throw QgsProcessingException(err);
         }
     }
 }
@@ -152,8 +157,18 @@ QString GenericCliAlgorithm::resolveCommand( const QString &command ) const
     if ( command.isEmpty() )
         return QString();
 
-    if ( QFileInfo::exists( command ) )
-        return command;
+    // A bare command name is resolved through the tool managers/PATH only.
+    // QFileInfo::exists(command) would additionally pick up a same-named file
+    // or directory in the process CWD and then try to execute it. Explicit
+    // paths are honored only when they really are executable files.
+    const bool hasPathSeparator = command.contains( QLatin1Char( '/' ) )
+                                  || command.contains( QLatin1Char( '\\' ) );
+    if ( hasPathSeparator )
+    {
+        const QFileInfo commandFile( command );
+        if ( commandFile.isFile() && commandFile.isExecutable() )
+            return command;
+    }
 
     if ( command.startsWith( QStringLiteral( "otbcli_" ) ) )
     {

@@ -117,12 +117,23 @@ struct IndexEntry
 
 Json::Value loadIndex( const std::string &root )
 {
-    std::ifstream input( sicnu::portable::pathFromUtf8( root + "/.exprs-manifest-index.json" ) );
+    const std::string indexPath = root + "/.exprs-manifest-index.json";
+    std::error_code sizeError;
+    const std::uintmax_t bytes = fs::file_size( sicnu::portable::pathFromUtf8( indexPath ), sizeError );
+    if ( sizeError || bytes > 1024 * 1024 )
+        return Json::Value( Json::nullValue );
+    std::ifstream input( sicnu::portable::pathFromUtf8( indexPath ) );
     if ( !input )
         return Json::Value( Json::nullValue );
-    std::stringstream buffer;
-    buffer << input.rdbuf();
-    const std::string document = buffer.str();
+    std::string document;
+    char chunk[8192];
+    while ( input && document.size() <= 1024 * 1024 )
+    {
+        input.read( chunk, sizeof( chunk ) );
+        document.append( chunk, static_cast<size_t>( input.gcount() ) );
+    }
+    if ( input.bad() || document.size() > 1024 * 1024 )
+        return Json::Value( Json::nullValue );
     Json::Value parsed;
     // Bounded reader: the index is a cache file that anything on the machine
     // can rewrite, and an unbounded parse of a deeply nested document
@@ -224,13 +235,9 @@ PluginState incompatibleStateFor( const std::string &pluginId, const PluginDiagn
     return PluginState::Broken;
 }
 
-PluginOrigin originForRootIndex( size_t index, size_t userRootPosition )
+PluginOrigin originForRootIndex( size_t index )
 {
-    if ( index == 0 )
-        return PluginOrigin::Builtin;
-    if ( userRootPosition != static_cast<size_t>( -1 ) && index == userRootPosition )
-        return PluginOrigin::User;
-    return PluginOrigin::System;
+    return index == 0 ? PluginOrigin::Builtin : PluginOrigin::System;
 }
 
 } // namespace
@@ -321,7 +328,7 @@ std::vector<PluginRecord> PluginDiscovery::scan( const PluginDiscoveryOptions &o
             record.directory = dir;
             record.manifestPath = manifestPath;
             record.origin = root == userRoot ? PluginOrigin::User
-                                             : originForRootIndex( rootIndex, static_cast<size_t>( -1 ) );
+                                             : originForRootIndex( rootIndex );
 
             bool parsed = false;
             if ( options.useCache && tryCachedManifest( indexCache, dir, manifestPath,
@@ -367,6 +374,10 @@ std::vector<PluginRecord> PluginDiscovery::scan( const PluginDiscoveryOptions &o
                     idOwner[record.manifest.id] = records.size();
                 }
             }
+            // The scan signature owns a diagnostic sink, and inspectDirectory
+            // already follows that contract. Broken manifests and duplicate
+            // ids must not disappear merely because scan() was used instead.
+            log.merge( record.diagnostics );
             records.push_back( std::move( record ) );
         }
 

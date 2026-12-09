@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <deque>
 #include <mutex>
@@ -21,7 +22,6 @@
 #include <windows.h>
 #else
 #include <cerrno>
-#include <chrono>
 #include <cstring>
 #include <fcntl.h>
 #include <poll.h>
@@ -120,10 +120,34 @@ public:
 private:
     std::shared_ptr<IpcMemoryPipe> mIncoming;
     std::shared_ptr<IpcMemoryPipe> mOutgoing;
-    bool mClosed = false;
+    std::atomic<bool> mClosed{ false };
 };
 
 #ifdef _WIN32
+class HandleLease
+{
+public:
+    HandleLease() = default;
+    ~HandleLease()
+    {
+        if ( handle != INVALID_HANDLE_VALUE && handle != nullptr )
+            ::CloseHandle( handle );
+    }
+    HANDLE handle = INVALID_HANDLE_VALUE;
+    HandleLease( const HandleLease & ) = delete;
+    HandleLease &operator=( const HandleLease & ) = delete;
+};
+
+bool duplicateHandleForIo( HANDLE source, HANDLE &out )
+{
+    out = INVALID_HANDLE_VALUE;
+    if ( source == INVALID_HANDLE_VALUE || source == nullptr )
+        return false;
+    return ::DuplicateHandle( ::GetCurrentProcess(), source, ::GetCurrentProcess(), &out,
+                              0, FALSE, DUPLICATE_SAME_ACCESS )
+           != 0;
+}
+
 class IpcHandleStreamWindows : public IIpcStream
 {
 public:
@@ -133,8 +157,21 @@ public:
 
     int readSome( char *data, size_t cap, int timeoutMs ) override
     {
-        if ( mClosed || mRead == INVALID_HANDLE_VALUE )
-            return -1;
+        HandleLease readCopy;
+        {
+            // Duplicate while close() is excluded. The original handle may be
+            // released immediately afterwards, but the duplicate keeps the
+            // same kernel object pinned, so no syscall below can land on a
+            // recycled unrelated handle.
+            std::lock_guard<std::mutex> lock( mHandleMutex );
+            if ( mClosed || mRead == INVALID_HANDLE_VALUE )
+                return -1;
+            if ( !duplicateHandleForIo( mRead, readCopy.handle ) )
+            {
+                setError( "DuplicateHandle(read) failed" );
+                return -1;
+            }
+        }
         // Peek+sleep poll: keeps the deadline semantics identical to the
         // POSIX poll() path and avoids overlapped-I/O complexity.
         const auto deadline =
@@ -142,25 +179,22 @@ public:
         for ( ;; )
         {
             DWORD available = 0;
-            if ( !PeekNamedPipe( mRead, nullptr, 0, nullptr, &available, nullptr ) )
+            if ( !PeekNamedPipe( readCopy.handle, nullptr, 0, nullptr, &available, nullptr ) )
             {
-                mError = broken( "PeekNamedPipe" );
+                setError( broken( "PeekNamedPipe" ) );
                 return -1;
             }
             if ( available > 0 )
             {
-                // close() may have released mRead while this thread was in
-                // PeekNamedPipe: never issue ReadFile on a possibly recycled
-                // handle (issue #1036 — the stream now owns the handles).
                 if ( mClosed )
                     return -1;
                 DWORD chunk = available;
                 if ( chunk > static_cast<DWORD>( cap ) )
                     chunk = static_cast<DWORD>( cap );
                 DWORD got = 0;
-                if ( !ReadFile( mRead, data, chunk, &got, nullptr ) )
+                if ( !ReadFile( readCopy.handle, data, chunk, &got, nullptr ) )
                 {
-                    mError = broken( "ReadFile" );
+                    setError( broken( "ReadFile" ) );
                     return -1;
                 }
                 return got > 0 ? static_cast<int>( got ) : -1;
@@ -173,16 +207,24 @@ public:
 
     bool writeAll( const char *data, size_t len, std::string &error ) override
     {
-        if ( mClosed || mWrite == INVALID_HANDLE_VALUE )
+        HandleLease writeCopy;
         {
-            error = "handle stream closed";
-            return false;
+            std::lock_guard<std::mutex> lock( mHandleMutex );
+            if ( mClosed || mWrite == INVALID_HANDLE_VALUE )
+            {
+                error = "handle stream closed";
+                return false;
+            }
+            if ( !duplicateHandleForIo( mWrite, writeCopy.handle ) )
+            {
+                error = "DuplicateHandle(write) failed";
+                setError( error );
+                return false;
+            }
         }
         size_t written = 0;
         while ( written < len )
         {
-            // Re-checked per chunk: close() releases mWrite, and a write on a
-            // possibly recycled handle must not be attempted (issue #1036).
             if ( mClosed )
             {
                 error = "handle stream closed";
@@ -190,9 +232,10 @@ public:
             }
             DWORD chunk = static_cast<DWORD>( len - written );
             DWORD wrote = 0;
-            if ( !WriteFile( mWrite, data + written, chunk, &wrote, nullptr ) )
+            if ( !WriteFile( writeCopy.handle, data + written, chunk, &wrote, nullptr ) )
             {
                 error = broken( "WriteFile" );
+                setError( error );
                 return false;
             }
             if ( wrote == 0 )
@@ -214,20 +257,30 @@ public:
         // double-CloseHandle a recycled value.
         if ( mClosed.exchange( true ) )
             return;
-        // Members are deliberately NOT reset: readSome/writeAll may run on
-        // peer threads and read them concurrently; the exchange above already
-        // guarantees each OS handle is closed exactly once.
+        // Invalidation happens only while mHandleMutex is held; in-flight
+        // operations use duplicates, so the original OS handle is still
+        // closed exactly once and can never be recycled beneath a syscall.
         if ( mWrite != INVALID_HANDLE_VALUE )
         {
             // Break the pipe from the write side so a blocked peer read fails.
             ::CancelIoEx( mWrite, nullptr );
-            ::CloseHandle( mWrite );
         }
-        if ( mRead != INVALID_HANDLE_VALUE )
-            ::CloseHandle( mRead );
+        {
+            std::lock_guard<std::mutex> lock( mHandleMutex );
+            if ( mWrite != INVALID_HANDLE_VALUE )
+            {
+                ::CloseHandle( mWrite );
+                mWrite = INVALID_HANDLE_VALUE;
+            }
+            if ( mRead != INVALID_HANDLE_VALUE )
+            {
+                ::CloseHandle( mRead );
+                mRead = INVALID_HANDLE_VALUE;
+            }
+        }
     }
 
-    std::string lastError() const override { return mError; }
+    std::string lastError() const override { return errorCopy(); }
 
 private:
     std::string broken( const char *what )
@@ -238,9 +291,22 @@ private:
         return std::string( what ) + " failed with error " + std::to_string( code );
     }
 
+    void setError( const std::string &value )
+    {
+        std::lock_guard<std::mutex> lock( mErrorMutex );
+        mError = value;
+    }
+    std::string errorCopy() const
+    {
+        std::lock_guard<std::mutex> lock( mErrorMutex );
+        return mError;
+    }
+
     HANDLE mRead = INVALID_HANDLE_VALUE;
     HANDLE mWrite = INVALID_HANDLE_VALUE;
     std::atomic<bool> mClosed{ false };
+    std::mutex mHandleMutex;
+    mutable std::mutex mErrorMutex;
     std::string mError;
 };
 #else
@@ -291,6 +357,32 @@ private:
 };
 #endif
 
+class FdLease
+{
+public:
+    FdLease() = default;
+    ~FdLease()
+    {
+        if ( fd >= 0 )
+            ::close( fd );
+    }
+    int fd = -1;
+    FdLease( const FdLease & ) = delete;
+    FdLease &operator=( const FdLease & ) = delete;
+};
+
+int duplicateFdForIo( int fd )
+{
+#if defined( F_DUPFD_CLOEXEC )
+    return ::fcntl( fd, F_DUPFD_CLOEXEC, 0 );
+#else
+    const int copy = ::fcntl( fd, F_DUPFD, 0 );
+    if ( copy >= 0 )
+        ::fcntl( copy, F_SETFD, FD_CLOEXEC );
+    return copy;
+#endif
+}
+
 class IpcHandleStreamPosix : public IIpcStream
 {
 public:
@@ -306,9 +398,22 @@ public:
 
     int readSome( char *data, size_t cap, int timeoutMs ) override
     {
-        if ( mClosed )
+        FdLease readCopy;
+        {
+            // Duplicate while close() is excluded. The duplicate pins the
+            // pipe object even if close() releases the original immediately
+            // afterwards, so the poll/read below can never hit a recycled fd.
+            std::lock_guard<std::mutex> lock( mFdMutex );
+            if ( mClosed || mRead < 0 )
+                return -1;
+            readCopy.fd = duplicateFdForIo( mRead );
+        }
+        if ( readCopy.fd < 0 )
+        {
+            setError( std::string( "dup(read) failed: " ) + std::strerror( errno ) );
             return -1;
-        pollfd pfd { mRead, POLLIN, 0 };
+        }
+        pollfd pfd { readCopy.fd, POLLIN, 0 };
         const int ready = ::poll( &pfd, 1, timeoutMs );
         if ( ready == 0 )
             return 0;
@@ -316,33 +421,39 @@ public:
         {
             if ( errno == EINTR )
                 return 0;
-            mError = std::string( "poll failed: " ) + std::strerror( errno );
+            setError( std::string( "poll failed: " ) + std::strerror( errno ) );
             return -1;
         }
-        // close() may have released (and another thread may have RECYCLED)
-        // mRead while this thread was in poll(): never read a descriptor the
-        // stream no longer owns (issue #1036 — the stream now owns the fds).
         if ( mClosed )
             return -1;
-        const ssize_t n = ::read( mRead, data, cap );
+        const ssize_t n = ::read( readCopy.fd, data, cap );
         if ( n > 0 )
             return static_cast<int>( n );
         if ( n == 0 )
         {
-            mError = "read: end of stream";
+            setError( "read: end of stream" );
             return -1;
         }
         if ( errno == EAGAIN || errno == EWOULDBLOCK )
             return 0;
-        mError = std::string( "read failed: " ) + std::strerror( errno );
+        setError( std::string( "read failed: " ) + std::strerror( errno ) );
         return -1;
     }
 
     bool writeAll( const char *data, size_t len, std::string &error ) override
     {
-        if ( mClosed )
+        FdLease writeCopy;
         {
-            error = "handle stream closed";
+            std::lock_guard<std::mutex> lock( mFdMutex );
+            if ( !mClosed && mWrite >= 0 )
+                writeCopy.fd = duplicateFdForIo( mWrite );
+        }
+        if ( writeCopy.fd < 0 )
+        {
+            error = mClosed ? "handle stream closed"
+                            : std::string( "dup(write) failed: " ) + std::strerror( errno );
+            if ( !mClosed )
+                setError( error );
             return false;
         }
 #if !defined( F_SETNOSIGPIPE )
@@ -351,15 +462,12 @@ public:
         size_t written = 0;
         while ( written < len )
         {
-            // Re-checked per chunk: close() releases mWrite, and a write on a
-            // possibly recycled descriptor must not be attempted (issue
-            // #1036).
             if ( mClosed )
             {
                 error = "handle stream closed";
                 return false;
             }
-            const ssize_t n = ::write( mWrite, data + written, len - written );
+            const ssize_t n = ::write( writeCopy.fd, data + written, len - written );
             if ( n > 0 )
             {
                 written += static_cast<size_t>( n );
@@ -369,7 +477,7 @@ public:
                 continue;
             if ( n < 0 && ( errno == EAGAIN || errno == EWOULDBLOCK ) )
             {
-                pollfd pfd { mWrite, POLLOUT, 0 };
+                pollfd pfd { writeCopy.fd, POLLOUT, 0 };
                 ::poll( &pfd, 1, 100 );
                 continue;
             }
@@ -379,10 +487,12 @@ public:
                 sigpipeGuard.noteEpipe();
 #endif
                 error = "write: pipe broken (peer exited)";
+                setError( error );
                 return false;
             }
             error = n == 0 ? "write wrote 0 bytes"
                            : std::string( "write failed: " ) + std::strerror( errno );
+            setError( error );
             return false;
         }
         return true;
@@ -394,22 +504,43 @@ public:
         // lifecycle (close / kill / destruction) must release them or the
         // host descriptor table drains across worker respawns. The exchange
         // elects exactly one closer, so a concurrent close() cannot
-        // double-close a recycled descriptor. Members are deliberately NOT
-        // reset: readSome/writeAll run on peer threads and read them
-        // concurrently.
+        // double-close a recycled descriptor. Invalidation is serialized by
+        // mFdMutex; in-flight operations hold duplicated descriptors.
         if ( mClosed.exchange( true ) )
             return;
-        if ( mRead >= 0 )
-            ::close( mRead );
-        if ( mWrite >= 0 )
-            ::close( mWrite );
+        {
+            std::lock_guard<std::mutex> lock( mFdMutex );
+            if ( mRead >= 0 )
+            {
+                ::close( mRead );
+                mRead = -1;
+            }
+            if ( mWrite >= 0 )
+            {
+                ::close( mWrite );
+                mWrite = -1;
+            }
+        }
     }
-    std::string lastError() const override { return mError; }
+    std::string lastError() const override { return errorCopy(); }
 
 private:
+    void setError( const std::string &value )
+    {
+        std::lock_guard<std::mutex> lock( mErrorMutex );
+        mError = value;
+    }
+    std::string errorCopy() const
+    {
+        std::lock_guard<std::mutex> lock( mErrorMutex );
+        return mError;
+    }
+
     int mRead = -1;
     int mWrite = -1;
     std::atomic<bool> mClosed{ false };
+    std::mutex mFdMutex;
+    mutable std::mutex mErrorMutex;
     std::string mError;
 };
 #endif

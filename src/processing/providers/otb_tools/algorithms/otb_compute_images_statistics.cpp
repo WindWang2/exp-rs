@@ -10,9 +10,11 @@ void OtbComputeImagesStatisticsAlgorithm::initAlgorithm(const QVariantMap &confi
 
     addParameter(new QgsProcessingParameterMultipleLayers("INPUT", "Input raster layers",
                                                           Qgis::ProcessingSourceType::Raster));
-    addParameter(new QgsProcessingParameterBoolean("RAM", "Use RAM estimation", false));
+    addParameter(new QgsProcessingParameterNumber("RAM", "Available RAM in MB",
+                                                  Qgis::ProcessingNumberParameterType::Integer,
+                                                  256, true, 64));
     addParameter(new QgsProcessingParameterFileDestination("STATS", "Output statistics file",
-                                                           "XML files (*.xml)", QVariant(), true));
+                                                           "XML files (*.xml)", QVariant(), false));
 }
 
 QStringList OtbComputeImagesStatisticsAlgorithm::buildArgs(const QVariantMap &parameters,
@@ -41,14 +43,15 @@ QStringList OtbComputeImagesStatisticsAlgorithm::buildArgs(const QVariantMap &pa
         args << "-il" << path;
     }
 
-    if (parameters.value("RAM").toBool()) {
-        args << "-ram" << "256";
+    if (parameters.contains("RAM") && !parameters.value("RAM").isNull()) {
+        args << "-ram" << QString::number(parameters.value("RAM").toInt());
     }
 
-    QString statsPath = parameters.value("STATS").toString();
-    if (!statsPath.isEmpty()) {
-        args << "-out.xml" << statsPath;
+    const QString statsPath = parameters.value("STATS").toString();
+    if (statsPath.isEmpty()) {
+        throw QgsProcessingException(QObject::tr("ComputeImagesStatistics requires a STATS output file"));
     }
+    args << "-out.xml" << statsPath;
 
     return args;
 }

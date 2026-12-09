@@ -159,7 +159,16 @@ inline sicnu::processing::contracts::NumericDomainContract numericDomainFromLaye
         *declaredOffset = detail::declaredNumericOffset( ds );
       GDALClose( ds );
       if ( hasDeclared )
-        return domainFromDeclaredScale( declared );
+      {
+        // The declaration is authoritative only when its reciprocal is
+        // representable in the float buffers used by the toolbox. Extremely
+        // large divisors underflow to zero (blanking the image); tiny ones
+        // overflow to inf. Refuse those declarations and fall through to
+        // the sampling rule instead of corrupting every pixel.
+        const float inv = static_cast<float>( 1.0 / declared );
+        if ( std::isfinite( inv ) && inv > 0.0f )
+          return domainFromDeclaredScale( declared );
+      }
     }
   }
 
@@ -187,6 +196,8 @@ inline void applyNumericDomain( std::vector<float> &buf,
   if ( !domain.isDnScale() )
     return;
   const float inv = static_cast<float>( 1.0 / domain.divisor );
+  if ( !std::isfinite( inv ) || inv <= 0.0f )
+    return;
   for ( float &v : buf )
   {
     if ( std::isfinite( v ) )

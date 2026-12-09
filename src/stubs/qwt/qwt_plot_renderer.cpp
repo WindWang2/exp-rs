@@ -68,16 +68,21 @@ void QwtPlotRenderer::renderPlot(QwtPlot *plot, QPainter *painter, const QRectF 
     xMap.setScaleInterval(xMin, xMax);
     yMap.setScaleInterval(yMin, yMax);
 
+    // Data transforms are not clamped by QwtScaleMap. Clip all primitive
+    // drawing to the requested canvas so negative/over-range values cannot
+    // scribble outside the render rectangle.
+    painter->setClipRect(rect, Qt::IntersectClip);
+
     // Render histograms
-    for (const auto *histogram : children) {
+    for (auto *histogram : children) {
         if (!histogram->isVisible()) continue;
-        renderHistogram(const_cast<QwtPlotHistogram *>(histogram), painter, xMap, yMap, rect);
+        renderHistogram(histogram, painter, xMap, yMap, rect);
     }
 
     // Render curves
-    for (const auto *curve : curves) {
+    for (auto *curve : curves) {
         if (!curve->isVisible()) continue;
-        renderCurve(const_cast<QwtPlotCurve *>(curve), painter, xMap, yMap);
+        renderCurve(curve, painter, xMap, yMap);
     }
 
     painter->restore();
@@ -162,7 +167,8 @@ void QwtPlotRenderer::renderCurve(QwtPlotCurve *curve, QPainter *painter,
         }
     } else if (curve->style() == QwtPlotCurve::Sticks) {
         for (const auto &point : points) {
-            double baselineY = yMap.transform(0);
+            const double baselineValue = qBound(yMap.s1(), 0.0, yMap.s2());
+            const double baselineY = yMap.transform(baselineValue);
             painter->drawLine(QPointF(point.x(), baselineY), point);
         }
     }

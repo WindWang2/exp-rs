@@ -13,11 +13,15 @@
 #include <QFile>
 #include <QTextStream>
 
+#include <cmath>
+#include <limits>
+
 void RasterStatisticsAlgorithm::initAlgorithm( const QVariantMap & )
 {
     addParameter( new QgsProcessingParameterRasterLayer( QStringLiteral( "INPUT" ), QObject::tr( "Input layer" ) ) );
     addParameter( new QgsProcessingParameterFileDestination( QStringLiteral( "OUTPUT" ), QObject::tr( "Statistics" ),
         QObject::tr( "Text files (*.txt)" ), QVariant(), true ) );
+    addOutput( new QgsProcessingOutputString( QStringLiteral( "STATISTICS" ), QObject::tr( "Statistics text" ) ) );
 }
 
 QVariantMap RasterStatisticsAlgorithm::processAlgorithm( const QVariantMap &parameters, QgsProcessingContext &context, QgsProcessingFeedback *feedback )
@@ -50,15 +54,35 @@ QVariantMap RasterStatisticsAlgorithm::processAlgorithm( const QVariantMap &para
             Qgis::RasterBandStatistic::Min | Qgis::RasterBandStatistic::Max |
             Qgis::RasterBandStatistic::Mean | Qgis::RasterBandStatistic::StdDev );
 
+        const bool gathered = stats.statsGathered.testFlag( Qgis::RasterBandStatistic::Min )
+                              && stats.statsGathered.testFlag( Qgis::RasterBandStatistic::Max )
+                              && stats.statsGathered.testFlag( Qgis::RasterBandStatistic::Mean )
+                              && stats.statsGathered.testFlag( Qgis::RasterBandStatistic::StdDev );
+        const bool usable = gathered
+                            && std::isfinite( stats.minimumValue )
+                            && std::isfinite( stats.maximumValue )
+                            && std::isfinite( stats.mean )
+                            && std::isfinite( stats.stdDev )
+                            && stats.minimumValue <= stats.maximumValue
+                            && !( stats.minimumValue == std::numeric_limits<double>::max()
+                                  && stats.maximumValue == std::numeric_limits<double>::lowest() );
         lines << QStringLiteral( "Band %1:" ).arg( band );
-        lines << QStringLiteral( "  Minimum: %1" ).arg( stats.minimumValue );
-        lines << QStringLiteral( "  Maximum: %1" ).arg( stats.maximumValue );
-        lines << QStringLiteral( "  Mean: %1" ).arg( stats.mean );
-        lines << QStringLiteral( "  Std Dev: %1" ).arg( stats.stdDev );
+        if ( !usable )
+        {
+            lines << QStringLiteral( "  (no valid pixel statistics)" );
+        }
+        else
+        {
+            lines << QStringLiteral( "  Minimum: %1" ).arg( stats.minimumValue );
+            lines << QStringLiteral( "  Maximum: %1" ).arg( stats.maximumValue );
+            lines << QStringLiteral( "  Mean: %1" ).arg( stats.mean );
+            lines << QStringLiteral( "  Std Dev: %1" ).arg( stats.stdDev );
+        }
         lines << QStringLiteral( "" );
     }
 
     feedback->setProgress( 100 );
+    results[QStringLiteral( "STATISTICS" )] = lines.join( QLatin1Char( '\n' ) );
 
     if ( parameters.contains( QStringLiteral( "OUTPUT" ) ) &&
          !parameterAsFileOutput( parameters, QStringLiteral( "OUTPUT" ), context ).isEmpty() )

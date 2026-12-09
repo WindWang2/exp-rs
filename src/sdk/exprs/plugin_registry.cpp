@@ -226,9 +226,12 @@ void PluginRegistry::refreshUnlocked()
         // Keep Loaded records untouched across refresh.
         if ( record.state == PluginState::Broken || record.state == PluginState::Discovered )
         {
-            if ( const LoadedPlugin *loaded = findLoaded( mLoaded, record.id() ) )
+            const bool loadedInProcess = findLoaded( mLoaded, record.id() ) != nullptr;
+            const bool loadedInHostProcess =
+                std::find( mHostProcessLoaded.begin(), mHostProcessLoaded.end(), record.id() )
+                != mHostProcessLoaded.end();
+            if ( loadedInProcess || loadedInHostProcess )
             {
-                (void)loaded;
                 record.state = PluginState::Loaded;
                 continue;
             }
@@ -640,7 +643,7 @@ bool PluginRegistry::load( const std::string &pluginId )
     PluginRecord snapshot;
     HostProcessRuntime *runtime = nullptr;
     PluginContributionSink *sink = nullptr;
-    HostServicesV1 *services = nullptr;
+    std::shared_ptr<HostServicesV1> services;
 
     {
         std::lock_guard<std::recursive_mutex> lock( gRegistryMutex );
@@ -665,7 +668,9 @@ bool PluginRegistry::load( const std::string &pluginId )
                               pluginId );
             return false;
         }
-        if ( entry->state == PluginState::Loaded )
+        if ( entry->state == PluginState::Loaded
+             || std::find( mHostProcessLoaded.begin(), mHostProcessLoaded.end(), pluginId )
+                    != mHostProcessLoaded.end() )
             return true;
         if ( entry->state == PluginState::Loading )
             return false;
@@ -733,7 +738,7 @@ bool PluginRegistry::load( const std::string &pluginId )
             snapshot = *entry;
             runtime = mHostProcessRuntime;
             sink = mSink;
-            services = mServices.get();
+            services = mServices;
             kind = Kind::HostProcess;
         }
         else
@@ -748,7 +753,7 @@ bool PluginRegistry::load( const std::string &pluginId )
             entry->state = PluginState::Loading;
             snapshot = *entry;
             sink = mSink;
-            services = mServices.get();
+            services = mServices;
             kind = Kind::InProcess;
         }
     }
@@ -770,7 +775,7 @@ bool PluginRegistry::load( const std::string &pluginId )
         ok = runtime->loadPlugin( snapshot, *services, *sink, localLog );
     else
     {
-        ok = localLoader.load( snapshot, *services, *sink, localLog );
+        ok = localLoader.load( snapshot, services, *sink, localLog );
         if ( ok )
             hosted = localLoader.take();
     }
@@ -1041,7 +1046,7 @@ bool PluginRegistry::unload( const std::string &pluginId, int timeoutMs )
         if ( PluginRecord *entry = findRecord( mRecords, pluginId ) )
             entry->state = PluginState::Unloaded;
     }
-    if ( mSink )
+    if ( mSink && !gDestructing )
         mSink->revokePlugin( pluginId );
     if ( !mLoader )
         mLoader = std::make_unique<PluginLoader>();
@@ -2302,7 +2307,21 @@ std::vector<std::string> PluginRegistry::userDisabledIds() const
 bool PluginRegistry::setUserDisabledIds( const std::vector<std::string> &ids )
 {
     std::lock_guard<std::recursive_mutex> lock( gRegistryMutex );
+    const std::vector<std::string> previous = mDisabledIds;
     mDisabledIds = ids;
+    // Bulk replacement is symmetric with setEnabled(true): ids REMOVED from
+    // the disabled set must become loadable again. applyPolicyAndIndex()
+    // only migrates Validated -> Disabled, never the reverse.
+    for ( PluginRecord &record : mRecords )
+    {
+        if ( record.state != PluginState::Disabled )
+            continue;
+        const bool wasDisabled = std::find( previous.begin(), previous.end(), record.id() )
+                                 != previous.end();
+        const bool stillDisabled = std::find( ids.begin(), ids.end(), record.id() ) != ids.end();
+        if ( wasDisabled && !stillDisabled )
+            record.state = PluginState::Validated;
+    }
     saveUserIndex();
     applyPolicyAndIndex();
     return true;

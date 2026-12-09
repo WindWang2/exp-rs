@@ -34,7 +34,10 @@ public:
                                  QgsProcessingContext &context,
                                  QgsProcessingFeedback *feedback) override;
 
-    Qgis::ProcessingAlgorithmFlags flags() const override { return Qgis::ProcessingAlgorithmFlag::SupportsBatch; }
+    Qgis::ProcessingAlgorithmFlags flags() const override
+    {
+        return Qgis::ProcessingAlgorithmFlag::SupportsBatch | Qgis::ProcessingAlgorithmFlag::CanCancel;
+    }
 
     /**
      * Build a shell-style command line for the current parameters (dialog preview).

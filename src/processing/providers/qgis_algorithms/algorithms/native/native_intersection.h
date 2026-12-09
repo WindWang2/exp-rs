@@ -11,7 +11,10 @@
 #include <qgsfields.h>
 #include <qgsprocessingcontext.h>
 #include <qgsprocessingfeedback.h>
+#include <qgsspatialindex.h>
 #include <qgswkbtypes.h>
+
+#include <map>
 
 class QgsIntersectionAlgorithm : public QgsProcessingAlgorithm
 {
@@ -73,6 +76,8 @@ protected:
             throw QgsProcessingException( invalidSinkError( parameters, QStringLiteral( "OUTPUT" ) ) );
 
         QVector<QgsFeature> overlayFeatures;
+        QgsSpatialIndex overlayIndex;
+        std::map<QgsFeatureId, int> overlayVectorIndex;
         QgsFeatureIterator overlayIt = overlay->getFeatures();
         QgsFeature overlayFeat;
         const bool needsTransform = overlay->sourceCrs().isValid() && source->sourceCrs().isValid() &&
@@ -106,6 +111,8 @@ protected:
                         continue;
                     }
                 }
+                overlayIndex.addFeature( overlayFeat );
+                overlayVectorIndex.emplace( overlayFeat.id(), overlayFeatures.size() );
                 overlayFeatures.append( overlayFeat );
             }
         }
@@ -127,8 +134,13 @@ protected:
             if ( !feat.hasGeometry() )
                 continue;
 
-            for ( const QgsFeature &ovFeat : overlayFeatures )
+            const QList<QgsFeatureId> candidateIds = overlayIndex.intersects( feat.geometry().boundingBox() );
+            for ( const QgsFeatureId candidateId : candidateIds )
             {
+                const auto overlayItIndex = overlayVectorIndex.find( candidateId );
+                if ( overlayItIndex == overlayVectorIndex.end() )
+                    continue;
+                const QgsFeature &ovFeat = overlayFeatures.at( overlayItIndex->second );
                 if ( !feat.geometry().intersects( ovFeat.geometry() ) )
                     continue;
                 QgsGeometry result = feat.geometry().intersection( ovFeat.geometry() );

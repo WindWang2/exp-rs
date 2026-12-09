@@ -157,6 +157,14 @@ class OpenVinoRuntime final : public IModelRuntime
       // shared ov::InferRequest must never run concurrently (same
       // serialization contract as the ORT/OpenCV providers).
       std::lock_guard<std::mutex> lock( m_inferMutex );
+      // The cancellation checkpoint every other provider implements: this
+      // session accepts requestCancel()/clearCancel() but never READ the
+      // flag, so a canceled run still executed the full forward. ov::Infer-
+      // Request exposes no mid-pass interruption through this API, so the
+      // batch boundary (before the pass starts) is the honest checkpoint —
+      // same granularity the coarse-adapter contract documents.
+      if ( m_cancelRequested.load( std::memory_order_relaxed ) )
+        throw RSOperatorError( ErrorCode::Cancelled, "inference cancelled before the forward pass" );
       try
       {
         // Bridge NCHW float32 into the declared input shape — the sizes MUST

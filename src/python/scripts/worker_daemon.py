@@ -10,6 +10,7 @@ import mmap
 import numpy as np
 
 import importlib
+import re
 
 callbacks = {}
 loaded_plugins = {}
@@ -594,10 +595,26 @@ def main():
                     elif method == "load_plugin":
                         plugin_dir = params.get("plugin_dir")
                         package_name = params.get("package_name")
+                        if (not isinstance(package_name, str)
+                                or not re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*", package_name)):
+                            raise ValueError(f"invalid plugin package name: {package_name!r}")
                         if plugin_dir:
-                            parent_dir = os.path.dirname(os.path.abspath(plugin_dir))
-                            if parent_dir not in sys.path:
-                                sys.path.insert(0, parent_dir)
+                            plugin_dir_abs = os.path.abspath(plugin_dir)
+                            # Import resolution must prefer the plugin's parent
+                            # over stdlib/site-packages. For the common package
+                            # directory layout, require the first package
+                            # component to name that directory so `json` or
+                            # `socket` cannot silently resolve elsewhere.
+                            first_component = package_name.split(".", 1)[0]
+                            if os.path.basename(plugin_dir_abs) != first_component:
+                                raise ValueError(
+                                    f"plugin package '{package_name}' does not match directory "
+                                    f"'{os.path.basename(plugin_dir_abs)}'"
+                                )
+                            parent_dir = os.path.dirname(plugin_dir_abs)
+                            if parent_dir in sys.path:
+                                sys.path.remove(parent_dir)
+                            sys.path.insert(0, parent_dir)
                         mod = importlib.import_module(package_name)
                         resp = {
                             "jsonrpc": "2.0",
@@ -850,7 +867,8 @@ def main():
                                     except Exception:
                                         pass
                                 shm_handles = []
-                    elif method == "processing.test_register_algorithm":
+                    elif (method == "processing.test_register_algorithm"
+                          and os.environ.get("SICNU_ENABLE_WORKER_TEST_METHODS") == "1"):
                         iface_obj = SicnuPythonIface(s)
                         iface_obj.registerProcessingAlgorithm(
                             "py:echo_test",
@@ -862,7 +880,8 @@ def main():
                             "id": req_id,
                             "result": {"status": "algorithm_registered"}
                         }
-                    elif method == "processing.test_register_shm_algorithm":
+                    elif (method == "processing.test_register_shm_algorithm"
+                          and os.environ.get("SICNU_ENABLE_WORKER_TEST_METHODS") == "1"):
                         # ADR 0064 zero-copy delivery test fixture: registers an
                         # algorithm that consumes the __shm_array__ delivered via
                         # __shm_key__ and returns its sum + shape + dtype
@@ -953,7 +972,8 @@ def main():
                             "id": req_id,
                             "result": result,
                         }
-                    elif method == "crash_test":
+                    elif (method == "crash_test"
+                          and os.environ.get("SICNU_ENABLE_WORKER_TEST_METHODS") == "1"):
                         sys.stderr.write("WorkerDaemon simulating segfault crash!\n")
                         sys.stderr.flush()
                         os._exit(139)

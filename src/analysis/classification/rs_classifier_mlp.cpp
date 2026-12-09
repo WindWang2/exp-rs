@@ -7,7 +7,57 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <algorithm>
+#include <cmath>
 #include <vector>
+
+namespace
+{
+
+/// Writes the numerically stable softmax of one ANN output row into the
+/// matching row of outProbs. Non-finite activations contribute zero weight;
+/// a row with no finite activations degrades to the honest uniform prior.
+void writeSoftmaxRow( const cv::Mat &rawOutput, int row, cv::Mat &outProbs )
+{
+  const int numOut = rawOutput.cols;
+  float maxVal = 0.0f;
+  bool anyFinite = false;
+  for ( int c = 0; c < numOut; ++c )
+  {
+    const float val = rawOutput.at<float>( row, c );
+    if ( std::isfinite( val ) && ( !anyFinite || val > maxVal ) )
+    {
+      maxVal = val;
+      anyFinite = true;
+    }
+  }
+
+  float sumExp = 0.0f;
+  for ( int c = 0; c < numOut; ++c )
+  {
+    const float val = rawOutput.at<float>( row, c );
+    float eVal = 0.0f;
+    if ( std::isfinite( val ) )
+    {
+      const float diff = std::clamp( val - maxVal, -20.0f, 0.0f );
+      eVal = std::exp( diff );
+    }
+    outProbs.at<float>( row, c ) = eVal;
+    sumExp += eVal;
+  }
+
+  if ( sumExp > 1e-6f )
+  {
+    for ( int c = 0; c < numOut; ++c )
+      outProbs.at<float>( row, c ) /= sumExp;
+  }
+  else
+  {
+    for ( int c = 0; c < numOut; ++c )
+      outProbs.at<float>( row, c ) = 1.0f / numOut;
+  }
+}
+
+} // namespace
 
 RsMlpBackend::RsMlpBackend( int hiddenLayerSize, int maxIter )
   : mHiddenLayerSize( std::max( 1, hiddenLayerSize ) )
@@ -157,47 +207,13 @@ cv::Mat RsMlpBackend::predictProbabilities( const cv::Mat &X ) const
   {
     cv::Mat rawOutput;
     m_clf->predict( X, rawOutput );
-    if ( rawOutput.empty() )
+    if ( rawOutput.empty() || rawOutput.rows != X.rows )
       return probs;
 
     const int numOut = rawOutput.cols;
-    probs = cv::Mat::zeros( X.rows, numOut, CV_32F );
-    for ( int i = 0; i < X.rows; ++i )
-    {
-      float maxVal = -1e9f;
-      for ( int c = 0; c < numOut; ++c )
-      {
-        float val = rawOutput.at<float>( i, c );
-        if ( std::isfinite( val ) )
-          maxVal = std::max( maxVal, val );
-      }
-      if ( maxVal < -1e8f )
-        maxVal = 0.0f;
-
-      float sumExp = 0.0f;
-      for ( int c = 0; c < numOut; ++c )
-      {
-        float val = rawOutput.at<float>( i, c );
-        float eVal = 0.0f;
-        if ( std::isfinite( val ) )
-        {
-          float diff = val - maxVal;
-          eVal = std::exp( std::clamp( diff, -20.0f, 0.0f ) );
-        }
-        probs.at<float>( i, c ) = eVal;
-        sumExp += eVal;
-      }
-      if ( sumExp > 1e-6f )
-      {
-        for ( int c = 0; c < numOut; ++c )
-          probs.at<float>( i, c ) /= sumExp;
-      }
-      else
-      {
-        for ( int c = 0; c < numOut; ++c )
-          probs.at<float>( i, c ) = 1.0f / numOut;
-      }
-    }
+    probs.create( rawOutput.rows, numOut, CV_32F );
+    for ( int i = 0; i < rawOutput.rows; ++i )
+      writeSoftmaxRow( rawOutput, i, probs );
   }
   catch ( const cv::Exception &e )
   {
@@ -226,28 +242,10 @@ bool RsMlpBackend::predictWithProbabilities( const cv::Mat &X, cv::Mat &outLabel
     outProbs.create( n, k, CV_32F );
     for ( int i = 0; i < n; ++i )
     {
-      // argmax + softmax from same raw row
-      float maxVal = raw.at<float>( i, 0 );
-      for ( int c = 1; c < k; ++c )
-        maxVal = std::max( maxVal, raw.at<float>( i, c ) );
-      if ( !std::isfinite( maxVal ) )
-        maxVal = 0.0f;
-      float sumExp = 0.0f;
-      for ( int c = 0; c < k; ++c )
-      {
-        float v = raw.at<float>( i, c );
-        float diff = std::isfinite( v ) ? ( v - maxVal ) : -20.0f;
-        diff = std::clamp( diff, -20.0f, 0.0f );
-        float e = std::exp( diff );
-        outProbs.at<float>( i, c ) = e;
-        sumExp += e;
-      }
-      if ( sumExp > 1e-6f )
-        for ( int c = 0; c < k; ++c )
-          outProbs.at<float>( i, c ) /= sumExp;
-      else
-        for ( int c = 0; c < k; ++c )
-          outProbs.at<float>( i, c ) = 1.0f / k;
+      // Softmax and argmax read the same raw row; the softmax implementation
+      // is shared with predictProbabilities() so the two probability paths
+      // cannot drift apart numerically.
+      writeSoftmaxRow( raw, i, outProbs );
       int bestCol = 0;
       float bestVal = raw.at<float>( i, 0 );
       for ( int c = 1; c < k; ++c )

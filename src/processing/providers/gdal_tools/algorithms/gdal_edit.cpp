@@ -4,6 +4,8 @@
 #include <processing/qgsprocessingparameters.h>
 #include <qgsrasterlayer.h>
 
+#include <cmath>
+
 void GdalEditAlgorithm::initAlgorithm(const QVariantMap &configuration)
 {
     Q_UNUSED(configuration);
@@ -85,9 +87,19 @@ QStringList GdalEditAlgorithm::buildArgs(const QVariantMap &parameters,
             QObject::tr("Both X_RES and Y_RES must be specified together for -tr"));
     }
     if (hasXRes && hasYRes) {
+        const double xRes = parameters.value("X_RES").toDouble();
+        const double yRes = parameters.value("Y_RES").toDouble();
+        // gdal_edit rewrites the input geotransform in place. Zero/negative
+        // pixel width (or a zero height) is never a valid resolution; a
+        // negative height is tolerated because GDAL uses the sign to encode
+        // row orientation. Non-finite input must never reach -tr either.
+        if (!std::isfinite(xRes) || !std::isfinite(yRes) || xRes <= 0.0 || yRes == 0.0) {
+            throw QgsProcessingException(
+                QObject::tr("X_RES must be positive and Y_RES must be non-zero"));
+        }
         args << "-tr"
-             << QString::number(parameters.value("X_RES").toDouble(), 'g', 15)
-             << QString::number(parameters.value("Y_RES").toDouble(), 'g', 15);
+             << QString::number(xRes, 'g', 15)
+             << QString::number(yRes, 'g', 15);
     }
 
     const QString units = parameters.value("UNITS").toString();

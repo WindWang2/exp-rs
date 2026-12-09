@@ -186,7 +186,6 @@ bool LiveCapabilityProvider::create( const sicnu::preflight::CapabilityMirrorPro
         if ( entry.status != sicnu::preflight::FactStatus::Available || !entry.entry.isObject() )
             continue; // mirror unhealthy was already failed-closed above
         const std::string canonical = json_util::canonicalCompact( entry.entry );
-        revisionMaterial += id + "\n" + canonical + "\n";
 
         if ( !declaredIds.count( id ) )
         {
@@ -222,6 +221,14 @@ bool LiveCapabilityProvider::create( const sicnu::preflight::CapabilityMirrorPro
             skippedNoCostClass.push_back( id );
             continue;
         }
+
+        // The revision digests ONLY entries that project into planning facts
+        // (the header contract: "the revision digests what was projected").
+        // Folding every rs: mirror entry in — unprojected ids and skipped
+        // ones — made fact-invisible mirror edits move the revision and
+        // forced pointless replans, while the documented semantics said the
+        // opposite.
+        revisionMaterial += id + "\n" + canonical + "\n";
 
         // One fact per (slot, id): an operator listed under several slots is
         // several planner facts (the planner queries per family).

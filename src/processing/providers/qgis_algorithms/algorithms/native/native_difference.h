@@ -114,7 +114,12 @@ protected:
             {
                 QgsFeature outputFeat = feat;
                 if ( !overlayCombined.isNull() )
-                    outputFeat.setGeometry( feat.geometry().difference( overlayCombined ) );
+                {
+                    const QgsGeometry diff = feat.geometry().difference( overlayCombined );
+                    if ( diff.isEmpty() )
+                        continue; // completely erased by the overlay: no output feature
+                    outputFeat.setGeometry( diff );
+                }
                 if (!sink->addFeature( outputFeat, QgsFeatureSink::FastInsert ))
                     throw QgsProcessingException(writeFeatureError(sink.get(), parameters, QString()));
             }

@@ -982,3 +982,23 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   edits, corrected the test's UTF-8 needle decoding and stale config field,
   and fixed a real modality-inference bug: bare `DEM` now requires token
   boundaries so `TanDEM-X` is not misclassified as elevation.
+
+## W4 runtime/providers/SDK verification batch (2026-12-08)
+
+- W4-40: 36 rows exact (33 fixed, 2 cross-file, 1 deferred); source-contract
+  regression passed 77 assertions / 7 cases; 19 affected C++ production units
+  direct compile-checked.
+- W4-47: 45 rows exact (33 fixed, 7 cross-file, 3 deferred, 2 none);
+  source-contract regression passed 114 assertions / 16 cases.
+- W4-48: 45 rows exact (24 fixed, 12 deferred, 4 cross-file, 5 none);
+  source-contract regression passed 78 assertions / 12 cases.
+- W4-50: 43 rows exact (39 fixed, 2 cross-file, 2 none); source-contract
+  regression passed 106 assertions / 8 cases.
+- W4-47/48/50 affected production units direct compile-checked. Integration
+  removed a duplicate `overlayCombined` declaration in vector difference;
+  Python/optional build units without compile_commands entries were inspected
+  but not object-compiled on Linux.
+- W4-78 partial slice only: first 10 rows exact-prefix (9 fixed, 1 cross-file);
+  qgis-core narrow regression passed 39 assertions / 4 cases and all affected
+  C++ units direct compile-checked. The cluster is not complete and has no
+  `.done` marker.

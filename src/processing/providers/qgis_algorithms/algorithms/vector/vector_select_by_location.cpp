@@ -52,6 +52,8 @@ QVariantMap VectorSelectByLocationAlgorithm::processAlgorithm( const QVariantMap
         throw QgsProcessingException( invalidSourceError( parameters, INTERSECT ) );
 
     int predicateIdx = parameterAsEnum( parameters, PREDICATE, context );
+    if ( predicateIdx < 0 || predicateIdx > 7 )
+        throw QgsProcessingException( QObject::tr( "Unsupported spatial predicate index: %1" ).arg( predicateIdx ) );
 
     QString dest;
     std::unique_ptr<QgsFeatureSink> sink( parameterAsSink( parameters, OUTPUT, context, dest,
@@ -128,7 +130,10 @@ QVariantMap VectorSelectByLocationAlgorithm::processAlgorithm( const QVariantMap
             match = true;
             for ( QgsFeatureId fid : candidateIds )
             {
-                const QgsGeometry &interGeom = intersectGeometries[fid];
+                const auto geomIt = intersectGeometries.find( fid );
+                if ( geomIt == intersectGeometries.end() )
+                    throw QgsProcessingException( QObject::tr( "Spatial index returned an unknown intersect feature id" ) );
+                const QgsGeometry &interGeom = geomIt->second;
                 if ( feat.geometry().intersects( interGeom ) )
                 {
                     match = false;
@@ -140,7 +145,10 @@ QVariantMap VectorSelectByLocationAlgorithm::processAlgorithm( const QVariantMap
         {
             for ( QgsFeatureId fid : candidateIds )
             {
-                const QgsGeometry &interGeom = intersectGeometries[fid];
+                const auto geomIt = intersectGeometries.find( fid );
+                if ( geomIt == intersectGeometries.end() )
+                    throw QgsProcessingException( QObject::tr( "Spatial index returned an unknown intersect feature id" ) );
+                const QgsGeometry &interGeom = geomIt->second;
                 switch ( predicateIdx )
                 {
                     case 0: match = feat.geometry().intersects( interGeom ); break;

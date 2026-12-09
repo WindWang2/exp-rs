@@ -226,8 +226,14 @@ DetectionFusionResult fuseDetectionsWbf( const std::vector<DetectionMemberBoxes>
     DetectionBox fused = cluster.representative;
     const double meanEffective = cluster.sumEffective / static_cast<double>( cluster.absorbed );
     const double agreement = std::min( memberCount, static_cast<double>( cluster.absorbed ) );
-    fused.confidence =
-      static_cast<float>( meanEffective * agreement / std::max( totalWeight, 1e-12 ) );
+    // `absorbed` counts BOXES, not distinct members: one strong member
+    // landing several boxes in the same cluster lifts the agreement term
+    // without any cross-member confirmation, and with a large weight ratio
+    // the unclamped product exceeds 1.0 — a confidence outside [0, 1] is not
+    // a confidence. Clamp like the reference implementation's
+    // allows_overflow=False (the agreement semantics are unchanged).
+    fused.confidence = static_cast<float>(
+      std::min( 1.0, meanEffective * agreement / std::max( totalWeight, 1e-12 ) ) );
     result.boxes.push_back( fused );
   }
   result.clusters = clusters.size();

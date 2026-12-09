@@ -8,15 +8,9 @@
 #include "exprs/plugin_permissions.h"
 #include "exprs/plugin_quotas.h"
 
-#include "exprs/path_policy.h"
-
-// MSVC's <sys/stat.h> exposes _S_IFREG but not the POSIX S_ISREG macro.
-#if defined( _WIN32 ) && !defined( S_ISREG )
-#define S_ISREG( m ) ( ( ( m ) & _S_IFMT ) == _S_IFREG )
-#endif
-
 #include <algorithm>
 #include <cctype>
+#include <cstring>
 #include <set>
 
 namespace exprs {
@@ -146,7 +140,29 @@ bool PluginManifestValidator::isValidDependencySpec( const std::string &spec, st
     }
     outId = spec.substr( 0, at );
     outRange = spec.substr( at + 1 );
-    return isValidPluginId( outId ) && !outRange.empty();
+    if ( !isValidPluginId( outId ) || outRange.empty() )
+        return false;
+    std::string bound = outRange;
+    for ( const char *prefix : { ">=", "^", "~", "=" } )
+    {
+        const size_t length = std::strlen( prefix );
+        if ( bound.rfind( prefix, 0 ) == 0 )
+        {
+            bound = bound.substr( length );
+            break;
+        }
+    }
+    // This is exactly the grammar PluginPackage::versionSatisfiesRange()
+    // implements: ^/~/>=/= prefix or a bare exact numeric version. Anything
+    // else would pass validation here yet satisfy nothing at install time.
+    if ( !isValidSemver( bound ) )
+        return false;
+    for ( const std::string &part : split( bound, '.' ) )
+    {
+        if ( part.size() > 9 )
+            return false;
+    }
+    return true;
 }
 
 bool PluginManifestValidator::validate( const PluginManifest &manifest,
@@ -540,11 +556,15 @@ bool PluginManifestValidator::validate( const PluginManifest &manifest,
         if ( provider.schemes.empty() )
             warn( "data_providers", "provider '" + provider.id + "' declares no schemes" );
     }
+    std::set<std::string> runtimeFrameworks;
     for ( const ManifestModelRuntime &runtime : manifest.modelRuntimes )
     {
         if ( runtime.framework.empty() )
             fail( PluginDiagnosticCode::ManifestInvalidField, "model_runtimes",
                   "model runtime entry is missing 'framework'" );
+        if ( !runtime.framework.empty() && !runtimeFrameworks.insert( runtime.framework ).second )
+            fail( PluginDiagnosticCode::ManifestInvalidField, "model_runtimes",
+                  "duplicate model runtime framework '" + runtime.framework + "'" );
     }
     std::set<std::string> toolIds;
     for ( const ManifestAgentTool &tool : manifest.agentTools )
