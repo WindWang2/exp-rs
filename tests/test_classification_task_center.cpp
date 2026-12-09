@@ -8,6 +8,12 @@
 
 #include "jobs/job_engine.h"
 #include "support/bounded_wait.h"
+// One case runs per process (#1414): this listener shuts TaskCenter down when
+// the run ends, so detached workers finish BEFORE exit() starts static
+// destruction instead of racing it. waitUntilIdleForTests() alone does not
+// cover that tail (PR #2266 added it here and its own Tier 1 run still
+// aborted on this case).
+#include "support/task_center_lifecycle.h"
 #include "operators/framework/rs_operator_error.h"
 #include "processing/framework/task_center.h"
 #include "rs_classifier_normalbayes.h"
