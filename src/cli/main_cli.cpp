@@ -123,7 +123,6 @@ int main(int argc, char *argv[])
     QgsApplication app(argc, argv, false);
     app.setApplicationName("sicnu_geo_rs_cli");
     QCoreApplication::setApplicationVersion("0.9.2-dev");
-    ShutdownGuard shutdownGuard;
 
     // Data Fabric 8.0: remote inputs participate in execution-cache identity
     // (fail-closed geospatial remote-identity resolver).
@@ -326,6 +325,14 @@ int main(int argc, char *argv[])
     QgsApplication::setPrefixPath(AppPaths::prefixPath(), true);
     QgsApplication::initQgis();
 
+    // The shutdown guard is constructed only AFTER initQgis: its destructor
+    // unconditionally called QgsApplication::exitQgis(), and on the early
+    // return paths above (help projections, --list, --schema) that meant
+    // tearing down a QGIS runtime that was never initialized (R1-cli-P3-12).
+    // Nothing before this point starts TaskCenter/JobEngine/plugin work, so
+    // no cleanup is owed on those paths.
+    ShutdownGuard shutdownGuard;
+
     // Initialize AlgorithmEngine facade (registers providers and tool paths)
     sicnu::AlgorithmEngine::instance().initialize();
 
@@ -398,19 +405,33 @@ int main(int argc, char *argv[])
         const QString outDir = parser.value(exportCatalogOption);
         const auto descriptors =
             sicnu::processing::AtomicAlgorithmRegistry::instance().listDescriptors();
+        // Fail-closed: validation ERRORS used to print as "warning" and the
+        // export went ahead anyway — the sidecar catalog on disk could then
+        // contradict the registry contract it is supposed to certify. Error
+        // severity refuses the export; the write happens only on a clean
+        // catalog.
+        bool catalogInvalid = false;
         const auto catReport = sicnu::processing::AlgorithmDescriptorValidator::validateCatalog(descriptors, false);
         if (!catReport.ok) {
-            for (const auto &err : catReport.globalErrors)
-                std::cerr << "Catalog validation warning: " << err << "\n";
+            for (const auto &err : catReport.globalErrors) {
+                std::cerr << "Catalog validation error: " << err << "\n";
+                catalogInvalid = true;
+            }
         }
         for (const auto &desc : descriptors) {
             const auto valReport = sicnu::processing::AlgorithmDescriptorValidator::validateDescriptor(desc, false);
             if (!valReport.ok) {
                 for (const auto &issue : valReport.issues) {
-                    if (issue.severity == sicnu::processing::ValidationIssue::Severity::Error)
-                        std::cerr << "Descriptor validation warning [" << desc.id << "]: " << issue.message << "\n";
+                    if (issue.severity == sicnu::processing::ValidationIssue::Severity::Error) {
+                        std::cerr << "Descriptor validation error [" << desc.id << "]: " << issue.message << "\n";
+                        catalogInvalid = true;
+                    }
                 }
             }
+        }
+        if (catalogInvalid) {
+            std::cerr << "Catalog export refused: validation errors above\n";
+            return exprs::exitCodeValue(exprs::ExitCode::InvalidInput);
         }
         std::string error;
         const int written = sicnu::processing::AlgorithmMetaStore::exportCatalog(
@@ -523,11 +544,27 @@ int main(int argc, char *argv[])
             }
             runner.setRecordingOptions(recording);
         }
+        // --python-plugin applies to resume exactly as to a fresh run: the
+        // checkpointed pipeline can reference python: operators, and the
+        // resume path used to skip directory registration entirely, so the
+        // run failed with "unknown operator" even when the user passed the
+        // same plugin flags as the original invocation.
+        for (const QString& dir : parser.values(pythonPluginOption)) {
+            std::string error;
+            if (!runner.addPythonPluginDirectory(dir.toStdString(), &error)) {
+                std::cerr << "Invalid Python plugin directory: " << error << "\n";
+                return 1;
+            }
+        }
         const auto result = runner.resumeRun(resumeRunId.toStdString());
         if (!result.success) {
             std::cerr << "Resume failed: " << result.errorMessage << "\n";
             // #1798: the machine-readable exit-code contract — malformed or
             // unreadable INPUT is InvalidInput(6), not the generic 1.
+            // F-S-cli-04-01: a SIGINT/SIGTERM interruption is cancellation
+            // (exit 4), not the generic failure 1.
+            if (sicnu::cli::g_cliInterrupted)
+                return exprs::exitCodeValue(exprs::ExitCode::Cancelled);
             return result.invalidInput
                        ? exprs::exitCodeValue(exprs::ExitCode::InvalidInput)
                        : 1;
@@ -597,6 +634,9 @@ int main(int argc, char *argv[])
         // #1798 (SPP-6): malformed/unreadable pipeline input terminates with
         // the typed invalid_input code (6), never a std::terminate (134)
         // and never a silently generic 1.
+        // F-S-cli-04-01: a SIGINT/SIGTERM interruption is cancellation (4).
+        if (sicnu::cli::g_cliInterrupted)
+            return exprs::exitCodeValue(exprs::ExitCode::Cancelled);
         return result.invalidInput
                    ? exprs::exitCodeValue(exprs::ExitCode::InvalidInput)
                    : 1;

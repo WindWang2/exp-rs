@@ -75,8 +75,11 @@ class OverlapSampler {
 class RadiometricBalancer {
   public:
     /// Fit cumulative per-band corrections for every grid-eligible scene.
-    /// On RejectPolicy::Fail returns false with a message naming the first
-    /// rejected scene; on Drop, rejected scenes carry rejected=true.
+    /// On RejectPolicy::Fail returns false with a message naming every
+    /// rejected scene; on Drop, rejected scenes carry rejected=true. Support is
+    /// scene-level: if any band lacks minOverlapPixels usable overlap samples,
+    /// the whole scene is rejected rather than silently keeping identity for
+    /// that band.
     static bool balance( const MosaicPlan &plan, OverlapSampler &sampler, int bandCount,
                          const BalancingOptions &options, std::vector<SceneBalance> *out,
                          std::string *errorMessage = nullptr );

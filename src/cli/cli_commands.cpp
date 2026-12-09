@@ -31,8 +31,6 @@
 #include "geospatial/fabric/query_planner.h"
 #include "geospatial/raster/raster_writer.h"
 #include "geospatial/util/atomic_fs.h"
-#include "geospatial/fabric/query_planner.h"
-#include "geospatial/util/atomic_fs.h"
 
 #include "rs_pipeline_runner.h"
 #include "cli_project_ops.h"
@@ -65,12 +63,10 @@
 
 #include "operators/framework/model_catalog.h"
 #include "operators/framework/rs_operator_registry.h"
-#include "operators/rs/rs_product_import_plan.h"
 #include "operators/runtime/model_runtime.h"
 #include "processing/framework/algorithm_engine.h"
 #include "processing/framework/algorithm_meta_store.h"
 #include "operators/framework/rs_operator_error.h"
-#include "operators/rs/rs_product_import_plan.h"
 #include <csignal>
 #include "platform/portable.h"
 #include "processing/framework/algorithm_search.h"
@@ -146,6 +142,28 @@ int rejectUnknownCliFlag( const QStringList &args, const CliIO &io, const char *
                           "unknown flag: " + token.toStdString(), &details );
     }
     return 0;
+}
+
+/// F-S-cli-02-04: type-tolerant readers for operator/plugin-supplied JSON.
+/// A plugin that writes "success"/"cancelled"/"error" with the wrong type
+/// used to throw Json::LogicError out of the conformance kit (or the run
+/// envelope check), and the dispatch boundary collapsed every completed
+/// check into one "uncaught exception" — treat a wrong type as absent
+/// (the check then fails typed, with its own code).
+std::string jsonStringOr( const Json::Value &value, const char *key, const std::string &fallback = {} )
+{
+    if ( !value.isObject() || !value.isMember( key ) )
+        return fallback;
+    const Json::Value &member = value[key];
+    return member.isString() ? member.asString() : fallback;
+}
+
+bool jsonBoolOr( const Json::Value &value, const char *key, bool fallback = false )
+{
+    if ( !value.isObject() || !value.isMember( key ) )
+        return fallback;
+    const Json::Value &member = value[key];
+    return member.isBool() ? member.asBool() : fallback;
 }
 
 } // namespace
@@ -547,14 +565,24 @@ int commandRun( QStringList args, const CliIO &io )
                           {}, std::string( "operator threw: " ) + exception.what() );
     }
 
-    if ( result.isObject() && result.get( "success", true ).asBool() == false
-         && result.isMember( "error" ) )
+    // Envelope discipline: a non-object operator result reports nothing at
+    // all, a non-boolean "success" is malformed, and a bare success:false
+    // (no "error" member) is STILL a failure — requiring the member folded
+    // it into ok/exit 0 (#1460).
+    if ( !result.isObject()
+         || ( result.isMember( "success" ) && !result["success"].isBool() )
+         || result.get( "success", true ).asBool() == false )
     {
         const Json::Value pluginDiagnostics =
             exprs_ns::PluginRegistry::instance().diagnostics().toJson();
+        const std::string failureMessage = !result.isObject()
+            ? "operator returned a non-object result envelope"
+            : ( result.isMember( "success" ) && !result["success"].isBool() )
+                ? "operator envelope 'success' is not a boolean"
+                : jsonStringOr( result, "error", "execution failed" );
         return io.finish( false, "run", result, exprs_ns::exitCodeValue( exprs_ns::ExitCode::ExecutionFailure ),
                           pluginDiagnostics,
-                          result["error"].isString() ? result["error"].asString() : "execution failed" );
+                          failureMessage );
     }
     if ( sicnu::cli::cliIsInterrupted() )
     {
@@ -687,7 +715,22 @@ int commandWorkflow( QStringList args, const CliIO &io )
             QString loadError;
             auto run = sicnu::workflow::WorkflowCheckpointManager().loadCheckpoint( file, &loadError );
             if ( !run )
+            {
+                // A corrupt/unreadable checkpoint must not vanish from the
+                // listing: operators otherwise cannot tell "no runs" from
+                // "runs whose state can no longer be read". Surface the row
+                // with the typed load error.
+                Json::Value broken( Json::objectValue );
+                broken["run_id"] = QFileInfo( file ).completeBaseName().toStdString();
+                broken["state"] = "unreadable";
+                broken["unreadable"] = true;
+                broken["error"] = loadError.toStdString();
+                runs.append( broken );
+                io.reportLog( "warning", "workflow list-runs: unreadable checkpoint "
+                                             + QFileInfo( file ).fileName().toStdString()
+                                             + ": " + loadError.toStdString() );
                 continue;
+            }
             Json::Value entry( Json::objectValue );
             entry["run_id"] = run->runId();
             entry["state"] = sicnu::workflow::workflowRunStateToString( run->state() );
@@ -1362,7 +1405,7 @@ int commandPlugin( QStringList args, const CliIO &io )
                 }
                 const std::string errorText =
                     executeResult.get( "error", "" ).isConvertibleTo( Json::stringValue )
-                        ? executeResult.get( "error", "" ).asString()
+                        ? jsonStringOr( executeResult, "error" )
                         : std::string();
                 const bool refused = errorText.find( "E6005" ) != std::string::npos
                                      || errorText.find( "E6004" ) != std::string::npos
@@ -1537,10 +1580,10 @@ int commandPlugin( QStringList args, const CliIO &io )
 
         if ( conformance.isMember( "cancelTarget" ) && conformance["cancelTarget"].isString() )
         {
-            const std::string target = conformance["cancelTarget"].asString();
+            const std::string target = jsonStringOr( conformance, "cancelTarget" );
             Json::Value result;
             const bool finished = runBounded( target, options.tempDirectory, 20000, true, result );
-            const std::string errorText = result.get( "error", "" ).asString();
+            const std::string errorText = jsonStringOr( result, "error" );
             // Typed matching ONLY: the adapter envelope's "cancelled" flag
             // (set from RSOperatorError::code == Cancelled), the exception
             // path's numeric code (4000), or the E6009 transport code.
@@ -1548,7 +1591,7 @@ int commandPlugin( QStringList args, const CliIO &io )
             // "cancel".
             const std::string resultCode = result.get( "code", "" ).asString();
             const bool typedCancel =
-                ( result.isMember( "cancelled" ) && result["cancelled"].asBool() )
+                jsonBoolOr( result, "cancelled" )
                 || resultCode == "4000" || errorText.find( "E6009" ) != std::string::npos;
             const bool completedEarly = finished && errorText.empty();
             addCheck( "PT_CANCEL", finished && ( typedCancel || completedEarly ),
@@ -1631,7 +1674,7 @@ int commandPlugin( QStringList args, const CliIO &io )
             Json::Value result;
             const bool finished = executeBounded( target, Json::Value( Json::objectValue ),
                                                   30000, false, result );
-            const std::string errorText = result.get( "error", "" ).asString();
+            const std::string errorText = jsonStringOr( result, "error" );
             const bool crashed = !errorText.empty();
             // A declared crash target kills workers BY DESIGN (the retry
             // crashes again): restore a healthy hosted worker before the
@@ -1643,9 +1686,13 @@ int commandPlugin( QStringList args, const CliIO &io )
                 restored = registry.load( pluginId ) ? " worker restored"
                                                      : " worker restore FAILED";
             }
-            addCheck( "PT_RESTART", finished && crashed && restored.empty()
-                                        || ( finished && crashed
-                                             && restored.find( "FAILED" ) == std::string::npos ),
+            // restored is ALWAYS non-empty when finished && crashed (the
+            // restore branch above assigns it either way), so the old first
+            // disjunct `… && restored.empty()` was dead — the surviving
+            // condition is "crash produced the typed failure AND the host
+            // worker was restored successfully".
+            addCheck( "PT_RESTART", finished && crashed
+                                        && restored.find( "FAILED" ) == std::string::npos,
                       finished && crashed
                           ? "worker crash degraded to a typed failure; host stayed up;"
                                 + restored
@@ -1665,11 +1712,11 @@ int commandPlugin( QStringList args, const CliIO &io )
         {
             const Json::Value described =
                 sicnu::plugins::PluginRuntimeHost::instance().describePluginUiSchema( pluginId );
-            const bool pass = described["ok"].asBool();
+            const bool pass = jsonBoolOr( described, "ok" );
             addCheck( "PT_UI_SCHEMA", pass,
                       pass ? "declarative UI schema fetched and validated"
                            : "declarative UI declared but unavailable: "
-                                + described["error"].asString() );
+                                + jsonStringOr( described, "error" ) );
         }
         else
         {
@@ -1737,7 +1784,7 @@ int commandPlugin( QStringList args, const CliIO &io )
             {
                 const Json::Value envelope = sicnu::plugins::PluginAgentToolProvider::execute(
                     target, Json::Value( Json::objectValue ) );
-                const bool ok = envelope.isObject() && envelope["success"].asBool();
+                const bool ok = envelope.isObject() && jsonBoolOr( envelope, "success" );
                 addCheck( "PT_AGENTTOOL", ok,
                           ok ? "agent tool executed through the SpatialTool envelope"
                              : "agent tool execution failed" );
@@ -1836,7 +1883,7 @@ int commandPlugin( QStringList args, const CliIO &io )
                         conformance["permissionProbeTarget"].asString(), escapeDir, 15000, false,
                         result );
                     bool refused = false;
-                    std::string detail = result.get( "error", "" ).asString();
+                    std::string detail = jsonStringOr( result, "error" );
                     if ( !finished )
                     {
                         // Inconclusive, not a refusal: the probe budget blew.
@@ -1898,7 +1945,7 @@ int commandPlugin( QStringList args, const CliIO &io )
                 const Json::Value firstResult = first.get();
                 const Json::Value secondResult = second.get();
                 auto typedQuotaFailure = []( const Json::Value &outcome ) {
-                    const std::string text = outcome.get( "error", "" ).asString();
+                    const std::string text = jsonStringOr( outcome, "error" );
                     return text.find( "E6007" ) != std::string::npos
                            || text.find( "E6004" ) != std::string::npos
                            || text.find( "E6005" ) != std::string::npos;
@@ -2416,7 +2463,9 @@ int commandData( QStringList args, const CliIO &io )
     const QString path = args.takeFirst();
 
     sicnu::geo::InspectOptions options;
-    options.includeStatistics = takeFlag( args, "--stats" );
+    // --stats is consumed inside the branches that HONOR it: taken here (in
+    // the shared scope) it vanished for probe/capabilities/product/stac
+    // invocations, which then silently accepted a flag they do not support.
     const std::string stdPath = path.toStdString();
 
     try
@@ -2427,12 +2476,14 @@ int commandData( QStringList args, const CliIO &io )
         // parser silently dropped (running a different command, exit 0).
         if ( sub == "inspect" )
         {
+            options.includeStatistics = takeFlag( args, "--stats" );
             if ( const int refused = rejectUnknownCliFlag( args, io, "data", "inspect [--stats]" ) )
                 return refused;
             return io.finish( true, "data", sicnu::geo::runInspect( stdPath, options ), 0 );
         }
         if ( sub == "doctor" )
         {
+            options.includeStatistics = takeFlag( args, "--stats" );
             if ( const int refused = rejectUnknownCliFlag( args, io, "data", "doctor [--stats]" ) )
                 return refused;
             const sicnu::geo::DoctorReport report = sicnu::geo::runDoctor( stdPath, options );
@@ -2719,40 +2770,44 @@ int commandData( QStringList args, const CliIO &io )
             // The planner's identity probes obey the same egress policy as the
             // cache above: a bare default let them reach loopback/private
             // addresses even without --allow-private-network (F-S-cli-02-02).
+            // Flag validation runs BEFORE planFabric: planning opens remote
+            // assets (raster IO over the network), and the old order only
+            // rejected a typo'd flag after that expense — or never, when the
+            // remote IO failed first.
+            QString outputArg;
+            if ( sub2 != "plan" )
+            {
+                // swarm-review WFC-3: consume -o/--output (the old read-only
+                // scan left the pair in args, so a trailing -o was invisible)
+                // before the shared gate runs.
+                for ( int i = 0; i < args.size(); ++i )
+                {
+                    if ( args[i] != "-o" && args[i] != "--output" )
+                        continue;
+                    if ( i + 1 >= args.size() || args[i + 1].startsWith( QStringLiteral( "--" ) ) )
+                        return io.finish( false, "data", {},
+                                          exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ),
+                                          {}, "data cube window needs -o <out.tif>" );
+                    outputArg = args[i + 1];
+                    args.removeAt( i );
+                    args.removeAt( i );
+                    break;
+                }
+            }
+            if ( const int refused = rejectUnknownCliFlag(
+                     args, io, "data",
+                     sub2 == "plan"
+                         ? "cube plan <spec.json> [--allow-private-network]"
+                         : "cube window <spec.json> [-o out.tif] [--allow-private-network]" ) )
+                return refused;
+            if ( sub2 != "plan" && outputArg.isEmpty() )
+                return io.finish( false, "data", {}, exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ),
+                                  {}, "data cube window needs -o <out.tif>" );
             sicnu::geo::FabricPlanOptions planOptions;
             planOptions.blockPrivateNetworks = !allowPrivateNetwork;
             const sicnu::geo::FabricPlan plan = sicnu::geo::planFabric( intent, planOptions, cancel );
             if ( sub2 == "plan" )
-            {
-                // swarm-review WFC-3: cube plan takes the spec and nothing else.
-                if ( const int refused = rejectUnknownCliFlag( args, io, "data",
-                                                               "cube plan <spec.json> [--allow-private-network]" ) )
-                    return refused;
                 return io.finish( true, "data", plan.toJson(), 0 );
-            }
-            // swarm-review WFC-3: consume -o/--output (the old read-only scan
-            // left the pair in args, so a trailing -o was invisible) before
-            // the shared gate runs.
-            QString outputArg;
-            for ( int i = 0; i < args.size(); ++i )
-            {
-                if ( args[i] != "-o" && args[i] != "--output" )
-                    continue;
-                if ( i + 1 >= args.size() || args[i + 1].startsWith( QStringLiteral( "--" ) ) )
-                    return io.finish( false, "data", {},
-                                      exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ),
-                                      {}, "data cube window needs -o <out.tif>" );
-                outputArg = args[i + 1];
-                args.removeAt( i );
-                args.removeAt( i );
-                break;
-            }
-            if ( const int refused = rejectUnknownCliFlag( args, io, "data",
-                                                           "cube window <spec.json> [-o out.tif] [--allow-private-network]" ) )
-                return refused;
-            if ( outputArg.isEmpty() )
-                return io.finish( false, "data", {}, exprs_ns::exitCodeValue( exprs_ns::ExitCode::InvalidInput ),
-                                  {}, "data cube window needs -o <out.tif>" );
             sicnu::geo::VirtualCubeReadOptions readOptions;
             sicnu::geo::FabricExecutionReport report;
             const sicnu::geo::VirtualCubeWindowResult window =

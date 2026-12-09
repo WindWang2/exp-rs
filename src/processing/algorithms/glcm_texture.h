@@ -2,8 +2,10 @@
 //
 // Gray-Level Co-occurrence Matrix (GLCM) texture features: Haralick metrics
 // over a sliding window with configurable direction / step / quantization.
-// Pure STL in/out (span / vector / float*) so the workbench, the agent
-// diagnostics and the E2E harness share one seam.  NaN pixels quantize to
+// Pure STL in/out (span / vector / float*) seam used by the GLCM unit tests
+// and the D15 teaching/E2E harness. Production SAR texture currently keeps a
+// separate streaming implementation in sar/sar_texture.cpp; the two implementations
+// coexist deliberately until that operator is migrated. NaN pixels quantize to
 // the low bin for pair counting but make the *window's* metrics NaN when
 // the window contains any non-finite sample (sentinel transparency).
 #pragma once

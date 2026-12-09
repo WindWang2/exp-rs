@@ -17,6 +17,7 @@ namespace rs::fusion {
 namespace {
 
 constexpr int kQWindow = 8;
+constexpr double kEpsilon = 1e-7;
 
 // Wang & Bovik universal image quality index over non-overlapping 8×8
 // windows; incomplete edge windows fall back to a single global window for
@@ -105,6 +106,14 @@ std::string number( double v )
     return buf;
 }
 
+Json::Value jsonNumber( double v )
+{
+    // jsoncpp's default non-finite infinity spelling is ±1e+9999: syntactic
+    // JSON, but semantically a finite avalanche rather than the null contract
+    // used for NaN and for violation text. Make the report explicit instead.
+    return std::isfinite( v ) ? Json::Value( v ) : Json::Value( Json::nullValue );
+}
+
 } // namespace
 
 std::string FusionQualityReport::toJson() const
@@ -112,22 +121,22 @@ std::string FusionQualityReport::toJson() const
     Json::Value root( Json::objectValue );
     root["schema"] = "exp-rs/fusion-quality-report@1";
     Json::Value wald( Json::objectValue );
-    wald["ergas"] = ergas;
-    wald["meanCc"] = meanCc;
-    wald["rmse"] = rmse;
-    wald["ssim"] = ssim;
+    wald["ergas"] = jsonNumber( ergas );
+    wald["meanCc"] = jsonNumber( meanCc );
+    wald["rmse"] = jsonNumber( rmse );
+    wald["ssim"] = jsonNumber( ssim );
     root["wald"] = wald;
     Json::Value indices( Json::objectValue );
-    indices["q"] = qIndex;
-    indices["rase"] = rase;
+    indices["q"] = jsonNumber( qIndex );
+    indices["rase"] = jsonNumber( rase );
     root["indices"] = indices;
     Json::Value distortion( Json::objectValue );
     Json::Value meanR( Json::arrayValue );
     Json::Value stdR( Json::arrayValue );
     for ( double v : meanRatio )
-        meanR.append( v );
+        meanR.append( jsonNumber( v ) );
     for ( double v : stdRatio )
-        stdR.append( v );
+        stdR.append( jsonNumber( v ) );
     distortion["meanRatio"] = meanR;
     distortion["stdRatio"] = stdR;
     root["spectralDistortion"] = distortion;
@@ -211,6 +220,7 @@ FusionQualityReport FusionQualityAccumulator::finalize( int bandCount, int width
     double ergasTermSum = 0.0;
     double ccSum = 0.0;
     int ergasBands = 0;
+    int validStatsBands = 0;
     report.meanRatio.assign( static_cast<size_t>( bandCount ), 1.0 );
     report.stdRatio.assign( static_cast<size_t>( bandCount ), 1.0 );
     double rmseSum = 0.0;
@@ -224,15 +234,25 @@ FusionQualityReport FusionQualityAccumulator::finalize( int bandCount, int width
             violate( "band " + std::to_string( b ) + " has no valid pixels" );
             continue;
         }
+        ++validStatsBands;
         const double mx = acc.sx / acc.n;
         const double my = acc.sy / acc.n;
         const double vx = std::max( 0.0, acc.sxx / acc.n - mx * mx );
         const double vy = std::max( 0.0, acc.syy / acc.n - my * my );
         const double cov = acc.sxy / acc.n - mx * my;
         const double rmse = std::sqrt( acc.mse / acc.n );
-        report.meanRatio[static_cast<size_t>( b )] = my != 0.0 ? mx / my : 1.0;
+        const bool meanRatioUndefined = ( my == 0.0 );
+        const bool stdRatioUndefined = !( vy > 1e-300 );
+        report.meanRatio[static_cast<size_t>( b )] =
+            meanRatioUndefined ? std::numeric_limits<double>::quiet_NaN() : mx / my;
         report.stdRatio[static_cast<size_t>( b )] =
-            vy > 1e-300 ? std::sqrt( vx ) / std::sqrt( vy ) : 1.0;
+            stdRatioUndefined ? std::numeric_limits<double>::quiet_NaN()
+                              : std::sqrt( vx ) / std::sqrt( vy );
+        if ( meanRatioUndefined || stdRatioUndefined )
+        {
+            violate( "band " + std::to_string( b ) +
+                     " reference is constant/zero — ratio undefined" );
+        }
         refMeanSum += my;
         mseSum += acc.mse;
         rmseSum += rmse;
@@ -242,11 +262,12 @@ FusionQualityReport FusionQualityAccumulator::finalize( int bandCount, int width
             qSum += acc.qSum / acc.qWindows;
             ++qBands;
         }
-        if ( std::abs( my ) > 1e-12 )
-        {
-            ergasTermSum += ( rmse / my ) * ( rmse / my );
-            ++ergasBands;
-        }
+        // ERGAS is undefined at a zero reference mean, but dropping the band
+        // silently improves the scene score. Keep every valid band in the
+        // denominator with the same epsilon floor as the Wald metrics kernel.
+        const double ergasMean = std::abs( my ) > kEpsilon ? my : kEpsilon;
+        ergasTermSum += ( rmse / ergasMean ) * ( rmse / ergasMean );
+        ++ergasBands;
         // Pearson CC from the accumulated moments. Zero-variance inputs
         // (constant bands) make CC undefined: treat exact agreement as CC=1
         // and any disagreement as CC=0 so degenerate rasters are judged
@@ -259,13 +280,15 @@ FusionQualityReport FusionQualityAccumulator::finalize( int bandCount, int width
                                                                                     : 0.0;
     }
 
-    const double bandCountD = static_cast<double>( bandCount );
+    const double validBandCountD = static_cast<double>( validStatsBands );
     // F-S-processing-algorithms-04-03 (#2160): published RASE uses the RMS of
     // per-band RMSEs, not their arithmetic mean — the mean systematically
     // under-reported RASE. report.rmse keeps its documented mean meaning.
-    const double rmseRms = bandCount > 0 ? std::sqrt( rmseSqSum / bandCountD ) : 0.0;
-    report.rmse = rmseSum / bandCountD;
-    report.meanCc = ccSum / bandCountD;
+    // Bands with no valid samples already carry an explicit violation; do not
+    // silently count them as zero-quality bands in the aggregate statistics.
+    const double rmseRms = validStatsBands > 0 ? std::sqrt( rmseSqSum / validBandCountD ) : 0.0;
+    report.rmse = validStatsBands > 0 ? rmseSum / validBandCountD : 0.0;
+    report.meanCc = validStatsBands > 0 ? ccSum / validBandCountD : 0.0;
     report.qIndex = qBands > 0 ? qSum / qBands : 0.0;
     report.ergas = ergasBands > 0
                        ? 100.0 * scaleRatio * std::sqrt( ergasTermSum / ergasBands )
@@ -289,9 +312,9 @@ FusionQualityReport FusionQualityAccumulator::finalize( int bandCount, int width
         ssimSum += ( ( 2 * mx * my + C1 ) * ( 2 * cov + C2 ) ) /
                    ( ( mx * mx + my * my + C1 ) * ( vx + vy + C2 ) );
     }
-    report.ssim = ssimSum / bandCountD;
+    report.ssim = validStatsBands > 0 ? ssimSum / validBandCountD : 0.0;
 
-    const double refMean = refMeanSum / bandCountD;
+    const double refMean = validStatsBands > 0 ? refMeanSum / validBandCountD : 0.0;
     if ( std::abs( refMean ) > 1e-12 )
         report.rase = 100.0 / refMean * rmseRms;
 
@@ -381,7 +404,16 @@ bool writeTextFileAtomic( const std::string &path, const std::string &content,
             *errorMessage = "short write on " + tmpPath.toStdString();
         return false;
     }
-    file.flush();
+    if ( !file.flush() || file.error() != QFileDevice::NoError )
+    {
+        const QString flushError = file.errorString();
+        file.close();
+        file.remove();
+        if ( errorMessage )
+            *errorMessage = "flush failed on " + tmpPath.toStdString() +
+                            ( flushError.isEmpty() ? std::string() : ": " + flushError.toStdString() );
+        return false;
+    }
     file.close();
 
     // POSIX ::rename replaces the target atomically (no reader-visible gap).

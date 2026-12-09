@@ -81,18 +81,37 @@ std::vector<PresetItemInfo> PresetCatalogWidget::builtinPresets()
     s2.uiMeta = { 80.0, 300.0 };
 
     StepDef s3;
-    s3.id = "ndvi_calc";
-    s3.title = "Vegetation Index (NDVI)";
+    s3.id = "ndvi_calc_t1";
+    s3.title = "Vegetation Index T1 (NDVI)";
     s3.operatorId = "rs:spectral_index";
-    s3.artifactOnSuccess = "ndvi_raster";
+    s3.params["index"] = "NDVI";
+    s3.artifactOnSuccess = "ndvi_t1_raster";
     s3.uiMeta = { 360.0, 100.0 };
-    s3.uiMeta.portAddToMap["ndvi_raster"] = true;
+    s3.uiMeta.portAddToMap["ndvi_t1_raster"] = true;
 
     StepConnection c1;
     c1.fromStepId = "landsat_import_t1";
     c1.fromPort = "t1_raster";
     c1.toPort = "input";
     s3.inputs.push_back( c1 );
+
+    // Change detection must compare LIKE with LIKE: the old template fed
+    // NDVI(t1) as `before` but the RAW t2 reflectance as `after` — a
+    // radiometrically meaningless difference (vegetation-index change
+    // detection compares the same index at both epochs).
+    StepDef s3b;
+    s3b.id = "ndvi_calc_t2";
+    s3b.title = "Vegetation Index T2 (NDVI)";
+    s3b.operatorId = "rs:spectral_index";
+    s3b.params["index"] = "NDVI";
+    s3b.artifactOnSuccess = "ndvi_t2_raster";
+    s3b.uiMeta = { 360.0, 300.0 };
+
+    StepConnection c1b;
+    c1b.fromStepId = "landsat_import_t2";
+    c1b.fromPort = "t2_raster";
+    c1b.toPort = "input";
+    s3b.inputs.push_back( c1b );
 
     StepDef s4;
     s4.id = "change_detection";
@@ -103,18 +122,18 @@ std::vector<PresetItemInfo> PresetCatalogWidget::builtinPresets()
     s4.uiMeta.portAddToMap["change_mask"] = true;
 
     StepConnection c2;
-    c2.fromStepId = "ndvi_calc";
-    c2.fromPort = "ndvi_raster";
+    c2.fromStepId = "ndvi_calc_t1";
+    c2.fromPort = "ndvi_t1_raster";
     c2.toPort = "before";
     s4.inputs.push_back( c2 );
 
     StepConnection c3;
-    c3.fromStepId = "landsat_import_t2";
-    c3.fromPort = "t2_raster";
+    c3.fromStepId = "ndvi_calc_t2";
+    c3.fromPort = "ndvi_t2_raster";
     c3.toPort = "after";
     s4.inputs.push_back( c3 );
 
-    wf.steps = { s1, s2, s3, s4 };
+    wf.steps = { s1, s2, s3, s3b, s4 };
     p1.definition = wf;
     presets.push_back( p1 );
   }
@@ -215,13 +234,29 @@ std::vector<PresetItemInfo> PresetCatalogWidget::builtinPresets()
     s3.artifactOnSuccess = "classified_result";
     s3.uiMeta = { 700.0, 150.0 };
     s3.uiMeta.portAddToMap["classified_result"] = true;
-    s3.params["input"] = "$obia_segment.segmented_vector";
+    // rs:obia_classify schema: `input` is the multi-band RASTER (the
+    // classifier reads per-segment spectral features from it), `labels` is
+    // the UInt32 segment label raster rs:obia_segment produces. The old
+    // template wired the segmentation output into `input` — the classifier
+    // would have classified the label map itself. `training` (or
+    // segmentClasses) is mandatory for a supervised run; the placeholder
+    // path is the user-editable parameter this template cannot guess.
+    s3.params["input"] = "$image_import.image_raster";
+    s3.params["labels"] = "$obia_segment.segmented_vector";
+    s3.params["training"] = "training_polygons.gpkg";
+    s3.params["method"] = "rf";
 
     StepConnection c2;
     c2.fromStepId = "obia_segment";
     c2.fromPort = "segmented_vector";
-    c2.toPort = "input";
+    c2.toPort = "labels";
     s3.inputs.push_back( c2 );
+
+    StepConnection c2b;
+    c2b.fromStepId = "image_import";
+    c2b.fromPort = "image_raster";
+    c2b.toPort = "input";
+    s3.inputs.push_back( c2b );
 
     wf.steps = { s1, s2, s3 };
     p3.definition = wf;
@@ -284,6 +319,12 @@ std::vector<PresetItemInfo> PresetCatalogWidget::builtinPresets()
     s1.operatorId = "rs:obia_classify";
     s1.artifactOnSuccess = "class_map";
     s1.uiMeta = { 100.0, 150.0 };
+    // A supervised classifier with no training source is not runnable: the
+    // old template declared neither `training` nor `segmentClasses` (nor any
+    // input at all). The placeholders are the user-editable parameters —
+    // same template discipline as the import steps above.
+    s1.params["input"] = "input.tif";
+    s1.params["training"] = "training_polygons.gpkg";
 
     StepDef s2;
     s2.id = "majority_filter";

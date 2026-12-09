@@ -47,6 +47,16 @@ namespace
     return n > 0 && d > 0 && n <= x.size() / d;
   }
 
+  bool finiteMatrix( std::span<const float> x, size_t n, size_t d )
+  {
+    if ( !validMatrix( x, n, d ) )
+      return false;
+    for ( size_t i = 0; i < n * d; ++i )
+      if ( !std::isfinite( x[i] ) )
+        return false;
+    return true;
+  }
+
   /// True when @a in holds at least n rows of d features. n == 0 is an empty
   /// batch (nothing to read). A short span must not reach span::subspan.
   bool predictRowsFit( std::span<const float> in, size_t n, size_t d )
@@ -259,7 +269,13 @@ namespace
           }
           // Reseed empty clusters at the farthest points; the convergence
           // check is skipped for this iteration so reseeded centres get a
-          // full Lloyd pass before the loop may exit.
+          // full Lloyd pass before the loop may exit. Maintain nearest-center
+          // distances incrementally: recomputing them inside the empty-cluster
+          // loop cost O(k^2 n d) when many centres emptied at once.
+          std::vector<double> nearestDist( n, std::numeric_limits<double>::infinity() );
+          for ( size_t i = 0; i < n; ++i )
+            for ( const auto &center : m_centers )
+              nearestDist[i] = std::min( nearestDist[i], squaredDistanceTo( x, i, d, center ) );
           bool reseeded = false;
           for ( size_t c = 0; c < m_centers.size(); ++c )
           {
@@ -270,16 +286,15 @@ namespace
             double farDist = -1.0;
             for ( size_t i = 0; i < n; ++i )
             {
-              double nearest = std::numeric_limits<double>::infinity();
-              for ( const auto &center : m_centers )
-                nearest = std::min( nearest, squaredDistanceTo( x, i, d, center ) );
-              if ( nearest > farDist )
+              if ( nearestDist[i] > farDist )
               {
-                farDist = nearest;
+                farDist = nearestDist[i];
                 far = i;
               }
             }
             m_centers[c] = pointToDouble( x, far, d );
+            for ( size_t i = 0; i < n; ++i )
+              nearestDist[i] = std::min( nearestDist[i], squaredDistanceTo( x, i, d, m_centers[c] ) );
           }
           if ( !reseeded && maxShift < m_p.convergenceEpsilon )
             break;
@@ -497,7 +512,7 @@ namespace
       void fit( std::span<const float> x, std::span<const int> labels, size_t n, size_t d ) override
       {
         m_trained = false;
-        if ( !validMatrix( x, n, d ) || !validLabels( labels, n ) )
+        if ( !finiteMatrix( x, n, d ) || !validLabels( labels, n ) )
           return;
         m_classes = distinctAscending( labels, n );
         m_dim = d;

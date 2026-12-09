@@ -49,9 +49,9 @@ QualityScore QualityScorer::score( const SceneQualityInput &input, const Quality
 
     if ( wSum <= 0.0 )
     {
-        // No quality dimension provided: neutral score, ordered by
-        // priority/index downstream.
-        result.score = 1.0;
+        // No quality dimension provided: genuinely neutral 0.5, neither the
+        // best nor the worst quality evidence, ordered by priority/index downstream.
+        result.score = 0.5;
         return result;
     }
 

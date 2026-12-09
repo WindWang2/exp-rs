@@ -1046,6 +1046,17 @@ RsPipelineRunner::PipelineResult RsPipelineRunner::runFromFile( const std::strin
   PipelineResult result;
   result.success = false;
 
+  // Read budget: the legacy --pipeline document is slurped whole, so an
+  // oversized (accidental or planted) JSON-shaped file went straight into
+  // memory before parsing. 16 MiB matches the batch-manifest discipline.
+  constexpr qint64 kMaxPipelineFileBytes = 16 * 1024 * 1024;
+  if ( QFileInfo( QString::fromStdString( filePath ) ).size() > kMaxPipelineFileBytes )
+  {
+    result.errorMessage = "Pipeline file exceeds the 16 MiB read budget: " + filePath;
+    result.invalidInput = true;
+    return result;
+  }
+
   QFile file( QString::fromStdString( filePath ) );
   if ( !file.open( QIODevice::ReadOnly | QIODevice::Text ) )
   {

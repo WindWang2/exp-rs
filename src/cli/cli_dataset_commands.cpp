@@ -176,9 +176,27 @@ CommonOptions parseOptions( QStringList args )
         else if ( flag == QLatin1String( "--mode" ) )
             options.mode = value;
         else if ( flag == QLatin1String( "--limit" ) )
-            options.limit = value.toLongLong();
+        {
+            // Typed numeric parse: toLongLong() without the ok flag folds
+            // garbage (or the next swallowed flag) into 0, silently
+            // narrowing every paginated query. Refuse the invocation
+            // instead of guessing.
+            bool numericOk = false;
+            const qint64 parsed = value.toLongLong( &numericOk );
+            if ( !numericOk )
+                options.leftover.append( flag + QStringLiteral( "=" ) + value );
+            else
+                options.limit = parsed;
+        }
         else if ( flag == QLatin1String( "--cursor" ) )
-            options.cursor = value.toLongLong();
+        {
+            bool numericOk = false;
+            const qint64 parsed = value.toLongLong( &numericOk );
+            if ( !numericOk )
+                options.leftover.append( flag + QStringLiteral( "=" ) + value );
+            else
+                options.cursor = parsed;
+        }
         else if ( flag == QLatin1String( "--relocate-data" ) )
             options.relocateDataDir = value;
     }

@@ -156,7 +156,7 @@ TransformResult solveRigidOrSimilarity(const std::vector<std::pair<double, doubl
     }
     double z = 0.0; // sum of (x-x̄)(u-ū) + (y-ȳ)(v-v̄)
     double w = 0.0; // sum of (y-ȳ)(u-ū) - (x-x̄)(v-v̄)
-    double t = 0.0; // sum of (u-ū)² + (v-v̄)²
+    double suu = 0.0, suv = 0.0, svv = 0.0; // centered source second moments
     for (size_t i = 0; i < sourcePts.size(); ++i) {
         const auto [u, v] = sourcePts[i];
         const auto [x, y] = targetPts[i];
@@ -166,8 +166,11 @@ TransformResult solveRigidOrSimilarity(const std::vector<std::pair<double, doubl
         const double dy = y - muY;
         z += dx * du + dy * dv;
         w += dy * du - dx * dv;
-        t += du * du + dv * dv;
+        suu += du * du;
+        suv += du * dv;
+        svv += dv * dv;
     }
+    const double t = suu + svv; // sum of (u-ū)² + (v-v̄)²
     double a = 1.0, b = 0.0;
     if (t <= 1e-300)
         return result; // coincident sources: no rotation is defined
@@ -199,7 +202,19 @@ TransformResult solveRigidOrSimilarity(const std::vector<std::pair<double, doubl
                                  (s * tx - c * ty) / scale};
     else
         result.backwardCoeffs = {-theta, -(c * tx + s * ty), (s * tx - c * ty)};
-    result.conditionNumber = 1.0;
+    // Conditioning of the centered source geometry. For the symmetric
+    // moment matrix [[suu, suv], [suv, svv]] the eigenvalues are available in
+    // closed form; the Procrustes coefficients are only as reliable as that
+    // geometry, so reporting a constant 1 hid ill-conditioned configurations
+    // from the model-selection gate.
+    const double trace = suu + svv;
+    const double delta = suu - svv;
+    const double discriminant = std::sqrt(std::max(0.0, delta * delta + 4.0 * suv * suv));
+    const double lambdaMax = 0.5 * (trace + discriminant);
+    const double lambdaMin = std::max(0.0, 0.5 * (trace - discriminant));
+    result.conditionNumber = lambdaMin > 0.0
+                                 ? lambdaMax / lambdaMin
+                                 : std::numeric_limits<double>::infinity();
     result.success = true;
     return result;
 }

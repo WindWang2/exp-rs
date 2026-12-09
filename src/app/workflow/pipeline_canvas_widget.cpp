@@ -6,6 +6,7 @@
 #include <QMouseEvent>
 #include <QScrollBar>
 #include <QWheelEvent>
+#include <algorithm>
 #include <cmath>
 
 namespace sicnu::workflow::gui {
@@ -65,8 +66,14 @@ void PipelineCanvasWidget::zoomIn()
 {
   if ( mZoomFactor < MAX_ZOOM )
   {
-    scale( 1.15, 1.15 );
-    mZoomFactor *= 1.15;
+    // Clamp the RESULTING factor, not the pre-step one: checking before the
+    // multiply let mZoomFactor overshoot MAX_ZOOM by up to one whole 15%
+    // step (the applied scale and the bookkeeping then disagreed with the
+    // published bounds).
+    const double next = std::min( mZoomFactor * 1.15, MAX_ZOOM );
+    const double step = next / mZoomFactor;
+    scale( step, step );
+    mZoomFactor = next;
   }
 }
 
@@ -74,8 +81,10 @@ void PipelineCanvasWidget::zoomOut()
 {
   if ( mZoomFactor > MIN_ZOOM )
   {
-    scale( 1.0 / 1.15, 1.0 / 1.15 );
-    mZoomFactor /= 1.15;
+    const double next = std::max( mZoomFactor / 1.15, MIN_ZOOM );
+    const double step = next / mZoomFactor;
+    scale( step, step );
+    mZoomFactor = next;
   }
 }
 

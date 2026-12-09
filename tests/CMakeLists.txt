@@ -22572,7 +22572,7 @@ foreach(_sicnu_w4_production_test IN ITEMS
       sicnu_add_autonomy_test(${_sicnu_w4_production_test})
     elseif(_sicnu_w4_production_test MATCHES "^(test_geospatial_swarm_w4_31|test_geospatial_swarm_w4_32|test_geospatial_swarm_w4_33|test_app_swarm_w4_17|test_app_swarm_w4_21|test_data_swarm_w4_27|test_data_swarm_w4_28)$")
       sicnu_add_io_test(${_sicnu_w4_production_test})
-    elseif(_sicnu_w4_production_test MATCHES "^(test_mixed_swarm_w4_23|test_mixed_swarm_w4_24)$")
+    elseif(_sicnu_w4_production_test MATCHES "^(test_mixed_swarm_w4_23|test_mixed_swarm_w4_24|test_processing_swarm_w4_42)$")
       sicnu_add_source_contract_test(${_sicnu_w4_production_test})
     elseif(_sicnu_w4_production_test STREQUAL "test_mixed_swarm_w4_30")
       sicnu_add_science_contract_test(${_sicnu_w4_production_test})

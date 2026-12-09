@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <map>
 
 namespace rs::core {
 
@@ -139,26 +140,20 @@ std::vector<DelaunayTri> bowyerWatson(const std::vector<DelaunayVertex>& vertice
             (inside ? bad : good).push_back(t);
         }
         // Boundary edges of the cavity appear in exactly one bad triangle.
+        // Count canonicalized edges instead of comparing every edge against
+        // every bad triangle: the quadratic cavity scan made Bowyer-Watson
+        // cubic in the worst case.
+        std::map<std::pair<int, int>, int> edgeUse;
+        for (const auto& t : bad) {
+            const std::pair<int, int> edges[3] = {{t.a, t.b}, {t.b, t.c}, {t.c, t.a}};
+            for (const auto& e : edges)
+                ++edgeUse[std::minmax(e.first, e.second)];
+        }
         std::vector<std::pair<int, int>> boundary;
         for (const auto& t : bad) {
             const std::pair<int, int> edges[3] = {{t.a, t.b}, {t.b, t.c}, {t.c, t.a}};
             for (const auto& e : edges) {
-                bool shared = false;
-                for (const auto& o : bad) {
-                    if (o.a == t.a && o.b == t.b && o.c == t.c)
-                        continue;
-                    const std::pair<int, int> oe[3] = {{o.a, o.b}, {o.b, o.c}, {o.c, o.a}};
-                    for (const auto& e2 : oe) {
-                        if ((e2.first == e.first && e2.second == e.second) ||
-                            (e2.first == e.second && e2.second == e.first)) {
-                            shared = true;
-                            break;
-                        }
-                    }
-                    if (shared)
-                        break;
-                }
-                if (!shared)
+                if (edgeUse[std::minmax(e.first, e.second)] == 1)
                     boundary.push_back(e);
             }
         }

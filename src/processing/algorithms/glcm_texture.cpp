@@ -260,18 +260,18 @@ std::vector<float> GlcmTextureCalculator::computeTextureFeatureMap( const float 
     {
       // True clamp replication: the window is always the full odd square;
       // out-of-range neighbours read their nearest edge pixel.
-      const int n = half * 2 + 1;
-      window.assign( static_cast<size_t>( n ) * n, 0.0f );
-      for ( int wy = 0; wy < n; ++wy )
+      const int windowSide = half * 2 + 1;
+      window.assign( static_cast<size_t>( windowSide ) * windowSide, 0.0f );
+      for ( int wy = 0; wy < windowSide; ++wy )
       {
         const int sy = std::clamp( y - half + wy, 0, height - 1 );
-        for ( int wx = 0; wx < n; ++wx )
+        for ( int wx = 0; wx < windowSide; ++wx )
         {
           const int sx = std::clamp( x - half + wx, 0, width - 1 );
-          window[static_cast<size_t>( wy ) * n + wx] = rasterData[static_cast<size_t>( sy ) * width + sx];
+          window[static_cast<size_t>( wy ) * windowSide + wx] = rasterData[static_cast<size_t>( sy ) * width + sx];
         }
       }
-      const GlcmHaralickMetrics m = computeForWindow( window, n, n, config );
+      const GlcmHaralickMetrics m = computeForWindow( window, windowSide, windowSide, config );
       map[static_cast<size_t>( y ) * width + x] = static_cast<float>( metricField( m, featureName ) );
     }
   }

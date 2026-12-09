@@ -29,6 +29,21 @@ inline int histogramBin( double v, double minVal, double range, int bins )
     return bins - 1;
   return static_cast<int>( bin );
 }
+// ceil(p/100*N) for the nearest-rank contract. Decimal percentiles such as
+// 7 with N=100 are mathematically integral but can evaluate one ulp above the
+// integer after binary floating-point multiplication; snap only within a few
+// ulps so genuinely fractional ranks still round up.
+inline double nearestRankPosition( double percentile, size_t finiteCount )
+{
+  const double scaled = std::clamp( percentile, 0.0, 100.0 ) / 100.0 *
+                        static_cast<double>( finiteCount );
+  const double nearest = std::round( scaled );
+  const double tol = 8.0 * std::numeric_limits<double>::epsilon() *
+                     std::max( { 1.0, std::abs( scaled ), std::abs( nearest ) } );
+  if ( nearest >= 0.0 && std::abs( scaled - nearest ) <= tol )
+    return nearest;
+  return std::ceil( scaled );
+}
 } // namespace
 
 bool validHistogramRange( double minVal, double maxVal )
@@ -112,10 +127,9 @@ bool quantileFromCounts( double minVal, double maxVal, const std::vector<double>
   // range/bins. The old /bins reconstruction biased every percentile low
   // by up to one bin (#700).
   const double binWidth = bins > 1 ? range / ( bins - 1 ) : range;
-  const double p = std::clamp( percentile, 0.0, 100.0 );
   // Nearest-rank index over the sorted finite values (p == 0 -> minimum).
   const double rank = std::max( 1.0,
-    std::ceil( p / 100.0 * static_cast<double>( finiteCount ) ) ) - 1.0;
+    nearestRankPosition( percentile, finiteCount ) ) - 1.0;
 
   double cum = 0.0;
   for ( int b = 0; b < bins; ++b )

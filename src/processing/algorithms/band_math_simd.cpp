@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstring>
 #include <limits>
 #include <memory>
@@ -56,7 +57,12 @@ std::optional<BandMathBytecode> BandMathBytecode::compile(
 
     BytecodeEmitter emitter;
     uint16_t outReg = ast->emitBytecode(emitter);
-    uint16_t numRegs = std::max<uint16_t>(emitter.maxRegs(), outReg + 1);
+    if (emitter.registerOverflow()) {
+        outError = QStringLiteral("Expression requires more temporary registers than the bytecode engine supports");
+        outErrorCol = 1;
+        return std::nullopt;
+    }
+    const uint16_t numRegs = std::max<uint16_t>(emitter.maxRegs(), static_cast<uint16_t>(outReg + 1));
 
     outError.clear();
     outErrorCol = 0;
@@ -847,11 +853,19 @@ void BandMathBytecode::evaluateSimd(
 
     SimdArchitecture arch = Engine::detectOptimalArchitecture();
 
+    // OpenMP canonical loops require a signed integer induction variable on
+    // the least common denominator runtimes (notably MSVC's OpenMP 2.0).
+    // Iterate a signed chunk index and derive the size_t pixel offset inside
+    // the body rather than inducting directly over size_t.
+    const size_t chunkTotal = count / kChunkSize + (count % kChunkSize != 0 ? 1 : 0);
+    const std::ptrdiff_t chunkIterations = static_cast<std::ptrdiff_t>(chunkTotal);
+
 #if defined(__GNUC__) && (defined(__x86_64__) || defined(_M_X64))
     if (arch == SimdArchitecture::AVX2_FMA) {
         #pragma omp parallel for schedule(static) if (count > 4096)
-        for (size_t chunkStart = 0; chunkStart < count; chunkStart += kChunkSize) {
-            size_t chunkLen = std::min<size_t>(kChunkSize, count - chunkStart);
+        for (std::ptrdiff_t chunkIndex = 0; chunkIndex < chunkIterations; ++chunkIndex) {
+            const size_t chunkStart = static_cast<size_t>(chunkIndex) * kChunkSize;
+            const size_t chunkLen = std::min<size_t>(kChunkSize, count - chunkStart);
             evaluateChunkAvx2(m_instructions, m_numRegisters, m_outputRegister,
                               bandPointers, outBuffer + chunkStart, chunkStart, chunkLen, noDataVal);
         }
@@ -860,8 +874,9 @@ void BandMathBytecode::evaluateSimd(
 #endif
 
     #pragma omp parallel for schedule(static) if (count > 4096)
-    for (size_t chunkStart = 0; chunkStart < count; chunkStart += kChunkSize) {
-        size_t chunkLen = std::min<size_t>(kChunkSize, count - chunkStart);
+    for (std::ptrdiff_t chunkIndex = 0; chunkIndex < chunkIterations; ++chunkIndex) {
+        const size_t chunkStart = static_cast<size_t>(chunkIndex) * kChunkSize;
+        const size_t chunkLen = std::min<size_t>(kChunkSize, count - chunkStart);
         evaluateChunkOpenMp(m_instructions, m_numRegisters, m_outputRegister,
                             bandPointers, outBuffer + chunkStart, chunkStart, chunkLen, noDataVal);
     }

@@ -9,18 +9,24 @@
  *
  *   run          --goal <text> [--intent <i>] [--mode <m>] [--journal-dir <d>]
  *                [--session-id <id>] [--domain <d>] [--role <r>]
- *                [--refs <json>] [--approve-pending-repair]
+ *                [--refs <json>]
  *   resume       --journal-dir <d> --session-id <id> --goal <text> [flags]
  *   reconcile    --journal-dir <d> --session-id <id>
  *   status | timeline | export   [--session-id <id>]
  *   pause | cancel | clear-pause | clear-cancel | actions
- *   approve-repair [--approve true|false]
+ *   approve-repair --repair-approval <token.json>
+ *
+ * NOTE: the legacy bare spellings `--approve` / `--approve-pending-repair`
+ * arm nothing and are REFUSED at parse time with a typed error (#1733) —
+ * repair approvals are minted by the operator in the Control Center UI and
+ * carried with --repair-approval.
  *
  * The command never invents session state: everything below the envelope is
- * OperationsCoordinator + agent_loop. The CLI host currently injects no
- * production science seams, so run/resume fail closed with the typed
- * SEAMS_UNAVAILABLE code until a host wires a seam bundle — discovery,
- * status, export and journal reconciliation are fully live.
+ * OperationsCoordinator + agent_loop. The CLI host injects the SAME
+ * production seam bundle as the MCP host and the desktop Control Center
+ * (productionAgentOpsDriver); a seam whose authority is unavailable stays
+ * null and the affected run refuses with the typed SEAMS_UNAVAILABLE code —
+ * discovery, status, export and journal reconciliation are fully live.
  ***************************************************************************/
 #pragma once
 
@@ -39,8 +45,10 @@ struct CliIO;
 int commandAgentSession( QStringList arguments, const CliIO &io,
                          sicnu::agent_ops::OpsDriver *driver );
 
-/// The CLI host's default driver (no production science seams injected —
-/// run/resume fail closed; discovery/reconcile/status live).
+/// The CLI host's default driver: the shared production seam bundle
+/// (productionAgentOpsDriver — same assembly as the MCP host and the
+/// Control Center). Individual seams fail closed (SEAMS_UNAVAILABLE) when
+/// their authority is unavailable; discovery/reconcile/status are live.
 sicnu::agent_ops::OpsDriver *defaultCliAgentOpsDriver();
 
 } // namespace sicnu::cli

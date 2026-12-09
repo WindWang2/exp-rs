@@ -9,6 +9,8 @@ namespace sicnu::primitives
 
 bool invertDenseMatrixInPlace( std::vector<double> &m, int n )
 {
+    if ( n <= 0 || m.size() != static_cast<size_t>( n ) * n )
+        return false;
     // Augmented with an identity worked on side-by-side; the identity half
     // becomes the inverse (Gauss-Jordan, partial pivoting).
     std::vector<double> inv( static_cast<size_t>( n ) * n, 0.0 );
@@ -72,6 +74,8 @@ bool invertDenseMatrixInPlace( std::vector<double> &m, int n )
 
 bool invertDenseMatrix( const std::vector<double> &m, int n, std::vector<double> *inverse )
 {
+    if ( !inverse )
+        return false;
     std::vector<double> a = m;
     if ( !invertDenseMatrixInPlace( a, n ) )
         return false;

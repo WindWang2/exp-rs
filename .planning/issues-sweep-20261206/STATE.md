@@ -921,3 +921,11 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   remote range (27/7), STAC client (300/42), vector contract (100351/14), and
   remote validator (232/27). Integration closed a real malformed-IPv6
   fail-open path in the offline private-host gate.
+
+## W4 app CLI / processing-algorithms verification batch (2026-12-08)
+
+- W4-24: 40 rows exact (36 fixed, 2 deferred, 2 none); source-contract
+  regression passed 119 assertions / 30 cases after narrowing two brittle
+  needles to the actual function definition and dead-condition shape.
+- W4-42: 45 rows exact (38 fixed, 1 cross-file, 6 none); source-contract
+  regression passed 77 assertions / 13 cases.

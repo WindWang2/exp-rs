@@ -238,7 +238,7 @@ QVector<QVector<float>> ImageFusion::pcaFusion(
     uint64_t actualValidPixels = 0;
     for ( size_t i = 0; i < n; ++i )
     {
-        bool valid = true;
+        bool valid = panBand[i] != nodata && std::isfinite( panBand[i] );
         for ( int b = 0; b < nBands && valid; ++b )
             valid = msBands[b][i] != nodata && std::isfinite( msBands[b][i] );
         if ( !valid )
@@ -256,7 +256,7 @@ QVector<QVector<float>> ImageFusion::pcaFusion(
     QVector<double> cov( nBands * nBands, 0.0 );
     for ( size_t i = 0; i < n; ++i )
     {
-        bool valid = true;
+        bool valid = panBand[i] != nodata && std::isfinite( panBand[i] );
         for ( int b = 0; b < nBands && valid; ++b )
             valid = msBands[b][i] != nodata && std::isfinite( msBands[b][i] );
         if ( !valid )
@@ -340,8 +340,8 @@ QVector<QVector<float>> ImageFusion::pcaFusion(
     for ( size_t i = 0; i < n; ++i )
     {
         // Skip nodata pixels
-        bool valid = true;
-        for ( int b = 0; b < nBands; ++b )
+        bool valid = panBand[i] != nodata && std::isfinite( panBand[i] );
+        for ( int b = 0; b < nBands && valid; ++b )
             if ( msBands[b][i] == nodata || !std::isfinite( msBands[b][i] ) )
                 { valid = false; break; }
         if ( !valid ) {
@@ -1797,6 +1797,7 @@ bool ImageFusion::processNativeFusionImpl( const QString &panPath, const QString
 
     else if ( params.method == QStringLiteral( "hpf" ) )
     {
+        int64_t hpfValidPixels = 0;
         // F15 (ADR 0163): high-pass-filter addition, streaming-consistent.
         // fused = MS + (pan - lowpass(pan)); lowpass = 3x3 box mean with
         // raster-edge normalization. Each tile is read with a 1-px halo so
@@ -1882,6 +1883,16 @@ bool ImageFusion::processNativeFusionImpl( const QString &panPath, const QString
                         const float highPass =
                             center - static_cast<float>( sum / cnt );
 
+                        bool anyValidMs = false;
+                        for ( int b = 0; b < nMsBands; ++b )
+                            if ( msBuf[b][i] != nodata && std::isfinite( msBuf[b][i] ) )
+                            {
+                                anyValidMs = true;
+                                break;
+                            }
+                        if ( anyValidMs )
+                            ++hpfValidPixels;
+
                         for ( int b = 0; b < nMsBands; ++b )
                         {
                             const float msV = msBuf[b][i];
@@ -1899,6 +1910,14 @@ bool ImageFusion::processNativeFusionImpl( const QString &panPath, const QString
                         return false;
                 }
             }
+        }
+        if ( hpfValidPixels == 0 )
+        {
+            if ( errorMessage )
+                *errorMessage = QStringLiteral(
+                    "HPF fusion found no pixel valid in both the pan and MS rasters "
+                    "(NoData/NaN/Inf everywhere) — nothing to sharpen" );
+            return false;
         }
         // Same close-time flush gate as the other fusion methods.
         QString closeError;

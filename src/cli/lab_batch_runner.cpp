@@ -380,8 +380,6 @@ LabBatchSummary LabBatchRunner::run( const QString &submissionsDir, const QStrin
     // when the CSV was requested as "grades.csv".
     for ( QString &entry : excluded )
         entry = entry.toLower();
-    QStringList lowered;
-    lowered.reserve( excluded.size() );
 #endif
 
     QStringList submissions = discoverSubmissions( dir, excluded, &summary.refusedEntries );
@@ -659,6 +657,19 @@ int batchExitCodeFor( const LabBatchSummary &summary )
     // An unavailable row is not a crash, but a class nobody could grade must
     // not exit Ok — the teacher has to see it.
     if ( summary.isolated > 0 || summary.unavailable > 0 || summary.cappedByMaxSubmissions )
+        return exprs_ns::exitCodeValue( exprs_ns::ExitCode::GenericError );
+    // Unverifiable rows participate in the exit code: the single-grade CLI
+    // exits 3 for exactly this state (artifact exists but cannot be graded
+    // as a raster), so a batch carrying such rows must not read Ok(0) as
+    // "class processed" either. They are neither isolated crashes nor
+    // grader-declared unavailability, so none of the counters above fire.
+    int unverifiableRows = 0;
+    for ( const LabBatchRow &row : summary.rows )
+    {
+        if ( row.verdict == QLatin1String( "unverifiable" ) )
+            ++unverifiableRows;
+    }
+    if ( unverifiableRows > 0 )
         return exprs_ns::exitCodeValue( exprs_ns::ExitCode::GenericError );
     // Nothing graded at all (every submission unverifiable): the run
     // "completed", but a batch that produced zero grades is not a silent

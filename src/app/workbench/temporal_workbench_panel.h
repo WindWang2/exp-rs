@@ -13,7 +13,6 @@
 #include <qgsdockwidget.h>
 
 #include <QDate>
-#include <QJsonParseError>
 
 #include <functional>
 
@@ -119,7 +118,6 @@ class TemporalWorkbenchPanel : public QgsDockWidget
     QPushButton *m_previewBtn = nullptr;
     QPushButton *m_compareBtn = nullptr;
     QLabel *m_qaLabel = nullptr;
-    QJsonParseError m_parseError{};
 };
 
 } // namespace sicnu::app

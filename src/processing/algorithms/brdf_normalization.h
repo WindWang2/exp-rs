@@ -39,7 +39,7 @@
 //
 // All kernels are pure functions over doubles (radians converted internally
 // with one documented constant) so tests can verify published special
-// values: k_vol = 0 and k_geo = −1 exactly at (θs=0, θv=0), reciprocity in
+// values: k_vol = 0 and k_geo = 0 exactly at (θs=0, θv=0), reciprocity in
 // (θs, θv), and the Li-Sparse-R (h/b) = 2 convention.
 #pragma once
 

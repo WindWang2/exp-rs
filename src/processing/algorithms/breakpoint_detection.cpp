@@ -309,7 +309,17 @@ BfastResult BreakpointDetector::detectHarmonicBreaks( const std::vector<float> &
             if ( !olsSegmentFit( ts, ys, a, b, harmonics, segCoef, segRss ) )
                 continue;
 
-            Candidate candidate;
+            const std::size_t segLen = b - a;
+            // BIC of the unsplit segment is invariant across split positions;
+            // every split must pass the F/BIC/RSS gates before it may compete
+            // for the maximum RSS reduction. Gating only the global maximum
+            // after selection used to terminate the search even when a nearly
+            // as good split was statistically supported.
+            const double bicPool = static_cast<double>( segLen ) *
+                                       std::log( std::max( segRss, kTinyRss ) /
+                                                 static_cast<double>( segLen ) ) +
+                                   static_cast<double>( p ) * std::log( static_cast<double>( segLen ) );
+
             for ( std::size_t s = a + minSegmentSamples;
                   s <= b - minSegmentSamples; ++s )
             {
@@ -320,54 +330,45 @@ BfastResult BreakpointDetector::detectHarmonicBreaks( const std::vector<float> &
                 if ( !olsSegmentFit( ts, ys, s, b, harmonics, rightCoef, rightRss ) )
                     continue;
                 const double splitRss = leftRss + rightRss;
-                // RSS-minimizing split; first index wins on exact ties.
-                const bool better =
-                    !candidate.ok || splitRss < candidate.leftRss + candidate.rightRss - kTinyRss;
-                if ( better )
+                const double rssReduction = segRss - splitRss;
+                // Chow-type F test for the split. Strict positivity, not an
+                // absolute floor: noise-free series have residual RSS far below
+                // any absolute epsilon while the test stays well-defined
+                // (constant series are caught by the rssReduction gate instead).
+                const double fStat =
+                    ( splitRss > 0.0 && rssReduction > 0.0 )
+                        ? ( rssReduction / static_cast<double>( p ) ) /
+                              ( splitRss / static_cast<double>( segLen - 2 * p ) )
+                        : 0.0;
+                const double pValue = fTestPValue( fStat, p, static_cast<double>( segLen - 2 * p ) );
+                // BIC gate: n·ln(RSS/n) + p·ln(n), strictly decreasing.
+                const double bicSplit =
+                    static_cast<double>( segLen ) *
+                        std::log( std::max( splitRss, kTinyRss ) / static_cast<double>( segLen ) ) +
+                    static_cast<double>( 2 * p ) * std::log( static_cast<double>( segLen ) );
+                const bool bicImproves = bicSplit < bicPool - 1e-9;
+                if ( !( pValue < significanceAlpha ) || !bicImproves ||
+                     !( rssReduction > kTinyRss ) )
+                    continue;
+
+                // Largest RSS reduction among the statistically supported
+                // candidates; first scan position wins exact ties.
+                if ( !best.ok || rssReduction > best.rssReduction )
                 {
-                    candidate.split = s;
-                    candidate.leftRss = leftRss;
-                    candidate.rightRss = rightRss;
-                    candidate.leftCoef = std::move( leftCoef );
-                    candidate.rightCoef = std::move( rightCoef );
-                    candidate.rssReduction = segRss - splitRss;
-                    candidate.ok = true;
+                    best.split = s;
+                    best.leftRss = leftRss;
+                    best.rightRss = rightRss;
+                    best.leftCoef = std::move( leftCoef );
+                    best.rightCoef = std::move( rightCoef );
+                    best.rssReduction = rssReduction;
+                    best.pValue = pValue;
+                    best.bicImproves = bicImproves;
+                    best.ok = true;
                 }
             }
-            if ( !candidate.ok )
-                continue;
-
-            const std::size_t segLen = b - a;
-            const double splitRss = candidate.leftRss + candidate.rightRss;
-            // Chow-type F test for the split. Strict positivity, not an
-            // absolute floor: noise-free series have residual RSS far below
-            // any absolute epsilon while the test stays well-defined
-            // (constant series are caught by the rssReduction gate instead).
-            const double fStat =
-                ( splitRss > 0.0 && candidate.rssReduction > 0.0 )
-                    ? ( candidate.rssReduction / static_cast<double>( p ) ) /
-                          ( splitRss / static_cast<double>( segLen - 2 * p ) )
-                    : 0.0;
-            candidate.pValue = fTestPValue( fStat, p, static_cast<double>( segLen - 2 * p ) );
-            // BIC gate: n·ln(RSS/n) + p·ln(n), strictly decreasing.
-            const double bicPool = static_cast<double>( segLen ) *
-                                       std::log( std::max( segRss, kTinyRss ) /
-                                                 static_cast<double>( segLen ) ) +
-                                   static_cast<double>( p ) * std::log( static_cast<double>( segLen ) );
-            const double bicSplit =
-                static_cast<double>( segLen ) *
-                    std::log( std::max( splitRss, kTinyRss ) / static_cast<double>( segLen ) ) +
-                static_cast<double>( 2 * p ) * std::log( static_cast<double>( segLen ) );
-            candidate.bicImproves = bicSplit < bicPool - 1e-9;
-
-            if ( !best.ok || candidate.rssReduction > best.rssReduction )
-                best = candidate;
         }
 
         if ( !best.ok )
-            break;
-        if ( !( best.pValue < significanceAlpha ) || !best.bicImproves ||
-             !( best.rssReduction > kTinyRss ) )
             break; // no statistically supported split remains
 
         bounds.insert( std::upper_bound( bounds.begin(), bounds.end(), best.split ),
@@ -423,7 +424,7 @@ BfastResult BreakpointDetector::detectHarmonicBreaks( const std::vector<float> &
     {
         for ( std::size_t i = 0; i < y.size(); ++i )
         {
-            if ( std::isfinite( y[i] ) )
+            if ( std::isfinite( y[i] ) && std::isfinite( tDays[i] ) )
                 continue;
             result.fittedTrend[i] = kNanOutput;
             result.fittedHarmonics[i] = kNanOutput;

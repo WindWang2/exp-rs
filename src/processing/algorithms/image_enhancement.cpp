@@ -367,8 +367,9 @@ void ImageEnhancement::convolve(const float *input, float *output, int width, in
 
         for (int y = yStart; y < yEnd; y++) {
             for (int x = 0; x < width; x++) {
-                if (!std::isfinite(input[y * width + x])) {
-                    output[y * width + x] = std::numeric_limits<float>::quiet_NaN();
+                const size_t centerIndex = static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x);
+                if (!std::isfinite(input[centerIndex])) {
+                    output[centerIndex] = std::numeric_limits<float>::quiet_NaN();
                     continue;
                 }
                 float sum = 0.0f;
@@ -381,7 +382,7 @@ void ImageEnhancement::convolve(const float *input, float *output, int width, in
                         int ix = std::clamp(x + kx, 0, width - 1);
                         int iy = std::clamp(y + ky, 0, height - 1);
 
-                        float pixel = input[iy * width + ix];
+                        float pixel = input[static_cast<size_t>(iy) * static_cast<size_t>(width) + static_cast<size_t>(ix)];
                         if (std::isfinite(pixel)) {
                             float kVal = kernel[(ky + half) * kernelSize + (kx + half)];
                             sum += pixel * kVal;
@@ -392,9 +393,9 @@ void ImageEnhancement::convolve(const float *input, float *output, int width, in
                 }
 
                 if (isAveragingKernel)
-                    output[y * width + x] = (wSum > 1e-6f) ? (sum / wSum) : std::numeric_limits<float>::quiet_NaN();
+                    output[centerIndex] = (wSum > 1e-6f) ? (sum / wSum) : std::numeric_limits<float>::quiet_NaN();
                 else
-                    output[y * width + x] = hasFinite ? sum : std::numeric_limits<float>::quiet_NaN();
+                    output[centerIndex] = hasFinite ? sum : std::numeric_limits<float>::quiet_NaN();
             }
         }
     }
@@ -1904,7 +1905,7 @@ bool ImageEnhancement::processMnfFile(const QString &sourcePath, const QString &
     // Pass 1: Compute band means
     std::vector<double> bandSums(bandCount, 0.0);
     uint64_t validPixelCount = 0;
-    std::vector<std::vector<float>> tileBuffers(bandCount, std::vector<float>(tileWidth * tileHeight));
+    std::vector<std::vector<float>> tileBuffers(bandCount, std::vector<float>((tileWidth + 1) * tileHeight));
 
     for (int y = 0; y < height; y += tileHeight) {
         const int bh = std::min(tileHeight, height - y);
@@ -1956,8 +1957,13 @@ bool ImageEnhancement::processMnfFile(const QString &sourcePath, const QString &
         for (int x = 0; x < width; x += tileWidth) {
             const int bw = std::min(tileWidth, width - x);
 
+            // Read one extra right column when available so horizontal noise
+            // differences continue across tile boundaries instead of restarting
+            // at every tile edge. The extra-column stride is local to this pass;
+            // other passes read compact bw-wide tiles into the same buffers.
+            const int noiseWidth = std::min(bw + 1, width - x);
             for (int b = 0; b < bandCount; ++b) {
-                if (!srcDataset.readBandWindow(b + 1, x, y, bw, bh, tileBuffers[b].data())) {
+                if (!srcDataset.readBandWindow(b + 1, x, y, noiseWidth, bh, tileBuffers[b].data())) {
                     if (errorMessage)
                         *errorMessage = QStringLiteral("Failed to read band window %1 at %2,%3").arg(b + 1).arg(x).arg(y);
                     return false;
@@ -1966,7 +1972,7 @@ bool ImageEnhancement::processMnfFile(const QString &sourcePath, const QString &
 
             for (int r = 0; r < bh; ++r) {
                 for (int c = 0; c < bw; ++c) {
-                    const int p = r * bw + c;
+                    const int p = r * noiseWidth + c;
                     bool valid = true;
                     for (int b = 0; b < bandCount; ++b) {
                         if (!isPixelValid(b, tileBuffers[b][p])) { valid = false; break; }
@@ -1982,8 +1988,8 @@ bool ImageEnhancement::processMnfFile(const QString &sourcePath, const QString &
                     }
 
                     // Noise estimate from adjacent pixel difference
-                    if (c + 1 < bw) {
-                        const int pNext = r * bw + (c + 1);
+                    if (c + 1 < noiseWidth) {
+                        const int pNext = r * noiseWidth + (c + 1);
                         bool validNext = true;
                         for (int b = 0; b < bandCount; ++b) {
                             if (!isPixelValid(b, tileBuffers[b][pNext])) { validNext = false; break; }

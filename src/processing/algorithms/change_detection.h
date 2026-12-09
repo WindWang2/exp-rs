@@ -164,7 +164,7 @@ void madTransformTile(const float *beforeBip, const float *afterBip,
 /**
  * Otsu's between-class variance threshold over a precomputed histogram
  * (streaming variant of otsuThreshold; same maximization and threshold
- * placement: minVal + (bestBin + 0.5) * range / bins). Returns false when
+ * placement: minVal + (bestBin + 0.5) * range / (bins - 1)). Returns false when
  * @p finiteCount is zero; returns @p minVal when all finite values coincide.
  */
 bool otsuThresholdFromHistogram(double minVal, double maxVal,
@@ -184,8 +184,8 @@ bool percentileThresholdFromHistogram(double minVal, double maxVal,
 
 /**
  * Otsu's between-class variance threshold over the finite values of @p values.
- * @return true and the threshold when at least two distinct values exist;
- *         false for null/empty/all-NaN input.
+ * @return false only for null/empty/all-NaN input; true with threshold equal
+ *         to the single value when all finite values coincide.
  */
 bool otsuThreshold(const float *values, size_t count, float *threshold, int bins = 256);
 
@@ -224,8 +224,8 @@ bool kittlerIllingworthThresholdFromHistogram(double minVal, double maxVal,
 
 /**
  * Kittler-Illingworth Minimum Error Thresholding (KI-MET) over the finite values of @p values.
- * @return true and the threshold when at least two distinct values exist;
- *         false for null/empty/all-NaN input.
+ * @return false only for null/empty/all-NaN input; true with threshold equal
+ *         to the single value when all finite values coincide.
  */
 bool kittlerIllingworthThreshold(const float *values, size_t count, float *threshold, int bins = 256);
 
