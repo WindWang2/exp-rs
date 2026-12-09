@@ -38,9 +38,11 @@
 - `pwsh` 缺失 → `pwsh scripts/pi_p5_release_probe.ps1 …` 实测为解释器缺失（exit 127）。静态 guard（脚本自证）：`:81-83` pwsh < 7.4 → exit 3「nothing was executed」；`:137-142` 非 Windows → `executed:false` 报告 + exit 3。
 - 不修改探针脚本（未实跑暴露缺陷；静态审读未发现新缺陷）。不伪造 guard 运行报告（先例教训）。
 
-## D7 — Python 变化掩膜 oracle 宿主映射（承上一波，2026-12-09 复核）
+## D7 — Python 变化掩膜 oracle 宿主映射（承上一波，2026-12-09 修订）
 
-- `python3` = 3.14.10，无 3.11/3.12/3.13；受管环境强制 CPython 3.12（先例 D7 引 `python_environment.cpp:473`）→ python mask 子场景本机不可准备，映射 Windows 宿主路径，标注 not-executed。夹具 `rs:spectral_index` 单输入 NDVI 场景可跑，oracle 覆盖边界如实标注（先例 EVIDENCE「oracle 覆盖边界」同款）。
+- 原判断（「Linux 不可准备」）已部分改写：autonomy #5 联网 stage 通道下，CPython 3.12.16 linux stage 已备齐且 **`--smoke` 实跑 9 有效/4 变化/2 连通域通过**（EVIDENCE Phase 1 补记）。
+- GUI 四组合路径仍 not-executed，两项独立阻塞（EVIDENCE Phase 3 bonus 节）：(a) ctest 侧 `cmake/SicnuTestEnv.cmake:159-165`（#730）钉 `SICNU_PYTHON_EXECUTABLE=3.14` 覆盖 stage；(b) 直跑侧受管 env root 需先 `action=prepare`，本机无非交互入口。
+- 结论：数据层 oracle 已在本机实测；GUI 四组合映射 Windows 宿主路径（先例不变）。
 
 ## D8 — 版本漂移缺陷：先复现后修复（2026-12-09 立案，Phase 3 落定）
 

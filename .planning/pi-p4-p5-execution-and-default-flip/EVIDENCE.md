@@ -87,7 +87,68 @@
 
 ## Phase 3 — 工作包 C：P4 夹具 / 真实采样（2026-12-09）
 
-（Phase 3 执行后回填）
+### 构建取证（-j2 硬约束）
+
+| 检查 | 命令 | 退出码 | 结果 |
+| --- | --- | --- | --- |
+| configure | `cmake --preset dev-default -DOpenCV_DIR=~/.cache/exp-rs-agent/opencv5-prefix/... -DCMAKE_BUILD_RPATH=... -DFETCHCONTENT_SOURCE_DIR_PYBIND11=<main>/build-dev/_deps/pybind11-src -DFETCHCONTENT_SOURCE_DIR_CATCH2=<main>/build-dev/_deps/catch2-src`（D4） | 0 | `Generating done (33.5s)` |
+| 构建（首次，被宿主重启中断） | `cmake --build build-dev --target test_python_agent_gui_delivery test_agent_backend_default test_r31_t02_gui -j2`（日志 `build-targets-1.log`） | 中断于 43% | 宿主重启杀进程（环境事件，如实保留；已编译对象复用） |
+| 构建（续跑） | 同一命令（日志 `build-targets-2.log`） | **0** | `[100%] Built target test_r31_t02_gui`；三个二进制就绪（test_python_agent_gui_delivery 59,194,912 B；test_agent_backend_default 32,669,456 B；test_r31_t02_gui 58,365,928 B） |
+| 修复后重建 | `cmake --build build-dev --target test_python_agent_gui_delivery -j2`（日志 `build-targets-3.log`） | **0** | 增量重编 1 TU + 链接 |
+| 资源监视 | 60 s 间隔（`build-logs/resource-monitor.log`） | — | load 峰值 ~5.3（16 核，< 1.5×16=24），cc1plus ≤ 3 → 全程保持 `-j2`，无降级触发 |
+
+### 红跑复现（D8，未修复 master 上的夹具）
+
+| 检查 | 命令 | 退出码 | 结果 |
+| --- | --- | --- | --- |
+| 红跑 | `QT_QPA_PLATFORM=offscreen python3 scripts/pi_p4_acceptance.py --language en --runs 1`（日志 `build-logs/p4-red-run-1.log`；报告 `build-logs/pi-p4-real/report-en.json`） | **1** | `run 1: failed`；报告 `status: failed`；测试二进制 exit 42；**`test_python_agent_gui_delivery.cpp:598: FAILED: REQUIRE( file.open( QIODevice::ReadOnly ) )`**（31 断言中 30 过 1 失败）——恰为 BASELINE §8 预测的第一失败点（staging 读取过期 `vendor/pi/runtime.lock.json`）。归因：master 版本漂移（#2256 未同步 #2254 夹具），非环境残留 |
+
+### D8 修复（10 项，全部在 #2254 新增的 Pi acceptance TEST_CASE 块 + 驱动报告字段内）
+
+| # | 文件:位置 | 变更 |
+| --- | --- | --- |
+| 1 | `tests/test_python_agent_gui_delivery.cpp:640-651` | 新增平台条件常量 `kPiAcceptanceNativeTarget` / `kPiAcceptanceNodeExecutableName`（镜像 `pi_process.cpp:44-54` 与 `test_r31_t02_gui.cpp:192-202` 模式） |
+| 2 | 修复前 `:663` / 修复后 `:677` | kRecipeKeys 末项 → `vendor/pi/pi-1.7.0-runtime.lock.json` |
+| 3 | 修复后 `:690` 附近（addSdkFile node 行） | staged node 文件名 → 平台条件常量（Linux = `node`） |
+| 4/5 | `:707/:708` | sdkReceipt `target` → 平台条件常量；`pi_version` → `1.7.0` |
+| 6/7 | `:748/:749` | requires_sdk `target`/`pi_version` → 同上 |
+| 8 | main.mjs 模板 | ready metadata `piVersion` → `'1.7.0'` |
+| 9 | 证据 JSON ×2（real/fixture 尾部） | `pi_version` → `1.7.0` |
+| 10 | `scripts/pi_p4_acceptance.py:209-210` | 报告 `sdk.pi_version` → `1.7.0`（附 pin 来源注释） |
+
+验证：`rg -n '1\.5\.2' tests/test_python_agent_gui_delivery.cpp scripts/pi_p4_acceptance.py` → 0 命中（exit 1）；`python3 -m py_compile scripts/pi_p4_acceptance.py` → 0；重建 exit 0。
+
+### 绿跑（修复后）
+
+| 检查 | 命令 | 退出码 | 结果 |
+| --- | --- | --- | --- |
+| **gate 1（en）** | `QT_QPA_PLATFORM=offscreen SICNU_PI_P4_SCREENSHOT_DIR=build-logs/pi-p5-screenshots python3 scripts/pi_p4_acceptance.py --language en --runs 1`（日志 `p4-green-en-1.log`） | **0** | `run 1: passed`；报告 `report-en.json` `status: passed`、`sdk {pi_version: 1.7.0, node_version: 24.22.3}`；oracle 10 项：9 布尔 true + `asset_id` 字符串（`e8740627-…`）；metrics：backend=pi、**cost_status=unpriced、cost=null**、first_model_delta_us=178936、elapsed_us=179094、tokens={input 24, output 12, totalTokens 36} |
+| **gate 1（zh_CN）** | 同命令 `--language zh_CN`（日志 `p4-green-zh-1.log`） | **0** | `run 1: passed`；`report-zh_CN.json` `status: passed`（语言绑定 appliedLanguage 校验通过） |
+| 截图 | 同上（`SICNU_PI_P4_SCREENSHOT_DIR`） | — | `build-logs/pi-p5-screenshots/{approval,approval-full,result,restored}-{en,zh_CN}.png` 共 **8 张**（`QWidget::grab()` 离屏生成） |
+| **P4 real（无凭据）** | `python3 scripts/pi_p4_acceptance.py --language en --runs 1 --real`（日志 `p4-real-notexecuted-1.log`） | **3** | 报告 `report-en-real.json` `status: not-executed`；`config_probe` 五项布尔全 false；`not_executed_reason` 原文写入报告 |
+| 回归 agent_backend | `ctest -R 'agent_backend::' -j1`（build-dev） | **0** | 2/2 Passed（`Fresh settings select the documented default conversation backend` + `Explicit native and pi selections stay reachable in both directions`） |
+| 参照回归 r31_t02_gui | `ctest -R 'r31_t02_gui::' -j1` | **0** | 2/2 Passed（同一分阶段 host-Node 技术在 1.7.0 上的既有绿证，环境健康） |
+| 门控 case 默认跳过 | `ctest -R 'python_gui::Pi acceptance' -j1` | 0 | `Skipped`（无 `SICNU_PI_P4_ACCEPTANCE` 门控不计失败 ✓） |
+
+### bonus — Python mask GUI 四组合在本机的尝试与归因（非 GOAL 交付项）
+
+尝试以三 stage 为输入运行 master 既有 `python_gui::Approved Python GUI calls deliver…` 四组合（Native/Pi × en/zh，python mask oracle），两次尝试均失败并完成归因：
+
+| 尝试 | 命令 | 结果 | 归因 |
+| --- | --- | --- | --- |
+| A（经 ctest） | `env SICNU_TEST_PYTHON_ENV_ROOT=… SICNU_TEST_PI_PRODUCT_PREFIX=build-logs/pi17-stages/product-linux SICNU_PYTHON_EXECUTABLE=…/python-linux/libexec/sicnu-geo-rs/python/bin/python3 ctest --test-dir build-dev -R 'python_gui::Approved'`（日志 `build-logs/p4-fourway-linux-1.log`） | Failed：4 组均 `python.runtime_version_unsupported`，`bootstrap_interpreter=/usr/sbin/python3.14` | **测试基础设施钉值**：`cmake/SicnuTestEnv.cmake:159-165`（#730）对 ctest 测试设置 `SICNU_PYTHON_EXECUTABLE=set:${Python_EXECUTABLE}`（=构建 CPython 3.14），覆盖外部传入的 3.12.16 stage → 探针选 3.14 → 版本拒绝 |
+| B（直接二进制，绕 ctest） | 同 env 直接运行 `build-dev/tests/test_python_agent_gui_delivery 'Approved Python GUI calls deliver*'` | Failed：`bootstrap_interpreter=…/pi17-stages/python-linux/…/python3`、`bootstrap_python_version=3.12.16`、`error_code=python.environment_missing` | **env root 未预准备**：`python_environment.cpp:592`「call python:environment with action=prepare」；测试在 :177 先 REQUIRE ready、无 prepare 前序；本机无 CLI/非交互入口调用 prepare（GUI 首次 python 任务路径被该 REQUIRE 前置阻断） |
+
+结论：python mask GUI 四组合在本机 **not-executed**（两项独立阻塞均有精确归因）；数据层 oracle 已由 Phase 1 Python stage smoke 证明（9 有效/4 变化/2 连通域）。D7 的 Windows 宿主映射结论不变。
+
+### git status --porcelain（Phase 3 commit 前）
+
+```text
+ M .planning/pi-p4-p5-execution-and-default-flip/DECISIONS.md
+ M .planning/pi-p4-p5-execution-and-default-flip/EVIDENCE.md
+ M scripts/pi_p4_acceptance.py
+ M tests/test_python_agent_gui_delivery.cpp
+```
 
 ## P4-REAL（真实模型采样）
 
@@ -107,7 +168,11 @@
 
 ## OUT_OF_SCOPE
 
-（发现即记）
+| # | 发现 | 证据 | 级别/去向 |
+| --- | --- | --- | --- |
+| O1 | `src/agent/CMakeLists.txt:294-299` 的 `CMAKE_CONFIGURE_DEPENDS` 仍列已删除的 `vendor/pi/runtime.lock.json`（digest 实际由 `prepare_pi_product.py --print-recipe-digest` 计算，功能无损；依赖追踪项过期） | `ls vendor/pi/` 无该文件；`src/agent/CMakeLists.txt` 原文 | P2（非本 track 写范围；交 03/后续清理） |
+| O2 | `cmake/SicnuTestEnv.cmake:159-165`（#730）对所有 ctest 测试钉 `SICNU_PYTHON_EXECUTABLE=构建 CPython`，覆盖外部 3.12 受管环境意图——任何以 ctest 验证打包 3.12 运行时（Linux）的路径都会被该钉值短路 | EVIDENCE Phase 3 bonus 尝试 A 的复现与 `SicnuTestEnv.cmake` 原文 | P2（测试基础设施设计约束；交后续 Linux 运行时验证 track，不涉及密钥/安全） |
+| O3 | `agent_copilot_dock_widget.cpp` 默认值随 master 行号漂移（上波 :204 → 本轮 :245），内容未变 | BASELINE §4 | 信息性 |
 
 ## 存在性断言（runbook 第 6 步）
 
