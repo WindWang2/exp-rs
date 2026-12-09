@@ -2,8 +2,8 @@
 // (Platform 3.0 Phase G).
 //
 // Collects the work list on the owning thread (DataManager is thread-affine),
-// then runs stat/verify/enrichment on a bounded worker pool. Workers only
-// touch the GovernanceStore (mutex-guarded); every catalog-visible mutation
+// then runs stat/verify/enrichment on one owned worker thread. The worker only
+// touches the GovernanceStore (mutex-guarded); every catalog-visible mutation
 // is announced back on the owning thread through queued signals. Cancellation
 // is cooperative and checked per asset.
 #pragma once
@@ -11,6 +11,7 @@
 #include <QJsonObject>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QThreadPool>
 #include <QVector>
 
@@ -33,8 +34,7 @@ class MetadataPipeline : public QObject
   public:
     struct Config
     {
-        int maxWorkers = 2;              ///< bounded concurrency (RAM/disk friendly)
-        int batchSize = 256;             ///< progress signal + store batch size
+        int batchSize = 256;             ///< progress signal + store batch size (clamped to >=1)
         bool recomputeFingerprints = false;  ///< stream SHA-256 over file contents
         bool refreshStructure = false;   ///< GDAL-open for format/CRS/bands/sensor
         bool incremental = true;         ///< skip assets already verified fresh
@@ -48,6 +48,7 @@ class MetadataPipeline : public QObject
         int skipped = 0;
         int failed = 0;
         bool cancelled = false;
+        QStringList warnings;
 
         QJsonObject toJson() const;
     };

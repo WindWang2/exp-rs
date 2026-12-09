@@ -89,6 +89,12 @@ bool sourceSupportsEditing( const QString &path )
 
 bool OgrVectorSourceProvider::supports( const SourceDescriptor &source ) const
 {
+  const QString &path = source.canonicalSource;
+  const bool remote = path.startsWith( QLatin1String( "http://" ), Qt::CaseInsensitive )
+                      || path.startsWith( QLatin1String( "https://" ), Qt::CaseInsensitive )
+                      || path.startsWith( QLatin1String( "/vsicurl/" ), Qt::CaseInsensitive );
+  if ( remote )
+    return false; // remote vector access is not implemented; never invent a cwd-relative identity
   if ( !source.providerKey.isEmpty() &&
        source.providerKey != QStringLiteral( "ogr" ) &&
        source.providerKey != QStringLiteral( "vector" ) )

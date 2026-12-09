@@ -191,6 +191,22 @@ static int labIndexOfRow( int row, int errorCount )
 void GuidedWorkflowWidget::onWorkflowSelected(int index)
 {
     const int errorCount = m_loadResult.errors.size();
+    if ( index < 0 )
+    {
+        // QListWidget::clear() emits currentRowChanged(-1) while a reload is
+        // tearing down the old rows. That transition is a real session
+        // boundary too: without resetting here the old workflow remained
+        // active and its Start/Run/Next buttons stayed live with no selection.
+        m_workflowActive = false;
+        m_currentWorkflowIndex = -1;
+        m_currentStepIndex = 0;
+        m_failedSteps.clear();
+        m_startButton->setEnabled( false );
+        m_prevButton->setEnabled( false );
+        m_runButton->setEnabled( false );
+        m_nextButton->setEnabled( false );
+        return;
+    }
     if ( errorCount > 0 && index == 0 )
     {
         // The error page replaces the step view: the previous session must
@@ -368,10 +384,17 @@ void GuidedWorkflowWidget::runOperatorStep( const WorkflowStep &step )
     // Resolve relative data/ and outputs/ references against the runtime root
     // so the operator sees the same absolute paths a headless caller produces.
     const QString labId = m_workflows[m_currentWorkflowIndex].id;
+    QStringList pathErrors;
     const Json::Value params = lab::resolveLabParamPaths(
         step.params, labId,
         []( const QString &relative, lab::PathRole )
-        { return sicnu::processing::resolveRuntimeDataPath( relative ); } );
+        { return sicnu::processing::resolveRuntimeDataPath( relative ); },
+        &pathErrors );
+    if ( !pathErrors.isEmpty() )
+    {
+        showRunMessage( tr( "Refusing unsafe lab parameter path: %1" ).arg( pathErrors.join( QStringLiteral( "; " ) ) ), true );
+        return;
+    }
 
     // Create the per-lab outputs directories up front. Walk the whole params
     // tree so nested references (e.g. arrays such as rs:mosaic inputs) count.

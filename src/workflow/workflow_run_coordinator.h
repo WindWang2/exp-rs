@@ -218,15 +218,15 @@ class WorkflowRunCoordinator : public QObject {
         QString directory;
         std::string runId;
         quint64 seq = 0;
-        bool sweepAndArchive = false;
+        bool terminalPersist = false;
     };
     /// Must be called with m_mutex held. Copies directory + seq; does not
     /// serialize JSON or touch disk.
     PersistRequest capturePersistLocked( const std::shared_ptr<WorkflowRun> &run,
-                                         bool sweepAndArchive = false );
+                                         bool terminalPersist = false );
     /// saveCheckpoint (+ optional ArtifactGC / archive) with NO m_mutex.
     /// Last-writer-wins: a request whose seq is behind the run's latest
-    /// issued seq is dropped unless it is the finalize sweep.
+    /// issued seq is dropped unless it is a terminal-state persist.
     void persistRun( PersistRequest request );
     /// Terminal roll-up (state + notification). Called with m_mutex held when
     /// the last step of a tracked run went terminal. Checkpoint IO, ArtifactGC

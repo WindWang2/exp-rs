@@ -62,7 +62,6 @@ void WorkbenchGuidance::setGuidanceText( const QString &headline, const QString 
 {
     m_headline->setText( headline );
     m_body->setText( body );
-    m_helpTopicId = helpTopicId;
 
     if ( auto *rowLayout = m_actionsRow->layout() ) {
         QLayoutItem *item = nullptr;

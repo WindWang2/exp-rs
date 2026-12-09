@@ -75,7 +75,7 @@ class RsJobPanel : public QgsDockWidget
     void updateActionEnabled();
     long selectedTaskId() const;
     bool confirmDangerous( const QString &title, const QString &body ) const;
-    bool passesFilter( const QString &stateText ) const;
+    bool passesFilter( sicnu::TaskStatus status ) const;
     static QString statusToString( sicnu::TaskStatus status );
     static QString formatProgress( double progress );
     static QString formatEta( const sicnu::AlgorithmTaskInfo &info );

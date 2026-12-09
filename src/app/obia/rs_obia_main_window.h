@@ -149,6 +149,9 @@ class RsObiaMainWindow : public QMainWindow
     RsFeatureSelection featureSelection() const;
     void populateUncertaintyTable( const QMap<quint32, double> &uncertainties,
                                    const QMap<quint32, int> &classes );
+    void clearClassificationEvidence();
+    bool confirmTrainingLabelReset( const QString &action );
+    void updateFeatureTreeAvailability();
     int currentClassifyLevel() const;
     void finishPendingUi();
     void loadClassifiedRaster( const QString &outputPath );
@@ -251,4 +254,5 @@ class RsObiaMainWindow : public QMainWindow
     PendingOp m_pendingOp = PendingOp::None;
     long m_pendingTaskId = -1;
     QProgressDialog *m_pendingProgress = nullptr;
+    bool m_overrideCursorActive = false;
 };

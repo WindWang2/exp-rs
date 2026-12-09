@@ -34,6 +34,7 @@
 #include <QVBoxLayout>
 #include <atomic>
 #include <chrono>
+#include <memory>
 #include <stdexcept>
 #if defined( Q_OS_LINUX )
 #include <signal.h>
@@ -44,6 +45,15 @@
 namespace sicnu::app::teaching_admin {
 namespace
 {
+
+constexpr const char kDiscoveryCancelledMessage[] =
+  "batch cancelled during discovery (nothing graded, nothing published)";
+
+class BatchDiscoveryCancelled final : public std::runtime_error
+{
+  public:
+    BatchDiscoveryCancelled() : std::runtime_error( kDiscoveryCancelledMessage ) {}
+};
 
 void loadJsonIntoEditor( QWidget *parent, QPlainTextEdit *editor, const QString &caption )
 {
@@ -549,6 +559,7 @@ void TeachingAdminDock::onRunPreflight()
     paths.registryPath = QDir( paths.labsDir ).filePath( QStringLiteral( "lab-registry.json" ) );
     in.knownLabIds = discoverKnownLabIds( paths );
     const auto report = runPreflight( in );
+    m_lastFeedbackConfigDigest = report.ok ? report.canonicalDigest() : QString();
     appendLog( QString::fromUtf8( QJsonDocument( report.toJson() ).toJson( QJsonDocument::Indented ) ) );
     appendLog( tr( "release digest: %1" ).arg( report.canonicalDigest() ) );
 }
@@ -663,8 +674,7 @@ void TeachingAdminDock::onRunBatch()
                     // there is nothing durable to keep — publish NOTHING
                     // (an empty gradebook would read as "the class submitted
                     // nothing") and re-arm the console instead.
-                    throw std::runtime_error( "batch cancelled during discovery (nothing graded, "
-                                              "nothing published)" );
+                    throw BatchDiscoveryCancelled();
                 }
                 const int discoveredTotal = discoveredItems.size();
                 QMetaObject::invokeMethod(
@@ -722,6 +732,15 @@ void TeachingAdminDock::onRunBatch()
                 QMetaObject::invokeMethod(
                   this,
                   [this, report, outPrefix]() { finishBatchOnUiThread( report.toJson(), outPrefix ); },
+                  Qt::QueuedConnection );
+            }
+            catch ( const BatchDiscoveryCancelled & )
+            {
+                // Discovery cancellation is a typed cancellation, not a grading
+                // failure. Route it through the same UI reaper/re-arm path but
+                // keep its text in the cancellation vocabulary.
+                QMetaObject::invokeMethod(
+                  this, [this]() { failBatchOnUiThread( QString::fromUtf8( kDiscoveryCancelledMessage ) ); },
                   Qt::QueuedConnection );
             }
             catch ( const std::exception &e )
@@ -782,12 +801,28 @@ void TeachingAdminDock::finishBatchOnUiThread( QJsonObject reportJson, const QSt
         std::lock_guard<std::mutex> lock( m_retiredMutex );
         pruneRetiredThreadsLocked();
         auto done = std::make_shared<std::atomic<bool>>( false );
-        std::thread reaper( [t = std::move( m_batchThread ), done]() mutable {
-            if ( t.joinable() )
-                t.join();
+        auto worker = std::make_shared<std::thread>( std::move( m_batchThread ) );
+        try
+        {
+            // The worker object must never be owned directly by a lambda whose
+            // destruction can follow a failed std::thread construction: that
+            // would destroy a joinable thread and terminate the process.
+            std::thread reaper( [worker, done]() {
+                if ( worker->joinable() )
+                    worker->join();
+                done->store( true, std::memory_order_release );
+            } );
+            m_retiredThreads.push_back( { std::move( reaper ), done } );
+        }
+        catch ( ... )
+        {
+            // The worker is already at its completion callback; joining it
+            // here is bounded and safer than risking terminate in the reaper
+            // construction path. The console is re-armed by the caller below.
+            if ( worker->joinable() )
+                worker->join();
             done->store( true, std::memory_order_release );
-        } );
-        m_retiredThreads.push_back( { std::move( reaper ), done } );
+        }
     }
     // Re-arm the console for the next run (#1453/WP02): the run affordance
     // and the out-prefix edit were disabled for the run's duration.
@@ -853,18 +888,39 @@ void TeachingAdminDock::failBatchOnUiThread( const QString &why )
         std::lock_guard<std::mutex> lock( m_retiredMutex );
         pruneRetiredThreadsLocked();
         auto done = std::make_shared<std::atomic<bool>>( false );
-        std::thread reaper( [t = std::move( m_batchThread ), done]() mutable {
-            if ( t.joinable() )
-                t.join();
+        auto worker = std::make_shared<std::thread>( std::move( m_batchThread ) );
+        try
+        {
+            // The worker object must never be owned directly by a lambda whose
+            // destruction can follow a failed std::thread construction: that
+            // would destroy a joinable thread and terminate the process.
+            std::thread reaper( [worker, done]() {
+                if ( worker->joinable() )
+                    worker->join();
+                done->store( true, std::memory_order_release );
+            } );
+            m_retiredThreads.push_back( { std::move( reaper ), done } );
+        }
+        catch ( ... )
+        {
+            // The worker is already at its completion callback; joining it
+            // here is bounded and safer than risking terminate in the reaper
+            // construction path. The console is re-armed by the caller below.
+            if ( worker->joinable() )
+                worker->join();
             done->store( true, std::memory_order_release );
-        } );
-        m_retiredThreads.push_back( { std::move( reaper ), done } );
+        }
     }
     m_batchCancelButton->setEnabled( false );
     m_batchRunButton->setEnabled( true );
     m_batchOutEdit->setEnabled( true );
-    const QString text = why.isEmpty() ? tr( "batch failed (unknown error)" )
-                                       : tr( "batch failed: %1" ).arg( why );
+    QString text;
+    if ( why == QLatin1String( kDiscoveryCancelledMessage ) )
+        text = tr( "cancelled (nothing graded — previous outputs and checkpoint left untouched)" );
+    else if ( why.isEmpty() )
+        text = tr( "batch failed (unknown error)" );
+    else
+        text = tr( "batch failed: %1" ).arg( why );
     m_batchProgressLabel->setText( text );
     appendLog( text );
 }

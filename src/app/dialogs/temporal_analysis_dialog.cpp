@@ -593,7 +593,7 @@ bool TemporalAnalysisDialog::validateInputs()
     if ( !sicnu::temporal::parseAcquisitionTime( timeText ).valid )
     {
       QMessageBox::warning( this, dialogTitle(),
-                            tr( "Row %1 has an unparsable acquisition time: %2" ).arg( row + 1, timeText ) );
+                            tr( "Row %1 has an unparsable acquisition time: %2" ).arg( row + 1 ).arg( timeText ) );
       return false;
     }
   }

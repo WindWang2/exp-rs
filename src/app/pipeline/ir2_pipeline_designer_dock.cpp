@@ -71,11 +71,17 @@ Ir2PipelineDesignerDock::Ir2PipelineDesignerDock( QWidget *parent )
     connect( m_runButton, &QPushButton::clicked, this, &Ir2PipelineDesignerDock::onRunClicked );
     connect( m_cancelButton, &QPushButton::clicked, this, &Ir2PipelineDesignerDock::onCancelClicked );
 
-    connect( m_canvas, &PipelineCanvasWidget::nodeSelected, this, [this]( const QString & ) {
+    const auto syncAndEmitIdentity = [this] {
         syncDocumentFromCanvas();
         refreshIdentityLabel();
         emitIdentity();
-    } );
+    };
+    connect( m_canvas, &PipelineCanvasWidget::nodeSelected, this,
+             [syncAndEmitIdentity]( const QString & ) { syncAndEmitIdentity(); } );
+    connect( m_canvas, &PipelineCanvasWidget::connectionCreated, this,
+             [syncAndEmitIdentity]( const QString &, const QString &, const QString &, const QString & ) {
+                 syncAndEmitIdentity();
+             } );
 
     connect( m_coordinator, &sicnu::workflow::PipelineRunCoordinator::pipelineCompleted, this,
              [this]( bool success, const QString &summary ) {
@@ -192,6 +198,7 @@ bool Ir2PipelineDesignerDock::startPipelineRun( const QString &runDirectory, QSt
         m_runButton->setEnabled( true );
         m_cancelButton->setEnabled( false );
         m_runStatusLabel->setText( tr( "Start failed: %1" ).arg( startErr ) );
+        emit pipelineRunFinished( false, startErr, QString() );
         if ( error )
             *error = startErr;
         return false;

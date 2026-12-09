@@ -10,6 +10,12 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   narrow regression lanes `test_app_swarm_w4_17` and `test_data_swarm_w4_28`
   pass locally.
 
+- **W4-16/W4-19..W4-22/W4-25/W4-27/W4-29/W4-52 complete**: nine second-wave
+  production clusters (295 rows) are disposed across app classification,
+  georeferencer, widgets/panels/pipelines, contracts/core, data governance,
+  experiment reproducibility, verifier adapters, and workflow durability. Their
+  narrow regression lanes all build and pass locally.
+
 - **Phase 1 (merged)**: PR #2261 merged into master as `2ce21996` — 76
   dispositions, plus repairs of three pre-existing master reds (surface
   snapshot, D8 capability sidecar, cli_outputs partial export) and the

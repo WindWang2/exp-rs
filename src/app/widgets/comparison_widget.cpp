@@ -132,9 +132,13 @@ void ComparisonWidget::paintEvent(QPaintEvent * /*event*/)
         return;
     }
 
-    // Calculate image position (centered)
-    int x = (width() - m_scaledLeft.width()) / 2;
-    int y = (height() - m_scaledLeft.height()) / 2;
+    // Calculate each image's own centered position. Sharing the left image's
+    // origin misplaces a right-only image and mis-registers the swipe when
+    // the two inputs have different aspect ratios.
+    const int leftX = (width() - m_scaledLeft.width()) / 2;
+    const int leftY = (height() - m_scaledLeft.height()) / 2;
+    const int rightX = (width() - m_scaledRight.width()) / 2;
+    const int rightY = (height() - m_scaledRight.height()) / 2;
 
     if (m_mode == ComparisonMode::SplitScreen) {
         // Draw left image (clipped to left of split)
@@ -143,7 +147,7 @@ void ComparisonWidget::paintEvent(QPaintEvent * /*event*/)
         if (!m_scaledLeft.isNull()) {
             painter.save();
             painter.setClipRect(0, 0, splitX, height());
-            painter.drawPixmap(x, y, m_scaledLeft);
+            painter.drawPixmap(leftX, leftY, m_scaledLeft);
             painter.restore();
         }
 
@@ -151,7 +155,7 @@ void ComparisonWidget::paintEvent(QPaintEvent * /*event*/)
         if (!m_scaledRight.isNull()) {
             painter.save();
             painter.setClipRect(splitX, 0, width() - splitX, height());
-            painter.drawPixmap(x, y, m_scaledRight);
+            painter.drawPixmap(rightX, rightY, m_scaledRight);
             painter.restore();
         }
 
@@ -172,7 +176,9 @@ void ComparisonWidget::paintEvent(QPaintEvent * /*event*/)
         // Flicker mode - show one image at a time
         const QPixmap &current = m_showLeft ? m_scaledLeft : m_scaledRight;
         if (!current.isNull()) {
-            painter.drawPixmap(x, y, current);
+            painter.drawPixmap(m_showLeft ? leftX : rightX,
+                               m_showLeft ? leftY : rightY,
+                               current);
         }
 
         // Draw indicator

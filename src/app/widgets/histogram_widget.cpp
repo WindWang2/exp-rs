@@ -70,11 +70,6 @@ void HistogramWidget::closeDataset()
     // check anyway; this ends the work itself).
     if ( m_scanGeneration )
         sicnu::app::RsScanPool::instance().cancel( m_scanGeneration, this );
-    if ( m_cachedDataset ) {
-        GDALClose( m_cachedDataset );
-        m_cachedDataset = nullptr;
-        m_cachedSource.clear();
-    }
     m_bandCache.clear();
     clearBandData();
 }
@@ -275,6 +270,10 @@ void HistogramWidget::computeHistograms()
         if ( m_piecewisePoints.isEmpty() )
             resetPiecewisePoints();
         update();
+        // Cached data is still fresh data for a channel/band switch: without
+        // this signal consumers keep the previous channel's physical range
+        // because no worker ever lands for the all-cached path.
+        emit bandDataReady();
         return;
     }
 
@@ -364,48 +363,73 @@ void HistogramWidget::computeHistograms()
             double dfMin = GDALGetRasterMinimum( hBand, &bGotMin );
             double dfMax = GDALGetRasterMaximum( hBand, &bGotMax );
 
-            if ( !bGotMin || !bGotMax || dfMax <= dfMin )
+            if ( !bGotMin || !bGotMax || !std::isfinite( dfMin ) || !std::isfinite( dfMax ) || dfMax < dfMin )
             {
-                double adfMinMax[2];
-                if ( GDALComputeRasterMinMax( hBand, TRUE, adfMinMax ) == CE_None && adfMinMax[1] > adfMinMax[0] )
+                double adfMinMax[2] = { 0.0, 0.0 };
+                if ( GDALComputeRasterMinMax( hBand, TRUE, adfMinMax ) == CE_None
+                     && std::isfinite( adfMinMax[0] ) && std::isfinite( adfMinMax[1] )
+                     && adfMinMax[1] >= adfMinMax[0] )
                 {
                     dfMin = adfMinMax[0];
                     dfMax = adfMinMax[1];
                 }
-                else
-                {
-                    dfMin = 0.0;
-                    dfMax = 255.0;
-                }
+            }
+
+            // Keep ONE authoritative physical range. GDALGetRasterStatistics
+            // writes its own min/max outputs; copying them into data only after
+            // this call used to let the histogram request silently use a
+            // different range from the axes/statistics row.
+            double statMin = dfMin;
+            double statMax = dfMax;
+            double dfMean = std::numeric_limits<double>::quiet_NaN();
+            double dfStdDev = std::numeric_limits<double>::quiet_NaN();
+            const bool statsOk = GDALGetRasterStatistics( hBand, TRUE, TRUE,
+                                                          &statMin, &statMax,
+                                                          &dfMean, &dfStdDev ) == CE_None;
+            if ( statsOk && std::isfinite( statMin ) && std::isfinite( statMax ) && statMax >= statMin )
+            {
+                dfMin = statMin;
+                dfMax = statMax;
+                data.mean = dfMean;
+                data.stddev = dfStdDev;
             }
 
             data.minVal = dfMin;
             data.maxVal = dfMax;
 
-            double dfMean = 0.0, dfStdDev = 0.0;
-            if ( GDALGetRasterStatistics( hBand, TRUE, TRUE, &dfMin, &dfMax, &dfMean, &dfStdDev ) == CE_None )
-            {
-                data.mean = dfMean;
-                data.stddev = dfStdDev;
-            }
-
             const int nBuckets = 256;
-            GUIntBig panHistogram[256];
-            CPLErr err = GDALGetRasterHistogramEx( hBand, dfMin, dfMax, nBuckets, panHistogram, FALSE, TRUE, nullptr, nullptr );
+            GUIntBig panHistogram[256] = {};
+            // Constant rasters have min == max. Do not invent the historical
+            // 0..255 range: keep the truthful axes range and expand only the
+            // histogram sampling interval by a tiny epsilon so GDAL can count
+            // the constant pixels. An all-NoData band yields zero counts and
+            // remains invalid instead of masquerading as 0..255 data.
+            double histMin = dfMin;
+            double histMax = dfMax;
+            if ( !( histMax > histMin ) )
+            {
+                const double epsilon = std::max( 1e-6, std::abs( dfMin ) * 1e-6 );
+                histMin -= epsilon;
+                histMax += epsilon;
+            }
+            CPLErr err = GDALGetRasterHistogramEx( hBand, histMin, histMax, nBuckets,
+                                                   panHistogram, FALSE, TRUE, nullptr, nullptr );
 
             data.histogram.resize( nBuckets );
             data.maxFreq = 0.0;
             data.binCount = nBuckets;
 
+            double totalCount = 0.0;
             if ( err == CE_None )
             {
                 for ( int i = 0; i < nBuckets; ++i )
                 {
                     data.histogram[i] = static_cast<double>( panHistogram[i] );
+                    totalCount += data.histogram[i];
                     if ( data.histogram[i] > data.maxFreq )
                         data.maxFreq = data.histogram[i];
                 }
-                data.valid = true;
+                data.valid = totalCount > 0.0 && std::isfinite( data.minVal ) && std::isfinite( data.maxVal );
             }
             results.push_back( { bandNum, std::move( data ) } );
         }
@@ -522,7 +546,10 @@ void HistogramWidget::paintEvent( QPaintEvent * )
     QRect chartRect = getChartRect();
     QRect statsRect( chartRect.left(), height() - 25, chartRect.width(), 20 );
 
-    if ( !m_singleBandData.valid && !m_redData.valid )
+    const bool hasDisplayableData = ( m_channelMode == ChannelMode::MasterRGB )
+        ? ( m_redData.valid || m_greenData.valid || m_blueData.valid )
+        : activeBandData().valid;
+    if ( !hasDisplayableData )
     {
         painter.setPen( QColor( 160, 160, 160 ) );
         painter.setFont( QFont( "sans-serif", 11 ) );

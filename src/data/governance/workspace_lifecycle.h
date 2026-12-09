@@ -72,6 +72,8 @@ struct CleanupReport
     QVector<GovernanceDiagnostic> candidates;
     int protectedCount = 0;
     int removedRows = 0;
+    /// True when a bounded family scan had more rows than the plan materialized.
+    bool truncated = false;
     /// Executes the removal of catalog rows whose payloads are missing and
     /// that no lineage/results reference. NEVER deletes physical files.
     int execute( WorkspaceService &service );

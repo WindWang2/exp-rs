@@ -75,6 +75,7 @@ class Stmt
     {
         return m_lastRc != SQLITE_ROW && m_lastRc != SQLITE_DONE && m_lastRc != SQLITE_OK;
     }
+    int lastRc() const { return m_lastRc; }
     int changes( sqlite3 *db ) const { return sqlite3_changes( db ); }
     void reset() { sqlite3_reset( m_stmt ); sqlite3_clear_bindings( m_stmt ); }
     void bind( int idx, const QString &v ) const
@@ -405,9 +406,20 @@ sicnu::data::Result<void> ExperimentStore::upsertExperiment( const Experiment &e
     if ( !insert.step() )
     {
         m_impl->rollback();
-        return ResultT::failure( storeDiag( QStringLiteral( "experiment.conflict" ),
-                                            QStringLiteral( "experiment %1 exists with different content" )
-                                                .arg( experiment.experimentId() ) ) );
+        // A uniqueness violation is the only insert failure that means
+        // "identity conflict". IOERR/FULL/CORRUPT/etc. are store write
+        // failures and must keep their own diagnostic instead of being
+        // misreported as a benign duplicate.
+        const int primaryRc = insert.lastRc() & 0xff;
+        if ( primaryRc == SQLITE_CONSTRAINT )
+        {
+            return ResultT::failure( storeDiag(
+                QStringLiteral( "experiment.conflict" ),
+                QStringLiteral( "experiment %1 exists with different content" )
+                    .arg( experiment.experimentId() ) ) );
+        }
+        return ResultT::failure( storeDiag( QStringLiteral( "experiment.store_write_failed" ),
+                                            insert.error( m_impl->db ) ) );
     }
     if ( !m_impl->commit( nullptr ) )
     {
@@ -514,12 +526,21 @@ sicnu::data::Result<void> ExperimentStore::deleteExperiment( const QString &expe
                                                 runs.error( m_impl->db ) ) );
         }
         runs.bind( 1, experimentId );
-        if ( runs.stepRow() && runs.i64( 0 ) > 0 )
+        if ( runs.stepRow() )
+        {
+            if ( runs.i64( 0 ) > 0 )
+            {
+                m_impl->rollback();
+                return ResultT::failure( storeDiag(
+                    QStringLiteral( "experiment.delete_refused" ),
+                    QStringLiteral( "experiment %1 still has runs" ).arg( experimentId ) ) );
+            }
+        }
+        else if ( runs.stepFailed() )
         {
             m_impl->rollback();
-            return ResultT::failure( storeDiag(
-                QStringLiteral( "experiment.delete_refused" ),
-                QStringLiteral( "experiment %1 still has runs" ).arg( experimentId ) ) );
+            return ResultT::failure( storeDiag( QStringLiteral( "experiment.store_scan_failed" ),
+                                                runs.error( m_impl->db ) ) );
         }
     }
     {
@@ -1363,6 +1384,9 @@ sicnu::data::Result<ExperimentStore::RunCursorPage> ExperimentStore::listRunsByC
             count.bind( bindIndex++, status );
         if ( count.stepRow() )
             page.total = count.i64( 0 );
+        else if ( count.stepFailed() )
+            return ResultT::failure( storeDiag( QStringLiteral( "experiment.store_scan_failed" ),
+                                                count.error( m_impl->db ) ) );
     }
     Stmt stmt( m_impl->db, QStringLiteral(
         "SELECT created_ms, run_id, json FROM experiment_runs%1"
@@ -1736,7 +1760,16 @@ sicnu::data::Result<qint64> ExperimentStore::executeRunPrune( const RunPrunePlan
             }
             row.bind( 1, runId );
             if ( !row.stepRow() )
+            {
+                if ( row.stepFailed() )
+                {
+                    m_impl->rollback();
+                    return ResultT::failure( storeDiag(
+                        QStringLiteral( "experiment.store_scan_failed" ),
+                        row.error( m_impl->db ) ) );
+                }
                 continue; // already gone (concurrent execution): shrink
+            }
             experimentId = row.text( 0 );
             fingerprint = row.text( 1 );
             createdMs = row.i64( 2 );
@@ -2278,7 +2311,13 @@ ExperimentStore::LineageEdgePage ExperimentStore::lineageEdgePage( qint64 limit 
         "SELECT from_kind, from_id, edge_kind, to_kind, to_id"
         " FROM experiment_lineage LIMIT ?" ) );
     if ( !stmt )
+    {
+        // Same disclosure as a mid-scan failure: an empty page here is not
+        // evidence that lineage is empty.
+        page.scanFailed = true;
+        page.truncated = true;
         return page;
+    }
     stmt.bind( 1, bounded );
     while ( stmt.stepRow() )
     {
@@ -2376,6 +2415,23 @@ sicnu::data::Result<void> ExperimentStore::savePromotionRecord( const PromotionR
                                                             "verdict=%1 (the evidence contradicts the "
                                                             "approval)" )
                                                                 .arg( record.verdict ) ) );
+    // criteriaJson is evidence: toJson() re-parses it into the structured
+    // criteria member, and a string that is not a JSON object would be
+    // silently normalized to {} (invalid JSON) — a lossy write the
+    // round-trip then cannot distinguish from an honestly empty rule set.
+    // Refuse it at the admission seam instead of persisting torn evidence.
+    if ( !record.criteriaJson.isEmpty() )
+    {
+        QJsonParseError criteriaError{};
+        const QJsonDocument criteriaDoc =
+            QJsonDocument::fromJson( record.criteriaJson.toUtf8(), &criteriaError );
+        if ( criteriaError.error != QJsonParseError::NoError || !criteriaDoc.isObject() )
+        {
+            return ResultT::failure( storeDiag(
+                QStringLiteral( "experiment.promotion_invalid" ),
+                QStringLiteral( "criteriaJson must be a JSON object document" ) ) );
+        }
+    }
 
     // #1173: conflict check + insert inside BEGIN IMMEDIATE. The previous
     // SELECT-then-INSERT OR REPLACE could silently REPLACE concurrent approval

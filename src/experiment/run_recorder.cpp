@@ -295,6 +295,18 @@ VoidResult ExperimentRunRecorder::recordMetrics( const QString &runId,
 QVector<ExperimentRunRecorder::StaleRun> ExperimentRunRecorder::reconcileStaleRuns(
     const QSet<QString> &liveExecutionRefs ) const
 {
+    // Source-compatibility wrapper for display callers. It has no failure
+    // channel, so its empty result is explicitly NOT evidence of a complete
+    // scan; the decision path uses the typed detailed API below.
+    const auto scan = reconcileStaleRunsDetailed( liveExecutionRefs );
+    return scan ? scan.value() : QVector<StaleRun>{};
+}
+
+Result<QVector<ExperimentRunRecorder::StaleRun>>
+ExperimentRunRecorder::reconcileStaleRunsDetailed(
+    const QSet<QString> &liveExecutionRefs ) const
+{
+    using ResultT = Result<QVector<StaleRun>>;
     QVector<StaleRun> stale;
     // Bounded page walk: listRuns pages by kMaxPageSize and we only inspect
     // non-terminal statuses; the scan stays linear in stored runs.
@@ -304,7 +316,9 @@ QVector<ExperimentRunRecorder::StaleRun> ExperimentRunRecorder::reconcileStaleRu
         const auto page =
             m_store->listRuns( QString(), QString(), QString(), offset,
                                ExperimentStore::kMaxPageSize );
-        if ( !page || page.value().second.isEmpty() )
+        if ( !page )
+            return ResultT::failure( page.diagnostics() );
+        if ( page.value().second.isEmpty() )
             break;
         for ( const auto &run : page.value().second )
         {
@@ -321,7 +335,7 @@ QVector<ExperimentRunRecorder::StaleRun> ExperimentRunRecorder::reconcileStaleRu
         }
         offset += page.value().second.size();
     }
-    return stale;
+    return ResultT::success( stale );
 }
 
 } // namespace sicnu::experiment

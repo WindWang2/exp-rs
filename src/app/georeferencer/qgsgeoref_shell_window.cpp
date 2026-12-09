@@ -22,8 +22,6 @@
 #include <QFrame>
 #include <QIcon>
 #include <QInputDialog>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QLabel>
 #include <QMenu>
 #include <QMenuBar>
@@ -42,6 +40,7 @@
 #include <QWidget>
 #include <cmath>
 #include <functional>
+#include <optional>
 
 namespace
 {
@@ -84,7 +83,6 @@ namespace
 #include "qgsmaplayerstore.h"
 #include "qgisinterface.h"
 #include "qgsmaptool.h"
-#include "qgsmessagelog.h"
 #include "qgsproject.h"
 #include "qgsrasterchangecoords.h"
 #include "qgsrasterlayer.h"
@@ -216,7 +214,11 @@ void QgsGeorefShellWindow::finishCommonSetup( RsGeorefParamsPanel::Profile profi
                statusBar()->showMessage( tr( "Output: %1" ).arg( path ), 5000 );
            } );
   connect( mTaskList, &RsGeorefTaskList::loadOutputRequested, this,
-           &QgsGeorefShellWindow::loadWarpOutputToProject );
+           [this]( const QString &path ) {
+             loadWarpOutputToProject( path );
+             if ( mFlowchartWidget )
+               mFlowchartWidget->setOutputInfo( path, true );
+           } );
   connect( mTaskList, &RsGeorefTaskList::cancelTaskRequested, this,
            &QgsGeorefShellWindow::cancelWarpTask );
 
@@ -321,8 +323,8 @@ void QgsGeorefShellWindow::finishCommonSetup( RsGeorefParamsPanel::Profile profi
   onTransformMethodChanged();
   refreshFit();
 
-  mGeorefSession.restoreWindow( this );
-  applyWorkflowSnapshot( mGeorefSession.restoreWorkflow() );
+  mGeorefSession.restoreWindow( this, shellId() );
+  applyWorkflowSnapshot( mGeorefSession.restoreWorkflow( shellId() == QLatin1String( "i2i" ) ? 1 : 0 ) );
   mParamsPanel->setProfile( profile );
   if ( profile == RsGeorefParamsPanel::Profile::ImageToImage )
     mParamsPanel->setRpcMode( false );
@@ -348,6 +350,9 @@ void QgsGeorefShellWindow::finishCommonSetup( RsGeorefParamsPanel::Profile profi
              mWarpInProgress = false;
              updateApplyEnabled();
 
+             if ( mFlowchartWidget )
+               mFlowchartWidget->setWarpExecutionInfo( false, success ? tr( "Correction finished" )
+                                                                      : tr( "Correction failed or was cancelled" ) );
              if ( success )
              {
                if ( mTaskList )
@@ -1298,11 +1303,17 @@ void QgsGeorefShellWindow::zoomToGcpDest( int row )
     return;
   setSelectedGcpRow( row );
   QgsGeorefDataPoint *dp = mDataPoints.value( row, nullptr );
-  const QgsPointXY dest = dp ? dp->destinationDisplayPoint()
-                             : mGeorefSession.gcps().at( row ).destinationPoint();
+  const std::optional<QgsPointXY> dest = dp ? dp->destinationDisplayPoint()
+                                            : std::optional<QgsPointXY>( mGeorefSession.gcps().at( row ).destinationPoint() );
+  if ( !dest )
+  {
+    if ( statusBar() )
+      statusBar()->showMessage( tr( "Cannot locate target point #%1: CRS transformation failed" ).arg( row + 1 ), 4000 );
+    return;
+  }
   if ( mDstCanvas )
   {
-    panCanvasToPoint( mDstCanvas, dest );
+    panCanvasToPoint( mDstCanvas, *dest );
   }
   else if ( usesMapCoordsDialogForGcp() )
   {
@@ -1310,7 +1321,7 @@ void QgsGeorefShellWindow::zoomToGcpDest( int row )
     QgsMapCanvas *mainMap = mainApplicationMapCanvas();
     if ( mainMap )
     {
-      panCanvasToPoint( mainMap, dest );
+      panCanvasToPoint( mainMap, *dest );
       if ( QWidget *w = mainMap->window() )
       {
         w->raise();
@@ -1337,6 +1348,16 @@ void QgsGeorefShellWindow::onGcpTableRowChanged( int row )
 
 void QgsGeorefShellWindow::refreshFit()
 {
+  if ( mCrsLabel )
+  {
+    const QString srcCrs = ( mSrcRaster && mSrcRaster->crs().isValid() )
+                             ? mSrcRaster->crs().authid()
+                             : tr( "pixel" );
+    const QString dstCrs = ( mParamsPanel && mParamsPanel->destCrs().isValid() )
+                             ? mParamsPanel->destCrs().authid()
+                             : tr( "not set" );
+    mCrsLabel->setText( tr( "CRS: SRC %1 → DST %2" ).arg( srcCrs, dstCrs ) );
+  }
   if ( !mParamsPanel )
     return;
 
@@ -1455,7 +1476,7 @@ void QgsGeorefShellWindow::onSessionFitChanged( const RsGeorefFitResult &fit )
   mParamsPanel->setResidualScatter( scatter );
   if ( mRmsLabel )
   {
-    if ( fit.ready && fit.rms > 0.0 )
+    if ( fit.ready )
       mRmsLabel->setText( tr( "RMS: %1 px" ).arg( QString::number( fit.rms, 'f', 3 ) ) );
     else if ( !fit.errorMessage.isEmpty() )
       mRmsLabel->setText( tr( "Fit error: %1" ).arg( fit.errorMessage ) );
@@ -1471,6 +1492,11 @@ void QgsGeorefShellWindow::onSessionFitChanged( const RsGeorefFitResult &fit )
   {
     mFlowchartWidget->setResidualInfo( fit.rms, fit.ready, fit.errorMessage );
     mFlowchartWidget->setGcpInfo( gcps.size(), fit.enabledGcpCount );
+    const QMetaEnum resamplingEnum = QMetaEnum::fromType<QgsImageWarper::ResamplingMethod>();
+    const char *resamplingKey = resamplingEnum.valueToKey( static_cast<int>( mParamsPanel->resamplingMethod() ) );
+    mFlowchartWidget->setWarpConfigInfo( mParamsPanel->destCrs().authid(),
+                                         QString::fromUtf8( resamplingKey ? resamplingKey : "" ),
+                                         mParamsPanel->outputPixelSize() );
     mFlowchartWidget->refreshState();
   }
 
@@ -1492,6 +1518,11 @@ void QgsGeorefShellWindow::applyTransform()
 {
   if ( !mParamsPanel || !mTaskList )
     return;
+  if ( mWarpInProgress )
+  {
+    statusBar()->showMessage( tr( "A correction task is already running" ), 3000 );
+    return;
+  }
 
   const auto method = mParamsPanel->transformMethod();
   // Counts via the fit engine (ADR 0057) — same seam createWarpSnapshot uses.
@@ -1565,16 +1596,22 @@ void QgsGeorefShellWindow::applyTransform()
     mTaskDock->raise();
   }
 
-  const long tcId = mGeorefSession.startWarpTask( *snapOpt );
+  const auto startResult = mGeorefSession.startWarpTaskDetailed( *snapOpt );
+  const long tcId = startResult.taskCenterId;
   if ( tcId < 0 )
   {
+    const QString reason = startResult.errorMessage.isEmpty()
+                             ? tr( "Cannot submit the correction task" )
+                             : startResult.errorMessage;
     if ( mTaskList )
-      mTaskList->finishFailed( taskId, tr( "Task Center submission failed" ), 0 );
-    statusBar()->showMessage( tr( "Cannot submit the correction task" ), 3000 );
+      mTaskList->finishFailed( taskId, reason, 0 );
+    statusBar()->showMessage( reason, 3000 );
     return;
   }
 
   mActiveWarpTaskListId = taskId;
+  if ( mFlowchartWidget )
+    mFlowchartWidget->setWarpExecutionInfo( true, QString() );
   mWarpInProgress = true;
   updateApplyEnabled();
   statusBar()->showMessage( tr( "Added to the task list as #%1 and started..." ).arg( taskId ), 3000 );
@@ -1640,30 +1677,6 @@ void QgsGeorefShellWindow::loadWarpOutputToProject( const QString &path )
       tr( "Requested to load into the main project: %1" ).arg( QFileInfo( path ).fileName() ), 5000 );
 }
 
-void QgsGeorefShellWindow::emitStructuredLog( const QgsImageWarper::WarpResult &r )
-{
-  QJsonObject o;
-  o.insert( QStringLiteral( "event" ), QStringLiteral( "warp_finished" ) );
-  o.insert( QStringLiteral( "shell" ), shellId() );
-  if ( mParamsPanel )
-  {
-    const QMetaEnum me = QMetaEnum::fromType<QgsGcpTransformerInterface::TransformMethod>();
-    const char *key = me.valueToKey( static_cast<int>( mParamsPanel->transformMethod() ) );
-    o.insert( QStringLiteral( "method" ), QString::fromUtf8( key ? key : "" ) );
-    o.insert( QStringLiteral( "output" ), mParamsPanel->outputPath() );
-  }
-  o.insert( QStringLiteral( "output_bytes" ), static_cast<double>( r.outputBytes ) );
-  o.insert( QStringLiteral( "duration_ms" ), r.durationMs );
-  o.insert( QStringLiteral( "rms_px" ), mGeorefSession.lastFit().rms );
-  o.insert( QStringLiteral( "status" ),
-            r.status == QgsImageWarper::WarpStatus::Ok ? QStringLiteral( "ok" )
-                                                       : QStringLiteral( "failed" ) );
-  if ( r.status != QgsImageWarper::WarpStatus::Ok )
-    o.insert( QStringLiteral( "error_msg" ), r.errorMessage );
-  QgsMessageLog::logMessage(
-    QString::fromUtf8( QJsonDocument( o ).toJson( QJsonDocument::Compact ) ),
-    QStringLiteral( "Georeferencer" ), Qgis::Info );
-}
 
 void QgsGeorefShellWindow::setWarpInProgressForTest( bool on )
 {
@@ -2187,12 +2200,12 @@ void QgsGeorefShellWindow::closeEvent( QCloseEvent *e )
         e->ignore();
         return;
       }
-      mGeorefSession.setLastPointsPath( path );
+      mGeorefSession.setLastPointsPath( path, shellId() );
       mGeorefSession.clearDirty();
     }
   }
   mGeorefSession.saveWorkflow( captureWorkflowSnapshot() );
-  mGeorefSession.saveWindow( this );
+  mGeorefSession.saveWindow( this, shellId() );
   e->accept();
 }
 
@@ -2221,7 +2234,7 @@ void QgsGeorefShellWindow::loadPoints()
   mSuppressDirtyFromList = false;
   mGeorefSession.refit();
 
-  mGeorefSession.setLastPointsPath( path );
+  mGeorefSession.setLastPointsPath( path, shellId() );
   mGeorefSession.clearDirty();
 }
 
@@ -2242,7 +2255,7 @@ void QgsGeorefShellWindow::savePoints()
     QMessageBox::warning( this, tr( "Save GCPs" ), tr( "Failed to save GCP points to %1" ).arg( finalPath ) );
   else
   {
-    mGeorefSession.setLastPointsPath( finalPath );
+    mGeorefSession.setLastPointsPath( finalPath, shellId() );
     mGeorefSession.clearDirty();
   }
 }

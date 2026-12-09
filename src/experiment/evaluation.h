@@ -42,9 +42,14 @@ class ConfusionMatrix
     // #1804 (WE-25): counts are stored sparsely (only nonzero cells); the
     // label count no longer implies a labels^2 allocation, so a legitimate
     // large taxonomy cannot be refused just to cap memory.
+    // `size` is a legacy dense-matrix parameter retained for source
+    // compatibility. Sparse storage derives the grid order from the class-code
+    // list itself; callers must pass labels.size(). The parameter is named and
+    // explicitly discarded here rather than silently ignored.
     ConfusionMatrix( const QStringList &labels, qint64 size )
       : m_labels( labels )
     {
+        ( void ) size;
     }
 
     const QStringList &labels() const { return m_labels; }

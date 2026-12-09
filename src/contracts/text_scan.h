@@ -63,13 +63,18 @@ bool insideLiteralOrComment( std::string_view src, size_t pos );
 /// identifier-level parsing over comment-bearing spans.
 std::string codeOnly( std::string_view src, Span range );
 
-/// All occurrences of `regex` inside `span` with capture group 1 (or the
-/// whole match when the pattern has no groups), skipping matches inside
-/// literals/comments.
+/// All occurrences of `regex` inside `span`, skipping matches inside
+/// literals/comments. `group` selects the capture to return: 0 is the whole
+/// match, positive values are that numbered capture. For compatibility with
+/// the original single-capture scanners, group=1 falls back to the whole
+/// match only when the pattern has no captures at all. A match that lacks
+/// the requested group is skipped — it is never silently rewritten to
+/// capture 1.
 std::vector<std::string> findMatches( std::string_view src, Span span,
                                       const std::string &regex, int group = 1 );
 
-/// Same, but returns match positions paired with group 1 text.
+/// Same, but returns match positions paired with capture-1 text (or the
+/// whole match when the pattern has no captures).
 struct MatchPos
 {
     size_t pos = 0;

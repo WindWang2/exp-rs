@@ -96,11 +96,16 @@ double pixelRms( QgsGeorefTransform &xf,
 } // namespace
 
 QgsGeorefTransform::QgsGeorefTransform( const QgsGeorefTransform &other )
-  : mGeorefTransformImplementation( other.mGeorefTransformImplementation
+  : mSourceCoordinates( other.mSourceCoordinates )
+  , mDestinationCoordinates( other.mDestinationCoordinates )
+  , mInvertYAxis( other.mInvertYAxis )
+  , mGeorefTransformImplementation( other.mGeorefTransformImplementation
                                       ? other.mGeorefTransformImplementation->clone()
                                       : nullptr )
   , mTransformParametrisation( other.mTransformParametrisation )
+  , mParametersInitialized( other.mParametersInitialized )
   , mRasterChangeCoords( other.mRasterChangeCoords )
+  , mDestinationCrs( other.mDestinationCrs )
 {
   // The inner implementation's clone() carries method-specific state,
   // including RPC source/DEM/Z-offset/refine options, so no per-type
@@ -264,9 +269,11 @@ bool QgsGeorefTransform::transformWorldToRaster( const QgsPointXY &world, QgsPoi
   }
 
   const bool success = transformPrivate( world, raster, true );
+  if ( !success )
+    return false;
   // flip y coordinate due to different CS orientation
   raster.setY( -raster.y() );
-  return success;
+  return true;
 }
 
 bool QgsGeorefTransform::transform( const QgsPointXY &src, QgsPointXY &dst, bool rasterToWorld )
@@ -383,7 +390,8 @@ RsGeorefFitResult QgsGeorefTransform::fit( const QVector<QgsGcpPoint> &gcps,
                                            const QString &demPath,
                                            double demZOffset,
                                            const QgsCoordinateReferenceSystem &targetCrsOverride,
-                                           bool invertYAxis )
+                                           bool invertYAxis,
+                                           const QgsCoordinateTransformContext &context )
 {
   RsGeorefFitResult fit;
   fit.enabledGcpCount = enabledGcpCount( gcps );
@@ -420,7 +428,7 @@ RsGeorefFitResult QgsGeorefTransform::fit( const QVector<QgsGcpPoint> &gcps,
   bool collectOk = true;
   QVector<QgsPointXY> src;
   QVector<QgsPointXY> dst;
-  collectEnabledGcps( gcps, src, dst, targetCrs, QgsCoordinateTransformContext(), &collectOk );
+  collectEnabledGcps( gcps, src, dst, targetCrs, context, &collectOk );
 
   if ( !collectOk )
   {

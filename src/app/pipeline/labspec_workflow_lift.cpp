@@ -95,7 +95,7 @@ WorkflowDocument liftLabSpecToWorkflow( const lab::LabSpec &spec )
                                                              lastLabNodeId, QStringLiteral( "output" ),
                                                              node.nodeId, QStringLiteral( "input" ) } );
 
-            pendingGuidance.prepend( guidance );
+            pendingGuidance.append( guidance );
             QJsonObject entry;
             entry.insert( QLatin1String( "is_lab_step" ), true );
             entry.insert( QLatin1String( kStepTitle ), stepTitle );

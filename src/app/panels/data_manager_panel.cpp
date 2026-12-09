@@ -12,6 +12,7 @@
 #include <QGuiApplication>
 #include <QHeaderView>
 #include <QIcon>
+#include <QItemSelectionModel>
 #include <QLabel>
 #include <QMenu>
 #include <QMessageBox>
@@ -1130,14 +1131,22 @@ void DataManagerPanel::onItemExpanded( QTreeWidgetItem *item )
 
 void DataManagerPanel::refresh()
 {
-  // Workbench 9.0 M7: remember the selection ACROSS rebuilds even when the
+  // Workbench 9.0 M7: remember the selection ACROSS rebuilds even when a
   // selected asset's row falls outside the rendered page — otherwise paging
   // away would silently drop the user's selection context and paging back
   // would not restore it. The m_inRefresh guard (review round 2) keeps the
-  // rebuild's own transient selection-clear from wiping the memory.
-  if ( !m_inRefresh && !selectedAssetId().isNull() )
-    m_lastSelectedAssetId = selectedAssetId().toString();
-  const QString previouslySelected = m_lastSelectedAssetId;
+  // rebuild's own transient selection-clear from wiping the memory. User
+  // selection changes are already captured by onSelectionChanged(); union the
+  // currently visible rows here so rows temporarily hidden by pagination do
+  // not disappear from a multi-selection merely because an asset event rebuilt
+  // the tree.
+  if ( !m_inRefresh )
+  {
+    const QList<sicnu::data::AssetId> visibleSelection = selectedAssetIds();
+    for ( const sicnu::data::AssetId &id : visibleSelection )
+      m_lastSelectedAssetIds.insert( id.toString() );
+  }
+  const QSet<QString> previouslySelected = m_lastSelectedAssetIds;
   m_inRefresh = true;
 
   // Workbench 8.0: preserve collection expansion across rebuilds.
@@ -1184,6 +1193,7 @@ void DataManagerPanel::refresh()
   if ( m_lastCollectionFilter != filter )
   {
     m_collectionPages.clear();
+    m_standalonePage = 0;
     m_lastCollectionFilter = filter;
   }
   const QVector<int> filtered = m_catalogIndex.filterIndices( filter );
@@ -1223,6 +1233,13 @@ void DataManagerPanel::refresh()
     prune( m_collectionPageCounts );
     prune( m_collectionMatchedTotals );
     prune( m_collectionPageLabels );
+    QSet<QString> retainedSeen;
+    for ( const QString &id : m_seenCollections )
+    {
+      if ( live.contains( id ) )
+        retainedSeen.insert( id );
+    }
+    m_seenCollections = retainedSeen;
   }
 
   // Standalone = filtered entries the collections do NOT claim.
@@ -1263,6 +1280,9 @@ void DataManagerPanel::refresh()
     // deferred collection records its exact page count/total here, so a
     // tail-page asset is discoverable without expanding 100k rows.
     const bool lazy = matched.size() > kLazyChildThreshold;
+    const QString collectionKey = collection.id.toString();
+    const bool firstRender = !m_seenCollections.contains( collectionKey );
+    m_seenCollections.insert( collectionKey );
     m_collectionPageCounts.insert(
       collection.id.toString(),
       matched.size() > 0
@@ -1274,7 +1294,7 @@ void DataManagerPanel::refresh()
       // user or the expansion restore below) triggers the populate.
       collectionItem->setChildIndicatorPolicy( QTreeWidgetItem::ShowIndicator );
       collectionItem->setData( 0, kLazyPopulateRole, true );
-      if ( expandedCollections.contains( collection.id.toString() ) )
+      if ( expandedCollections.contains( collectionKey ) )
       {
         populateCollectionChildren( collectionItem, collection );
         collectionItem->setExpanded( true );
@@ -1283,10 +1303,12 @@ void DataManagerPanel::refresh()
     else
     {
       // Small collections render eagerly — now through the SAME bounded
-      // page renderer as the lazy path (one rule, no duplicate/skip).
+      // page renderer as the lazy path (one rule, no duplicate/skip). They
+      // open by default only on first render; after that a user collapse is
+      // part of the tree state carried across coalesced refreshes.
       renderCollectionPage( collectionItem, collection, matched, nameMatches,
                             filter );
-      collectionItem->setExpanded( true );
+      collectionItem->setExpanded( firstRender || expandedCollections.contains( collectionKey ) );
     }
   }
 
@@ -1357,9 +1379,20 @@ void DataManagerPanel::refresh()
 
   if ( !previouslySelected.isEmpty() )
   {
-    const auto restored = sicnu::data::AssetId::fromString( previouslySelected );
-    if ( restored )
-      selectAsset( *restored );
+    QList<QTreeWidgetItem *> rowsToRestore;
+    QTreeWidgetItemIterator it( m_tree );
+    while ( *it )
+    {
+      if ( previouslySelected.contains( ( *it )->data( 0, kAssetIdRole ).toString() ) )
+        rowsToRestore.append( *it );
+      ++it;
+    }
+    if ( !rowsToRestore.isEmpty() )
+    {
+      m_tree->setCurrentItem( rowsToRestore.first(), 0, QItemSelectionModel::NoUpdate );
+      for ( QTreeWidgetItem *item : rowsToRestore )
+        item->setSelected( true );
+    }
   }
   const bool hasData =
     m_catalogIndex.totalAssets() > 0 || !m_dataManager->collections().isEmpty()
@@ -1781,7 +1814,11 @@ void DataManagerPanel::onSelectionChanged()
   // id. During refresh() the rebuild's own transient empty selection must
   // NOT wipe the memory (that's what makes flip-back restore work).
   if ( !m_inRefresh )
-    m_lastSelectedAssetId = selection.size() == 1 ? selection.first().toString() : QString();
+  {
+    m_lastSelectedAssetIds.clear();
+    for ( const sicnu::data::AssetId &id : selection )
+      m_lastSelectedAssetIds.insert( id.toString() );
+  }
 
   refreshDetails( selection );
 }

@@ -56,6 +56,7 @@ class PipelineNodeItem : public QGraphicsObject
 
   private:
     QString m_nodeId;
+    QString m_displayName;
     // Ports are child items: they die with the node, no QPointer needed.
     QVector<PipelinePortItem *> m_inputPorts;
     QVector<PipelinePortItem *> m_outputPorts;

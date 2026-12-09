@@ -250,7 +250,8 @@ class  QgsGeorefTransform : public QgsGcpTransformerInterface
                                   const QString &demPath,
                                   double demZOffset,
                                   const QgsCoordinateReferenceSystem &targetCrs = QgsCoordinateReferenceSystem(),
-                                  bool invertYAxis = true );
+                                  bool invertYAxis = true,
+                                  const QgsCoordinateTransformContext &context = QgsCoordinateTransformContext() );
 
   private:
     QgsGeorefTransform &operator=( const QgsGeorefTransform & ) = delete;

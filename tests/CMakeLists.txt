@@ -22607,6 +22607,62 @@ if(TARGET test_data_swarm_w4_28)
   )
 endif()
 
+if(TARGET test_app_swarm_w4_16)
+  target_sources(test_app_swarm_w4_16 PRIVATE
+    ${CMAKE_SOURCE_DIR}/src/app/shell/gui_job_adapter.cpp
+    ${CMAKE_SOURCE_DIR}/src/app/widgets/rs_scan_pool.cpp
+  )
+  target_link_libraries(test_app_swarm_w4_16 PRIVATE qgis_analysis)
+  if(TARGET qgis_app_classify)
+    target_link_libraries(test_app_swarm_w4_16 PRIVATE qgis_app_classify)
+  endif()
+  target_include_directories(test_app_swarm_w4_16 PRIVATE
+    ${CMAKE_SOURCE_DIR}/src/app
+    ${CMAKE_BINARY_DIR}/src/ui
+  )
+endif()
+
+if(TARGET test_app_swarm_w4_19)
+  target_link_libraries(test_app_swarm_w4_19 PRIVATE
+    qgis_analysis
+    qgis_app_georef
+    GDAL::GDAL
+  )
+endif()
+
+if(TARGET test_app_swarm_w4_20)
+  target_link_libraries(test_app_swarm_w4_20 PRIVATE
+    qgis_analysis
+    sicnu_geo_rs_shell
+    GDAL::GDAL
+  )
+  target_include_directories(test_app_swarm_w4_20 PRIVATE
+    ${CMAKE_SOURCE_DIR}/src/app
+    ${CMAKE_SOURCE_DIR}/src/sdk
+    ${CMAKE_BINARY_DIR}/src/ui
+  )
+  sicnu_link_jsoncpp(test_app_swarm_w4_20)
+endif()
+
+if(TARGET test_app_swarm_w4_22)
+  target_link_libraries(test_app_swarm_w4_22 PRIVATE
+    sicnu_geo_rs_shell
+    sicnu_temporal_timeline
+    GDAL::GDAL
+    Qt6::Concurrent
+  )
+  target_include_directories(test_app_swarm_w4_22 PRIVATE
+    ${CMAKE_SOURCE_DIR}/src/app
+    ${CMAKE_BINARY_DIR}/src/ui
+  )
+  sicnu_link_jsoncpp(test_app_swarm_w4_22)
+endif()
+
+if(TARGET test_mixed_swarm_w4_52)
+  target_link_libraries(test_mixed_swarm_w4_52 PRIVATE sicnu_verify_adapters)
+  sicnu_link_jsoncpp(test_mixed_swarm_w4_52)
+endif()
+
 if(TARGET test_app_swarm_w4_18)
   # Compile the narrow editing units directly. Linking the monolithic shell
   # archive here makes ld.lld crash while decompressing unrelated debug info.

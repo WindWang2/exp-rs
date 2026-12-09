@@ -30,7 +30,7 @@ std::optional<QgsPointXY> rsGeorefTransformPickBetweenCrs(
   catch ( ... )
   {
     // A failed transform must never surface the raw canvas coordinate as a
-    // layer-CRS point �� that silently stored a wrong GCP (#1005).
+    // layer-CRS point — that silently stored a wrong GCP (#1005).
     return std::nullopt;
   }
 }

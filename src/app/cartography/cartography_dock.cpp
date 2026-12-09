@@ -493,7 +493,8 @@ void CartographyDock::refreshActionStates()
     const bool busy = m_runningTaskId >= 0;
     const bool hasTemplates = m_templateCombo && m_templateCombo->count() > 0;
     const bool hasLayers = m_layers && !m_layers().isEmpty();
-    const bool hasComposedLayout = !m_composedLayoutName.isEmpty();
+    const bool hasComposedLayout = !m_composedLayoutName.isEmpty()
+                                   && LayoutService::instance().findLayout( m_composedLayoutName ) != nullptr;
     const bool draftable = hasTemplates && hasLayers;
 
     const auto setAction = []( QPushButton *button, bool enabled, const QString &blockedReason ) {
@@ -511,7 +512,10 @@ void CartographyDock::refreshActionStates()
 
     const QString noTemplates = tr( "No map templates available: check the data/cartography/templates directory." );
     const QString noLayers = tr( "Add map layers to the canvas before composing a map." );
-    const QString noComposition = tr( "Compose a layout first — export needs a compiled layout." );
+    const QString noComposition = m_composedLayoutName.isEmpty()
+                                    ? tr( "Compose a layout first — export needs a compiled layout." )
+                                    : tr( "Layout %1 no longer exists; compose it again before continuing." )
+                                        .arg( m_composedLayoutName );
     const QString busyReason = tr( "A cartography task is running (click Stop to cancel)." );
 
     const QString draftReason = busy ? busyReason : ( !hasTemplates ? noTemplates : noLayers );
@@ -648,6 +652,13 @@ void CartographyDock::runExport()
     if ( m_composedLayoutName.isEmpty() )
     {
         emit statusMessage( tr( "No composed layout yet: run Compose first." ) );
+        return;
+    }
+    if ( !LayoutService::instance().findLayout( m_composedLayoutName ) )
+    {
+        emit statusMessage( tr( "Layout %1 is unavailable (it may have been removed); compose it again." )
+                                .arg( m_composedLayoutName ) );
+        refreshActionStates();
         return;
     }
     const QString directory =

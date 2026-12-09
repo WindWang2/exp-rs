@@ -103,27 +103,62 @@ void appendDeviation( ReplayDeviationReport &report, const QString &dimension,
 void collectEnvironmentDrift( const ExperimentRun &original, const ExperimentRun &replay,
                               QJsonObject &drift )
 {
-    const QJsonObject originalFields = original.environment().redacted().toJson();
-    const QJsonObject replayFields = replay.environment().redacted().toJson();
-    QStringList names;
+    // Field-level drift, not a diff of the two top-level serialization
+    // buckets. Keys are namespaced because a platform field and an
+    // allowlisted environment variable may share the same spelling:
+    //   field:<name> → {original, replay}
+    //   env:<name>   → {original, replay}
+    const RunEnvironment originalEnvironment = original.environment().redacted();
+    const RunEnvironment replayEnvironment = replay.environment().redacted();
+    const QJsonObject originalFields = originalEnvironment.fields();
+    const QJsonObject replayFields = replayEnvironment.fields();
+
+    QStringList fieldNames;
     for ( auto it = originalFields.constBegin(); it != originalFields.constEnd(); ++it )
-        names.append( it.key() );
+        fieldNames.append( it.key() );
     for ( auto it = replayFields.constBegin(); it != replayFields.constEnd(); ++it )
     {
-        if ( !names.contains( it.key() ) )
-            names.append( it.key() );
+        if ( !fieldNames.contains( it.key() ) )
+            fieldNames.append( it.key() );
     }
-    names.sort();
-    for ( const QString &name : names )
+    fieldNames.sort();
+    for ( const QString &name : fieldNames )
     {
-        const QJsonValue a = originalFields.value( name );
-        const QJsonValue b = replayFields.value( name );
-        if ( a == b )
+        const QJsonValue before = originalFields.value( name );
+        const QJsonValue after = replayFields.value( name );
+        if ( before == after )
             continue;
         QJsonObject entry;
-        entry.insert( QStringLiteral( "original" ), a );
-        entry.insert( QStringLiteral( "replay" ), b );
-        drift.insert( name, entry );
+        entry.insert( QStringLiteral( "original" ), before );
+        entry.insert( QStringLiteral( "replay" ), after );
+        drift.insert( QStringLiteral( "field:%1" ).arg( name ), entry );
+    }
+
+    const QHash<QString, QString> originalVariables = originalEnvironment.envVariables();
+    const QHash<QString, QString> replayVariables = replayEnvironment.envVariables();
+    QStringList variableNames;
+    for ( auto it = originalVariables.constBegin(); it != originalVariables.constEnd(); ++it )
+        variableNames.append( it.key() );
+    for ( auto it = replayVariables.constBegin(); it != replayVariables.constEnd(); ++it )
+    {
+        if ( !variableNames.contains( it.key() ) )
+            variableNames.append( it.key() );
+    }
+    variableNames.sort();
+    for ( const QString &name : variableNames )
+    {
+        const QString before = originalVariables.value( name );
+        const QString after = replayVariables.value( name );
+        const bool presentBefore = originalVariables.contains( name );
+        const bool presentAfter = replayVariables.contains( name );
+        if ( presentBefore == presentAfter && before == after )
+            continue;
+        QJsonObject entry;
+        entry.insert( QStringLiteral( "original" ),
+                      presentBefore ? QJsonValue( before ) : QJsonValue() );
+        entry.insert( QStringLiteral( "replay" ),
+                      presentAfter ? QJsonValue( after ) : QJsonValue() );
+        drift.insert( QStringLiteral( "env:%1" ).arg( name ), entry );
     }
 }
 
@@ -205,16 +240,32 @@ ReplayDeviationAnalyzer::ReplayDeviationAnalyzer( ExperimentStore &store )
 Result<ReplayDeviationReport> ReplayDeviationAnalyzer::analyze( const QString &originalRunId,
                                                                 const QString &replayRunId ) const
 {
-    const auto original = m_store->runById( originalRunId );
+    // This is a decision path, not a display projection: corrupt rows must
+    // stay corrupt evidence instead of collapsing into "not in the store".
+    // Only a genuine experiment.run_not_found is rephrased in the replay
+    // vocabulary; store/corruption diagnostics propagate byte-for-byte.
+    const auto original = m_store->runRecordById( originalRunId );
     if ( !original )
+    {
+        const auto &diagnostics = original.diagnostics();
+        if ( !diagnostics.isEmpty() &&
+             diagnostics.constFirst().code != QLatin1String( "experiment.run_not_found" ) )
+            return Result<ReplayDeviationReport>::failure( diagnostics );
         return Result<ReplayDeviationReport>::failure(
             deviationError( QStringLiteral( "original run %1 is not in the store" )
                                 .arg( originalRunId ) ) );
-    const auto replay = m_store->runById( replayRunId );
+    }
+    const auto replay = m_store->runRecordById( replayRunId );
     if ( !replay )
+    {
+        const auto &diagnostics = replay.diagnostics();
+        if ( !diagnostics.isEmpty() &&
+             diagnostics.constFirst().code != QLatin1String( "experiment.run_not_found" ) )
+            return Result<ReplayDeviationReport>::failure( diagnostics );
         return Result<ReplayDeviationReport>::failure(
             deviationError( QStringLiteral( "replay run %1 is not in the store" )
                                 .arg( replayRunId ) ) );
+    }
 
     ReplayDeviationReport report;
     report.originalRunId = originalRunId;
@@ -276,17 +327,12 @@ Result<ReplayDeviationReport> ReplayDeviationAnalyzer::analyze( const QString &o
         report.evidenceGaps.append( QStringLiteral( "artifact evidence missing on one side" ) );
 
     collectEnvironmentDrift( original.value(), replay.value(), report.environmentDrift );
-    for ( const QString &field : report.environmentDrift.keys() )
-    {
-        // #1772 (WE-09): same policy as the dimension above — environment
-        // drift is identity-affecting only under mutual Strict determinism.
-        appendDeviation(
-            report, QStringLiteral( "environment" ), bothStrict,
-            QStringLiteral( "environment field '%1' changed" ).arg( field ),
-            QStringLiteral( "field '%1' changed between the runs" ).arg( field ) );
-        if ( bothStrict )
-            identityDiffers = true;
-    }
+    // The comparison pass above already records the environment dimension
+    // exactly once (as identity under mutual Strict determinism, otherwise
+    // as a diagnostic). The field-level object is the structured breakdown
+    // behind that single deviation; appending one deviation per field here
+    // double-counted the same environmental evidence in both deviations[]
+    // and deviationDetails[].
 
     if ( !report.evidenceGaps.isEmpty() )
     {

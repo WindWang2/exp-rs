@@ -230,6 +230,9 @@ void WorkflowSessionController::selectStep( const QString &stepId )
   }
   const QString operatorHelpContext =
     step->operatorId.empty() ? QString() : QString::fromStdString( step->operatorId );
+  // A new tool boundary invalidates any diagnostic topic pinned by a prior
+  // failure; F1 must describe the tool now on screen, not that old error.
+  m_panel->setProperty( "helpId", {} );
   m_panel->showTool( title, helpSummary, schema, operatorHelpContext );
   if ( currentParams.isObject() && !currentParams.empty() )
     m_panel->setFormValues( currentParams );
@@ -345,6 +348,9 @@ QString WorkflowSessionController::openTool( const QString &definitionId )
   // with parameter knowledge (unit / recommended / trade-off) from data/help.
   const QString operatorHelpContext =
       step->operatorId.empty() ? QString() : QString::fromStdString( step->operatorId );
+  // New tool boundary: drop any stale failure diagnostic topic before the
+  // form for this tool is shown.
+  m_panel->setProperty( "helpId", {} );
   m_panel->showTool( title, helpSummary, schema, operatorHelpContext );
   // R25-D: same preflight line on the single-tool surface — one knowledge
   // source (AlgorithmMetaStore sidecars), no per-site re-derivation.
@@ -893,7 +899,8 @@ void WorkflowSessionController::onTaskUpdated( const sicnu::AlgorithmTaskInfo &i
     }
     else
     {
-      error = withDiagnosticLink( m_panel, error,
+      error = withDiagnosticLink( panelShowsThisJob ? m_panel.data() : nullptr,
+                                   error,
                                    tr( "Diagnostic help: press F1 for guidance (topic %1)" ) );
     }
     emit stepStatusChanged( targetStepId, "failed" );
@@ -1004,17 +1011,23 @@ void WorkflowSessionController::onTaskUpdated( const sicnu::AlgorithmTaskInfo &i
       if ( panelShowsThisJob && m_panel )
       {
         if ( pipeInfo.isFailed )
+        {
           m_panel->setFailed( msg );
+        }
         else
+        {
+          m_panel->setProperty( "helpId", {} );
           m_panel->setSuccess( msg );
+        }
       }
       emit statusMessage( msg );
     }
     return;
   }
 
-  // clear a failure-pinned diagnostic topic so F1 no longer opens it
-  if ( m_panel )
+  // Clear a failure-pinned diagnostic topic only when the panel still shows
+  // this job; otherwise the topic may belong to the tool the user opened since.
+  if ( panelShowsThisJob && m_panel )
     m_panel->setProperty( "helpId", {} );
 
   const QString msg = outputPath.isEmpty()
@@ -1060,6 +1073,16 @@ void WorkflowSessionController::applyJobResultToSession( const std::string &sess
   else if ( step && !step->artifactOnSuccess.empty() )
   {
     m_runtime.setArtifact( sessionId, step->artifactOnSuccess, jsonValueToArtifactString( result ) );
+  }
+
+  // Mirror WorkflowRuntime's structured-artifact ports as well: every
+  // non-empty string member is addressable downstream as "$<step>.<port>".
+  // Without this loop the TaskCenter/session completion path produced a
+  // different artifact graph from both runtime execution paths.
+  for ( auto it = result.begin(); it != result.end(); ++it )
+  {
+    if ( it->isString() && !it->asString().empty() )
+      m_runtime.setArtifact( sessionId, stepId + "." + it.name(), it->asString() );
   }
 
   m_runtime.markStepComplete( sessionId, stepId );

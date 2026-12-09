@@ -58,9 +58,12 @@ void ProgressDialog::setValue(int progress)
     // the 500 ms window re-arms the operation). Previously a late max update
     // after cancel() closed the dialog with an Accepted (success) result, and
     // a reset() inside the window auto-accepted the restarted run.
-    if (m_autoClose && !m_cancelled && clamped >= m_progressBar->maximum()) {
+    const bool boundedComplete = m_progressBar->maximum() > m_progressBar->minimum()
+        && clamped >= m_progressBar->maximum();
+    if (m_autoClose && !m_cancelled && boundedComplete) {
         QTimer::singleShot(500, this, [this]() {
             if (m_autoClose && !m_cancelled
+                && m_progressBar->maximum() > m_progressBar->minimum()
                 && m_progressBar->value() >= m_progressBar->maximum())
                 accept();
         });

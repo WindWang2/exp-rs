@@ -191,7 +191,7 @@ void RsRoiSpectrumTool::finishPolygon()
       if ( hasDs )
         label = ds.bandDescription( b );
       if ( label.isEmpty() )
-        label = QObject::tr( "Band %1" ).arg( b );
+        label = RsRoiSpectrumTool::tr( "Band %1" ).arg( b );
       res.labels.append( label );
     }
 

@@ -220,6 +220,8 @@ void QgsLockedFeature::deleteVertexMap()
 
 bool QgsLockedFeature::isSelected( int vertexNr ) const
 {
+  if ( vertexNr < 0 || vertexNr >= mVertexMap.count() )
+    return false;
   return mVertexMap.at( vertexNr )->isSelected();
 }
 

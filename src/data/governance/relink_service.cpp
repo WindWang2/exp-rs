@@ -55,6 +55,20 @@ Diagnostic diag( const QString &code, const QString &message,
     return Diagnostic{ code, message, severity };
 }
 
+QString normalizedLocalPath( const QString &path )
+{
+    return QDir::cleanPath( QDir::fromNativeSeparators( path ) );
+}
+
+Qt::CaseSensitivity rootPathCaseSensitivity()
+{
+#ifdef Q_OS_WIN
+    return Qt::CaseInsensitive;
+#else
+    return Qt::CaseSensitive;
+#endif
+}
+
 } // namespace
 
 RelinkService::RelinkService( sicnu::data::DataManager &dataManager, WorkspaceService &service )
@@ -165,18 +179,21 @@ RelinkOutcome RelinkService::applyRootMove( const QString &fromRoot, const QStri
                                             bool verifyFingerprint )
 {
     RelinkOutcome outcome;
-    const QString from = QDir::cleanPath( fromRoot );
-    const QString to = QDir::cleanPath( toRoot );
+    const QString from = normalizedLocalPath( fromRoot );
+    const QString to = normalizedLocalPath( toRoot );
+    const Qt::CaseSensitivity sensitivity = rootPathCaseSensitivity();
 
     for ( const MissingAsset &missing : scanMissing() )
     {
-        if ( !missing.path.startsWith( from + QLatin1Char( '/' ) ) && missing.path != from )
+        const QString missingPath = normalizedLocalPath( missing.path );
+        if ( !missingPath.startsWith( from + QLatin1Char( '/' ), sensitivity )
+             && missingPath.compare( from, sensitivity ) != 0 )
         {
             ++outcome.skipped;
             continue;
         }
-        const QString suffix = missing.path.mid( from.length() );
-        const QString candidate = QDir::cleanPath( to + suffix );
+        const QString suffix = missingPath.mid( from.length() );
+        const QString candidate = normalizedLocalPath( to + suffix );
         if ( !QFileInfo::exists( candidate ) )
         {
             ++outcome.skipped;

@@ -80,14 +80,14 @@ void QgsGeorefDataPoint::ensureItems()
   if ( mDstCanvas && !mGCPDestinationItem )
   {
     mGCPDestinationItem = new QgsGCPCanvasItem(
-      mDstCanvas, mId, destinationDisplayPoint(), /*isSource=*/false );
+      mDstCanvas, mId, destinationDisplayPoint().value_or( QgsPointXY() ), /*isSource=*/false );
   }
 }
 
-QgsPointXY QgsGeorefDataPoint::destinationDisplayPoint() const
+std::optional<QgsPointXY> QgsGeorefDataPoint::destinationDisplayPoint() const
 {
   if ( !mGcpPoint )
-    return QgsPointXY();
+    return std::nullopt;
   // Prefer the stored destination as picked on the dest canvas. Only reproject
   // when both CRSes are valid and differ (I2M map CRS vs stored dest CRS).
   const QgsCoordinateReferenceSystem destCrs = mGcpPoint->destinationPointCrs();
@@ -96,8 +96,12 @@ QgsPointXY QgsGeorefDataPoint::destinationDisplayPoint() const
                                                    : QgsCoordinateReferenceSystem();
   if ( canvasCrs.isValid() && destCrs.isValid() && canvasCrs != destCrs )
   {
-    return mGcpPoint->transformedDestinationPoint(
-      canvasCrs, QgsProject::instance()->transformContext() );
+    bool ok = false;
+    const QgsPointXY transformed = mGcpPoint->transformedDestinationPoint(
+      canvasCrs, QgsProject::instance()->transformContext(), &ok );
+    if ( !ok )
+      return std::nullopt;
+    return transformed;
   }
   return mGcpPoint->destinationPoint();
 }
@@ -123,12 +127,15 @@ void QgsGeorefDataPoint::updateMarkers()
 
   if ( mGCPDestinationItem )
   {
+    const std::optional<QgsPointXY> displayPoint = destinationDisplayPoint();
     mGCPDestinationItem->setId( mId );
-    mGCPDestinationItem->setWorldPos( destinationDisplayPoint() );
+    if ( displayPoint )
+      mGCPDestinationItem->setWorldPos( *displayPoint );
     mGCPDestinationItem->setEnabled( mGcpPoint->isEnabled() );
-    // Hide on REF until destination is committed (pending SRC-only pick).
-    // After dual-canvas pick / load, always show on reference / map canvas.
-    mGCPDestinationItem->setVisible( hasDestinationSide( mGcpPoint ) );
+    // Hide on REF until destination is committed (pending SRC-only pick), and
+    // fail closed when reprojection into the canvas CRS fails. After a
+    // successful dual-canvas pick / load, always show on reference / map canvas.
+    mGCPDestinationItem->setVisible( hasDestinationSide( mGcpPoint ) && displayPoint.has_value() );
     mGCPDestinationItem->updatePosition();
   }
 

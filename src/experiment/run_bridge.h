@@ -162,8 +162,10 @@ class ExperimentRunBridge
     /// Stale-run reconciliation with the decision policy applied: runs whose
     /// execution is live are untouched; dead executions are closed according
     /// to their checkpoint evidence (Failed→Failed, Canceled→Cancelled,
-    /// Interrupted→Interrupted); absent evidence is REPORTED, never guessed.
-    /// @p checkpointLookup may return std::nullopt when it cannot answer.
+    /// Interrupted→Interrupted); recognized non-terminal checkpoints are
+    /// marked Interrupted; absent or unknown-vocabulary evidence is REPORTED
+    /// without a write, never guessed. @p checkpointLookup may return
+    /// std::nullopt when it cannot answer.
     struct StaleDecision
     {
         QString runId;
@@ -171,6 +173,10 @@ class ExperimentRunBridge
         QString action;  // "failed" | "cancelled" | "interrupted" | "report"
                          // | "live" (owned by a live process — untouched)
         QString detail;
+        /// True when the stale-run store scan itself failed. Such a decision
+        /// is a scan-truth sentinel (action == "report", empty run/ref), not
+        /// a decision about one run.
+        bool scanFailed = false;
     };
     using CheckpointLookup = std::function<std::optional<ExecutionEvidence>( const QString &executionRef )>;
     QVector<StaleDecision> reconcileStale( const QSet<QString> &liveExecutionRefs,

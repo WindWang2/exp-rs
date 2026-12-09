@@ -1173,3 +1173,13 @@ batch verification”.
 
 - W4-17 — 43/43 rows exact; 34 fixed, 2 deferred, 4 cross-file, 3 none; regression passed (75 assertions / 20 cases).
 - W4-28 — 23/23 rows exact; 22 fixed, 1 cross-file; regression passed (157 assertions / 19 cases).
+
+- W4-16 — 36/36 rows exact; regression passed (30 assertions / 6 cases).
+- W4-19 — 43/43 rows exact; regression passed (35 assertions / 6 cases).
+- W4-20 — 28/28 rows exact; regression passed (92 assertions / 6 cases).
+- W4-21 — 44/44 rows exact; regression passed (124 assertions / 39 cases).
+- W4-22 — 32/32 rows exact; regression passed (146 assertions / 25 cases).
+- W4-25 — 17/17 rows exact; regression passed (158 assertions / 17 cases).
+- W4-27 — 35/35 rows exact; regression passed (18 assertions / 3 cases).
+- W4-29 — 39/39 rows exact; regression passed (149 assertions / 22 cases).
+- W4-52 — 21/21 rows exact; regression passed (33 assertions / 8 cases).

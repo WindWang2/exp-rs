@@ -6,6 +6,9 @@
 #include "agent/layout_tools/layout_service.h"
 #include <json/json.h>
 
+#include <cmath>
+#include <limits>
+
 #include <qgslayout.h>
 #include <qgslayoutview.h>
 #include <qgslayoutruler.h>
@@ -108,7 +111,12 @@ qint64 estimateImageExportBytes( QgsLayout *layout, double dpi, double *widthPx 
         *widthPx = wPx;
     if ( heightPx )
         *heightPx = hPx;
-    return static_cast< qint64 >( wPx ) * static_cast< qint64 >( hPx ) * 4 * 2;
+    const double bytes = wPx * hPx * 4.0 * 2.0;
+    if ( !std::isfinite( bytes ) || bytes >= double( std::numeric_limits<qint64>::max() ) )
+        return std::numeric_limits<qint64>::max();
+    if ( bytes <= 0.0 )
+        return 0;
+    return static_cast<qint64>( bytes );
 }
 
 // Hard limits protecting against uncontrolled multi-GB allocations: QImage
@@ -135,8 +143,8 @@ double queryExportDpi( QgsLayout *layout, QWidget *parent, bool isRaster )
     if ( isRaster )
     {
         double wPx = 0.0, hPx = 0.0;
-        const qint64 bytes = estimateImageExportBytes( layout, dpi, &wPx, &hPx );
-        if ( wPx > kMaxImageEdgePixels || hPx > kMaxImageEdgePixels )
+        if ( !std::isfinite( wPx ) || !std::isfinite( hPx )
+             || wPx > kMaxImageEdgePixels || hPx > kMaxImageEdgePixels )
         {
             QMessageBox::warning( parent, QObject::tr( "Export Too Large" ),
                                   QObject::tr( "The export would be %1 × %2 pixels, exceeding the %3 pixel edge limit. "
@@ -146,6 +154,7 @@ double queryExportDpi( QgsLayout *layout, QWidget *parent, bool isRaster )
                                       .arg( qRound( kMaxImageEdgePixels ) ) );
             return -1.0;
         }
+        const qint64 bytes = estimateImageExportBytes( layout, dpi );
         if ( bytes > kMaxExportBytes )
         {
             QMessageBox::warning( parent, QObject::tr( "Export Too Large" ),

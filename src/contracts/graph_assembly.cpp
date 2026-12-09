@@ -15,8 +15,11 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
+#include <map>
 #include <set>
 #include <sstream>
+#include <utility>
 
 namespace sicnu::contracts {
 
@@ -40,6 +43,13 @@ bool readJson( const std::string &path, Json::Value &out )
     std::string errs;
     std::istringstream is( text );
     return Json::parseFromStream( b, is, &out, &errs );
+}
+
+std::string compactJson( const Json::Value &value )
+{
+    Json::StreamWriterBuilder b;
+    b["indentation"] = "";
+    return Json::writeString( b, value );
 }
 
 std::string joinPath( const std::string &root, const char *rel )
@@ -200,26 +210,51 @@ AssemblyResult buildLiveGraph( const std::string &sourceRoot )
         readFile( joinPath( sourceRoot,
                             "src/operators/framework/rs_operator_error.cpp" ) ),
         "ErrorCode", errReport );
+    // Harness-facing codes have three distinct origins. Scan each source
+    // into its own report so the graph can attribute a node to the file that
+    // actually introduces the wire code instead of blanket-labeling every
+    // node harness_error.h.
+    ErrorCodeReport harnessHeaderReport;
     errScanner.scanHarnessCodes(
         readFile( joinPath( sourceRoot,
                             "src/agent/harness/harness_error.h" ) ),
-        errReport );
+        harnessHeaderReport );
     // The autonomy reason codes are a closed, stable vocabulary too — but
     // their constants live in autonomy_decision.h, not harness_error.h.
     // Without this scan every diagnostics.json page that curates an
     // autonomy code dangles (its error_code node would never exist).
+    ErrorCodeReport autonomyReport;
     errScanner.scanHarnessCodes(
         readFile( joinPath( sourceRoot,
                             "src/agent/autonomy/autonomy_decision.h" ) ),
-        errReport );
+        autonomyReport );
     // The runtime table (harness_error.cpp) is the wire-truth superset: SAR /
     // InSAR codes ride the wire as literals at their raise sites and have no
     // header constant. The diagnostics census consumes this same table, so
-    // the graph's error_code universe must include it.
+    // the graph's error_code universe must include it. Header constants win
+    // attribution precedence; the table explains only table-only literals.
+    ErrorCodeReport harnessTableReport;
     errScanner.scanHarnessErrorTable(
         readFile( joinPath( sourceRoot,
                             "src/agent/harness/harness_error.cpp" ) ),
-        errReport );
+        harnessTableReport );
+
+    // wire code -> true introducing source. Deduping by wire code mirrors
+    // the node identity ("harness/<code>"): a constant and its runtime-table
+    // row are one node, not two.
+    std::map<std::string, std::string> harnessCodeOrigins;
+    const auto mergeHarnessReport = [ &harnessCodeOrigins ](
+                                        const ErrorCodeReport &report,
+                                        const std::string &origin ) {
+        for ( const auto &[var, code] : report.harnessCodes )
+        {
+            (void)var;
+            harnessCodeOrigins.emplace( code, origin );
+        }
+    };
+    mergeHarnessReport( harnessHeaderReport, "src/agent/harness/harness_error.h" );
+    mergeHarnessReport( autonomyReport, "src/agent/autonomy/autonomy_decision.h" );
+    mergeHarnessReport( harnessTableReport, "src/agent/harness/harness_error.cpp" );
     for ( const auto &[name, str] : errReport.caseMap )
     {
         if ( name == "Success" )
@@ -230,12 +265,12 @@ AssemblyResult buildLiveGraph( const std::string &sourceRoot )
         node.origin = "rs_operator_error.h";
         g.addNode( std::move( node ) );
     }
-    for ( const auto &[var, code] : errReport.harnessCodes )
+    for ( const auto &[code, origin] : harnessCodeOrigins )
     {
         ContractNode node;
         node.id = "harness/" + code;
         node.kind = "error_code";
-        node.origin = "harness_error.h";
+        node.origin = origin;
         g.addNode( std::move( node ) );
     }
 
@@ -304,7 +339,11 @@ AssemblyResult buildLiveGraph( const std::string &sourceRoot )
         node.id = contractId;
         node.kind = "scientific_contract";
         node.origin = "src/contracts/scientific_contract.cpp";
-        node.attributes = { contract.evidence };
+        // The byte gate must see the whole record, not only its evidence
+        // string: input/output domains, policies, refusal codes and notes are
+        // all scientific semantics. The canonical record projection is one
+        // deterministic attribute payload.
+        node.attributes = { compactJson( scientificContractToJson( contract ) ) };
         g.addNode( std::move( node ) );
         if ( operatorIds.count( contractId ) )
             g.addEdge( { "scientific_contract_for", contractId, contractId,

@@ -4,6 +4,7 @@
 
 #include <QCheckBox>
 #include <QDialogButtonBox>
+#include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
@@ -15,7 +16,10 @@
 #include <QPushButton>
 #include <QSpinBox>
 #include <QTableWidget>
+#include <QUuid>
 #include <QVBoxLayout>
+
+#include <limits>
 
 #include "dialogs/dialog_utils.h"
 
@@ -181,6 +185,7 @@ void RsPostProcessDialog::setupUi()
         paramForm->addRow( tr( "Connectivity (4/8)" ), m_connectSpin );
         break;
       case Algorithm::Recode:
+      {
         m_recodeTable = new QTableWidget( 6, 2, paramGroup );
         m_recodeTable->setObjectName( QStringLiteral( "ppRecodeTable" ) );
         m_recodeTable->setHorizontalHeaderLabels( { tr( "Old Class" ), tr( "New Class" ) } );
@@ -188,9 +193,24 @@ void RsPostProcessDialog::setupUi()
         m_recodeTable->verticalHeader()->setVisible( false );
         m_recodeTable->setAlternatingRowColors( true );
         m_recodeTable->setMinimumHeight( 140 );
-        SicnuDialogHelp::tip( m_recodeTable, tr( "Mapping table from old class IDs to new class IDs" ) );
+        SicnuDialogHelp::tip( m_recodeTable, tr( "Mapping table from old class IDs to new class IDs. Use Add Row for more classes; empty rows are ignored, malformed rows reject the run." ) );
         paramForm->addRow( tr( "Recoding Table" ), m_recodeTable );
+        auto *recodeButtons = new QHBoxLayout();
+        auto *addRowBtn = new QPushButton( tr( "Add Row" ), paramGroup );
+        addRowBtn->setObjectName( QStringLiteral( "ppRecodeAddRow" ) );
+        SicnuUi::markSecondary( addRowBtn );
+        connect( addRowBtn, &QPushButton::clicked, this, [this]() {
+          if ( !m_recodeTable )
+            return;
+          const int row = m_recodeTable->rowCount();
+          m_recodeTable->insertRow( row );
+          m_recodeTable->setCurrentCell( row, 0 );
+        } );
+        recodeButtons->addStretch( 1 );
+        recodeButtons->addWidget( addRowBtn );
+        paramForm->addRow( recodeButtons );
         break;
+      }
       case Algorithm::Polygonize:
         break;
     }
@@ -269,14 +289,21 @@ QMap<int, int> RsPostProcessDialog::collectRecodeMap() const
   {
     auto *oldItem = m_recodeTable->item( r, 0 );
     auto *newItem = m_recodeTable->item( r, 1 );
-    if ( !oldItem || !newItem )
+    const QString oldText = oldItem ? oldItem->text().trimmed() : QString();
+    const QString newText = newItem ? newItem->text().trimmed() : QString();
+    // Completely blank rows are inert scratch space; partially filled or
+    // malformed rows are user input and must not silently disappear from the
+    // mapping that the operator is about to apply.
+    if ( oldText.isEmpty() && newText.isEmpty() )
       continue;
     bool okOld = false;
     bool okNew = false;
-    const int oldId = oldItem->text().trimmed().toInt( &okOld );
-    const int newId = newItem->text().trimmed().toInt( &okNew );
-    if ( okOld && okNew )
+    const int oldId = oldText.toInt( &okOld );
+    const int newId = newText.toInt( &okNew );
+    if ( okOld && okNew && oldId >= 1 && newId >= 1 )
       map.insert( oldId, newId );
+    else
+      map.insert( std::numeric_limits<int>::min(), r + 1 ); // invalid-row sentinel, decoded in buildConfig
   }
   return map;
 }
@@ -343,6 +370,13 @@ bool RsPostProcessDialog::buildConfig( RsPostProcessConfig &cfg, QString *errorM
     case Algorithm::Recode:
       cfg.runRecode = true;
       cfg.recodeMap = collectRecodeMap();
+      if ( cfg.recodeMap.contains( std::numeric_limits<int>::min() ) )
+      {
+        const int row = cfg.recodeMap.value( std::numeric_limits<int>::min() );
+        if ( errorMessage )
+          *errorMessage = tr( "Invalid recoding row %1: enter positive integer old and new class IDs, or clear the row completely." ).arg( row );
+        return false;
+      }
       if ( cfg.recodeMap.isEmpty() )
       {
         if ( errorMessage )
@@ -360,11 +394,9 @@ bool RsPostProcessDialog::buildConfig( RsPostProcessConfig &cfg, QString *errorM
       // RsPostProcessTask: load → ops → save → polygonize from output raster.
       // So set output raster to a temp-like path next to vector, then polygonize.
       cfg.outputVectorPath = out;
-      {
-        const QFileInfo fi( out );
-        cfg.outputRasterPath = fi.absolutePath() + QLatin1Char( '/' )
-                               + fi.completeBaseName() + QStringLiteral( "_labels.tif" );
-      }
+      cfg.outputRasterPath = QDir::temp().filePath(
+        QStringLiteral( "sicnu_polygonize_labels_%1.tif" )
+          .arg( QUuid::createUuid().toString( QUuid::WithoutBraces ) ) );
       // No filter ops: need at least save. Task requires one of the flags;
       // polygonize alone is OK in task if runPolygonize - check task.
       break;

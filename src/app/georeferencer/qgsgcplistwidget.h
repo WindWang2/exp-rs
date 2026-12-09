@@ -21,10 +21,10 @@ class QContextMenuEvent;
 class QMouseEvent;
 
 /**
- * \brief 10-column GCP table styled per design.html ArtboardGeoref.
+ * \brief 14-column GCP table styled per design.html ArtboardGeoref.
  *
- * Columns: 启用 / # / X 源 (px) / Y 源 (px) / X 参 (m) / Y 参 (m) / ΔX / ΔY /
- *          RMS (px) / 类型.
+ * Columns mirror QgsGCPListModel::Column: enable, id, source map/pixel
+ * coordinates, destination map/pixel coordinates, residual dx/dy/rms, type.
  *
  * Supports Delete key, right-click context menu (delete / enable / edit /
  * zoom), and double-click to locate on both canvases.

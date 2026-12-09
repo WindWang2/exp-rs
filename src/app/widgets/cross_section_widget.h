@@ -33,20 +33,24 @@ public:
     bool hasData() const { return m_hasData; }
     const QVector<double> &values() const { return m_values; }
     const QVector<double> &distances() const { return m_distances; }
+    /// Last sampling/input failure surfaced in the empty state (empty = none).
+    QString profileError() const { return m_profileError; }
 
     QSize minimumSizeHint() const override { return QSize(320, 200); }
     QSize sizeHint() const override { return QSize(500, 300); }
 
 protected:
     void paintEvent(QPaintEvent *event) override;
+    /// GUI-thread landing for the async sampling (#1790): drops superseded
+    /// results (requestId mismatch) and repaints the chart. Protected so
+    /// regression tests can land deterministic fixtures without sleeping for
+    /// the worker pool.
+    void landProfile(quint64 requestId, const QVector<double> &values,
+                     const QVector<double> &distances, const QString &error);
 
 private:
     void drawChart(QPainter &painter, const QRect &chartRect);
     void drawAxes(QPainter &painter, const QRect &chartRect);
-    /// GUI-thread landing for the async sampling (#1790): drops superseded
-    /// results (requestId mismatch) and repaints the chart.
-    void landProfile(quint64 requestId, const QVector<double> &values,
-                     const QVector<double> &distances);
 
     // QPointer so the reference nulls automatically when the layer is removed
     // from the project (perf/architecture goal §13: project-close / layer-remove
@@ -55,6 +59,7 @@ private:
     QVector<double> m_values;
     QVector<double> m_distances;
     QString m_layerName;
+    QString m_profileError;
     bool m_hasData = false;
     double m_minValue = 0.0;
     double m_maxValue = 0.0;

@@ -216,6 +216,12 @@ void QgsMapToolTrimExtendFeature::canvasMoveEvent( QgsMapMouseEvent *e )
 
           if ( mIsModified )
           {
+            // The release handler re-snaps at the release position. Keep the
+            // exact move-stage target identity as QObject-local state (this
+            // translation unit owns no header) so a different feature/edge can
+            // never inherit the cached geometry.
+            setProperty( "_trimExtendModifiedFeatureId", static_cast<qlonglong>( match.featureId() ) );
+            setProperty( "_trimExtendModifiedVertexIndex", match.vertexIndex() );
             mGeom.removeDuplicateNodes();
             // Densify by count to better display the intersection when layer crs != map crs
             mRubberBandExtend->setToGeometry( mGeom.densifyByCount( 10 ), mVlayer );
@@ -270,30 +276,52 @@ void QgsMapToolTrimExtendFeature::canvasReleaseEvent( QgsMapMouseEvent *e )
           filter.setLayer( mVlayer );
           match = mCanvas->snappingUtils()->snapToMap( mMapPoint, &filter, true );
 
+          const QVariant modifiedFeatureId = property( "_trimExtendModifiedFeatureId" );
+          const QVariant modifiedVertexIndex = property( "_trimExtendModifiedVertexIndex" );
+          const bool sameMoveTarget = match.isValid() && match.layer() == mVlayer
+                                      && modifiedFeatureId.isValid() && modifiedVertexIndex.isValid()
+                                      && match.featureId() == static_cast<QgsFeatureId>( modifiedFeatureId.toLongLong() )
+                                      && match.vertexIndex() == modifiedVertexIndex.toInt();
           if ( auto *lLayer = match.layer() )
           {
-            lLayer->beginEditCommand( tr( "Trim/Extend feature" ) );
-            if ( !lLayer->changeGeometry( match.featureId(), mGeom ) )
+            if ( !sameMoveTarget )
             {
-              lLayer->destroyEditCommand();
-              emit messageEmitted( tr( "Couldn't trim or extend the feature." ), Qgis::MessageLevel::Critical );
+              // The release snap found another feature/edge than the one whose
+              // geometry was cached during mouse move. Fail closed: applying
+              // mGeom here used to write that cached shape onto the new target.
+              mGeom = QgsGeometry();
+              mIsModified = false;
+              setProperty( "_trimExtendModifiedFeatureId", QVariant() );
+              setProperty( "_trimExtendModifiedVertexIndex", QVariant() );
+              emit messageEmitted( tr( "The trim/extend target changed; select the segment again." ), Qgis::MessageLevel::Warning );
             }
             else
             {
-              bool topologicalError = false;
-              if ( QgsProject::instance()->topologicalEditing() )
+              lLayer->beginEditCommand( tr( "Trim/Extend feature" ) );
+              if ( !lLayer->changeGeometry( static_cast<QgsFeatureId>( modifiedFeatureId.toLongLong() ), mGeom ) )
               {
-                topologicalError = lLayer->addTopologicalPoints( mIntersection ) == 1;
-                if ( mLimitLayer )
-                  topologicalError = mLimitLayer->addTopologicalPoints( mIntersection ) == 1 || topologicalError;
+                lLayer->destroyEditCommand();
+                emit messageEmitted( tr( "Couldn't trim or extend the feature." ), Qgis::MessageLevel::Critical );
               }
-              lLayer->endEditCommand();
-              lLayer->triggerRepaint();
-
-              if ( topologicalError )
-                emit messageEmitted( tr( "Feature trimmed/extended, but topological points could not be added." ), Qgis::MessageLevel::Warning );
               else
-                emit messageEmitted( tr( "Feature trimmed/extended." ) );
+              {
+                bool topologicalError = false;
+                if ( QgsProject::instance()->topologicalEditing() )
+                {
+                  topologicalError = lLayer->addTopologicalPoints( mIntersection ) == 1;
+                  if ( mLimitLayer )
+                    topologicalError = mLimitLayer->addTopologicalPoints( mIntersection ) == 1 || topologicalError;
+                }
+                lLayer->endEditCommand();
+                lLayer->triggerRepaint();
+
+                if ( topologicalError )
+                  emit messageEmitted( tr( "Feature trimmed/extended, but topological points could not be added." ), Qgis::MessageLevel::Warning );
+                else
+                  emit messageEmitted( tr( "Feature trimmed/extended." ) );
+              }
+              setProperty( "_trimExtendModifiedFeatureId", QVariant() );
+              setProperty( "_trimExtendModifiedVertexIndex", QVariant() );
             }
           }
         }
@@ -401,6 +429,9 @@ void QgsMapToolTrimExtendFeature::reset()
   mRubberBandIntersection.reset();
   mVlayer = nullptr;
   mLimitLayer = nullptr;
+  mGeom = QgsGeometry();
+  setProperty( "_trimExtendModifiedFeatureId", QVariant() );
+  setProperty( "_trimExtendModifiedVertexIndex", QVariant() );
 }
 void QgsMapToolTrimExtendFeature::activate()
 {

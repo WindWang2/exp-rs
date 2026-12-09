@@ -18,6 +18,8 @@
 #include <QStringList>
 #include <QStyledItemDelegate>
 
+#include <optional>
+
 class QgsDmsAndDdDelegate : public QStyledItemDelegate
 {
     Q_OBJECT
@@ -32,8 +34,10 @@ class QgsDmsAndDdDelegate : public QStyledItemDelegate
 
     void updateEditorGeometry( QWidget *editor, const QStyleOptionViewItem &option, const QModelIndex &index ) const override;
 
-  private:
-    double dmsToDD( const QString &dms ) const;
+    /// Shared DMS → decimal-degrees conversion used by all georeferencer
+    /// coordinate editors. Kept with the delegate because the table delegate
+    /// was its original owner; not edition-specific.
+    static std::optional<double> dmsToDD( const QString &dms );
 };
 
 class QgsCoordDelegate : public QStyledItemDelegate

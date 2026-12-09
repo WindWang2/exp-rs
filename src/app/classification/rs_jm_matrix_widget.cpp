@@ -19,6 +19,14 @@ void RsJmMatrixWidget::setData( const QVector<ClassEntry> &classes,
 {
   mClasses = classes;
   mJm = jm;
+  // Declare the full matrix extent to the enclosing scroll area. The painter
+  // deliberately never squeezes below a legible 12 px cell; without this size
+  // hint large class systems were simply clipped by the dock.
+  constexpr int labelW = 60;
+  constexpr int minCell = 12;
+  const int extent = labelW + minCell * std::max( 1, static_cast<int>( mClasses.size() ) );
+  setMinimumSize( std::max( 280, extent ), std::max( 260, extent ) );
+  updateGeometry();
   update();
 }
 

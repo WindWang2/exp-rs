@@ -309,6 +309,10 @@ QgsVertexTool::QgsVertexTool( QgsMapCanvas *canvas, QgsAdvancedDigitizingDockWid
 
 QgsVertexTool::~QgsVertexTool()
 {
+  for ( auto it = mValidations.begin(); it != mValidations.end(); ++it )
+    it->cleanup();
+  mValidations.clear();
+
   delete mEdgeCenterMarker;
   delete mFeatureBand;
   delete mFeatureBandMarkers;
@@ -2268,7 +2272,9 @@ void QgsVertexTool::startDraggingAddVertexAtEndpoint( const QgsPointXY &mapPoint
   QgsPointXY pt0 = geom.vertexAt( adjacentVertexIndexToEndpoint( geom, mMouseAtEndpoint->vertexId ) );
   QgsPointXY pt1 = geom.vertexAt( mMouseAtEndpoint->vertexId );
 
-  cadDockWidget()->setPoints( QList<QgsPointXY>() << pt0 << pt1 << pt1 );
+  cadDockWidget()->setPoints( QList<QgsPointXY>()
+                              << toMapCoordinates( mMouseAtEndpoint->layer, pt0 )
+                              << map_v0 << map_v0 );
 }
 
 void QgsVertexTool::startDraggingEdge( const QgsPointLocator::Match &m, const QgsPointXY &mapPoint )
@@ -2969,10 +2975,11 @@ void QgsVertexTool::deleteVertex()
     int vertexId = vertex.vertexId;
 
     // if next vertex is not available, use the previous one
-    if ( geom.vertexAt( vertexId ) == QgsPoint() )
+    QgsVertexId vid;
+    if ( !geom.vertexIdFromVertexNr( vertexId, vid ) )
       vertexId -= 1;
 
-    if ( geom.vertexAt( vertexId ) != QgsPoint() )
+    if ( geom.vertexIdFromVertexNr( vertexId, vid ) )
     {
       QList<Vertex> vertices_new;
       vertices_new << Vertex( vertex.layer, vertex.fid, vertexId );
@@ -3154,8 +3161,8 @@ void QgsVertexTool::highlightAdjacentVertex( double offset )
   else
     newVertexId = vertex.vertexId + offset;
 
-  QgsPointXY pt = geom.vertexAt( newVertexId );
-  if ( pt != QgsPointXY() )
+  QgsVertexId newVid;
+  if ( geom.vertexIdFromVertexNr( newVertexId, newVid ) )
     vertex = Vertex( vertex.layer, vertex.fid, newVertexId );
   setHighlightedVertices( QList<Vertex>() << vertex );
   zoomToVertex( vertex ); // make sure the vertex is visible
@@ -3221,7 +3228,8 @@ bool QgsVertexTool::matchEdgeCenterTest( const QgsPointLocator::Match &m, const 
     if ( !lineGeom.isEmpty() )
     {
       QgsPolylineXY polyline = lineGeom.asPolyline();
-      Q_ASSERT_X( polyline.count() == 2, "QgsVertexTool::matchEdgeCenterTest", QgsLineString( polyline ).asWkt().toUtf8().constData() );
+      if ( polyline.count() != 2 )
+        return false;
       p0 = polyline[0];
       p1 = polyline[1];
     }

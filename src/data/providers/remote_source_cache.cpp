@@ -199,37 +199,42 @@ RemoteDatasetLease RemoteDatasetPool::acquire( const QString &url, unsigned int 
             // /vsicurl/ does network I/O (bounded by the configured connect/
             // transfer timeouts), so never hold the global lock across it.
             pool.opening[url] = inFlight + 1;
-            // Everything that can allocate (the handle and the URL's UTF-8
-            // form) runs while the pool mutex is still held: a throwing
-            // allocation must never escape with the reservation dangling,
-            // because a stuck reservation silently lowers the per-URL bound
-            // and wedges clear()'s in-flight drain.
+            // Roll back the reservation if anything before the successful
+            // publish throws. Allocation failure otherwise permanently lowers
+            // the per-URL bound and wedges clear()'s in-flight drain.
+            struct OpeningRollback
+            {
+                Impl &pool;
+                std::unique_lock<std::mutex> &lock;
+                QString url;
+                bool active = true;
+                ~OpeningRollback()
+                {
+                    if ( !active )
+                        return;
+                    if ( !lock.owns_lock() )
+                        lock.lock();
+                    auto it = pool.opening.find( url );
+                    if ( it != pool.opening.end() && --it->second == 0 )
+                        pool.opening.erase( it );
+                    auto hit = pool.handles.find( url );
+                    if ( hit != pool.handles.end() && hit->second.empty() )
+                        pool.handles.erase( hit );
+                }
+            } rollback{ pool, lock, url };
             auto handle = std::make_shared<PooledRemoteHandle>();
             handle->url = url;
             const QByteArray utf8 = openPath.toUtf8();
             lock.unlock();
             GDALDatasetH dataset = nullptr;
-            try
-            {
-                dataset = GDALOpenEx( utf8.constData(), oflag, nullptr,
-                                      nullptr, nullptr );
-            }
-            catch ( ... )
-            {
-                // Restore the pool state before propagating: GDAL normally
-                // reports failures as a null handle, but an exception cannot
-                // be allowed to leak the reservation.
-                lock.lock();
-                pool.opening[url] -= 1;
-                if ( pool.opening[url] == 0 )
-                    pool.opening.erase( url );
-                if ( pool.handles[url].empty() )
-                    pool.handles.erase( url );
-                throw;
-            }
+            dataset = GDALOpenEx( utf8.constData(), oflag, nullptr,
+                                  nullptr, nullptr );
             m_openCount.fetch_add( 1, std::memory_order_relaxed );
             lock.lock();
             pool.opening[url] -= 1;
+            // The reservation has been released; later cleanup is owned by
+            // the normal failure/push paths, not by the rollback guard.
+            rollback.active = false;
             if ( !dataset )
             {
                 // #1097: operator[] left empty map nodes for every failed URL;
@@ -460,18 +465,18 @@ QString validatorKey( const QString &url )
 }
 } // namespace
 
-void RemoteSourceCache::recordKnownGood( const QString &url, const QString &token )
+bool RemoteSourceCache::recordKnownGood( const QString &url, const QString &token )
 {
     if ( url.isEmpty() )
-        return;
+        return false;
     const QString key = validatorKey( url );
     if ( const auto existing = m_store.latestByLogicalKey( key ) )
     {
         // Same token: do not fabricate version churn for repeated validations.
         const QString recorded =
             existing->metadata.value( QStringLiteral( "validatorToken" ) ).toString();
-        if ( recorded == token && m_store.touch( existing->artifactId ) )
-            return;
+        if ( recorded == token )
+            return m_store.touch( existing->artifactId );
     }
     ArtifactRegistration reg;
     reg.logicalKey = key;
@@ -485,7 +490,7 @@ void RemoteSourceCache::recordKnownGood( const QString &url, const QString &toke
         { QStringLiteral( "recordedAt" ),
           QDateTime::currentDateTimeUtc().toString( Qt::ISODate ) },
     };
-    m_store.registerArtifact( reg );
+    return m_store.registerArtifact( reg ).isOk();
 }
 
 QString RemoteSourceCache::recordedToken( const QString &url ) const

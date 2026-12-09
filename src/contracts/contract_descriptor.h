@@ -28,6 +28,8 @@ struct ContractParam
     std::string defaultValue; // JSON-serialized default, "" when absent
     std::vector<std::string> enumValues;
     bool hasRange = false;
+    bool hasMinimum = false;
+    bool hasMaximum = false;
     double minimum = 0.0;
     double maximum = 0.0;
 };

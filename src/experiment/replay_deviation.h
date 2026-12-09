@@ -72,7 +72,9 @@ struct ReplayDeviationReport
     /// across different identities are exactly the apple-to-orange compare
     /// the platform refuses to print).
     QJsonObject metricDelta;
-    /// Environment field drift: field name → {original, replay}.
+    /// Environment field drift: `field:<name>` or `env:<name>` →
+    /// {original, replay}. The namespaces prevent a platform field and an
+    /// allowlisted environment variable with the same spelling from merging.
     QJsonObject environmentDrift;
     /// Human-readable deviation list (one entry per deviation).
     QStringList deviations;

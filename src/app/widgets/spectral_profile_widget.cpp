@@ -74,12 +74,27 @@ inline bool isNoDataPixel( double pixelValue, double noDataVal )
 /// QGIS-layer adoption path only.
 bool isNetworkSource( const QString &source )
 {
-    return source.startsWith( QLatin1String( "/vsicurl/" ) )
-        || source.startsWith( QLatin1String( "/vsis3/" ) )
-        || source.startsWith( QLatin1String( "/vsigs/" ) )
-        || source.startsWith( QLatin1String( "/vsiaz/" ) )
+    // GDAL network virtual filesystems may also be nested inside a container
+    // filesystem (for example /vsizip//vsicurl/...), so test nested remote
+    // handlers with contains() rather than only the outer prefix. Archive
+    // handlers are included conservatively: even a local archive can make a
+    // metadata/pixel read substantially more expensive than an ordinary file.
+    static const char *const kNestedHandlers[] = {
+        "/vsicurl/", "/vsicurl_streaming/", "/vsis3/", "/vsigs/", "/vsiaz/",
+        "/vsioss/", "/vsiswift/", "/vsihdfs/", "/vsige/",
+    };
+    for ( const char *handler : kNestedHandlers )
+    {
+        if ( source.contains( QLatin1String( handler ) ) )
+            return true;
+    }
+    return source.startsWith( QLatin1String( "/vsizip/" ) )
+        || source.startsWith( QLatin1String( "/vsitar/" ) )
+        || source.startsWith( QLatin1String( "ftp://" ) )
         || source.startsWith( QLatin1String( "http://" ) )
-        || source.startsWith( QLatin1String( "https://" ) );
+        || source.startsWith( QLatin1String( "https://" ) )
+        || source.startsWith( QLatin1String( "s3://" ) )
+        || source.startsWith( QLatin1String( "gs://" ) );
 }
 
 /// Worker-side sampling for network-backed sources: opens its OWN GDAL handle
@@ -302,10 +317,11 @@ void SpectralProfileWidget::landSample( const ProfileSample &sample )
         if ( m_bandLabels[i].isEmpty() )
             m_bandLabels[i] = QObject::tr( "Band %1" ).arg( i + 1 );
     }
-    // Same range accounting as the inline path: a failed band read carries
-    // NaN, whose comparisons are false and so never moves the range.
+    // Same range accounting as the inline path: failed band reads and other
+    // non-finite values never move the range.
     for ( double v : m_values )
     {
+        if ( !std::isfinite( v ) ) continue;
         if ( v < m_minValue ) m_minValue = v;
         if ( v > m_maxValue ) m_maxValue = v;
     }
@@ -364,10 +380,17 @@ void SpectralProfileWidget::plotRange( double *vMin, double *vMax ) const
 {
     if ( m_continuumRemoval )
     {
-        // Continuum-removed values lie in (0, 1].
-        *vMin = 0.0;
-        *vMax = 1.0;
-        return;
+        // Materialize the memoized transform first: when continuum removal
+        // cannot run (typically fewer than three finite bands), displayValues
+        // falls back to RAW values and the axes must use the raw range too.
+        if ( m_displayDirty )
+            (void)displayValues();
+        if ( !m_continuumRemovalFailed )
+        {
+            *vMin = 0.0;
+            *vMax = 1.0;
+            return;
+        }
     }
     *vMin = m_minValue;
     *vMax = m_maxValue;
@@ -393,13 +416,22 @@ QVector<double> SpectralProfileWidget::displayValues() const
     if ( !SpectralClassification::continuumRemoval( raw.data(), cr.data(),
                                                     static_cast<int>( raw.size() ),
                                                     SpectralClassification::kNoDataSentinel ) )
-        return m_values;
+    {
+        // Failed transforms display RAW data, so remember that fact together
+        // with the memoized result: plotRange() must not keep advertising the
+        // CR-only [0, 1] interval while raw physical values are on screen.
+        m_displayCache = m_values;
+        m_continuumRemovalFailed = true;
+        m_displayDirty = false;
+        return m_displayCache;
+    }
 
     m_displayCache.clear();
     m_displayCache.reserve( cr.size() );
     for ( float v : cr )
         m_displayCache.append( std::isnan( v ) ? std::numeric_limits<double>::quiet_NaN()
                                                : static_cast<double>( v ) );
+    m_continuumRemovalFailed = false;
     m_displayDirty = false;
     return m_displayCache;
 }
@@ -576,7 +608,7 @@ void SpectralProfileWidget::extractProfile( const QgsPointXY &point, QgsRasterLa
             m_values[i] = pixelValue;
             const bool isNoData = hasNoData && std::isfinite( noDataVal )
                                   && isNoDataPixel( pixelValue, noDataVal );
-            if ( isNoData )
+            if ( isNoData || !std::isfinite( pixelValue ) )
                 m_values[i] = std::numeric_limits<double>::quiet_NaN();
             else
             {
@@ -704,7 +736,9 @@ void SpectralProfileWidget::drawLine( QPainter &painter, const QRect &chartRect 
     // across the gap (a NaN cast to int is undefined behavior and would paint
     // a garbage segment).
     QVector<QPoint> points;
+    QVector<int> pointBands;
     points.reserve( bandCount );
+    pointBands.reserve( bandCount );
 
     for ( int i = 0; i < bandCount; ++i )
     {
@@ -716,19 +750,22 @@ void SpectralProfileWidget::drawLine( QPainter &painter, const QRect &chartRect 
         int py = chartRect.bottom() - static_cast<int>( yFrac * chartRect.height() );
 
         points.append( QPoint( px, py ) );
+        pointBands.append( i );
     }
 
     if ( points.isEmpty() )
         return;
 
-    // Draw the connecting line
+    // Draw the connecting line. Only neighboring original bands are joined:
+    // collapsing across a missing band would hide the NaN/read-failure gap.
     if ( points.size() > 1 )
     {
         QPen linePen( QColor( 66, 133, 244 ), 2, Qt::SolidLine );
         painter.setPen( linePen );
         for ( int i = 0; i < points.size() - 1; ++i )
         {
-            painter.drawLine( points[i], points[i + 1] );
+            if ( pointBands[i + 1] == pointBands[i] + 1 )
+                painter.drawLine( points[i], points[i + 1] );
         }
     }
 
@@ -932,11 +969,26 @@ namespace exp_gui
       }
       // finished() implies the future is done: the result is available.
       const ProfileSample sample = m_sampler.result();
-      if ( sample.ok )
+      const bool current = sample.generation == m_requestGeneration;
+      if ( current && sample.ok )
       {
-        setSpectrum( sample.values, sample.wavelengths, {}, m_layerName );
+        setSpectrum( sample.values, sample.wavelengths, {}, sample.layerName, true );
         emit profileReady();
       }
+      // Latest-click-wins: a click queued while the worker was busy starts
+      // now. Superseded samples are dropped instead of being allowed to
+      // repaint over the newer request.
+      if ( m_hasPendingSample && m_pendingLayer )
+      {
+        const QgsPointXY pendingPoint = m_pendingPoint;
+        QgsRasterLayer *pendingLayer = m_pendingLayer;
+        m_hasPendingSample = false;
+        m_pendingLayer.clear();
+        setProfile( pendingPoint, pendingLayer );
+        return;
+      }
+      m_hasPendingSample = false;
+      m_pendingLayer.clear();
       update();
     } );
   }
@@ -950,9 +1002,6 @@ namespace exp_gui
       clear();
       return;
     }
-    if ( m_sampling )
-      return; // one in-flight sampling: the widget keeps showing its current profile
-
     if ( m_observedLayer != layer )
     {
       // Lifecycle guard: when the layer dies (user removed it from the
@@ -970,10 +1019,23 @@ namespace exp_gui
     m_point = point;
     m_layerName = layer->name();
 
+    if ( m_sampling )
+    {
+      // Queue only the newest request. Every click invalidates the worker
+      // sample that is currently in flight, so an obsolete landing cannot
+      // overwrite the state for the click the user most recently made.
+      m_pendingPoint = point;
+      m_pendingLayer = layer;
+      m_hasPendingSample = true;
+      ++m_requestGeneration;
+      return;
+    }
+
     clear();
     emit inspectionPointChanged( point );
 
     m_sampling = true;
+    const quint64 generation = ++m_requestGeneration;
     const QString sourcePath = layer->source();
     const int bandCount = layer->bandCount();
     const QString layerName = m_layerName;
@@ -981,25 +1043,36 @@ namespace exp_gui
     // Bounded scan pool, never QThreadPool::globalInstance(): one scene-wide
     // GDAL scan used to saturate every global worker and starve canvas
     // rendering (#797).
-    m_sampler.setFuture( QtConcurrent::run( &samplingPool(), [self, sourcePath, point, bandCount, layerName]() -> ProfileSample {
+    m_sampler.setFuture( QtConcurrent::run( &samplingPool(), [self, generation, sourcePath, point, bandCount, layerName]() -> ProfileSample {
       ProfileSample sample;
       if ( !self )
         return sample; // widget died mid-flight: nothing to land on
       sample.values = sampleBandsGdal( sourcePath, point, bandCount, &sample.wavelengths );
       sample.ok = !sample.values.isEmpty();
       sample.layerName = layerName;
+      sample.generation = generation;
       return sample;
     } ) );
   }
 
   void SpectralProfileWidget::setSpectrum( const QVector<double> &values,
                                            const QVector<double> &wavelengths,
-                                           const QVector<QString> &labels, const QString &layerName )
+                                           const QVector<QString> &labels, const QString &layerName,
+                                           bool preservePendingSample )
   {
     if ( values.isEmpty() )
     {
       clear();
       return;
+    }
+    // A synchronous replacement supersedes any sample still in flight. The
+    // worker's own landing uses preservePendingSample so it cannot eat the
+    // newest click queued while that worker was running.
+    ++m_requestGeneration;
+    if ( !preservePendingSample )
+    {
+      m_hasPendingSample = false;
+      m_pendingLayer.clear();
     }
     m_values = values;
     m_wavelengths = wavelengths;
@@ -1025,6 +1098,9 @@ namespace exp_gui
 
   void SpectralProfileWidget::clear()
   {
+    ++m_requestGeneration;
+    m_hasPendingSample = false;
+    m_pendingLayer.clear();
     m_values.clear();
     m_wavelengths.clear();
     m_labels.clear();
@@ -1154,10 +1230,38 @@ namespace exp_gui
       double valueCursor = m_values[best];
       if ( n >= 2 )
       {
-        const double pos = tCursor * static_cast<double>( n - 1 );
-        const int i0 = static_cast<int>( std::floor( pos ) );
-        const int i1 = std::min( i0 + 1, n - 1 );
-        const double frac = pos - static_cast<double>( i0 );
+        int i0 = 0;
+        int i1 = 0;
+        double frac = 0.0;
+        if ( useWavelengths && std::is_sorted( m_wavelengths.begin(), m_wavelengths.end() ) )
+        {
+          // Interpolate in PHYSICAL wavelength coordinates. Band indexes are
+          // not a uniform wavelength grid when the source metadata is unevenly
+          // spaced, so tCursor*(n-1) would bias the interpolated value.
+          const auto upper = std::lower_bound( m_wavelengths.begin(), m_wavelengths.end(), wavelength );
+          if ( upper == m_wavelengths.begin() )
+          {
+            i0 = i1 = 0;
+          }
+          else if ( upper == m_wavelengths.end() )
+          {
+            i0 = i1 = n - 1;
+          }
+          else
+          {
+            i1 = static_cast<int>( std::distance( m_wavelengths.begin(), upper ) );
+            i0 = i1 - 1;
+            const double span = m_wavelengths[i1] - m_wavelengths[i0];
+            frac = span > 0.0 ? ( wavelength - m_wavelengths[i0] ) / span : 0.0;
+          }
+        }
+        else
+        {
+          const double pos = tCursor * static_cast<double>( n - 1 );
+          i0 = static_cast<int>( std::floor( pos ) );
+          i1 = std::min( i0 + 1, n - 1 );
+          frac = pos - static_cast<double>( i0 );
+        }
         if ( i0 >= 0 && i1 < n && !std::isnan( m_values[i0] ) && !std::isnan( m_values[i1] ) )
           valueCursor = m_values[i0] + frac * ( m_values[i1] - m_values[i0] );
       }

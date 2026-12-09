@@ -67,8 +67,14 @@ class RepeatExecutionClassifier
         /// Environment drift against the first matched run: field name →
         /// {original, repeat}. Identity twins with drifted environments are
         /// still the same experiment (ADR 0137) — this is evidence, not a
-        /// verdict downgrade.
+        /// verdict downgrade. Empty means the compared environments were
+        /// identical (or no comparison ran); the attribution is explicit in
+        /// environmentDriftRunId either way.
         QJsonObject environmentDrift;
+        /// The matched run environmentDrift was computed against. Empty when
+        /// no comparison ran (no repeat environment supplied, or no readable
+        /// twin). Drift without attribution is not evidence.
+        QString environmentDriftRunId;
         QStringList reasons;
 
         QJsonObject toJson() const;

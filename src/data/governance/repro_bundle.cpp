@@ -75,6 +75,18 @@ QString modeToString( ReproBundleOptions::Mode mode )
     return QStringLiteral( "reference_only" );
 }
 
+QString assetKindName( sicnu::data::AssetKind kind )
+{
+    switch ( kind )
+    {
+        case sicnu::data::AssetKind::Raster: return QStringLiteral( "raster" );
+        case sicnu::data::AssetKind::Vector: return QStringLiteral( "vector" );
+        case sicnu::data::AssetKind::RemoteMap: return QStringLiteral( "remote_map" );
+        case sicnu::data::AssetKind::VirtualRaster: return QStringLiteral( "virtual_raster" );
+    }
+    return QStringLiteral( "raster" );
+}
+
 } // namespace
 
 ReproBundleExporter::ReproBundleExporter( sicnu::data::DataManager &dataManager, WorkspaceService &service )
@@ -109,9 +121,8 @@ ReproBundleReport ReproBundleExporter::exportBundle( const ReproBundleOptions &o
             continue;
         QJsonObject input;
         input.insert( QStringLiteral( "assetId" ), snapshot.id().toString() );
-        input.insert( QStringLiteral( "kind" ), snapshot.displayName().isEmpty()
-                                                     ? snapshot.source().canonicalSource
-                                                     : snapshot.displayName() );
+        input.insert( QStringLiteral( "kind" ), assetKindName( snapshot.kind() ) );
+        input.insert( QStringLiteral( "displayName" ), snapshot.displayName() );
         input.insert( QStringLiteral( "locator" ), snapshot.source().canonicalSource );
         input.insert( QStringLiteral( "revision" ), ( qint64 ) snapshot.revision().value() );
         const std::optional<GovernedAsset> row = m_service.store().assetById( snapshot.id().toString() );
@@ -255,7 +266,7 @@ ReproBundleReport ReproBundleExporter::exportBundle( const ReproBundleOptions &o
     for ( const AssetSnapshot &snapshot : m_dataManager.assets() )
     {
         for ( const GovernanceStore::LineageEdge &edge :
-              m_service.store().directEdges( snapshot.id().toString(), true ) )
+              m_service.store().directEdges( snapshot.id().toString(), true, -1 ) )
         {
             QJsonObject edgeJson;
             edgeJson.insert( QStringLiteral( "output" ), edge.outputAssetId );

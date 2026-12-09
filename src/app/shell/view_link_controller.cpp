@@ -386,8 +386,16 @@ void ViewLinkController::propagateFrom( sicnu::display::DisplayViewId sourceId )
         QgsRectangle targetExtent = extent;
         const QgsCoordinateReferenceSystem targetCrs =
           target->mapSettings().destinationCrs();
-        if ( sourceCrs != targetCrs && sourceCrs.isValid() && targetCrs.isValid() )
+        if ( sourceCrs != targetCrs )
         {
+            if ( !sourceCrs.isValid() || !targetCrs.isValid() )
+            {
+                // Fail closed: copying raw coordinates into a view whose CRS is
+                // unknown (or whose source CRS is unknown) would silently move
+                // it to wrong geometry.
+                ++mStats.transformFailures;
+                continue;
+            }
             try
             {
                 QgsCoordinateTransform ct( sourceCrs, targetCrs, QgsProject::instance() );
@@ -501,8 +509,15 @@ void ViewLinkController::propagateCursorFrom( sicnu::display::DisplayViewId sour
         QgsPointXY targetPoint = point;
         const QgsCoordinateReferenceSystem targetCrs =
           target->mapSettings().destinationCrs();
-        if ( sourceCrs != targetCrs && sourceCrs.isValid() && targetCrs.isValid() )
+        if ( sourceCrs != targetCrs )
         {
+            if ( !sourceCrs.isValid() || !targetCrs.isValid() )
+            {
+                // Fail closed: no crosshair rather than projecting the raw
+                // point into a view where it does not belong.
+                ++mStats.transformFailures;
+                continue;
+            }
             try
             {
                 QgsCoordinateTransform ct( sourceCrs, targetCrs, QgsProject::instance() );

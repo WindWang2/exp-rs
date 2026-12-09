@@ -10,7 +10,6 @@
 //   environment.json   allowlisted environment (secret-filtered)
 //   software.json      platform/software revisions
 //   model_refs.json    model id@version + content digest
-//   workflow.json      workflow definition snapshot (when applicable)
 //   metrics.json       protocol + metrics
 //   provenance.json    lineage slice around the run
 //   README.md          human-readable cover
@@ -19,7 +18,10 @@
 // Payload bytes are NOT copied by default (stable refs + digests); the
 // portable mode copies capped bytes, mirroring the workspace bundle's
 // policy. Export never writes secrets: the environment passes the denylist
-// again before serialization.
+// again before serialization. Schema v1 has no workflow.json member: when
+// the executable is a workflow, its submitted definition is pinned as the
+// canonical parameters inside run_config.json rather than duplicated under
+// a second, unspecified layout.
 #pragma once
 
 #include "experiment_store.h"
@@ -83,9 +85,22 @@ struct ReproductionBundleOptions
 
 struct ReproductionBundleReport
 {
+    /// True when the bundle directory, including checksums.txt, was
+    /// completely published. Non-fatal evidence degradations (for example an
+    /// unresolved optional dataset manifest copy or a truncated lineage
+    /// feed) are disclosed in warnings without clearing ok.
     bool ok = false;
     QString bundlePath;
+    /// Total files materialized in the bundle directory, including
+    /// manifest.json and checksums.txt once publication completes.
     int fileCount = 0;
+    /// Hard export failures. Nonempty implies ok=false and no complete
+    /// integrity root was published (possibly because no file could be
+    /// written at all).
+    QStringList errors;
+    /// Consumer-facing messages. For backward compatibility this remains a
+    /// superset: on failure it includes the error text; on success it carries
+    /// only non-fatal degradation disclosures.
     QStringList warnings;
     QJsonObject toJson() const;
 };

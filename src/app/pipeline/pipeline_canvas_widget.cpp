@@ -74,9 +74,13 @@ sicnu::workflow::WorkflowDocument PipelineCanvasWidget::exportWorkflow() const
     // already in the document. Loaded edges keep their original ids.
     using EdgeKey = QPair<QPair<QString, QString>, QPair<QString, QString>>;
     QSet<EdgeKey> known;
+    QSet<QString> usedEdgeIds;
     for ( const sicnu::workflow::EdgeFact &edge : out.edges )
+    {
         known.insert( qMakePair( qMakePair( edge.sourceNodeId, edge.sourcePortName ),
                                  qMakePair( edge.targetNodeId, edge.targetPortName ) ) );
+        usedEdgeIds.insert( edge.edgeId );
+    }
     int synthesized = 0;
     for ( QGraphicsItem *item : m_scene->items() )
         if ( auto *connection = qgraphicsitem_cast<PipelineConnectionItem *>( item ) )
@@ -86,8 +90,15 @@ sicnu::workflow::WorkflowDocument PipelineCanvasWidget::exportWorkflow() const
             if ( known.contains( key ) )
                 continue;
             known.insert( key );
+            QString edgeId;
+            do
+            {
+                edgeId = QStringLiteral( "edge_canvas_%1" ).arg( ++synthesized );
+            }
+            while ( usedEdgeIds.contains( edgeId ) );
+            usedEdgeIds.insert( edgeId );
             out.edges.append( sicnu::workflow::EdgeFact{
-                QStringLiteral( "edge_canvas_%1" ).arg( ++synthesized ),
+                edgeId,
                 connection->sourceNodeId, connection->sourcePortName,
                 connection->targetNodeId, connection->targetPortName } );
         }

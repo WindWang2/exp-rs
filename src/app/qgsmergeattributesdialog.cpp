@@ -17,6 +17,7 @@
 
 #include "qgsmergeattributesdialog.h"
 
+#include <cmath>
 #include <limits>
 
 #include "qgsapplication.h"
@@ -307,6 +308,11 @@ void QgsMergeAttributesDialog::createTableWidgetContents( bool skipAll )
 
         const QgsGeometry mergedGeom = QgsGeometry::unaryUnion( geoms );
         const double mergedSize = mVectorLayer->geometryType() == Qgis::GeometryType::Polygon ? mergedGeom.area() : mergedGeom.length();
+        // Empty/zero-sized input geometries have no weight denominator. Leave
+        // the merge choice at its default instead of manufacturing NaN/Inf and
+        // writing it into the result row.
+        if ( !std::isfinite( mergedSize ) || mergedSize <= 0.0 )
+          break;
 
         const double value = std::accumulate( mFeatureList.constBegin(), mFeatureList.constEnd(), 0.0, [&, idx]( double sum, const QgsFeature &f ) {
           const double geomSize = mVectorLayer->geometryType() == Qgis::GeometryType::Polygon ? f.geometry().area() : f.geometry().length();
@@ -831,7 +837,10 @@ void QgsMergeAttributesDialog::mRemoveFeatureFromSelectionButton_clicked()
   mVectorLayer->selectByIds( selectedIds );
   mMapCanvas->repaint();
 
-  //remove feature option from the combo box (without altering the current merge values)
+  // Remove the feature option from every combo. If it was the selected value,
+  // fail back to "skip": retaining a value for a feature no longer in the merge
+  // would silently resurrect it as a null/stale contribution.
+  const QString removedFeatureData = u"f%1"_s.arg( FID_TO_STRING( featureId ) );
   for ( int i = 0; i < mTableWidget->columnCount(); ++i )
   {
     QComboBox *currentComboBox = qobject_cast<QComboBox *>( mTableWidget->cellWidget( 0, i ) );
@@ -839,7 +848,12 @@ void QgsMergeAttributesDialog::mRemoveFeatureFromSelectionButton_clicked()
       continue;
 
     currentComboBox->blockSignals( true );
-    currentComboBox->removeItem( currentComboBox->findData( u"f%1"_s.arg( FID_TO_STRING( featureId ) ) ) );
+    const bool wasRemovedFeature = currentComboBox->currentData().toString() == removedFeatureData;
+    const int removeIndex = currentComboBox->findData( removedFeatureData );
+    if ( removeIndex >= 0 )
+      currentComboBox->removeItem( removeIndex );
+    if ( wasRemovedFeature )
+      currentComboBox->setCurrentIndex( currentComboBox->findData( u"skip"_s ) );
     currentComboBox->blockSignals( false );
   }
 
@@ -858,6 +872,16 @@ void QgsMergeAttributesDialog::mRemoveFeatureFromSelectionButton_clicked()
 
   if ( mTargetFeatureId == FID_NULL && !mFeatureList.isEmpty() )
     mTargetFeatureId = mFeatureList.first().id();
+
+  // Statistics/concatenation are derived from mFeatureList, so removing a row
+  // invalidates every non-manual merged value. Recompute after the list update
+  // (manual entries are user-owned and intentionally left untouched).
+  for ( int i = 0; i < mTableWidget->columnCount(); ++i )
+  {
+    QComboBox *currentComboBox = qobject_cast<QComboBox *>( mTableWidget->cellWidget( 0, i ) );
+    if ( currentComboBox && currentComboBox->currentData().toString() != "manual"_L1 )
+      refreshMergedValue( i );
+  }
 }
 
 void QgsMergeAttributesDialog::updateManualWidget( int column, bool isManual )
@@ -997,16 +1021,20 @@ QgsFeatureId QgsMergeAttributesDialog::targetFeatureId() const
 QSet<int> QgsMergeAttributesDialog::skippedAttributeIndexes() const
 {
   QSet<int> skipped;
-  int widgetIndex = 0;
   for ( int i = 0; i < mFields.count(); ++i )
   {
-    if ( mHiddenAttributes.contains( i ) )
+    // Immutable fields have no table column, while Hidden fields DO have one
+    // (it is merely invisible). Resolve the actual column by field name; using
+    // mHiddenAttributes as a single bucket used to skip the column increment
+    // for Hidden fields and misalign every following attribute.
+    const int column = mFieldToColumnMap.value( mFields.at( i ).name(), -1 );
+    if ( column < 0 )
     {
       skipped << i;
       continue;
     }
 
-    QComboBox *comboBox = qobject_cast<QComboBox *>( mTableWidget->cellWidget( 0, widgetIndex ) );
+    QComboBox *comboBox = qobject_cast<QComboBox *>( mTableWidget->cellWidget( 0, column ) );
     if ( !comboBox )
     {
       //something went wrong, better skip this attribute
@@ -1014,11 +1042,10 @@ QSet<int> QgsMergeAttributesDialog::skippedAttributeIndexes() const
       continue;
     }
 
-    if ( comboBox->currentData().toString() == "skip"_L1 )
+    if ( mHiddenAttributes.contains( i ) || comboBox->currentData().toString() == "skip"_L1 )
     {
       skipped << i;
     }
-    widgetIndex++;
   }
 
   return skipped;

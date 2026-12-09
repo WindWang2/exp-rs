@@ -745,7 +745,7 @@ void QgsGeoreferencerMainWindow::captureShellSpecific( RsGeoreferencingSession::
 {
   s.mode = static_cast<int>( RsGeorefModeToggle::ImageToImage );
   s.lastRefPath = mRefRasterPath;
-  s.syncZoom = mSyncZoomAction ? mSyncZoomAction->isChecked() : true;
+  s.syncZoom = mSyncZoomAction ? mSyncZoomAction->isChecked() : false;
 }
 
 void QgsGeoreferencerMainWindow::applyShellSpecific( const RsGeoreferencingSession::WorkflowSnapshot &s )

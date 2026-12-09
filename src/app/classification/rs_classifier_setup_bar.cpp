@@ -40,9 +40,17 @@ BandTokenParse parseBandTokens( const QString &text )
         bool ok = false;
         const int v = token.toInt( &ok );
         if ( ok && v > 0 )
-            out.bands.push_back( v );
+        {
+            // A band is a feature coordinate: listing it twice must not make
+            // the model sidecar and the training matrix disagree about the
+            // feature width. Keep the first occurrence and drop later repeats.
+            if ( !out.bands.contains( v ) )
+                out.bands.push_back( v );
+        }
         else
+        {
             out.invalidTokens << token;
+        }
     }
     return out;
 }

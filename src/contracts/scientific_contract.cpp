@@ -15,7 +15,9 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
+#include <set>
 #include <sstream>
+#include <utility>
 
 namespace sicnu::contracts {
 
@@ -1455,9 +1457,47 @@ std::vector<std::string> validateScientificContract( const ScientificContract &c
     return issues;
 }
 
+namespace {
+
+constexpr const char *kScientificContractSchema = "exp.scientific_contract.v1";
+
+const std::set<std::string> &scientificContractMemberVocabulary()
+{
+    static const std::set<std::string> members = {
+        "schema", "operator_id", "input_domain", "output_domain",
+        "scale_offset", "no_data_policy", "categorical_encoding",
+        "class_id_range", "time_alignment", "wavelength_policy",
+        "seed_policy", "cancellation_granularity", "atomic_publication",
+        "provenance", "refusal_codes", "evidence", "note",
+    };
+    return members;
+}
+
+bool readOptionalStringMember( const Json::Value &json, const char *key,
+                               const char *fallback, std::string &out,
+                               std::string &error )
+{
+    if ( !json.isMember( key ) )
+    {
+        out = fallback;
+        return true;
+    }
+    const Json::Value &value = json[key];
+    if ( !value.isString() )
+    {
+        error = std::string( "member '" ) + key + "' must be a string";
+        return false;
+    }
+    out = value.asString();
+    return true;
+}
+
+} // namespace
+
 Json::Value scientificContractToJson( const ScientificContract &contract )
 {
     Json::Value json( Json::objectValue );
+    json["schema"] = kScientificContractSchema;
     json["operator_id"] = contract.operatorId;
     json["input_domain"] = contract.inputDomain;
     json["output_domain"] = contract.outputDomain;
@@ -1483,35 +1523,91 @@ Json::Value scientificContractToJson( const ScientificContract &contract )
 bool scientificContractFromJson( const Json::Value &json, ScientificContract &out,
                                  std::string &error )
 {
-    if ( !json.isObject() || json["operator_id"].empty() )
+    out = ScientificContract{};
+    error.clear();
+    if ( !json.isObject() )
     {
         error = "not an exp.scientific_contract.v1 object";
         return false;
     }
-    out.operatorId = json["operator_id"].asString();
-    out.inputDomain = json.get( "input_domain", "any" ).asString();
-    out.outputDomain = json.get( "output_domain", "features" ).asString();
-    out.scaleOffset = json.get( "scale_offset", "identity" ).asString();
-    out.noDataPolicy = json.get( "no_data_policy", "propagate" ).asString();
-    out.categoricalEncoding = json.get( "categorical_encoding", "none" ).asString();
-    out.classIdRange = json.get( "class_id_range", "" ).asString();
-    out.timeAlignment = json.get( "time_alignment", "single_scene" ).asString();
-    out.wavelengthPolicy = json.get( "wavelength_policy", "not_applicable" ).asString();
-    out.seedPolicy = json.get( "seed_policy", "none" ).asString();
-    out.cancellationGranularity =
-        json.get( "cancellation_granularity", "operator_level" ).asString();
-    out.atomicPublication = json.get( "atomic_publication", "no_partial_output" ).asString();
-    out.provenance = json.get( "provenance", "none" ).asString();
-    out.refusalCodes.clear();
-    for ( const Json::Value &code : json["refusal_codes"] )
-        out.refusalCodes.push_back( code.asString() );
-    out.evidence = json.get( "evidence", "" ).asString();
-    out.note = json.get( "note", "" ).asString();
-    if ( !validateScientificContract( out ).empty() )
+    if ( !json.isMember( "schema" ) || !json["schema"].isString()
+         || json["schema"].asString() != kScientificContractSchema )
     {
-        error = out.operatorId + ": vocabulary violation in parsed record";
+        error = "schema must be exp.scientific_contract.v1";
         return false;
     }
+    for ( const std::string &member : json.getMemberNames() )
+    {
+        if ( !scientificContractMemberVocabulary().count( member ) )
+        {
+            error = "unknown member '" + member + "'";
+            return false;
+        }
+    }
+    if ( !json.isMember( "operator_id" ) || !json["operator_id"].isString()
+         || json["operator_id"].asString().empty() )
+    {
+        error = "member 'operator_id' must be a non-empty string";
+        return false;
+    }
+
+    ScientificContract parsed;
+    parsed.operatorId = json["operator_id"].asString();
+    if ( !readOptionalStringMember( json, "input_domain", "any",
+                                    parsed.inputDomain, error )
+         || !readOptionalStringMember( json, "output_domain", "features",
+                                       parsed.outputDomain, error )
+         || !readOptionalStringMember( json, "scale_offset", "identity",
+                                       parsed.scaleOffset, error )
+         || !readOptionalStringMember( json, "no_data_policy", "propagate",
+                                       parsed.noDataPolicy, error )
+         || !readOptionalStringMember( json, "categorical_encoding", "none",
+                                       parsed.categoricalEncoding, error )
+         || !readOptionalStringMember( json, "class_id_range", "",
+                                       parsed.classIdRange, error )
+         || !readOptionalStringMember( json, "time_alignment", "single_scene",
+                                       parsed.timeAlignment, error )
+         || !readOptionalStringMember( json, "wavelength_policy", "not_applicable",
+                                       parsed.wavelengthPolicy, error )
+         || !readOptionalStringMember( json, "seed_policy", "none",
+                                       parsed.seedPolicy, error )
+         || !readOptionalStringMember( json, "cancellation_granularity", "operator_level",
+                                       parsed.cancellationGranularity, error )
+         || !readOptionalStringMember( json, "atomic_publication", "no_partial_output",
+                                       parsed.atomicPublication, error )
+         || !readOptionalStringMember( json, "provenance", "none",
+                                       parsed.provenance, error )
+         || !readOptionalStringMember( json, "evidence", "",
+                                       parsed.evidence, error )
+         || !readOptionalStringMember( json, "note", "",
+                                       parsed.note, error ) )
+        return false;
+
+    if ( json.isMember( "refusal_codes" ) )
+    {
+        const Json::Value &codes = json["refusal_codes"];
+        if ( !codes.isArray() )
+        {
+            error = "member 'refusal_codes' must be an array of strings";
+            return false;
+        }
+        for ( const Json::Value &code : codes )
+        {
+            if ( !code.isString() )
+            {
+                error = "member 'refusal_codes' must be an array of strings";
+                return false;
+            }
+            parsed.refusalCodes.push_back( code.asString() );
+        }
+    }
+
+    if ( !validateScientificContract( parsed ).empty() )
+    {
+        error = parsed.operatorId + ": vocabulary violation in parsed record";
+        return false;
+    }
+    out = std::move( parsed );
     return true;
 }
 

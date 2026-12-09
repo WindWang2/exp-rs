@@ -16,8 +16,8 @@
  *   * named link groups (setLinkGroup / viewsInGroup; setLinked stays as
  *     the single-"default"-group facade);
  *   * bounded per-view viewport history + restorePreviousViewport (undo;
- *     the restore itself records the pre-restore viewport, so repeated
- *     undo walks back one step at a time);
+ *     restored-from newer viewports are consumed rather than reinserted,
+ *     so repeated undo keeps walking backwards and never becomes redo);
  *   * cursor link (setCursorSync): each view's QgsMapCanvas::xyCoordinates
  *     is transformed cross-CRS into same-group peers and shown as a
  *     vertex-marker crosshair; markers clear on mouse Leave (event

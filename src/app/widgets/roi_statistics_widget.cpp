@@ -159,7 +159,20 @@ void RoiStatisticsWidget::setRasterLayer(QgsRasterLayer *layer)
 
 void RoiStatisticsWidget::setRoiLayer(QgsVectorLayer *roiLayer)
 {
+    ++m_requestEpoch;
+    if (m_scanGeneration) {
+        sicnu::app::RsScanPool::instance().cancel(m_scanGeneration, this);
+        m_scanGeneration = 0;
+    }
+    m_computing = false;
     m_roiLayer = roiLayer;
+    m_stats.clear();
+    // As with a raster switch, the in-flight worker's landing is invalidated
+    // by the epoch/cancel pair above; restore the idle chrome it would have
+    // touched so the previous ROI cannot be exported under the new ROI's name.
+    m_refreshBtn->setEnabled(true);
+    m_summaryLabel->setText(tr("Select a raster layer and ROI to compute statistics."));
+    updateTable();
 }
 
 void RoiStatisticsWidget::computeStatistics()
@@ -217,7 +230,16 @@ void RoiStatisticsWidget::computeStatistics()
             return;
         }
     }
-    const QString roiWkt = roiGeom.isNull() ? QString() : roiGeom.asWkt();
+    // A selected-but-empty ROI layer is not the same state as no ROI layer:
+    // silently falling back to the whole raster would make a failed/empty ROI
+    // indistinguishable from an intentional full-scene overview.
+    if (m_roiLayer && (roiGeom.isNull() || roiGeom.isEmpty())) {
+        m_summaryLabel->setText(tr("ROI layer has no features or geometries."));
+        return;
+    }
+
+    const bool roiStatistics = m_roiLayer && !roiGeom.isNull() && !roiGeom.isEmpty();
+    const QString roiWkt = roiStatistics ? roiGeom.asWkt() : QString();
     const QgsRectangle layerExtent = m_rasterLayer->extent();
 
     m_computing = true;
@@ -231,7 +253,7 @@ void RoiStatisticsWidget::computeStatistics()
     const quint64 scanGeneration = sicnu::app::RsScanPool::instance().nextGeneration( this );
     m_scanGeneration = scanGeneration;
     QPointer<RoiStatisticsWidget> self = this;
-    sicnu::app::RsScanPool::instance().pool().start([self, source, bandCount, roiWkt, layerExtent, reqId, scanGeneration]() {
+    sicnu::app::RsScanPool::instance().pool().start([self, source, bandCount, roiWkt, roiStatistics, layerExtent, reqId, scanGeneration]() {
         QVector<BandStats> stats(bandCount);
         QString error;
 
@@ -407,7 +429,7 @@ void RoiStatisticsWidget::computeStatistics()
         }
         GDALClose(ds);
 
-        QMetaObject::invokeMethod(qApp, [self, reqId, stats = std::move(stats)]() mutable {
+        QMetaObject::invokeMethod(qApp, [self, reqId, roiStatistics, stats = std::move(stats)]() mutable {
             if (!self || self->m_requestEpoch != reqId)
                 return;  // superseded by a newer request or the widget died
             self->m_stats = std::move(stats);
@@ -419,16 +441,27 @@ void RoiStatisticsWidget::computeStatistics()
             int displayPixels = 0;
             for ( const auto &band : self->m_stats )
                 displayPixels = std::max( displayPixels, band.pixelCount );
-            self->m_summaryLabel->setText(
-                displayPixels > 0
-                    ? RoiStatisticsWidget::tr("Statistics computed for %1 bands, %2 pixels")
+            QString summary;
+            if (displayPixels > 0) {
+                summary = roiStatistics
+                    ? RoiStatisticsWidget::tr("ROI statistics computed for %1 bands, %2 pixels")
                           .arg(self->m_stats.size())
                           .arg(displayPixels)
-                    : RoiStatisticsWidget::tr("Computed %1 bands — no valid pixels in the ROI (all NoData or empty)")
-                          .arg(self->m_stats.size()));
+                    : RoiStatisticsWidget::tr("Whole-raster statistics computed for %1 bands, %2 pixels")
+                          .arg(self->m_stats.size())
+                          .arg(displayPixels);
+            } else {
+                summary = roiStatistics
+                    ? RoiStatisticsWidget::tr("Computed %1 bands — no valid pixels in the ROI (all NoData or empty)")
+                          .arg(self->m_stats.size())
+                    : RoiStatisticsWidget::tr("Computed %1 bands — no valid pixels in the raster (all NoData or empty)")
+                          .arg(self->m_stats.size());
+            }
+            self->m_summaryLabel->setText(summary);
             self->updateTable();
             SICNU_LOG_INFO(SicnuLogTags::Widgets,
-                           QString("ROI statistics computed: %1 bands, %2 pixels")
+                           QString("%1 statistics computed: %2 bands, %3 pixels")
+                               .arg(roiStatistics ? QStringLiteral("ROI") : QStringLiteral("Whole-raster"))
                                .arg(self->m_stats.size())
                                .arg(displayPixels));
         });

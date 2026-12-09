@@ -124,15 +124,50 @@ namespace exp_radiometric
         /// POSIX paths whose filename component legally contains ':' (e.g.
         /// "/data/acq:2026.tif"; ':' is only special to QGIS/GDAL as a
         /// scheme separator, never inside a POSIX component) — Windows
-        /// drive paths ("C:/…", "C:\\…") and GDAL VSI virtual paths
-        /// ("/vsimem/…"). False for "scheme:"-prefixed sources
-        /// ("https://…", "WMS:…", "HDF5:"…"://ds", "GTIFF_DIR:1:…"),
-        /// Qt resources (":/…") and drive-relative Windows spellings
-        /// ("c:name.tif" — no separator follows the drive colon).
+        /// drive paths ("C:/…", "C:\\…") and the local GDAL VSI filesystems
+        /// "/vsimem/…", "/vsisubfile/…" and local-file "/vsizip/…". False
+        /// for remote/object-store VSI sources ("/vsicurl/…", "/vsis3/…",
+        /// "/vsigs/…", "/vsiaz/…", "/vsioss/…" and their streaming forms),
+        /// for every other /vsi filesystem (conservative non-local), for
+        /// "scheme:"-prefixed sources ("https://…", "WMS:…",
+        /// "HDF5:"…"://ds", "GTIFF_DIR:1:…"), Qt resources (":/…") and
+        /// drive-relative Windows spellings ("c:name.tif" — no separator
+        /// follows the drive colon).
         inline bool isPlainLocalPath( const QString &source )
         {
             if ( source.isEmpty() )
                 return false;
+
+            // /vsi paths never fall through to the generic POSIX rule: their
+            // embedded URL/object-store colon appears after a separator,
+            // which used to make remote sources look like ordinary local
+            // filenames. Only the in-memory/subfile and local-archive forms
+            // are writable local filesystem surfaces. Zip nesting is checked
+            // one level down because GDAL spells it /vsizip//vsicurl/… .
+            const QString lower = source.toLower();
+            if ( lower.startsWith( QLatin1String( "/vsi" ) ) )
+            {
+                if ( lower.startsWith( QLatin1String( "/vsimem/" ) )
+                     || lower.startsWith( QLatin1String( "/vsisubfile/" ) ) )
+                    return true;
+                if ( lower.startsWith( QLatin1String( "/vsizip/" ) ) )
+                {
+                    // Peel nested zip wrappers conservatively. A zip member
+                    // naming an ordinary local file stays local; any nested
+                    // /vsi filesystem other than the explicitly local memory/
+                    // subfile forms is non-local even when it is a future or
+                    // misspelled object-store driver not enumerated here.
+                    constexpr int zipPrefixLen = 8; // "/vsizip/"
+                    QString nested = lower.mid( zipPrefixLen );
+                    while ( nested.startsWith( QLatin1String( "/vsizip/" ) ) )
+                        nested = nested.mid( zipPrefixLen );
+                    if ( nested.startsWith( QLatin1String( "/vsi" ) ) )
+                        return nested.startsWith( QLatin1String( "/vsimem/" ) )
+                               || nested.startsWith( QLatin1String( "/vsisubfile/" ) );
+                    return true;
+                }
+                return false;
+            }
             const int colon = source.indexOf( QLatin1Char( ':' ) );
             if ( colon < 0 )
                 return true; // POSIX / UNC / relative path — no scheme anywhere

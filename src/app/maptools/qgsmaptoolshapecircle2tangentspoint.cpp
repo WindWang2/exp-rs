@@ -150,12 +150,15 @@ void QgsMapToolShapeCircle2TangentsPoint::cadCanvasMoveEvent( QgsMapMouseEvent *
   else if ( mPoints.size() == 4 && !mCenters.isEmpty() )
   {
     QgsPoint center = QgsPoint( mCenters.at( 0 ) );
-    const double currentDist = mapPoint.distanceSquared( center );
+    double currentDist = mapPoint.distanceSquared( center );
     for ( int i = 1; i < mCenters.size(); ++i )
     {
       const double testDist = mapPoint.distanceSquared( mCenters.at( i ).x(), mCenters.at( i ).y() );
       if ( testDist < currentDist )
+      {
         center = QgsPoint( mCenters.at( i ) );
+        currentDist = testDist;
+      }
     }
 
     mCircle = QgsCircle( center, mRadius );
@@ -191,20 +194,25 @@ void QgsMapToolShapeCircle2TangentsPoint::getPossibleCenter()
     const QgsGeometry line2m = line2.offsetCurve( -mRadius, 8, Qgis::JoinStyle::Bevel, 5 );
     const QgsGeometry line2p = line2.offsetCurve( +mRadius, 8, Qgis::JoinStyle::Bevel, 5 );
 
-    bool isIntersect = false;
-    QgsPoint inter;
-    QgsGeometryUtils::
-      segmentIntersection( QgsPoint( line1m.asPolyline().at( 0 ) ), QgsPoint( line1m.asPolyline().at( 1 ) ), QgsPoint( line2m.asPolyline().at( 0 ) ), QgsPoint( line2m.asPolyline().at( 1 ) ), inter, isIntersect );
-    mCenters.append( QgsPoint( inter ) );
-    QgsGeometryUtils::
-      segmentIntersection( QgsPoint( line1m.asPolyline().at( 0 ) ), QgsPoint( line1m.asPolyline().at( 1 ) ), QgsPoint( line2p.asPolyline().at( 0 ) ), QgsPoint( line2p.asPolyline().at( 1 ) ), inter, isIntersect );
-    mCenters.append( QgsPoint( inter ) );
-    QgsGeometryUtils::
-      segmentIntersection( QgsPoint( line1p.asPolyline().at( 0 ) ), QgsPoint( line1p.asPolyline().at( 1 ) ), QgsPoint( line2m.asPolyline().at( 0 ) ), QgsPoint( line2m.asPolyline().at( 1 ) ), inter, isIntersect );
-    mCenters.append( QgsPoint( inter ) );
-    QgsGeometryUtils::
-      segmentIntersection( QgsPoint( line1p.asPolyline().at( 0 ) ), QgsPoint( line1p.asPolyline().at( 1 ) ), QgsPoint( line2p.asPolyline().at( 0 ) ), QgsPoint( line2p.asPolyline().at( 1 ) ), inter, isIntersect );
-    mCenters.append( QgsPoint( inter ) );
+    const auto appendIntersectionCenter = [this]( const QgsGeometry &firstOffset, const QgsGeometry &secondOffset ) {
+      const auto firstPolyline = firstOffset.asPolyline();
+      const auto secondPolyline = secondOffset.asPolyline();
+      if ( firstPolyline.size() < 2 || secondPolyline.size() < 2 )
+        return;
+
+      bool isIntersect = false;
+      QgsPoint inter;
+      QgsGeometryUtils::segmentIntersection( QgsPoint( firstPolyline.at( 0 ) ), QgsPoint( firstPolyline.at( 1 ) ),
+                                             QgsPoint( secondPolyline.at( 0 ) ), QgsPoint( secondPolyline.at( 1 ) ),
+                                             inter, isIntersect );
+      if ( isIntersect )
+        mCenters.append( inter );
+    };
+
+    appendIntersectionCenter( line1m, line2m );
+    appendIntersectionCenter( line1m, line2p );
+    appendIntersectionCenter( line1p, line2m );
+    appendIntersectionCenter( line1p, line2p );
   }
 }
 

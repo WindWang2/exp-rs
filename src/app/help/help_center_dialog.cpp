@@ -22,6 +22,12 @@ namespace
 /// Goal-defined information architecture. Categories not in this list are
 /// appended (stable order: first-seen by sorted id) so new content surfaces
 /// without code changes.
+QString effectiveCategory( const QString &category )
+{
+    const QString trimmed = category.trimmed();
+    return trimmed.isEmpty() ? QObject::tr( "Other" ) : trimmed;
+}
+
 QStringList canonicalCategories()
 {
     return {
@@ -111,7 +117,7 @@ void HelpCenterDialog::buildCategories()
 
     QStringList categories = canonicalCategories();
     for ( const sicnu::help::HelpDescriptor *d : sicnu::help::globalHelpRegistry().all() ) {
-        const QString category = d->category;
+        const QString category = effectiveCategory( d->category );
         if ( !category.isEmpty() && !categories.contains( category ) )
             categories << category;
     }
@@ -121,7 +127,7 @@ void HelpCenterDialog::buildCategories()
         m_categoryItems.insert( category, item );
     }
     for ( const sicnu::help::HelpDescriptor *d : sicnu::help::globalHelpRegistry().all() ) {
-        QTreeWidgetItem *category = m_categoryItems.value( d->category );
+        QTreeWidgetItem *category = m_categoryItems.value( effectiveCategory( d->category ) );
         if ( !category )
             continue;
         auto *item = new QTreeWidgetItem(
@@ -152,7 +158,7 @@ void HelpCenterDialog::showTopic( const QString &helpId )
     }
 
     // highlight the topic in the tree
-    QTreeWidgetItem *category = m_categoryItems.value( d->category );
+    QTreeWidgetItem *category = m_categoryItems.value( effectiveCategory( d->category ) );
     if ( category ) {
         for ( int i = 0; i < category->childCount(); ++i ) {
             if ( category->child( i )->data( 0, Qt::UserRole ).toString() == d->id ) {
@@ -189,7 +195,7 @@ void HelpCenterDialog::runSearch( const QString &query )
         const sicnu::help::HelpDescriptor *d = sicnu::help::globalHelpRegistry().find( hit.id );
         if ( !d )
             continue;
-        QTreeWidgetItem *category = m_categoryItems.value( d->category );
+        QTreeWidgetItem *category = m_categoryItems.value( effectiveCategory( d->category ) );
         if ( !category )
             continue;
         auto *item = new QTreeWidgetItem( category, QStringList{ QStringLiteral( "%1 — %2" ).arg( d->title, d->summary.left( 40 ) ) } );

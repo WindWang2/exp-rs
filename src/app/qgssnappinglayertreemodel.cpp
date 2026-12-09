@@ -392,9 +392,7 @@ void QgsSnappingLayerTreeModel::hasRowchanged( QgsLayerTreeNode *node, const QHa
     const QModelIndex idx = mapFromSource( mLayerTreeModel->node2index( node ) );
     QgsVectorLayer *vl = vectorLayer( idx );
     if ( !vl )
-    {
-      emit dataChanged( QModelIndex(), idx );
-    }
+      return;
     if ( oldSettings.value( vl ) != mProject->snappingConfig().individualLayerSettings().value( vl ) )
     {
       mIndividualLayerSettings.insert( vl, mProject->snappingConfig().individualLayerSettings().value( vl ) );

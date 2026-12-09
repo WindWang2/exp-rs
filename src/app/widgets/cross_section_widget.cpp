@@ -15,6 +15,7 @@
 #include <QFontMetrics>
 
 #include <gdal.h>
+#include <algorithm>
 #include <cmath>
 
 CrossSectionWidget::CrossSectionWidget(QWidget *parent)
@@ -75,100 +76,138 @@ void CrossSectionWidget::extractProfile(const QgsPointXY &start, const QgsPointX
         [self, ownerKey, source, start, end, requestId, scanGeneration]() {
             QVector<double> values;
             QVector<double> distances;
+            QString error;
 
-            GDALDatasetH ds = GDALOpen(source.toUtf8().constData(), GA_ReadOnly);
-            if (ds)
+            if (start == end)
             {
-                GDALRasterBandH band = GDALGetRasterBand(ds, 1);
-                if (band)
+                error = tr("Profile start and end points must differ.");
+            }
+            else
+            {
+                GDALDatasetH ds = GDALOpen(source.toUtf8().constData(), GA_ReadOnly);
+                if (!ds)
                 {
-                    double gt[6];
-                    GDALGetGeoTransform(ds, gt);
-                    double invGt[6];
-                    if (GDALInvGeoTransform(gt, invGt))
+                    error = tr("Cannot open raster for cross-section sampling.");
+                }
+                else
+                {
+                    GDALRasterBandH band = GDALGetRasterBand(ds, 1);
+                    if (!band)
                     {
-                        const double sx = invGt[0] + start.x() * invGt[1] + start.y() * invGt[2];
-                        const double sy = invGt[3] + start.x() * invGt[4] + start.y() * invGt[5];
-                        const double ex = invGt[0] + end.x() * invGt[1] + end.y() * invGt[2];
-                        const double ey = invGt[3] + end.x() * invGt[4] + end.y() * invGt[5];
-
-                        const double dx = ex - sx;
-                        const double dy = ey - sy;
-                        const double length = std::sqrt(dx * dx + dy * dy);
-                        const int steps = std::max(2, static_cast<int>(length));
-
-                        values.resize(steps);
-                        distances.resize(steps);
-
-                        const double totalDist =
-                            std::sqrt((end.x() - start.x()) * (end.x() - start.x()) +
-                                      (end.y() - start.y()) * (end.y() - start.y()));
-                        const int W = GDALGetRasterXSize(ds);
-                        const int H = GDALGetRasterYSize(ds);
-
-                        for (int i = 0; i < steps; ++i)
+                        error = tr("Raster has no first band for cross-section sampling.");
+                    }
+                    else
+                    {
+                        double gt[6] = {0.0, 1.0, 0.0, 0.0, 0.0, 1.0};
+                        if (GDALGetGeoTransform(ds, gt) != CE_None)
                         {
-                            // Cooperative cancellation every 16 samples
-                            // (review S2/S3): on a remote COG each sample
-                            // can be its own range request — a superseded
-                            // request or widget death must stop the reads
-                            // quickly, not after 128 network round trips.
-                            if ((i & 15) == 0 &&
-                                sicnu::app::RsScanPool::instance().isStale(scanGeneration, ownerKey))
+                            error = tr("Raster has no valid geotransform.");
+                        }
+                        else
+                        {
+                            double invGt[6] = {0.0, 1.0, 0.0, 0.0, 0.0, 1.0};
+                            if (!GDALInvGeoTransform(gt, invGt))
                             {
-                                GDALClose(ds);
-                                return;
-                            }
-                            const double t = static_cast<double>(i) / (steps - 1);
-                            const int ix = static_cast<int>(sx + t * dx);
-                            const int iy = static_cast<int>(sy + t * dy);
-                            if (ix >= 0 && ix < W && iy >= 0 && iy < H)
-                            {
-                                double val = 0.0;
-                                GDALRasterIO(band, GF_Read, ix, iy, 1, 1, &val, 1, 1,
-                                             GDT_Float64, 0, 0);
-                                values[i] = val;
+                                error = tr("Raster geotransform is not invertible.");
                             }
                             else
                             {
-                                values[i] = std::numeric_limits<double>::quiet_NaN();
+                                const double sx = invGt[0] + start.x() * invGt[1] + start.y() * invGt[2];
+                                const double sy = invGt[3] + start.x() * invGt[4] + start.y() * invGt[5];
+                                const double ex = invGt[0] + end.x() * invGt[1] + end.y() * invGt[2];
+                                const double ey = invGt[3] + end.x() * invGt[4] + end.y() * invGt[5];
+
+                                const double dx = ex - sx;
+                                const double dy = ey - sy;
+                                const double length = std::sqrt(dx * dx + dy * dy);
+                                constexpr int kMaxProfileSamples = 10000;
+                                const int steps = std::clamp(static_cast<int>(std::ceil(length)), 2,
+                                                             kMaxProfileSamples);
+
+                                values.resize(steps);
+                                distances.resize(steps);
+
+                                const double totalDist =
+                                    std::sqrt((end.x() - start.x()) * (end.x() - start.x()) +
+                                              (end.y() - start.y()) * (end.y() - start.y()));
+                                const int W = GDALGetRasterXSize(ds);
+                                const int H = GDALGetRasterYSize(ds);
+                                int hasNoData = 0;
+                                const double noDataValue = GDALGetRasterNoDataValue(band, &hasNoData);
+
+                                for (int i = 0; i < steps; ++i)
+                                {
+                                    // Cooperative cancellation every 16 samples
+                                    // (review S2/S3): on a remote COG each sample
+                                    // can be its own range request — a superseded
+                                    // request or widget death must stop the reads
+                                    // quickly, not after 128 network round trips.
+                                    if ((i & 15) == 0 &&
+                                        sicnu::app::RsScanPool::instance().isStale(scanGeneration, ownerKey))
+                                    {
+                                        GDALClose(ds);
+                                        return;
+                                    }
+                                    const double t = static_cast<double>(i) / (steps - 1);
+                                    const int ix = static_cast<int>(sx + t * dx);
+                                    const int iy = static_cast<int>(sy + t * dy);
+                                    values[i] = std::numeric_limits<double>::quiet_NaN();
+                                    if (ix >= 0 && ix < W && iy >= 0 && iy < H)
+                                    {
+                                        double val = 0.0;
+                                        if (GDALRasterIO(band, GF_Read, ix, iy, 1, 1, &val, 1, 1,
+                                                         GDT_Float64, 0, 0) == CE_None)
+                                        {
+                                            const bool isNoData = hasNoData && std::isfinite(noDataValue)
+                                                && (val == noDataValue
+                                                    || val == static_cast<double>(static_cast<float>(noDataValue)));
+                                            if (!isNoData)
+                                                values[i] = val;
+                                        }
+                                    }
+                                    distances[i] = t * totalDist;
+                                }
                             }
-                            distances[i] = t * totalDist;
                         }
                     }
+                    GDALClose(ds);
                 }
-                GDALClose(ds);
             }
 
             // One marshalled hop onto the GUI thread; dropped when the
             // widget (or its request) is already gone.
-            QMetaObject::invokeMethod(qApp, [self, requestId, values, distances]() {
+            QMetaObject::invokeMethod(qApp, [self, requestId, values, distances, error]() {
                 if (self)
-                    self->landProfile(requestId, values, distances);
+                    self->landProfile(requestId, values, distances, error);
             });
         });
 }
 
 void CrossSectionWidget::landProfile(quint64 requestId, const QVector<double> &values,
-                                     const QVector<double> &distances)
+                                     const QVector<double> &distances, const QString &error)
 {
     if (requestId != m_requestEpoch)
         return; // superseded by a newer extractProfile / layer switch
 
     m_values = values;
     m_distances = distances;
+    m_profileError = error;
 
     m_minValue = std::numeric_limits<double>::max();
     m_maxValue = std::numeric_limits<double>::lowest();
+    bool anyFinite = false;
     for (double v : m_values)
     {
-        if (std::isnan(v))
+        if (!std::isfinite(v))
             continue;
+        anyFinite = true;
         m_minValue = std::min(m_minValue, v);
         m_maxValue = std::max(m_maxValue, v);
     }
 
-    m_hasData = !m_values.isEmpty();
+    m_hasData = anyFinite;
+    if (!m_hasData && m_profileError.isEmpty())
+        m_profileError = tr("No valid pixels along the profile.");
     update();
 
     SICNU_LOG_INFO(SicnuLogTags::Widgets,
@@ -180,6 +219,7 @@ void CrossSectionWidget::clear()
     ++m_requestEpoch;
     m_values.clear();
     m_distances.clear();
+    m_profileError.clear();
     m_hasData = false;
     update();
 }
@@ -196,9 +236,11 @@ void CrossSectionWidget::paintEvent(QPaintEvent *event)
         painter.setPen(QColor(160, 160, 160));
         painter.setFont(QFont("sans-serif", 11));
         painter.drawText(rect(), Qt::AlignCenter,
-                         m_rasterLayer
-                             ? tr("Click two points on map to create cross-section")
-                             : tr("Select a raster layer first"));
+                         !m_profileError.isEmpty()
+                             ? m_profileError
+                             : (m_rasterLayer
+                                    ? tr("Click two points on map to create cross-section")
+                                    : tr("Select a raster layer first")));
         return;
     }
 
@@ -225,23 +267,32 @@ void CrossSectionWidget::drawChart(QPainter &painter, const QRect &chartRect)
     // Draw profile line
     if (m_values.size() < 2) return;
 
-    double valueRange = m_maxValue - m_minValue;
-    if (valueRange <= 0.0) return;
+    const double valueRange = m_maxValue - m_minValue;
+    const bool constantProfile = valueRange <= 0.0;
+    const double maxDistance = m_distances.isEmpty() ? 0.0 : m_distances.last();
+    if (!(maxDistance > 0.0)) return;
 
     QVector<QPoint> points;
+    QVector<int> pointBands;
     for (int i = 0; i < m_values.size(); ++i) {
-        double xFrac = m_distances[i] / m_distances.last();
-        double yFrac = (m_values[i] - m_minValue) / valueRange;
+        if (!std::isfinite(m_values[i]))
+            continue;
+        const double xFrac = m_distances[i] / maxDistance;
+        const double yFrac = constantProfile ? 0.5 : (m_values[i] - m_minValue) / valueRange;
 
-        int px = chartRect.left() + static_cast<int>(xFrac * chartRect.width());
-        int py = chartRect.bottom() - static_cast<int>(yFrac * chartRect.height());
+        const int px = chartRect.left() + static_cast<int>(xFrac * chartRect.width());
+        const int py = chartRect.bottom() - static_cast<int>(yFrac * chartRect.height());
         points.append(QPoint(px, py));
+        pointBands.append(i);
     }
 
     painter.setPen(QPen(QColor(66, 133, 244), 2));
     for (int i = 0; i < points.size() - 1; ++i) {
-        painter.drawLine(points[i], points[i + 1]);
+        if (pointBands[i + 1] == pointBands[i] + 1)
+            painter.drawLine(points[i], points[i + 1]);
     }
+    for (const QPoint &point : points)
+        painter.drawEllipse(point, 2, 2);
 
     // Title
     painter.setPen(QColor(50, 50, 50));

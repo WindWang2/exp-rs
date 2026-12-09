@@ -20,12 +20,15 @@
 #include "qgsgcpcanvasitem.h"
 
 #include "qgsmapcanvas.h"
+#include "qgsrasterdataprovider.h"
 #include "qgsrasterlayer.h"
+#include "qgspoint.h"
 
 #include <QFont>
-#include <QFontMetricsF>
 #include <QPainter>
 #include <QString>
+
+#include <cmath>
 
 namespace
 {
@@ -110,8 +113,6 @@ void QgsGCPCanvasItem::paint( QPainter *p )
     f.setBold( true );
     p->setFont( f );
     const QString s = QString::number( mId );
-    const QFontMetricsF fm( f );
-    const QRectF textBox = fm.boundingRect( s );
     const QPointF origin( arm + 3.0, -arm + 2.0 );
     // Halo text
     p->setPen( QPen( QColor( 0, 0, 0, 180 ) ) );
@@ -121,7 +122,6 @@ void QgsGCPCanvasItem::paint( QPainter *p )
           p->drawText( origin + QPointF( dx, dy ), s );
     p->setPen( QPen( color ) );
     p->drawText( origin, s );
-    Q_UNUSED( textBox )
   }
 
   if ( mIsSource )
@@ -142,13 +142,11 @@ QRectF QgsGCPCanvasItem::boundingRect() const
 
   if ( mIsSource )
   {
-    const double rf = residualToScreenFactor();
-    const double rx = mResidual.x() * rf;
-    const double ry = mResidual.y() * rf;
-    residualLeft = std::min( residualLeft, rx - mResidualPen.widthF() );
-    residualRight = std::max( residualRight, rx + mResidualPen.widthF() );
-    residualTop = std::min( residualTop, ry - mResidualPen.widthF() );
-    residualBottom = std::max( residualBottom, ry + mResidualPen.widthF() );
+    const QPointF residualEnd = residualToScreenDisplacement();
+    residualLeft = std::min( residualLeft, residualEnd.x() - mResidualPen.widthF() );
+    residualRight = std::max( residualRight, residualEnd.x() + mResidualPen.widthF() );
+    residualTop = std::min( residualTop, residualEnd.y() - mResidualPen.widthF() );
+    residualBottom = std::max( residualBottom, residualEnd.y() + mResidualPen.widthF() );
   }
 
   return QRectF( QPointF( residualLeft, residualTop ),
@@ -234,27 +232,88 @@ void QgsGCPCanvasItem::drawResidualArrow( QPainter *p )
   if ( mResidual.isNull() )
     return;
 
-  const double rf = residualToScreenFactor();
   p->setPen( mResidualPen );
-  p->drawLine( QPointF( 0, 0 ), QPointF( mResidual.x() * rf, mResidual.y() * rf ) );
+  p->drawLine( QPointF( 0, 0 ), residualToScreenDisplacement() );
 }
 
-double QgsGCPCanvasItem::residualToScreenFactor() const
+QPointF QgsGCPCanvasItem::residualToScreenDisplacement() const
 {
-  if ( !mMapCanvas )
-    return 1.0;
+  if ( !mMapCanvas || mResidual.isNull() )
+    return QPointF();
 
-  const double mapUnitsPerScreenPixel = mMapCanvas->mapUnitsPerPixel();
-  if ( mapUnitsPerScreenPixel <= 0 )
-    return 1.0;
-  double mapUnitsPerRasterPixel = 1.0;
-
+  // Residuals are stored in source-image pixels (columns, rows), while the
+  // source canvas displays layer coordinates. Convert the displacement through
+  // the provider's image↔layer transform so anisotropic pixels, rotation and
+  // other affine terms are preserved. The unit-step Jacobian keeps a usable
+  // local direction for non-linear transforms when the transformed endpoint
+  // falls outside the provider's valid domain.
+  QPointF mapDisplacement( mResidual.x(), mResidual.y() );
+  QgsRasterLayer *rasterLayer = nullptr;
   const QList<QgsMapLayer *> canvasLayers = mMapCanvas->mapSettings().layers();
   if ( !canvasLayers.isEmpty() )
+    rasterLayer = qobject_cast<QgsRasterLayer *>( canvasLayers.first() );
+
+  bool transformedResidual = false;
+  if ( rasterLayer && rasterLayer->dataProvider() )
   {
-    if ( QgsRasterLayer *rl = qobject_cast<QgsRasterLayer *>( canvasLayers.first() ) )
-      mapUnitsPerRasterPixel = rl->rasterUnitsPerPixelX();
+    QgsRasterDataProvider *provider = rasterLayer->dataProvider();
+    auto finitePoint = []( const QgsPoint &point ) {
+      return !point.isEmpty() && std::isfinite( point.x() ) && std::isfinite( point.y() );
+    };
+
+    QgsPoint imageOrigin = provider->transformCoordinates(
+      QgsPoint( mWorldPos.x(), mWorldPos.y() ), QgsRasterDataProvider::TransformLayerToImage );
+    if ( !finitePoint( imageOrigin ) )
+    {
+      // Unreferenced images are shown directly in pixel space. Some providers
+      // have no inverse transform for them, in which case the canvas position
+      // is already the image position.
+      imageOrigin = QgsPoint( mWorldPos.x(), mWorldPos.y() );
+    }
+
+    const QgsPoint layerOrigin = provider->transformCoordinates(
+      imageOrigin, QgsRasterDataProvider::TransformImageToLayer );
+    const QgsPoint layerEnd = provider->transformCoordinates(
+      QgsPoint( imageOrigin.x() + mResidual.x(), imageOrigin.y() + mResidual.y() ),
+      QgsRasterDataProvider::TransformImageToLayer );
+
+    if ( finitePoint( layerOrigin ) && finitePoint( layerEnd ) )
+    {
+      mapDisplacement = QPointF( layerEnd.x() - layerOrigin.x(), layerEnd.y() - layerOrigin.y() );
+      transformedResidual = true;
+    }
+    else if ( finitePoint( layerOrigin ) )
+    {
+      const QgsPoint layerXStep = provider->transformCoordinates(
+        QgsPoint( imageOrigin.x() + 1.0, imageOrigin.y() ), QgsRasterDataProvider::TransformImageToLayer );
+      const QgsPoint layerYStep = provider->transformCoordinates(
+        QgsPoint( imageOrigin.x(), imageOrigin.y() + 1.0 ), QgsRasterDataProvider::TransformImageToLayer );
+      if ( finitePoint( layerXStep ) && finitePoint( layerYStep ) )
+      {
+        const QPointF xStep( layerXStep.x() - layerOrigin.x(), layerXStep.y() - layerOrigin.y() );
+        const QPointF yStep( layerYStep.x() - layerOrigin.x(), layerYStep.y() - layerOrigin.y() );
+        mapDisplacement = QPointF( mResidual.x() * xStep.x() + mResidual.y() * yStep.x(),
+                                   mResidual.x() * xStep.y() + mResidual.y() * yStep.y() );
+        transformedResidual = true;
+      }
+    }
   }
 
-  return mapUnitsPerRasterPixel / mapUnitsPerScreenPixel;
+  if ( !transformedResidual && rasterLayer )
+  {
+    // Last-resort legacy scale for providers without a coordinate transform.
+    double unitsPerRasterPixel = rasterLayer->rasterUnitsPerPixelX();
+    if ( !std::isfinite( unitsPerRasterPixel ) || unitsPerRasterPixel <= 0.0 )
+      unitsPerRasterPixel = 1.0;
+    mapDisplacement = QPointF( mResidual.x() * unitsPerRasterPixel,
+                               mResidual.y() * unitsPerRasterPixel );
+  }
+
+  // QgsMapToPixel already contains the canvas y-flip, scale and rotation.
+  // Differencing two transformed positions removes the translation and yields
+  // the arrow vector in the item's unrotated local screen coordinate system.
+  const QPointF canvasOrigin = toCanvasCoordinates( mWorldPos );
+  const QPointF canvasEnd = toCanvasCoordinates( QgsPointXY( mWorldPos.x() + mapDisplacement.x(),
+                                                            mWorldPos.y() + mapDisplacement.y() ) );
+  return canvasEnd - canvasOrigin;
 }

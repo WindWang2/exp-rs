@@ -35,13 +35,19 @@ void TimelineScrubberWidget::setTimelineDates( const std::vector<QString> &isoDa
 
 void TimelineScrubberWidget::setCurrentIndex( int index )
 {
+    commitCurrentIndex( index, true );
+}
+
+void TimelineScrubberWidget::commitCurrentIndex( int index, bool resetAccumulator )
+{
     if ( mDates.empty() )
         return;
     const int clamped = std::clamp( index, 0, static_cast<int>( mDates.size() ) - 1 );
     if ( clamped == mCurrentIndex )
         return;
     mCurrentIndex = clamped;
-    mFrameAccumulator = 0.0f;
+    if ( resetAccumulator )
+        mFrameAccumulator = 0.0f;
     update();
     emit dateChanged( mCurrentIndex, mDates[static_cast<std::size_t>( mCurrentIndex )] );
 }
@@ -73,7 +79,10 @@ void TimelineScrubberWidget::onTick()
         mFrameAccumulator -= kFramesPerSlice;
         if ( mCurrentIndex + 1 < static_cast<int>( mDates.size() ) )
         {
-            setCurrentIndex( mCurrentIndex + 1 );
+            // Playback advances are not user seeks: resetting the remainder
+            // here would cap high-speed playback at one slice per timer tick
+            // and silently discard all but the first subtracted slice.
+            commitCurrentIndex( mCurrentIndex + 1, false );
         }
         else
         {

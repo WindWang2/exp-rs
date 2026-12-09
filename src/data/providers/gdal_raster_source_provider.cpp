@@ -49,11 +49,8 @@ bool hasEnviHeaderSibling( const QString &path )
 {
   const QFileInfo info( path );
   const QString absolute = info.absoluteFilePath();
-  const QString stem = QDir( info.absolutePath() ).filePath( info.fileName() );
   return QFile::exists( absolute + QStringLiteral( ".hdr" ) ) ||
-         QFile::exists( absolute + QStringLiteral( ".HDR" ) ) ||
-         QFile::exists( stem + QStringLiteral( ".hdr" ) ) ||
-         QFile::exists( stem + QStringLiteral( ".HDR" ) );
+         QFile::exists( absolute + QStringLiteral( ".HDR" ) );
 }
 
 /// Resolve the ENVI binary data file for a `.hdr` selection. A `.hdr` is only a
@@ -62,11 +59,8 @@ bool hasEnviHeaderSibling( const QString &path )
 QString resolveEnviDataPath( const QString &path )
 {
   const QFileInfo info( path );
-  if ( info.suffix().toLower() != QStringLiteral( "hdr" ) &&
-       info.suffix().toLower() != QStringLiteral( "HDR" ) )
-  {
+  if ( info.suffix().toLower() != QStringLiteral( "hdr" ) )
     return path;
-  }
 
   const QString dir = info.absolutePath();
   const QString base = info.completeBaseName(); // strips the .hdr suffix
@@ -329,8 +323,16 @@ bool GdalRasterSourceProvider::supports( const SourceDescriptor &source ) const
   // Remote raster sources (STAC COGs, presigned URLs, extension-less asset
   // endpoints): skip the local ENVI-sibling existence probe and admit the
   // source so resolve() can content-probe (or defer the network open).
+  // Known vector suffixes stay unclaimed here: the OGR provider owns the
+  // honest "remote vector unsupported" refusal instead of a Missing Raster.
+  static const QStringList kVectorSuffixes{
+    QStringLiteral( "geojson" ), QStringLiteral( "json" ), QStringLiteral( "shp" ),
+    QStringLiteral( "gpkg" ), QStringLiteral( "kml" ), QStringLiteral( "gml" ),
+    QStringLiteral( "tab" ), QStringLiteral( "mif" ), QStringLiteral( "csv" ),
+    QStringLiteral( "geoparquet" ),
+  };
   if ( isRemoteRasterSource( source.canonicalSource ) )
-    return true;
+    return !kVectorSuffixes.contains( suffix );
 
   // Extensionless ENVI binary (GF_1 + GF_1.HDR) is also a local raster.
   return suffix.isEmpty() && hasEnviHeaderSibling( source.canonicalSource );

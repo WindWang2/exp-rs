@@ -33,6 +33,19 @@ int prefixedBy( const QString &path, const QString &prefix )
   return path.startsWith( prefix ) ? static_cast<int>( prefix.size() ) : -1;
 }
 
+/// True when a project-relative path carries an absolute/root component or a
+/// parent traversal segment. Resolution happens before the filesystem is
+/// touched, so even a syntactically valid "a/../b" escape is refused rather
+/// than normalized into a different target the author did not name.
+bool hasUnsafePathSegment( const QString &path )
+{
+  if ( QDir::isAbsolutePath( path ) || path.startsWith( QLatin1Char( '/' ) ) )
+    return true;
+  const QString normalized = QString( path ).replace( QLatin1Char( '\\' ), QLatin1Char( '/' ) );
+  const QStringList parts = normalized.split( QLatin1Char( '/' ), Qt::SkipEmptyParts );
+  return parts.contains( QStringLiteral( ".." ) );
+}
+
 } // namespace
 
 QString LabSpecError::toString() const
@@ -554,7 +567,8 @@ QString defaultLabDirectory()
 
 Json::Value resolveLabParamPaths( const Json::Value &params,
                                   const QString &labId,
-                                  const std::function<QString( const QString &, PathRole )> &resolve )
+                                  const std::function<QString( const QString &, PathRole )> &resolve,
+                                  QStringList *errors )
 {
   if ( !resolve || params.isNull() )
     return params;
@@ -566,11 +580,25 @@ Json::Value resolveLabParamPaths( const Json::Value &params,
       const QString value = stdToQString( node.asString() );
       int cut = prefixedBy( value, QStringLiteral( "data/" ) );
       if ( cut > 0 )
+      {
+        if ( hasUnsafePathSegment( value ) )
+        {
+          if ( errors )
+            errors->append( QStringLiteral( "unsafe input path '%1': parent traversal is not allowed" ).arg( value ) );
+          return node;
+        }
         return Json::Value( resolve( value, PathRole::Input ).toStdString() );
+      }
       cut = prefixedBy( value, QStringLiteral( "outputs/" ) );
       if ( cut > 0 )
       {
         const QString relative = value.mid( cut );
+        if ( hasUnsafePathSegment( relative ) )
+        {
+          if ( errors )
+            errors->append( QStringLiteral( "unsafe output path '%1': parent traversal is not allowed" ).arg( value ) );
+          return node;
+        }
         return Json::Value( resolve( QStringLiteral( "output/labs/%1/%2" ).arg( labId, relative ),
                                      PathRole::Output )
                               .toStdString() );

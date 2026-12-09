@@ -1016,7 +1016,11 @@ Result<double> boundaryFScore( const QVector<qint64> &truthBoundary,
                                double tolerancePx )
 {
     using ResultT = Result<double>;
-    if ( imageWidth <= 0 || tolerancePx < 0.0 )
+    // ceil(tolerancePx) is converted to int below. NaN violates every ordered
+    // comparison and very large finite values overflow that conversion, so
+    // both must be rejected explicitly before the cast.
+    if ( imageWidth <= 0 || !std::isfinite( tolerancePx ) || tolerancePx < 0.0 ||
+         tolerancePx > double( std::numeric_limits<int>::max() ) )
     {
         return ResultT::failure( Diagnostic{ QStringLiteral( "evaluation.invalid" ),
                                              QStringLiteral( "bad boundary inputs" ),
@@ -1178,6 +1182,25 @@ Result<void> EvaluationProtocol::validate() const
         return fail( QStringLiteral( "protocol requires dataset version + split manifest" ) );
     if ( m_subset.isEmpty() )
         return fail( QStringLiteral( "protocol requires a subset" ) );
+    // The subset is a controlled vocabulary (case-sensitive): train,
+    // validation, test, or fold:<non-negative integer>. A typo such as
+    // "Test" must fail here — silently accepting it bypasses protected-test
+    // gates. Fold indices are 0-based across the split engine
+    // (SplitManifest::materializeFold / test_d19_foundry_benchmark_chain
+    // pin "fold:0" as the first held-out fold), so zero is a valid index.
+    bool subsetValid = m_subset == QLatin1String( "train" ) ||
+                       m_subset == QLatin1String( "validation" ) ||
+                       m_subset == QLatin1String( "test" );
+    if ( !subsetValid && m_subset.startsWith( QLatin1String( "fold:" ) ) )
+    {
+        const QString fold = m_subset.mid( 5 );
+        bool digits = !fold.isEmpty();
+        for ( const QChar &ch : fold )
+            digits = digits && ch.isDigit();
+        subsetValid = digits;
+    }
+    if ( !subsetValid )
+        return fail( QStringLiteral( "subset must be train|validation|test|fold:<non-negative integer>" ) );
     // qIsFinite first: every ordered comparison against NaN is false, so the
     // range checks alone would let NaN through — and toJson serializes NaN as
     // null, which fromJson reads back as the default. A round-trip must not
@@ -1309,10 +1332,38 @@ Result<MetricRecord> MetricRecord::fromJson( const QJsonObject &json )
     if ( !protocol )
         return ResultT::failure( protocol.diagnostics() );
     record.protocol = protocol.value();
+    if ( json.contains( QStringLiteral( "metrics" ) ) &&
+         !json.value( QStringLiteral( "metrics" ) ).isObject() )
+    {
+        return ResultT::failure( Diagnostic{ QStringLiteral( "evaluation.invalid" ),
+                                             QStringLiteral( "metric record 'metrics' must be an object" ),
+                                             DiagnosticSeverity::Error } );
+    }
+    if ( json.contains( QStringLiteral( "metrics_hash" ) ) &&
+         !json.value( QStringLiteral( "metrics_hash" ) ).isString() )
+    {
+        return ResultT::failure( Diagnostic{ QStringLiteral( "evaluation.invalid" ),
+                                             QStringLiteral( "metric record 'metrics_hash' must be a string" ),
+                                             DiagnosticSeverity::Error } );
+    }
     record.metrics = json.value( QStringLiteral( "metrics" ) ).toObject();
     record.metricsHash = json.value( QStringLiteral( "metrics_hash" ) ).toString();
-    record.metricsSchemaVersion =
-        json.value( QStringLiteral( "metrics_schema_version" ) ).toInteger( 1 );
+    record.metricsSchemaVersion = 1;
+    if ( json.contains( QStringLiteral( "metrics_schema_version" ) ) )
+    {
+        const QJsonValue version = json.value( QStringLiteral( "metrics_schema_version" ) );
+        if ( !version.isDouble() || !std::isfinite( version.toDouble() ) ||
+             std::floor( version.toDouble() ) != version.toDouble() ||
+             version.toDouble() < double( std::numeric_limits<qint64>::min() ) ||
+             version.toDouble() >= 9223372036854775808.0 )
+        {
+            return ResultT::failure( Diagnostic{
+                QStringLiteral( "evaluation.version" ),
+                QStringLiteral( "metrics_schema_version must be an integer" ),
+                DiagnosticSeverity::Error } );
+        }
+        record.metricsSchemaVersion = qint64( version.toDouble() );
+    }
     // Layout contract (evaluation.h): readers refuse foreign versions rather
     // than silently reinterpreting documents. A missing key reads as v1 —
     // records written before the field existed stay readable.

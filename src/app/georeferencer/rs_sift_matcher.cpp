@@ -222,6 +222,12 @@ RsSiftMatcher::Result RsSiftMatcher::run( const QString &srcRaster,
   if ( mFb && mFb->isCanceled() ) { r.errorMessage = QStringLiteral( "cancelled" ); return r; }
   if ( mFb ) mFb->setProgress( 100.0 );
 
+  if ( mask.empty() || mask.size() != matches.size() )
+  {
+    r.errorMessage = QStringLiteral( "Homography estimation failed" );
+    return r;
+  }
+
   int inlierCount = 0;
   for ( size_t i = 0; i < mask.size(); ++i )
   {
@@ -240,9 +246,20 @@ RsSiftMatcher::Result RsSiftMatcher::run( const QString &srcRaster,
     r.inliers.append( mm );
     ++inlierCount;
   }
-  r.inlierRatio = matches.empty()
+  r.inlierRatio = r.totalMatches <= 0
                     ? 0.0
-                    : double( inlierCount ) / double( matches.size() );
+                    : double( inlierCount ) / double( r.totalMatches );
+  if ( inlierCount == 0 )
+  {
+    r.errorMessage = QStringLiteral( "Homography estimation found no inliers" );
+    return r;
+  }
+  if ( r.inlierRatio < params.minInlierRatio )
+  {
+    r.errorMessage = QStringLiteral( "Inlier ratio %1 is below the minimum %2" )
+                       .arg( r.inlierRatio ).arg( params.minInlierRatio );
+    return r;
+  }
   SICNU_LOG_INFO( SicnuLogTags::Georeferencing, QString( "SIFT matching completed: %1 matches, %2 inliers (%3%)" )
     .arg( r.totalMatches ).arg( inlierCount ).arg( static_cast<int>( r.inlierRatio * 100 ) ) );
   return r;

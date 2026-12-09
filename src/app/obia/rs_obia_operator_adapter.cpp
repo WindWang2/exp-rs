@@ -6,9 +6,12 @@
 #include "rs_segment_map.h"
 
 #include <QFile>
+#include <QFileInfo>
 #include <QObject>
 #include <QStringList>
 #include <QTextStream>
+
+#include <cmath>
 
 namespace RsObiaOperatorAdapter
 {
@@ -305,15 +308,57 @@ bool parseFeaturesCsv( const QString &csvPath,
         cols.glcmHomogeneity.append( colIndex( QStringLiteral( "glcm_homogeneity" ) + suffix ) );
     }
 
-    const auto valueAt = []( const QStringList &row, int col, double defaultValue ) {
-        if ( col < 0 || col >= row.size() )
-            return defaultValue;
-        return row.at( col ).toDouble();
+    const QStringList shapeColumns = {
+        QStringLiteral( "area" ), QStringLiteral( "perimeter" ), QStringLiteral( "shape_index" ),
+        QStringLiteral( "compactness" ), QStringLiteral( "rectangularity" ), QStringLiteral( "aspect_ratio" )
     };
-    const auto vectorAt = [&]( const QStringList &row, const QVector<int> &colsB ) {
+    for ( const QString &name : shapeColumns )
+    {
+        if ( colIndex( name ) < 0 )
+        {
+            if ( error )
+                *error = QObject::tr( "Features CSV is missing required column %1" ).arg( name );
+            return false;
+        }
+    }
+    const QStringList perBandPrefixes = {
+        QStringLiteral( "mean" ), QStringLiteral( "stddev" ), QStringLiteral( "min" ), QStringLiteral( "max" ),
+        QStringLiteral( "glcm_contrast" ), QStringLiteral( "glcm_correlation" ),
+        QStringLiteral( "glcm_energy" ), QStringLiteral( "glcm_homogeneity" )
+    };
+    for ( int b = 1; b <= bands; ++b )
+    {
+        for ( const QString &prefix : perBandPrefixes )
+        {
+            const QString name = prefix + QStringLiteral( "_b%1" ).arg( b );
+            if ( colIndex( name ) < 0 )
+            {
+                if ( error )
+                    *error = QObject::tr( "Features CSV is missing required column %1" ).arg( name );
+                return false;
+            }
+        }
+    }
+
+    const auto valueAt = []( const QStringList &row, int col, bool &ok ) {
+        if ( col < 0 || col >= row.size() )
+        {
+            ok = false;
+            return 0.0;
+        }
+        bool converted = false;
+        const double value = row.at( col ).toDouble( &converted );
+        if ( !converted || !std::isfinite( value ) )
+        {
+            ok = false;
+            return 0.0;
+        }
+        return value;
+    };
+    const auto vectorAt = [&]( const QStringList &row, const QVector<int> &colsB, bool &ok ) {
         QVector<double> v( colsB.size() );
         for ( int b = 0; b < colsB.size(); ++b )
-            v[b] = valueAt( row, colsB[b], 0.0 );
+            v[b] = valueAt( row, colsB[b], ok );
         return v;
     };
 
@@ -326,24 +371,38 @@ bool parseFeaturesCsv( const QString &csvPath,
                 *error = QObject::tr( "Malformed features CSV row %1" ).arg( i + 1 );
             return false;
         }
-        const quint32 segId = row.at( idCol ).toUInt();
+        bool idOk = false;
+        const quint32 segId = row.at( idCol ).toUInt( &idOk );
+        if ( !idOk )
+        {
+            if ( error )
+                *error = QObject::tr( "Features CSV row %1 has a non-numeric segment_id" ).arg( i + 1 );
+            return false;
+        }
         if ( segId == 0 )
             continue;
+        bool rowOk = true;
         RsSegmentFeatures::SegmentStat stat;
-        stat.area = valueAt( row, cols.area, 0.0 );
-        stat.perimeter = valueAt( row, cols.perimeter, 0.0 );
-        stat.shapeIndex = valueAt( row, cols.shapeIndex, 0.0 );
-        stat.compactness = valueAt( row, cols.compactness, 0.0 );
-        stat.rectangularity = valueAt( row, cols.rectangularity, 0.0 );
-        stat.aspectRatio = valueAt( row, cols.aspectRatio, 0.0 );
-        stat.mean = vectorAt( row, cols.mean );
-        stat.stddev = vectorAt( row, cols.stddev );
-        stat.min = vectorAt( row, cols.min );
-        stat.max = vectorAt( row, cols.max );
-        stat.glcmContrast = vectorAt( row, cols.glcmContrast );
-        stat.glcmCorrelation = vectorAt( row, cols.glcmCorrelation );
-        stat.glcmEnergy = vectorAt( row, cols.glcmEnergy );
-        stat.glcmHomogeneity = vectorAt( row, cols.glcmHomogeneity );
+        stat.area = valueAt( row, cols.area, rowOk );
+        stat.perimeter = valueAt( row, cols.perimeter, rowOk );
+        stat.shapeIndex = valueAt( row, cols.shapeIndex, rowOk );
+        stat.compactness = valueAt( row, cols.compactness, rowOk );
+        stat.rectangularity = valueAt( row, cols.rectangularity, rowOk );
+        stat.aspectRatio = valueAt( row, cols.aspectRatio, rowOk );
+        stat.mean = vectorAt( row, cols.mean, rowOk );
+        stat.stddev = vectorAt( row, cols.stddev, rowOk );
+        stat.min = vectorAt( row, cols.min, rowOk );
+        stat.max = vectorAt( row, cols.max, rowOk );
+        stat.glcmContrast = vectorAt( row, cols.glcmContrast, rowOk );
+        stat.glcmCorrelation = vectorAt( row, cols.glcmCorrelation, rowOk );
+        stat.glcmEnergy = vectorAt( row, cols.glcmEnergy, rowOk );
+        stat.glcmHomogeneity = vectorAt( row, cols.glcmHomogeneity, rowOk );
+        if ( !rowOk )
+        {
+            if ( error )
+                *error = QObject::tr( "Features CSV row %1 contains a non-numeric or non-finite value" ).arg( i + 1 );
+            return false;
+        }
         stats.insert( segId, stat );
     }
     if ( stats.isEmpty() && error )
@@ -392,20 +451,58 @@ bool parseUncertaintyCsv( const QString &csvPath,
 {
     uncertainties.clear();
     predictedClasses.clear();
+    // A missing sidecar is a valid empty result (unsupervised methods may
+    // produce no entropies), but an existing path that cannot be opened is an
+    // input error rather than an empty result.
+    const QFileInfo sidecarInfo( csvPath );
+    if ( !sidecarInfo.exists() )
+        return true;
+    if ( !sidecarInfo.isFile() )
+    {
+        if ( error )
+            *error = QObject::tr( "Uncertainty sidecar is not a file: %1" ).arg( csvPath );
+        return false;
+    }
+
     const QStringList lines = readCsvLines( csvPath, error );
     if ( lines.isEmpty() )
-        return true; // empty sidecar (e.g. unsupervised) is not an error
+        return !( error && !error->isEmpty() );
+
+    const QStringList header = lines.first().split( ',' );
+    const int idCol = header.indexOf( QStringLiteral( "segment_id" ) );
+    const int entropyCol = header.indexOf( QStringLiteral( "entropy" ) );
+    const int classCol = header.indexOf( QStringLiteral( "class_id" ) );
+    if ( idCol < 0 || entropyCol < 0 || classCol < 0 )
+    {
+        if ( error )
+            *error = QObject::tr( "Uncertainty CSV must have segment_id,entropy,class_id columns" );
+        return false;
+    }
+
     for ( int i = 1; i < lines.size(); ++i )
     {
         const QStringList row = lines.at( i ).split( ',' );
-        if ( row.size() < 2 )
-            continue;
-        const quint32 segId = row.at( 0 ).toUInt();
-        if ( segId != 0 )
+        const int requiredSize = ( std::max )( idCol, ( std::max )( entropyCol, classCol ) ) + 1;
+        if ( row.size() < requiredSize )
         {
-            uncertainties.insert( segId, row.at( 1 ).toDouble() );
-            predictedClasses.insert( segId, row.size() >= 3 ? row.at( 2 ).toInt() : 0 );
+            if ( error )
+                *error = QObject::tr( "Malformed uncertainty CSV row %1" ).arg( i + 1 );
+            return false;
         }
+        bool idOk = false;
+        bool entropyOk = false;
+        bool classOk = false;
+        const quint32 segId = row.at( idCol ).toUInt( &idOk );
+        const double entropy = row.at( entropyCol ).toDouble( &entropyOk );
+        const int classId = row.at( classCol ).toInt( &classOk );
+        if ( !idOk || segId == 0 || !entropyOk || !std::isfinite( entropy ) || !classOk )
+        {
+            if ( error )
+                *error = QObject::tr( "Uncertainty CSV row %1 contains a non-numeric or non-finite value" ).arg( i + 1 );
+            return false;
+        }
+        uncertainties.insert( segId, entropy );
+        predictedClasses.insert( segId, classId );
     }
     return true;
 }

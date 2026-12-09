@@ -19,6 +19,7 @@
 #include "processing/gdal/gdal_dataset_wrapper.h"
 
 #include <cmath>
+#include <limits>
 #include <cpl_conv.h>
 #include <cpl_string.h>
 #include <cstdio>
@@ -266,8 +267,18 @@ QgsImageWarper::Result QgsImageWarper::warpFile(
     const double maxY = adfGeoTransform[3];
     const double minY = adfGeoTransform[3] + adfGeoTransform[5] * destLines;
 
-    destPixels = ( int ) ( ( ( maxX - minX ) / destResX ) + 0.5 );
-    destLines = ( int ) ( ( ( minY - maxY ) / destResY ) + 0.5 );
+    const double destPixelsD = ( maxX - minX ) / destResX;
+    const double destLinesD = ( minY - maxY ) / destResY;
+    constexpr double kMaxDestDimension = static_cast<double>( std::numeric_limits<int>::max() - 1 );
+    if ( !std::isfinite( destPixelsD ) || !std::isfinite( destLinesD )
+         || destPixelsD < 0.5 || destLinesD < 0.5
+         || destPixelsD > kMaxDestDimension || destLinesD > kMaxDestDimension )
+    {
+      QgsDebugError( u"Requested pixel size produces an invalid or unrepresentable warp output dimension."_s );
+      return QgsImageWarper::Result::InvalidParameters;
+    }
+    destPixels = static_cast<int>( destPixelsD + 0.5 );
+    destLines = static_cast<int>( destLinesD + 0.5 );
     adfGeoTransform[0] = minX;
     adfGeoTransform[3] = maxY;
     adfGeoTransform[1] = destResX;
@@ -296,9 +307,9 @@ QgsImageWarper::Result QgsImageWarper::warpFile(
 
   // Initialize and execute the warp operation.
   GDALWarpOperation oOperation;
-  oOperation.Initialize( psWarpOptions.get() );
-
-  eErr = oOperation.ChunkAndWarpImage( 0, 0, destPixels, destLines );
+  eErr = oOperation.Initialize( psWarpOptions.get() );
+  if ( eErr == CE_None )
+    eErr = oOperation.ChunkAndWarpImage( 0, 0, destPixels, destLines );
 
   destroyGeoToPixelTransform( psWarpOptions->pTransformerArg );
   psWarpOptions.reset();

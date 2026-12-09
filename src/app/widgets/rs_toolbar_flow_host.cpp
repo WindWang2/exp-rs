@@ -1,5 +1,6 @@
 #include "widgets/rs_toolbar_flow_host.h"
 
+#include <QApplication>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QHash>
@@ -308,7 +309,11 @@ void RsToolbarFlowHost::reflow()
 
 int RsToolbarFlowHost::insertIndexAt( const QPoint &posInHost ) const
 {
-  // Order by visual left-to-right, top-to-bottom: map drop point to slot index.
+  // Order slots are reading-order positions, but the drop target is
+  // two-dimensional: y first selects the visual row, x then selects the
+  // insertion edge nearest a chip centre on that row. This keeps releases in
+  // the spacing between chips (or past the row edge) from falling through to
+  // the end of the whole order.
   QList<const Chip *> items;
   for ( const Chip &c : m_chips )
   {
@@ -324,22 +329,30 @@ int RsToolbarFlowHost::insertIndexAt( const QPoint &posInHost ) const
   if ( items.isEmpty() )
     return 0;
 
-  // Drop past the right of a chip → after it; above mid of row uses geometric order.
+  const int rowH = qMax( 1, rowHeight() );
+  const int targetRow = qBound( 0, posInHost.y() / rowH, kMaxRows - 1 );
+  QList<int> rowIndices[kMaxRows];
   for ( int i = 0; i < items.size(); ++i )
   {
-    const QRect g = items.at( i )->frame->geometry();
-    if ( posInHost.y() < g.center().y() - rowHeight() / 2 && i == 0 )
-      return 0;
-    // Same row-ish: if cursor left of center, insert before
-    if ( g.contains( posInHost ) )
-    {
-      if ( posInHost.x() < g.center().x() )
-        return i;
-      return i + 1;
-    }
+    const int itemRow = qBound( 0, items.at( i )->frame->geometry().y() / rowH, kMaxRows - 1 );
+    rowIndices[itemRow].append( i );
   }
-  // Below/after all
-  return items.size();
+
+  const QList<int> &targetRowIndices = rowIndices[targetRow];
+  if ( targetRowIndices.isEmpty() )
+  {
+    // The flow remains adaptive (width still decides whether a second row is
+    // needed), but a release in an unoccupied lower row means "after the
+    // current row content" rather than an arbitrary hit-test miss.
+    return targetRow == 0 ? 0 : items.size();
+  }
+
+  for ( const int index : targetRowIndices )
+  {
+    if ( posInHost.x() < items.at( index )->frame->geometry().center().x() )
+      return index;
+  }
+  return targetRowIndices.last() + 1;
 }
 
 void RsToolbarFlowHost::resizeEvent( QResizeEvent *event )
@@ -384,7 +397,9 @@ bool RsToolbarFlowHost::eventFilter( QObject *watched, QEvent *event )
       {
         m_dragging = true;
         m_dragChip = chip;
-        m_dragOffset = me->globalPosition().toPoint();
+        m_dragPressGlobal = me->globalPosition().toPoint();
+        m_dragOffset = chip->frame ? chip->frame->mapFromGlobal( m_dragPressGlobal )
+                                   : QPoint( kGripW / 2, rowHeight() / 2 );
         if ( chip->frame )
           chip->frame->raise();
         return true;
@@ -411,10 +426,11 @@ bool RsToolbarFlowHost::eventFilter( QObject *watched, QEvent *event )
       }
       if ( m_dragging && m_dragChip && m_dragChip->frame && ( me->buttons() & Qt::LeftButton ) )
       {
-        // Follow cursor within host bounds (visual feedback).
+        // Follow the cursor within host bounds while preserving the exact
+        // pointer-to-frame offset captured at press (visual feedback only).
         const QPoint local = mapFromGlobal( me->globalPosition().toPoint() );
-        int nx = qBound( 0, local.x() - kGripW, qMax( 0, width() - m_dragChip->frame->width() ) );
-        int ny = qBound( 0, local.y() - rowHeight() / 2, qMax( 0, ( kMaxRows - 1 ) * rowHeight() ) );
+        int nx = qBound( 0, local.x() - m_dragOffset.x(), qMax( 0, width() - m_dragChip->frame->width() ) );
+        int ny = qBound( 0, local.y() - m_dragOffset.y(), qMax( 0, ( kMaxRows - 1 ) * rowHeight() ) );
         // Snap y to row
         ny = ( ny >= rowHeight() / 2 ) ? rowHeight() : 0;
         m_dragChip->frame->move( nx, ny );
@@ -438,7 +454,21 @@ bool RsToolbarFlowHost::eventFilter( QObject *watched, QEvent *event )
       }
       if ( m_dragging && m_dragChip )
       {
-        const QPoint local = mapFromGlobal( me->globalPosition().toPoint() );
+        const QPoint releaseGlobal = me->globalPosition().toPoint();
+        const bool draggedFarEnough =
+          ( releaseGlobal - m_dragPressGlobal ).manhattanLength() >= QApplication::startDragDistance();
+        if ( !draggedFarEnough )
+        {
+          // A press/release on the grip is a click, not a request to move the
+          // chip to the fallback end slot. reflow() also restores any small
+          // visual-follow displacement that happened before the release.
+          m_dragging = false;
+          m_dragChip = nullptr;
+          reflow();
+          return true;
+        }
+
+        const QPoint local = mapFromGlobal( releaseGlobal );
         const int insertAt = insertIndexAt( local );
 
         // Rebuild order indices among visible chips.

@@ -21,6 +21,15 @@
 // never scans beyond what the spec pins — bounded sampling is the probe
 // implementation's contract (verify_context.h).
 //
+// Current production-wiring scope (kept honest deliberately): the only
+// in-tree production evaluator call is the teaching lab evidence composer,
+// which attaches artifact/grid probes and uses artifact.exists,
+// artifact.type and artifact.grid. The state/relational/provenance/
+// reproducibility/cross-output evaluators are implemented authority for
+// embedders that attach the matching provider seams, but no workflow node
+// postcondition or task-summary producer wires them yet; evaluateCheck and
+// evaluate are library entry points, not evidence of that integration.
+//
 
 #include <string>
 

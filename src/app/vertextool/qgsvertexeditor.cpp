@@ -306,11 +306,14 @@ bool QgsVertexEditorModel::setData( const QModelIndex &index, const QVariant &va
   const QgsPoint p( Qgis::WkbType::PointZM, x, y, z, m );
 
   mLockedFeature->layer()->beginEditCommand( QObject::tr( "Moved vertices" ) );
-  mLockedFeature->layer()->moveVertex( p, mLockedFeature->featureId(), index.row() );
-  mLockedFeature->layer()->endEditCommand();
+  const bool moved = mLockedFeature->layer()->moveVertex( p, mLockedFeature->featureId(), index.row() );
+  if ( moved )
+    mLockedFeature->layer()->endEditCommand();
+  else
+    mLockedFeature->layer()->destroyEditCommand();
   mLockedFeature->layer()->triggerRepaint();
 
-  return false;
+  return moved;
 }
 
 Qt::ItemFlags QgsVertexEditorModel::flags( const QModelIndex &index ) const
@@ -359,7 +362,11 @@ double QgsVertexEditorModel::getWeightForVertex( int row ) const
   const QgsVertexEntry *entry = mLockedFeature->vertexMap().at( row );
   const QgsVertexId vid = entry->vertexId();
 
+  if ( !mLockedFeature->geometry() )
+    return -1.0;
   const QgsAbstractGeometry *geom = mLockedFeature->geometry()->constGet();
+  if ( !geom )
+    return -1.0;
   int localIndex = 0;
   const QgsNurbsCurve *nurbs = QgsNurbsUtils::findNurbsCurveForVertex( geom, vid, localIndex );
 
@@ -471,7 +478,8 @@ void QgsVertexEditorWidget::updateEditor( QgsLockedFeature *lockedFeature )
   {
     mStackedWidget->setCurrentWidget( mPageTable );
 
-    connect( mLockedFeature, &QgsLockedFeature::selectionChanged, this, &QgsVertexEditorWidget::updateTableSelection );
+    connect( mLockedFeature, &QgsLockedFeature::selectionChanged, this,
+             &QgsVertexEditorWidget::updateTableSelection, Qt::UniqueConnection );
 
     if ( mLockedFeature->layer() )
     {

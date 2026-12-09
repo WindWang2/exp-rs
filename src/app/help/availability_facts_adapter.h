@@ -26,15 +26,7 @@ class AvailabilityFactsAdapter
     /// Composes the fact list for @p commandId against @p snapshot.
     static sicnu::help::AvailabilityExplanation explain( const SelectionContextSnapshot &snapshot,
                                                          const QString &commandId );
-
-    /// One requirement row: display label + the ContextRules predicate that
-    /// decides it. Exposed because the fact tables are authored in the .cpp
-    /// (anonymous-namespace free functions own the per-command tables).
-    struct Requirement
-    {
-        const char *label;                  ///< 中文事实描述
-        bool ( *predicate )( const SelectionContextSnapshot & );
-    };
 };
+
 
 } // namespace sicnu::app

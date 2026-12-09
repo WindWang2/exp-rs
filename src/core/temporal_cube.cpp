@@ -548,9 +548,25 @@ std::shared_ptr<TemporalCubeImpl> TemporalCubeImpl::open( const std::vector<QStr
                                .arg( path, QString::fromUtf8( e.what() ) ) );
         }
         // Canonical metadata (bands, instant) comes from one inspect pass;
-        // the reader handle below is the pixel channel.
-        const sicnu::geo::RasterMetadata meta =
-            sicnu::geo::inspectRaster( path.toStdString() );
+        // the reader handle below is the pixel channel. inspectRaster is
+        // contractually throwing (GeoError); open()'s public contract is a
+        // null result plus typed `why`, so the exception boundary must be
+        // here rather than leaking through TemporalCube::open.
+        sicnu::geo::RasterMetadata meta;
+        try
+        {
+            meta = sicnu::geo::inspectRaster( path.toStdString() );
+        }
+        catch ( const std::exception &e )
+        {
+            return refuse( QStringLiteral( "TemporalCube: cannot inspect scene '%1': %2" )
+                               .arg( path, QString::fromUtf8( e.what() ) ) );
+        }
+        catch ( ... )
+        {
+            return refuse( QStringLiteral( "TemporalCube: cannot inspect scene '%1': unknown error" )
+                               .arg( path ) );
+        }
         if ( meta.width < 1 || meta.height < 1 || meta.bandCount < 1 )
             return refuse( QStringLiteral( "TemporalCube: scene '%1' has an empty raster grid" )
                                .arg( path ) );

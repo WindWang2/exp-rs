@@ -118,7 +118,9 @@ QgsAvoidIntersectionsOperation::Result QgsAvoidIntersectionsOperation::apply( Qg
     }
 
     case Qgis::GeometryOperationResult::InvalidBaseGeometry:
-      result.geometryHasChanged = true;
+      // The operation may return the input geometry unchanged in this case.
+      // Keep geometryHasChanged false so callers still apply their own
+      // topological-point handling instead of assuming avoidIntersections did it.
       emit messageEmitted( tr( "At least one geometry intersected is invalid. These geometries must be manually repaired." ), Qgis::MessageLevel::Warning );
       break;
 

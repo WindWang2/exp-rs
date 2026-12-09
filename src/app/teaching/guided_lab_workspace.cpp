@@ -128,9 +128,15 @@ GuidedLabWorkspace::GuidedLabWorkspace( QWidget *parent )
   connect( m_submitHumanBtn, &QPushButton::clicked, this, [this]() {
     const auto *cur = m_tl.current();
     if ( !cur ) return;
-    m_stepDrafts.insert( stepDraftKey( cur->stepId ), m_humanInput->toPlainText() );
+    const QString evidence = m_humanInput->toPlainText();
+    if ( evidence.trimmed().isEmpty() )
+    {
+      m_feedbackView->setPlainText( tr( "Manual evidence is empty; write the required observation/reflection before submitting." ) );
+      return;
+    }
+    m_stepDrafts.insert( stepDraftKey( cur->stepId ), evidence );
     flushDrafts(); // explicit submission is durable evidence (NOT a pass)
-    emit humanEvidenceSubmitted( QString::fromStdString( cur->stepId ), m_humanInput->toPlainText() );
+    emit humanEvidenceSubmitted( QString::fromStdString( cur->stepId ), evidence );
   } );
   connect( m_validateBtn, &QPushButton::clicked, this, &GuidedLabWorkspace::validateRequested );
   connect( m_exportBtn, &QPushButton::clicked, this, &GuidedLabWorkspace::exportCapsuleRequested );
@@ -535,8 +541,13 @@ void GuidedLabWorkspace::showCurrent()
   Json::StreamWriterBuilder b;
   b["indentation"] = "  ";
   m_paramsView->setPlainText( QString::fromStdString( Json::writeString( b, cur->paramsDisplay ) ) );
-  m_humanInput->setEnabled( cur->humanRequired || cur->kind == "reflection" );
-  m_runBtn->setEnabled( !cur->operatorId.empty() || cur->humanRequired );
+  const bool manualEvidenceStep = cur->humanRequired || cur->kind == "reflection";
+  m_humanInput->setEnabled( manualEvidenceStep );
+  m_submitHumanBtn->setEnabled( manualEvidenceStep );
+  m_runBtn->setEnabled( !cur->operatorId.empty() );
+  m_runBtn->setToolTip( cur->operatorId.empty()
+                          ? tr( "This manual/reflection step has no operator to open; enter evidence below instead." )
+                          : QString() );
   m_prevBtn->setEnabled( m_tl.previous() != nullptr );
   m_nextBtn->setEnabled( m_tl.next() != nullptr );
   // A live step re-arms the grading affordances the fail-closed branch

@@ -72,6 +72,9 @@ private:
     QVBoxLayout *m_mainLayout = nullptr;
     QSize m_iconSize{ 48, 48 };
     QIcon m_icon;
+    /// User-owned CTA visibility intent; the button is shown only when this
+    /// intent allows it and the action has nonempty text.
+    bool m_actionVisible = true;
 };
 
 } // namespace sicnu

@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <vector>
 
@@ -281,6 +282,14 @@ RsTemplateMatcher::Result RsTemplateMatcher::run( const QString &srcRaster,
 
   const int halfT = params.templateSize / 2;
   const int searchHalf = params.searchRadiusPx;
+  if ( params.templateSize <= 0 || searchHalf < 0
+       || searchHalf > ( std::numeric_limits<int>::max() - 1 ) / 2 )
+  {
+    GDALClose( srcDs );
+    GDALClose( refDs );
+    r.errorMessage = QStringLiteral( "Invalid template matching window parameters" );
+    return r;
+  }
   r.attempted = int( seeds.size() );
 
   for ( int i = 0; i < seeds.size(); ++i )
@@ -295,6 +304,10 @@ RsTemplateMatcher::Result RsTemplateMatcher::run( const QString &srcRaster,
 
     const double sx = seeds[i].x();
     const double sy = seeds[i].y();
+    if ( !std::isfinite( sx ) || !std::isfinite( sy )
+         || sx < std::numeric_limits<int>::min() + 1.0 || sx > std::numeric_limits<int>::max() - 1.0
+         || sy < std::numeric_limits<int>::min() + 1.0 || sy > std::numeric_limits<int>::max() - 1.0 )
+      continue;
     const int sc = int( std::lround( sx ) );
     const int sr = int( std::lround( sy ) );
     if ( sc < halfT || sr < halfT || sc + halfT >= srcW || sr + halfT >= srcH )
@@ -324,6 +337,14 @@ RsTemplateMatcher::Result RsTemplateMatcher::run( const QString &srcRaster,
     if ( !worldToPixel( refGt, wx, wy, predCol, predRow ) )
       continue;
 
+    // Reject non-finite or implausibly remote predictions before narrowing.
+    // A prediction outside this broad overlap envelope cannot produce a
+    // search window intersecting the REF raster; keeping only the envelope
+    // also makes the integer window arithmetic below overflow-free.
+    if ( !std::isfinite( predCol ) || !std::isfinite( predRow )
+         || predCol < -double( searchHalf ) - 2.0 || predCol > double( refW ) + searchHalf + 2.0
+         || predRow < -double( searchHalf ) - 2.0 || predRow > double( refH ) + searchHalf + 2.0 )
+      continue;
     const int pc = int( std::lround( predCol ) );
     const int pr = int( std::lround( predRow ) );
     const int x0 = pc - searchHalf;

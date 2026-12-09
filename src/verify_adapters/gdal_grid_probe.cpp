@@ -70,6 +70,8 @@ std::optional<sicnu::verify::GridInfo> GdalGridProbe::grid( const std::string &p
         return info;
     }
 
+    if ( metadata.bands.empty() )
+        return std::nullopt; // inconsistent metadata: bandCount positive but no band records
     const sicnu::geo::BandInfo &band = metadata.bands.front();
     const int windowW = std::min( metadata.width, mSamplingAxis );
     const int windowH = std::min( metadata.height, mSamplingAxis );

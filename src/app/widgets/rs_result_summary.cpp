@@ -10,6 +10,8 @@
 #include <QStyle>
 #include <QVBoxLayout>
 
+#include <cmath>
+
 namespace {
 
 // Keys that carry provenance rather than metric meaning; they are shown
@@ -162,11 +164,59 @@ void RsResultSummary::rebuildUi()
         context << QObject::tr( "Elapsed %1 s" ).arg( m_elapsedMs / 1000.0, 0, 'f', 1 );
     if ( m_fromCache )
         context << QObject::tr( "Cache Hit" );
-    m_statusLine->setText( QObject::tr( "✓ Processing finished%1" )
-                               .arg( context.isEmpty()
-                                         ? QString()
-                                         : QStringLiteral( " · %1" ).arg( context.join( QStringLiteral( " · " ) ) ) ) );
-    m_statusLine->setProperty( "state", QStringLiteral( "ok" ) );
+    const QString status = m_result.isMember( "status" ) && m_result["status"].isString()
+        ? QString::fromStdString( m_result["status"].asString() ).trimmed()
+        : QString();
+    const QString normalizedStatus = status.toLower();
+    const bool failed = normalizedStatus == QLatin1String( "error" )
+        || normalizedStatus == QLatin1String( "fail" )
+        || normalizedStatus == QLatin1String( "failed" )
+        || normalizedStatus == QLatin1String( "refused" );
+    const bool canceled = normalizedStatus == QLatin1String( "canceled" )
+        || normalizedStatus == QLatin1String( "cancelled" );
+    const bool successful = normalizedStatus.isEmpty()
+        || normalizedStatus == QLatin1String( "success" )
+        || normalizedStatus == QLatin1String( "ok" )
+        || normalizedStatus == QLatin1String( "complete" )
+        || normalizedStatus == QLatin1String( "completed" )
+        || normalizedStatus == QLatin1String( "pass" )
+        || normalizedStatus == QLatin1String( "passed" );
+
+    QString state;
+    QString statusText;
+    if ( failed )
+    {
+        state = QStringLiteral( "error" );
+        statusText = QObject::tr( "✗ Processing failed" );
+    }
+    else if ( canceled )
+    {
+        state = QStringLiteral( "warning" );
+        statusText = QObject::tr( "– Processing canceled" );
+    }
+    else if ( successful )
+    {
+        state = QStringLiteral( "ok" );
+        statusText = QObject::tr( "✓ Processing finished" );
+    }
+    else
+    {
+        state = QStringLiteral( "warning" );
+        statusText = QObject::tr( "△ Processing finished with status \"%1\"" ).arg( status );
+    }
+
+    if ( !context.isEmpty() )
+        statusText += QStringLiteral( " · %1" ).arg( context.join( QStringLiteral( " · " ) ) );
+    if ( state != QLatin1String( "ok" )
+         && m_result.isMember( "message" ) && m_result["message"].isString() )
+    {
+        const QString message = QString::fromStdString( m_result["message"].asString() ).trimmed();
+        if ( !message.isEmpty() )
+            statusText += QStringLiteral( " · %1" ).arg( message );
+    }
+
+    m_statusLine->setText( statusText );
+    m_statusLine->setProperty( "state", state );
     m_statusLine->style()->unpolish( m_statusLine );
     m_statusLine->style()->polish( m_statusLine );
     m_statusLine->show();
@@ -177,19 +227,28 @@ void RsResultSummary::rebuildUi()
     constexpr int kMaxMetrics = 16;
     for ( const std::string &key : m_result.getMemberNames() )
     {
+        if ( isNonMetricKey( key ) )
+            continue;
+        const Json::Value &v = m_result[key];
+        if ( v.isObject() || v.isArray() || v.isNull()
+             || !( v.isString() || v.isNumeric() || v.isBool() ) )
+            continue;
+
+        // Only displayable scalar metrics consume the bounded summary budget;
+        // nested arrays/objects still live in the raw JSON and must not crowd
+        // out the first 16 useful metrics.
         if ( metricLines.size() >= kMaxMetrics )
         {
             metricLines << QObject::tr( "... (see the raw JSON for the rest)" );
             break;
         }
-        if ( isNonMetricKey( key ) )
-            continue;
-        const Json::Value &v = m_result[key];
-        if ( v.isConvertibleTo( Json::stringValue ) && !v.isObject() && !v.isArray() )
-        {
-            QString value = QString::fromStdString( v.asString() );
-            metricLines << QStringLiteral( "%1: %2" ).arg( prettyKey( key ), value );
-        }
+
+        QString value;
+        if ( v.isDouble() && !std::isfinite( v.asDouble() ) )
+            value = QStringLiteral( "—" );
+        else
+            value = QString::fromStdString( v.asString() );
+        metricLines << QStringLiteral( "%1: %2" ).arg( prettyKey( key ), value );
     }
     if ( !metricLines.isEmpty() )
     {

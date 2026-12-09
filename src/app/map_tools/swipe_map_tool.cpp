@@ -148,8 +148,16 @@ void SwipeMapTool::setCompareLayer( QgsMapLayer *layer )
     }
     m_compareLayer = layer;
     if ( m_compareLayer )
+    {
         m_compareDeletionConn = connect( m_compareLayer.data(), &QgsMapLayer::willBeDeleted, this, [this] { onCompareLayerWillBeDeleted(); } );
-    m_snapshotDirty = true;
+        m_snapshotDirty = true;
+    }
+    else
+    {
+        cancelRenderJob();
+        m_compareSnapshot = QImage();
+        m_snapshotDirty = false;
+    }
     updateSwipeItem();
 }
 
@@ -201,9 +209,9 @@ void SwipeMapTool::canvasReleaseEvent( QgsMapMouseEvent *e )
 
 void SwipeMapTool::keyPressEvent( QKeyEvent *e )
 {
+    bool handled = true;
     if ( e->key() == Qt::Key_Space || e->key() == Qt::Key_D )
     {
-        // Toggle direction
         setDirection( m_direction == Direction::Vertical ? Direction::Horizontal : Direction::Vertical );
     }
     else if ( e->key() == Qt::Key_I )
@@ -211,8 +219,7 @@ void SwipeMapTool::keyPressEvent( QKeyEvent *e )
         if ( m_swipeItem )
         {
             auto *item = static_cast<SwipeCanvasItem *>( m_swipeItem );
-            // Invert which side shows the compare layer
-            item->setInverted( !item->inverted() ); // Note: assuming accessor or logic adjustment
+            item->setInverted( !item->inverted() );
         }
     }
     else if ( e->key() == Qt::Key_V )
@@ -223,6 +230,15 @@ void SwipeMapTool::keyPressEvent( QKeyEvent *e )
     {
         setDirection( Direction::Horizontal );
     }
+    else
+    {
+        handled = false;
+    }
+
+    if ( handled )
+        e->accept();
+    else
+        QgsMapTool::keyPressEvent( e );
 }
 
 void SwipeMapTool::activate()

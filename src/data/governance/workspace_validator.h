@@ -21,8 +21,6 @@ struct ValidationOptions
 {
     /// Recompute content digests (expensive; default compares size/mtime only).
     bool verifyFingerprints = false;
-    /// Probe remote URIs (network); default off — validation stays offline-safe.
-    bool probeRemote = false;
     /// Upper bound on emitted diagnostics (bounded outputs everywhere).
     qint64 maxDiagnostics = 1000;
 };

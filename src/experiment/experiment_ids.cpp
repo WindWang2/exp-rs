@@ -1,6 +1,8 @@
 // experiment_ids.cpp — id implementation.
 #include "experiment_ids.h"
 
+#include "platform/portable.h"
+
 #include <QUuid>
 
 namespace sicnu::experiment
@@ -51,7 +53,7 @@ std::optional<RunId> RunId::fromString( const QString &text )
 {
     if ( text.isEmpty() || text.size() > 64 )
         return std::nullopt;
-    if ( text.startsWith( QLatin1Char( '.' ) ) )
+    if ( text.startsWith( QLatin1Char( '.' ) ) || text.endsWith( QLatin1Char( '.' ) ) )
         return std::nullopt;
     for ( const QChar &ch : text )
     {
@@ -63,6 +65,13 @@ std::optional<RunId> RunId::fromString( const QString &text )
         if ( !ok )
             return std::nullopt;
     }
+    // Run ids become directory names in artifact layouts and bundles. They
+    // are exchanged across platforms, so the intersection of host filename
+    // rules is the contract: even on POSIX a Windows device name or trailing
+    // dot would collide/fail when the same artifact tree is materialized on
+    // Windows.
+    if ( sicnu::portable::isWindowsReservedName( text.toStdString() ) )
+        return std::nullopt;
     return RunId( text );
 }
 

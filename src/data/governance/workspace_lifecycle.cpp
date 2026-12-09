@@ -99,10 +99,17 @@ SnapshotReport SnapshotService::createSnapshot( const QString &projectFile, cons
         QDir( destination ).removeRecursively();
         return report;
     }
-    if ( m_service.isStoreOpen() )
+    const QString dbPath = m_service.storePath();
+    if ( !dbPath.isEmpty() && QFileInfo::exists( dbPath ) )
     {
-        const QString dbPath = m_service.store().storePath();
-        if ( !dbPath.isEmpty() && QFileInfo::exists( dbPath ) )
+        if ( !m_service.isStoreOpen() )
+        {
+            report.error = QStringLiteral(
+                "governance store %1 exists but is not open; refusing a snapshot "
+                "without governed state" ).arg( dbPath );
+            QDir( destination ).removeRecursively();
+            return report;
+        }
         {
             if ( !checkpointStore( m_service.store() ) )
             {
@@ -156,7 +163,6 @@ CleanupService::CleanupService( WorkspaceService &service )
 CleanupReport CleanupService::plan( const CleanupOptions &options ) const
 {
     CleanupReport report;
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
     const qint64 cutoff = options.olderThanMs;
 
     for ( const GovernedAsset &row : m_service.store().allAssets() )
@@ -204,8 +210,16 @@ CleanupReport CleanupService::plan( const CleanupOptions &options ) const
 
     if ( options.includeStaleResults )
     {
-        for ( const ResultRecord &orphan : m_service.orphanResults() )
+        // Bound the orphan family before hydrating diagnostics. Fetch one
+        // extra row as a truncation sentinel rather than materializing every
+        // orphan in a large governance store.
+        const qint64 orphanCap = GovernanceStore::kMaxPageSize;
+        const QVector<ResultRecord> orphans = m_service.store().orphanResults( orphanCap + 1 );
+        report.truncated = report.truncated || orphans.size() > orphanCap;
+        const qsizetype orphanCount = qMin<qsizetype>( orphans.size(), orphanCap );
+        for ( qsizetype i = 0; i < orphanCount; ++i )
         {
+            const ResultRecord &orphan = orphans.at( i );
             bool anyArtifactAlive = false;
             for ( const ResultArtifact &artifact : orphan.artifacts )
                 anyArtifactAlive |= QFileInfo::exists( artifact.path );
@@ -222,7 +236,6 @@ CleanupReport CleanupService::plan( const CleanupOptions &options ) const
             report.candidates.append( d );
         }
     }
-    Q_UNUSED( now );
     return report;
 }
 
@@ -289,7 +302,8 @@ QJsonObject CleanupReport::toJson() const
     }
     return QJsonObject{ { QLatin1String( "candidates" ), array },
                         { QLatin1String( "protected" ), protectedCount },
-                        { QLatin1String( "removedRows" ), removedRows } };
+                        { QLatin1String( "removedRows" ), removedRows },
+                        { QLatin1String( "truncated" ), truncated } };
 }
 
 // --- Transactions -----------------------------------------------------------------

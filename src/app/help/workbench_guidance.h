@@ -37,7 +37,6 @@ class WorkbenchGuidance : public QWidget
     QLabel *m_headline = nullptr;
     QLabel *m_body = nullptr;
     QWidget *m_actionsRow = nullptr;
-    QString m_helpTopicId;
 };
 
 } // namespace sicnu::app

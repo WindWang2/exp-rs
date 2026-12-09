@@ -78,13 +78,15 @@ bool isExistingPath( const QString &s )
 {
   if ( s.isEmpty() || s.size() < 2 )
     return false;
-  if ( s.startsWith( QLatin1Char( '/' ) ) || ( s.size() > 2 && s[1] == QLatin1Char( ':' ) ) )
-    return QFileInfo::exists( s );
   return QFileInfo::exists( s );
 }
 
-void collectStringPaths( const Json::Value &v, QStringList &out )
+constexpr int kMaxPathNestingDepth = 32;
+
+void collectStringPaths( const Json::Value &v, QStringList &out, int depth = 0 )
 {
+  if ( depth > kMaxPathNestingDepth )
+    return;
   if ( v.isString() )
   {
     const QString s = QString::fromStdString( v.asString() );
@@ -102,12 +104,12 @@ void collectStringPaths( const Json::Value &v, QStringList &out )
   else if ( v.isArray() )
   {
     for ( Json::ArrayIndex i = 0; i < v.size(); ++i )
-      collectStringPaths( v[i], out );
+      collectStringPaths( v[i], out, depth + 1 );
   }
   else if ( v.isObject() )
   {
     for ( const auto &name : v.getMemberNames() )
-      collectStringPaths( v[name], out );
+      collectStringPaths( v[name], out, depth + 1 );
   }
 }
 
@@ -442,7 +444,7 @@ QString RsJobPanel::prettyJson( const std::string &jsonText )
   return prettyJsonValue( root );
 }
 
-bool RsJobPanel::passesFilter( const QString &stateText ) const
+bool RsJobPanel::passesFilter( sicnu::TaskStatus status ) const
 {
   const QString key = m_filterCombo
                         ? m_filterCombo->currentData().toString()
@@ -450,11 +452,11 @@ bool RsJobPanel::passesFilter( const QString &stateText ) const
   if ( key == QLatin1String( "all" ) )
     return true;
   if ( key == QLatin1String( "active" ) )
-    return stateText == tr( "Queued" ) || stateText == tr( "Waiting for Resources" ) || stateText == tr( "Running" ) || stateText == tr( "Cancelling" ) || stateText == tr( "Paused" );
+    return isActiveStatus( status );
   if ( key == QLatin1String( "failed" ) )
-    return stateText == tr( "Failed" );
+    return status == sicnu::TaskStatus::Failed;
   if ( key == QLatin1String( "finished" ) )
-    return stateText == tr( "Succeeded" ) || stateText == tr( "Failed" ) || stateText == tr( "Cancelled" );
+    return sicnu::isTerminalStatus( status );
   return true;
 }
 
@@ -503,7 +505,7 @@ void RsJobPanel::refreshAll()
   for ( const sicnu::AlgorithmTaskInfo &info : tasks )
   {
     const QString state = statusToString( info.status );
-    if ( !passesFilter( state ) )
+    if ( !passesFilter( info.status ) )
       continue;
 
     auto *item = new QTreeWidgetItem();
@@ -597,7 +599,7 @@ QTreeWidgetItem *RsJobPanel::findTaskItemRecursive( QTreeWidgetItem *parent, lon
 void RsJobPanel::upsertTaskRow( const sicnu::AlgorithmTaskInfo &info )
 {
   const QString state = statusToString( info.status );
-  const bool show = passesFilter( state );
+  const bool show = passesFilter( info.status );
   const long taskId = info.taskId;
 
   QTreeWidgetItem *found = findTaskItem( taskId );
@@ -880,7 +882,9 @@ QStringList RsJobPanel::collectOutputPaths( long taskId ) const
       if ( info.resultPayload.isMember( k ) )
         collectStringPaths( info.resultPayload[k], out );
     }
-    collectStringPaths( info.resultPayload, out );
+    // Do not recursively harvest the entire payload: operators commonly echo
+    // their input/source parameters in the result document, and treating those
+    // strings as outputs makes auto-load reopen the input raster.
   }
 
   if ( info.hasJobRequest && info.jobRequest.params.isObject() )

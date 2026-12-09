@@ -182,6 +182,7 @@ private:
     // the const displayValues() accessor can memoize.
     mutable QVector<double> m_displayCache;
     mutable bool m_displayDirty = true;
+    mutable bool m_continuumRemovalFailed = false;
 
     /// Effective plot Y range: [0, 1] in continuum-removal mode, else the
     /// raw value range. Both drawLine() and drawAxes() must agree on it.
@@ -211,6 +212,7 @@ namespace exp_gui
             QVector<double> values;
             QVector<double> wavelengths;
             QString layerName;
+            quint64 generation = 0;
             bool ok = false;
         };
 
@@ -229,7 +231,8 @@ namespace exp_gui
         void setSpectrum( const QVector<double> &values,
                           const QVector<double> &wavelengths = {},
                           const QVector<QString> &labels = {},
-                          const QString &layerName = QString() );
+                          const QString &layerName = QString(),
+                          bool preservePendingSample = false );
 
         void clear();
         bool hasData() const noexcept { return m_hasData; }
@@ -261,6 +264,10 @@ namespace exp_gui
         QString m_layerName;
         bool m_hasData = false;
         std::atomic<bool> m_sampling{ false };
+        quint64 m_requestGeneration = 0;
+        bool m_hasPendingSample = false;
+        QgsPointXY m_pendingPoint;
+        QPointer<QgsRasterLayer> m_pendingLayer;
         double m_minValue = 0.0;
         double m_maxValue = 0.0;
         int m_hoverIndex = -1;

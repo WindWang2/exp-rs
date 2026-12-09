@@ -8,7 +8,10 @@
 // Design contracts:
 //   - DataManager stays the runtime asset authority; the assets table here is
 //     a durable mirror + governance enrichment (fingerprints, sensor, ...).
-//   - every query is paged and bounded (kMaxPageSize, like WorkspaceCatalog);
+//   - interactive queries are paged and bounded (kMaxPageSize, like
+//     WorkspaceCatalog); the explicitly documented export/reconciliation
+//     scans below are caller-limited and use limit<=0 for a complete
+//     materialization (project save / ghost reconciliation own that cost);
 //   - bulk mutations batch into single transactions (ingest 100k in batches);
 //   - schema_version'd with forward tolerance: a NEWER schema opens read-only;
 //   - thread-affine like DataManager (one connection, guarded by a mutex, so
@@ -134,7 +137,8 @@ class GovernanceStore
     QVector<GovernedAsset> assetsByFingerprint( const QString &digest, qint64 limit = 32 ) const;
     QVector<GovernedAsset> allAssets( qint64 limit = -1 ) const;  // bounded callers only
     /// Lightweight id scan for ghost reconciliation (no hydration).
-    QVector<QString> assetIds() const;
+    /// limit<=0 is the complete caller-bounded export/reconciliation scan.
+    QVector<QString> assetIds( qint64 limit = -1 ) const;
     qint64 assetCount() const;
     /// Real COUNT(*) totals for every entity family (issue #758-3: summary
     /// counts derived from page-bounded listings clamped at the page size).
@@ -162,7 +166,8 @@ class GovernanceStore
         QString entityId;
         QString tag;
     };
-    QVector<TagRow> allTags() const;
+    /// limit<=0 is the complete project-save serialization scan.
+    QVector<TagRow> allTags( qint64 limit = -1 ) const;
     /// Bulk tag inside one transaction; returns number of rows touched.
     Result<qint64> bulkTag( const QVector<QString> &entityIds, const QString &entityKind, const QString &tag );
 
@@ -184,7 +189,8 @@ class GovernanceStore
     /// Results consuming ANY of @p assetIds (single join; impact analysis).
     QVector<ResultRecord> resultsDependingOnAssets( const QStringList &assetIds ) const;
     /// Results without any live producing run/artifact anchor (orphans).
-    QVector<ResultRecord> orphanResults() const;
+    /// limit<=0 is the complete validation/cleanup scan.
+    QVector<ResultRecord> orphanResults( qint64 limit = -1 ) const;
 
     // --- runs ---------------------------------------------------------------
     Result<void> upsertRun( const RunRecord &run );
@@ -220,8 +226,11 @@ class GovernanceStore
     QVector<QVariantMap> lineageUpstream( const QString &assetId, int maxDepth = 25 ) const;
     /// Transitive downstream (outputs depending on @p assetId).
     QVector<QVariantMap> lineageDownstream( const QString &assetId, int maxDepth = 25 ) const;
-    /// Direct edges only (graph export / bundle provenance).
-    QVector<LineageEdge> directEdges( const QString &assetId, bool outgoing ) const;
+    /// Direct edges only (graph export / bundle provenance). Interactive
+    /// callers stay bounded by default; pass limit<=0 only for a complete
+    /// export/provenance serialization scan.
+    QVector<LineageEdge> directEdges( const QString &assetId, bool outgoing,
+                                      qint64 limit = kMaxPageSize ) const;
 
     // --- smart collections --------------------------------------------------
     Result<void> upsertSmartCollection( const SmartCollectionRecord &collection );
@@ -233,7 +242,8 @@ class GovernanceStore
     Result<void> upsertExport( const ExportRecord &record );
     QVector<ExportRecord> exports( qint64 limit = kMaxPageSize ) const;
     Result<void> upsertPathMapping( const PathMapping &mapping );
-    QVector<PathMapping> pathMappings() const;
+    /// limit<=0 is the complete project-save serialization scan.
+    QVector<PathMapping> pathMappings( qint64 limit = -1 ) const;
 
     // --- unified query (faceted, paged) --------------------------------------
     WorkspacePage query( const WorkspaceQuery &query, const QString &facetField = QString() ) const;

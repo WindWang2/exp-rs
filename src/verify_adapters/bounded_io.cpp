@@ -78,7 +78,13 @@ IoResult readFileBounded( const std::string &path, const std::uint64_t capBytes 
         return result;
     }
     buffer.resize( static_cast<std::size_t>( file.gcount() ) );
-    if ( buffer.size() > effectiveCap )
+    // readBytes is always one sentinel byte beyond the stat snapshot (or
+    // beyond the cap). Filling the whole request therefore means either the
+    // cap is exceeded or the file grew after stat; in both cases the bytes
+    // read are not a known-complete snapshot of one file version. Treat the
+    // ambiguous growth as OverCap rather than returning a silently truncated
+    // digest input.
+    if ( buffer.size() > effectiveCap || buffer.size() == static_cast<std::size_t>( readBytes ) )
     {
         result.failure = IoFailure::OverCap;
         result.detail = "file exceeds the read cap";

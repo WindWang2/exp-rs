@@ -824,30 +824,3 @@ bool QgsSnappingWidget::eventFilter( QObject *watched, QEvent *event )
   }
   return QWidget::eventFilter( watched, event );
 }
-
-void QgsSnappingWidget::cleanGroup( QgsLayerTreeNode *node )
-{
-  QgsLayerTreeGroup *group = QgsLayerTree::isGroup( node ) ? QgsLayerTree::toGroup( node ) : nullptr;
-  if ( !group )
-    return;
-
-  QList<QgsLayerTreeNode *> toRemove;
-  const auto constChildren = node->children();
-  for ( QgsLayerTreeNode *child : constChildren )
-  {
-    if ( QgsLayerTree::isLayer( child ) && ( !QgsLayerTree::toLayer( child )->layer() || QgsLayerTree::toLayer( child )->layer()->type() != Qgis::LayerType::Vector ) )
-    {
-      toRemove << child;
-      continue;
-    }
-
-    cleanGroup( child );
-
-    if ( QgsLayerTree::isGroup( child ) && child->children().isEmpty() )
-      toRemove << child;
-  }
-
-  const auto constToRemove = toRemove;
-  for ( QgsLayerTreeNode *child : constToRemove )
-    group->removeChildNode( child );
-}

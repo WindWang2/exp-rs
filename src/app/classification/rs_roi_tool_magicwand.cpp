@@ -109,7 +109,17 @@ void RsRoiToolMagicWand::canvasReleaseEvent( QgsMapMouseEvent *e )
   // run open + windowed read + flood fill + contouring on the bounded scan
   // pool. The old path did all of it inside this event and froze the canvas
   // for hundreds of ms - seconds on large local or any remote source.
-  if ( !e || mRasterPath.isEmpty() )
+  if ( !e )
+    return;
+  if ( e->button() != Qt::LeftButton )
+  {
+    // Flood-fill is a destructive sample-creation gesture. Right/middle clicks
+    // must remain available for navigation/cancellation and must never start
+    // an asynchronous ROI fill.
+    QgsMapTool::canvasReleaseEvent( e );
+    return;
+  }
+  if ( mRasterPath.isEmpty() )
     return;
 
   const QgsPointXY map = toMapCoordinates( e->pos() );

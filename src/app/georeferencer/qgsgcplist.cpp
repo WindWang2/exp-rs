@@ -23,9 +23,52 @@
 
 #include <cmath>
 
+namespace
+{
+
+bool finiteGeotransform( const double *gt )
+{
+  for ( int i = 0; i < 6; ++i )
+  {
+    if ( !std::isfinite( gt[i] ) )
+      return false;
+  }
+  return true;
+}
+
+bool invertibleGeotransform( const double *gt )
+{
+  if ( !finiteGeotransform( gt ) )
+    return false;
+
+  const double det = gt[1] * gt[5] - gt[2] * gt[4];
+  if ( !std::isfinite( det ) || det == 0.0 )
+    return false;
+
+  // Scale-independent near-degeneracy test: compare the determinant with the
+  // product of the two source-pixel basis-vector lengths.
+  const double colLen2 = gt[1] * gt[1] + gt[4] * gt[4];
+  const double rowLen2 = gt[2] * gt[2] + gt[5] * gt[5];
+  if ( colLen2 <= 0.0 || rowLen2 <= 0.0 )
+    return false;
+  return std::abs( det ) > 1e-12 * std::sqrt( colLen2 * rowLen2 );
+}
+
+bool isLegacyHeaderLine( const QString &line )
+{
+  const QString normalized = line.trimmed().toLower();
+  return normalized.startsWith( QStringLiteral( "mapx," ) )
+         || normalized.startsWith( QStringLiteral( "mapx\t" ) );
+}
+
+} // namespace
+
 bool rsSaveGcpPointsFile( const QString &filePath, const QVector<QgsGcpPoint> &points,
                           const double *sourceGeoTransform )
 {
+  if ( sourceGeoTransform && !invertibleGeotransform( sourceGeoTransform ) )
+    return false;
+
   // APP-4 (R14-D WP-B): serialize the identical textual format into a buffer,
   // then publish through the shared crash-or-valid authority (temp + fsync +
   // atomic rename + permission preservation + symlink-referent following).
@@ -43,14 +86,15 @@ bool rsSaveGcpPointsFile( const QString &filePath, const QVector<QgsGcpPoint> &p
     {
       const double *gt = sourceGeoTransform;
       const double det = gt[1] * gt[5] - gt[2] * gt[4];
-      if ( std::abs( det ) > 1e-15 )
-      {
-        const double dx = srcX - gt[0];
-        const double dy = srcY - gt[3];
-        srcX = ( gt[5] * dx - gt[2] * dy ) / det;
-        srcY = ( gt[1] * dy - gt[4] * dx ) / det;
-      }
+      const double dx = srcX - gt[0];
+      const double dy = srcY - gt[3];
+      srcX = ( gt[5] * dx - gt[2] * dy ) / det;
+      srcY = ( gt[1] * dy - gt[4] * dx ) / det;
     }
+
+    if ( !std::isfinite( srcX ) || !std::isfinite( srcY )
+         || !std::isfinite( p.destinationPoint().x() ) || !std::isfinite( p.destinationPoint().y() ) )
+      return false;
 
     // Residuals live in RsGeorefFitResult (ADR 0056); dX,dY,residual are
     // format-compat zeros (the loader never reads them).
@@ -75,6 +119,9 @@ bool rsLoadGcpPointsFile( const QString &filePath, const QgsCoordinateReferenceS
                           QVector<QgsGcpPoint> &pointsOut,
                           const double *sourceGeoTransform )
 {
+  if ( sourceGeoTransform && !invertibleGeotransform( sourceGeoTransform ) )
+    return false;
+
   QFile pointFile( filePath );
   if ( !pointFile.open( QIODevice::ReadOnly | QIODevice::Text ) )
     return false;
@@ -83,22 +130,21 @@ bool rsLoadGcpPointsFile( const QString &filePath, const QgsCoordinateReferenceS
 
   QTextStream in( &pointFile );
   bool v2 = false;
-  QString first = in.readLine();
-  if ( first.startsWith( "# QGEOS .points v2" ) )
-  {
-    v2 = true;
-    in.readLine(); // consume header row
-  }
-  // Else: first line was the v1 header — already consumed, fall through.
+  int dataRows = 0;
+  int skippedLines = 0;
 
-  while ( !in.atEnd() )
-  {
-    const QString line = in.readLine().trimmed();
+  const auto parseDataLine = [&]( const QString &rawLine ) {
+    const QString line = rawLine.trimmed();
     if ( line.isEmpty() )
-      continue;
+      return;
+
+    ++dataRows;
     const QStringList cols = line.contains( ',' ) ? line.split( ',' ) : line.split( '\t' );
     if ( cols.size() < 5 )
-      continue;
+    {
+      ++skippedLines;
+      return;
+    }
 
     bool mapXOk = false;
     bool mapYOk = false;
@@ -108,12 +154,20 @@ bool rsLoadGcpPointsFile( const QString &filePath, const QgsCoordinateReferenceS
     const double mx = cols[0].toDouble( &mapXOk );
     const double my = cols[1].toDouble( &mapYOk );
     const double px = cols[2].toDouble( &pixelXOk );
-    const double py = -cols[3].toDouble( &pixelYOk ); // pixelY stored negated
+    const double storedPixelY = cols[3].toDouble( &pixelYOk );
+    const double py = -storedPixelY; // pixelY stored negated
     const int enabledFlag = cols[4].toInt( &enabledOk );
     // A failed conversion is 0, which would invent a GCP at the origin.
-    // enabled == 0 is a real disabled point and must still load.
-    if ( !mapXOk || !mapYOk || !pixelXOk || !pixelYOk || !enabledOk )
-      continue;
+    // enabled == 0 is a real disabled point and must still load. NaN/Inf are
+    // successful QString conversions but are not valid GCP coordinates.
+    if ( !mapXOk || !mapYOk || !pixelXOk || !pixelYOk || !enabledOk
+         || !std::isfinite( mx ) || !std::isfinite( my )
+         || !std::isfinite( px ) || !std::isfinite( storedPixelY ) || !std::isfinite( py ) )
+    {
+      ++skippedLines;
+      return;
+    }
+
     const bool enabled = enabledFlag != 0;
     const QString type = ( v2 && cols.size() >= 9 ) ? cols[8] : QString();
     // Optional 10th column carries the destination CRS authid (ADR 0056).
@@ -134,10 +188,43 @@ bool rsLoadGcpPointsFile( const QString &filePath, const QgsCoordinateReferenceS
       srcX = gt[0] + px * gt[1] + py * gt[2];
       srcY = gt[3] + px * gt[4] + py * gt[5];
     }
+    if ( !std::isfinite( srcX ) || !std::isfinite( srcY ) )
+    {
+      ++skippedLines;
+      return;
+    }
 
     QgsGcpPoint p( QgsPointXY( srcX, srcY ), QgsPointXY( mx, my ), pointCrs, enabled );
     p.setPointType( type );
     pointsOut.append( p );
+  };
+
+  const QString first = in.readLine();
+  if ( first.isNull() )
+    return false;
+
+  if ( first.startsWith( "# QGEOS .points v2" ) )
+  {
+    v2 = true;
+    const QString header = in.readLine();
+    if ( header.isNull() || !header.trimmed().startsWith( QStringLiteral( "mapX," ) ) )
+      return false;
+  }
+  else if ( !isLegacyHeaderLine( first ) )
+  {
+    // Legacy v1 files in the wild exist both with and without the column
+    // header. Parse the first line when it is data instead of discarding it.
+    parseDataLine( first );
+  }
+
+  while ( !in.atEnd() )
+    parseDataLine( in.readLine() );
+
+  if ( skippedLines > 0 || ( dataRows > 0 && pointsOut.isEmpty() ) )
+  {
+    // Never present a manually corrupted file as a successfully loaded subset.
+    pointsOut.clear();
+    return false;
   }
 
   return true;

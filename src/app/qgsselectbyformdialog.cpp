@@ -64,7 +64,7 @@ void QgsSelectByFormDialog::setMapCanvas( QgsMapCanvas *canvas )
   mMapCanvas = canvas;
   connect( mForm, &QgsAttributeForm::zoomToFeatures, this, &QgsSelectByFormDialog::zoomToFeatures );
   connect( mForm, &QgsAttributeForm::flashFeatures, this, &QgsSelectByFormDialog::flashFeatures );
-  connect( mForm, &QgsAttributeForm::openFilteredFeaturesAttributeTable, this, &QgsSelectByFormDialog::showFilteredFeaturesAttributeTable );
+  connect( mForm, &QgsAttributeForm::openFilteredFeaturesAttributeTable, this, &QgsSelectByFormDialog::openFeaturesAttributeTable );
 }
 
 void QgsSelectByFormDialog::zoomToFeatures( const QString &filter )

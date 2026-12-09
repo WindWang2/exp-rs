@@ -118,7 +118,8 @@ enum class PathRole { Input, Output };
 /// (widget at submit time, or a test) supplies the resolver.
 Json::Value resolveLabParamPaths( const Json::Value &params,
                                   const QString &labId,
-                                  const std::function<QString( const QString &relativePath, PathRole role )> &resolve );
+                                  const std::function<QString( const QString &relativePath, PathRole role )> &resolve,
+                                  QStringList *errors = nullptr );
 
 /// Stable list rendering used by both the widget error surfacing and tests.
 QStringList errorStrings( const LabLoadResult &result );

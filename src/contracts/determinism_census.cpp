@@ -640,13 +640,27 @@ std::map<std::string, ContractExemption> loadContractExemptions(
             error = "contract_exemptions.json exists but cannot be parsed";
         return out; // absent = no exemptions; malformed = loud error
     }
-    if ( doc["schema"].asString() != "exp.contract_exemptions.v1" )
+    if ( !doc.isObject() || !doc.isMember( "schema" ) || !doc["schema"].isString()
+         || doc["schema"].asString() != "exp.contract_exemptions.v1" )
     {
         error = "contract_exemptions.json: schema must be exp.contract_exemptions.v1";
         return out;
     }
+    if ( !doc.isMember( "exemptions" ) || !doc["exemptions"].isArray() )
+    {
+        error = "contract_exemptions.json: exemptions array is required";
+        return out;
+    }
     for ( const Json::Value &entry : doc["exemptions"] )
     {
+        if ( !entry.isObject() || !entry.isMember( "operatorId" )
+             || !entry["operatorId"].isString() || !entry.isMember( "reason" )
+             || !entry["reason"].isString() || !entry.isMember( "evidence" )
+             || !entry["evidence"].isString() )
+        {
+            error = "contract_exemptions.json: operatorId/reason/evidence must be strings";
+            return out;
+        }
         ContractExemption e;
         e.operatorId = entry["operatorId"].asString();
         e.reason = entry["reason"].asString();

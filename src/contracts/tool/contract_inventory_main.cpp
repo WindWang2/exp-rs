@@ -15,6 +15,7 @@
 #include "contracts/contract_graph.h"
 #include "contracts/determinism_census.h"
 #include "contracts/graph_assembly.h"
+#include "contracts/snapshot_diff.h"
 #include "contracts/text_scan.h"
 
 #include <operators/framework/rs_operator_registry.h>
@@ -23,9 +24,13 @@
 #include <json/json.h>
 
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
+#include <sstream>
 #include <string>
+#include <system_error>
 
 namespace {
 
@@ -51,6 +56,86 @@ std::string readFile( const std::string &path )
         return {};
     return std::string( std::istreambuf_iterator<char>( in ),
                         std::istreambuf_iterator<char>() );
+}
+
+bool parseJsonDocument( const std::string &text, Json::Value &out,
+                        std::string &error )
+{
+    Json::CharReaderBuilder builder;
+    std::string errs;
+    std::istringstream input( text );
+    if ( !Json::parseFromStream( builder, input, &out, &errs ) )
+    {
+        error = errs;
+        return false;
+    }
+    return true;
+}
+
+/// Write the complete snapshot and verify the stream after flush/close. A
+/// disk-full or NFS failure otherwise leaves a truncated artifact while the
+/// process exits as though generation succeeded. Once truncation/opening
+/// succeeds, every failure path removes the partial artifact rather than
+/// leaving a plausible-looking snapshot fragment behind.
+bool writeSnapshotFile( const std::string &path, const std::string &bytes,
+                        std::string &error )
+{
+    const auto removeFragment = [ &path ]() {
+        std::error_code ec;
+        std::filesystem::remove( path, ec );
+    };
+    {
+        std::ofstream out( path, std::ios::binary | std::ios::trunc );
+        if ( !out )
+        {
+            error = "cannot write " + path;
+            return false;
+        }
+        out << bytes;
+        out.flush();
+        if ( !out.good() )
+        {
+            error = "write failed for " + path;
+            out.close();
+            removeFragment();
+            return false;
+        }
+    }
+    // Size alone can hide a short-write/torn-page failure on the final
+    // allocation. Compare the exact bytes the process meant to publish.
+    if ( readFile( path ) != bytes )
+    {
+        error = "write verification failed for " + path;
+        removeFragment();
+        return false;
+    }
+    return true;
+}
+
+/// Print the readable element diff for a byte-stale snapshot when both sides
+/// parse. The byte gate remains the authority; this is the maintainer-facing
+/// explanation that used to be missing from --check failures.
+void printSnapshotDiffReport( const std::string &recordedBytes,
+                              const std::string &liveBytes )
+{
+    Json::Value recorded;
+    Json::Value live;
+    std::string parseError;
+    if ( !parseJsonDocument( recordedBytes, recorded, parseError )
+         || !parseJsonDocument( liveBytes, live, parseError ) )
+    {
+        std::cerr << "readable diff unavailable: snapshot JSON parse failed\n";
+        return;
+    }
+    sicnu::contracts::SnapshotDiffReport report;
+    std::string diffError;
+    if ( !sicnu::contracts::diffContractSnapshot( recorded, live, report,
+                                                  diffError ) )
+    {
+        std::cerr << "readable diff unavailable: " << diffError << "\n";
+        return;
+    }
+    std::cerr << sicnu::contracts::formatSnapshotDiff( report );
 }
 
 } // namespace
@@ -105,13 +190,12 @@ int main( int argc, char **argv )
             sicnu::contracts::determinismCensusToJson( census ) );
         if ( !censusOutPath.empty() )
         {
-            std::ofstream out( censusOutPath, std::ios::binary );
-            if ( !out )
+            std::string writeError;
+            if ( !writeSnapshotFile( censusOutPath, expected, writeError ) )
             {
-                std::cerr << "cannot write " << censusOutPath << "\n";
+                std::cerr << writeError << "\n";
                 return 2;
             }
-            out << expected;
             std::cout << "census entries: " << census.entries.size() << " -> "
                       << censusOutPath << "\n";
             return 0;
@@ -125,8 +209,9 @@ int main( int argc, char **argv )
         if ( expected != actual )
         {
             std::cerr << "CENSUS SNAPSHOT STALE: " << censusCheckPath
-                      << " differs from the live census.\n"
-                      << "Remedy: contract_inventory --source-root <repo> "
+                      << " differs from the live census.\n";
+            printSnapshotDiffReport( actual, expected );
+            std::cerr << "Remedy: contract_inventory --source-root <repo> "
                          "--census-out " << censusCheckPath << "\n";
             return 1;
         }
@@ -156,13 +241,13 @@ int main( int argc, char **argv )
 
     if ( !outPath.empty() )
     {
-        std::ofstream out( outPath, std::ios::binary );
-        if ( !out )
+        const std::string bytes = canonicalJson( assembled.graph.toJson() );
+        std::string writeError;
+        if ( !writeSnapshotFile( outPath, bytes, writeError ) )
         {
-            std::cerr << "cannot write " << outPath << "\n";
+            std::cerr << writeError << "\n";
             return 2;
         }
-        out << canonicalJson( assembled.graph.toJson() );
         std::cout << "nodes: " << assembled.graph.nodes().size()
                   << " edges: " << assembled.graph.edges().size()
                   << " findings: " << findings.size() << " -> " << outPath
@@ -181,8 +266,9 @@ int main( int argc, char **argv )
     if ( expected != actual )
     {
         std::cerr << "SNAPSHOT STALE: " << checkPath
-                  << " differs from the live contract graph.\n"
-                  << "Remedy: rebuild contract_inventory and run:\n"
+                  << " differs from the live contract graph.\n";
+        printSnapshotDiffReport( actual, expected );
+        std::cerr << "Remedy: rebuild contract_inventory and run:\n"
                   << "  contract_inventory --source-root <repo> --out "
                   << checkPath << "\n"
                   << "then review the diff as a conscious contract update.\n";

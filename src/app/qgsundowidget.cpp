@@ -80,6 +80,8 @@ void QgsUndoWidget::setButtonsVisible( bool show )
 void QgsUndoWidget::unsetStack()
 {
   // we don't have ownership of the stack, don't delete it!
+  if ( mUndoStack )
+    disconnect( mUndoStack, nullptr, this, nullptr );
   mUndoStack = nullptr;
 
   if ( mUndoView )
@@ -158,6 +160,9 @@ void QgsUndoWidget::redo()
 
 void QgsUndoWidget::setUndoStack( QUndoStack *undoStack )
 {
+  if ( mUndoStack )
+    disconnect( mUndoStack, nullptr, this, nullptr );
+
   if ( mUndoView )
   {
     mUndoView->close();

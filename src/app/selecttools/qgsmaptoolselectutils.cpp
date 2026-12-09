@@ -768,7 +768,7 @@ void QgsMapToolSelectUtils::QgsMapToolSelectMenuActions::chooseOneCandidateFeatu
 
 void QgsMapToolSelectUtils::QgsMapToolSelectMenuActions::chooseAllCandidateFeature()
 {
-  if ( !mFutureWatcher )
+  if ( !mVectorLayer || !mFutureWatcher )
     return;
 
   if ( !mFutureWatcher->isFinished() )
@@ -862,7 +862,15 @@ QgsFeatureIds QgsMapToolSelectUtils::QgsMapToolSelectMenuActions::filterIds( con
 void QgsMapToolSelectUtils::QgsMapToolSelectMenuActions::onLayerDestroyed()
 {
   mVectorLayer = nullptr;
-  mJobData->isCanceled = true;
+  if ( mJobData )
+    mJobData->isCanceled = true;
+  if ( mActionChooseAll )
+    mActionChooseAll->setEnabled( false );
+  if ( mMenuChooseOne )
+  {
+    mMenuChooseOne->clear();
+    mMenuChooseOne->setEnabled( false );
+  }
   removeHighlight();
 }
 

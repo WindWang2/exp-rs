@@ -13,6 +13,12 @@
 // two packs pinning the same specId disagree about WHAT to verify, and a
 // compositor must not pick a winner.
 //
+// Current production-wiring scope: packs are a caller-supplied composition
+// format only. No in-tree production workflow/task surface parses or
+// composes a VerifierPack yet; these entry points exist for embedders and
+// are exercised by the schema/pack tests. Do not read the presence of this
+// API as evidence that batch verification is wired into execution.
+//
 
 #include <string>
 #include <vector>

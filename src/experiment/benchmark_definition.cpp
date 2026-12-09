@@ -11,6 +11,42 @@
 namespace sicnu::experiment
 {
 
+namespace
+{
+
+/// String-list fields are part of the published scientific contract. JSON
+/// arrays containing numbers/null must not be silently stringified by
+/// QVariant::toStringList() — a torn definition would otherwise publish a
+/// metric or note name nobody requested.
+Result<QStringList> strictStringList( const QJsonObject &json, const QString &key )
+{
+    using ResultT = Result<QStringList>;
+    const QJsonValue value = json.value( key );
+    if ( value.isUndefined() )
+        return ResultT::success( {} );
+    const auto invalid = [ &key ] {
+        return ResultT::failure( Diagnostic{
+            QStringLiteral( "experiment.benchmark_invalid" ),
+            QStringLiteral( "%1 must be an array of non-empty strings" ).arg( key ),
+            DiagnosticSeverity::Error,
+        } );
+    };
+    if ( !value.isArray() )
+        return invalid();
+    QStringList out;
+    const QJsonArray array = value.toArray();
+    out.reserve( array.size() );
+    for ( const auto &entry : array )
+    {
+        if ( !entry.isString() || entry.toString().isEmpty() )
+            return invalid();
+        out.append( entry.toString() );
+    }
+    return ResultT::success( out );
+}
+
+} // namespace
+
 QJsonObject MetricResult::toJson() const
 {
     QJsonObject json;
@@ -173,7 +209,17 @@ QJsonObject BenchmarkDefinition::toJson() const
         json.insert( QStringLiteral( "label_schema_version" ), qint64( m_labelSchemaVersion ) );
     }
     json.insert( QStringLiteral( "metric_names" ), QJsonArray::fromStringList( m_metricNames ) );
-    json.insert( QStringLiteral( "protocol" ), m_protocol.toJson() );
+    // Publication normal form: definition pins are authoritative when the
+    // protocol leaves them empty. Serialize the backfilled form from the
+    // FIRST save as well as after fromJson(), so contentDigest() and the
+    // stored bytes cannot treat the same logical definition as two different
+    // documents depending on whether it has round-tripped.
+    QJsonObject protocolJson = m_protocol.toJson();
+    if ( protocolJson.value( QStringLiteral( "dataset_version_id" ) ).toString().isEmpty() )
+        protocolJson.insert( QStringLiteral( "dataset_version_id" ), m_datasetVersionId );
+    if ( protocolJson.value( QStringLiteral( "split_manifest_id" ) ).toString().isEmpty() )
+        protocolJson.insert( QStringLiteral( "split_manifest_id" ), m_splitManifestId );
+    json.insert( QStringLiteral( "protocol" ), protocolJson );
     json.insert( QStringLiteral( "refuse_pseudo_labels_in_test" ), m_refusePseudoLabelsInTest );
     if ( !m_allowedPreprocessing.isEmpty() )
         json.insert( QStringLiteral( "allowed_preprocessing" ),
@@ -230,7 +276,10 @@ Result<BenchmarkDefinition> BenchmarkDefinition::fromJson( const QJsonObject &js
     def.m_labelSchemaId = json.value( QStringLiteral( "label_schema_id" ) ).toString();
     def.m_labelSchemaVersion =
         quint64( qMax<qint64>( 0, json.value( QStringLiteral( "label_schema_version" ) ).toInteger() ) );
-    def.m_metricNames = json.value( QStringLiteral( "metric_names" ) ).toVariant().toStringList();
+    const auto metricNames = strictStringList( json, QStringLiteral( "metric_names" ) );
+    if ( !metricNames )
+        return Result<BenchmarkDefinition>::failure( metricNames.diagnostics() );
+    def.m_metricNames = metricNames.value();
 
     // swarm-review EXP-2: the definition pins are authoritative when the
     // protocol omits them (validate() above accepts an empty protocol pin),
@@ -253,10 +302,15 @@ Result<BenchmarkDefinition> BenchmarkDefinition::fromJson( const QJsonObject &js
 
     def.m_refusePseudoLabelsInTest =
         json.value( QStringLiteral( "refuse_pseudo_labels_in_test" ) ).toBool( true );
-    def.m_allowedPreprocessing =
-        json.value( QStringLiteral( "allowed_preprocessing" ) ).toVariant().toStringList();
-    def.m_forbiddenLeakage =
-        json.value( QStringLiteral( "forbidden_leakage" ) ).toVariant().toStringList();
+    const auto allowedPreprocessing =
+        strictStringList( json, QStringLiteral( "allowed_preprocessing" ) );
+    if ( !allowedPreprocessing )
+        return Result<BenchmarkDefinition>::failure( allowedPreprocessing.diagnostics() );
+    def.m_allowedPreprocessing = allowedPreprocessing.value();
+    const auto forbiddenLeakage = strictStringList( json, QStringLiteral( "forbidden_leakage" ) );
+    if ( !forbiddenLeakage )
+        return Result<BenchmarkDefinition>::failure( forbiddenLeakage.diagnostics() );
+    def.m_forbiddenLeakage = forbiddenLeakage.value();
 
     const QString detText = json.value( QStringLiteral( "determinism" ) )
                                 .toString( QStringLiteral( "strict" ) );
@@ -273,8 +327,11 @@ Result<BenchmarkDefinition> BenchmarkDefinition::fromJson( const QJsonObject &js
     def.m_determinismNote = json.value( QStringLiteral( "determinism_note" ) ).toString();
     def.m_seedPolicy =
         quint64( qMax<qint64>( 0, json.value( QStringLiteral( "seed_policy" ) ).toInteger() ) );
-    def.m_requiredEnvironmentPins =
-        json.value( QStringLiteral( "required_environment_pins" ) ).toVariant().toStringList();
+    const auto requiredEnvironmentPins =
+        strictStringList( json, QStringLiteral( "required_environment_pins" ) );
+    if ( !requiredEnvironmentPins )
+        return Result<BenchmarkDefinition>::failure( requiredEnvironmentPins.diagnostics() );
+    def.m_requiredEnvironmentPins = requiredEnvironmentPins.value();
     def.m_metadata = json.value( QStringLiteral( "metadata" ) ).toObject();
 
     const auto validated = def.validate();

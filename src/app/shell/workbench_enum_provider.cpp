@@ -69,9 +69,10 @@ void WorkbenchEnumProvider::attachDataManager( sicnu::data::DataManager *manager
 }
 
 QVector<Choice> WorkbenchEnumProvider::capChoices( QVector<Choice> choices,
-                                                   const QString &sourceId )
+                                                   const QString &sourceId,
+                                                   bool sourceHasMore )
 {
-  if ( choices.size() <= kMaxChoices )
+  if ( !sourceHasMore && choices.size() <= kMaxChoices )
     return choices;
   // Review B6: the truncation notice is a SENTINEL with an empty id — it
   // must never carry a selectable value (a user picking the visually-last
@@ -126,18 +127,26 @@ QVector<Choice> WorkbenchEnumProvider::choicesFor( const QString &sourceId,
       // (review B5).
       const auto assets = m_dataManager->assets();
       choices.reserve( qMin( assets.size(), kMaxChoices ) );
+      bool sourceHasMore = false;
       for ( const auto &asset : assets )
       {
-        if ( choices.size() >= kMaxChoices )
-          break; // capChoices appends the sentinel; skip the label work
         const QString id = asset.id().toString();
         if ( id.isEmpty() )
           continue;
+        if ( choices.size() >= kMaxChoices )
+        {
+          // A full first page is not proof of truncation by itself: probe one
+          // further VALID asset so capChoices can append the sentinel. Merely
+          // breaking at the cap used to hide asset 201+ silently.
+          sourceHasMore = true;
+          break;
+        }
         const QString path = asset.source().canonicalSource;
         const QString label =
           path.isEmpty() ? id : QFileInfo( path ).fileName() + QStringLiteral( " — " ) + id;
         choices.append( { id, label } );
       }
+      return capChoices( std::move( choices ), source, sourceHasMore );
     }
     return capChoices( std::move( choices ), source );
   }

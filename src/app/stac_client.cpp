@@ -117,10 +117,27 @@ QUrl StacClient::buildSearchUrl(const QString &endpoint, const QString &collecti
     {
         bool ok = false;
         const double number = value.toDouble(&ok);
-        if (ok)
-            query.bbox.push_back(number);
+        if (!ok)
+        {
+            qWarning("STAC search URL rejected: bbox values must be numeric");
+            return QUrl();
+        }
+        query.bbox.push_back(number);
     }
     query.limit = limit;
+    try
+    {
+        // buildSearchRequest() validates this same shape for the instance
+        // search path. The static URL helper has no error channel, so fail
+        // closed with an invalid QUrl rather than emitting a silently
+        // truncated bbox (the historical behavior).
+        query.validate();
+    }
+    catch (const sicnu::geo::GeoError &error)
+    {
+        qWarning("STAC search URL rejected: %s", error.what());
+        return QUrl();
+    }
     return QUrl(QString::fromStdString(
         sicnu::geo::StacClient::buildSearchUrl(endpoint.toStdString(), query)));
 }

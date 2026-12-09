@@ -48,6 +48,7 @@
 #include <QMessageBox>
 #include <QProgressDialog>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QSplitter>
 #include <QStatusBar>
 #include <QVBoxLayout>
@@ -465,6 +466,45 @@ void RsObiaMainWindow::setupMapCanvas()
 // Actions
 // ---------------------------------------------------------------------------
 
+void RsObiaMainWindow::clearClassificationEvidence()
+{
+    mLastAccuracy = RsAccuracyAssessment::Result();
+    mHasAccuracy = false;
+    if ( mUncertaintyTable )
+        mUncertaintyTable->setRowCount( 0 );
+    if ( mUncertaintyDock )
+        mUncertaintyDock->hide();
+}
+
+bool RsObiaMainWindow::confirmTrainingLabelReset( const QString &action )
+{
+    if ( mSegmentLabels.isEmpty() )
+        return true;
+
+    const auto choice = QMessageBox::question(
+        this, tr( "OBIA" ),
+        tr( "%1 will clear %2 training labels. Continue?" )
+            .arg( action )
+            .arg( mSegmentLabels.size() ),
+        QMessageBox::Yes | QMessageBox::No, QMessageBox::No );
+    return choice == QMessageBox::Yes;
+}
+
+void RsObiaMainWindow::updateFeatureTreeAvailability()
+{
+    if ( !mFeatureTree )
+        return;
+
+    const bool flatClassification = !mHasHierarchy;
+    mFeatureTree->setEnabled( flatClassification );
+    const QString tip = flatClassification
+                          ? tr( "Feature families passed to flat object classification." )
+                          : tr( "Feature selection is not supported by hierarchical classification; the full F2a hierarchy feature matrix is used." );
+    mFeatureTree->setToolTip( tip );
+    if ( mFeatureDock )
+        mFeatureDock->setToolTip( tip );
+}
+
 bool RsObiaMainWindow::loadRasterFile( const QString &path )
 {
     if ( path.isEmpty() )
@@ -547,9 +587,11 @@ bool RsObiaMainWindow::loadRasterFile( const QString &path )
     m_pendingHierarchy.clear();
     mHierarchyStats.clear();
     mHasHierarchy = false;
+    updateFeatureTreeAvailability();
     mActiveLevel = 0;
     mClassifyLevel = 0;
     mLastClassRasterPath.clear();
+    clearClassificationEvidence();
     m_segLabelsPath.clear();
     m_hierarchyFinePath.clear();
     m_hierarchyCoarsePath.clear();
@@ -631,6 +673,7 @@ long RsObiaMainWindow::startSegmentationTask( const SegmentOptions &opts )
     progress->show();
 
     QGuiApplication::setOverrideCursor( Qt::WaitCursor );
+    m_overrideCursorActive = true;
     statusBar()->showMessage( progress->labelText() );
 
     m_pendingOp = PendingOp::Segmentation;
@@ -713,7 +756,11 @@ QString RsObiaMainWindow::levelLabelsPath( int level ) const
 
 void RsObiaMainWindow::finishPendingUi()
 {
-    QGuiApplication::restoreOverrideCursor();
+    if ( m_overrideCursorActive )
+    {
+        QGuiApplication::restoreOverrideCursor();
+        m_overrideCursorActive = false;
+    }
     if ( m_pendingProgress )
     {
         m_pendingProgress->reset();
@@ -1064,9 +1111,16 @@ void RsObiaMainWindow::applySegmentationResult(
     bool usedOtb,
     QMap<quint32, RsSegmentFeatures::SegmentStat> stats )
 {
+    if ( !confirmTrainingLabelReset( tr( "Applying a new segmentation" ) ) )
+    {
+        statusBar()->showMessage( tr( "Segmentation result discarded; training labels kept" ), 5000 );
+        return;
+    }
+
     mSegMap = segMap;
     mSegStats = std::move( stats );
     mSegmentLabels.clear();
+    clearClassificationEvidence();
 
     if ( !mSelectTool )
     {
@@ -1087,6 +1141,7 @@ void RsObiaMainWindow::applySegmentationResult(
     updateStatusLabel();
 
     mHasHierarchy = false;
+    updateFeatureTreeAvailability();
     mHierarchy.clear();
 
     const QString method = usedOtb ? tr( "OTB MeanShift" ) : tr( "built-in segmenter" );
@@ -1175,6 +1230,7 @@ long RsObiaMainWindow::startFeaturesTask( int level, bool afterHierarchyBuild )
     progress->setMinimumDuration( 0 );
     progress->show();
     QGuiApplication::setOverrideCursor( Qt::WaitCursor );
+    m_overrideCursorActive = true;
     statusBar()->showMessage( progress->labelText() );
 
     if ( afterHierarchyBuild )
@@ -1209,15 +1265,23 @@ void RsObiaMainWindow::applyHierarchyResult( RsObjectHierarchy hierarchy,
                                              int activeLevel,
                                              QMap<quint32, RsSegmentFeatures::SegmentStat> stats )
 {
+    if ( !confirmTrainingLabelReset( tr( "Applying a new hierarchy" ) ) )
+    {
+        statusBar()->showMessage( tr( "Hierarchy result discarded; training labels kept" ), 5000 );
+        return;
+    }
+
     mHierarchy = std::move( hierarchy );
     mHierarchyStats.clear();
     mHierarchyStats[activeLevel] = stats;
     mHasHierarchy = true;
+    updateFeatureTreeAvailability();
     mActiveLevel = activeLevel;
     mClassifyLevel = 0;
     mSegMap = mHierarchy.level( activeLevel );
     mSegStats = std::move( stats );
     mSegmentLabels.clear();
+    clearClassificationEvidence();
 
     if ( auto *ls = findChild<QSpinBox *>( "levelSpin" ) )
     {
@@ -1314,6 +1378,7 @@ long RsObiaMainWindow::startHierarchyTask( int spatialRadius, double rangeRadius
     progress->setMinimumDuration( 0 );
     progress->show();
     QGuiApplication::setOverrideCursor( Qt::WaitCursor );
+    m_overrideCursorActive = true;
     statusBar()->showMessage( progress->labelText() );
 
     m_pendingOp = PendingOp::Hierarchy;
@@ -1341,6 +1406,23 @@ void RsObiaMainWindow::onActiveLevelChanged( int level )
 
 void RsObiaMainWindow::onClassifyLevelChanged( int level )
 {
+    if ( level == mClassifyLevel )
+        return;
+
+    if ( !confirmTrainingLabelReset( tr( "Switching the classification level" ) ) )
+    {
+        if ( auto *cs = findChild<QSpinBox *>( "classifyLevelSpin" ) )
+        {
+            if ( cs->value() != mClassifyLevel )
+            {
+                const QSignalBlocker blocker( cs );
+                cs->setValue( mClassifyLevel );
+            }
+        }
+        statusBar()->showMessage( tr( "Classify level unchanged; training labels kept" ), 4000 );
+        return;
+    }
+
     mClassifyLevel = level;
     // Training labels are per classify-level object ids — clear on level switch to avoid id confusion.
     mSegmentLabels.clear();
@@ -1438,6 +1520,7 @@ void RsObiaMainWindow::runClassification()
 
     statusBar()->showMessage( tr( "Classifying objects (%1)..." ).arg( operatorId ) );
     QGuiApplication::setOverrideCursor( Qt::WaitCursor );
+    m_overrideCursorActive = true;
 
     auto *progress = new QProgressDialog(
         tr( "Classifying objects (%1)..." ).arg( operatorId ), tr( "Cancel" ), 0, 0, this );
@@ -1518,6 +1601,7 @@ void RsObiaMainWindow::importRoiLabels()
     progress->setMinimumDuration( 0 );
     progress->show();
     QGuiApplication::setOverrideCursor( Qt::WaitCursor );
+    m_overrideCursorActive = true;
     statusBar()->showMessage( progress->labelText() );
 
     submitOperatorTask( QStringLiteral( "rs:obia_label" ), params, tr( "OBIA ROI labeling" ) );

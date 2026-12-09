@@ -227,16 +227,25 @@ void AgentOpsControlCenterDock::ensureWorkerThread()
 
 void AgentOpsControlCenterDock::startWorker(std::function<void(const std::atomic<bool> &cancelRequested)> task)
 {
-    // Cancel the live task (if any): cooperative — it observes its flag and
-    // exits; the queued replacement runs strictly after it returns.
+    // Cancel the live/queued predecessor (if any): cooperative — it observes
+    // its flag and exits; the queued replacement runs strictly after it
+    // returns. Do not latch the coordinator for an idle start: startSession()
+    // has just cleared the cancellation state for the NEW launch, and an
+    // unconditional requestCancel() here used to pre-cancel that launch.
+    bool hadRunningOrQueuedTask = false;
+    {
+        std::lock_guard<std::mutex> lock( mTaskMutex );
+        hadRunningOrQueuedTask = mWorkerRunning.load() || mTaskQueued;
+    }
     mCancelRequested.store(true);
     if (mCurrentWorkerCancel)
     {
         mCurrentWorkerCancel->store(true);
     }
-    if (auto *coord = coordinator())
+    auto *coordForCancel = coordinator();
+    if (coordForCancel && hadRunningOrQueuedTask)
     {
-        coord->requestCancel();
+        coordForCancel->requestCancel();
     }
     auto taskCancel = std::make_shared<std::atomic<bool>>(false);
     {
@@ -281,7 +290,13 @@ void AgentOpsControlCenterDock::startSession(const sicnu::agent_ops::OpsRunReque
     const bool mintForOperator = mOperatorApprovalIntent;
     m_pendingRepairApprovalToken = Json::Value();
     mOperatorApprovalIntent = false;
-    startWorker([this, coord, request, approvalToken, mintForOperator](const std::atomic<bool> &) {
+    startWorker([this, coord, request, approvalToken, mintForOperator](const std::atomic<bool> &cancelRequested) {
+        // A predecessor cancellation is latched in the coordinator. Once the
+        // serialized executor reaches this replacement, that cancellation has
+        // been consumed by the predecessor; clear it unless the user explicitly
+        // cancelled THIS task as well.
+        if (!cancelRequested.load())
+            coord->clearCancel();
         Json::Value approval = approvalToken;
         if (mintForOperator)
         {
@@ -293,9 +308,7 @@ void AgentOpsControlCenterDock::startSession(const sicnu::agent_ops::OpsRunReque
                 const QString status = tr("repair approval not minted: %1")
                                            .arg(QString::fromStdString(mintError));
                 qWarning("agent ops: %s", status.toUtf8().constData());
-                QMetaObject::invokeMethod(this, [this, status]() {
-                    emit approvalStatusChanged(status);
-                }, Qt::QueuedConnection);
+                publishApprovalStatus(status);
             }
         }
         if (!approval.isNull())
@@ -311,9 +324,7 @@ void AgentOpsControlCenterDock::startSession(const sicnu::agent_ops::OpsRunReque
                 const QString status = tr("repair approval not armed: %1")
                                            .arg(QString::fromStdString(error));
                 qWarning("agent ops: %s", status.toUtf8().constData());
-                QMetaObject::invokeMethod(this, [this, status]() {
-                    emit approvalStatusChanged(status);
-                }, Qt::QueuedConnection);
+                publishApprovalStatus(status);
             }
             else
             {
@@ -344,7 +355,9 @@ void AgentOpsControlCenterDock::startResume(const std::string &journalDirectory,
         return;
     }
     coord->clearCancel();
-    startWorker([this, coord, journalDirectory, sessionId, request](const std::atomic<bool> &) {
+    startWorker([this, coord, journalDirectory, sessionId, request](const std::atomic<bool> &cancelRequested) {
+        if (!cancelRequested.load())
+            coord->clearCancel();
         sicnu::agent_ops::OpsRunResult res = coord->resume(journalDirectory, sessionId, request);
         QMetaObject::invokeMethod(this, [this, res]() {
             if (m_panel)
@@ -393,6 +406,7 @@ void AgentOpsControlCenterDock::publishApprovalStatus(const QString &status)
         return;
     }
     QMetaObject::invokeMethod(this, [this, status]() {
+        m_lastApprovalResult = status.toStdString();
         emit approvalStatusChanged(status);
     }, Qt::QueuedConnection);
 }

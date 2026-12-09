@@ -8,6 +8,7 @@
 #include "help/help_registry.h"
 #include "widgets/crs_selector.h"
 #include "widgets/rs_scan_pool.h"
+#include "workbench/marshal_ui.h"
 
 #include <QCheckBox>
 #include <QColor>
@@ -21,7 +22,6 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
-#include <QMetaObject>
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
@@ -104,7 +104,22 @@ bool nameLooksLikeInput( const QString &name )
   };
   for ( const char *k : kKeys )
   {
-    if ( n == QLatin1String( k ) || n.startsWith( QLatin1String( k ) ) )
+    const QString key = QLatin1String( k );
+    if ( n == key )
+      return true;
+    if ( !n.startsWith( key ) )
+      continue;
+    // Prefix matching is a token heuristic, not substring matching: without a
+    // delimiter/camel boundary "panel" and "msg" used to classify as pan/ms
+    // inputs. Keep inputA/INPUT1/in_raster/panWeight while refusing those
+    // ordinary lowercase words.
+    if ( key == QLatin1String( "in_" ) )
+      return true;
+    if ( name.size() <= key.size() )
+      continue;
+    const QChar next = name.at( key.size() );
+    if ( next == QLatin1Char( '_' ) || next == QLatin1Char( '-' )
+         || next == QLatin1Char( '.' ) || next.isDigit() || next.isUpper() )
       return true;
   }
   return false;
@@ -1111,6 +1126,20 @@ void SchemaFormBuilder::appendArrayItem( Field &field, bool emitChange )
     emit valuesChanged();
 }
 
+void SchemaFormBuilder::rebaseFieldPaths( QVector<Field> &fields, const QString &basePath )
+{
+  for ( Field &field : fields )
+  {
+    field.path = basePath + QLatin1Char( '.' ) + field.name;
+    rebaseFieldPaths( field.children, field.path );
+    for ( int i = 0; i < field.arrayItems.size(); ++i )
+    {
+      rebaseFieldPaths( field.arrayItems[i],
+                        QStringLiteral( "%1.%2" ).arg( field.path ).arg( i ) );
+    }
+  }
+}
+
 void SchemaFormBuilder::removeArrayItem( Field &field, int index )
 {
   if ( !field.arrayLayout || index < 0 || index >= field.arrayItems.size() )
@@ -1122,9 +1151,14 @@ void SchemaFormBuilder::removeArrayItem( Field &field, int index )
     delete item;
   }
   field.arrayItems.remove( index );
-  // Renumber the visible titles so they keep matching the row positions.
+  // Renumber both the visible titles and the stored dotted paths so they keep
+  // matching the row positions. Without the path rewrite, validation emits
+  // positional names ("points.0.x") while survivors still carry their creation
+  // index ("points.2.x") and inline error marks can no longer be found.
   for ( int i = 0; i < field.arrayItems.size(); ++i )
   {
+    rebaseFieldPaths( field.arrayItems[i],
+                      QStringLiteral( "%1.%2" ).arg( field.path ).arg( i ) );
     if ( QLayoutItem *li = field.arrayLayout->itemAt( i ) )
     {
       if ( QWidget *row = li->widget() )
@@ -1565,6 +1599,7 @@ void SchemaFormBuilder::refreshEnumSources()
 
     const QString currentData = field.combo->currentData().toString();
     const QString currentText = field.combo->currentText();
+    const bool hadEditableText = field.combo->isEditable() && !currentText.isEmpty();
     field.combo->blockSignals( true );
     field.combo->clear();
     if ( resolved )
@@ -1577,6 +1612,35 @@ void SchemaFormBuilder::refreshEnumSources()
         const int idx = field.combo->findData( currentData );
         if ( idx >= 0 )
           field.combo->setCurrentIndex( idx );
+      }
+      else if ( hadEditableText )
+      {
+        const int idx = field.combo->findText( currentText );
+        if ( idx >= 0 )
+          field.combo->setCurrentIndex( idx );
+      }
+      else if ( field.prop.isObject() && field.prop.isMember( "default" ) )
+      {
+        // Dynamic choices arrive after buildField(), so the schema default
+        // cannot have been selected there. Apply it here instead of letting
+        // row 0 become an invented default.
+        const Json::Value &defaultValue = field.prop["default"];
+        QString defaultText;
+        if ( defaultValue.isString() )
+          defaultText = QString::fromStdString( defaultValue.asString() );
+        else if ( defaultValue.isNumeric() )
+          defaultText = QString::number( defaultValue.asDouble(), 'g', 16 );
+        else if ( defaultValue.isBool() )
+          defaultText = defaultValue.asBool() ? QStringLiteral( "true" )
+                                              : QStringLiteral( "false" );
+        if ( !defaultText.isEmpty() )
+        {
+          int idx = field.combo->findData( defaultText );
+          if ( idx < 0 )
+            idx = field.combo->findText( defaultText );
+          if ( idx >= 0 )
+            field.combo->setCurrentIndex( idx );
+        }
       }
       field.combo->setToolTip( tooltipFor( field ) );
     }
@@ -1719,8 +1783,9 @@ QString SchemaFormBuilder::readFieldValue( const Field &field ) const
   return {};
 }
 
-void SchemaFormBuilder::writeFieldValue( Field &field, const Json::Value &value )
+bool SchemaFormBuilder::writeFieldValue( Field &field, const Json::Value &value )
 {
+  bool applied = true;
   switch ( field.kind )
   {
     case FieldKind::RasterCombo:
@@ -1817,7 +1882,16 @@ void SchemaFormBuilder::writeFieldValue( Field &field, const Json::Value &value 
       if ( field.doubleSpin && value.isNumeric() )
         field.doubleSpin->setValue( value.asDouble() );
       else if ( field.doubleSpin && value.isString() )
-        field.doubleSpin->setValue( QString::fromStdString( value.asString() ).toDouble() );
+      {
+        bool ok = false;
+        const double parsed = QString::fromStdString( value.asString() ).toDouble( &ok );
+        if ( ok )
+          field.doubleSpin->setValue( parsed );
+        else
+          applied = false;
+      }
+      else
+        applied = false;
       break;
     case FieldKind::Integer:
       if ( field.spin && value.isNumeric() )
@@ -1825,9 +1899,20 @@ void SchemaFormBuilder::writeFieldValue( Field &field, const Json::Value &value 
         int parsed = 0;
         if ( jsonIntIfFits( value, parsed ) )
           field.spin->setValue( parsed );
+        else
+          applied = false;
       }
       else if ( field.spin && value.isString() )
-        field.spin->setValue( QString::fromStdString( value.asString() ).toInt() );
+      {
+        bool ok = false;
+        const int parsed = QString::fromStdString( value.asString() ).toInt( &ok );
+        if ( ok )
+          field.spin->setValue( parsed );
+        else
+          applied = false;
+      }
+      else
+        applied = false;
       break;
     case FieldKind::Boolean:
       if ( field.check )
@@ -1863,6 +1948,7 @@ void SchemaFormBuilder::writeFieldValue( Field &field, const Json::Value &value 
       }
       break;
   }
+  return applied;
 }
 
 void SchemaFormBuilder::collectFields( const QVector<Field> &fields,
@@ -2059,18 +2145,17 @@ void SchemaFormBuilder::setFieldsSignalsBlocked( QVector<Field> &fields, bool bl
   }
 }
 
-void SchemaFormBuilder::applyFields( const QVector<Field> &fields, const Json::Value &params )
+void SchemaFormBuilder::applyFields( QVector<Field> &fields, const Json::Value &params )
 {
   if ( !params.isObject() )
     return;
-  for ( const Field &field : fields )
+  for ( Field &field : fields )
   {
     const std::string key = field.name.toStdString();
     if ( !params.isMember( key ) )
       continue;
-    Field &mutableField = const_cast<Field &>( field );
-    writeFieldValue( mutableField, params[key] );
-    mutableField.userTouched = true;
+    if ( writeFieldValue( field, params[key] ) )
+      field.userTouched = true;
   }
 }
 
@@ -2649,18 +2734,19 @@ void SchemaFormBuilder::scheduleAsyncChecks()
       bool ok = true;
       if ( job.check == QLatin1String( "path_exists" ) )
         ok = QFileInfo::exists( job.value );
-      if ( !self )
-        return; // form died while queued: drop, never touch dead state
       const bool result = ok;
-      QMetaObject::invokeMethod(
+      // marshalTo is the reviewed single-use handoff: the worker does not
+      // perform a separate check-then-use on the QPointer, and Qt discards
+      // the queued call if the form is destroyed before delivery. The QPointer
+      // inside the delivered lambda remains the epoch guard.
+      sicnu::app::ui_callback::marshalTo(
         self.data(),
         [self, gen, job, result]()
         {
           if ( self )
             self->applyAsyncCheckResult( gen, job.target, job.check, result,
                                          job.canonicalTip );
-        },
-        Qt::QueuedConnection );
+        } );
     } );
   }
 }
