@@ -88,7 +88,6 @@ sicnu::faultlab::FaultVerifierOutcome labFaultVerifierHook(
                                         // precision slip between grid and grade
             bandSpec.role = band.role;
             bandSpec.hasNoData = grid.hasNoData;
-            bandSpec.noDataValue = grid.noDataValue;
             // The fault grid's samples are PHYSICAL values; the writer's
             // contract separates stored from physical (scale/offset). Carry
             // the band's transform as metadata so a reader recovers the
@@ -102,6 +101,11 @@ sicnu::faultlab::FaultVerifierOutcome labFaultVerifierHook(
                                "' carries a degenerate scale/offset transform";
                 return outcome;
             }
+            // GDAL's raw NoData tag lives in the STORED sample domain, just
+            // like the bytes written below. Convert the physical sentinel
+            // through the same inverse transform or a non-unit scale/offset
+            // shifts the mask to the wrong pixels.
+            bandSpec.noDataValue = ( grid.noDataValue - band.offset ) / band.scale;
             if ( band.scale != 1.0 || band.offset != 0.0 )
             {
                 bandSpec.hasScale = true;

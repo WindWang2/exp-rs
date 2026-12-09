@@ -274,6 +274,22 @@ Result<QJsonObject> LabReportBuilder::build( const LabReportRequest &request ) c
 
     QJsonArray warnings;
     const QJsonArray trail = collectTrail( request, runs );
+    bool operationTrailTruncated = false;
+    for ( const ExperimentRun &run : runs )
+    {
+        const QJsonObject extra = run.metrics().value( QStringLiteral( "workflow" ) ).toObject()
+                                      .value( QStringLiteral( "extra" ) ).toObject();
+        if ( extra.value( QStringLiteral( "operationTrailTruncated" ) ).toBool( false ) )
+        {
+            operationTrailTruncated = true;
+            break;
+        }
+    }
+    if ( operationTrailTruncated )
+    {
+        warnings.append( QStringLiteral( "operation trail truncated: only the most recent records "
+                                         "are present; earlier operations are not in this report" ) );
+    }
     const QJsonArray steps = buildSteps( trail, runs );
 
     // Statistics: the run's metric record verbatim (protocol + documents),
@@ -435,6 +451,53 @@ QJsonArray LabReportBuilder::buildSteps( const QJsonArray &operationTrail,
         QDateTime startedAt;
         int originalIndex = 0;
     };
+    struct RunAttributionEvidence
+    {
+        QString runId;
+        QDateTime startedAt;
+        QDateTime finishedAt;
+        QSet<QString> operators;
+        bool hasOperatorEvidence = false;
+    };
+    QVector<RunAttributionEvidence> runEvidence;
+    runEvidence.reserve( runs.size() );
+    for ( const ExperimentRun &run : runs )
+    {
+        RunAttributionEvidence evidence;
+        evidence.runId = run.runId();
+        evidence.startedAt = run.startedAtUtc();
+        evidence.finishedAt = run.finishedAtUtc();
+        const QJsonObject workflow = run.metrics().value( QStringLiteral( "workflow" ) ).toObject();
+        const auto harvestOperators = [ &evidence ]( const QJsonArray &entries ) {
+            for ( const QJsonValue &entry : entries )
+            {
+                const QJsonObject object = entry.toObject();
+                QString stepOperator = object.value( QStringLiteral( "operator" ) ).toString();
+                if ( stepOperator.isEmpty() )
+                    stepOperator = object.value( QStringLiteral( "operatorId" ) ).toString();
+                if ( !stepOperator.isEmpty() )
+                    evidence.operators.insert( stepOperator );
+            }
+        };
+        const QJsonValue stepsValue = workflow.value( QStringLiteral( "steps" ) );
+        evidence.hasOperatorEvidence = stepsValue.isArray();
+        harvestOperators( stepsValue.toArray() );
+        // The bridge stores the workflow definition as the run parameters;
+        // inspect both common node/step array spellings before falling back
+        // to time-only evidence.
+        const QJsonObject definition = run.parameters();
+        for ( const QString &key : { QStringLiteral( "steps" ), QStringLiteral( "nodes" ) } )
+        {
+            const QJsonValue definitionEntries = definition.value( key );
+            if ( definitionEntries.isArray() )
+            {
+                evidence.hasOperatorEvidence = true;
+                harvestOperators( definitionEntries.toArray() );
+            }
+        }
+        runEvidence.append( evidence );
+    }
+
     QVector<IndexedStep> indexed;
     indexed.reserve( operationTrail.size() );
     int index = 0;
@@ -488,35 +551,72 @@ QJsonArray LabReportBuilder::buildSteps( const QJsonArray &operationTrail,
         }
         else
         {
-            QStringList candidates;
-            for ( const ExperimentRun &run : runs )
+            QStringList operatorMatched;
+            QStringList timeOnly;
+            bool operatorRejected = false;
+            for ( const RunAttributionEvidence &run : runEvidence )
             {
-                const QDateTime start = run.startedAtUtc();
-                const QDateTime finish = run.finishedAtUtc();
-                if ( !start.isValid() )
+                if ( !run.startedAt.isValid() )
                     continue;
-                if ( started < start )
+                if ( started < run.startedAt )
                     continue;
-                if ( finish.isValid() && started > finish )
+                if ( run.finishedAt.isValid() && started > run.finishedAt )
                     continue;
-                candidates << run.runId();
+
+                // The declared policy is time-window + operator-name. A run
+                // whose recorded step evidence names operators can CONFIRM
+                // or REJECT the trail operator; only a positive match may be
+                // exact. A run without operator evidence cannot confirm the
+                // join, so it stays a time-only candidate instead of being
+                // promoted by the clock alone.
+                if ( run.hasOperatorEvidence && !operatorName.isEmpty() )
+                {
+                    if ( run.operators.contains( operatorName ) )
+                        operatorMatched << run.runId;
+                    else
+                        operatorRejected = true;
+                }
+                else
+                {
+                    timeOnly << run.runId;
+                }
             }
-            if ( candidates.isEmpty() )
+            if ( !operatorMatched.isEmpty() )
             {
-                attribution.insert( QStringLiteral( "runId" ), QJsonValue::Null );
-                attribution.insert( QStringLiteral( "quality" ), QStringLiteral( "unattributed" ) );
+                if ( operatorMatched.size() == 1 )
+                {
+                    attribution.insert( QStringLiteral( "runId" ), operatorMatched.first() );
+                    attribution.insert( QStringLiteral( "quality" ), QStringLiteral( "exact" ) );
+                }
+                else
+                {
+                    attribution.insert( QStringLiteral( "runId" ), QJsonValue::Null );
+                    attribution.insert( QStringLiteral( "quality" ), QStringLiteral( "ambiguous" ) );
+                    attribution.insert( QStringLiteral( "candidates" ),
+                                        QJsonArray::fromStringList( operatorMatched ) );
+                }
             }
-            else if ( candidates.size() > 1 )
+            else if ( !timeOnly.isEmpty() )
             {
-                attribution.insert( QStringLiteral( "runId" ), QJsonValue::Null );
-                attribution.insert( QStringLiteral( "quality" ), QStringLiteral( "ambiguous" ) );
-                attribution.insert( QStringLiteral( "candidates" ),
-                                    QJsonArray::fromStringList( candidates ) );
+                if ( timeOnly.size() == 1 )
+                {
+                    attribution.insert( QStringLiteral( "runId" ), timeOnly.first() );
+                    attribution.insert( QStringLiteral( "quality" ), QStringLiteral( "time-only" ) );
+                }
+                else
+                {
+                    attribution.insert( QStringLiteral( "runId" ), QJsonValue::Null );
+                    attribution.insert( QStringLiteral( "quality" ), QStringLiteral( "ambiguous" ) );
+                    attribution.insert( QStringLiteral( "candidates" ),
+                                        QJsonArray::fromStringList( timeOnly ) );
+                }
             }
             else
             {
-                attribution.insert( QStringLiteral( "runId" ), candidates.first() );
-                attribution.insert( QStringLiteral( "quality" ), QStringLiteral( "exact" ) );
+                attribution.insert( QStringLiteral( "runId" ), QJsonValue::Null );
+                attribution.insert( QStringLiteral( "quality" ), QStringLiteral( "unattributed" ) );
+                if ( operatorRejected )
+                    attribution.insert( QStringLiteral( "rejectedByOperatorName" ), true );
             }
         }
         step.insert( QStringLiteral( "attribution" ), attribution );

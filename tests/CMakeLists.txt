@@ -368,6 +368,35 @@ function(sicnu_link_jsoncpp tgt)
     endif()
 endfunction()
 
+# Narrow experiment/explain/faultlab sweep lane. The default W4 helper links
+# the whole processing/shell stack; that would make completed longtail
+# clusters hostage to unrelated in-flight processing edits even though these
+# tests exercise only the science-core libraries.
+function(sicnu_add_science_contract_test NAME)
+  add_executable(${NAME} ${NAME}.cpp)
+  target_link_libraries(${NAME} PRIVATE
+    Catch2::Catch2WithMain
+    Qt6::Core
+    sicnu_experiment
+    sicnu_experiment_bridge
+    sicnu_experiment_capsule
+    sicnu_experiment_debugger
+    sicnu_experiment_studio
+    sicnu_explain
+    sicnu_faultlab
+  )
+  sicnu_link_jsoncpp(${NAME})
+  target_include_directories(${NAME} PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}/src/experiment
+    ${CMAKE_BINARY_DIR}
+  )
+  target_compile_definitions(${NAME} PRIVATE
+    CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+  )
+  sicnu_discover_tests(${NAME} TEST_PREFIX "${NAME}::")
+endfunction()
+
 # Core and domain tests
 sicnu_add_test(test_crs)
 
@@ -22541,10 +22570,12 @@ foreach(_sicnu_w4_production_test IN ITEMS
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_sicnu_w4_production_test}.cpp")
     if(_sicnu_w4_production_test STREQUAL "test_agent_swarm_w4_07")
       sicnu_add_autonomy_test(${_sicnu_w4_production_test})
-    elseif(_sicnu_w4_production_test MATCHES "^(test_geospatial_swarm_w4_31|test_app_swarm_w4_17|test_app_swarm_w4_21|test_data_swarm_w4_27|test_data_swarm_w4_28)$")
+    elseif(_sicnu_w4_production_test MATCHES "^(test_geospatial_swarm_w4_31|test_geospatial_swarm_w4_32|test_app_swarm_w4_17|test_app_swarm_w4_21|test_data_swarm_w4_27|test_data_swarm_w4_28)$")
       sicnu_add_io_test(${_sicnu_w4_production_test})
     elseif(_sicnu_w4_production_test STREQUAL "test_mixed_swarm_w4_23")
       sicnu_add_source_contract_test(${_sicnu_w4_production_test})
+    elseif(_sicnu_w4_production_test STREQUAL "test_mixed_swarm_w4_30")
+      sicnu_add_science_contract_test(${_sicnu_w4_production_test})
     else()
       sicnu_add_test(${_sicnu_w4_production_test} TIMEOUT 300)
     endif()

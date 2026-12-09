@@ -61,7 +61,7 @@ public:
     std::string displayName() const override { return "Median Blur"; }
     std::string group() const override { return "opencv-filter"; }
     std::string description() const override { return "Apply median blur using OpenCV."; }
-    // Windowed kernel: streamed tile-by-tile through the base (O(tile) memory).
+    // Median deliberately stays on the full-frame path (see memoryPolicy).
     RSOperatorMemoryPolicy memoryPolicy() const override
     {
         // FullRaster on purpose: median's NaN ordering is view-dependent (see

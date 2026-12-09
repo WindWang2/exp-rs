@@ -173,7 +173,7 @@ class IoInspectOperator final : public IoOperatorBase
     std::string displayName() const override { return "Inspect Dataset"; }
     std::string description() const override;
     std::string determinismGrade() const override { return "bit-exact"; }
-    RSOperatorMemoryPolicy memoryPolicy() const override { return RSOperatorMemoryPolicy::UnsupportedForLargeRaster; }
+    RSOperatorMemoryPolicy memoryPolicy() const override { return RSOperatorMemoryPolicy::Streaming; }
     Json::Value schema() const override;
     Json::Value metadata() const override;
     Json::Value run( const Json::Value &params, RSOperatorContext &context ) override;
@@ -190,7 +190,7 @@ class IoDoctorOperator final : public IoOperatorBase
     std::string displayName() const override { return "Data Doctor"; }
     std::string description() const override;
     std::string determinismGrade() const override { return "bit-exact"; }
-    RSOperatorMemoryPolicy memoryPolicy() const override { return RSOperatorMemoryPolicy::UnsupportedForLargeRaster; }
+    RSOperatorMemoryPolicy memoryPolicy() const override { return RSOperatorMemoryPolicy::Streaming; }
     Json::Value schema() const override;
     Json::Value metadata() const override;
     Json::Value run( const Json::Value &params, RSOperatorContext &context ) override;
@@ -208,7 +208,7 @@ class IoSubdatasetsOperator final : public IoOperatorBase
     std::string displayName() const override { return "Subdataset Inventory"; }
     std::string description() const override;
     std::string determinismGrade() const override { return "bit-exact"; }
-    RSOperatorMemoryPolicy memoryPolicy() const override { return RSOperatorMemoryPolicy::UnsupportedForLargeRaster; }
+    RSOperatorMemoryPolicy memoryPolicy() const override { return RSOperatorMemoryPolicy::Streaming; }
     Json::Value schema() const override;
     Json::Value metadata() const override;
     Json::Value run( const Json::Value &params, RSOperatorContext &context ) override;
@@ -225,7 +225,7 @@ class IoMetadataPatchOperator final : public IoOperatorBase
     std::string displayName() const override { return "Patch Metadata"; }
     std::string description() const override;
     std::string determinismGrade() const override { return "bit-exact"; }
-    RSOperatorMemoryPolicy memoryPolicy() const override { return RSOperatorMemoryPolicy::UnsupportedForLargeRaster; }
+    RSOperatorMemoryPolicy memoryPolicy() const override { return RSOperatorMemoryPolicy::Streaming; }
     Json::Value schema() const override;
     Json::Value metadata() const override;
     Json::Value run( const Json::Value &params, RSOperatorContext &context ) override;

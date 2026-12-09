@@ -7,6 +7,7 @@
 
 #include "operators/framework/rs_json_params.h"
 #include "operators/framework/rs_operator_context.h"
+#include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
 #include "rs_product_import_plan.h"
 
@@ -88,12 +89,19 @@ Json::Value RsGaofenImportOperator::run(const Json::Value& p, RSOperatorContext&
                     + ", " + std::to_string(plan.bandNames.size()) + " declared bands)");
     context.throwIfCancelled();
 
+    if (p.isMember("bands") && !p["bands"].isNull() && !p["bands"].isArray()) {
+        throw RSOperatorError(ErrorCode::TypeMismatch,
+                              "bands must be an array of band-name strings");
+    }
     const bool explicitBands = p.isMember("bands") && p["bands"].isArray() && !p["bands"].empty();
     QStringList requested;
     if (explicitBands) {
         for (Json::ArrayIndex i = 0; i < p["bands"].size(); ++i) {
-            if (p["bands"][i].isString())
-                requested << QString::fromStdString(p["bands"][i].asString());
+            if (!p["bands"][i].isString()) {
+                throw RSOperatorError(ErrorCode::TypeMismatch,
+                                      "bands must be an array of band-name strings");
+            }
+            requested << QString::fromStdString(p["bands"][i].asString());
         }
     } else {
         requested = plan.bandNames;

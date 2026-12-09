@@ -214,7 +214,6 @@ Json::Value runRasterMode(const Json::Value &params, RSOperatorContext &context,
     std::vector<float> errorRow(static_cast<size_t>(width),
                                 std::numeric_limits<float>::quiet_NaN());
 
-    const int totalTiles = (height + 255) / 256;
     int tilesSeen = 0;
     for (int y = 0; y < height; ++y)
     {

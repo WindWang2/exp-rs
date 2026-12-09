@@ -496,6 +496,21 @@ Json::Value runChangeStreaming( const GdalDatasetWrapper &beforeDs,
     constexpr int tile = kTileDim;
     const bool multiBand = ( metric == ChangeMetric::Cva || metric == ChangeMetric::Mad );
     const int bandCount = multiBand ? beforeDs.bandCount() : 1;
+    constexpr int kMaxStreamingBands = 4096;
+    if ( multiBand && bandCount > kMaxStreamingBands )
+    {
+        throw RSOperatorError(
+            ErrorCode::InvalidInputData,
+            "multi-band change streaming supports up to " + std::to_string( kMaxStreamingBands )
+                + " bands, got " + std::to_string( bandCount ) );
+    }
+    if ( opts.makeMask && opts.commitSpec )
+    {
+        throw RSOperatorError(
+            ErrorCode::InvalidParameter,
+            "makeMask cannot be combined with a magnitude-output commitSpec: the final "
+            "deliverable is the derived mask, not the intermediate magnitude raster" );
+    }
 
     // 1-based band lists for readTileBip: multi-band metrics interleave all
     // bands; single-band metrics only the configured before/after pair.
@@ -814,13 +829,13 @@ Json::Value runChangeStreaming( const GdalDatasetWrapper &beforeDs,
             GDALSetMetadataItem( outDs, "SICNU_CHANGE_IDENTITY",
                                  changeRunIdentityDigest( canonParams ).c_str(), nullptr );
             GDALSetMetadataItem( outDs, "SICNU_CHANGE_MEAN",
-                                 QString::number( magStats.mean, 'g', 10 ).toUtf8().constData(), nullptr );
+                                 QString::number( magStats.mean, 'g', 17 ).toUtf8().constData(), nullptr );
             GDALSetMetadataItem( outDs, "SICNU_CHANGE_STDDEV",
-                                 QString::number( magStats.stddev(), 'g', 10 ).toUtf8().constData(), nullptr );
+                                 QString::number( magStats.stddev(), 'g', 17 ).toUtf8().constData(), nullptr );
             GDALSetMetadataItem( outDs, "SICNU_CHANGE_MIN",
-                                 QString::number( magStats.minVal, 'g', 10 ).toUtf8().constData(), nullptr );
+                                 QString::number( magStats.minVal, 'g', 17 ).toUtf8().constData(), nullptr );
             GDALSetMetadataItem( outDs, "SICNU_CHANGE_MAX",
-                                 QString::number( magStats.maxVal, 'g', 10 ).toUtf8().constData(), nullptr );
+                                 QString::number( magStats.maxVal, 'g', 17 ).toUtf8().constData(), nullptr );
             if ( GDALClose( outDs ) != CE_None )
             {
                 outDs = nullptr;
@@ -1451,8 +1466,19 @@ Json::Value runIrMadStreaming( const GdalDatasetWrapper &beforeDs,
     // between reweighting iterations; they are carried as one full-resolution
     // Float64 frame (8 B/px). Everything else streams 256x256 BIP tiles —
     // documented honestly in the header (still ~2B+6 frames less than the
-    // legacy full-frame path).
-    std::vector<double> weights( static_cast<size_t>( width ) * height, 1.0 );
+    // legacy full-frame path). Keep the frame below the mask path's 2^31-byte
+    // full-resolution budget instead of attempting an unbounded allocation.
+    const size_t irMadPixelCount = static_cast<size_t>( width ) * height;
+    constexpr size_t kMaxIrMadWeightPixels =
+        static_cast<size_t>( std::numeric_limits<std::int32_t>::max() ) / sizeof( double );
+    if ( irMadPixelCount > kMaxIrMadWeightPixels )
+    {
+        throw RSOperatorError(
+            ErrorCode::InvalidParameter,
+            "IR-MAD requires a full-resolution Float64 weight frame; raster too large "
+            "(weight frame would exceed 2^31 bytes)" );
+    }
+    std::vector<double> weights( irMadPixelCount, 1.0 );
     std::vector<double> prevRho( B, 0.0 );
     cv::Mat AFinal, BFinal;
     std::vector<double> varMadFinal( B, 1.0 );

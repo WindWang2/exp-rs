@@ -3,6 +3,7 @@
 #include "explain/state_vocabulary.h"
 
 #include <algorithm>
+#include <optional>
 
 namespace sicnu::explain
 {
@@ -188,19 +189,25 @@ std::vector<ValidationIssue> ExplanationValidator::validateGuidance(
 {
   std::vector<ValidationIssue> issues;
 
+  std::optional<OperatorFacts> facts;
   if ( guidance.operatorId.empty() )
     addIssue( issues, "missing_operator", "operatorId", "guidance must name an operator" );
-  else if ( !operators_.findOperator( guidance.operatorId ).has_value() )
-    addIssue( issues, "unknown_operator", "operatorId",
-              "operator '" + guidance.operatorId + "' is not registered" );
+  else
+  {
+    // Registry-backed knowledge creates a fresh operator instance per lookup;
+    // one lookup serves both the existence gate and the schema checks below.
+    facts = operators_.findOperator( guidance.operatorId );
+    if ( !facts.has_value() )
+      addIssue( issues, "unknown_operator", "operatorId",
+                "operator '" + guidance.operatorId + "' is not registered" );
+  }
 
   if ( guidance.purpose.empty() )
     addIssue( issues, "empty_content", "purpose", "purpose is required" );
 
-  if ( !operators_.findOperator( guidance.operatorId ).has_value() )
+  if ( !facts.has_value() )
     return issues; // deeper checks need the live schema
 
-  const std::optional<OperatorFacts> facts = operators_.findOperator( guidance.operatorId );
   for ( const AuthoredParameterRationale &rationale : guidance.parameterRationale )
   {
     const bool known = facts.has_value() &&

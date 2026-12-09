@@ -1184,3 +1184,6 @@ batch verification”.
 - W4-29 — 39/39 rows exact; regression passed (149 assertions / 22 cases).
 - W4-52 — 21/21 rows exact; regression passed (33 assertions / 8 cases).
 - W4-23 — 45/45 rows exact; source-contract regression passed (107 assertions / 12 cases); edited workbench translation units object-compiled successfully.
+- W4-30 — 45/45 rows exact; regression passed (50 assertions / 15 cases).
+- W4-35 — 41/41 rows exact; regression passed (62 assertions / 11 cases).
+- W4-37 — 45/45 rows exact; regression passed (106 assertions / 11 cases).

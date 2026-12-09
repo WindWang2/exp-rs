@@ -110,11 +110,12 @@ Json::Value GdalPolygonizeOperator::run(const Json::Value& params,
 
     context.reportProgress(0.1, "Creating output vector");
 
-    const QString qOutputPath = QString::fromStdString(outputPath);
-    const QFileInfo outFi(qOutputPath);
-    const bool isOverwrite = outFi.exists();
-    const QString suffix = outFi.suffix().isEmpty() ? QStringLiteral("shp") : outFi.suffix();
-    const std::string workPath = isOverwrite ? context.tempPath("." + suffix.toStdString()) : outputPath;
+    // Stage beside the target on EVERY run, not only overwrite runs. A first
+    // creation can fail or be cancelled too, and a partial shapefile group at
+    // the caller's path is indistinguishable from a complete product until it
+    // is opened. reservedStagedPathFor keeps the driver-visible extension and
+    // the publish on one volume.
+    const std::string workPath = sicnu::geo::atomic_fs::reservedStagedPathFor(outputPath);
 
     auto removeVectorFiles = [](const QString &mainPath) {
         QFileInfo fi(mainPath);

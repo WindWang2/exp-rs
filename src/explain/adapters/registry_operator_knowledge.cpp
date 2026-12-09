@@ -28,8 +28,10 @@ void RegistryOperatorKnowledge::recordDrift( const std::string &operatorId, cons
 {
   if ( driftLog_.size() >= kMaxDriftRecords )
   {
+    // Bounded means MOST-RECENT bounded: evict the oldest record so a flood
+    // of early drift cannot hide every later schema deviation.
+    driftLog_.erase( driftLog_.begin() );
     ++droppedDriftRecords_;
-    return;
   }
   driftLog_.push_back( AdapterDriftRecord{ operatorId, code, field, message } );
 }

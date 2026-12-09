@@ -101,8 +101,22 @@ Json::Value RsBrdfNormalizationOperator::schema() const {
     props["sun_azimuth"] = makeNumberParam( "sun_azimuth", "Sun azimuth in degrees from north; defaults to the SICNU_SUN_AZIMUTH metadata", -1.0 );
     props["view_zenith"] = makeNumberParam( "view_zenith", "Sensor view zenith in degrees [0, 90); defaults to the SICNU_VIEW_ZENITH metadata", -1.0 );
     props["view_azimuth"] = makeNumberParam( "view_azimuth", "Sensor view azimuth in degrees from north; defaults to the SICNU_VIEW_AZIMUTH metadata", -1.0 );
-    props["f_vol"] = makeNumberParam( "f_vol", "Volumetric kernel weight (scalar applied to all bands, or one per band)", 0.0 );
-    props["f_geo"] = makeNumberParam( "f_geo", "Geometric kernel weight (scalar applied to all bands, or one per band)", 0.0 );
+    const auto makeWeightParam = []( const std::string &name, const std::string &description ) {
+        Json::Value param = makeNumberParam( name, description, 0.0 );
+        param.removeMember( "type" );
+        Json::Value numberBranch( Json::objectValue );
+        numberBranch["type"] = "number";
+        Json::Value arrayBranch( Json::objectValue );
+        arrayBranch["type"] = "array";
+        arrayBranch["items"]["type"] = "number";
+        arrayBranch["description"] = "one weight per input band";
+        param["anyOf"] = Json::Value( Json::arrayValue );
+        param["anyOf"].append( numberBranch );
+        param["anyOf"].append( arrayBranch );
+        return param;
+    };
+    props["f_vol"] = makeWeightParam( "f_vol", "Volumetric kernel weight (scalar applied to all bands, or one per band)" );
+    props["f_geo"] = makeWeightParam( "f_geo", "Geometric kernel weight (scalar applied to all bands, or one per band)" );
     props["ref_view_zenith"] = makeNumberParam( "ref_view_zenith", "Reference view zenith (nadir default)", 0.0 );
     props["ref_relative_azimuth"] = makeNumberParam( "ref_relative_azimuth", "Reference relative (sun−view) azimuth (0 = sun behind sensor)", 0.0 );
 

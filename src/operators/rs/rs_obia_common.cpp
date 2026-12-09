@@ -8,10 +8,12 @@
 #include "operators/framework/rs_operator_error.h"
 
 #include <QFile>
+#include <QSet>
 #include <QTextStream>
 
 #include <cerrno>
 #include <cstdlib>
+#include <limits>
 #include <sstream>
 
 namespace sicnu::operators::rs {
@@ -48,8 +50,29 @@ int intKey(const std::string& key, const std::string& paramName) {
     if (errno != 0 || end == key.c_str() || *end != '\0')
         throw RSOperatorError(ErrorCode::InvalidParameter,
                               "`" + paramName + "` keys must be integers (got \"" + key + "\")");
+    if (v < static_cast<long long>(std::numeric_limits<int>::min())
+        || v > static_cast<long long>(std::numeric_limits<int>::max()))
+        throw RSOperatorError(ErrorCode::InvalidParameter,
+                              "`" + paramName + "` key is outside the representable class id range: \"" + key + "\"");
     return static_cast<int>(v);
 }
+
+namespace {
+
+quint32 segmentKey(const std::string& key) {
+    errno = 0;
+    char* end = nullptr;
+    const long long v = std::strtoll(key.c_str(), &end, 10);
+    if (errno != 0 || end == key.c_str() || *end != '\0')
+        throw RSOperatorError(ErrorCode::InvalidParameter,
+                              "`segmentClasses` keys must be integers (got \"" + key + "\")");
+    if (v < 0 || v > static_cast<long long>(std::numeric_limits<quint32>::max()))
+        throw RSOperatorError(ErrorCode::InvalidParameter,
+                              "`segmentClasses` key is outside the UInt32 segment id range: \"" + key + "\"");
+    return static_cast<quint32>(v);
+}
+
+} // namespace
 
 RsClassifierBackendParams classifierHyperParams(const Json::Value& params) {
     RsClassifierBackendParams p;
@@ -63,6 +86,36 @@ RsClassifierBackendParams classifierHyperParams(const Json::Value& params) {
         throw RSOperatorError(ErrorCode::InvalidParameter,
                               "classifier hyperparameters must be > 0");
     return p;
+}
+
+QMap<quint32, int> parseInteractiveSegmentClasses(const Json::Value& segmentClasses,
+                                                  const QSet<quint32>& knownSegIds,
+                                                  const QSet<quint32>* eligible,
+                                                  const std::string& unknownScope) {
+    QMap<quint32, int> trainLabels;
+    int unknownIds = 0;
+    for (auto it = segmentClasses.begin(); it != segmentClasses.end(); ++it) {
+        const quint32 segId = segmentKey(it.key().asString());
+        // asInt() on strings/fractional numbers leaks Json::LogicError; keep
+        // malformed mappings behind the operator error boundary.
+        if (!it->isInt())
+            throw RSOperatorError(ErrorCode::InvalidParameter,
+                                  "segmentClasses values must be integer class ids");
+        const int classId = it->asInt();
+        if (classId <= 0)
+            continue;
+        if (!knownSegIds.contains(segId)) {
+            ++unknownIds;
+            continue;
+        }
+        if (!eligible || eligible->contains(segId))
+            trainLabels.insert(segId, classId);
+    }
+    if (unknownIds > 0)
+        throw RSOperatorError(ErrorCode::InvalidInputData,
+                              "segmentClasses references " + std::to_string(unknownIds) +
+                              " segment ids not present " + unknownScope);
+    return trainLabels;
 }
 
 QHash<int, QColor> parseClassColors(const Json::Value& colors) {

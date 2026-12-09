@@ -11,7 +11,8 @@ namespace sicnu::operators::rs {
  * Computes change detection between two co-registered rasters.
  *
  * Methods:
- *   - difference: after - before
+ *   - difference: |after - before| (legacy absolute-value facade semantics;
+ *     use rs:change_difference for the signed after - before atom)
  *   - normalized_difference: (after - before) / (after + before)
  *   - change_mask: thresholded binary mask from difference
  *
@@ -26,8 +27,8 @@ namespace sicnu::operators::rs {
  * Returns JSON object with:
  *   output  (string) Output raster path
  *   method  (string) Applied method
- *   mean    (number) Mean of difference (for difference/normalized_difference)
- *   stddev  (number) Stddev of difference
+ *   mean    (number) Mean of the emitted change magnitude/metric
+ *   stddev  (number) Stddev of the emitted change magnitude/metric
  */
 class RsChangeDetectionOperator : public RSOperator {
 public:

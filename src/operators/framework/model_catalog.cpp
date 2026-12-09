@@ -222,7 +222,17 @@ ModelInfo parseManifest( const QJsonObject &obj, const std::string &source )
   info.artifact.checksum = artifactObj.value( QStringLiteral( "checksum" ) ).toString().toStdString();
   const QJsonValue artifactSize = artifactObj.value( QStringLiteral( "size_bytes" ) );
   if ( artifactSize.isDouble() && artifactSize.toDouble() >= 0.0 )
-    info.artifact.sizeBytes = static_cast<unsigned long long>( artifactSize.toDouble() );
+  {
+    const double declaredSize = artifactSize.toDouble();
+    // static_cast<unsigned long long> of a finite double outside the integer's
+    // domain is undefined behavior. The double conversion of ULLONG_MAX rounds
+    // to 2^64, so reject >= that boundary BEFORE casting.
+    const double ullMaxAsDouble = static_cast<double>( std::numeric_limits<unsigned long long>::max() );
+    if ( !std::isfinite( declaredSize ) || declaredSize >= ullMaxAsDouble )
+      p1_8DeferredFindings.push_back( "artifact.size_bytes must fit the unsigned 64-bit byte-count domain" );
+    else
+      info.artifact.sizeBytes = static_cast<unsigned long long>( declaredSize );
+  }
 
   // --- Manifest v2/v3: input contract(s) --------------------------------------
   // v3: `inputs` is an array of input objects, parsed in declaration order.
@@ -308,10 +318,17 @@ ModelInfo parseManifest( const QJsonObject &obj, const std::string &source )
     if ( headsVal.isArray() )
     {
       info.output.headsDeclared = true;
+      int headParseIndex = 0;
       for ( const auto &entry : headsVal.toArray() )
       {
         if ( !entry.isObject() )
-          continue; // shape finding surfaces via the unknown/shape checks below
+        {
+          p1_8DeferredFindings.push_back( "output.heads[" + std::to_string( headParseIndex )
+                                           + "] must be an object" );
+          ++headParseIndex;
+          continue;
+        }
+        ++headParseIndex;
         const QJsonObject headObj = entry.toObject();
         ModelHeadContract head;
         head.name = headObj.value( QStringLiteral( "name" ) ).toString().toStdString();
@@ -603,6 +620,60 @@ ModelInfo parseManifest( const QJsonObject &obj, const std::string &source )
       markInvalid( "preprocess.scale must be a positive number (declared as "
                    + scaleVal.toVariant().toString().toStdString() + ")" );
 
+    // parseDoubleArray historically dropped non-numeric elements while keeping
+    // the remaining channels, turning a malformed per-channel declaration into
+    // a shorter (sometimes still length-matching) vector. Validate the raw
+    // array here so the malformed element is a manifest finding instead.
+    const auto checkNumericArray = [ &markInvalid ]( const QJsonObject &section, const QString &key,
+                                                     const std::string &field ) {
+      const QJsonValue arrayValue = section.value( key );
+      if ( arrayValue.isArray() )
+      {
+        int elementIndex = 0;
+        for ( const auto &element : arrayValue.toArray() )
+        {
+          if ( !element.isDouble() )
+          {
+            std::string declaredToken = element.toVariant().toString().toStdString();
+            if ( declaredToken.empty() )
+              declaredToken = "<non-number>";
+            markInvalid( field + " element " + std::to_string( elementIndex )
+                         + " must be a number (declared '" + declaredToken + "')" );
+          }
+          ++elementIndex;
+        }
+      }
+      else if ( !arrayValue.isUndefined() && !arrayValue.isNull() && !arrayValue.isDouble() )
+      {
+        markInvalid( field + " must be a number or an array of numbers" );
+      }
+    };
+    checkNumericArray( preObj, QStringLiteral( "mean" ), "preprocess.mean" );
+    checkNumericArray( preObj, QStringLiteral( "std" ), "preprocess.std" );
+    if ( inputsVal.isArray() )
+    {
+      int inputIndex = 0;
+      for ( const auto &inputEntry : inputsVal.toArray() )
+      {
+        if ( inputEntry.isObject() )
+        {
+          const QJsonObject inputObject = inputEntry.toObject();
+          const QJsonValue inputPre = inputObject.value( QStringLiteral( "preprocess" ) );
+          if ( inputPre.isObject() )
+          {
+            const std::string prefix = "inputs[" + std::to_string( inputIndex ) + "].preprocess.";
+            checkNumericArray( inputPre.toObject(), QStringLiteral( "mean" ), prefix + "mean" );
+            checkNumericArray( inputPre.toObject(), QStringLiteral( "std" ), prefix + "std" );
+          }
+        }
+        ++inputIndex;
+      }
+    }
+    if ( domainObj.contains( QStringLiteral( "resolution_range" ) ) )
+      checkNumericArray( domainObj, QStringLiteral( "resolution_range" ), "domain.resolution_range" );
+    else
+      checkNumericArray( obj, QStringLiteral( "resolution_range" ), "resolution_range" );
+
     const QJsonObject eoObj = obj.value( QStringLiteral( "eo" ) ).toObject();
     const QJsonObject waves = eoObj.value( QStringLiteral( "wavelengths_nm" ) ).toObject();
     for ( auto it = waves.begin(); it != waves.end(); ++it )
@@ -714,7 +785,15 @@ ModelInfo parseManifest( const QJsonObject &obj, const std::string &source )
         aux.checksum = auxObj.value( QStringLiteral( "checksum" ) ).toString().toStdString();
         const QJsonValue auxSize = auxObj.value( QStringLiteral( "size_bytes" ) );
         if ( auxSize.isDouble() && auxSize.toDouble() >= 0.0 )
-          aux.sizeBytes = static_cast<unsigned long long>( auxSize.toDouble() );
+        {
+          const double declaredSize = auxSize.toDouble();
+          const double ullMaxAsDouble = static_cast<double>( std::numeric_limits<unsigned long long>::max() );
+          if ( !std::isfinite( declaredSize ) || declaredSize >= ullMaxAsDouble )
+            markInvalid( "package.aux_files entry '" + aux.path
+                         + "' size_bytes must fit the unsigned 64-bit byte-count domain" );
+          else
+            aux.sizeBytes = static_cast<unsigned long long>( declaredSize );
+        }
         if ( aux.path.empty() )
           markInvalid( "package.aux_files entry declares no path" );
         if ( aux.role.empty() )
@@ -1209,14 +1288,6 @@ ModelInfo parseManifest( const QJsonObject &obj, const std::string &source )
   {
     markInvalid( "tiling.halo/overlap declared but tiling.tile_size is not" );
   }
-  // #1044: preprocess.pad grows EVERY tile window on all four sides
-  // (tileSize + 2*halo + 2*pad feeds the window allocation), so an unbounded
-  // pad is exactly the "memory-unbounded inference window" the tiling
-  // ceilings above exist to prevent.
-  if ( info.preprocess.pad > kMaxPreprocessPadPx )
-    markInvalid( "preprocess.pad " + std::to_string( info.preprocess.pad )
-                 + " is absurdly large (max " + std::to_string( kMaxPreprocessPadPx )
-                 + ") - the inference window would be memory-unbounded" );
   // Platform 4.0 follow-up vocabulary is NOT implemented yet; declaring it
   // must fail loudly instead of being silently ignored (#646 discipline).
   // Platform 7.0: preprocess.pad / clamp_min / clamp_max are IMPLEMENTED by
@@ -1293,6 +1364,12 @@ ModelInfo parseManifest( const QJsonObject &obj, const std::string &source )
       if ( !detConfDeclared )
         info.output.detection.confThreshold = info.output.threshold;
       info.output.threshold = -1.0;
+      // detection.validate() already ran above on the pre-fold value. The
+      // legacy value is a detection threshold from this point onward, so the
+      // folded result must satisfy the same closed range before it is adopted.
+      if ( info.output.detection.confThreshold < 0.0 || info.output.detection.confThreshold > 1.0 )
+        markInvalid( "output.detection.conf_threshold must be in [0, 1] (declared "
+                     + std::to_string( info.output.detection.confThreshold ) + ")" );
     }
   }
   else
@@ -1380,6 +1457,8 @@ ModelInfo parseManifest( const QJsonObject &obj, const std::string &source )
   // --- Manifest v3 contract validation (additive; v1/v2 unaffected) -----------
   if ( inputsMalformed )
     markInvalid( "'inputs' must be an array of input objects" );
+  if ( inputsDeclaredAsArray && inputsVal.toArray().empty() )
+    markInvalid( "'inputs' is declared but empty - declare at least one input object or remove the key" );
   if ( info.inputs.size() > 1 )
   {
     // Every declared input needs a unique non-empty name so the engine can
@@ -1495,11 +1574,10 @@ std::string ModelInputContract::validate() const
     return "temporal_length " + std::to_string( temporalLength ) + " exceeds the temporal bound "
              + std::to_string( kMaxModelTemporalFrames )
              + " frames (split the series or coarsen it)";
-  if ( missingTimestep.empty() || missingTimestep == "refuse" || missingTimestep == "zero" )
-  {
-    if ( temporalLength <= 0 && !missingTimestep.empty() && !temporalDynamic )
-      return "missing_timestep is declared but temporal_length is 0 - the policy would never apply";
-  }
+  // The vocabulary check above has already reduced the legal states to
+  // empty/refuse/zero; keep only the substantive applicability gate.
+  if ( temporalLength <= 0 && !missingTimestep.empty() && !temporalDynamic )
+    return "missing_timestep is declared but temporal_length is 0 - the policy would never apply";
   if ( temporalCollapse != "channels" && temporalCollapse != "sequence" )
     return "temporal_collapse '" + temporalCollapse
              + "' is unsupported (supported: channels, sequence)";
@@ -2496,7 +2574,8 @@ std::vector<ModelInfo> ModelCatalog::models() const
                                     return std::any_of(
                                       mRegistered.begin(), mRegistered.end(),
                                       [ & ]( const ModelInfo &registered ) {
-                                        return registered.stableId() == model.stableId();
+                                        return registered.stableId() == model.stableId()
+                                        || registered.name == model.name;
                                       } );
                                   } ),
                   combined.end() );
@@ -2532,7 +2611,8 @@ std::vector<ModelInfo> ModelCatalog::modelsByTask( const std::string &task ) con
   {
     const bool shadowed = std::any_of(
       mRegistered.begin(), mRegistered.end(), [ & ]( const ModelInfo &registered ) {
-        return registered.stableId() == model.stableId();
+        return registered.stableId() == model.stableId()
+          || registered.name == model.name;
       } );
     if ( !shadowed && matchesTask( model ) )
       result.push_back( model );
@@ -2611,7 +2691,8 @@ std::vector<ModelCandidate> ModelCatalog::rankModels( const ModelQueryCriteria &
                                     const bool shadowed = std::any_of(
                                       mRegistered.begin(), mRegistered.end(),
                                       [ & ]( const ModelInfo &registered ) {
-                                        return registered.stableId() == model.stableId();
+                                        return registered.stableId() == model.stableId()
+                                        || registered.name == model.name;
                                       } );
                                     const bool removed =
                                       std::find( mUnregistered.begin(), mUnregistered.end(),
@@ -2908,6 +2989,10 @@ bool ModelCatalog::registerManifestJson( const std::string &json, const std::str
     return false;
   }
   std::lock_guard<std::mutex> lock( catalogMutex() );
+  // Cold-process registration must validate ensemble member references against
+  // the complete registry, not an empty never-scanned mModels list. Every
+  // other query entry establishes this invariant through ensureLoadedLocked.
+  ensureLoadedLocked();
   // Artifact verification (sets Ready / MissingArtifact / ChecksumMismatch).
   // A not-ready entry still registers — the registry mirrors reality; runs
   // refuse non-ready models at execution time. Ensemble entries carry no
@@ -3000,7 +3085,21 @@ bool ModelCatalog::unregister( const std::string &idOrName )
                                      } ),
                      mRegistered.end() );
   if ( mRegistered.size() != before )
+  {
+    // The overlay may have shadowed a scanned manifest by stable id OR name.
+    // Letting that scanned entry reappear immediately would make unregister()
+    // a no-op for the registry identity the caller removed; shadow it until
+    // the next reload just like a directly removed scanned entry.
+    if ( const auto shadowed = findLocked( idOrName ) )
+    {
+      const std::string stable = shadowed->stableId();
+      if ( std::find( mUnregistered.begin(), mUnregistered.end(), stable ) == mUnregistered.end() )
+        mUnregistered.push_back( stable );
+      if ( std::find( mUnregistered.begin(), mUnregistered.end(), shadowed->name ) == mUnregistered.end() )
+        mUnregistered.push_back( shadowed->name );
+    }
     return true;
+  }
   if ( findLocked( idOrName ) )
   {
     if ( std::find( mUnregistered.begin(), mUnregistered.end(), idOrName ) == mUnregistered.end() )
@@ -3092,15 +3191,19 @@ std::optional<ModelInfo> ModelCatalog::resolve( const std::string &idVersionRef,
   const std::string id = at == std::string::npos ? idVersionRef : idVersionRef.substr( 0, at );
   const std::string version = at == std::string::npos ? std::string() : idVersionRef.substr( at + 1 );
 
+  const auto isUnregistered = [ this ]( const ModelInfo &model ) {
+    return std::find( mUnregistered.begin(), mUnregistered.end(), model.name ) != mUnregistered.end()
+           || std::find( mUnregistered.begin(), mUnregistered.end(), model.stableId() ) != mUnregistered.end();
+  };
   std::vector<ModelInfo> matches;
   for ( const auto &model : mRegistered )
   {
-    if ( model.stableId() == id )
+    if ( !isUnregistered( model ) && model.stableId() == id )
       matches.push_back( model );
   }
   for ( const auto &model : mModels )
   {
-    if ( model.stableId() == id )
+    if ( !isUnregistered( model ) && model.stableId() == id )
       matches.push_back( model );
   }
   if ( matches.empty() )

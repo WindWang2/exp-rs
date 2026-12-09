@@ -42,6 +42,11 @@ RSOperatorError::RSOperatorError(ErrorCode code, std::string message, Json::Valu
     : m_code(code)
     , m_message(std::move(message))
     , m_details(std::move(details)) {
+    // std::exception::what() is noexcept. Build the formatted string here —
+    // where allocation failure is still an ordinary constructor failure — so
+    // what() itself never allocates (and never terminates on bad_alloc) and
+    // concurrent readers need no mutable lazy cache synchronization.
+    m_cachedWhat = std::string(errorCodeToString(m_code)) + ": " + m_message;
 }
 
 ErrorCode RSOperatorError::code() const noexcept {
@@ -49,9 +54,6 @@ ErrorCode RSOperatorError::code() const noexcept {
 }
 
 const char* RSOperatorError::what() const noexcept {
-    if (m_cachedWhat.empty()) {
-        m_cachedWhat = std::string(errorCodeToString(m_code)) + ": " + m_message;
-    }
     return m_cachedWhat.c_str();
 }
 

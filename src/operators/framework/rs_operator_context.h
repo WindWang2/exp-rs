@@ -89,7 +89,7 @@ public:
      * substrates (chunk pipeline / tile runs) poll the SAME flag the operator
      * polls instead of mirroring it (execution 11.0 convergence).
      */
-    const std::atomic<bool>* cancelFlag() const { return m_cancelFlag; }
+    const std::atomic<bool>* cancelFlag() const { return m_cancelFlag.load(std::memory_order_acquire); }
 
     /**
      * Sets a cooperative cancellation callback (e.g. an external JobEngine /
@@ -129,7 +129,7 @@ private:
     mutable std::mutex m_callbackMutex;
     ProgressFn m_progressCallback;
     LogFn m_logCallback;
-    const std::atomic<bool>* m_cancelFlag = nullptr;
+    std::atomic<const std::atomic<bool>*> m_cancelFlag{nullptr};
     CancelFn m_cancelCallback;
     std::filesystem::path m_workDir;
     mutable std::atomic<int> m_tempCounter{0};

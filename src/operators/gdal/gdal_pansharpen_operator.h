@@ -23,6 +23,7 @@ public:
     Json::Value schema() const override;
     Json::Value metadata() const override;
     Json::Value executionEstimate() const override;
+    RSOperatorMemoryPolicy memoryPolicy() const override { return RSOperatorMemoryPolicy::ExternalProcess; }
     Json::Value run(const Json::Value& params, RSOperatorContext& context) override;
 };
 

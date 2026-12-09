@@ -54,8 +54,8 @@ DesignerParameterOption fromProperty( const QString &name, const QJsonObject &pr
             return opt;
         }
     }
-    if ( !isNumericType( type ) && type != QStringLiteral( "number" ) && type != QStringLiteral( "integer" )
-         && !prop.contains( QStringLiteral( "minimum" ) ) )
+    if ( !isNumericType( type ) && !prop.contains( QStringLiteral( "minimum" ) )
+         && !prop.contains( QStringLiteral( "maximum" ) ) )
     {
         opt.sweepable = false;
         opt.refuseReason =
@@ -359,7 +359,6 @@ Result<StudyDesignerViewModel> buildStudyDesignerViewModel(
         return Result<StudyDesignerViewModel>::success( vm );
     }
 
-    vm.draftValid = vm.draftIssues.isEmpty() && vm.operatorSuitable;
     if ( !vm.suitabilityIssues.isEmpty()
          && determinismGrade != QStringLiteral( "bit_exact" )
          && determinismGrade != QStringLiteral( "tolerance" ) )

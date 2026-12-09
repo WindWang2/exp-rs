@@ -80,8 +80,11 @@ Json::Value runPrimitive( ChangeMetric metric, const std::string &label,
     if ( !fileExists( afterPath ) )
         throw RSOperatorError( ErrorCode::FileNotFound, "After raster not found: " + afterPath );
 
-    const int beforeBand = getInt( params, "beforeBand", getInt( params, "band", 1 ) );
-    const int afterBand = getInt( params, "afterBand", getInt( params, "band", 1 ) );
+    const int defaultBand = getInt( params, "band", 1 );
+    const int requestedBeforeBand = getInt( params, "beforeBand", defaultBand );
+    const int requestedAfterBand = getInt( params, "afterBand", defaultBand );
+    const int beforeBand = requestedBeforeBand > 0 ? requestedBeforeBand : defaultBand;
+    const int afterBand = requestedAfterBand > 0 ? requestedAfterBand : defaultBand;
 
     ensureGdalInit();
 
@@ -185,6 +188,12 @@ Json::Value primitiveSchema( const std::string &displayName, const std::string &
     props["band"] = makeIntegerParam( "band", "1-based band for both images (fallback)", 1 );
     props["beforeBand"] = makeIntegerParam( "beforeBand", "1-based band on before image (overrides band)", 0 );
     props["afterBand"] = makeIntegerParam( "afterBand", "1-based band on after image (overrides band)", 0 );
+    props["chunkedMode"] = makeEnumParam( "chunkedMode", "Chunked execution mode",
+                                          { "resumable", "pipeline" }, "resumable" );
+    props["resumeStateBase"] = makeStringParam( "resumeStateBase",
+        "Optional durable resume-state base path for chunked execution", "" );
+    props["scratchRoot"] = makeStringParam( "scratchRoot",
+        "Optional scratch root for chunked tile state", "" );
 
     Json::Value outputs( Json::objectValue );
     outputs["output"] = makeRasterParam( "output", "Output raster path" );
@@ -719,8 +728,10 @@ Json::Value RsChangeLogRatioOperator::run( const Json::Value &params, RSOperator
         throw RSOperatorError( ErrorCode::InvalidInputData, "Rasters must have identical dimensions" );
 
     const int defaultBand = getInt( params, "band", 1 );
-    const int bBand = getInt( params, "beforeBand", defaultBand );
-    const int aBand = getInt( params, "afterBand", defaultBand );
+    const int requestedBBand = getInt( params, "beforeBand", defaultBand );
+    const int requestedABand = getInt( params, "afterBand", defaultBand );
+    const int bBand = requestedBBand > 0 ? requestedBBand : defaultBand;
+    const int aBand = requestedABand > 0 ? requestedABand : defaultBand;
 
     if ( bBand < 1 || bBand > beforeDs.bandCount() )
         throw RSOperatorError( ErrorCode::InvalidParameter, "Before band out of range" );

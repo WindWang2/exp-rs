@@ -213,6 +213,7 @@ ChunkedRunResult runResumable( const TileRunSpec &spec, RSOperatorContext &conte
 
     std::optional<QString> publishedAssetId;
     bool commitFailed = false;
+    bool commitSucceeded = false;
 
     // Shared by the commit (publish callback) and the cache-hit reconcile
     // below: one place decides what the committer is asked for.
@@ -420,6 +421,7 @@ ChunkedRunResult runPipelineMode( const TileRunSpec &spec, RSOperatorContext &co
 
     std::optional<QString> publishedAssetId;
     bool commitFailed = false;
+    bool commitSucceeded = false;
 
     try
     {
@@ -452,13 +454,19 @@ ChunkedRunResult runPipelineMode( const TileRunSpec &spec, RSOperatorContext &co
                 throw RSOperatorError( ErrorCode::FileNotWritable, diag.toStdString() );
             }
             publishedAssetId = commitResult.value().toString();
+            // The commit publishes and registers the output before the manifest
+            // continuity refresh below. Once this point is reached the temporary
+            // is no longer an uncommitted artifact: a refresh failure must not
+            // send the run down the pre-commit discard path and misreport the
+            // published asset as failed.
+            commitSucceeded = true;
             refreshFinalizeManifestIfPresent( options.commitSpec->stablePath,
                                               options.commitSpec->kind );
         }
     }
     catch ( ... )
     {
-        if ( !commitFailed && options.commitSpec && options.commitSpec->committer )
+        if ( !commitFailed && !commitSucceeded && options.commitSpec && options.commitSpec->committer )
         {
             options.commitSpec->committer->discardTemporary( options.commitSpec->tempPath );
         }

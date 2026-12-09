@@ -892,3 +892,17 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   source-note expression validation, filesystem-independent AppPaths prefix
   normalization, QgsVectorLayer public `readOnly()` access, and the SDK include
   path for the W4-15 app-shell target.
+
+## W4 experiment/operators verification batch (2026-12-08)
+
+- W4-30, W4-35 and W4-37 validate exactly against their generated fid sets:
+  131 rows, exact key order and sweep vocabulary; every `.done` marker exists.
+- W4-30: 45 rows (32 fixed, 8 cross-file, 5 none); narrow science regression
+  passed 50 assertions / 15 cases. The lane intentionally links experiment
+  bridge/capsule/debugger directly so the completed science cluster is not
+  hostage to unrelated in-flight processing/shell edits.
+- W4-35: 41 rows (33 fixed, 1 cross-file, 1 deferred, 6 none); regression
+  passed 62 assertions / 11 cases. Integration repaired the completed
+  pipeline-mode `commitSucceeded` scope in `chunked_run.cpp`.
+- W4-37: 45 rows (37 fixed, 4 cross-file, 1 deferred, 3 none); regression
+  passed 106 assertions / 11 cases.

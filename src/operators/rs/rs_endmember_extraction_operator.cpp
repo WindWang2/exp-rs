@@ -20,6 +20,7 @@
 #include <cmath>
 #include <limits>
 #include <random>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -157,8 +158,8 @@ Json::Value RsEndmemberExtractionOperator::run(const Json::Value& params,
     // --- Streaming Pixel Purity Index (3 passes, memory-bounded). ----------
     // Reproduces EndmemberExtraction::pixelPurityIndex deterministically (same
     // RNG sequence, same extreme semantics) but keeps only O(tilePixels*bands
-    // + projections*bands + pixelCount*sizeof(int)) in memory instead of a
-    // full pixelCount*bands float buffer.
+    // + projections*bands + sparse extrema bookkeeping) in memory instead of a
+    // full pixelCount*bands float buffer plus pixel-indexed ranking arrays.
     constexpr int kTile = 256;
     const size_t maxTilePixels = static_cast<size_t>(kTile) * kTile;
     const size_t B = static_cast<size_t>(bandCount);
@@ -331,74 +332,100 @@ Json::Value RsEndmemberExtractionOperator::run(const Json::Value& params,
         return true;
     });
 
-    // Tally the extreme hits (the PPI counts array — O(pixels) ints).
-    std::vector<int> counts(pixelCount, 0);
+    // Tally the extreme hits sparsely. At most two pixels per projection can
+    // carry a non-zero PPI count, while a dense pixel-indexed counts vector
+    // costs 4 B/px (about 8 GiB at the legacy 2^31-pixel guard) before the
+    // ranking pass allocates again. The sparse representation preserves the
+    // exact ordering contract — positive counts first (count desc, index
+    // asc), then zero-count valid pixels in raster order — with memory
+    // proportional to `projections`, not raster size.
+    std::unordered_map<size_t, int> sparseCounts;
+    sparseCounts.reserve(static_cast<size_t>(projections) * 2);
     for (int proj = 0; proj < projections; ++proj)
     {
         if (!dirValid[static_cast<size_t>(proj)])
             continue;
-        ++counts[static_cast<size_t>(minP[static_cast<size_t>(proj)])];
-        ++counts[static_cast<size_t>(maxP[static_cast<size_t>(proj)])];
+        ++sparseCounts[static_cast<size_t>(minP[static_cast<size_t>(proj)])];
+        ++sparseCounts[static_cast<size_t>(maxP[static_cast<size_t>(proj)])];
     }
 
-    // Rank by PPI count, tie-broken by index for determinism.
-    // Collect validity up front (#681): invalid pixels score 0 but ranked
-    // across all pixels, so the tail of the selection was sentinel/NaN
-    // spectra — matching the in-memory kernel semantics where tail-validity is clamped.
-    std::vector<bool> isValidPixel(pixelCount, false);
-    streamTiles([&](const float *tile, size_t n, size_t base) {
-        for (size_t p = 0; p < n; ++p)
-            isValidPixel[base + p] = isPixelValid(tile + p * B);
-        return true;
-    });
-    const size_t validCount = static_cast<size_t>(std::count(isValidPixel.begin(), isValidPixel.end(), true));
-    if (validCount == 0)
-        throw RSOperatorError(ErrorCode::InvalidInputData, "No valid pixels for endmember selection");
-    std::vector<size_t> order;
-    order.reserve(validCount);
-    for (size_t i = 0; i < pixelCount; ++i)
-        if (isValidPixel[i])
-            order.push_back(i);
-    std::sort(order.begin(), order.end(), [&](size_t a, size_t b) {
-        if (counts[a] != counts[b])
-            return counts[a] > counts[b];
+    std::vector<size_t> positiveOrder;
+    positiveOrder.reserve(sparseCounts.size());
+    for (const auto &entry : sparseCounts)
+        positiveOrder.push_back(entry.first);
+    std::sort(positiveOrder.begin(), positiveOrder.end(), [&](size_t a, size_t b) {
+        const int ca = sparseCounts.at(a);
+        const int cb = sparseCounts.at(b);
+        if (ca != cb)
+            return ca > cb;
         return a < b;
     });
-    const int take = std::min<int>(nEndmembers, static_cast<int>(validCount));
+
+    const int take = static_cast<int>(std::min<uint64_t>(
+        static_cast<uint64_t>(nEndmembers), validPixelCount));
 
     context.reportProgress(0.8, "PPI pass 3/3: extracting endmembers");
     EndmemberExtraction::EndmemberResult result;
     result.endmembers.resize(static_cast<size_t>(take) * bandCount);
     result.endmemberIndices.resize(take);
-    result.ppiCounts = std::move(counts);
+
+    // The per-pixel counts payload is part of the small-raster JSON contract.
+    // Large rasters already report ppiCountsTruncated instead of serializing
+    // the vector, so materialize the dense compatibility array only when it
+    // can actually be emitted.
+    constexpr size_t kMaxPpiCountsInJson = 65536;
+    if (pixelCount <= kMaxPpiCountsInJson)
     {
-        std::unordered_set<int> chosen;
-        for (int e = 0; e < take; ++e)
-        {
-            result.endmemberIndices[static_cast<size_t>(e)] =
-                static_cast<int>(order[static_cast<size_t>(e)]);
-            chosen.insert(static_cast<int>(order[static_cast<size_t>(e)]));
-        }
-        streamTiles([&](const float *tile, size_t n, size_t base) {
-            for (size_t p = 0; p < n; ++p)
-            {
-                const int idx = static_cast<int>(base + p);
-                if (chosen.count(idx) == 0)
-                    continue;
-                const float *spectrum = tile + p * B;
-                for (int e = 0; e < take; ++e)
-                {
-                    if (result.endmemberIndices[static_cast<size_t>(e)] == idx)
-                    {
-                        for (int b = 0; b < bandCount; ++b)
-                            result.endmembers[static_cast<size_t>(e) * bandCount + b] = spectrum[b];
-                        break;
-                    }
-                }
-            }
-            return true;
-        });
+        result.ppiCounts.assign(pixelCount, 0);
+        for (const auto &entry : sparseCounts)
+            if (entry.first < pixelCount)
+                result.ppiCounts[entry.first] = entry.second;
     }
+
+    std::unordered_map<size_t, int> slotByPixel;
+    slotByPixel.reserve(static_cast<size_t>(take) * 2);
+    size_t assigned = 0;
+    for (size_t pixel : positiveOrder)
+    {
+        if (assigned >= static_cast<size_t>(take))
+            break;
+        const int slot = static_cast<int>(assigned++);
+        slotByPixel.emplace(pixel, slot);
+        result.endmemberIndices[static_cast<size_t>(slot)] = static_cast<int>(pixel);
+    }
+
+    size_t extracted = 0;
+    streamTiles([&](const float *tile, size_t n, size_t base) {
+        for (size_t p = 0; p < n; ++p)
+        {
+            const size_t pixel = base + p;
+            const float *spectrum = tile + p * B;
+            int slot = -1;
+            if (const auto it = slotByPixel.find(pixel); it != slotByPixel.end())
+            {
+                slot = it->second;
+            }
+            else if (assigned < static_cast<size_t>(take)
+                     && sparseCounts.find(pixel) == sparseCounts.end()
+                     && isPixelValid(spectrum))
+            {
+                // Every zero-count valid pixel ties at count 0, so raster
+                // scan order is exactly the legacy index-ascending tie-break.
+                slot = static_cast<int>(assigned++);
+                slotByPixel.emplace(pixel, slot);
+                result.endmemberIndices[static_cast<size_t>(slot)] = static_cast<int>(pixel);
+            }
+            if (slot < 0)
+                continue;
+            for (int b = 0; b < bandCount; ++b)
+                result.endmembers[static_cast<size_t>(slot) * bandCount + b] = spectrum[b];
+            ++extracted;
+        }
+        return extracted < static_cast<size_t>(take);
+    });
+    if (extracted != static_cast<size_t>(take))
+        throw RSOperatorError(ErrorCode::ComputationError,
+                              "PPI endmember extraction did not encounter every selected pixel");
 
     // Optional typed artifact output: the endmember set as a spectral table,
     // consumable by downstream steps through refsRef/endmembersRef.
@@ -487,8 +514,7 @@ Json::Value RsEndmemberExtractionOperator::run(const Json::Value& params,
     for (int index : result.endmemberIndices)
         indices.append(index);
     json["indices"] = indices;
-    constexpr size_t kMaxPpiCountsInJson = 65536;
-    if (result.ppiCounts.size() <= kMaxPpiCountsInJson)
+    if (pixelCount <= kMaxPpiCountsInJson)
     {
         Json::Value countsJson(Json::arrayValue);
         for (int c : result.ppiCounts)

@@ -135,6 +135,17 @@ Json::Value RsLibrarySelectOperator::run(const Json::Value& params,
     const QString sensorId = QString::fromStdString(getString(params, "sensor", ""));
     const double duplicateThreshold = getDouble(params, "nearDuplicateAngleDeg", 0.5);
 
+    const bool hasWavelengthMin = params.isMember("wavelengthMin") && !params["wavelengthMin"].isNull();
+    const bool hasWavelengthMax = params.isMember("wavelengthMax") && !params["wavelengthMax"].isNull();
+    if (hasWavelengthMin != hasWavelengthMax) {
+        throw RSOperatorError(ErrorCode::InvalidParameter,
+                              "wavelengthMin and wavelengthMax must be provided together");
+    }
+    if ((hasWavelengthMin && !params["wavelengthMin"].isNumeric())
+        || (hasWavelengthMax && !params["wavelengthMax"].isNumeric())) {
+        throw RSOperatorError(ErrorCode::InvalidParameter,
+                              "wavelengthMin and wavelengthMax must both be numeric");
+    }
 
     SpectralLibrary::Library library;
     QString error;
@@ -165,9 +176,7 @@ Json::Value RsLibrarySelectOperator::run(const Json::Value& params,
     }
 
     // 2. Wavelength window clip.
-    const bool hasWindow = params.isMember("wavelengthMin") && params.isMember("wavelengthMax")
-                           && params["wavelengthMin"].isNumeric()
-                           && params["wavelengthMax"].isNumeric();
+    const bool hasWindow = hasWavelengthMin && hasWavelengthMax;
     if (hasWindow)
     {
         const double minNm = params["wavelengthMin"].asDouble();

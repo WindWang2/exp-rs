@@ -13,6 +13,22 @@ namespace sicnu::operators::rs {
 
 using namespace params;
 
+namespace {
+
+void rejectDosCalibrationOverrides(const Json::Value& params) {
+    for (const char* key : {"gain", "bias"}) {
+        if (params.isObject() && params.isMember(key) && !params[key].isNull()) {
+            throw RSOperatorError(
+                ErrorCode::InvalidParameter,
+                std::string(key) + " is not used by DOS1/DOS2 surface-reflectance "
+                "correction; provide reflectance metadata instead of radiance "
+                "calibration overrides");
+        }
+    }
+}
+
+} // anonymous namespace
+
 // ============================================================================
 // RsDnToRadianceOperator
 // ============================================================================
@@ -77,9 +93,6 @@ Json::Value RsAtmosphericDos1Operator::schema() const {
     props["band"] = makeIntegerParam("band", "1-based band number", 1);
     props["metadata_path"] = makeStringParam("metadata_path",
         "Path to Landsat *_MTL.txt or Sentinel-2 MTD_*.xml (optional; auto-detected when omitted)", "");
-    props["gain"] = makeNumberParam("gain", "Radiance gain (optional; resolved from metadata when omitted)", 1.0);
-    props["bias"] = makeNumberParam("bias", "Radiance bias (optional; resolved from metadata when omitted)", 0.0);
-
     Json::Value outputs(Json::objectValue);
     outputs["output"] = makeRasterParam("output", "Output raster path");
     outputs["method"] = makeStringParam("method", "Applied method (dos1)", "dos1");
@@ -115,6 +128,7 @@ Json::Value RsAtmosphericDos1Operator::executionEstimate() const {
 
 Json::Value RsAtmosphericDos1Operator::run(const Json::Value& params,
                                          RSOperatorContext& context) {
+    rejectDosCalibrationOverrides(params);
     return atmospheric_detail::runAtmosphericCorrectionCore("dos1", params, context);
 }
 
@@ -130,8 +144,6 @@ Json::Value RsAtmosphericDos2Operator::schema() const {
     props["band"] = makeIntegerParam("band", "1-based band number", 1);
     props["metadata_path"] = makeStringParam("metadata_path",
         "Path to Landsat *_MTL.txt or Sentinel-2 MTD_*.xml (optional; auto-detected when omitted)", "");
-    props["gain"] = makeNumberParam("gain", "Radiance gain (optional; resolved from metadata when omitted)", 1.0);
-    props["bias"] = makeNumberParam("bias", "Radiance bias (optional; resolved from metadata when omitted)", 0.0);
     props["airmass"] = makeNumberParam("airmass", "Relative airmass for DOS2 transmittance", 1.0);
 
     Json::Value outputs(Json::objectValue);
@@ -169,6 +181,7 @@ Json::Value RsAtmosphericDos2Operator::executionEstimate() const {
 
 Json::Value RsAtmosphericDos2Operator::run(const Json::Value& params,
                                          RSOperatorContext& context) {
+    rejectDosCalibrationOverrides(params);
     return atmospheric_detail::runAtmosphericCorrectionCore("dos2", params, context);
 }
 
@@ -223,7 +236,12 @@ Json::Value RsAtmosphericQuacOperator::estimateExecution(const Json::Value& para
 
 Json::Value RsAtmosphericQuacOperator::run(const Json::Value& params,
                                           RSOperatorContext& context) {
-    return atmospheric_detail::runAtmosphericCorrectionCore("quac", params, context);
+    Json::Value result = atmospheric_detail::runAtmosphericCorrectionCore("quac", params, context);
+    // QUAC is intrinsically multi-band; the facade has no single-band input
+    // parameter, so echo the all-band sentinel promised by the output schema
+    // rather than the core's unused default band number.
+    result["band"] = 0;
+    return result;
 }
 
 } // namespace sicnu::operators::rs

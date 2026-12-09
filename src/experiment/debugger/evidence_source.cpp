@@ -18,6 +18,7 @@
 #include <QSet>
 #include <QRegularExpression>
 #include <algorithm>
+#include <cmath>
 
 namespace sicnu::experiment::debugger
 {
@@ -36,6 +37,29 @@ Diagnostic typedFailure( const char *code, const QString &message,
                          DiagnosticSeverity severity = DiagnosticSeverity::Error )
 {
     return { QLatin1String( code ), message, severity };
+}
+
+/// JSON numbers arrive as double. Artifact sizes are integer byte counts;
+/// converting a non-finite, fractional, negative-below--1, or not exactly
+/// representable magnitude straight to qint64 is undefined or silently
+/// corrupt. Absence stays the documented -1 sentinel; present malformed
+/// values fail closed.
+bool readByteCount( const QJsonValue &value, qint64 &out )
+{
+    if ( value.isUndefined() || value.isNull() )
+    {
+        out = -1;
+        return true;
+    }
+    if ( !value.isDouble() )
+        return false;
+    const double number = value.toDouble();
+    constexpr double kMaxExactJsonInteger = 9007199254740991.0; // 2^53 - 1
+    if ( !std::isfinite( number ) || std::floor( number ) != number || number < -1.0
+         || number > kMaxExactJsonInteger )
+        return false;
+    out = static_cast<qint64>( number );
+    return true;
 }
 
 /// Strips a provenance node-id prefix ("node:<id>" / "artifact:<path>").
@@ -101,47 +125,57 @@ bool orderTopologically( QVector<StepSnapshot> &steps )
 
 /// jsoncpp → QJson for checkpoint step plans (resolved params). Platform
 /// produced values only; depth comes from the writer's own schema.
+QJsonValue jsonCppValueToQJson( const Json::Value &value )
+{
+    switch ( value.type() )
+    {
+        case Json::objectValue:
+        {
+            QJsonObject out;
+            for ( const auto &key : value.getMemberNames() )
+            {
+                const QJsonValue converted = jsonCppValueToQJson( value[ key ] );
+                if ( !converted.isUndefined() )
+                    out.insert( QString::fromStdString( key ), converted );
+            }
+            return out;
+        }
+        case Json::arrayValue:
+        {
+            QJsonArray out;
+            for ( const Json::Value &member : value )
+            {
+                const QJsonValue converted = jsonCppValueToQJson( member );
+                if ( !converted.isUndefined() )
+                    out.append( converted );
+            }
+            return out;
+        }
+        case Json::stringValue:
+            return QString::fromStdString( value.asString() );
+        case Json::intValue:
+            // QJsonValue has no int64 slot; |value| <= 2^53 round-trips
+            // exactly through double, which covers every recorded parameter
+            // magnitude the platform writes.
+            return static_cast<double>( value.asInt64() );
+        case Json::uintValue:
+            return static_cast<double>( value.asUInt64() );
+        case Json::realValue:
+            return value.asDouble();
+        case Json::booleanValue:
+            return value.asBool();
+        case Json::nullValue:
+        default:
+            // Explicit null parameters are dropped: they carry no
+            // cross-run-comparable value, and this converter feeds only
+            // canonical hashing where absence is the honest identity.
+            return QJsonValue( QJsonValue::Undefined );
+    }
+}
+
 QJsonObject jsonCppToQJson( const Json::Value &value )
 {
-    QJsonObject out;
-    for ( const auto &key : value.getMemberNames() )
-    {
-        const Json::Value &member = value[ key ];
-        switch ( member.type() )
-        {
-            case Json::objectValue:
-                out.insert( QString::fromStdString( key ), jsonCppToQJson( member ) );
-                break;
-            case Json::stringValue:
-                out.insert( QString::fromStdString( key ),
-                            QString::fromStdString( member.asString() ) );
-                break;
-            case Json::intValue:
-                // QJsonValue has no int64 slot; |value| <= 2^53 round-trips
-                // exactly through double, which covers every recorded
-                // parameter magnitude the platform writes.
-                out.insert( QString::fromStdString( key ),
-                            static_cast<double>( member.asInt64() ) );
-                break;
-            case Json::uintValue:
-                out.insert( QString::fromStdString( key ),
-                            static_cast<double>( member.asUInt64() ) );
-                break;
-            case Json::realValue:
-                out.insert( QString::fromStdString( key ), member.asDouble() );
-                break;
-            case Json::booleanValue:
-                out.insert( QString::fromStdString( key ), member.asBool() );
-                break;
-            case Json::nullValue:
-            default:
-                // Explicit null parameters are dropped: they carry no
-                // cross-run-comparable value, and this converter feeds only
-                // canonical hashing where absence is the honest identity.
-                break;
-        }
-    }
-    return out;
+    return jsonCppValueToQJson( value ).toObject();
 }
 
 /// Checkpoint aggregate → StepEvidence (CheckpointSteps mode). Fails typed
@@ -281,8 +315,12 @@ Result<StepEvidence> stepEvidenceFromProvenanceDoc( const QJsonObject &doc )
                 node.attributes.value( QLatin1String( "fingerprint" ) ).toString() );
             artifact.digest = digest.digest;
             artifact.digestMode = digest.mode;
-            artifact.sizeBytes = static_cast<qint64>(
-                node.attributes.value( QLatin1String( "sizeBytes" ) ).toDouble( -1 ) );
+            if ( !readByteCount( node.attributes.value( QLatin1String( "sizeBytes" ) ),
+                                 artifact.sizeBytes ) )
+                return Result<StepEvidence>::failure( typedFailure(
+                    kCodeMalformedEvidence,
+                    QStringLiteral( "artifact '%1' carries a malformed sizeBytes value" )
+                        .arg( artifact.artifactId ) ) );
             artifactIndexById.insert( node.id, evidence.artifacts.size() );
             evidence.artifacts.append( artifact );
         }
@@ -410,8 +448,11 @@ Result<StepEvidence> stepEvidenceFromBridgeWorkflowMetrics( const QJsonObject &w
             classifyRecordedDigest( output.value( QLatin1String( "digest" ) ).toString() );
         step.outputDigest = digest.digest;
         step.digestMode = digest.mode;
-        step.outputSizeBytes = static_cast<qint64>(
-            output.value( QLatin1String( "size" ) ).toDouble( -1 ) );
+        if ( !readByteCount( output.value( QLatin1String( "size" ) ), step.outputSizeBytes ) )
+            return Result<StepEvidence>::failure( typedFailure(
+                kCodeMalformedEvidence,
+                QStringLiteral( "bridge step '%1' carries a malformed output size value" )
+                    .arg( step.stepId ) ) );
         // Bridge summaries record neither parameters nor topology: those
         // stay empty; the mode tells downstream analysis what is knowable.
         evidence.steps.append( step );

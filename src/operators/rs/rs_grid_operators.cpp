@@ -190,14 +190,15 @@ Json::Value RsResampleOperator::executionEstimate() const {
 }
 
 Json::Value RsResampleOperator::estimateExecution(const Json::Value& params) const {
-    const double resolution = getDouble(params, "resolution", 0.0);
+    // GDAL warp is block-streamed; the declared resolution changes the output
+    // dimensions, not this bounded in-flight tile working set. run() owns the
+    // positive/finite resolution validation, so there is deliberately no
+    // resolution-dependent branch here.
+    ( void ) params;
     Json::Value est(Json::objectValue);
     est["tileWidth"] = 512;
     est["tileHeight"] = 512;
-    est["estimatedRamBytes"] =
-        Json::Value::UInt64( resolution > 0.0 ? 64ULL * 1024ULL * 1024ULL
-                                              : 128ULL * 1024ULL * 1024ULL );
-    ( void ) resolution;
+    est["estimatedRamBytes"] = Json::Value::UInt64( 64ULL * 1024ULL * 1024ULL );
     return est;
 }
 

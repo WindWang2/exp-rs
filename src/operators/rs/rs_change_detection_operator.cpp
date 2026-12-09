@@ -24,6 +24,7 @@
 #include <QString>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -92,6 +93,12 @@ Json::Value RsChangeDetectionOperator::schema() const {
     props["minAreaPixels"] = makeIntegerParam("minAreaPixels", "Minimum mapping unit: drop changed components smaller than this (pixels); 0 disables", 0);
     props["cleanup"] = makeEnumParam("cleanup", "Morphological mask cleanup", s_cleanups, "none");
     props["cleanupIterations"] = makeIntegerParam("cleanupIterations", "Cleanup iterations", 1);
+    props["chunkedMode"] = makeEnumParam("chunkedMode", "Chunked execution mode",
+                                         {"resumable", "pipeline"}, "resumable");
+    props["resumeStateBase"] = makeStringParam("resumeStateBase",
+        "Optional durable resume-state base path for chunked execution", "");
+    props["scratchRoot"] = makeStringParam("scratchRoot",
+        "Optional scratch root for chunked tile state", "");
 
     Json::Value outputs(Json::objectValue);
     outputs["output"] = makeRasterParam("output", "Output raster path");
@@ -224,6 +231,23 @@ Json::Value RsChangeDetectionOperator::run(const Json::Value& params,
     const int minAreaPixels = getInt(params, "minAreaPixels", 0);
     const std::string cleanup = getEnum(params, "cleanup", s_cleanups, "none");
     const int cleanupIterations = getInt(params, "cleanupIterations", 1);
+
+    if (!std::isfinite(percentile) || percentile < 0.0 || percentile > 100.0) {
+        throw RSOperatorError(ErrorCode::InvalidParameter,
+                              "percentile must be a finite number in [0, 100]");
+    }
+    if (!std::isfinite(statisticalK) || statisticalK < 0.0) {
+        throw RSOperatorError(ErrorCode::InvalidParameter,
+                              "statisticalK must be a finite non-negative number");
+    }
+    if (minAreaPixels < 0) {
+        throw RSOperatorError(ErrorCode::InvalidParameter,
+                              "minAreaPixels must be non-negative (0 disables filtering)");
+    }
+    if (cleanupIterations < 0) {
+        throw RSOperatorError(ErrorCode::InvalidParameter,
+                              "cleanupIterations must be non-negative");
+    }
 
     ensureGdalInit();
 

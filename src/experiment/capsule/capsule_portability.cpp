@@ -1,6 +1,9 @@
 // capsule_portability.cpp — see capsule_portability.h.
 #include "capsule_portability.h"
 
+#include <QDir>
+#include <QStringList>
+
 namespace sicnu::experiment::capsule
 {
 
@@ -23,20 +26,26 @@ QString fileNameOf( const QString &posixPath )
 
 QString toPortableRef( const QString &path, const QString &workspaceRoot )
 {
-    const QString normalized = withForwardSlashes( path );
-    const QString root = withForwardSlashes( workspaceRoot );
+    // Dot segments are lexical, not workspace membership evidence: clean
+    // before the prefix test so `/ws/../etc/passwd` is recognized as OUTSIDE
+    // `/ws` instead of minting an escaping `workspace:../etc/passwd` ref.
+    const QString normalized = QDir::cleanPath( withForwardSlashes( path ) );
+    const QString root = QDir::cleanPath( withForwardSlashes( workspaceRoot ) );
     if ( !root.isEmpty() )
     {
         QString stripped = root;
-        while ( stripped.endsWith( QLatin1Char( '/' ) ) )
+        while ( stripped.endsWith( QLatin1Char( '/' ) ) && stripped.size() > 1 )
             stripped.chop( 1 );
         if ( !stripped.isEmpty() )
         {
             if ( normalized == stripped )
                 return QStringLiteral( "workspace:" );
             if ( normalized.startsWith( stripped + QLatin1Char( '/' ) ) )
-                return QStringLiteral( "workspace:" )
-                       + normalized.mid( stripped.length() + 1 );
+            {
+                const QString relative = normalized.mid( stripped.length() + 1 );
+                if ( !relative.split( QLatin1Char( '/' ) ).contains( QStringLiteral( ".." ) ) )
+                    return QStringLiteral( "workspace:" ) + relative;
+            }
         }
     }
     // Outside the workspace: the file NAME stays as a human hint; the

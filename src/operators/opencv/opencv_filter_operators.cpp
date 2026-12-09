@@ -454,6 +454,10 @@ void OpenCvCannyOperator::applyFilter(cv::Mat& srcDst, const Json::Value& params
         gray = srcDst;
     }
 
+    // OpenCV's 8-bit conversion has no NaN concept: masked pixels collapse to
+    // zero and participate in edge detection. Keep the source mask so the
+    // float output declares those pixels NoData again after Canny runs.
+    const cv::Mat nanMask = (gray != gray);
     cv::Mat gray8u;
     double minVal = 0.0, maxVal = 0.0;
     cv::minMaxLoc(gray, &minVal, &maxVal);
@@ -467,6 +471,7 @@ void OpenCvCannyOperator::applyFilter(cv::Mat& srcDst, const Json::Value& params
     cv::Mat edges;
     cv::Canny(gray8u, edges, threshold1, threshold2, apertureSize);
     edges.convertTo(srcDst, CV_32F);
+    srcDst.setTo(std::numeric_limits<float>::quiet_NaN(), nanMask);
 }
 
 } // namespace sicnu::operators::opencv

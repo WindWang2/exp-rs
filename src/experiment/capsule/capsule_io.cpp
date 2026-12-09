@@ -42,6 +42,10 @@ bool looksAbsolutePath( const QString &value )
 {
     if ( value.startsWith( QLatin1Char( '/' ) ) )
         return true;
+    // Windows UNC paths (\\server\share) are machine-local absolute paths
+    // even though they carry neither a POSIX root nor a drive letter.
+    if ( value.startsWith( QLatin1String( "\\\\" ) ) )
+        return true;
     return absolutePathPattern().match( value ).hasMatch();
 }
 

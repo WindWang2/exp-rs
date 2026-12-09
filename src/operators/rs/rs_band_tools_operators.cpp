@@ -8,6 +8,9 @@
 #include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_schema.h"
 #include "processing/algorithms/band_tools.h"
+#include "processing/gdal/gdal_dataset_wrapper.h"
+
+#include <cmath>
 
 #include <QVector>
 #include <QString>
@@ -42,6 +45,7 @@ Json::Value RsBandRatioOperator::schema() const {
 
     Json::Value outputs(Json::objectValue);
     outputs["output"] = makeOutputParam("output", "Output raster path");
+    outputs["mode"] = makeEnumParam("mode", "Transform mode applied", {"ratio", "ihs"}, "ratio");
     outputs["bands"] = makeIntegerParam("bands", "Output band count", 1);
 
     Json::Value root = makeRootSchema(displayName(), description(), props, outputs);
@@ -245,6 +249,8 @@ Json::Value RsContrastStretchOperator::schema() const {
     props["clipPercent"] = makeNumberParam("clipPercent",
                                            "PercentClip: percentage trimmed at each end", 2.0);
     props["stddevK"] = makeNumberParam("stddevK", "StdDev: stretch to mean +/- K * sigma", 2.0);
+    setRange(props["clipPercent"], 0.0, 50.0);
+    setRange(props["stddevK"], 0.0, 100.0);
     Json::Value points(Json::objectValue);
     points["name"] = "piecewisePoints";
     points["type"] = "array";
@@ -253,6 +259,9 @@ Json::Value RsContrastStretchOperator::schema() const {
 
     Json::Value outputs(Json::objectValue);
     outputs["output"] = makeOutputParam("output", "Output raster path");
+    outputs["method"] = makeEnumParam("method", "Stretch method applied",
+                                      {"linear", "percent_clip", "stddev", "histogram_equalize", "piecewise"},
+                                      "linear");
     outputs["bands"] = makeIntegerParam("bands", "Output band count", 0);
 
     Json::Value root = makeRootSchema(displayName(), description(), props, outputs);
@@ -304,11 +313,21 @@ Json::Value RsContrastStretchOperator::run(const Json::Value& params,
 
     BandTools::StretchSpec spec;
     if (method == "percent_clip") {
+        const double clipPercent = getDouble(params, "clipPercent", 2.0);
+        if (!std::isfinite(clipPercent) || clipPercent < 0.0 || clipPercent > 50.0) {
+            throw RSOperatorError(ErrorCode::InvalidParameter,
+                                  "clipPercent must be a finite number in [0, 50]");
+        }
         spec.kind = ImageEnhancementStreaming::StretchKind::PercentClip;
-        spec.clipPercent = static_cast<float>(getDouble(params, "clipPercent", 2.0));
+        spec.clipPercent = static_cast<float>(clipPercent);
     } else if (method == "stddev") {
+        const double stddevK = getDouble(params, "stddevK", 2.0);
+        if (!std::isfinite(stddevK) || stddevK < 0.0 || stddevK > 100.0) {
+            throw RSOperatorError(ErrorCode::InvalidParameter,
+                                  "stddevK must be a finite number in [0, 100]");
+        }
         spec.kind = ImageEnhancementStreaming::StretchKind::StdDev;
-        spec.stddevK = static_cast<float>(getDouble(params, "stddevK", 2.0));
+        spec.stddevK = static_cast<float>(stddevK);
     } else if (method == "histogram_equalize") {
         spec.kind = ImageEnhancementStreaming::StretchKind::HistogramEqualize;
     } else if (method == "piecewise") {
@@ -348,9 +367,16 @@ Json::Value RsContrastStretchOperator::run(const Json::Value& params,
     context.throwIfCancelled();
     context.reportProgress(1.0, "Complete");
 
+    GdalDatasetWrapper outDs;
+    if (!outDs.open(QString::fromStdString(outputPath))) {
+        throw RSOperatorError(ErrorCode::GdalError,
+                              "Contrast stretch output cannot be reopened: " + outputPath);
+    }
+
     Json::Value result(Json::objectValue);
     result["output"] = outputPath;
     result["method"] = method;
+    result["bands"] = outDs.bandCount();
     return result;
 }
 

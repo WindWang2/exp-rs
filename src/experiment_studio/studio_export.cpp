@@ -1,6 +1,7 @@
 #include "experiment_studio/studio_export.h"
 
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include "platform/durable_sidecar.h"
@@ -9,6 +10,14 @@
 
 namespace sicnu::experiment_studio
 {
+
+namespace
+{
+/// Offline export bundles are teaching artifacts, not unbounded byte sinks.
+/// 16 MiB matches the provenance-document discipline elsewhere in the
+/// experiment surface and keeps hostile files out of memory.
+constexpr qint64 kStudioExportMaxBytes = 16LL * 1024 * 1024;
+}
 
 QJsonObject StudioExportBundle::toJson() const
 {
@@ -57,21 +66,64 @@ Result<StudioExportBundle> StudioExportBundle::fromJson( const QJsonObject &json
                          QStringLiteral( "foreign export schema refused" ) ) );
     }
     StudioExportBundle b;
+    const auto typeFailure = []( const QString &field, const QString &expected ) {
+        return Result<StudioExportBundle>::failure(
+            studioError( QStringLiteral( "experiment_studio.export_field_type" ),
+                         QStringLiteral( "export field %1 must be %2" ).arg( field, expected ) ) );
+    };
     b.studyId = json.value( QStringLiteral( "study_id" ) ).toString();
-    const QJsonArray runs = json.value( QStringLiteral( "run_ids" ) ).toArray();
-    for ( const auto &v : runs )
-        b.runIds.append( v.toString() );
-    b.studyReport = json.value( QStringLiteral( "study_report" ) ).toObject();
-    b.faultTeaching = json.value( QStringLiteral( "fault_teaching" ) ).toObject();
-    b.firstDivergence = json.value( QStringLiteral( "first_divergence" ) ).toObject();
-    b.designer = json.value( QStringLiteral( "designer" ) ).toObject();
-    b.runMatrix = json.value( QStringLiteral( "run_matrix" ) ).toObject();
-    // Additive R30-T07 fields: absent in older bundles, tolerated as empty.
-    b.submission = json.value( QStringLiteral( "submission" ) ).toObject();
-    b.metricCells = json.value( QStringLiteral( "metric_cells" ) ).toObject();
-    const QJsonArray caps = json.value( QStringLiteral( "capsule_refs" ) ).toArray();
-    for ( const auto &v : caps )
-        b.capsuleRefs.append( v.toString() );
+
+    QString badStringListField;
+    const auto readStringList = [ &json, &badStringListField ]( const QString &key, QStringList &out ) {
+        const QJsonValue value = json.value( key );
+        if ( value.isUndefined() )
+            return true;
+        if ( !value.isArray() )
+        {
+            badStringListField = key;
+            return false;
+        }
+        const QJsonArray array = value.toArray();
+        for ( const auto &item : array )
+        {
+            if ( !item.isString() )
+            {
+                badStringListField = key;
+                return false;
+            }
+            out.append( item.toString() );
+        }
+        return true;
+    };
+    if ( !readStringList( QStringLiteral( "run_ids" ), b.runIds )
+         || !readStringList( QStringLiteral( "capsule_refs" ), b.capsuleRefs )
+         || !readStringList( QStringLiteral( "issues" ), b.issues ) )
+        return typeFailure( badStringListField, QStringLiteral( "an array of strings" ) );
+
+    const struct
+    {
+        const char *key;
+        QJsonObject StudioExportBundle::*member;
+    } objectFields[] = {
+        { "study_report", &StudioExportBundle::studyReport },
+        { "fault_teaching", &StudioExportBundle::faultTeaching },
+        { "first_divergence", &StudioExportBundle::firstDivergence },
+        { "designer", &StudioExportBundle::designer },
+        { "run_matrix", &StudioExportBundle::runMatrix },
+        // Additive R30-T07 fields: absent in older bundles, tolerated as empty.
+        { "submission", &StudioExportBundle::submission },
+        { "metric_cells", &StudioExportBundle::metricCells },
+    };
+    for ( const auto &field : objectFields )
+    {
+        const QString key = QString::fromLatin1( field.key );
+        const QJsonValue value = json.value( key );
+        if ( value.isUndefined() )
+            continue;
+        if ( !value.isObject() )
+            return typeFailure( key, QStringLiteral( "an object" ) );
+        b.*( field.member ) = value.toObject();
+    }
     b.csvRunTable = json.value( QStringLiteral( "csv_run_table" ) ).toString();
     return Result<StudioExportBundle>::success( b );
 }
@@ -163,6 +215,14 @@ Result<void> writeStudioExportJson( const StudioExportBundle &bundle, const QStr
 }
 Result<StudioExportBundle> readStudioExportJson( const QString &path )
 {
+    const QFileInfo info( path );
+    if ( info.exists() && info.isFile() && info.size() > kStudioExportMaxBytes )
+    {
+        return Result<StudioExportBundle>::failure(
+            studioError( QStringLiteral( "experiment_studio.export_oversize" ),
+                         QStringLiteral( "export bundle exceeds the %1 byte read budget" )
+                             .arg( kStudioExportMaxBytes ) ) );
+    }
     QFile file( path );
     if ( !file.open( QIODevice::ReadOnly ) )
     {
@@ -170,8 +230,16 @@ Result<StudioExportBundle> readStudioExportJson( const QString &path )
             studioError( QStringLiteral( "experiment_studio.export_read_failed" ),
                          QStringLiteral( "cannot open %1" ).arg( path ) ) );
     }
+    const QByteArray bytes = file.read( kStudioExportMaxBytes + 1 );
+    if ( bytes.size() > kStudioExportMaxBytes )
+    {
+        return Result<StudioExportBundle>::failure(
+            studioError( QStringLiteral( "experiment_studio.export_oversize" ),
+                         QStringLiteral( "export bundle exceeds the %1 byte read budget" )
+                             .arg( kStudioExportMaxBytes ) ) );
+    }
     QJsonParseError err;
-    const QJsonDocument doc = QJsonDocument::fromJson( file.readAll(), &err );
+    const QJsonDocument doc = QJsonDocument::fromJson( bytes, &err );
     if ( err.error != QJsonParseError::NoError || !doc.isObject() )
     {
         return Result<StudioExportBundle>::failure(

@@ -6,17 +6,39 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
+#include <random>
 #include <sstream>
 #include <thread>
+
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 namespace sicnu::operators {
 
 namespace {
 
+std::string defaultWorkDirUserToken() {
+#ifdef _WIN32
+    // Windows has no getuid(); hash the account name solely as a directory
+    // separator-safe token (never as a secret or identity assertion).
+    const char* account = std::getenv("USERNAME");
+    return std::to_string(std::hash<std::string>{}(account && *account ? account : "unknown"));
+#else
+    return std::to_string(static_cast<unsigned long long>(::getuid()));
+#endif
+}
+
 std::filesystem::path ensureWorkDir(const std::string& userWorkDir) {
     std::filesystem::path dir;
-    if (userWorkDir.empty()) {
-        dir = std::filesystem::temp_directory_path() / "sicnu_operators";
+    const bool defaultDir = userWorkDir.empty();
+    if (defaultDir) {
+        // /tmp is shared. A fixed predictable directory inherited the first
+        // user's umask and let other local users plant names in the scratch
+        // area; key the default to the account and lock it to that account.
+        dir = std::filesystem::temp_directory_path()
+              / ("sicnu_operators_" + defaultWorkDirUserToken());
     } else {
         dir = userWorkDir;
     }
@@ -27,6 +49,16 @@ std::filesystem::path ensureWorkDir(const std::string& userWorkDir) {
         throw RSOperatorError(ErrorCode::DirectoryNotFound,
                               "Failed to create operator work directory: " + dir.string(),
                               Json::Value(ec.message()));
+    }
+    if (defaultDir) {
+        std::filesystem::permissions(
+            dir, std::filesystem::perms::owner_all,
+            std::filesystem::perm_options::replace, ec);
+        if (ec) {
+            throw RSOperatorError(ErrorCode::DirectoryNotFound,
+                                  "Failed to secure operator work directory: " + dir.string(),
+                                  Json::Value(ec.message()));
+        }
     }
     return dir;
 }
@@ -100,7 +132,7 @@ void RSOperatorContext::log(const std::string& level, const std::string& message
 }
 
 void RSOperatorContext::setCancelFlag(const std::atomic<bool>* flag) {
-    m_cancelFlag = flag;
+    m_cancelFlag.store(flag, std::memory_order_release);
 }
 
 void RSOperatorContext::setCancelCallback(CancelFn callback) {
@@ -115,7 +147,8 @@ bool RSOperatorContext::isCancelled() const {
     // copied under the mutex and invoked outside it: no data race with a
     // concurrent setCancelCallback(), and a callback that re-enters
     // setCancelCallback() cannot deadlock.
-    if (m_cancelFlag && m_cancelFlag->load(std::memory_order_acquire)) {
+    const std::atomic<bool>* flag = m_cancelFlag.load(std::memory_order_acquire);
+    if (flag && flag->load(std::memory_order_acquire)) {
         return true;
     }
     CancelFn cb;
@@ -144,7 +177,13 @@ std::string RSOperatorContext::tempPath(const std::string& suffix) const {
 
     std::filesystem::path path = m_workDir;
     std::ostringstream name;
-    name << "sicnu_op_" << micros << "_" << counter << "_" << currentThreadId();
+    // Add real entropy to the timestamp/counter/thread triple: temporary names
+    // are handed to GDAL/OGR creators (which often refuse pre-existing files),
+    // so an exclusive pre-create cannot be used here, but the name must not be
+    // predictable to another local user.
+    static thread_local std::mt19937_64 tempNameRng{std::random_device{}()};
+    name << "sicnu_op_" << micros << "_" << counter << "_" << currentThreadId()
+         << "_" << tempNameRng();
     if (!suffix.empty()) {
         name << suffix;
     }

@@ -76,6 +76,7 @@ std::unique_ptr<ProvenanceFileEvidence> ProvenanceFileEvidence::loadFromDirector
   const std::string &directory, std::vector<EvidenceLoadProblem> &problems )
 {
   auto adapter = std::unique_ptr<ProvenanceFileEvidence>( new ProvenanceFileEvidence() );
+  problems.clear(); // one output channel: every return mirrors adapter->problems_
 
   std::error_code ec;
   if ( !std::filesystem::exists( directory, ec ) || !std::filesystem::is_directory( directory, ec ) )
@@ -94,6 +95,7 @@ std::unique_ptr<ProvenanceFileEvidence> ProvenanceFileEvidence::loadFromDirector
   {
     adapter->problems_.push_back( { directory, "directory_unlistable",
                                     "cannot list provenance directory: " + ec.message() } );
+    problems = adapter->problems_;
     return adapter;
   }
   const std::filesystem::directory_iterator end;
@@ -185,6 +187,7 @@ std::unique_ptr<ProvenanceFileEvidence> ProvenanceFileEvidence::loadFromFile(
   const std::string &filePath, std::vector<EvidenceLoadProblem> &problems )
 {
   auto adapter = std::unique_ptr<ProvenanceFileEvidence>( new ProvenanceFileEvidence() );
+  problems.clear(); // one output channel: every return mirrors adapter->problems_
 
   const std::filesystem::path file( filePath );
   const std::string fileName = file.filename().string();

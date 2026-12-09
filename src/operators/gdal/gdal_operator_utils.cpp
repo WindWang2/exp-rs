@@ -9,6 +9,8 @@
 
 #include <cpl_string.h>
 #include <gdal_rat.h>
+
+#include <memory>
 #include <QFile>
 #include <QString>
 
@@ -146,7 +148,13 @@ std::pair<int, int> runGdalWarpOnDataset(GDALDatasetH hSrcDS,
         argv = CSLAddString(argv, s.c_str());
     }
 
-    GDALWarpAppOptions* psOptions = GDALWarpAppOptionsNew(argv, nullptr);
+    struct WarpOptionsDeleter {
+        void operator()(GDALWarpAppOptions* options) const {
+            if (options) GDALWarpAppOptionsFree(options);
+        }
+    };
+    std::unique_ptr<GDALWarpAppOptions, WarpOptionsDeleter> psOptions(
+        GDALWarpAppOptionsNew(argv, nullptr));
     CSLDestroy(argv);
 
     if (!psOptions) {
@@ -154,7 +162,7 @@ std::pair<int, int> runGdalWarpOnDataset(GDALDatasetH hSrcDS,
                               "Failed to create GDAL warp options for " + logLabel);
     }
 
-    GDALWarpAppOptionsSetProgress(psOptions, gdalProgressCallback, &context);
+    GDALWarpAppOptionsSetProgress(psOptions.get(), gdalProgressCallback, &context);
 
     // Staged atomic publication (#617 contract, R10-A/PR-2): GDALWarp writes
     // beside the target and only a COMPLETED, fsynced result is renamed over
@@ -178,8 +186,7 @@ std::pair<int, int> runGdalWarpOnDataset(GDALDatasetH hSrcDS,
     // #694: the handle must be closed exactly once. Null it after every close
     // so the catch(...) safety net below can never double-close.
     try {
-        hDstDS = GDALWarp(stagedPath.c_str(), nullptr, 1, &hSrcDS, psOptions, &bUsageError);
-        GDALWarpAppOptionsFree(psOptions);
+        hDstDS = GDALWarp(stagedPath.c_str(), nullptr, 1, &hSrcDS, psOptions.get(), &bUsageError);
 
         if (context.isCancelled()) {
             if (hDstDS) {

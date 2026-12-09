@@ -261,6 +261,18 @@ Result<QString> labReportMarkdown( const QJsonObject &document )
               .arg( mdEscape( lineage.value( "startKind" ).toString() ),
                     mdEscape( lineage.value( "startId" ).toString() ),
                     mdEscape( lineage.value( "existence" ).toString() ) );
+    md += QStringLiteral( "<details><summary>lineage nodes</summary>\n\n" );
+    for ( const QJsonValue &value : lineage.value( "nodes" ).toArray() )
+    {
+        const QJsonObject node = value.toObject();
+        md += QStringLiteral( "- `%1:%2` depth %3 dangling=%4\n" )
+                  .arg( mdEscape( node.value( "kind" ).toString() ),
+                        mdEscape( node.value( "id" ).toString() ),
+                        QString::number( node.value( "depth" ).toInt() ),
+                        node.value( "dangling" ).toBool() ? QStringLiteral( "true" )
+                                                           : QStringLiteral( "false" ) );
+    }
+    md += QStringLiteral( "</details>\n\n" );
     for ( const QJsonValue &value : lineage.value( "edges" ).toArray() )
     {
         const QJsonObject edge = value.toObject();
@@ -286,11 +298,20 @@ Result<QString> labReportMarkdown( const QJsonObject &document )
                         mdEscape( check.value( "status" ).toString() ),
                         mdEscape( check.value( "detail" ).toString() ) );
     }
+    for ( const QJsonValue &value : replay.value( "notes" ).toArray() )
+        md += QStringLiteral( "- note: %1\n" ).arg( mdEscape( value.toString() ) );
     md += QLatin1Char( '\n' );
 
     md += QStringLiteral( "## 环境 (environment)\n\n" );
     const QJsonObject environment = document.value( QStringLiteral( "environment" ) ).toObject();
     md += jsonCodeFence( environment.value( QStringLiteral( "fields" ) ) );
+    const QJsonValue envVariables = environment.value( QStringLiteral( "envVariables" ) );
+    if ( envVariables.isObject() && !envVariables.toObject().isEmpty() )
+    {
+        md += QStringLiteral( "<details><summary>environment variables (redacted)</summary>\n\n" );
+        md += jsonCodeFence( envVariables );
+        md += QStringLiteral( "</details>\n\n" );
+    }
 
     md += QStringLiteral( "## 缩略图 (thumbnails)\n\n" );
     for ( const QJsonValue &value :
@@ -507,6 +528,23 @@ Result<QString> labReportHtml( const QJsonObject &document )
                 .arg( htmlEscape( lineage.value( "startKind" ).toString() ),
                       htmlEscape( lineage.value( "startId" ).toString() ),
                       htmlEscape( lineage.value( "existence" ).toString() ) );
+    const QJsonArray lineageNodes = lineage.value( "nodes" ).toArray();
+    if ( !lineageNodes.isEmpty() )
+    {
+        html += QStringLiteral( "<details><summary>lineage nodes</summary><table>"
+                                "<tr><th>node</th><th>depth</th><th>dangling</th></tr>\n" );
+        for ( const QJsonValue &value : lineageNodes )
+        {
+            const QJsonObject node = value.toObject();
+            html += QStringLiteral( "<tr><td><code>%1:%2</code></td><td>%3</td><td>%4</td></tr>\n" )
+                        .arg( htmlEscape( node.value( "kind" ).toString() ),
+                              htmlEscape( node.value( "id" ).toString() ),
+                              QString::number( node.value( "depth" ).toInt() ),
+                              node.value( "dangling" ).toBool() ? QStringLiteral( "true" )
+                                                                 : QStringLiteral( "false" ) );
+        }
+        html += QStringLiteral( "</table></details>\n" );
+    }
     html += QStringLiteral( "<ul>\n" );
     for ( const QJsonValue &value : lineage.value( "edges" ).toArray() )
     {
@@ -539,11 +577,26 @@ Result<QString> labReportHtml( const QJsonObject &document )
                           htmlEscape( check.value( "detail" ).toString() ) );
     }
     html += QStringLiteral( "</table>\n" );
+    const QJsonArray replayNotes = replay.value( "notes" ).toArray();
+    if ( !replayNotes.isEmpty() )
+    {
+        html += QStringLiteral( "<ul>\n" );
+        for ( const QJsonValue &value : replayNotes )
+            html += QStringLiteral( "<li>note: %1</li>\n" ).arg( htmlEscape( value.toString() ) );
+        html += QStringLiteral( "</ul>\n" );
+    }
 
     html += QStringLiteral( "<h2>7. 环境信息</h2>\n" );
     const QJsonObject environment = document.value( QStringLiteral( "environment" ) ).toObject();
     html += QStringLiteral( "<pre>%1</pre>\n" )
                 .arg( htmlEscape( compactJson( environment.value( QStringLiteral( "fields" ) ) ) ) );
+    const QJsonValue envVariables = environment.value( QStringLiteral( "envVariables" ) );
+    if ( envVariables.isObject() && !envVariables.toObject().isEmpty() )
+    {
+        html += QStringLiteral( "<details><summary>environment variables (redacted)</summary>"
+                                "<pre>%1</pre></details>\n" )
+                    .arg( htmlEscape( compactJson( envVariables ) ) );
+    }
 
     html += QStringLiteral( "<h2>8. 输出缩略图</h2>\n" );
     for ( const QJsonValue &value :

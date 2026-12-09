@@ -42,9 +42,6 @@ QVector<TimelineEntry> TimelineDiffModel::build( const RunSnapshot &reference,
     QHash<QString, const StepSnapshot *> studentById;
     for ( const StepSnapshot &step : student.steps() )
         studentById.insert( step.stepId, &step );
-    QHash<QString, const StepSnapshot *> refById;
-    for ( const StepSnapshot &step : reference.steps() )
-        refById.insert( step.stepId, &step );
 
     // Divergence lookup per matched pair.
     struct PairDiff
@@ -124,9 +121,6 @@ QVector<TimelineEntry> TimelineDiffModel::build( const RunSnapshot &reference,
     }
 
     // Student-only steps after the shared timeline.
-    QSet<QString> matchedRef;
-    for ( const StepMatch &match : alignment.matches )
-        matchedRef.insert( match.referenceStepId );
     for ( const StepSnapshot &studentStep : student.steps() )
     {
         if ( matchedStudent.contains( studentStep.stepId ) )

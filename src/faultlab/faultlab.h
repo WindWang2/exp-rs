@@ -12,7 +12,6 @@
 #include "fault_registry.h"
 #include "fault_report.h"
 #include "fault_runner.h"
-#include "fault_report.h"
 #include "fault_sandbox.h"
 #include "fault_transforms.h"
 #include "fault_types.h"

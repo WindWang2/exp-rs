@@ -3,6 +3,7 @@
 
 #include "equivalence.h"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <QJsonArray>
@@ -152,8 +153,14 @@ bool EquivalenceProfile::paramsEquivalent( const QString &op, const QJsonObject 
     for ( auto it = b.begin(); it != b.end(); ++it )
         keysUnion.insert( it.key() );
 
+    QStringList orderedKeys = keysUnion.values();
+    std::sort( orderedKeys.begin(), orderedKeys.end() );
+
     bool allEquivalent = true;
-    for ( const QString &key : keysUnion )
+    QString singleAcceptedRule;
+    bool conflictingAcceptedRules = false;
+    QStringList toleratedKeys;
+    for ( const QString &key : orderedKeys )
     {
         const QJsonValue va = a.value( key );
         const QJsonValue vb = b.value( key );
@@ -173,8 +180,11 @@ bool EquivalenceProfile::paramsEquivalent( const QString &op, const QJsonObject 
             if ( std::abs( da - db ) <= rule.tolerance )
             {
                 tolerated = true;
-                if ( acceptedRuleId )
-                    *acceptedRuleId = rule.ruleId;
+                toleratedKeys.append( key );
+                if ( singleAcceptedRule.isEmpty() )
+                    singleAcceptedRule = rule.ruleId;
+                else if ( singleAcceptedRule != rule.ruleId )
+                    conflictingAcceptedRules = true;
                 break;
             }
         }
@@ -185,6 +195,22 @@ bool EquivalenceProfile::paramsEquivalent( const QString &op, const QJsonObject 
                 differingKeys->append( key );
         }
     }
+    if ( allEquivalent && conflictingAcceptedRules )
+    {
+        // acceptedRuleId is singular evidence. When different tolerated keys
+        // are accepted by different rules there is no one truthful id to
+        // report; treat the parameter set as not covered by one acceptance
+        // rule rather than letting hash iteration order choose a winner.
+        allEquivalent = false;
+        if ( differingKeys )
+        {
+            for ( const QString &key : toleratedKeys )
+                if ( !differingKeys->contains( key ) )
+                    differingKeys->append( key );
+        }
+    }
+    if ( allEquivalent && acceptedRuleId )
+        *acceptedRuleId = singleAcceptedRule;
     return allEquivalent;
 }
 
@@ -374,6 +400,15 @@ QVector<InvariantCheckResult> evaluateInvariants( const QVector<Invariant> &inva
             }
             case Invariant::Kind::NoStepOfOperator:
             {
+                if ( snapshot.stepEvidence() == StepEvidenceMode::StepsEvidence )
+                {
+                    check.evaluable = false;
+                    check.passed = false;
+                    check.detail = QStringLiteral(
+                        "bridge step evidence carries no topology or completeness proof; "
+                        "operator absence cannot be evaluated" );
+                    break;
+                }
                 bool found = false;
                 for ( const StepSnapshot &step : snapshot.steps() )
                     if ( step.operatorId == invariant.operatorId )
@@ -388,6 +423,15 @@ QVector<InvariantCheckResult> evaluateInvariants( const QVector<Invariant> &inva
                 break;
             }
             case Invariant::Kind::StepCountAtLeast:
+                if ( snapshot.stepEvidence() == StepEvidenceMode::StepsEvidence )
+                {
+                    check.evaluable = false;
+                    check.passed = false;
+                    check.detail = QStringLiteral(
+                        "bridge step evidence carries no topology or completeness proof; "
+                        "step count cannot be evaluated" );
+                    break;
+                }
                 check.passed = snapshot.steps().size() >= invariant.stepCount;
                 check.detail = QStringLiteral( "%1 recorded steps (requires at least %2)" )
                                    .arg( snapshot.steps().size() )
@@ -461,6 +505,13 @@ Result<FirstDivergenceReport> analyzeAgainstInvariants( const RunSnapshot &stude
     const QVector<InvariantCheckResult> checks = evaluateInvariants( invariants, student );
     bool anyFailed = false;
     bool anyUnevaluable = false;
+    if ( invariants.isEmpty() )
+    {
+        // Zero checks is absence of evidence, not a passed contract: never
+        // mint a green "equivalent" verdict from an empty invariant list.
+        anyUnevaluable = true;
+        report.evidenceGaps << QStringLiteral( "no invariants declared" );
+    }
     for ( const InvariantCheckResult &check : checks )
     {
         if ( !check.evaluable )
