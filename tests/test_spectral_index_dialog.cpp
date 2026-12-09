@@ -90,7 +90,9 @@ TEST_CASE( "SpectralIndexDialog band pickers preselect by semantic role", "[spec
 
   QgsProject::instance()->clear();
 
-  // Plain raster (no roles): positional fallback picks bands 4/3/2/1, SWIR 5.
+  // A roleless five-band raster is outside the two documented positional
+  // layouts. Unsafe prefill stays at Auto rather than silently inheriting
+  // the Landsat-5/7 mapping.
   const QString plain = dir.filePath( QStringLiteral( "plain.tif" ) );
   REQUIRE( writeGdalOutput( plain, 2, 2, bands, gt, QStringLiteral( "EPSG:32648" ), &err ) );
   QgsRasterLayer *plainLayer = new QgsRasterLayer( plain, QStringLiteral( "plain" ) );
@@ -103,8 +105,36 @@ TEST_CASE( "SpectralIndexDialog band pickers preselect by semantic role", "[spec
   auto *pSwir = plainDialog.findChild<QComboBox *>( QStringLiteral( "spectralIndexSwirCombo" ) );
   REQUIRE( pNir != nullptr );
   REQUIRE( pSwir != nullptr );
-  CHECK( pNir->currentData().toInt() == 4 );
-  CHECK( pSwir->currentData().toInt() == 5 );
+  CHECK( pNir->currentData().toInt() == 0 );
+  CHECK( pSwir->currentData().toInt() == 0 );
+
+  QgsProject::instance()->clear();
+
+  // The four-band RGBN subset remains a documented positional layout.
+  const QString rgbn = dir.filePath( QStringLiteral( "rgbn.tif" ) );
+  std::vector<std::vector<float>> rgbnBands( 4, std::vector<float>( 4, 100.0f ) );
+  REQUIRE( writeGdalOutput( rgbn, 2, 2, rgbnBands, gt, QStringLiteral( "EPSG:32648" ), &err ) );
+  QgsRasterLayer *rgbnLayer = new QgsRasterLayer( rgbn, QStringLiteral( "rgbn" ) );
+  REQUIRE( rgbnLayer->isValid() );
+  QgsProject::instance()->addMapLayer( rgbnLayer );
+
+  SpectralIndexDialog rgbnDialog;
+  rgbnDialog.setRasterLayer( rgbnLayer );
+  auto *rNir = rgbnDialog.findChild<QComboBox *>( QStringLiteral( "spectralIndexNirCombo" ) );
+  auto *rRed = rgbnDialog.findChild<QComboBox *>( QStringLiteral( "spectralIndexRedCombo" ) );
+  auto *rGreen = rgbnDialog.findChild<QComboBox *>( QStringLiteral( "spectralIndexGreenCombo" ) );
+  auto *rBlue = rgbnDialog.findChild<QComboBox *>( QStringLiteral( "spectralIndexBlueCombo" ) );
+  auto *rSwir = rgbnDialog.findChild<QComboBox *>( QStringLiteral( "spectralIndexSwirCombo" ) );
+  REQUIRE( rNir != nullptr );
+  REQUIRE( rRed != nullptr );
+  REQUIRE( rGreen != nullptr );
+  REQUIRE( rBlue != nullptr );
+  REQUIRE( rSwir != nullptr );
+  CHECK( rNir->currentData().toInt() == 4 );
+  CHECK( rRed->currentData().toInt() == 3 );
+  CHECK( rGreen->currentData().toInt() == 2 );
+  CHECK( rBlue->currentData().toInt() == 1 );
+  CHECK( rSwir->currentData().toInt() == 0 );
 
   QgsProject::instance()->clear();
 }
