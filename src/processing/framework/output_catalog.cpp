@@ -1,10 +1,31 @@
 #include "processing/framework/output_catalog.h"
 
+#include <json/json.h>
+
 #include <algorithm>
 #include <cctype>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <system_error>
 
 namespace sicnu::outputs
 {
+
+namespace
+{
+
+/// Phase-2 (WP B) index schema (GOAL autonomy default 1).
+constexpr const char *kIndexSchema = "sicnu.output-index/1";
+
+long long nowEpochMs()
+{
+  return std::chrono::duration_cast<std::chrono::milliseconds>(
+             std::chrono::system_clock::now().time_since_epoch() )
+      .count();
+}
+
+} // namespace
 
 namespace
 {
@@ -31,6 +52,40 @@ bool matches( const OutputRecord &record, const OutputQuery &query )
   if ( !query.kind.empty() && record.kind != query.kind )
     return false;
   return true;
+}
+
+/// Sorts the matched pointers (completedAtMs desc, assetId asc — one shared
+/// comparator for the linear and indexed paths) and builds one page.
+OutputPage paginate( std::vector<const OutputRecord *> matched, int limit, int cursor )
+{
+  OutputPage page;
+  page.total = static_cast<long long>( matched.size() );
+
+  std::stable_sort( matched.begin(), matched.end(), []( const OutputRecord *a, const OutputRecord *b )
+  {
+    if ( a->completedAtMs != b->completedAtMs )
+      return a->completedAtMs > b->completedAtMs;
+    return a->assetId < b->assetId;
+  } );
+
+  int clampedLimit = limit <= 0 ? 100 : limit;
+  clampedLimit = std::clamp( clampedLimit, 1, kMaxPageSize );
+
+  if ( cursor < 0 || static_cast<size_t>( cursor ) >= matched.size() )
+  {
+    page.records.clear();
+    page.nextCursor = 0;
+    return page;
+  }
+
+  const size_t begin = static_cast<size_t>( cursor );
+  const size_t end = std::min( matched.size(), begin + static_cast<size_t>( clampedLimit ) );
+  page.records.reserve( end - begin );
+  for ( size_t i = begin; i < end; ++i )
+    page.records.push_back( *matched[i] );
+
+  page.nextCursor = end < matched.size() ? static_cast<int>( end ) : 0;
+  return page;
 }
 
 } // namespace
@@ -68,6 +123,9 @@ std::string outputStateToString( OutputState state )
 void OutputCatalog::replaceRecords( std::vector<OutputRecord> records )
 {
   m_records = std::move( records );
+  m_indexValid = false;
+  m_indexStaleRequested = false; // a fresh snapshot supersedes a loaded index
+  m_indexLoaded = false;
 }
 
 void OutputCatalog::addRecords( const std::vector<OutputRecord> &records )
@@ -79,42 +137,75 @@ void OutputCatalog::addRecords( const std::vector<OutputRecord> &records )
     if ( it == m_records.end() )
       m_records.push_back( record );
   }
+  m_indexValid = false;
+}
+
+void OutputCatalog::removeRecords( const std::vector<std::pair<std::string, std::string>> &keys )
+{
+  if ( keys.empty() )
+    return;
+  const auto shouldRemove = [&keys]( const OutputRecord &record )
+  {
+    for ( const auto &key : keys )
+      if ( record.executionId == key.first && record.assetId == key.second )
+        return true;
+    return false;
+  };
+  m_records.erase( std::remove_if( m_records.begin(), m_records.end(), shouldRemove ), m_records.end() );
+  m_indexValid = false;
 }
 
 OutputPage OutputCatalog::query( const OutputQuery &query, int limit, int cursor ) const
 {
+  // Phase-2 (WP B): an executionId-only query answers from the reverse
+  // index (O(1) bucket) with the identical ordering/pagination contract.
+  if ( !query.executionId.empty() && query.fromMs == 0 && query.toMs == 0
+       && query.state.empty() && query.kind.empty() )
+    return queryByExecution( query.executionId, limit, cursor );
+
   std::vector<const OutputRecord *> matched;
   for ( const OutputRecord &record : m_records )
     if ( matches( record, query ) )
       matched.push_back( &record );
 
-  OutputPage page;
-  page.total = static_cast<long long>( matched.size() );
+  return paginate( matched, limit, cursor );
+}
 
-  std::stable_sort( matched.begin(), matched.end(), []( const OutputRecord *a, const OutputRecord *b )
+OutputPage OutputCatalog::queryByExecution( const std::string &executionId, int limit, int cursor ) const
+{
+  // A loaded index mapping over an empty snapshot: nothing to page through
+  // (the index is a directory, not a record store) — reported stale so the
+  // adapter knows records must be collected.
+  if ( m_indexLoaded && m_records.empty() )
   {
-    if ( a->completedAtMs != b->completedAtMs )
-      return a->completedAtMs > b->completedAtMs;
-    return a->assetId < b->assetId;
-  } );
-
-  int clampedLimit = limit <= 0 ? 100 : limit;
-  clampedLimit = std::clamp( clampedLimit, 1, kMaxPageSize );
-
-  if ( cursor < 0 || static_cast<size_t>( cursor ) >= matched.size() )
-  {
-    page.records.clear();
-    page.nextCursor = 0;
-    return page;
+    OutputPage empty;
+    empty.indexStale = true;
+    return empty;
   }
 
-  const size_t begin = static_cast<size_t>( cursor );
-  const size_t end = std::min( matched.size(), begin + static_cast<size_t>( clampedLimit ) );
-  page.records.reserve( end - begin );
-  for ( size_t i = begin; i < end; ++i )
-    page.records.push_back( *matched[i] );
+  // A failed loadIndex armed the stale flag: this answer comes from the
+  // linear (rebuilt) path — report it, then serve cleanly from here on.
+  const bool wasStaleRequest = m_indexStaleRequested;
+  if ( !m_indexValid )
+  {
+    rebuildIndex(); // same-frame rebuild (GOAL default 2)
+    m_indexStaleRequested = false;
+  }
 
-  page.nextCursor = end < matched.size() ? static_cast<int>( end ) : 0;
+  const auto bucketIt = m_executionIndex.find( executionId );
+  if ( bucketIt == m_executionIndex.end() )
+  {
+    OutputPage empty;
+    empty.indexStale = wasStaleRequest;
+    return empty;
+  }
+
+  std::vector<const OutputRecord *> matched;
+  matched.reserve( bucketIt->second.size() );
+  for ( const size_t slot : bucketIt->second )
+    matched.push_back( &m_records[slot] );
+  OutputPage page = paginate( matched, limit, cursor );
+  page.indexStale = wasStaleRequest;
   return page;
 }
 
@@ -124,6 +215,151 @@ std::optional<OutputRecord> OutputCatalog::find( const std::string &executionId,
     if ( record.executionId == executionId && record.assetId == assetId )
       return record;
   return std::nullopt;
+}
+
+void OutputCatalog::rebuildIndex() const
+{
+  m_executionIndex.clear();
+  m_executionIndex.reserve( m_records.size() / 4 + 16 );
+  for ( size_t i = 0; i < m_records.size(); ++i )
+    m_executionIndex[m_records[i].executionId].push_back( i );
+  m_indexAssetCount = m_records.size();
+  m_indexBuiltAtMs = nowEpochMs();
+  m_indexValid = true;
+}
+
+bool OutputCatalog::saveIndex( const std::string &path ) const
+{
+  if ( !m_indexValid )
+    rebuildIndex();
+
+  Json::Value root( Json::objectValue );
+  root["schema"] = kIndexSchema;
+  root["builtAtMs"] = static_cast<Json::Int64>( m_indexBuiltAtMs );
+  Json::Value entries( Json::arrayValue );
+  // Deterministic serialization: executions ascending, assetIds within a
+  // bucket ascending — the file is byte-stable across equal snapshots.
+  std::vector<std::string> executions;
+  executions.reserve( m_executionIndex.size() );
+  for ( const auto &entry : m_executionIndex )
+    executions.push_back( entry.first );
+  std::sort( executions.begin(), executions.end() );
+  for ( const std::string &executionId : executions )
+  {
+    Json::Value entry( Json::objectValue );
+    entry["executionId"] = executionId;
+    std::vector<std::string> assetIds;
+    for ( const size_t slot : m_executionIndex.at( executionId ) )
+      assetIds.push_back( m_records[slot].assetId );
+    std::sort( assetIds.begin(), assetIds.end() );
+    Json::Value ids( Json::arrayValue );
+    for ( const std::string &assetId : assetIds )
+      ids.append( assetId );
+    entry["assetIds"] = ids;
+    entries.append( entry );
+  }
+  root["entries"] = entries;
+
+  // Atomic write: temp sibling + rename (a torn index must never be
+  // trusted by the next loader).
+  const std::filesystem::path target( path );
+  const std::filesystem::path temp = target.string() + ".tmp";
+  {
+    std::ofstream out( temp, std::ios::binary | std::ios::trunc );
+    if ( !out )
+      return false;
+    const std::string text = Json::writeString( Json::StreamWriterBuilder(), root );
+    out.write( text.data(), static_cast<std::streamsize>( text.size() ) );
+    if ( !out )
+    {
+      out.close();
+      std::error_code ignored;
+      std::filesystem::remove( temp, ignored );
+      return false;
+    }
+  }
+  std::error_code ec;
+  std::filesystem::rename( temp, target, ec );
+  if ( ec )
+  {
+    std::error_code ignored;
+    std::filesystem::remove( temp, ignored );
+    return false;
+  }
+  return true;
+}
+
+bool OutputCatalog::loadIndex( const std::string &path )
+{
+  m_indexLoaded = true;
+  m_indexValid = false;
+  m_indexStaleRequested = true; // pessimistic: cleared on a trusted load
+
+  std::ifstream in( path, std::ios::binary );
+  if ( !in )
+    return false;
+  Json::Value root;
+  Json::CharReaderBuilder builder;
+  std::string errors;
+  if ( !Json::parseFromStream( builder, in, &root, &errors ) || !root.isObject() )
+    return false;
+  if ( root["schema"].asString() != kIndexSchema )
+    return false;
+  if ( !root["entries"].isArray() )
+    return false;
+
+  // Validate the mapping against the LIVE snapshot: a persisted index that
+  // no longer describes the records (commits/discards since) is stale, and
+  // the linear fallback must serve until the same-frame rebuild.
+  std::unordered_map<std::string, std::vector<std::string>> live;
+  for ( const OutputRecord &record : m_records )
+    live[record.executionId].push_back( record.assetId );
+  std::unordered_map<std::string, std::vector<std::string>> stored;
+  size_t storedAssets = 0;
+  for ( const Json::Value &entry : root["entries"] )
+  {
+    if ( !entry.isObject() || !entry["executionId"].isString() || !entry["assetIds"].isArray() )
+      return false;
+    std::vector<std::string> ids;
+    for ( const Json::Value &id : entry["assetIds"] )
+    {
+      if ( !id.isString() )
+        return false;
+      ids.push_back( id.asString() );
+    }
+    storedAssets += ids.size();
+    stored[entry["executionId"].asString()] = std::move( ids );
+  }
+  m_indexAssetCount = storedAssets;
+
+  // A catalog holding no record snapshot cannot cross-check the mapping:
+  // the file's structure is all there is to verify. The mapping is adopted
+  // as a DIRECTORY (execution → assetIds); queries answer empty with
+  // indexStale=true until records are collected.
+  if ( m_records.empty() )
+  {
+    m_indexStaleRequested = false;
+    return true;
+  }
+
+  const auto normalized = []( std::unordered_map<std::string, std::vector<std::string>> map )
+  {
+    for ( auto &entry : map )
+      std::sort( entry.second.begin(), entry.second.end() );
+    return map;
+  };
+  if ( normalized( live ) != normalized( stored ) )
+    return false; // stale: mapping disagrees with the snapshot
+
+  // Trusted: adopt the mapping's validity over the live slots.
+  rebuildIndex();
+  m_indexStaleRequested = false;
+  return true;
+}
+
+size_t OutputCatalog::indexRecordCount() const
+{
+  return m_indexAssetCount; // last build/load coverage (0 when never indexed)
 }
 
 } // namespace sicnu::outputs

@@ -355,4 +355,217 @@ OutputResourceRead readOutputResource( const std::vector<OutputRecord> &records,
   return result;
 }
 
+// ── Outputs management phase-2 (WP A): subscription + push core ──────────
+
+namespace
+{
+
+/// Splits the path segment after "exp-rs://outputs/" into its "/"-separated
+/// parts. Returns an empty vector for the bare scheme root.
+std::vector<std::string> outputUriSegments( const std::string &uri )
+{
+    static const std::string prefix = "exp-rs://outputs/";
+    if ( uri.rfind( prefix, 0 ) != 0 )
+        return {};
+    const std::string rest = uri.substr( prefix.size() );
+    std::vector<std::string> segments;
+    std::string current;
+    for ( const char c : rest )
+    {
+        if ( c == '/' )
+        {
+            segments.push_back( current );
+            current.clear();
+        }
+        else
+        {
+            current.push_back( c );
+        }
+    }
+    if ( !current.empty() || !rest.empty() )
+        segments.push_back( current );
+    return segments;
+}
+
+bool validEventKind( const std::string &kind )
+{
+    return kind == "created" || kind == "updated" || kind == "discarded" || kind == "archived";
+}
+
+} // namespace
+
+OutputSubscriptionTarget parseOutputSubscriptionTarget( const std::string &uri )
+{
+    OutputSubscriptionTarget target;
+    target.uri = uri;
+    if ( uri == "exp-rs://outputs/recent" )
+    {
+        target.error = "the recent collection is not subscribable; subscribe per execution "
+                       "(exp-rs://outputs/{executionId}) or per artifact";
+        return target;
+    }
+    const std::vector<std::string> segments = outputUriSegments( uri );
+    if ( segments.empty() || segments.front().empty() )
+    {
+        target.error = "invalid exp-rs://outputs uri: " + uri;
+        return target;
+    }
+    target.executionId = segments.front();
+    if ( segments.size() == 1 )
+    {
+        // Execution-level: every artifact of one run.
+        target.valid = true;
+        target.executionLevel = true;
+        return target;
+    }
+    if ( segments.size() == 2 && !segments[1].empty() )
+    {
+        target.valid = true;
+        target.assetId = segments[1];
+        return target;
+    }
+    target.error = "invalid exp-rs://outputs subscription uri (expected /{executionId} or "
+                   "/{executionId}/{assetId}): " + uri;
+    return target;
+}
+
+bool outputSubscriptionMatches( const std::string &subscribedUri, const OutputResourceEvent &event )
+{
+    if ( subscribedUri == event.uri && !event.uri.empty() )
+        return true;
+    const OutputSubscriptionTarget target = parseOutputSubscriptionTarget( subscribedUri );
+    if ( !target.valid || !target.executionLevel )
+        return false;
+    return target.executionId == event.executionId;
+}
+
+bool OutputSubscriptionTable::subscribe( const std::string &session, const std::string &uri )
+{
+    const std::lock_guard<std::mutex> lock( m_mutex );
+    std::set<std::string> &set = m_bySession[session];
+    if ( set.count( uri ) > 0 )
+        return true; // idempotent duplicate
+    if ( static_cast<int>( set.size() ) >= kMaxSubscriptionsPerSession )
+        return false;
+    set.insert( uri );
+    m_byUri[uri].insert( session );
+    return true;
+}
+
+bool OutputSubscriptionTable::unsubscribe( const std::string &session, const std::string &uri )
+{
+    const std::lock_guard<std::mutex> lock( m_mutex );
+    const auto sessionIt = m_bySession.find( session );
+    if ( sessionIt == m_bySession.end() || sessionIt->second.erase( uri ) == 0 )
+        return false;
+    const auto uriIt = m_byUri.find( uri );
+    if ( uriIt != m_byUri.end() )
+    {
+        uriIt->second.erase( session );
+        if ( uriIt->second.empty() )
+            m_byUri.erase( uriIt );
+    }
+    if ( sessionIt->second.empty() )
+        m_bySession.erase( sessionIt );
+    return true;
+}
+
+void OutputSubscriptionTable::dropSession( const std::string &session )
+{
+    const std::lock_guard<std::mutex> lock( m_mutex );
+    const auto sessionIt = m_bySession.find( session );
+    if ( sessionIt == m_bySession.end() )
+        return;
+    for ( const std::string &uri : sessionIt->second )
+    {
+        const auto uriIt = m_byUri.find( uri );
+        if ( uriIt != m_byUri.end() )
+        {
+            uriIt->second.erase( session );
+            if ( uriIt->second.empty() )
+                m_byUri.erase( uriIt );
+        }
+    }
+    m_bySession.erase( sessionIt );
+}
+
+bool OutputSubscriptionTable::hasSubscriberForEvent( const OutputResourceEvent &event ) const
+{
+    const std::lock_guard<std::mutex> lock( m_mutex );
+    for ( const auto &entry : m_byUri )
+        if ( outputSubscriptionMatches( entry.first, event ) )
+            return true;
+    return false;
+}
+
+int OutputSubscriptionTable::subscriptionCount( const std::string &session ) const
+{
+    const std::lock_guard<std::mutex> lock( m_mutex );
+    const auto it = m_bySession.find( session );
+    return it == m_bySession.end() ? 0 : static_cast<int>( it->second.size() );
+}
+
+size_t OutputSubscriptionTable::size() const
+{
+    const std::lock_guard<std::mutex> lock( m_mutex );
+    size_t total = 0;
+    for ( const auto &entry : m_bySession )
+        total += entry.second.size();
+    return total;
+}
+
+OutputNotificationProjector::OutputNotificationProjector( const OutputSubscriptionTable &table,
+                                                          long long mergeWindowMs )
+    : m_table( table )
+    , m_mergeWindowMs( mergeWindowMs )
+{
+}
+
+std::vector<OutputResourceNotification> OutputNotificationProjector::project(
+    const OutputResourceEvent &event, long long nowMs )
+{
+    std::vector<OutputResourceNotification> out;
+    if ( event.uri.empty() || !validEventKind( event.kind ) )
+        return out; // malformed events never notify
+    if ( !m_table.hasSubscriberForEvent( event ) )
+        return out;
+
+    OutputResourceNotification updated;
+    updated.method = "notifications/resources/updated";
+    updated.params["uri"] = event.uri;
+    updated.params["kind"] = event.kind;
+    updated.params["executionId"] = event.executionId;
+    updated.params["assetId"] = event.assetId;
+    out.push_back( std::move( updated ) );
+
+    if ( m_listChangedDeadlineMs < 0 )
+        m_listChangedDeadlineMs = nowMs + m_mergeWindowMs;
+    return out;
+}
+
+std::vector<OutputResourceNotification> OutputNotificationProjector::flushDue( long long nowMs )
+{
+    std::vector<OutputResourceNotification> out;
+    if ( m_listChangedDeadlineMs < 0 || nowMs < m_listChangedDeadlineMs )
+        return out;
+    m_listChangedDeadlineMs = -1;
+    OutputResourceNotification listChanged;
+    listChanged.method = "notifications/resources/list_changed";
+    listChanged.params = Json::Value( Json::objectValue ); // spec: no params
+    out.push_back( std::move( listChanged ) );
+    return out;
+}
+
+bool OutputNotificationProjector::pendingListChanged() const
+{
+    return m_listChangedDeadlineMs >= 0;
+}
+
+long long OutputNotificationProjector::pendingListChangedDueInMs( long long nowMs ) const
+{
+    if ( m_listChangedDeadlineMs < 0 )
+        return -1;
+    return m_listChangedDeadlineMs - nowMs;
+}
+
 } // namespace sicnu::agent

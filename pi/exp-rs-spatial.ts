@@ -297,6 +297,77 @@ function contentToText(result: any): string {
   return parts.length ? parts.join("\n") : "(no content)";
 }
 
+// ── Outputs management phase-2 (GOAL 05 二期 / WP E): subscription + session
+// events. The pure diff below is exported so node --test
+// (pi/test/resources_subscribe_bridge.test.mjs) contracts it directly; the
+// subscription tools + watcher live inside the default export (they need the
+// Pi handle).
+
+export interface OutputResourceDescriptorLite {
+  uri: string;
+  name?: string;
+  description?: string;
+  mimeType?: string;
+}
+
+/** One outputs change projected in the GOAL-default notification payload
+ * shape {uri, kind, executionId, assetId}. */
+export interface OutputResourceDelta {
+  uri: string;
+  kind: "created" | "updated" | "discarded";
+  executionId: string;
+  assetId: string;
+}
+
+/** Splits a canonical exp-rs://outputs/{executionId}/{assetId} uri; the
+ * virtual `recent` collection yields null (never diffed as an asset). */
+export function splitOutputResourceUri(uri: string): { executionId: string; assetId: string } | null {
+  const prefix = "exp-rs://outputs/";
+  if (typeof uri !== "string" || !uri.startsWith(prefix)) return null;
+  const segments = uri.slice(prefix.length).split("/").filter((s) => s.length > 0);
+  if (segments.length === 2) return { executionId: segments[0], assetId: segments[1] };
+  return null; // /{executionId} level or `recent` — not an asset uri
+}
+
+/** Pure diff of two resources/list snapshots into GOAL-default payloads
+ * (autonomy default 1): created = uri only in `after`; discarded = uri only
+ * in `before`; updated = uri in both with a changed descriptor (name /
+ * description / mimeType). Deterministic order: `before` order for
+ * discarded, `after` order otherwise. */
+export function diffOutputResourceLists(
+  before: OutputResourceDescriptorLite[],
+  after: OutputResourceDescriptorLite[],
+): OutputResourceDelta[] {
+  const key = (d: OutputResourceDescriptorLite) => d?.uri ?? "";
+  const fingerprint = (d: OutputResourceDescriptorLite) =>
+    JSON.stringify([d.name ?? "", d.description ?? "", d.mimeType ?? ""]);
+  const beforeByKey = new Map<string, OutputResourceDescriptorLite>();
+  for (const d of before ?? []) if (key(d)) beforeByKey.set(key(d), d);
+  const afterKeys = new Set<string>();
+  const deltas: OutputResourceDelta[] = [];
+  for (const d of after ?? []) {
+    const uri = key(d);
+    if (!uri) continue;
+    afterKeys.add(uri);
+    const split = splitOutputResourceUri(uri);
+    if (!split) continue;
+    const previous = beforeByKey.get(uri);
+    if (!previous) {
+      deltas.push({ uri, kind: "created", executionId: split.executionId, assetId: split.assetId });
+    } else if (fingerprint(previous) !== fingerprint(d)) {
+      deltas.push({ uri, kind: "updated", executionId: split.executionId, assetId: split.assetId });
+    }
+  }
+  for (const d of before ?? []) {
+    const uri = key(d);
+    if (!uri || afterKeys.has(uri)) continue;
+    const split = splitOutputResourceUri(uri);
+    if (!split) continue;
+    deltas.push({ uri, kind: "discarded", executionId: split.executionId, assetId: split.assetId });
+  }
+  return deltas;
+}
+
 export default async function (pi: ExtensionAPI) {
   // The session runtime disposes extensions on quit (and on interactive
   // reload/session replacement): stop the bridge children there so the host
@@ -304,6 +375,7 @@ export default async function (pi: ExtensionAPI) {
   // an MCP child with open stdio pipes would otherwise pin the CLI forever;
   // the later request path lazily respawns after a replacement session.
   pi.on("session_shutdown", () => {
+    stopSubscriptionWatcher();
     stopAllBridges();
   });
   const categories = wantedCategories();
@@ -805,6 +877,9 @@ export default async function (pi: ExtensionAPI) {
       // GOAL 05 WP-B: the resources projection tools claim these names too.
       "exprs_list_output_resources",
       "exprs_read_output_resource",
+      // GOAL 05 二期 WP-E: the subscription projection tools claim these.
+      "exprs_subscribe_outputs",
+      "exprs_unsubscribe_outputs",
     ]);
     let count = 0;
     for (const tool of tools ?? []) {
@@ -1038,6 +1113,145 @@ export default async function (pi: ExtensionAPI) {
     });
   };
 
+  // ── Outputs management phase-2 (WP E): resources/subscribe bridging ─────
+  // exprs_subscribe_outputs / exprs_unsubscribe_outputs ride the protocol
+  // methods (same shell-owned rule as the resources/list|read pair). The
+  // server keeps real per-session subscriptions and pushes
+  // notifications/resources/* — but THIS bridge (mcp_bridge.ts, owned by
+  // track 03 / open PRs #2262/#2263) drops inbound server notifications
+  // (`msg.id === undefined` → return), so delivery degrades to a bounded
+  // diff poll: while ≥ 1 subscription exists the shell re-lists
+  // resources/list every SUBSCRIPTION_POLL_INTERVAL_MS and converts the
+  // snapshot delta (diffOutputResourceLists, contract-tested) into Pi
+  // session messages (customType "exp-rs.outputs.updated",
+  // deliverAs "followUp"). Real-time push lands when mcp_bridge.ts forwards
+  // inbound notifications/resources/* (docs/agent/mcp-resources.md).
+  const SUBSCRIPTION_POLL_INTERVAL_MS = 2000;
+  const SUBSCRIPTION_MAX = 64; // server-side per-session cap (GOAL default 2)
+  let subscriptionPollTimer: ReturnType<typeof setInterval> | null = null;
+  let subscriptionSnapshot: OutputResourceDescriptorLite[] = [];
+
+  const stopSubscriptionWatcher = (): void => {
+    if (subscriptionPollTimer !== null) {
+      clearInterval(subscriptionPollTimer);
+      subscriptionPollTimer = null;
+    }
+    subscriptionSnapshot = [];
+  };
+
+  const pollSubscriptionsOnce = async (): Promise<void> => {
+    // Health gate: only poll a bridge whose CURRENT generation completed a
+    // handshake. A poll failure (server down / spawn budget exhausted)
+    // stops the watcher — it re-arms on the next subscribe call — so the
+    // poller never becomes a respawn loop.
+    if (bridge.protocolVersion === null) return;
+    try {
+      const result = await bridge.request("resources/list", {});
+      const after: OutputResourceDescriptorLite[] = Array.isArray(result?.resources)
+        ? result.resources
+        : [];
+      const deltas = diffOutputResourceLists(subscriptionSnapshot, after);
+      subscriptionSnapshot = after;
+      for (const delta of deltas) {
+        pi.sendMessage(
+          {
+            customType: "exp-rs.outputs.updated",
+            content: `exp-rs output ${delta.kind}: ${delta.uri}`,
+            display: `exp-rs output ${delta.kind}: ${delta.uri}`,
+            details: delta,
+          } as any,
+          { deliverAs: "followUp" },
+        );
+      }
+    } catch {
+      stopSubscriptionWatcher();
+    }
+  };
+
+  const ensureSubscriptionWatcher = (): void => {
+    if (subscriptionPollTimer !== null) return;
+    // Seed the snapshot so the first tick only reports TRUE deltas (not the
+    // entire existing catalog as created).
+    void (async () => {
+      try {
+        if (bridge.protocolVersion !== null) {
+          const result = await bridge.request("resources/list", {});
+          subscriptionSnapshot = Array.isArray(result?.resources) ? result.resources : [];
+        }
+      } catch {
+        subscriptionSnapshot = [];
+      }
+      subscriptionPollTimer = setInterval(() => {
+        void pollSubscriptionsOnce();
+      }, SUBSCRIPTION_POLL_INTERVAL_MS);
+    })();
+  };
+
+  /** GOAL 05 二期 WP E: subscribe one output resource target. Accepts
+   * exp-rs://outputs/{executionId} (every artifact of one run — the
+   * pre-commit watch form) or exp-rs://outputs/{executionId}/{assetId}.
+   * Per-session server cap is 64; a breach fails typed. */
+  const registerSubscriptionTools = (): void => {
+    pi.registerTool({
+      name: "exprs_subscribe_outputs",
+      label: "Watch exp-rs generated outputs",
+      description:
+        "[exp-rs exprs_subscribe_outputs] Subscribe to generated-output changes: pass uri = exp-rs://outputs/{executionId} to watch a whole run (recommended before launching it — you get pushed when it commits files) or exp-rs://outputs/{executionId}/{assetId} for one artifact. Changes arrive as exp-rs.outputs.updated session messages. Max 64 subscriptions.",
+      parameters: {
+        type: "object",
+        properties: {
+          uri: {
+            type: "string",
+            description:
+              "exp-rs://outputs/{executionId} or exp-rs://outputs/{executionId}/{assetId}",
+          },
+        },
+        required: ["uri"],
+      } as any,
+      async execute(_toolCallId, params, signal) {
+        const uri = String(params.uri ?? "");
+        await requestOrAbort(bridge, "resources/subscribe", { uri }, signal);
+        ensureSubscriptionWatcher();
+        const body = {
+          subscribed: uri,
+          delivery:
+            "resources/list diff poll every 2s while subscribed (bridge drops server notifications; see docs/agent/mcp-resources.md)",
+          note: "events arrive as exp-rs.outputs.updated session messages",
+        };
+        const text = JSON.stringify(body);
+        return {
+          content: [{ type: "text" as const, text }],
+          details: body,
+        };
+      },
+    });
+    pi.registerTool({
+      name: "exprs_unsubscribe_outputs",
+      label: "Stop watching exp-rs generated outputs",
+      description:
+        "[exp-rs exprs_unsubscribe_outputs] Remove a subscription created by exprs_subscribe_outputs. Pass the same uri; unsubscribing an unknown uri fails typed (-32602 not subscribed).",
+      parameters: {
+        type: "object",
+        properties: {
+          uri: {
+            type: "string",
+            description: "the uri passed to exprs_subscribe_outputs",
+          },
+        },
+        required: ["uri"],
+      } as any,
+      async execute(_toolCallId, params, signal) {
+        const uri = String(params.uri ?? "");
+        await requestOrAbort(bridge, "resources/unsubscribe", { uri }, signal);
+        const body = { unsubscribed: uri };
+        return {
+          content: [{ type: "text" as const, text: JSON.stringify(body) }],
+          details: body,
+        };
+      },
+    });
+  };
+
   // ONE registration source, EVERY path (R29-T03): the status tool exists
   // before anything can fail, so a half-registered session is still
   // observable — "child alive" is never the only signal. The resource tools
@@ -1046,6 +1260,7 @@ export default async function (pi: ExtensionAPI) {
   // down, which exprs_status explains.
   registerStatusTool();
   registerResourcesTools();
+  registerSubscriptionTools();
   if (!bin) {
     bridgeNote.text =
       "exp-rs bridge: no binary found. Build the project (build/sicnu_geo_rs) or set EXP_RS_MCP_BIN to the desktop binary; it is launched with --mcp.";

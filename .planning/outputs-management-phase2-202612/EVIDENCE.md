@@ -27,4 +27,23 @@ Every capability claim maps to a local command + exit code. No online CI was wai
 
 ## Build evidence
 
-(configure/build/test commands + exit codes appended per phase; CMAKE_BUILD_PARALLEL_LEVEL=2, Ninja -j2, QT_QPA_PLATFORM=offscreen)
+(configure/build/test commands + exit codes appended per phase; CMAKE_BUILD_PARALLEL_LEVEL=2, Ninja -j2 / make -j2, QT_QPA_PLATFORM=offscreen)
+
+| Step | Command | Result |
+| --- | --- | --- |
+| Configure (1st) | `cmake --preset dev-default` | FAILED — `src/processing/CMakeLists.txt:12`: sicnu_processing requires OpenCV (no `-DOpenCV_DIR`). Preset cache has no OpenCV path on this host. |
+| Fix | reused the main checkout's cached value: `-DOpenCV_DIR=/home/kevin/.cache/exp-rs-agent/opencv5-prefix/lib/cmake/opencv5` (from `/home/kevin/projects/rs-studio/main/build-dev/CMakeCache.txt`) | configure exit 0 (36.7 s generate). Recorded as the standing configure line for this track. |
+| Generator note | `CMAKE_GENERATOR` in build-dev cache | Unix Makefiles (GOAL says "Ninja -j2"; preset generates Makefiles on this host → `-j2` passed to the underlying build tool either way; the hard 2-job cap is what matters). |
+| Phase-1 build | `cmake --build build-dev --target test_mcp_resources_subscribe -- -j2` | exit 0 (after two compile-error fixes: member `sendProjectedNotification`, Qt6 `QHash::remove`) |
+| WP A test | `QT_QPA_PLATFORM=offscreen ./tests/test_mcp_resources_subscribe` | **6 cases / 163 assertions, all passed** (initial run exposed a Qt coarse-timer early-wake race → fixed with `Qt::PreciseTimer` + re-arm for the remainder; documented as a phase-2 review finding class) |
+| WP B test | `cmake --build ... test_output_catalog_index` + run | exit 0 · **7 cases / 71 assertions, all passed** (one fix: `paginate()` was discarding `OutputPage::indexStale`) |
+| WP C test | `cmake --build ... test_output_export_split_resume` + run | exit 0 · **6 cases / 50 assertions, all passed** (fixes: libstdc++ `is_regular_file(missing, ec)` sets ENOENT — existence checked via `symlink_status` with that code cleared; split entries' run-manifest `file` field must point at the volume manifest for verification; cancel-before-volume semantics) |
+
+### Phase 1–3 file inventory (all within GOAL write scope)
+
+- WP A: `src/agent/mcp_resources.{h,cpp}` (table/projector/target parsing), `src/agent/mcp_server.{h,cpp}` (subscribe/unsubscribe branches, DataManager relays, PreciseTimer flush), `tests/test_mcp_resources_subscribe.cpp`, `tests/CMakeLists.txt`.
+- WP B: `src/processing/framework/output_catalog.{h,cpp}` (index + persistence + `queryByExecution` + `removeRecords` + stale fallback), `src/processing/framework/output_committer.{h,cpp}` (`outputCommitted` post-success hook), `tests/test_output_catalog_index.cpp`, `src/cli/outputs_commands.cpp` (export execution filter rides `queryByExecution`).
+- WP C: `src/processing/framework/output_export.{h,cpp}` (split volumes + resume + `sicnu.output-split-manifest/1` + volume-aware `verifyExportedTree`), `src/cli/outputs_commands.cpp` (`--split-size`/`--resume`), `tests/test_output_export_split_resume.cpp`.
+- WP E (shell side): `pi/exp-rs-spatial.ts` (subscription tools + diff poll + `diffOutputResourceLists`/`splitOutputResourceUri` named exports), `pi/test/resources_subscribe_bridge.test.mjs` (**12/12 pass**, exit 0), `docs/agent/mcp-resources.md` (subscribe section + Pi delivery caveat). Adjacent pi regressions: `node --test test/resources_bridge.test.mjs` 6/6, `node --test test/no_drift.test.mjs test/surface_snapshot.test.mjs test/bridge_parity.test.mjs` 14/14.
+
+

@@ -21846,3 +21846,79 @@ set_target_properties(test_geospatial_swarm_p2_products PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
 )
 sicnu_discover_tests(test_geospatial_swarm_p2_products TEST_PREFIX "test_geospatial_swarm_p2_products::")
+
+# Outputs management phase-2 (GOAL 05 二期 / WP-A): resources/subscribe +
+# notifications/resources/* — subscription table/cap/merge-window core and
+# the in-process JSON-RPC adapter. Same in-process mcp_server.cpp pattern as
+# test_surface_protocol.
+add_executable(test_mcp_resources_subscribe test_mcp_resources_subscribe.cpp ../src/agent/mcp_server.cpp ../src/app/shell/processing_job_adapter.cpp)
+target_link_libraries(test_mcp_resources_subscribe PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  qgis_gui
+  sicnu_processing
+  sicnu_task_center
+  sicnu_data
+  sicnu_agent
+  Sicnu::experiment
+  Sicnu::experiment_bridge
+  Sicnu::agent_ops
+  GDAL::GDAL
+)
+if(TARGET sicnu_operators)
+  target_link_libraries(test_mcp_resources_subscribe PRIVATE sicnu_operators)
+endif()
+if(TARGET jsoncpp)
+  target_link_libraries(test_mcp_resources_subscribe PRIVATE jsoncpp)
+endif()
+target_include_directories(test_mcp_resources_subscribe PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_mcp_resources_subscribe TEST_PREFIX "test_mcp_resources_subscribe::")
+
+# Outputs management phase-2 (GOAL 05 二期 / WP-B): persistent reverse index
+# (sicnu.output-index/1) over OutputCatalog — O(1) execution lookup,
+# invalidation on mutation, stale fallback with same-frame rebuild,
+# on-disk round trip. Qt Core for the JSON assertions only (same recipe as
+# test_output_catalog: framework TUs compiled directly).
+add_executable(test_output_catalog_index
+  test_output_catalog_index.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
+)
+target_link_libraries(test_output_catalog_index PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  jsoncpp
+)
+target_include_directories(test_output_catalog_index PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/processing
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_output_catalog_index TEST_PREFIX "test_output_catalog_index::")
+
+# Outputs management phase-2 (GOAL 05 二期 / WP-C): split-volume export
+# (<name>.partNN + <name>.manifest.json) and resume from validated bytes.
+# Same Qt-free recipe as test_output_catalog.
+add_executable(test_output_export_split_resume
+  test_output_export_split_resume.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
+)
+target_link_libraries(test_output_export_split_resume PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  jsoncpp
+)
+target_include_directories(test_output_export_split_resume PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/processing
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_output_export_split_resume TEST_PREFIX "test_output_export_split_resume::")

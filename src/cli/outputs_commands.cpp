@@ -164,7 +164,8 @@ int sicnu::cli::commandOutputs( const QString &sub, QStringList args, const CliI
     const QString usage = QStringLiteral(
         "outputs <list|export|verify|purge> ... (outputs list <project> [--execution=task-N] "
         "[--state=temp|committed|archived|orphaned] [--limit=N] [--cursor=N] | "
-        "outputs export <project> --dest=<dir> (--execution=task-N | --asset=<id>[,...]) [--zip] | "
+        "outputs export <project> --dest=<dir> (--execution=task-N | --asset=<id>[,...]) [--zip] "
+        "[--split-size=<MiB>] [--resume] | "
         "outputs verify <dir> | outputs purge --temp <project> [--dry-run])" );
 
     static const QStringList kKnownSubs = { QStringLiteral( "list" ), QStringLiteral( "export" ),
@@ -343,10 +344,29 @@ int sicnu::cli::commandOutputs( const QString &sub, QStringList args, const CliI
         }
         else if ( executionFound && !execution.isEmpty() )
         {
+            // Phase-2 (WP B): the execution filter rides the catalog's
+            // reverse index (queryByExecution) instead of a hand-rolled
+            // scan; missing/stale indexes answer via the linear fallback
+            // and rebuild in the same frame.
+            sicnu::outputs::OutputCatalog catalog;
+            catalog.replaceRecords( std::vector<sicnu::outputs::OutputRecord>( records.cbegin(), records.cend() ) );
             QVector<sicnu::outputs::OutputRecord> selected;
-            for ( const sicnu::outputs::OutputRecord &record : records )
-                if ( record.executionId == execution.toStdString() )
+            const sicnu::outputs::OutputPage page =
+                catalog.queryByExecution( execution.toStdString(), sicnu::outputs::kMaxPageSize, 0 );
+            for ( const sicnu::outputs::OutputRecord &record : page.records )
+                selected.push_back( record );
+            int cursor = page.nextCursor;
+            while ( cursor != 0
+                    && static_cast<long long>( selected.size() ) < page.total )
+            {
+                const sicnu::outputs::OutputPage next =
+                    catalog.queryByExecution( execution.toStdString(), sicnu::outputs::kMaxPageSize, cursor );
+                for ( const sicnu::outputs::OutputRecord &record : next.records )
                     selected.push_back( record );
+                if ( next.nextCursor == cursor )
+                    break; // defensive: never loop on a stuck cursor
+                cursor = next.nextCursor;
+            }
             if ( selected.isEmpty() )
             {
                 sicnu::cli::CliErrorDetails details;
@@ -367,6 +387,36 @@ int sicnu::cli::commandOutputs( const QString &sub, QStringList args, const CliI
         }
 
         sicnu::outputs::ExportOptions options;
+
+        // Phase-2 (WP C): --split-size=<MiB> streams files into
+        // <name>.partNN volumes with per-volume sha256 manifests;
+        // --resume continues an interrupted split export from the already
+        // written part bytes (validated by size + streamed sha256 prefix;
+        // a mismatched part restarts and is reported as "resume-rejected").
+        // Epoch/byte arithmetic stays in long long (review rule: never
+        // toInt on 64-bit quantities).
+        bool splitFound = false;
+        const QString splitText = argValue( args, QStringLiteral( "--split-size" ), &splitFound );
+        if ( splitFound )
+        {
+            bool splitOk = false;
+            const long long splitMiB = splitText.toLongLong( &splitOk );
+            if ( !splitOk || splitMiB <= 0 )
+            {
+                return invalidUsage( io, sub, usage,
+                                     QStringLiteral( "--split-size needs a positive integer (MiB), got '%1'" )
+                                         .arg( splitText ) );
+            }
+            options.splitSizeBytes = splitMiB * 1024LL * 1024LL;
+        }
+        if ( hasFlag( args, QStringLiteral( "--resume" ) ) )
+        {
+            if ( options.splitSizeBytes <= 0 )
+                return invalidUsage( io, sub, usage,
+                                     QStringLiteral( "--resume is only meaningful together with --split-size=<MiB>" ) );
+            options.resume = true;
+        }
+
         const sicnu::outputs::ExportResult result = sicnu::outputs::exportOutputsToDirectory(
             std::vector<sicnu::outputs::OutputRecord>( records.cbegin(), records.cend() ), dest.toStdString(), options );
         if ( result.status == sicnu::outputs::ExportStatus::TooLarge ||
@@ -395,6 +445,21 @@ int sicnu::cli::commandOutputs( const QString &sub, QStringList args, const CliI
         data["missing"] = result.missing;
         data["totalBytes"] = static_cast<Json::Int64>( result.totalBytes );
         data["status"] = sicnu::outputs::exportStatusToString( result.status );
+        // Phase-2 (WP C): split/resume bookkeeping surfaces in the report.
+        if ( options.splitSizeBytes > 0 )
+            data["splitSizeBytes"] = static_cast<Json::Int64>( options.splitSizeBytes );
+        if ( !result.notes.empty() )
+        {
+            Json::Value notes( Json::arrayValue );
+            for ( const std::string &note : result.notes )
+                notes.append( note );
+            data["notes"] = notes;
+        }
+        if ( options.resume )
+        {
+            data["resumedParts"] = result.resumedParts;
+            data["rejectedParts"] = result.rejectedParts;
+        }
         if ( hasFlag( args, QStringLiteral( "--zip" ) ) || zipFound )
         {
             const QString zip = zipFound && !zipPath.isEmpty()
