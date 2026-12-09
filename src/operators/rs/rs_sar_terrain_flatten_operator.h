@@ -8,7 +8,7 @@
 namespace sicnu::operators::rs {
 
 /**
- * Radiometric terrain flattening: sigma0 -> gamma0 = sigma0·cosθ0/cosθi using
+ * Radiometric terrain flattening: sigma0 -> gamma0 = sigma0·sinθi/sinθ0 using
  * a co-registered DEM in radar geometry (plane-fit RTC model). Writes a
  * two-band product (band 1 = gamma0, band 2 = validity mask 1/0/255) plus the
  * Platform-3.0 SAR metadata block (SICNU_SAR_CALIBRATION/SICNU_SAR_DOMAIN/
@@ -26,7 +26,7 @@ public:
     std::string description() const override
     {
         return "Radiometric terrain flattening: sigma0 to gamma0 "
-               "(sigma0·cosθ0/cosθi) using a co-registered DEM in radar geometry. "
+               "(sigma0·sinθi/sinθ0) using a co-registered DEM in radar geometry. "
                "Writes band 1 = gamma0 and band 2 = validity mask (1/0/255).";
     }
     RSOperatorMemoryPolicy memoryPolicy() const override { return RSOperatorMemoryPolicy::Streaming; }

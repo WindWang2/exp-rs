@@ -140,16 +140,23 @@ Json::Value RsSolarGeometryOperator::run( const Json::Value &params, RSOperatorC
             throw RSOperatorError( ErrorCode::FileNotWritable,
                                    "Cannot open '" + params["input"].asString()
                                        + "' for in-place metadata update (read-only source?)" );
+        bool writeFailed = false;
         const auto stamp = [&]( const char *key, double valueDeg ) {
-            GDALSetMetadataItem( ds, key, QString::number( valueDeg, 'g', 10 ).toUtf8().constData(),
-                                 nullptr );
+            if ( GDALSetMetadataItem( ds, key, QString::number( valueDeg, 'g', 10 ).toUtf8().constData(),
+                                      nullptr ) != CE_None )
+                writeFailed = true;
         };
         stamp( kSunZenith, pos.zenithDeg );
         stamp( kSunAzimuth, pos.azimuthDeg );
         stamp( kSunElevation, pos.elevationDeg );
         stamp( kEarthSunFactor, e0 );
         stamp( kEarthSunDistance, pos.earthSunDistanceAu );
+        if ( GDALFlushCache( ds ) != CE_None )
+            writeFailed = true;
         GDALClose( ds );
+        if ( writeFailed )
+            throw RSOperatorError( ErrorCode::GdalError,
+                                   "Failed to write solar geometry metadata onto " + params["input"].asString() );
         context.logInfo( "Stamped solar geometry metadata onto " + params["input"].asString() );
     }
 

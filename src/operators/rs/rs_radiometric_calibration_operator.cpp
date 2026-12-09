@@ -152,7 +152,11 @@ Json::Value RsRadiometricCalibrationOperator::run(const Json::Value &params,
     // instead so the caller learns their request was malformed. Out-of-range
     // integers remain refused by RadiometricCalibration::processFile.
     QList<int> bandIndices;
-    if (params.isMember("bands") && params["bands"].isArray() && !params["bands"].empty()) {
+    if (params.isMember("bands") && !params["bands"].isArray()) {
+        throw RSOperatorError(ErrorCode::InvalidParameter,
+                              "bands must be an array of 1-based integer band indices");
+    }
+    if (params.isMember("bands") && !params["bands"].empty()) {
         for (Json::ArrayIndex i = 0; i < params["bands"].size(); ++i) {
             if (!params["bands"][i].isInt()) {
                 throw RSOperatorError(

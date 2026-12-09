@@ -355,6 +355,9 @@ Json::Value RsSpectralResampleOperator::run(const Json::Value& params,
                 for (size_t p = 0; p < n; ++p)
                     bandTile[p] = tileOut[p * D + static_cast<size_t>(t)];
                 GDALRasterBandH outBand = GDALGetRasterBand(outDs, t + 1);
+                if (!outBand)
+                    throw RSOperatorError(ErrorCode::GdalError,
+                                          "Failed to open output band " + std::to_string(t + 1));
                 if (GDALRasterIO(outBand, GF_Write, x, y, w, h, bandTile.data(),
                                  w, h, GDT_Float32, 0, 0) != CE_None)
                 {

@@ -72,10 +72,13 @@ Json::Value RsPostClassificationChangeOperator::schema() const {
     Json::Value outputs(Json::objectValue);
     outputs["output"] = makeRasterParam("output", "Change-type map path");
     outputs["classCount"] = makeIntegerParam("classCount", "Effective class count", 0);
-    outputs["transitionMatrix"] = makeStringParam("transitionMatrix", "classCount x classCount counts (row = before, column = after)", "");
-    outputs["fromTotals"] = makeStringParam("fromTotals", "Per-before-class totals", "");
-    outputs["toTotals"] = makeStringParam("toTotals", "Per-after-class totals", "");
-    outputs["netChange"] = makeStringParam("netChange", "toTotals - fromTotals per class", "");
+    Json::Value matrixRow(Json::objectValue);
+    matrixRow["type"] = "array";
+    matrixRow["items"]["type"] = "integer";
+    outputs["transitionMatrix"] = makeArrayParam("transitionMatrix", "classCount x classCount counts (row = before, column = after)", matrixRow);
+    outputs["fromTotals"] = makeArrayParam("fromTotals", "Per-before-class totals", "integer");
+    outputs["toTotals"] = makeArrayParam("toTotals", "Per-after-class totals", "integer");
+    outputs["netChange"] = makeArrayParam("netChange", "toTotals - fromTotals per class", "integer");
     outputs["changedPixels"] = makeIntegerParam("changedPixels", "Pixels whose class changed", 0);
     outputs["unchangedPixels"] = makeIntegerParam("unchangedPixels", "Pixels whose class stayed", 0);
     outputs["totalPixels"] = makeIntegerParam("totalPixels", "Evaluated (valid) pixel count", 0);
@@ -84,10 +87,10 @@ Json::Value RsPostClassificationChangeOperator::schema() const {
         "Per-cell area in m2 (projected grid, or the geographic scene-centre approximation)", 0.0);
     outputs["cellAreaBasis"] = makeStringParam("cellAreaBasis",
         "'projected_grid' or 'geographic_scene_centre'", "");
-    outputs["fromAreasKm2"] = makeStringParam("fromAreasKm2",
-        "Per-class area on the before date (row order of the transition matrix)", "");
-    outputs["toAreasKm2"] = makeStringParam("toAreasKm2",
-        "Per-class area on the after date (column order of the transition matrix)", "");
+    outputs["fromAreasKm2"] = makeArrayParam("fromAreasKm2",
+        "Per-class area on the before date (row order of the transition matrix)", "number");
+    outputs["toAreasKm2"] = makeArrayParam("toAreasKm2",
+        "Per-class area on the after date (column order of the transition matrix)", "number");
     outputs["changedAreaKm2"] = makeNumberParam("changedAreaKm2",
         "Total area of pixels whose class changed", 0.0);
 
@@ -219,7 +222,6 @@ Json::Value RsPostClassificationChangeOperator::run(const Json::Value& params,
     std::vector<float> afterBuf(static_cast<size_t>(width) * kBlockRows);
     std::vector<float> codes(static_cast<size_t>(width) * kBlockRows);
 
-    const size_t pixelCount = static_cast<size_t>(width) * height;
     for (int y0 = 0; y0 < height; y0 += kBlockRows) {
         const int blockH = (std::min)(kBlockRows, height - y0);
         const size_t blockPixels = static_cast<size_t>(width) * blockH;
@@ -318,6 +320,10 @@ Json::Value RsPostClassificationChangeOperator::run(const Json::Value& params,
     uint64_t validPixels = 0;
     for (uint64_t v : fromTotals)
         validPixels += v;
+    if (validPixels == 0) {
+        throw RSOperatorError(ErrorCode::InvalidInputData,
+                              "No valid pixels found; nothing to compare");
+    }
     const uint64_t changed = validPixels - unchanged;
 
     // Class-area table (R25-A FEAT-3): pixel counts are grid-relative; km2

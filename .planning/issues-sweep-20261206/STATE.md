@@ -934,3 +934,15 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
 
 - W4-46: 42 rows exact (32 fixed, 2 cross-file, 2 deferred, 6 none);
   regression passed 65 assertions / 14 cases.
+
+## W4 spectral/SAR operators verification batch (2026-12-08)
+
+- W4-38 and W4-39 validate exactly against their generated fid sets: 78 rows,
+  exact key order and sweep vocabulary; every `.done` marker exists.
+- W4-38: 45 rows (37 fixed, 3 deferred, 2 cross-file, 3 none); source-contract
+  regression passed 75 assertions / 4 cases.
+- W4-39: 33 rows (8 fixed, 22 deferred, 2 cross-file, 1 none); source-contract
+  regression passed 30 assertions / 3 cases. The high deferred count is explicit
+  ledger truth, not a validation omission.
+- All 51 affected operator translation units were direct compile-checked;
+  integration repaired one `ifg`/`ds` typo in `rs_sar_unwrap_operator.cpp`.

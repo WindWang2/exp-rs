@@ -294,6 +294,11 @@ Json::Value runMaskOp( const std::string &opName, const Json::Value &params,
     {
         const auto labeling =
             sicnu::rs::primitives::labelComponents( mask.data(), in.width, in.height, conn );
+        if ( labeling.componentCount > 16777216 )
+            throw RSOperatorError(
+                ErrorCode::InvalidInputData,
+                "connected_components produced more than 2^24 labels; the Float32 "
+                "output contract cannot represent every label exactly" );
         Json::Value extra( Json::objectValue );
         extra["componentCount"] = labeling.componentCount;
         GdalStreamingOutput out( QString::fromStdString( outputPath ), in.width, in.height, 1,
@@ -509,6 +514,7 @@ Json::Value spatialSchema( const std::string &displayName, const std::string &de
     if ( windowFamily )
     {
         props["window"] = makeIntegerParam( "window", "Odd window side length (3..101)", 3 );
+        props["tile_size"] = makeIntegerParam( "tile_size", "Streaming tile side length in pixels (16..4096)", 256 );
     }
     else
     {
@@ -595,8 +601,9 @@ Json::Value RsConnectedComponentsOperator::schema() const
 Json::Value RsConnectedComponentsOperator::metadata() const
 {
     return spatialMetadata( displayName(),
-        "Two-pass union-find labeling with raster-order compact labels; output "
-        "0 = background/NoData. FullRaster contract.", "raster_cleanup", false );
+        "Two-pass union-find labeling with raster-order compact labels; background "
+        "and NoData pixels are NaN NoData, labels are 1..componentCount. "
+        "FullRaster contract.", "raster_cleanup", false );
 }
 Json::Value RsConnectedComponentsOperator::executionEstimate() const
 {
@@ -745,6 +752,8 @@ Json::Value RsLocalExtremaOperator::schema() const
 {
     using namespace schema;
     Json::Value root = spatialSchema( displayName(), description(), true );
+    root["properties"]["extremum"] =
+        makeEnumParam( "extremum", "Local extremum test", s_extrema, "max" );
     return root;
 }
 Json::Value RsLocalExtremaOperator::metadata() const
@@ -772,6 +781,7 @@ Json::Value RsFocalStatsOperator::schema() const
     props["output"] = makeOutputParam( "output", "Output raster", "tif" );
     props["band"] = makeIntegerParam( "band", "1-based input band", 1 );
     props["window"] = makeIntegerParam( "window", "Odd window side length (3..101)", 3 );
+    props["tile_size"] = makeIntegerParam( "tile_size", "Streaming tile side length in pixels (16..4096)", 256 );
     props["stat"] = makeEnumParam( "stat", "Window statistic", s_focalStats, "mean" );
 
     Json::Value outputs( Json::objectValue );

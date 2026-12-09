@@ -53,6 +53,19 @@ void resolvePmsSibling( const QString &sidecarPath,
     const QString sidecarRole = roleOfName( sidecarName );
     if ( sidecarRole.isEmpty() )
         return;
+    const auto stemFamilyOfName = []( const QString &name ) -> QString {
+        // Product stems carry the acquisition/date identity before the mode
+        // suffix (-MSS1/-PAN1, occasionally _MSS/_PAN). Compare that prefix,
+        // never just the mode role: two dates in one directory are different
+        // families even when their role tokens are complementary.
+        static const QRegularExpression suffixRe(
+            QStringLiteral( "[-_](?:MSS|MSC|WFV|PAN)[0-9]*(?:-COPY)?$" ),
+            QRegularExpression::CaseInsensitiveOption );
+        QString stem = QFileInfo( name ).completeBaseName();
+        stem.remove( suffixRe );
+        return stem.toUpper();
+    };
+    const QString sidecarStemFamily = stemFamilyOfName( sidecarName );
 
     // Enumerate sibling sidecars (bounded) with the opposite role and the
     // same stem-family (PMS1/PAN1 share the prefix before the mode token).
@@ -70,7 +83,8 @@ void resolvePmsSibling( const QString &sidecarPath,
         if ( entryPath == sidecarPath )
             continue;
         const QString entryRole = roleOfName( entry );
-        if ( entryRole.isEmpty() || entryRole == sidecarRole )
+        if ( entryRole.isEmpty() || entryRole == sidecarRole
+             || stemFamilyOfName( entry ) != sidecarStemFamily )
             continue;
         // The sibling image must exist beside the sibling sidecar (the same
         // stem-pairing rule as the primary image).
@@ -399,7 +413,8 @@ CalibrationDecision evaluateCalibration( const ProductImportPlan &plan,
                 break;
             }
         }
-        if ( !calibration || !calibration->hasGain || !calibration->hasBias )
+        if ( !calibration || !calibration->hasGain || !calibration->hasBias
+             || !std::isfinite( calibration->gain ) || !std::isfinite( calibration->bias ) )
             decision.bandsMissingCoefficients << band;
     }
     // An empty request is never calibration-applicable (vacuous truth would

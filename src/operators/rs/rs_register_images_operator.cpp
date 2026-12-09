@@ -77,9 +77,19 @@ bool readBand1Bounded(GDALDataset* dataset, int maxDim, int& width, int& height,
     GDALRasterBand* band = dataset->GetRasterBand(1);
     if (!band)
         return false;
-    return band->RasterIO(GF_Read, 0, 0, rawW, rawH, buffer.data(), width, height, GDT_Float32,
-                          0, 0)
-           == CE_None;
+    if (band->RasterIO(GF_Read, 0, 0, rawW, rawH, buffer.data(), width, height, GDT_Float32,
+                       0, 0)
+        != CE_None)
+        return false;
+    int hasNodata = 0;
+    const double nodata = band->GetNoDataValue(&hasNodata);
+    const bool finiteNodata = hasNodata && std::isfinite(nodata);
+    const float nodataF = static_cast<float>(nodata);
+    for (float& value : buffer) {
+        if (!std::isfinite(value) || (finiteNodata && value == nodataF))
+            value = std::numeric_limits<float>::quiet_NaN();
+    }
+    return true;
 }
 
 ::rs::algorithms::ResampleMethod parseResampling(const std::string& name)

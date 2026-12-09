@@ -319,7 +319,10 @@ Json::Value RsSarRemoveTopographicPhaseOperator::run( const Json::Value &params,
     const double demMaxX = dgt[0] + dem.width() * dgt[1];
     const double demMinY = dgt[3] + dem.height() * dgt[5];
     const double demMaxY = dgt[3];
-    if ( ifgMinX < demMinX || ifgMaxX > demMaxX || ifgMinY < demMinY || ifgMaxY > demMaxY )
+    const double demHalfX = 0.5 * std::abs( dgt[1] );
+    const double demHalfY = 0.5 * std::abs( dgt[5] );
+    if ( ifgMinX < demMinX + demHalfX || ifgMaxX > demMaxX - demHalfX
+         || ifgMinY < demMinY + demHalfY || ifgMaxY > demMaxY - demHalfY )
     {
         throw RSOperatorError( ErrorCode::InvalidInputData,
                                "DEM_EXTENT_INSUFFICIENT: the DEM does not fully cover "
@@ -442,8 +445,6 @@ Json::Value RsSarRemoveTopographicPhaseOperator::run( const Json::Value &params,
             // Batch transform to WGS84 geodetic (lon/lat degrees). Points
             // the transform cannot map come back as HUGE_VAL — counted as
             // NaN outputs, never interpolated across.
-            // Points the transform cannot map come back as HUGE_VAL (the
-            // per-pixel finiteness checks below are authoritative).
             // Points the transform cannot map come back as HUGE_VAL (the
             // per-pixel finiteness checks below are authoritative).
             OCTTransform( toGeodetic, static_cast<int>( n ), mapX.data(),

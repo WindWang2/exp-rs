@@ -17,7 +17,7 @@ namespace sicnu::operators::rs {
  *   input       (string, required) Input multi-band raster
  *   output      (string, required) Output abundance raster (one band per endmember)
  *   endmembers  (array, required)  Array of endmember spectra (arrays of band-count floats)
- *   bands       (int, optional)    1-based band subset (reserved; default all)
+ *   bands       (array, optional)  1-based band subset (default all)
  *   errorOut    (string, optional) Optional per-pixel reconstruction-error raster
  *
  * Returns JSON object with:

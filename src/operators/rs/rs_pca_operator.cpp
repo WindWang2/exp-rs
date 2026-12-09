@@ -79,7 +79,12 @@ Json::Value RsPcaOperator::run(const Json::Value& params, RSOperatorContext& con
                               "PCA requires at least 2 bands, got " + std::to_string(bandCount));
     }
 
-    if (numComponents <= 0 || numComponents > bandCount) {
+    if (numComponents < 0 || numComponents > bandCount) {
+        throw RSOperatorError(ErrorCode::InvalidParameter,
+                              "numComponents must be 0 (all bands) or in [1, " +
+                                  std::to_string(bandCount) + "]");
+    }
+    if (numComponents == 0) {
         numComponents = bandCount;
     }
 

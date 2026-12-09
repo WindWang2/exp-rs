@@ -20,6 +20,7 @@
 #include <QRgb>
 
 #include <algorithm>
+#include <charconv>
 #include <limits>
 #include <utility>
 #include <vector>
@@ -114,14 +115,11 @@ QMap<int, int> parseRecodeMap( const Json::Value &params )
       // Value errors now refuse the whole mapping typed: integers only —
       // strings throw asInt(), fractional reals silently truncate.
       int srcId = 0;
-      try
-      {
-        srcId = std::stoi( key );
-      }
-      catch ( ... )
-      {
-        continue; // non-numeric key: maps nothing (tolerated as before)
-      }
+      const char *keyBegin = key.data();
+      const char *keyEnd = keyBegin + key.size();
+      const auto parsed = std::from_chars( keyBegin, keyEnd, srcId );
+      if ( parsed.ec != std::errc() || parsed.ptr != keyEnd )
+        continue; // non-integer key: maps nothing (tolerated as before)
       const Json::Value &dst = mapValue[key];
       if ( !dst.isInt() )
         throw RSOperatorError(

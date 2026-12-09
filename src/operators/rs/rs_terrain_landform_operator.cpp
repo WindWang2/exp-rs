@@ -45,7 +45,10 @@ std::vector<int> parseRadii( const std::string &text )
             return;
         try
         {
-            const int r = std::stoi( token );
+            size_t used = 0;
+            const int r = std::stoi( token, &used );
+            if ( used != token.size() )
+                throw std::invalid_argument( "trailing characters" );
             if ( r <= 0 )
                 throw std::invalid_argument( "non-positive" );
             radii.push_back( r );
@@ -275,15 +278,21 @@ Json::Value RsTerrainLandformOperator::run( const Json::Value &params,
                                        + " scales supported" );
     }
 
+    const bool byteClassProduct = product == "landform" || product == "geomorphon";
     GdalStreamingOutput out( QString::fromStdString( outputPath ), width, height,
                              product == "tpi_multiscale" ? static_cast<int>( radii.size() )
                                                          : 1,
-                             GDT_Float32, ds.geoTransform(), ds.projection() );
+                             byteClassProduct ? GDT_Byte : GDT_Float32, ds.geoTransform(), ds.projection() );
     if ( !out.isOpen() )
         throw RSOperatorError( ErrorCode::FileNotWritable,
                                "Failed to create output raster: " + outputPath );
-    out.setNoDataValue( hasNodata ? static_cast<double>( nodata )
-                                  : std::numeric_limits<double>::quiet_NaN() );
+    if ( !out.setNoDataValue( byteClassProduct ? 255.0
+                                        : ( hasNodata ? static_cast<double>( nodata )
+                                                        : std::numeric_limits<double>::quiet_NaN() ) ) )
+    {
+        out.abandon();
+        throw RSOperatorError( ErrorCode::GdalError, "Failed to declare output NoData metadata" );
+    }
 
     if ( product == "tpi_multiscale" )
     {
@@ -353,7 +362,7 @@ Json::Value RsTerrainLandformOperator::run( const Json::Value &params,
             }
             result["classHistogram"] = histogram;
             for ( std::size_t i = 0; i < n; ++i )
-                productData[i] = classes[i] == 255 ? nodata : static_cast<float>( classes[i] );
+                productData[i] = static_cast<float>( classes[i] );
         }
         else // geomorphon
         {
@@ -387,7 +396,7 @@ Json::Value RsTerrainLandformOperator::run( const Json::Value &params,
             }
             result["formHistogram"] = histogram;
             for ( std::size_t i = 0; i < n; ++i )
-                productData[i] = geom.form[i] == 255 ? nodata : static_cast<float>( geom.form[i] );
+                productData[i] = static_cast<float>( geom.form[i] );
         }
         if ( !out.writeTile(
                  1, GdalBlockStream::Tile{ 0, 0, width, height, 0, width, height, 0, 1 },

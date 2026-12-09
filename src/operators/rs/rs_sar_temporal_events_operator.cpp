@@ -297,6 +297,9 @@ Json::Value RsSarTemporalEventsOperator::run( const Json::Value &params,
                                    "inputDomain explicitly only when the mixed declarations "
                                    "are wrong" );
         inputIsDb = anyDeclared && allDb;
+        if ( !anyDeclared )
+            context.logWarning( "No declared SICNU_SAR_DOMAIN on the input scenes and no explicit "
+                                "inputDomain parameter; assuming linear power." );
     }
 
     // Per-scene declared sentinels (float-space comparison, #444/#803 rule).
@@ -329,12 +332,17 @@ Json::Value RsSarTemporalEventsOperator::run( const Json::Value &params,
 
     const int totalTiles = stream.tileCount();
     int tileIndex = 0;
-    const bool ok = stream.forEach( [&]( const GdalBlockStream::Tile &tile, const float * ) {
+    const bool ok = stream.forEach( [&]( const GdalBlockStream::Tile &tile, const float *firstTile ) {
         context.throwIfCancelled();
         const size_t tileN = static_cast<size_t>( tile.width ) * tile.height;
         for ( size_t s = 0; s < nScenes; ++s )
         {
             tiles[s].resize( tileN );
+            if ( s == 0 )
+            {
+                std::copy_n( firstTile, tileN, tiles[s].begin() );
+                continue;
+            }
             if ( !scenes[s]->readBandWindow( band, tile.xOffset, tile.yOffset, tile.width,
                                              tile.height, tiles[s].data() ) )
                 return false;

@@ -15,8 +15,8 @@ namespace sicnu::operators::rs {
  *
  * Parameters:
  *   input  (string, required) Input multi-band raster
- *   output (string, required) Label raster (UInt16, 0 = unlabelled,
- *          1-based class per reference; value 65535 reserved = invalid)
+ *   output (string, required) Label raster (Float32; NaN = unlabelled/NoData,
+ *          otherwise the 1-based class index per reference)
  *   refs / refsRef / libraryPath (+libraryMaterials) (reference seam)
  *   scoreOut (string, optional) Best-score raster (Float32)
  *   form (enum "product_normalized"|"classic_tan", default product_normalized)
