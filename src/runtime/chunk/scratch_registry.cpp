@@ -333,8 +333,12 @@ void validatePathComponent( const std::string &value, const char *what )
                                        "COM1", "COM2", "COM3",  "COM4", "COM5", "COM6",
                                        "COM7", "COM8", "COM9",  "LPT1", "LPT2", "LPT3",
                                        "LPT4", "LPT5", "LPT6",  "LPT7", "LPT8", "LPT9" };
+    // Windows reserves the device basename with or without an extension:
+    // CON and CON.txt both open the device. Only the part before the first
+    // dot participates in that lookup.
+    const std::string upperBase = upper.substr( 0, upper.find( '.' ) );
     for ( const char *reserved : kReserved )
-        if ( upper == reserved )
+        if ( upperBase == reserved )
             throw std::invalid_argument( std::string( "scratch acquire: " ) + what +
                                          " uses a reserved device name: '" + value + "'" );
 }

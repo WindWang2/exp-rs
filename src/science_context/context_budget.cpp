@@ -64,7 +64,7 @@ bool isCriticalOrBlockingQuestion( const std::string &q )
          q.rfind( "unresolved_conflicts:", 0 ) == 0 ||
          q.rfind( "operator_not_registered:", 0 ) == 0 ||
          q.rfind( "unknown_operator_or_intent:", 0 ) == 0 ||
-         q.rfind( "intent_unresolved", 0 ) == 0 ||
+         q.rfind( "intent_", 0 ) == 0 ||
          q.find( ":blocking" ) != std::string::npos )
     {
         return true;
@@ -74,8 +74,17 @@ bool isCriticalOrBlockingQuestion( const std::string &q )
 
 } // namespace
 
-void applyContextBudget( ScientificContextBundle &bundle, const BudgetPolicy &policy )
+void applyContextBudget( ScientificContextBundle &bundle, const BudgetPolicy &inputPolicy )
 {
+    // Negative tool/argument values are clamped at the budget boundary. Passing
+    // them through would convert a negative keep-count to a huge size_t in
+    // resize() and surface an opaque length_error instead of a bounded bundle.
+    BudgetPolicy policy = inputPolicy;
+    policy.maxBytes = std::max( 0, policy.maxBytes );
+    policy.maxRecipes = std::max( 0, policy.maxRecipes );
+    policy.maxCapabilities = std::max( 0, policy.maxCapabilities );
+    policy.maxOpenQuestions = std::max( 0, policy.maxOpenQuestions );
+    policy.maxAssets = std::max( 0, policy.maxAssets );
     TruncationMeta meta;
     bundle.truncation = TruncationMeta{};
     const std::string before = serializeBundle( bundle );
@@ -286,6 +295,7 @@ void applyContextBudget( ScientificContextBundle &bundle, const BudgetPolicy &po
         }
         else if ( !bundle.assets.empty() )
         {
+            meta.droppedAssets += static_cast<int>( bundle.assets.size() );
             bundle.assets.clear();
             meta.sections.push_back( "assets" );
         }

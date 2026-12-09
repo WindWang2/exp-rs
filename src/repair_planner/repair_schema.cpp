@@ -39,6 +39,55 @@ const std::set<std::string> &riskSeverities()
     return kSet;
 }
 
+/// Harness closed action-table keys (mirrored from harness_actions.cpp; the
+/// leaf library cannot include the harness). This is the schema vocabulary
+/// for action_key — broader than the auto-executable preparation whitelist.
+const std::set<std::string> &actionKeys()
+{
+    static const std::set<std::string> kSet = {
+        "check_dataset", "reinspect_dataset", "check_training", "inspect_bands",
+        "select_model", "check_collection", "select_matching_polarization",
+        "calibrate_consistently", "reproject_to_reference", "align_to_reference",
+        "normalize_radiometry", "fix_input_path", "fix_schema", "break_cycle",
+        "fill_params", "rename_output", "add_source_note", "add_title",
+        "snap_align", "balance_whitespace", "rename_input", "rename_step",
+        "set_operator", "search_capabilities", "fix_wiring", "fix_outputs",
+        "fix_pins", "set_verification", "set_role", "set_cleanup",
+        "harness.plan", "harness.preflight", "harness.recipe_search",
+        "harness:plan", "resume_run", "spatial.understand",
+        "temporal.preflight_collection", "project.search",
+        "spatial.workspace_summary",
+    };
+    return kSet;
+}
+
+/// Closed rule ids. Current producers use requirement_kind::*; the schema's
+/// compatibility vocabulary also accepts harness action keys because early
+/// repair-plan documents used the preparation action as the rule id. Membership
+/// remains closed either way — arbitrary caller-invented rules fail closed.
+const std::set<std::string> &ruleIds()
+{
+    static const std::set<std::string> kSet = [] {
+        std::set<std::string> out = actionKeys();
+        out.insert( { "crs_align", "grid_align", "radiometric_state", "calibration_domain",
+                      "polarization_select", "modality_check", "band_role", "temporal_align",
+                      "model_contract", "training_data", "dataset_substitution",
+                      "categorical_check", "quality_mask", "unsupported" } );
+        return out;
+    }();
+    return kSet;
+}
+
+/// Documented refusal vocabulary. The first two are planner-generated;
+/// band_physically_absent is the schema's compatibility refusal for an input
+/// channel that cannot physically exist.
+const std::set<std::string> &refusalCauses()
+{
+    static const std::set<std::string> kSet = { "unknown_capability", "cost_unknown",
+                                                "band_physically_absent" };
+    return kSet;
+}
+
 Json::StreamWriterBuilder compactBuilder()
 {
     Json::StreamWriterBuilder builder;
@@ -222,7 +271,23 @@ bool validateRepairAction( const RepairAction &action, RepairError &error )
     if ( action.kind == action_kind::kCapabilityRef && action.operatorId.empty() )
     {
         error = RepairError{ "invalid_action",
-                             "capability_ref actions must name a registered operator" };
+                             "capability_ref actions must carry a non-empty operator id "
+                             "(existence is verified by the caller's registry/provider)" };
+        return false;
+    }
+    if ( !action.ruleId.empty() && !ruleIds().count( action.ruleId ) )
+    {
+        error = RepairError{ "invalid_action", "unknown repair rule id: " + action.ruleId };
+        return false;
+    }
+    if ( !action.refusalCause.empty() && !refusalCauses().count( action.refusalCause ) )
+    {
+        error = RepairError{ "invalid_action", "unknown refusal cause: " + action.refusalCause };
+        return false;
+    }
+    if ( !action.actionKey.empty() && !actionKeys().count( action.actionKey ) )
+    {
+        error = RepairError{ "invalid_action", "unknown action key: " + action.actionKey };
         return false;
     }
     if ( !isKnownRiskClass( action.riskClass ) )
@@ -400,11 +465,30 @@ bool readRepairPlan( const Json::Value &doc, RepairPlan &plan, RepairError &erro
     }
     plan.requirements = arrayMemberOrEmpty( doc, "requirements" );
     plan.alternatives = arrayMemberOrEmpty( doc, "alternatives" );
+    // Alternatives are full repair-action documents plus a requirement_id
+    // linkage annotation. Validate the same closed action vocabularies there
+    // too; otherwise an unsafe candidate could bypass the fail-closed reader
+    // merely by sitting outside `selected`.
+    for ( const Json::Value &alternative : plan.alternatives )
+    {
+        Json::Value actionDoc = alternative;
+        actionDoc.removeMember( "requirement_id" );
+        RepairAction action;
+        if ( !repairActionFromJson( actionDoc, action, error ) )
+            return false;
+    }
     plan.policy = objectMemberOrEmpty( doc, "policy" );
     plan.bounds = objectMemberOrEmpty( doc, "bounds" );
     plan.provenance = objectMemberOrEmpty( doc, "provenance" );
     if ( doc.isMember( "no_safe_repair" ) && doc["no_safe_repair"].isObject() )
         plan.noSafeRepair = doc["no_safe_repair"];
+    const std::string expectedId = "srp-" + repairPlanFingerprint( plan );
+    if ( plan.planId != expectedId )
+    {
+        error = RepairError{ "invalid_document",
+                             "plan_id is not the content address of the repair plan" };
+        return false;
+    }
     return true;
 }
 

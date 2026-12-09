@@ -245,6 +245,30 @@ function(sicnu_add_w4_44_algorithm_test NAME)
   sicnu_discover_tests(${NAME} TEST_PREFIX "${NAME}::")
 endfunction()
 
+# W4-49 recipes/runtime/science-context narrow lane. The test exercises real
+# Qt-free leaf classes but must not link the application shell or processing
+# provider monolith.
+function(sicnu_add_w4_49_mixed_test NAME)
+  add_executable(${NAME} ${NAME}.cpp)
+  target_link_libraries(${NAME} PRIVATE
+    Catch2::Catch2WithMain
+    sicnu_recipes
+    sicnu_repair_planner
+    sicnu_runtime
+    sicnu_science_context
+    sicnu_scientific_state
+  )
+  sicnu_link_jsoncpp(${NAME})
+  target_include_directories(${NAME} PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_BINARY_DIR}
+  )
+  target_compile_definitions(${NAME} PRIVATE
+    CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+  )
+  sicnu_discover_tests(${NAME} TEST_PREFIX "${NAME}::")
+endfunction()
+
 # QGIS-core narrow contract lane for tests that exercise processing parameter
 # classes without linking the monolithic processing provider library.
 function(sicnu_add_qgis_core_contract_test NAME)
@@ -22644,6 +22668,8 @@ foreach(_sicnu_w4_production_test IN ITEMS
       sicnu_add_w4_44_algorithm_test(${_sicnu_w4_production_test})
     elseif(_sicnu_w4_production_test STREQUAL "test_mixed_swarm_w4_78")
       sicnu_add_qgis_core_contract_test(${_sicnu_w4_production_test})
+    elseif(_sicnu_w4_production_test STREQUAL "test_mixed_swarm_w4_49")
+      sicnu_add_w4_49_mixed_test(${_sicnu_w4_production_test})
     elseif(_sicnu_w4_production_test STREQUAL "test_mixed_swarm_w4_30")
       sicnu_add_science_contract_test(${_sicnu_w4_production_test})
     else()

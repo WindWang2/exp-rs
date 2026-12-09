@@ -13,8 +13,11 @@ namespace {
 /// (risk, cost, before/after semantics, assumptions, information loss,
 /// refusal causes) stays visible.
 const char *const kExecutableKeys[] = {
-    "params",           "operator_id",   "action_key", "arguments",
-    "suggested_action", "action",        "tool",       "workbench_command",
+    "params",           "operator_id",   "operatorId",  "operator",
+    "action_key",       "actionKey",     "arguments",   "suggested_action",
+    "suggestedAction",  "action",        "tool",        "workbench_command",
+    "recipe",           "recipe_id",     "recipeId",    "preparations",
+    "workflow",         "steps",         "command",     "script",
 };
 
 Json::Value stripExecutableKeys( const Json::Value &node )

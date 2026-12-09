@@ -1002,3 +1002,11 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   qgis-core narrow regression passed 39 assertions / 4 cases and all affected
   C++ units direct compile-checked. The cluster is not complete and has no
   `.done` marker.
+
+## W4 recipes/runtime/science-context verification batch (2026-12-08)
+
+- W4-49: 40 rows exact (30 fixed, 7 cross-file, 3 none); narrow mixed regression
+  passed 123 assertions / 25 cases. 25 affected C++ production units direct
+  compile-checked. Integration corrected overfit test fixtures/needles and made
+  the recipe-router synchronization documentation contiguous for the explicit
+  cross-file ownership contract.

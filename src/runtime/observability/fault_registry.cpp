@@ -30,6 +30,16 @@ std::map<std::string, Entry> &registryMap()
     return map;
 }
 
+/// Payload of the most recent firing per fault name. NextN consumes (and
+/// erases) its armed entry before the production failure branch runs; this
+/// side table preserves exactly the annotation that firing carried so the
+/// branch can still read it through faultPayload().
+std::map<std::string, std::string> &firedPayloadMap()
+{
+    static std::map<std::string, std::string> map;
+    return map;
+}
+
 /// Fast-path counter: live entries. Zero → shouldFail is one relaxed load
 /// (production hot path). Maintained on every map mutation.
 std::atomic<uint32_t> g_armedCount{ 0 };
@@ -63,6 +73,7 @@ bool shouldFail( const std::string &name )
     Entry &entry = it->second;
     ++entry.calls;
     bool fires = false;
+    const std::string firedPayload = entry.payload;
     switch ( entry.mode )
     {
     case Mode::NextN:
@@ -89,12 +100,15 @@ bool shouldFail( const std::string &name )
         fires = entry.period > 0 && ( entry.calls % entry.period ) == 0;
         break;
     }
+    if ( fires )
+        firedPayloadMap()[name] = firedPayload;
     return fires;
 }
 
 void armFault( const FaultAction &action )
 {
     std::lock_guard<std::mutex> lock( registryMutex() );
+    firedPayloadMap().erase( action.name );
     Entry &entry = registryMap()[action.name];
     entry.mode = action.mode;
     entry.remaining = action.mode == Mode::Always ? UINT32_MAX : action.count;
@@ -110,6 +124,7 @@ void disarmFault( const std::string &name )
 {
     std::lock_guard<std::mutex> lock( registryMutex() );
     registryMap().erase( name );
+    firedPayloadMap().erase( name );
     syncArmedCount_locked();
 }
 
@@ -117,17 +132,19 @@ void disarmAllFaults()
 {
     std::lock_guard<std::mutex> lock( registryMutex() );
     registryMap().clear();
+    firedPayloadMap().clear();
     syncArmedCount_locked();
 }
 
 std::string faultPayload( const std::string &name )
 {
-    if ( g_armedCount.load( std::memory_order_relaxed ) == 0 )
-        return std::string();
     std::lock_guard<std::mutex> lock( registryMutex() );
     auto &map = registryMap();
     auto it = map.find( name );
-    return it == map.end() ? std::string() : it->second.payload;
+    if ( it != map.end() )
+        return it->second.payload;
+    const auto fired = firedPayloadMap().find( name );
+    return fired == firedPayloadMap().end() ? std::string() : fired->second;
 }
 
 uint32_t armedFaultCount()

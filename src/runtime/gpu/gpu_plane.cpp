@@ -105,6 +105,8 @@ AcquireResult ModelSessionPool::acquireSession( const SessionRequest &request )
             continue;
         if ( live.session->model.signature != request.model.signature )
             continue; // stale — evictStale handles recycling
+        if ( live.session->model.modelPath != request.model.modelPath )
+            continue; // same logical name/signature at another path is another identity
         if ( request.deviceId >= 0 && live.session->deviceId != request.deviceId )
             continue;
         live.released = false;

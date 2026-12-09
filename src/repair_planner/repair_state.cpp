@@ -60,7 +60,9 @@ bool validRecord( const RepairPlanningRecord &record )
     // cannot silently jump the eviction queue.
     return record.sequence >= 0 && !record.subject.empty() &&
            isHex16( record.findingsDigest ) && !record.planId.empty() &&
-           isHex16( record.planFingerprint ) && isKnownPlanStatus( record.status );
+           isHex16( record.planFingerprint ) &&
+           record.planId == "srp-" + record.planFingerprint &&
+           isKnownPlanStatus( record.status );
 }
 
 } // namespace

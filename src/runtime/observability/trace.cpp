@@ -3,6 +3,7 @@
 
 #include "platform/portable.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 
@@ -176,15 +177,20 @@ uint64_t processOrigin()
 std::string TraceIdGenerator::next( const char *prefix )
 {
     std::lock_guard<std::mutex> lock( g_generatorMutex );
-    const uint64_t ms = g_deterministic ? g_lastEpochMs : static_cast<uint64_t>( nowMs() );
-    if ( ms != g_lastMs )
+    const uint64_t observedMs =
+        g_deterministic ? g_lastEpochMs : static_cast<uint64_t>( nowMs() );
+    // ULID-style monotonic generation: a wall-clock regression does not move
+    // the logical timestamp backwards or reset the per-ms sequence. IDs stay
+    // unique and ascending in generation order even while the clock is broken.
+    const uint64_t logicalMs = std::max( observedMs, g_lastMs );
+    if ( logicalMs != g_lastMs )
     {
-        g_lastMs = ms;
+        g_lastMs = logicalMs;
         g_counter = 0;
     }
     const uint64_t counter = ++g_counter;
-    g_lastEpochMs = ms;
-    const std::string id = encodeId( ms, processOrigin(), counter );
+    g_lastEpochMs = logicalMs;
+    const std::string id = encodeId( logicalMs, processOrigin(), counter );
     if ( prefix && *prefix )
     {
         std::string full( prefix );

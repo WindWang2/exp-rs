@@ -112,6 +112,8 @@ void ExecutionTelemetry::record( const TelemetryEvent &event )
         return;
     std::lock_guard<std::mutex> lock( m_mutex );
     TelemetryEvent bounded = event;
+    if ( bounded.timestampMs == 0 )
+        bounded.timestampMs = nowMs();
     if ( bounded.detail.size() > 512 )
         bounded.detail.resize( 512 );
     if ( m_events.size() < kEventCapacity )

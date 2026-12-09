@@ -29,6 +29,18 @@ constexpr char kJournalHeaderVersion = '1';
 // cap is corruption, never truncation.
 constexpr std::size_t kMaxJournalLineBytes = 256;
 
+std::string hex16( std::uint64_t value )
+{
+    static const char *kHex = "0123456789abcdef";
+    std::string out( 16, '0' );
+    for ( int i = 15; i >= 0; --i )
+    {
+        out[static_cast<std::size_t>( i )] = kHex[value & 0xf];
+        value >>= 4;
+    }
+    return out;
+}
+
 /// Legitimate journal bytes: (totalTiles + 1) lines × ~33 chars, ×64 slack
 /// (path quirks, duplicate folds) with a 1 MiB floor so tiny partitions stay
 /// readable. The physical file size is checked against this BEFORE the first
@@ -84,7 +96,13 @@ ResumableTileRun::ResumableTileRun( TileRunSpec spec, Config config )
             + " (chunk the raster or raise the cap deliberately)" );
 
     m_identityKey = tileRunIdentityKey( m_spec.identity );
-    m_runKey = "rt-" + m_identityKey;
+    // Two independent invocations may share operator/input/partition identity
+    // while publishing different artifacts through different state paths. The
+    // scratch run directory must be at least as specific as the state lock:
+    // otherwise both owners write the same deterministic tile-N.tl/.part
+    // names underneath one rt-* directory and truncate or preempt each other.
+    m_runKey = "rt-" + m_identityKey + "-" +
+               hex16( tileCheckpointHash( m_config.statePath.data(), m_config.statePath.size() ) );
     m_runDir = sicnu::portable::pathToUtf8( sicnu::portable::pathFromUtf8( m_config.scratchRoot )
                                             / m_runKey );
     m_journalPath = m_config.statePath + ".journal";
@@ -282,12 +300,34 @@ void ResumableTileRun::writeMarker() const
 
 void ResumableTileRun::wipeState( bool includeMarker ) const
 {
-    std::error_code ec;
-    std::filesystem::remove_all( sicnu::portable::pathFromUtf8( m_runDir ), ec );
-    std::filesystem::remove( sicnu::portable::pathFromUtf8( m_journalPath ), ec );
-    std::filesystem::remove( sicnu::portable::pathFromUtf8( m_checkpointPath ), ec );
+    // Identity-drift wipe is a safety boundary, not a best-effort cleanup: if
+    // any old byte survives, continuing would mix two identities. Every remove
+    // uses its own error_code and verifies absence afterwards; failure aborts
+    // the caller instead of letting a fresh journal append to stale state.
+    const auto removeGone = []( const std::filesystem::path &path, bool recursive,
+                                const char *what ) {
+        std::error_code ec;
+        if ( recursive )
+            std::filesystem::remove_all( path, ec );
+        else
+            std::filesystem::remove( path, ec );
+        if ( ec )
+            throw std::runtime_error( std::string( "resumable tile run: cannot wipe " ) + what +
+                                      " (" + sicnu::portable::pathToUtf8( path ) + ": " +
+                                      ec.message() + ")" );
+        std::error_code existsEc;
+        if ( std::filesystem::exists( path, existsEc ) )
+            throw std::runtime_error( std::string( "resumable tile run: wipe left " ) + what +
+                                      " in place (" + sicnu::portable::pathToUtf8( path ) + ")" );
+        if ( existsEc )
+            throw std::runtime_error( std::string( "resumable tile run: cannot verify wiped " ) +
+                                      what + " (" + existsEc.message() + ")" );
+    };
+    removeGone( sicnu::portable::pathFromUtf8( m_runDir ), true, "tile run directory" );
+    removeGone( sicnu::portable::pathFromUtf8( m_journalPath ), false, "journal" );
+    removeGone( sicnu::portable::pathFromUtf8( m_checkpointPath ), false, "checkpoint" );
     if ( includeMarker )
-        std::filesystem::remove( sicnu::portable::pathFromUtf8( m_markerPath ), ec );
+        removeGone( sicnu::portable::pathFromUtf8( m_markerPath ), false, "published marker" );
 }
 
 ExclusivePathLock ResumableTileRun::acquireStateLock() const
@@ -530,10 +570,7 @@ void ResumableTileRun::abandon()
 void ResumableTileRun::cleanupAfterPublish()
 {
     ExclusivePathLock stateLock = acquireStateLock();
-    std::error_code ec;
-    std::filesystem::remove_all( sicnu::portable::pathFromUtf8( m_runDir ), ec );
-    std::filesystem::remove( sicnu::portable::pathFromUtf8( m_journalPath ), ec );
-    std::filesystem::remove( sicnu::portable::pathFromUtf8( m_checkpointPath ), ec );
+    wipeState( /*includeMarker=*/false );
 }
 
 } // namespace sicnu::runtime::chunk

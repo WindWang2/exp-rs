@@ -8,6 +8,8 @@
 #include <cctype>
 #include <set>
 #include <sstream>
+#include <utility>
+#include <vector>
 
 namespace sicnu::recipes {
 
@@ -34,6 +36,37 @@ std::string intentFromLabId( const std::string &labId )
       slug = slug.substr( pos + 1 );
   }
   return slug.empty() ? labId : slug;
+}
+
+/// Compiled recipes route through the harness intent vocabulary, not through
+/// lab-id prose. The lab slug remains visible in keywords/title; this closed
+/// table is the only compilation-time claim about broker intent. Broad lab
+/// themes without a more specific executable intent deliberately collapse to
+/// "preprocess" rather than inventing words the router can never match.
+std::string canonicalHarnessIntent( const std::string &labId )
+{
+  const std::string slug = intentFromLabId( labId );
+  static const std::vector<std::pair<std::string, std::string>> kMap = {
+    { "classification", "classify" },
+    { "obia_classification", "classify" },
+    { "change_detection", "change" },
+    { "sar_processing", "sar_change" },
+    { "temporal_analysis", "temporal" },
+    { "terrain_analysis", "terrain" },
+    { "spectral_analysis", "ndvi" },
+    { "image_enhancement", "preprocess" },
+    { "image_fusion", "preprocess" },
+    { "atmospheric_correction", "preprocess" },
+    { "pca_analysis", "preprocess" },
+    { "mosaic", "preprocess" },
+    { "georeferencing", "preprocess" },
+    { "hyperspectral_analysis", "preprocess" },
+    { "cartographic_mapping", "preprocess" },
+  };
+  for ( const auto &[from, to] : kMap )
+    if ( slug == from )
+      return to;
+  return slug;
 }
 
 /// Deterministic modality heuristic from id+title text (documented in the
@@ -165,7 +198,7 @@ CompileResult compileLabToRecipe( const LabDocument &lab, const IOperatorCatalog
   // ---- goal pattern -------------------------------------------------------
   {
     Json::Value goal( Json::objectValue );
-    goal["intent"] = intentFromLabId( lab.id );
+    goal["intent"] = canonicalHarnessIntent( lab.id );
     Json::Value en( Json::arrayValue );
     for ( const auto &w : englishKeywords( lab ) )
       en.append( w );

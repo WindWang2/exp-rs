@@ -102,7 +102,7 @@ const std::vector<IntentSpec> &specs()
               eviOpts },
             { "change",
               { "red", "nir" },
-              { "optical", "hyperspectral", "sar" },
+              { "optical", "hyperspectral" },
               {},
               {},
               "rs:change_detection",
@@ -401,22 +401,18 @@ bool matchesTerm( const std::string &text, const std::string &term )
 {
     if ( term.empty() )
         return false;
+    // Word-boundary matching applies only to terms made of word characters;
+    // compute that property once instead of rescanning the term at every hit.
+    const bool termUsesWordChars = std::all_of( term.begin(), term.end(), []( char c ) {
+        return static_cast<unsigned char>( c ) < 128 &&
+               ( std::isalnum( static_cast<unsigned char>( c ) ) || c == '_' || c == ' ' );
+    } );
     std::size_t pos = 0;
     while ( ( pos = text.find( term, pos ) ) != std::string::npos )
     {
         bool prefixOk = true;
         bool suffixOk = true;
-        bool isAlpha = true;
-        for ( char c : term )
-        {
-            if ( static_cast<unsigned char>( c ) >= 128 ||
-                 ( !std::isalnum( static_cast<unsigned char>( c ) ) && c != '_' && c != ' ' ) )
-            {
-                isAlpha = false;
-                break;
-            }
-        }
-        if ( isAlpha )
+        if ( termUsesWordChars )
         {
             if ( pos > 0 )
             {
@@ -724,6 +720,11 @@ CapabilityRouterResult routeCapabilities( const CapabilityQuery &query )
         intent = resolveIntentFromGoal( query.goal, &intentStatus );
     result.intent = intent;
     result.intentStatus = intentStatus;
+    // Entries must carry the RESOLVED intent. When intent came from goal text
+    // query.intent is intentionally empty; propagate the resolved value into
+    // candidate evaluation instead of leaking that empty request field.
+    CapabilityQuery routedQuery = query;
+    routedQuery.intent = intent;
 
     if ( intentStatus != "resolved" || intent.empty() )
     {
@@ -745,7 +746,7 @@ CapabilityRouterResult routeCapabilities( const CapabilityQuery &query )
             finalizeEntries( result, query.limit );
             return result;
         }
-        evaluateCandidate( builtinSpec( *builtin ), query, CapabilityFactsLookup{},
+        evaluateCandidate( builtinSpec( *builtin ), routedQuery, CapabilityFactsLookup{},
                            result );
         finalizeEntries( result, query.limit );
         return result;
@@ -771,7 +772,7 @@ CapabilityRouterResult routeCapabilities( const CapabilityQuery &query )
         ResolvedSpec spec;
         if ( !authoritySpecFromCandidate( candidate, spec ) )
             continue; // malformed candidate — fail closed, never "no constraint"
-        evaluateCandidate( spec, query, *facts, result );
+        evaluateCandidate( spec, routedQuery, *facts, result );
     }
     if ( result.entries.empty() )
     {

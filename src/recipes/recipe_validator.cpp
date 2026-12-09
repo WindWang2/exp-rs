@@ -122,7 +122,25 @@ void checkHooks( const Json::Value &stage, const std::string &ctx,
            ctx + ": " + stageId + " hook with unknown kind", "verifier_hooks",
            stageId );
     else
+    {
       checkUnknownKeys( hook, hookKeys(), ctx + " " + stageId + " hook", diags );
+      const std::string kind = stringOrEmpty( hook[ "kind" ] );
+      const auto requireText = [&]( const char *field ) {
+        if ( !hook[field].isString() || hook[field].asString().empty() )
+          err( diags, diag_codes::kMissingField,
+               ctx + ": " + stageId + " hook kind '" + kind + "' requires non-empty " +
+                 field,
+               std::string( "verifier_hooks." ) + field, stageId );
+      };
+      if ( kind == hook_kinds::kArtifactExists )
+        requireText( "target" );
+      else if ( kind == hook_kinds::kCompletionHint )
+        requireText( "text" );
+      else if ( kind == hook_kinds::kLabRules || kind == hook_kinds::kGradingPipeline )
+        requireText( "ref" );
+      else if ( kind == hook_kinds::kExpectedClaim )
+        requireText( "claim" );
+    }
   }
 }
 
@@ -150,6 +168,48 @@ RecipeDiagnostics validateRecipe( const Json::Value &recipe )
     err( diags, diag_codes::kMissingField, ctx + ": missing title", "title" );
 
   checkUnknownKeys( recipe, rootKeys(), ctx, diags );
+
+  // ---- required_assets ------------------------------------------------------
+  if ( recipe.isMember( "required_assets" ) )
+  {
+    if ( !recipe["required_assets"].isArray() )
+      err( diags, diag_codes::kMissingField,
+           ctx + ": required_assets must be an array", "required_assets" );
+    else
+      for ( const auto &asset : recipe["required_assets"] )
+      {
+        if ( !asset.isObject() )
+        {
+          err( diags, diag_codes::kMissingField,
+               ctx + ": required_assets entries must be objects", "required_assets" );
+          continue;
+        }
+        if ( !asset["id"].isString() || asset["id"].asString().empty() )
+          err( diags, diag_codes::kMissingField,
+               ctx + ": required_assets entry missing non-empty id", "required_assets.id" );
+        const std::string assetKind = stringOrEmpty( asset["kind"] );
+        if ( assetKind != "raster" && assetKind != "vector" && assetKind != "file" )
+          err( diags, diag_codes::kMissingField,
+               ctx + ": required_assets entry kind must be raster|vector|file",
+               "required_assets.kind" );
+        if ( !asset["predicate"].isObject() )
+          err( diags, diag_codes::kMissingField,
+               ctx + ": required_assets entry predicate must be an object",
+               "required_assets.predicate" );
+        else
+        {
+          const Json::Value &predicate = asset["predicate"];
+          if ( !predicate["path"].isString() || predicate["path"].asString().empty() )
+            err( diags, diag_codes::kMissingField,
+                 ctx + ": required_assets predicate missing non-empty path",
+                 "required_assets.predicate.path" );
+          if ( !predicate["must_exist"].isBool() )
+            err( diags, diag_codes::kMissingField,
+                 ctx + ": required_assets predicate must_exist must be boolean",
+                 "required_assets.predicate.must_exist" );
+        }
+      }
+  }
 
   // ---- goal_pattern ---------------------------------------------------------
   if ( !recipe.isMember( "goal_pattern" ) || !recipe["goal_pattern"].isObject() )
@@ -208,11 +268,19 @@ RecipeDiagnostics validateRecipe( const Json::Value &recipe )
         if ( !stage["operator_id"].isString() || stage["operator_id"].asString().empty() )
           err( diags, diag_codes::kMissingField,
                ctx + ": operator stage " + sid + " missing operator_id", "operator_id", sid );
+        if ( stage.isMember( "params" ) && !stage["params"].isObject() )
+          err( diags, diag_codes::kMissingField,
+               ctx + ": operator stage " + sid + " params must be an object",
+               "params", sid );
       }
       if ( kind == stage_kinds::kHumanOnly ||
            ( stage[ "human_only" ].isBool() && stage[ "human_only" ].asBool() ) )
       {
-        if ( stage.isMember( "boundary" ) && !isBoundary( stringOrEmpty( stage[ "boundary" ] ) ) )
+        if ( !stage.isMember( "boundary" ) || stringOrEmpty( stage[ "boundary" ] ).empty() )
+          err( diags, diag_codes::kMissingField,
+               ctx + ": human-only stage " + sid + " requires a boundary",
+               "boundary", sid );
+        else if ( !isBoundary( stringOrEmpty( stage[ "boundary" ] ) ) )
           err( diags, diag_codes::kBadStageKind,
                ctx + ": stage " + sid + " unknown boundary '" +
                  stringOrEmpty( stage[ "boundary" ] ) + "'",

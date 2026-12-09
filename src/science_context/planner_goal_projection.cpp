@@ -6,6 +6,7 @@
 #include "planner/sha256_util.h"
 
 #include <algorithm>
+#include <cmath>
 #include <set>
 
 namespace sicnu::science_context {
@@ -278,16 +279,44 @@ PlannerProjectionResult projectPlannerInputs( const ScientificContextBundle &bun
                 else
                     reject( "modality" );
             }
-            if ( extra.resolutionM >= 0 )
-                facts.resolutionM = extra.resolutionM;
+            // resolutionM uses negative values as the optional/enrichment-absent
+            // sentinel. NaN fails every ordering comparison, so test the sentinel
+            // polarity rather than >= 0: NaN reaches validation and is rejected.
+            if ( !( extra.resolutionM < 0.0 ) )
+            {
+                if ( std::isfinite( extra.resolutionM ) && extra.resolutionM > 0.0 )
+                    facts.resolutionM = extra.resolutionM;
+                else
+                    reject( "resolution_m" );
+            }
             if ( !extra.crs.empty() )
-                facts.crs = extra.crs;
+            {
+                if ( extra.crs.size() <= sicnu::planner::PlanLimits::kMaxTextChars )
+                    facts.crs = extra.crs;
+                else
+                    reject( "crs" );
+            }
             if ( !extra.dates.empty() )
-                facts.dates = extra.dates;
+            {
+                const bool datesValid = std::all_of(
+                    extra.dates.begin(), extra.dates.end(), []( const std::string &date ) {
+                        return !date.empty() &&
+                               date.size() <= sicnu::planner::PlanLimits::kMaxIdChars;
+                    } );
+                if ( datesValid )
+                    facts.dates = extra.dates;
+                else
+                    reject( "dates" );
+            }
             if ( extra.qualityMaskAvailable )
                 facts.qualityMaskAvailable = true;
             if ( !extra.calibrationState.empty() )
-                facts.calibrationState = extra.calibrationState;
+            {
+                if ( extra.calibrationState.size() <= sicnu::planner::PlanLimits::kMaxTextChars )
+                    facts.calibrationState = extra.calibrationState;
+                else
+                    reject( "calibration_state" );
+            }
         }
 
         result.context.assets.push_back( facts );
