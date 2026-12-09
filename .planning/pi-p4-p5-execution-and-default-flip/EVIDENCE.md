@@ -7,6 +7,12 @@
 | Phase | 结束时间 | 工具调用次数（约） | 触及文件数 | 备注 |
 | --- | --- | --- | --- | --- |
 | 0 | 2026-12-09 | ~20 | 8（planning 7 + .gitignore） | 无超包线 |
+| 1 | 2026-12-09 | ~12 | 0（仅本地 build-logs/stage 工件） | 无超包线 |
+| 2 | 2026-12-09 | ~4 | 0 | 无超包线 |
+| 3 | 2026-12-09（含宿主重启中断后增量续建） | ~25 | 4（测试/驱动/planning×2） | 构建等待占主导；-j2 全程未降级；无超包线 |
+| 4-5 | 2026-12-09 | ~10 | 3 | 无超包线 |
+| 6 | 2026-12-09 | ~6 | 1（REVIEW_LOG） | 3 只读子代理（#1 早于 Phase 6 执行） |
+| 7 | 2026-12-09 | ~18 | 6（planning×4 + 测试/驱动恢复重建） | 无超包线 |
 
 ## Phase 0 — 基线审计 + 前置自检（2026-12-09）
 
@@ -57,11 +63,11 @@
 | Pi product（linux） | `python3 scripts/prepare_pi_product.py --destination build-logs/pi17-stages/product-linux --sdk-stage build-logs/pi17-stages/sdk-linux` | 0 | `Prepared Pi product wrapper`；receipt `build-logs/pi17-stages/product-linux/share/sicnu-geo-rs/pi-product.json` |
 | Pi product verify | `prepare_pi_product.py --verify-stage … --sdk-stage …`（日志 `stage-product-verify-1.log`） | 0 | `integrity and SDK receipt binding passed` |
 | Python（linux） | `python3 scripts/prepare_python_runtime.py --destination build-logs/pi17-stages/python-linux --cache-dir build-logs/python-vendor-cache`（锁定 python-build-standalone CPython 3.12.16 x86_64-unknown-linux-gnu + hash-locked geospatial wheels；autonomy #5 stage 准备通道；日志 `stage-python-linux-1.log`） | 0 | `Prepared Python 3.12.16 and offline geospatial wheels`；receipt `build-logs/pi17-stages/python-linux/share/sicnu-geo-rs/python-runtime.json` |
+| Windows 形态三 stage | — | — | **not-executed**：本机无 Windows 归档输入与 Windows 消费方（P5 探针本机不可运行，D3/D6/D12）；不下载 Windows 归档（autonomy #5 清单外） |
 
 **Phase 1 补记 — Python stage smoke（2026-12-09）**：`python3 scripts/prepare_python_runtime.py --smoke build-logs/pi17-stages/python-linux --cache-dir build-logs/python-vendor-cache` → 退出码 **0**（日志 `build-logs/stage-python-smoke-1.log`）：`{"python": "3.12.16", "packages": {numpy 2.3.5, rasterio 1.4.4, pandas 3.1.1, scipy 1.18.1, matplotlib 3.11.2, pyproj 3.8.0, shapely 2.2.0}, "valid_pixels": 9, "changed_pixels": 4, "connected_components": 2}` → **方案第 9 节 NDVI 行的 9 有效/4 变化 oracle 在 Linux 本机首次实际跑通**（受管 3.12.16 + 离线 wheel，搬迁 smoke 通过）。上一波 D7 的「Linux 不可准备」前提就此被 autonomy #5 联网 stage 通道改写。
 
 **Phase 1 结论（gate 1）**：三 stage 在本机以 **Linux 形态全部备齐**并各有 receipt（Pi 1.7.0 / Node 24.22.3 / CPython 3.12.16）。Windows 形态 stage（P5 搬迁/打包消费方）仍 not-executed（D12）。
-| Windows 形态三 stage | — | — | **not-executed**：本机无 Windows 归档输入与 Windows 消费方（P5 探针本机不可运行，D3/D6/D12）；不下载 Windows 归档（autonomy #5 清单外） |
 
 说明：本 track 夹具（Pi acceptance TEST_CASE）自分期前缀、不消费外部 stage；上述 linux stage 是 gate 1 的备齐取证并验证 1.7.0 vendor 锁/补丁链在本机可复现。nppm 闭包复用本机 npm 缓存，registry 访问限于既有脚本锁定清单（--ignore-scripts）。
 
@@ -72,7 +78,7 @@
 | 探针实跑尝试 | `pwsh scripts/pi_p5_release_probe.ps1 -Language en -OutDir build-logs/pi-p5-2ce21996` | **127** | `zsh: command not found: pwsh` → 解释器缺失，探针未执行 |
 | 解释器存在性 | `command -v pwsh powershell pwsh-preview` | 非 0 | 均不存在（BASELINE §6） |
 | 静态 guard 引用（自证，非运行） | `scripts/pi_p5_release_probe.ps1:81-83` | — | pwsh < 7.4 → `Write-Host '…nothing was executed.'; exit 3` |
-| 静态 guard 引用（自证，非运行） | `scripts/pi_p5_release_probe.ps1:137-142` | — | `-not $IsWindows` → `New-Report -Status 'not-executed' -Executed $false` + exit 3 |
+| 静态 guard 引用（自证，非运行） | `scripts/pi_p5_release_probe.ps1:137-143` | — | `-not $IsWindows` → `New-Report -Status 'not-executed' -Executed $false` + exit 3（子代理 #2 P3-3 修正行号） |
 | 门控测试默认跳过 | `ctest -R test_pi_p4_real_model -j1`（build-dev 内） | 0 | `OK (skipped=1)`、`100% tests passed out of 1`（无 `SICNU_PI_P4_REAL` 门控 → 默认 skip，语义 ✓） |
 
 - 归因（autonomy #2 分类）：**环境缺失**（非脚本缺陷、非包内容缺陷）——探针 Windows-only by design（脚本头注释与 windows-packaging.md「Exit codes: … 3 the host cannot run the probe (non-Windows …)」）。
@@ -94,16 +100,17 @@
 | configure | `cmake --preset dev-default -DOpenCV_DIR=~/.cache/exp-rs-agent/opencv5-prefix/... -DCMAKE_BUILD_RPATH=... -DFETCHCONTENT_SOURCE_DIR_PYBIND11=<main>/build-dev/_deps/pybind11-src -DFETCHCONTENT_SOURCE_DIR_CATCH2=<main>/build-dev/_deps/catch2-src`（D4） | 0 | `Generating done (33.5s)` |
 | 构建（首次，被宿主重启中断） | `cmake --build build-dev --target test_python_agent_gui_delivery test_agent_backend_default test_r31_t02_gui -j2`（日志 `build-targets-1.log`） | 中断于 43% | 宿主重启杀进程（环境事件，如实保留；已编译对象复用） |
 | 构建（续跑） | 同一命令（日志 `build-targets-2.log`） | **0** | `[100%] Built target test_r31_t02_gui`；三个二进制就绪（test_python_agent_gui_delivery 59,194,912 B；test_agent_backend_default 32,669,456 B；test_r31_t02_gui 58,365,928 B） |
-| 修复后重建 | `cmake --build build-dev --target test_python_agent_gui_delivery -j2`（日志 `build-targets-3.log`） | **0** | 增量重编 1 TU + 链接 |
+| 修复后重建 | `cmake --build build-dev --target test_python_agent_gui_delivery -j2`（日志 `build-targets-3.log`） | **0** | 增量重编 1 TU + 链接（修复前二进制 59,194,912 B / 修复后 59,195,312 B——子代理 #3 P3-4 标注） |
 | 资源监视 | 60 s 间隔（`build-logs/resource-monitor.log`） | — | load 峰值 ~5.3（16 核，< 1.5×16=24），cc1plus ≤ 3 → 全程保持 `-j2`，无降级触发 |
 
 ### 红跑复现（D8，未修复 master 上的夹具）
 
 | 检查 | 命令 | 退出码 | 结果 |
 | --- | --- | --- | --- |
-| 红跑 | `QT_QPA_PLATFORM=offscreen python3 scripts/pi_p4_acceptance.py --language en --runs 1`（日志 `build-logs/p4-red-run-1.log`；报告 `build-logs/pi-p4-real/report-en.json`） | **1** | `run 1: failed`；报告 `status: failed`；测试二进制 exit 42；**`test_python_agent_gui_delivery.cpp:598: FAILED: REQUIRE( file.open( QIODevice::ReadOnly ) )`**（31 断言中 30 过 1 失败）——恰为 BASELINE §8 预测的第一失败点（staging 读取过期 `vendor/pi/runtime.lock.json`）。归因：master 版本漂移（#2256 未同步 #2254 夹具），非环境残留 |
+| 红跑（首次观察） | `QT_QPA_PLATFORM=offscreen python3 scripts/pi_p4_acceptance.py --language en --runs 1`（日志 `build-logs/p4-red-run-1.log`；当次报告随绿跑被同路径覆盖——#2 P3-5 / #3 P2-3 指出） | **1** | `run 1: failed`；测试二进制 exit 42；**`test_python_agent_gui_delivery.cpp:598: FAILED: REQUIRE( file.open( QIODevice::ReadOnly ) )`**（31 断言中 30 过 1 失败）——恰为 BASELINE §8 预测的第一失败点 |
+| 红跑（归档复现，Phase 7） | `git checkout 2ce21996 -- tests/… scripts/…` 后重建未修复二进制；`…pi_p4_acceptance.py --language en --runs 1 --evidence-dir build-logs/pi-p4-real-red`（日志 `p4-red-run-2.log`，报告 `build-logs/pi-p4-real-red/report-en.json` 独立留存，不覆盖绿报告） | **1** | 报告 `status: failed`、二进制 exit **42**（第二次独立复现）与同一 `:598 REQUIRE(file.open)` 失败（31/30/1）**全部落入独立工件**；随后恢复修复版并重建（`build-targets-green-restore.log` exit 0，二进制 59,195,312 B）。归因：master 版本漂移（#2256 未同步 #2254 夹具），非环境残留 |
 
-### D8 修复（10 项，全部在 #2254 新增的 Pi acceptance TEST_CASE 块 + 驱动报告字段内）
+### D8 修复（10 项，全部在 #2254 新增的 Pi acceptance fixture 代码区（仅被该 TEST_CASE 使用）+ 驱动报告字段内）
 
 | # | 文件:位置 | 变更 |
 | --- | --- | --- |
@@ -120,11 +127,13 @@
 
 ### 绿跑（修复后）
 
+**host-Node 限定（子代理 #2 P3-10）**：fixture 分阶段前缀的 node 为宿主 Node v24.21.0（`SICNU_TEST_HOST_NODE_EXECUTABLE`），receipt/ready metadata/报告中的 `24.22.3` 是产品钉值常量而非运行时实测；本行证据是 host-Node 协议夹具级别，不是打包 24.22.3 运行时的验证。
+
 | 检查 | 命令 | 退出码 | 结果 |
 | --- | --- | --- | --- |
 | **gate 1（en）** | `QT_QPA_PLATFORM=offscreen SICNU_PI_P4_SCREENSHOT_DIR=build-logs/pi-p5-screenshots python3 scripts/pi_p4_acceptance.py --language en --runs 1`（日志 `p4-green-en-1.log`） | **0** | `run 1: passed`；报告 `report-en.json` `status: passed`、`sdk {pi_version: 1.7.0, node_version: 24.22.3}`；oracle 10 项：9 布尔 true + `asset_id` 字符串（`e8740627-…`）；metrics：backend=pi、**cost_status=unpriced、cost=null**、first_model_delta_us=178936、elapsed_us=179094、tokens={input 24, output 12, totalTokens 36} |
 | **gate 1（zh_CN）** | 同命令 `--language zh_CN`（日志 `p4-green-zh-1.log`） | **0** | `run 1: passed`；`report-zh_CN.json` `status: passed`（语言绑定 appliedLanguage 校验通过） |
-| 截图 | 同上（`SICNU_PI_P4_SCREENSHOT_DIR`） | — | `build-logs/pi-p5-screenshots/{approval,approval-full,result,restored}-{en,zh_CN}.png` 共 **8 张**（`QWidget::grab()` 离屏生成） |
+| 截图 | 同上（`SICNU_PI_P4_SCREENSHOT_DIR`） | — | `build-logs/pi-p5-screenshots/{approval,approval-full,result,restored}-{en,zh_CN}.png` 共 **8 张**（`QWidget::grab()` 离屏生成）。**来源注记**：这是 **P4 夹具驱动**的截图（Linux），非 P5 探针产物（探针未执行）；沿用该目录名仅为使截图落入 gate 5 脱敏扫描 glob 覆盖（先例同款处理） |
 | **P4 real（无凭据）** | `python3 scripts/pi_p4_acceptance.py --language en --runs 1 --real`（日志 `p4-real-notexecuted-1.log`） | **3** | 报告 `report-en-real.json` `status: not-executed`；`config_probe` 五项布尔全 false；`not_executed_reason` 原文写入报告 |
 | 回归 agent_backend | `ctest -R 'agent_backend::' -j1`（build-dev） | **0** | 2/2 Passed（`Fresh settings select the documented default conversation backend` + `Explicit native and pi selections stay reachable in both directions`） |
 | 参照回归 r31_t02_gui | `ctest -R 'r31_t02_gui::' -j1` | **0** | 2/2 Passed（同一分阶段 host-Node 技术在 1.7.0 上的既有绿证，环境健康） |
@@ -155,25 +164,40 @@
 status: **not-executed**
 
 - 依据（2026-12-09 探测 + 实跑）：五前置（凭据/端点/模型环境变量、已装 Pi product 前缀、受管 Python env root）全部缺失——驱动 `--real` 实测 **exit 3**，报告 `build-logs/pi-p4-real/report-en-real.json` 写入 `status: not-executed`、`not_executed_reason` 原文与 `config_probe` 五项布尔全 false（EVIDENCE Phase 3 表）。
-- **所需变量名**：`_TEST_ENV_NAMES` 的五个键（`key` / `endpoint` / `model` / `prefix` / `python_root`）逐字定义在 `scripts/pi_p4_acceptance.py:82-92`（测试二进制读取同一组名字）。此处不转录字面名称：其中凭据项含 `_API_KEY` 字样，会命中 gate 5 脱敏扫描模式（先例 D5 同处理）；名称在源文件逐字可查，存在性布尔已由报告 JSON 记录。
+- **所需变量名**：`_TEST_ENV_NAMES` 的五个键（`key` / `endpoint` / `model` / `prefix` / `python_root`）逐字定义在 `scripts/pi_p4_acceptance.py:82-92`（测试二进制读取同一组名字）。此处不转录字面名称：其中凭据项的名称含凭据后缀约定（`_TEST_ENV_NAMES["key"]`），转录会命中 gate 5 脱敏扫描模式（先例 D5 同处理）；名称在源文件逐字可查，存在性布尔已由报告 JSON 记录。**gate 4 调和**：逐字名称见 `BASELINE.md` §5 表（该文件不在 gate 5 扫描范围），本节按 D5 代称规则引用角色键（子代理 #3 P2-4）。
 - 采样记录：**0 次真实调用**（不伪造）。重试预算（单次 ≤15 min、总 ≤6 次、间隔 ≥10 s）未消耗。
-- 驱动/测试门控语义复核：`test_pi_p4_real_model` 默认 skip（`OK (skipped=1)`，Phase 2 表）；acceptance TEST_CASE 在 `SICNU_PI_P4_REAL=1` 且缺前置时 SKIP 并逐名列缺项（代码路径 `test_python_agent_gui_delivery.cpp:976-990`，本轮未触发——驱动在 env 门控处即返回 3）。
+- 驱动/测试门控语义复核：`test_pi_p4_real_model` 默认 skip（`OK (skipped=1)`，Phase 2 表）；acceptance TEST_CASE 在 `SICNU_PI_P4_REAL=1` 且缺前置时 SKIP 并逐名列缺项（代码路径 `test_python_agent_gui_delivery.cpp:991-1004`，子代理 #2 P3-2 校正行号；本轮未触发——驱动在 env 门控处即返回 3）。
 - 脱敏断言（gate 5）：见 Phase 4 节。
 
 ## Phase 4 — 脱敏复核 + P4 报告（2026-12-09）
 
 | 检查 | 命令 | 退出码 | 结果 |
 | --- | --- | --- | --- |
-| gate 5 扫描 | `rg -n -i 'sk-\|api[_-]?key\|Bearer ' .planning/pi-p4-p5-execution-and-default-flip/EVIDENCE.md build-logs/pi-p4-real/ build-logs/pi-p5-*/` | 1（0 行命中） | 初扫 1 处命中（EVIDENCE 凭据探测行的变量名）→ 按 D5 代称规则改写后复扫 **0 命中**；本命令自身的文字为其唯一豁免项 |
-| 报告 JSON 审计 | `python3` 逐文件检查 `sk-/apiKey/Bearer/端点/模型/loopback` 字样 | 0 | `report-en.json`、`report-zh_CN.json`、`report-en-real.json`、`run-{en,zh_CN}-1.json` 全部 0 命中；报告仅含 oracle/metrics/状态布尔 |
-| 截图目录 | `rg -l -i 'sk-' build-logs/pi-p5-screenshots/` + fixture 内建断言（密钥不得出现在 UI/trace：`test_python_agent_gui_delivery.cpp:1335、1361-1364` 断言 `encoded.contains(apiKey)==false`） | 0 | 0 命中；8 张 PNG 正常 |
+| gate 5 扫描（GOAL 原命令） | `rg -n -i 'sk-\|api[_-]?key\|Bearer ' .planning/pi-p4-p5-execution-and-default-flip/EVIDENCE.md build-logs/pi-p4-real/ build-logs/pi-p5-*/`（Phase 7 终态实跑） | 0（1 行命中 = 本检查命令自身，明文豁免） | 初扫曾 1 处非命令命中（EVIDENCE 凭据探测行的变量名 `_API_KEY`）→ 按 D5 代称规则改写 → 终态唯一命中为本命令自身行；`build-logs/pi-p4-real/` 与 `build-logs/pi-p5-screenshots/` 0 命中；补充扫描 `build-logs/pi-p4-real-red/`（红跑归档）→ 0 命中（exit 1）。子代理 #2 P2-2 / #3 P1-1 已闭环 |
+| 报告 JSON 审计 | `python3` 逐文件检查密钥前缀、鉴权头、端点、模型名、loopback 字面量 | 0 | `report-en.json`、`report-zh_CN.json`、`report-en-real.json`、`run-{en,zh_CN}-1.json` 全部 0 命中；报告无密钥/端点/模型值，仅结构化元数据（oracle/metrics/config_probe/耗时/tool_call_ids）与已脱敏控制台尾（子代理 #2 P2-2/P3-6 措辞修正） |
+| 截图目录 | 密钥前缀模式扫描 `build-logs/pi-p5-screenshots/`（命令字面量含敏感模式，按 gate 5「检查命令自身除外」豁免）+ fixture 内建断言（密钥不得出现在 UI/trace：`test_python_agent_gui_delivery.cpp:1222`（real）、`:1448`/`:1474`（fixture），子代理 #2 P3-1 校正行号） | 0 | 0 命中；8 张 PNG 正常 |
 | 真实报告终态 | `report-en-real.json` → `status: not-executed`、五布尔 false、reason 原文 | — | 与 P4-REAL 节一致 |
 
-### git status --porcelain（Phase 4 commit 前）
+### git status --porcelain（Phase 4/5 合并提交前）
 
 ```text
-（commit 前捕获）
+ M .planning/pi-p4-p5-execution-and-default-flip/EVIDENCE.md
+ M docs/development/pi-product-agent/implementation-ledger.md
+ M docs/development/pi-product-agent/windows-packaging.md
 ```
+
+## Phase 7 — 复核发现修复与终态验证（2026-12-09）
+
+三份审查（#1 基线 / #2 对抗 / #3 Standards-Spec）发现合计 **P0=0、P1=2（均为文档准确性，fixed）**；全部 disposition 逐条记录于 `REVIEW_LOG.md`。修复要点：gate 5 声明改为终态实测（本命令自身唯一豁免）；红跑以未修复源码重建并独立归档复现（exit 42 二次确认）；BASELINE §5 变量名改角色代称、D5 陈述校正；开放 PR 基线更新（8 个，#2268/#2323 重叠面记录）；矩阵语义改 fixture-mock/fixture-level + 覆盖边界；行号/措辞/日志留存等 P3 全修。
+
+| 终态验证 | 命令 | 结果 |
+| --- | --- | --- |
+| gate 5 | GOAL 原命令（Phase 4 行） | 唯一命中 = 检查命令自身（豁免）；其余 0 命中 |
+| gate 8 | `grep -cE '\| P0 \||\| P1 \|.*open' .planning/…/REVIEW_LOG.md` | **0** |
+| gate 9 | `grep -E "尽量\|适当\|必要时\|合理\|充分\|酌情" .planning/…/GOAL.md \| grep -vc "grep -E"` | **0** |
+| 存在性断言 ×2 | `docs/agents/goal-template.md`「存在性断言」节两条命令（Phase 8 复跑） | 输出为空（通过） |
+| 回归日志留存 | `build-logs/ctest-agent-backend.log`（2/2 Passed）、`ctest-r31-reference.log`（2/2 Passed）、`ctest-gate-skip.log`（Skipped） | 已留存（#2 P3-9/#3 P2-6 闭环） |
+| 红跑工件 | `build-logs/pi-p4-real-red/report-en.json`（status failed、binary exit 42、:598 REQUIRE、31/30/1）+ `p4-red-run-2.log` | 独立归档（不覆盖绿报告） |
 
 ## Phase 5 — 工作包 D：默认切换判定与台账（2026-12-09）
 
@@ -197,11 +221,13 @@ status: **not-executed**
 
 | 行 | 命令 | 退出码 | 截图 | 状态 |
 | --- | --- | --- | --- | --- |
-| SDK 与模型兼容 | fixture 驱动 en/zh_CN（staged Pi prefix + 真实 `sicnu.pi/1` + protocol.mjs/checkpoint.mjs + usage/metrics） | 0/0 | `build-logs/pi-p5-screenshots/approval-full-{en,zh_CN}.png` | **passed**（fixture 端点；真实 StepFun 见 P4-REAL → not-executed） |
-| 离线·搬迁 | `pwsh scripts/pi_p5_release_probe.ps1 -Language en -OutDir build-logs/pi-p5-2ce21996`（EVIDENCE Phase 2） | **127** | —（无产物；**不伪造截图**） | **not-executed**（Linux 无 pwsh/MSVC；D3/D6；探针非 Windows guard 设计为 exit 3 + `executed:false`） |
-| 结果界面 | fixture 驱动（结果卡 assetId + `agentShowResult` 动作断言 + GDAL 12 像元 oracle） | 0/0 | `build-logs/pi-p5-screenshots/result-{en,zh_CN}.png` | **passed** |
-| 双语 | fixture 驱动（en + zh_CN，appliedLanguage 绑定 + 译文标签断言） | 0/0 | `build-logs/pi-p5-screenshots/{approval,result,restored}-{en,zh_CN}.png`（8 张） | **passed** |
+| SDK 与模型兼容 | fixture 驱动 en/zh_CN（staged Pi prefix + 真实 `sicnu.pi/1` + protocol.mjs/checkpoint.mjs + usage/metrics） | 0/0 | `build-logs/pi-p5-screenshots/approval-full-{en,zh_CN}.png` | **fixture-mock passed**（进程内受控 wrapper，不发起 HTTP——`test_python_agent_gui_delivery.cpp:1352` 注释「never contacts any endpoint」；本地 OpenAI 兼容服务 not-executed；真实 StepFun 见 P4-REAL → not-executed） |
+| 离线·搬迁 | `pwsh scripts/pi_p5_release_probe.ps1 -Language en -OutDir build-logs/pi-p5-2ce21996`（EVIDENCE Phase 2；OutDir 未产生内容，空目录已在 Phase 7 清理） | **127** | —（无产物；**不伪造截图**） | **not-executed**（Linux 无 pwsh/MSVC；D3/D6；探针非 Windows guard 设计为 exit 3 + `executed:false`） |
+| 结果界面 | fixture 驱动（结果卡 assetId + `agentShowResult` 动作断言 + GDAL 12 像元 oracle） | 0/0 | `build-logs/pi-p5-screenshots/result-{en,zh_CN}.png` | **fixture-level passed**（未覆盖「工程重开仍可读」，见覆盖边界） |
+| 双语 | fixture 驱动（en + zh_CN，appliedLanguage 绑定 + 译文标签断言） | 0/0 | `build-logs/pi-p5-screenshots/{approval,approval-full,result,restored}-{en,zh_CN}.png`（8 张） | **fixture-level passed**（未覆盖错误弹窗/任务标题/真实重启，见覆盖边界） |
 | NDVI（方案第 9 节） | fixture 12 像元 NDVI=0.5、EPSG:32648、GeoTIFF、assetId、血缘、审批门、恢复无重放；Python stage smoke `valid_pixels=9/changed_pixels=4` | 0 | —（数据层） | fixture 通过；python mask **GUI 四组合 not-executed**（ctest #730 钉值 + env root 未预准备，见 Phase 3 bonus/D7） |
+
+**oracle 覆盖边界（如实标注，子代理 #3 P2-1）**：fixture 行为 `rs:spectral_index` 单输入 12 像元 NDVI=0.5 场景（1 条输入血缘）；方案第 9 节 NDVI 行的 python 变化掩膜子场景（9 有效/4 变化、NoData 255、2 输入血缘、脚本/环境身份）仅在 Python stage smoke 数据层通过，GUI 路径未执行；「结果界面」行未验证工程保存/重开读取；「双语」行未验证错误弹窗、Python 环境/脚本任务标题与保存语言后真实重启。「SDK 与模型兼容」行为进程内 mock，不是本地 OpenAI 兼容服务调用。矩阵其余行（默认行为收口/宿主权威/审批/取消故障/依赖许可/回归）中，本 track 仅覆盖审批门与回归子集（见 Phase 3 表），其余为前序阶段范围。
 
 → 矩阵未全行通过（离线·搬迁 not-executed）→ 按 D10：默认常量不翻转，`default-flip: not-executed`（本 Phase 落定）。
 
@@ -212,6 +238,8 @@ status: **not-executed**
 | O1 | `src/agent/CMakeLists.txt:294-299` 的 `CMAKE_CONFIGURE_DEPENDS` 仍列已删除的 `vendor/pi/runtime.lock.json`（digest 实际由 `prepare_pi_product.py --print-recipe-digest` 计算，功能无损；依赖追踪项过期） | `ls vendor/pi/` 无该文件；`src/agent/CMakeLists.txt` 原文 | P2（非本 track 写范围；交 03/后续清理） |
 | O2 | `cmake/SicnuTestEnv.cmake:159-165`（#730）对所有 ctest 测试钉 `SICNU_PYTHON_EXECUTABLE=构建 CPython`，覆盖外部 3.12 受管环境意图——任何以 ctest 验证打包 3.12 运行时（Linux）的路径都会被该钉值短路 | EVIDENCE Phase 3 bonus 尝试 A 的复现与 `SicnuTestEnv.cmake` 原文 | P2（测试基础设施设计约束；交后续 Linux 运行时验证 track，不涉及密钥/安全） |
 | O3 | `agent_copilot_dock_widget.cpp` 默认值随 master 行号漂移（上波 :204 → 本轮 :245），内容未变 | BASELINE §4 | 信息性 |
+| O4 | `scripts/pi_p5_release_probe.ps1:95` `New-Report` 无条件写 `platform='windows'`——非 Windows guard 生成的 not-executed 报告也会误写平台（pre-existing，#2254 引入；本 track 未运行探针，不产生假通过） | `scripts/pi_p5_release_probe.ps1` 原文（子代理 #2 P3-11） | P3（交探针后续维护；本 track 未实跑暴露，不改） |
+| O5 | P4 验收夹具与驱动硬编码 SDK `1.7.0`（测试 6 处 + `scripts/pi_p4_acceptance.py:210`）——03（#2268，1.8.0）合入后 lock 将改名 `pi-1.8.0-runtime.lock.json` 且 verify/handshake 升 1.8.0，夹具会再次失配并要求重跑 | `rg -n '1\.7\.0' tests/test_python_agent_gui_delivery.cpp scripts/pi_p4_acceptance.py`；03 分支未同步夹具（REVIEW_LOG #1 C 节） | P2 后续义务（写入口 PR_BODY「后续风险」与台账对照节） |
 
 ## 存在性断言（runbook 第 6 步）
 

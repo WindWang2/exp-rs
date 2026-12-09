@@ -9,16 +9,17 @@
 - 采纳：(c)——GOAL 明文允许；(b) 会使本 PR 携带 03 全部提交并耦合其命运（先例上一波 D1 同理）。
 - 影响：所有证据标注 SDK **1.7.0** / Node 24.22.3；03 合入后需一次后续验收（不在本 track）。
 
-## D2 — 开放 PR 无写范围重叠（2026-12-09）
+## D2 — 开放 PR 无写范围重叠（2026-12-09；Phase 7 复核更新）
 
-- 开放 PR 实为 6 个（#2262–#2267；GOAL 基线写 3 个，已过时）。文件级比对：仅 #2266 触及 `tests/test_agent_copilot_ui.cpp`，不在写范围；其余无命中。
-- 结论：不从写范围剔除任何文件；无 PR 覆盖 Mission ≥ 50%，不触发停止条款。
+- Phase 0 时开放 PR 实为 6 个（#2262–#2267；GOAL 基线写 3 个，已过时）。文件级比对：仅 #2266 触及 `tests/test_agent_copilot_ui.cpp`，不在写范围；其余无命中。
+- Phase 7 复核（子代理 #3 P2-5 触发）：开放 PR 增至 **8 个（+ #2268, #2323）**。#2268 即 03（`zcode/pi-sdk-1-8-integration`，SDK 1.7.0 → 1.8.0），触及 `implementation-ledger.md`（append）与 `conversation_metrics.{h,cpp}`（D9 不改）——不触本 track 交付文件；#2323 触及 `.gitignore`/`tests/CMakeLists.txt`（非本 track 改动文件）。**无 PR 覆盖 Mission ≥ 50%**（#2268 是 SDK 升级，不是 P4/P5 实跑与默认切换），不触发停止条款。
+- 结论：不从写范围剔除任何文件；rebase 时按 runbook 第 4 步处理台账 append 冲突；03 合入后本 track 的 1.7.0 钉值需后续同步（EVIDENCE OUT_OF_SCOPE O5）。
 
 ## D3 — GOAL 的 Windows 前提与本机不符：如实 not-executed，不安装未授权工具链（2026-12-09）
 
 - 事实：执行主机为 **Linux**（cachyos-3080）。`pwsh`/`vswhere.exe`/`dumpbin`/MSVC 全缺。GOAL「Current state」表的 pwsh 7.6.10 / vswhere 前提采自另一台 Windows 宿主。上一波 #2254 同在本 Linux 机执行（其 PR_BODY/DECISIONS 为证）。
 - 备选：(a) 用户级安装 pwsh tarball（GitHub releases 下载）；(b) 跨平台替代取证冒充 Windows 证据；(c) 如实 not-executed + 静态 guard 引用。
-- 采纳：(c)。理由：autonomy #5 外部动作白名单（模型端点、npm/PyPI stage 准备、origin fetch、runbook 第 7 步 push）不含工具链安装；且非 Windows 宿主下探针按自身设计 exit 3（`pi_p5_release_probe.ps1:137-142`）+ `executed:false`，装 pwsh 不改变终态；上一波对抗审查撤回过"无证据声明"的先例——绝不声称存在未发生的 guard 运行报告。
+- 采纳：(c)。理由：autonomy #5 外部动作白名单（模型端点、npm/PyPI stage 准备、origin fetch、runbook 第 7 步 push）不含工具链安装；且非 Windows 宿主下探针按自身设计 exit 3（`pi_p5_release_probe.ps1:137-143`）+ `executed:false`，装 pwsh 不改变终态；上一波对抗审查撤回过"无证据声明"的先例——绝不声称存在未发生的 guard 运行报告。
 - 影响：gate 2 的 `path_isolated/system_*_found` 断言不可达 → EVIDENCE 如实标注 not-executed 及原因；「离线·搬迁」矩阵行 not-executed → 默认不翻转（D10）。
 
 ## D4 — 构建入口：preset `dev-default` + 先例本地依赖配方（2026-12-09）
@@ -29,13 +30,13 @@
 
 ## D5 — 密钥环境变量命名规则与脱敏代称（承上一波，2026-12-09 复核仍成立）
 
-- 事实：`llm_config_manager` 无产品级密钥环境变量（keychain + QSettings）；GOAL「变量名从 llm_config_manager 读出」不成立。真实采样凭据走 track 自定义变量（`SICNU_PI_P4_` 前缀 + 用途；名称只存在于 `scripts/pi_p4_acceptance.py:82-92` 与编译后的测试二进制）。
-- 本机探测（2026-12-09）：凭据/端点/模型/前缀/python_root 全 UNSET（BASELINE §5）。
+- 事实：`llm_config_manager` 无产品级密钥环境变量（keychain + QSettings）；GOAL「变量名从 llm_config_manager 读出」不成立。真实采样凭据走 track 自定义变量（`SICNU_PI_P4_` 前缀 + 用途；名称只存在于 `scripts/pi_p4_acceptance.py:82-92`、编译后的测试二进制与 BASELINE §5 存在性表——计划文档其余部分一律按角色代称，子代理 #2 P2-1 校正）。
+- 本机探测（2026-12-09）：凭据/端点/模型/前缀/python_root 全 UNSET（BASELINE §5 按变量角色列出）。
 - 证据文档一律以「D5 命名规则」代称变量名（BASELINE §5 表除外——该表本身在本 track 规划目录内，与先例 BASELINE §8 一致按存在性布尔+表头呈现；若 Phase 6 复核判定表头触发脱敏扫描，按其 disposition 收敛）。
 
 ## D6 — P5 探针：guard 静态引用 + 运行取证（2026-12-09）
 
-- `pwsh` 缺失 → `pwsh scripts/pi_p5_release_probe.ps1 …` 实测为解释器缺失（exit 127）。静态 guard（脚本自证）：`:81-83` pwsh < 7.4 → exit 3「nothing was executed」；`:137-142` 非 Windows → `executed:false` 报告 + exit 3。
+- `pwsh` 缺失 → `pwsh scripts/pi_p5_release_probe.ps1 …` 实测为解释器缺失（exit 127）。静态 guard（脚本自证）：`:81-83` pwsh < 7.4 → exit 3「nothing was executed」；`:137-143` 非 Windows → `executed:false` 报告 + exit 3（子代理 #2 P3-3 校正行号）。
 - 不修改探针脚本（未实跑暴露缺陷；静态审读未发现新缺陷）。不伪造 guard 运行报告（先例教训）。
 
 ## D7 — Python 变化掩膜 oracle 宿主映射（承上一波，2026-12-09 修订）

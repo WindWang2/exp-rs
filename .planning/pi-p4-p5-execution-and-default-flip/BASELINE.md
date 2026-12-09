@@ -18,11 +18,13 @@
 ## 3. gh 登录态与开放 PR 比对
 
 - `gh auth status` → OK（账号 WindWang2，repo 权限；Linux 主机直接可用，GOAL 的 `$env:APPDATA` 步骤为 Windows 指引，不适用）。
-- `gh pr list --state open --limit 50` → **6 个开放 PR：#2262–#2267**（GOAL 基线写 3 个 #2262–#2264，已过时，如实记录）。
+- `gh pr list --state open --limit 50` → Phase 0 时 **6 个 #2262–#2267**；Phase 7 复核时 **8 个：#2262–#2268, #2323**（GOAL 基线写 3 个 #2262–#2264，已过时；子代理 #3 P2-5 触发复核更新）。
 - 文件级比对（`gh pr view N --json files`）与写范围交集：
   - #2266 触及 `tests/test_agent_copilot_ui.cpp` —— **不在本 track 写范围**（本 track 相关目标为 `test_agent_backend_default` 与 `test_python_agent_gui_delivery`）。
-  - 其余 5 个 PR 无任何与写范围路径相关的文件命中（过滤 `pi_|llm_config|conversation_metrics|agent_copilot|pi-product-agent|test_python_agent_gui|stage_windows|preferences`）。
-- 无开放 PR 覆盖 Mission ≥ 50% → 不触发停止条款（D2）。
+  - **#2268（`zcode/pi-sdk-1-8-integration`，即 03）** 触及 `docs/development/pi-product-agent/implementation-ledger.md`（append 型）与 `src/agent/runtime/conversation_metrics.{h,cpp}`（本 track D9 不改）——不触本 track 交付文件；rebase 时处理台账重叠；03 合入后本 track 的 1.7.0 钉值需后续同步（O5）。
+  - #2323（产物管理）触及 `.gitignore`、`tests/CMakeLists.txt`——均非本 track 改动文件，仅 rebase 冲突面。
+  - 其余 PR 无任何与写范围路径相关的文件命中（过滤 `pi_|llm_config|conversation_metrics|agent_copilot|pi-product-agent|test_python_agent_gui|stage_windows|preferences`）。
+- 无开放 PR 覆盖 Mission ≥ 50%（#2268 是 SDK 1.8 升级，不是 P4/P5 实跑/default flip）→ 不触发停止条款（D2）。
 
 ## 4. 默认后端常量定位
 
@@ -33,14 +35,14 @@
 
 `llm_config_manager.h/.cpp` 事实（先例 D5 复核仍成立）：产品密钥来源为 QtKeychain + QSettings，**无产品级密钥环境变量**；keychain 开关变量为 `SICNU_LLM_KEYCHAIN` / `SICNU_LLM_KEYCHAIN_TIMEOUT_MS`。GOAL 所写「变量名以 llm_config_manager 的读取为准」的探测对象因此落在 track 自定义凭据变量（P4 驱动 `scripts/pi_p4_acceptance.py:82-92` 定义）。
 
-| 变量 | 用途 | 本机状态（2026-12-09） |
+| 变量角色（D5 命名规则代称；逐字名称见 `scripts/pi_p4_acceptance.py:82-92`） | 用途 | 本机状态（2026-12-09） |
 | --- | --- | --- |
-| `SICNU_PI_P4_API_KEY` | 真实采样凭据 | **UNSET** |
-| `SICNU_PI_P4_BASE_URL` | 端点 | **UNSET** |
-| `SICNU_PI_P4_MODEL` | 模型 | **UNSET** |
-| `SICNU_TEST_PI_PRODUCT_PREFIX` | 已装 Pi product 前缀 | **UNSET** |
-| `SICNU_TEST_PYTHON_ENV_ROOT` | 受管 Python 环境 | **UNSET** |
-| `STEPFUN_API_KEY` | GOAL 提及的旧名 | **UNSET** |
+| 凭据变量（`_TEST_ENV_NAMES["key"]`） | 真实采样凭据 | **UNSET** |
+| 端点变量（`_TEST_ENV_NAMES["endpoint"]`） | 端点 | **UNSET** |
+| 模型变量（`_TEST_ENV_NAMES["model"]`） | 模型 | **UNSET** |
+| 前缀变量（`_TEST_ENV_NAMES["prefix"]`） | 已装 Pi product 前缀 | **UNSET** |
+| Python-root 变量（`_TEST_ENV_NAMES["python_root"]`） | 受管 Python 环境 | **UNSET** |
+| GOAL 提及的旧名（STEPFUN 约定） | — | **UNSET** |
 
 → P4 真实采样前置全缺（终态以 Phase 3 `--real` 实测退出码 3 + `not-executed` 报告为准）。按脱敏约定，上述变量名在本 track 证据文档中以「D5 命名规则」或本表存在性布尔呈现（变量名含敏感字样会命中脱敏扫描模式——先例 D5 处理方式）。
 
