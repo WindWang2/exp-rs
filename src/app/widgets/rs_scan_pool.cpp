@@ -3,6 +3,8 @@
  ***************************************************************************/
 #include "rs_scan_pool.h"
 
+#include <limits>
+
 namespace sicnu::app
 {
 
@@ -11,6 +13,30 @@ RsScanPool::RsScanPool()
     // Two concurrent GDAL scans max: rendering and the rest of the
     // application keep their own threads either way (#797).
     m_pool.setMaxThreadCount( 2 );
+}
+
+RsScanPool::~RsScanPool()
+{
+    // The pool is a function-local static, so this runs during exit() with
+    // scans possibly still in flight. Members are destroyed in reverse
+    // declaration order and m_pool (declared first) joins its threads last:
+    // without this body the generation tables and their mutex were freed
+    // while a worker was still polling isStale() — a heap-use-after-free at
+    // process exit. Make every in-flight generation read stale so workers
+    // leave at their next checkpoint, then wait for them while the state
+    // they read is still intact. The wait itself is not new (~QThreadPool
+    // already waited); it used to happen too late.
+    // Owner path: a missing record reads as stale — the same fail-closed
+    // rule as a destroyed owner (#1474).
+    {
+        const std::lock_guard<std::mutex> lock( m_canceledMutex );
+        m_ownerActiveGeneration.clear();
+    }
+    // Global path: every generation issued so far is older than the active
+    // one. Nothing may start a scan once destruction has begun.
+    m_activeGeneration.store( std::numeric_limits<quint64>::max(),
+                              std::memory_order_release );
+    m_pool.waitForDone();
 }
 
 RsScanPool &RsScanPool::instance()

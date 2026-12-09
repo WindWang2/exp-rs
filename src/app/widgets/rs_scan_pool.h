@@ -31,6 +31,10 @@ class RsScanPool : public QObject
   public:
     static RsScanPool &instance();
 
+    /// Destruction stops in-flight scans at their next isStale() checkpoint
+    /// and returns only once no worker polls the pool any more.
+    ~RsScanPool() override;
+
     /// The bounded scan pool — never QThreadPool::globalInstance().
     QThreadPool &pool() { return m_pool; }
 
@@ -93,6 +97,9 @@ class RsScanPool : public QObject
     mutable std::mutex m_canceledMutex;
     std::unordered_set<quint64> m_canceled;
     std::unordered_map<const void *, quint64> m_ownerActiveGeneration;
+
+    // tests/test_scan_pool.cpp: an instance whose destruction a test can watch.
+    friend class TestRsScanPool;
 };
 
 } // namespace sicnu::app
