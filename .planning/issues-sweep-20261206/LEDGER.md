@@ -1205,3 +1205,4 @@ batch verification”.
 - W4-50 — 43/43 rows exact; regression passed (106 assertions / 8 cases).
 - W4-78 — partial first 10/29 rows integrated; regression passed (39 assertions / 4 cases); cluster remains open.
 - W4-49 — 40/40 rows exact; regression passed (123 assertions / 25 cases).
+- W4-78 — 29/29 rows exact; regression passed (163 assertions / 18 cases). W4 complete.

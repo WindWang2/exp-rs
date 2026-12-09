@@ -4,6 +4,7 @@
 #include <QString>
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 // Forward declaration to avoid exposing gdal.h in header
@@ -79,8 +80,6 @@ GeoInfo extractGeoInfo(GDALDatasetH ds);
  * @param errorMessage  If non-null, receives error description on failure
  * @return true on success
  */
-#include <optional>
-
 bool writeGdalOutput(const QString &outputPath, int width, int height,
                      const std::vector<std::vector<float>> &bands,
                      const std::array<double, 6> &geoTransform,

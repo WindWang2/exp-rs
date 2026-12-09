@@ -29,19 +29,16 @@
 
 /**
  * Safely open a GDAL dataset. Returns nullptr on failure.
- * Logs error via CPLGetLastErrorMsg().
+ * On failure the driver has already pushed the diagnostic onto the CPL error
+ * stack; callers can read it with CPLGetLastErrorMsg().
  */
 inline GDALDatasetH gdalSafeOpen(const char *path, GDALAccess access = GA_ReadOnly)
 {
     const unsigned int nOpenFlags = GDAL_OF_RASTER | (access == GA_Update ? GDAL_OF_UPDATE : GDAL_OF_READONLY);
-    GDALDatasetH ds = GDALOpenEx(path, nOpenFlags, nullptr, nullptr, nullptr);
-    if (!ds) {
-        const char *msg = CPLGetLastErrorMsg();
-        if (msg && msg[0]) {
-            // Error already logged by GDAL
-        }
-    }
-    return ds;
+    // A failed open used to enter a copy-pasted empty if block that read
+    // CPLGetLastErrorMsg() and then did nothing with it; GDAL itself reports
+    // the failure through the CPL error chain, so there is nothing to add here.
+    return GDALOpenEx(path, nOpenFlags, nullptr, nullptr, nullptr);
 }
 
 /**

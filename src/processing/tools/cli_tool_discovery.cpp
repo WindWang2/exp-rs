@@ -185,12 +185,19 @@ QSet<QString> handcraftedOtbApplicationNames()
         QStringLiteral( "ImageClassifier" ),
         QStringLiteral( "KMeansClassification" ),
         QStringLiteral( "LocalStatisticExtraction" ),
-        QStringLiteral( "LSMS" ),
+        // These are the OTB application names as the otbcli_* executables are
+        // actually called: the handcrafted wrappers are OtbLsmsAlgorithm
+        // (applicationName LSMSSegmentation) and OtbPixelInfoAlgorithm
+        // (applicationName PixelValue). The former entries "LSMS"/"PixelInfo"
+        // matched no executable, so otbcli_LSMSSegmentation/otbcli_PixelValue
+        // were auto-discovered and registered a second time alongside the
+        // handcrafted algorithms.
+        QStringLiteral( "LSMSSegmentation" ),
         QStringLiteral( "MeanShiftSmoothing" ),
         QStringLiteral( "MultiResolutionPyramid" ),
         QStringLiteral( "MultivariateAlterationDetector" ),
         QStringLiteral( "OrthoRectification" ),
-        QStringLiteral( "PixelInfo" ),
+        QStringLiteral( "PixelValue" ),
         QStringLiteral( "RadiometricIndices" ),
         QStringLiteral( "ReadImageInfo" ),
         QStringLiteral( "Rescale" ),

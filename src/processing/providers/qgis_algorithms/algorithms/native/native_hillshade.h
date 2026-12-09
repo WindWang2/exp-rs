@@ -100,9 +100,17 @@ protected:
         if ( !( cellSizeY > 0.0 ) )
             cellSizeY = cellSizeX;
 
-        // Read band 1 as float
+        // Read band 1 as float. sourceNoDataValue() is only meaningful when
+        // the band actually declares a sentinel: without the sourceHasNoDataValue
+        // gate a provider that leaves mSrcNoDataValue empty (only the GDAL
+        // provider fills it) hands back a default-constructed 0.0, so honest
+        // sea-level DEM pixels would be masked out as NoData. Bands without a
+        // declared sentinel use NaN, which the downstream isfinite checks
+        // already treat as invalid.
         QgsRasterDataProvider *dp = layer->dataProvider();
-        const float nodata = static_cast<float>( dp->sourceNoDataValue( 1 ) );
+        const float nodata = dp->sourceHasNoDataValue( 1 )
+            ? static_cast<float>( dp->sourceNoDataValue( 1 ) )
+            : std::numeric_limits<float>::quiet_NaN();
 
         // 64-bit pixel count: int products overflow past 2^31 px (#446)
         const size_t nPixels = static_cast<size_t>( nCols ) * static_cast<size_t>( nRows );

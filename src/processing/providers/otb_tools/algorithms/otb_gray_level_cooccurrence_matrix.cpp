@@ -59,8 +59,11 @@ QStringList OtbGrayLevelCooccurrenceMatrixAlgorithm::buildArgs(const QVariantMap
     args << "-parameters.yrad" << QString::number(parameters.value("YRAD").toInt());
     args << "-parameters.xoff" << QString::number(parameters.value("XOFF").toInt());
     args << "-parameters.yoff" << QString::number(parameters.value("YOFF").toInt());
-    args << "-parameters.min" << QString::number(parameters.value("MIN").toDouble(), 'f', 2);
-    args << "-parameters.max" << QString::number(parameters.value("MAX").toDouble(), 'f', 2);
+    // Full double round-trip precision: the 2-decimal formatting used to
+    // flatten any quantization range finer than 0.005 (e.g. a calibrated
+    // reflectance minimum of 0.001 reached the tool as "0.00").
+    args << "-parameters.min" << QString::number(parameters.value("MIN").toDouble(), 'g', 15);
+    args << "-parameters.max" << QString::number(parameters.value("MAX").toDouble(), 'g', 15);
     args << "-parameters.nbbin" << QString::number(parameters.value("NBBIN").toInt());
     args << "-out" << parameters.value("OUTPUT").toString();
 

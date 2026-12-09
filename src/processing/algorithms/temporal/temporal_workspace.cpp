@@ -235,12 +235,14 @@ bool fingerprintInputsForCollectionParam( sicnu::data::DataManager *dataManager,
     return fail( QStringLiteral( "empty collection parameter" ) );
 
   TemporalCollection collection;
-  const QUuid maybeId( collectionParam.trimmed() );
-  if ( !maybeId.isNull() )
+  // CollectionId::fromString IS the QUuid parse (same constructor, same
+  // acceptance); probing with a raw QUuid first and then re-parsing inside the
+  // branch parsed the text twice and made the "malformed collection id" guard
+  // unreachable. One parse decides the shape: a UUID-shaped parameter is an
+  // identity reference and never falls through to the file path below.
+  const auto id = sicnu::data::CollectionId::fromString( collectionParam.trimmed() );
+  if ( id )
   {
-    const auto id = sicnu::data::CollectionId::fromString( collectionParam.trimmed() );
-    if ( !id )
-      return fail( QStringLiteral( "malformed collection id" ) );
     if ( !loadCollectionFromWorkspace( *dataManager, *id, &collection, nullptr ) )
       return fail( QStringLiteral( "collection id does not address a workspace record" ) );
     if ( !collectionFingerprintInputs( *dataManager, *id, collection, out ) )

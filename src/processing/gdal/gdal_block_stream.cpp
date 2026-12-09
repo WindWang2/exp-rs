@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <limits>
 
 namespace
 {
@@ -14,6 +13,15 @@ namespace
 /// size a pathological buffer (#1044). Operator-level validation is expected to
 /// reject absurd halos first (e.g. OpenCvOperatorBase caps the kernel radius).
 constexpr int kMaxBlockStreamHalo = 4096;
+
+/// Structural ceiling for the materialized tile list. The previous bound was
+/// INT_MAX tiles, but each Tile is ~44 bytes of metadata: a 1-pixel tile over a
+/// 46k x 46k raster passes that gate and then reserves ~92 GB in buildTiles().
+/// 4M tiles (~176 MB of metadata) still covers every realistic grid — e.g. a
+/// 100k x 100k raster at 256 px tiles needs only ~153k tiles — while a grid
+/// past the ceiling leaves m_tiles empty and forEach() fails closed, exactly
+/// like the impossible-grid case below.
+constexpr std::int64_t kMaxStreamTiles = 4000000;
 
 } // namespace
 
@@ -45,7 +53,7 @@ void GdalBlockStream::buildTiles()
         ( static_cast<std::int64_t>( m_rasterHeight ) + m_tileHeight - 1 ) / m_tileHeight;
     const std::int64_t total64 = cols64 * rows64;
     if ( cols64 <= 0 || rows64 <= 0
-         || total64 > static_cast<std::int64_t>( std::numeric_limits<int>::max() ) )
+         || total64 > kMaxStreamTiles )
         return;
     const int cols = static_cast<int>( cols64 );
     const int rows = static_cast<int>( rows64 );

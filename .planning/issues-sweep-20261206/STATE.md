@@ -1010,3 +1010,12 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   compile-checked. Integration corrected overfit test fixtures/needles and made
   the recipe-router synchronization documentation contiguous for the explicit
   cross-file ownership contract.
+
+## W4 completion batch (2026-12-08)
+
+- W4-78: completed from the validated first-10 slice to 29/29 rows exact
+  (25 fixed, 2 none, 1 cross-file, 1 deferred; verdicts 26 confirmed,
+  3 already-fixed). Final regression passed 163 assertions / 18 cases.
+  43 related production translation units direct compile-checked, including
+  GDAL/OTB/native algorithms, raster providers, processing parameter classes,
+  and temporal workspace code. This closes the W4 wave.

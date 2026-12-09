@@ -27,6 +27,7 @@
 #include <QVector>
 
 #include <array>
+#include <cassert>
 #include <cstddef>
 #include <functional>
 #include <vector>
@@ -68,7 +69,12 @@ class GdalMultibandBlockStream
                               int tileWidth = 256, int tileHeight = 256 );
 
     int tileCount() const { return static_cast<int>( m_tiles.size() ); }
-    const Tile &tile( int i ) const { return m_tiles[i]; }
+    const Tile &tile( int i ) const
+    {
+        // Same defensive bounds assert as the single-band GdalBlockStream.
+        assert( i >= 0 && i < static_cast<int>( m_tiles.size() ) );
+        return m_tiles[i];
+    }
     int tileWidth() const { return m_tileWidth; }
     int tileHeight() const { return m_tileHeight; }
     int rasterWidth() const { return m_rasterWidth; }

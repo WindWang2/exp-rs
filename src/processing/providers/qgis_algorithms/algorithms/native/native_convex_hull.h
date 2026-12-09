@@ -75,11 +75,20 @@ protected:
             current++;
             if ( total > 0 ) feedback->setProgress( 100.0 * current / total );
 
-            if ( feat.hasGeometry() )
+            // Upstream parity (qgsalgorithmconvexhull.cpp): a feature WITHOUT
+            // usable geometry is still emitted unchanged — dropping it loses
+            // the attribute row and desynchronizes the output count from the
+            // input layer.
+            if ( feat.hasGeometry() && !feat.geometry().isEmpty() )
             {
                 QgsFeature outputFeat = feat;
                 outputFeat.setGeometry( feat.geometry().convexHull() );
                 if (!sink->addFeature( outputFeat, QgsFeatureSink::FastInsert ))
+                    throw QgsProcessingException(writeFeatureError(sink.get(), parameters, QString()));
+            }
+            else
+            {
+                if (!sink->addFeature( feat, QgsFeatureSink::FastInsert ))
                     throw QgsProcessingException(writeFeatureError(sink.get(), parameters, QString()));
             }
         }

@@ -8,6 +8,8 @@
 #include <qgsvectorlayer.h>
 #include <algorithm>
 
+#include "processing/gdal/gdal_dataset_wrapper.h" // ensureGdalInit
+
 void GdalRasterizeAlgorithm::initAlgorithm(const QVariantMap &configuration)
 {
     addInputVectorLayerParameter("INPUT", "Input vector layer");
@@ -55,7 +57,11 @@ QStringList GdalRasterizeAlgorithm::buildArgs(const QVariantMap &parameters,
         args << "-burn" << QString::number(burnValue);
     }
 
-    // Template raster
+    // Template raster. The direct GDAL C API probe below needs registered
+    // drivers: every other GDAL entry point in the repository goes through
+    // ensureGdalInit() (thread-safe, once per process) instead of assuming
+    // some earlier caller registered them.
+    ensureGdalInit();
     if (parameters.contains("RASTER_TEMPLATE") && !parameters.value("RASTER_TEMPLATE").toString().isEmpty()) {
         QString tmplSource = rasterLayerSource(parameters.value("RASTER_TEMPLATE"));
         GDALDatasetH hTmpl = GDALOpen(tmplSource.toUtf8().constData(), GA_ReadOnly);
