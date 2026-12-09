@@ -92,3 +92,18 @@ Both commands from `docs/agents/goal-template.md` "存在性断言" executed aga
 ### stdio smoke (attempted, not executed)
 
 An end-to-end stdio smoke of `resources/subscribe` against the DESKTOP binary (`sicnu_geo_rs --mcp`, `src/app/main.cpp:159`) was attempted; `build-dev/sicnu_geo_rs` had not been built in this worktree and `sicnu_geo_rs_cli` rejects `--mcp` ("Unknown option 'mcp'"). Not executed — the McpServer JSON-RPC adapter (subscribe/unsubscribe branches, notification sends, timer flush) is covered in-process by `test_mcp_resources_subscribe` driving the REAL `McpServer` subclass over `handleRequest`/`sendNotification`; stdio framing itself is phase-1-covered (test_mcp_server). Building the full desktop binary for one smoke was deferred against the hard resource constraints.
+
+## Completion gate status (local)
+
+| # | Gate | Status | Evidence |
+| --- | --- | --- | --- |
+| 1 | A: subscribe tests + rg ≥ 2 | ✅ | 6 cases/163 asserts; rg → 12 hits |
+| 2 | B: index tests | ✅ | 7 cases/71 asserts |
+| 3 | C: split/resume + cli_outputs_split | ✅ | 6 cases/50 asserts; e2e 21 checks |
+| 4 | D: preview/dnd tests | ✅ | 5 cases/74 asserts |
+| 5 | E: node test + docs subscribe | ✅ | 12/12 exit 0; docs → 11 hits |
+| 6 | Phase-1 regression | ✅ | ctest 100% of 64 |
+| 7 | Bilingual + tokens | ✅ | freshness PASS (0 unfinished); theme parity 125 asserts |
+| 8 | Unfinished-WP section in PR_BODY | ✅ | present ("无 — A/B/C/D/E 五个工作包全部交付") |
+| 9 | Three reviews, P0/P1 = 0 | ⏳ | SELF ledger written; subagent #2/#3 in flight |
+| 10 | Unambiguous-word grep = 0 | ✅ | 0 |
