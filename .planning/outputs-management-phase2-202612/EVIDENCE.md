@@ -83,3 +83,8 @@ Every capability claim maps to a local command + exit code. No online CI was wai
 | WP D after preview fixes | `test_results_panel_preview_dnd` → 74 asserts / 5 cases; phase-1 `test_results_panel` 4 consecutive clean runs (44 asserts) | all passed |
 | Theme parity (7) | `test_theme_selector_parity` | 125 assertions / 4 cases passed |
 | Gate 10 (unambiguous words) | `grep -E "尽量\|适当\|必要时\|合理\|充分\|酌情" GOAL.md \| grep -vc "grep -E"` | **0** |
+
+### Existence assertions (runbook step 6, before final push)
+
+Both commands from `docs/agents/goal-template.md` "存在性断言" executed against this GOAL.md + repo docs: **empty output (PASS)** — no missing skill paths, no missing doc/planning paths.
+
