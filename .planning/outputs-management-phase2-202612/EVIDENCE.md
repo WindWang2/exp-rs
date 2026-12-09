@@ -88,3 +88,7 @@ Every capability claim maps to a local command + exit code. No online CI was wai
 
 Both commands from `docs/agents/goal-template.md` "存在性断言" executed against this GOAL.md + repo docs: **empty output (PASS)** — no missing skill paths, no missing doc/planning paths.
 
+
+### stdio smoke (attempted, not executed)
+
+An end-to-end stdio smoke of `resources/subscribe` against the DESKTOP binary (`sicnu_geo_rs --mcp`, `src/app/main.cpp:159`) was attempted; `build-dev/sicnu_geo_rs` had not been built in this worktree and `sicnu_geo_rs_cli` rejects `--mcp` ("Unknown option 'mcp'"). Not executed — the McpServer JSON-RPC adapter (subscribe/unsubscribe branches, notification sends, timer flush) is covered in-process by `test_mcp_resources_subscribe` driving the REAL `McpServer` subclass over `handleRequest`/`sendNotification`; stdio framing itself is phase-1-covered (test_mcp_server). Building the full desktop binary for one smoke was deferred against the hard resource constraints.
