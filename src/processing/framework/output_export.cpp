@@ -481,6 +481,15 @@ SplitWriteOutcome writeSplitArtifact( const fs::path &sourcePath, long long sour
   outcome.bytes = sourceSize;
   outcome.volumeManifestName = fileName + ".manifest.json";
   const long long partCount = std::max( 1LL, ( sourceSize + partSize - 1 ) / partSize );
+  // Volume-index bound: the manifest parser (and every downstream consumer)
+  // reads part.index as int and caps it at 100000 — a pathological split
+  // size would explode the volume count and the ordinal space, so refuse
+  // that artifact honestly instead.
+  if ( partCount > 100000 )
+  {
+    outcome.error = "split size too small: would create more than 100000 volumes";
+    return outcome;
+  }
 
   Json::Value parts( Json::arrayValue );
   for ( long long i = 0; i < partCount; ++i )
@@ -711,8 +720,17 @@ std::string verifyExportedTree( const std::string &manifestPath )
       if ( !split )
         return "split manifest malformed or foreign schema: " + entry.file;
       long long sum = 0;
+      std::set<std::string> seenParts;
+      int expectedIndex = 1;
       for ( const SplitManifestPart &part : split->parts )
       {
+        // Strict volume order + uniqueness: a crafted manifest that repeats
+        // entries could otherwise reconcile its own sum.
+        if ( part.index != expectedIndex )
+          return "volume order invalid in " + entry.file;
+        ++expectedIndex;
+        if ( !seenParts.insert( part.file ).second )
+          return "duplicate split volume in " + entry.file;
         if ( part.file.empty() || part.file == "." || part.file == ".." ||
              part.file.find( '/' ) != std::string::npos ||
              part.file.find( '\\' ) != std::string::npos )

@@ -12,6 +12,8 @@
 #include <QFile>
 #include <QTemporaryDir>
 
+#include <json/json.h>
+
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -305,5 +307,59 @@ TEST_CASE( "invalid split sizes refuse closed", "[outputs][output_export_split_r
     REQUIRE( result.status == sicnu::outputs::ExportStatus::InvalidDestination );
     REQUIRE( result.error.find( "split size" ) != std::string::npos );
     REQUIRE_FALSE( fs::exists( root / "out" ) );
+    fs::remove_all( root );
+}
+
+TEST_CASE( "pathological split sizes and crafted volume manifests are refused",
+           "[outputs][output_export_split_resume]" )
+{
+    const fs::path root = uniqueRoot();
+    fs::create_directories( root / "src" );
+    // 200 KB at 1-byte parts would be 200,000 volumes — over the ordinal
+    // bound every manifest consumer assumes (100,000).
+    const std::string content = writeBlob( root / "src" / "many.tif", 200 * 1024 );
+    sicnu::outputs::OutputRecord record =
+        makeRecord( "task-1", "asset-1", root / "src" / "many.tif", static_cast<long long>( content.size() ) );
+    const sicnu::outputs::ExportResult refused = sicnu::outputs::exportOutputsToDirectory(
+        { record }, ( root / "out" ).string(), splitOptions( 1 ) );
+    REQUIRE( refused.status == sicnu::outputs::ExportStatus::Partial );
+    REQUIRE( refused.entries.size() == 1 );
+    REQUIRE( refused.entries[0].error.find( "100000" ) != std::string::npos );
+
+    SECTION( "a crafted manifest with repeated volume indices fails verification" )
+    {
+        const fs::path sourceDir = root / "src2";
+        fs::create_directories( sourceDir );
+        const std::string body = writeBlob( sourceDir / "two.tif", 2 * 1024 * 1024 );
+        sicnu::outputs::OutputRecord big =
+            makeRecord( "task-1", "asset-2", sourceDir / "two.tif", static_cast<long long>( body.size() ) );
+        const fs::path dest = root / "out2";
+        const sicnu::outputs::ExportResult exported = sicnu::outputs::exportOutputsToDirectory(
+            { big }, dest.string(), splitOptions( 1024 * 1024 ) );
+        REQUIRE( exported.status == sicnu::outputs::ExportStatus::Success );
+
+        // Rewrite the volume manifest with a duplicated entry (index 1 twice,
+        // then 2) — order validation must refuse it even though every listed
+        // part file exists and hashes correctly.
+        const fs::path volumeManifest = dest / "two.tif.manifest.json";
+        const std::string tampered = readFile( volumeManifest );
+        {
+            Json::Value root;
+            Json::Reader reader;
+            REQUIRE( reader.parse( tampered, root ) );
+            Json::Value parts = root["parts"];
+            REQUIRE( parts.isArray() );
+            REQUIRE( parts.size() == 2 );
+            Json::Value duplicate = parts[0];
+            Json::Value malformed( Json::arrayValue );
+            malformed.append( parts[0] ); // index 1
+            malformed.append( duplicate ); // index 1 again
+            root["parts"] = malformed;
+            std::ofstream out( volumeManifest, std::ios::binary | std::ios::trunc );
+            out << root;
+        }
+        const std::string mismatch = sicnu::outputs::verifyExportedTree( exported.manifestPath );
+        REQUIRE( mismatch.find( "volume order invalid" ) != std::string::npos );
+    }
     fs::remove_all( root );
 }

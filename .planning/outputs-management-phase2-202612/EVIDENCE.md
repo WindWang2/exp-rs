@@ -107,3 +107,19 @@ An end-to-end stdio smoke of `resources/subscribe` against the DESKTOP binary (`
 | 8 | Unfinished-WP section in PR_BODY | ✅ | present ("无 — A/B/C/D/E 五个工作包全部交付") |
 | 9 | Three reviews, P0/P1 = 0 | ⏳ | SELF ledger written; subagent #2/#3 in flight |
 | 10 | Unambiguous-word grep = 0 | ✅ | 0 |
+
+## Phase 7/8 — review disposition
+
+- Subagents #2 (adversarial) and #3 (standards/gate) were launched against the
+  committed diff; both stalled past their window with no return (read-only,
+  killed after ~70 min). Per the GOAL fallback ("子代理失败或返回空：主代理
+  内联完成该项审查，不追加名额") both passes were completed INLINE by the main
+  agent — REVIEW_LOG.md "Review pass #2/#3" sections with per-finding
+  dispositions.
+- Inline findings fixed in Phase 8 (with regression tests):
+  R2A-01 volume-count bound (split size too small → refuse >100000 volumes,
+  tested), R2A-02 crafted-manifest order/uniqueness enforcement (tested).
+- Inline findings justified: R2A-03 (staging symlink, same-user trust
+  domain), R2A-04 (`dropSession` transport-ready seam), R2A-05, R3S-01..03.
+- Gate 9 ledger check: `grep -cE '\| P0 \||\| P1 \|.*open' REVIEW_LOG.md`
+  → **0**.
