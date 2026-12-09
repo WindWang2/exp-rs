@@ -145,7 +145,15 @@ public:
     /// Effective concurrent-request width: min(quota gate slots, worker
     /// hello maxConcurrentRequests) — diagnostic surface.
     int effectiveConcurrency() const;
-    unsigned generation() const { return mGeneration; }
+    unsigned generation() const { return mGeneration.load(); }
+    /// Respawn propagation: the runtime stamps the fresh session with its
+    /// predecessor's generation + 1 before publishing it, so the diagnostics
+    /// value actually distinguishes worker generations instead of reading
+    /// constant 1 forever.
+    void inheritGeneration( unsigned previousGeneration )
+    {
+        mGeneration.store( previousGeneration + 1 );
+    }
     /// Observability (M2): in-flight requests, monotonic peak, gate waiters.
     int inFlight() const;
     int peakInFlight() const;
@@ -257,6 +265,12 @@ private:
     Json::Value mLastFailure;
 
     // OS process plumbing (platform handles owned here).
+    // Windows: the close-election alone cannot exclude a concurrent
+    // zero-timeout probe waiting on a handle the winner is closing
+    // (recycled-handle hazard) — probe and close share this mutex. Only the
+    // _WIN32 paths lock it; the member is platform-neutral so the class
+    // layout stays uniform.
+    std::mutex mHandleMutex;
     void *mProcessHandle = nullptr;   ///< Windows: HANDLE; POSIX: pid as void*
     void *mJobHandle = nullptr;       ///< Windows: job object
     long long mProcessGroupId = -1;   ///< POSIX: worker process group (-pid)

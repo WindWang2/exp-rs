@@ -959,3 +959,9 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
 - Eighty affected production translation units across processing, study,
   suitability, teaching-admin and verification were direct compile-checked;
   only the `sar_orbit.cpp` integration error above required repair.
+
+## W4 plugins/preflight verification batch (2026-12-08)
+
+- W4-41: 30 rows exact (27 fixed, 1 cross-file, 2 none); source-contract
+  regression passed 101 assertions / 18 cases. All 14 affected production
+  translation units direct compile-checked successfully.

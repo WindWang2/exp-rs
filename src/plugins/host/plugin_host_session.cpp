@@ -196,8 +196,24 @@ bool PluginHostProcessSession::spawnWorkerProcess( PluginDiagnosticLog &diagnost
                          mOptions.pluginId );
         return false;
     }
-    ::SetHandleInformation( hostToWorkerWrite, HANDLE_FLAG_INHERIT, 0 );
-    ::SetHandleInformation( workerToHostRead, HANDLE_FLAG_INHERIT, 0 );
+    if ( !::SetHandleInformation( hostToWorkerWrite, HANDLE_FLAG_INHERIT, 0 )
+         || !::SetHandleInformation( workerToHostRead, HANDLE_FLAG_INHERIT, 0 ) )
+    {
+        // A failed strip leaves the HOST-side pipe end inheritable: the
+        // child would hold it open forever and the channel's EOF detection
+        // (worker-death signal) never fires. Refuse the spawn typed instead
+        // of silently running a worker whose death is undetectable.
+        const DWORD stripError = ::GetLastError();
+        for ( HANDLE handle : { hostToWorkerRead, hostToWorkerWrite, workerToHostRead,
+                                workerToHostWrite } )
+            if ( handle )
+                ::CloseHandle( handle );
+        diagnostics.add( PluginDiagnosticCode::HostProcessUnavailable,
+                         PluginDiagnosticSeverity::Error,
+                         "SetHandleInformation failed: " + std::to_string( stripError ),
+                         mOptions.pluginId );
+        return false;
+    }
 
     mJobHandle = ::CreateJobObjectW( nullptr, nullptr );
     if ( mJobHandle )
@@ -686,17 +702,23 @@ void PluginHostProcessSession::killProcess( const char *reason )
         // ONLY the exchange winner touches the handles: a concurrent loser
         // must not close a handle this thread is waiting on (documented UB,
         // recycled-handle hazard). Kill-on-close of the job reaps survivors.
-        if ( mProcessHandle )
         {
-            ::CloseHandle( mProcessHandle );
-            mProcessHandle = nullptr;
-        }
-        if ( mJobHandle )
-        {
-            // Closing the last job handle fires JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE:
-            // every survivor in the job (worker-spawned children included) dies.
-            ::CloseHandle( mJobHandle );
-            mJobHandle = nullptr;
+            // Same mutex as the confirmProcessDeath probe: closing while a
+            // zero-timeout wait is in flight on another thread is the
+            // recycled-handle hazard this election otherwise cannot exclude.
+            std::lock_guard<std::mutex> handleLock( mHandleMutex );
+            if ( mProcessHandle )
+            {
+                ::CloseHandle( mProcessHandle );
+                mProcessHandle = nullptr;
+            }
+            if ( mJobHandle )
+            {
+                // Closing the last job handle fires JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE:
+                // every survivor in the job (worker-spawned children included) dies.
+                ::CloseHandle( mJobHandle );
+                mJobHandle = nullptr;
+            }
         }
     }
 #else
@@ -755,8 +777,15 @@ bool PluginHostProcessSession::confirmProcessDeath()
     // can never double-close a recycled handle.
     bool dead = false;
 #ifdef _WIN32
-    if ( mProcessHandle )
-        dead = ::WaitForSingleObject( mProcessHandle, 0 ) == WAIT_OBJECT_0;
+    {
+        // The probe must share the handle mutex with the close paths: a
+        // concurrent killProcess/confirmProcessDeath winner closes the plain
+        // member handle, and waiting (even zero-timeout) on a handle being
+        // closed is the documented recycled-handle hazard.
+        std::lock_guard<std::mutex> handleLock( mHandleMutex );
+        if ( mProcessHandle )
+            dead = ::WaitForSingleObject( mProcessHandle, 0 ) == WAIT_OBJECT_0;
+    }
 #else
     // Snapshot pid for the same election-race reason as killProcess: the
     // probe may run while a concurrent closer clears the plain member.
@@ -781,15 +810,18 @@ bool PluginHostProcessSession::confirmProcessDeath()
     if ( !mProcessAlive.exchange( false ) )
         return true; // a concurrent closer already released everything
 #ifdef _WIN32
-    if ( mJobHandle )
     {
-        ::CloseHandle( mJobHandle );
-        mJobHandle = nullptr;
-    }
-    if ( mProcessHandle )
-    {
-        ::CloseHandle( mProcessHandle );
-        mProcessHandle = nullptr;
+        std::lock_guard<std::mutex> handleLock( mHandleMutex );
+        if ( mJobHandle )
+        {
+            ::CloseHandle( mJobHandle );
+            mJobHandle = nullptr;
+        }
+        if ( mProcessHandle )
+        {
+            ::CloseHandle( mProcessHandle );
+            mProcessHandle = nullptr;
+        }
     }
 #else
     mProcessHandle = nullptr;

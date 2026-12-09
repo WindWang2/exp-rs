@@ -83,6 +83,39 @@ void ensureParentDirectory( const std::string &path )
     std::filesystem::create_directories( parent, error );
 }
 
+void removeFileNoThrow( const std::string &path )
+{
+    std::error_code error;
+    std::filesystem::remove( sicnu::portable::pathFromUtf8( path ), error );
+}
+
+/// Temp outputs are children of the operator work directory. Any failed or
+/// cancelled run must reap every one of them; publication releases the guard
+/// only after all final outputs are in place.
+class TempOutputCleanup
+{
+public:
+    explicit TempOutputCleanup(
+        const std::map<std::string, std::pair<std::string, std::string>> &moves )
+        : mMoves( moves )
+    {
+    }
+    TempOutputCleanup( const TempOutputCleanup & ) = delete;
+    TempOutputCleanup &operator=( const TempOutputCleanup & ) = delete;
+    ~TempOutputCleanup()
+    {
+        if ( !mActive )
+            return;
+        for ( const auto &entry : mMoves )
+            removeFileNoThrow( entry.second.first );
+    }
+    void release() { mActive = false; }
+
+private:
+    const std::map<std::string, std::pair<std::string, std::string>> &mMoves;
+    bool mActive = true;
+};
+
 } // namespace
 
 ExternalToolOperator::ExternalToolOperator( std::string operatorId,
@@ -108,6 +141,11 @@ bool ExternalToolOperator::buildArgv( const Json::Value &params,
         overrides["plugin_dir"] = mPluginDir;
     for ( const exprs::ManifestPort &port : mDeclaration.outputs )
     {
+        if ( outputMoves.count( port.name ) != 0 )
+        {
+            error = "duplicate output port '" + port.name + "' in the manifest declaration";
+            return false;
+        }
         const std::string finalPath =
             params.isMember( port.name ) ? valueToString( params[port.name] ) : std::string();
         if ( finalPath.empty() )
@@ -168,6 +206,13 @@ Json::Value ExternalToolOperator::run( const Json::Value &params,
         throw sicnu::operators::RSOperatorError( sicnu::operators::ErrorCode::InvalidParameter,
                                                  std::move( error ) );
     }
+    if ( argv.empty() || argv.front().empty() )
+    {
+        throw sicnu::operators::RSOperatorError(
+            sicnu::operators::ErrorCode::InvalidParameter,
+            "manifest external argv must contain a non-empty executable name" );
+    }
+    TempOutputCleanup tempOutputCleanup( outputMoves );
 
     exprs::ExternalProcessRequest request;
     request.argv = argv;
@@ -236,55 +281,169 @@ Json::Value ExternalToolOperator::run( const Json::Value &params,
                                                  "external tool failed (" + detail + ")" );
     }
 
-    // Transactional publish: temp -> final for every declared output.
-    // Output targets come from parameters and are written by the host (not
-    // the child), so the workspace effect policy gates them here too (#757).
-    Json::Value published( Json::objectValue );
-    for ( const auto &entry : outputMoves )
+    // Transactional publish: validate EVERY declared output first, then move
+    // them in manifest declaration order. std::map iteration is lexical and
+    // used to make result["output"] depend on port names rather than the
+    // manifest; outputMoves stays a map only because buildArgv's private
+    // signature predates this contract.
+    struct PublishMove
     {
-        const std::string &tempPath = entry.second.first;
-        const std::string &finalPath = entry.second.second;
-        std::error_code ec;
-        if ( !std::filesystem::exists( tempPath, ec ) )
+        std::string port;
+        std::string tempPath;
+        std::string finalPath;
+        std::string backupPath;
+        bool backupHeld = false;
+        bool finalPublished = false;
+    };
+    std::vector<PublishMove> pending;
+    pending.reserve( mDeclaration.outputs.size() );
+    for ( const exprs::ManifestPort &port : mDeclaration.outputs )
+    {
+        const auto moveIt = outputMoves.find( port.name );
+        if ( moveIt == outputMoves.end() )
+        {
+            throw sicnu::operators::RSOperatorError(
+                sicnu::operators::ErrorCode::InvalidParameter,
+                "internal output publication state is missing port '" + port.name + "'" );
+        }
+        PublishMove move;
+        move.port = port.name;
+        move.tempPath = moveIt->second.first;
+        move.finalPath = moveIt->second.second;
+
+        std::error_code tempError;
+        const bool tempExists = std::filesystem::exists(
+            sicnu::portable::pathFromUtf8( move.tempPath ), tempError );
+        if ( tempError || !tempExists )
         {
             throw sicnu::operators::RSOperatorError(
                 sicnu::operators::ErrorCode::FileNotWritable,
-                "external tool did not produce declared output '" + entry.first + "'" );
+                "external tool did not produce declared output '" + move.port + "'" );
         }
         if ( !exprs::PathPolicy::workspaceRoot().empty() )
         {
             bool contained = exprs::PathPolicy::resolvesInsideRoot(
-                exprs::PathPolicy::workspaceRoot(), finalPath );
+                exprs::PathPolicy::workspaceRoot(), move.finalPath );
             if ( !contained && !mPluginDir.empty() )
-                contained = exprs::PathPolicy::resolvesInsideRoot( mPluginDir, finalPath );
+                contained = exprs::PathPolicy::resolvesInsideRoot( mPluginDir, move.finalPath );
             if ( !contained )
             {
-                std::filesystem::remove( tempPath, ec );
                 throw sicnu::operators::RSOperatorError(
                     sicnu::operators::ErrorCode::FileNotWritable,
-                    "output path escapes the workspace policy: " + finalPath );
+                    "output path escapes the workspace policy: " + move.finalPath );
             }
         }
-        ensureParentDirectory( finalPath );
+        std::error_code finalError;
+        const bool finalExists = std::filesystem::exists(
+            sicnu::portable::pathFromUtf8( move.finalPath ), finalError );
+        if ( finalError )
+        {
+            throw sicnu::operators::RSOperatorError(
+                sicnu::operators::ErrorCode::FileNotWritable,
+                "cannot inspect output target '" + move.finalPath + "': " + finalError.message() );
+        }
+        if ( finalExists )
+        {
+            const auto tempNameU8 =
+                sicnu::portable::pathFromUtf8( move.tempPath ).filename().u8string();
+            std::string tempName( tempNameU8.begin(), tempNameU8.end() );
+            if ( tempName.empty() )
+                tempName = "output";
+            move.backupPath = move.finalPath + ".sicnu-publish-" + tempName + ".bak";
+            std::error_code backupExistsError;
+            if ( std::filesystem::exists( sicnu::portable::pathFromUtf8( move.backupPath ),
+                                          backupExistsError ) )
+            {
+                throw sicnu::operators::RSOperatorError(
+                    sicnu::operators::ErrorCode::FileNotWritable,
+                    "publish backup path already exists: " + move.backupPath );
+            }
+        }
+        ensureParentDirectory( move.finalPath );
+        pending.push_back( std::move( move ) );
+    }
+
+    auto rollbackPublished = [&pending]() {
+        for ( auto it = pending.rbegin(); it != pending.rend(); ++it )
+        {
+            if ( it->finalPublished )
+                removeFileNoThrow( it->finalPath );
+            if ( it->backupHeld )
+            {
+                std::error_code restoreError;
+                std::filesystem::rename( sicnu::portable::pathFromUtf8( it->backupPath ),
+                                         sicnu::portable::pathFromUtf8( it->finalPath ),
+                                         restoreError );
+            }
+        }
+    };
+
+    Json::Value published( Json::objectValue );
+    for ( auto &move : pending )
+    {
+        if ( !move.backupPath.empty() )
+        {
+            std::error_code backupError;
+            std::filesystem::rename( sicnu::portable::pathFromUtf8( move.finalPath ),
+                                     sicnu::portable::pathFromUtf8( move.backupPath ),
+                                     backupError );
+            if ( backupError )
+            {
+                rollbackPublished();
+                throw sicnu::operators::RSOperatorError(
+                    sicnu::operators::ErrorCode::FileNotWritable,
+                    "cannot stage existing output '" + move.finalPath + "': "
+                        + backupError.message() );
+            }
+            move.backupHeld = true;
+        }
+
         // Copy+remove instead of rename when crossing filesystems.
         std::error_code renameError;
-        std::filesystem::rename( tempPath, finalPath, renameError );
+        std::filesystem::rename( sicnu::portable::pathFromUtf8( move.tempPath ),
+                                 sicnu::portable::pathFromUtf8( move.finalPath ), renameError );
         if ( renameError )
         {
             std::error_code copyError;
-            std::filesystem::copy_file( tempPath, finalPath,
+            std::filesystem::copy_file( sicnu::portable::pathFromUtf8( move.tempPath ),
+                                        sicnu::portable::pathFromUtf8( move.finalPath ),
                                         std::filesystem::copy_options::overwrite_existing,
                                         copyError );
-            std::filesystem::remove( tempPath, copyError );
             if ( copyError )
             {
+                // A failed copy can leave a partial target. Remove only that
+                // partial file, then restore backups/deletes for outputs
+                // already published in this transaction.
+                removeFileNoThrow( move.finalPath );
+                rollbackPublished();
                 throw sicnu::operators::RSOperatorError(
                     sicnu::operators::ErrorCode::FileNotWritable,
-                    "cannot publish output '" + finalPath + "': " + copyError.message() );
+                    "cannot publish output '" + move.finalPath + "': " + copyError.message() );
+            }
+            std::error_code removeError;
+            std::filesystem::remove( sicnu::portable::pathFromUtf8( move.tempPath ), removeError );
+            if ( removeError )
+            {
+                // The publication itself succeeded. A stale temp copy is a
+                // cleanup warning, not a false failure of the operator.
+                context.logInfo( "warning: published output '" + move.finalPath
+                                 + "' but could not remove temporary copy: "
+                                 + removeError.message() );
             }
         }
-        published[entry.first] = finalPath;
+        move.finalPublished = true;
+        published[move.port] = move.finalPath;
     }
+
+    // All outputs are in place. Overwritten predecessors may now be dropped;
+    // until this point they were retained so a mid-transaction failure could
+    // restore them.
+    for ( const auto &move : pending )
+    {
+        if ( move.backupHeld )
+            removeFileNoThrow( move.backupPath );
+    }
+    tempOutputCleanup.release();
 
     context.reportProgress( 1.0, "completed" );
 
@@ -294,8 +453,8 @@ Json::Value ExternalToolOperator::run( const Json::Value &params,
     result["exit_code"] = processResult.exitCode;
     for ( const std::string &key : published.getMemberNames() )
         result[key] = published[key];
-    if ( !published.empty() )
-        result["output"] = *published.begin();
+    if ( !pending.empty() )
+        result["output"] = published[pending.front().port];
     if ( published.empty() && !processResult.stdOut.empty() )
     {
         // Pure-manifest tools report through stdout; surface it (bounded).

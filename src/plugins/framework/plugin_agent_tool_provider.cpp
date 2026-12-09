@@ -180,6 +180,21 @@ Json::Value PluginAgentToolProvider::execute( const std::string &toolId,
         failure["error"] = error;
         return failure;
     }
+    catch ( ... )
+    {
+        // Third-party plugin code is not contractually limited to
+        // std::exception. A non-standard throw must still cross back as the
+        // same typed tool failure instead of escaping into the host caller.
+        Json::Value failure( Json::objectValue );
+        failure["success"] = false;
+        Json::Value error( Json::objectValue );
+        error["message"] = "plugin tool threw a non-standard exception";
+        error["code"] = "PLUGIN_EXCEPTION";
+        error["category"] = "runtime";
+        error["retryable"] = false;
+        failure["error"] = error;
+        return failure;
+    }
 }
 
 } // namespace sicnu::plugins

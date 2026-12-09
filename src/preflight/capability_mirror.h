@@ -79,7 +79,6 @@ class CapabilityMirrorProjection : public ICapabilityProvider
     std::vector<Entry> entries_;
     std::vector<std::string> problems_;
     bool configured_ = false;
-    bool loadFailed_ = false;
 };
 
 } // namespace sicnu::preflight

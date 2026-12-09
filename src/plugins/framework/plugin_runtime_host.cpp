@@ -58,9 +58,11 @@ Json::Value PluginRuntimeHost::describePluginUiSchema( const std::string &plugin
     // a wedged plugin must not stall the GUI thread's next invoke/bootstrap
     // call. The raw pointer is safe: the unique_ptr is only ever ASSIGNED
     // in bootstrap (never reset), so it cannot dangle.
-    mMutex.lock();
-    auto *runtime = mHostProcessRuntime.get();
-    mMutex.unlock();
+    auto *runtime = static_cast<PluginHostProcessRuntime *>( nullptr );
+    {
+        std::lock_guard<std::mutex> lock( mMutex );
+        runtime = mHostProcessRuntime.get();
+    }
     if ( runtime )
     {
         exprs::PluginDiagnosticLog log;
@@ -78,9 +80,11 @@ Json::Value PluginRuntimeHost::invokePluginUi( const std::string &pluginId,
     // Review A1: look the runtime up under the lock, then invoke WITHOUT
     // holding mMutex — the invoke blocks up to timeoutMs, and a wedged
     // plugin must not stall the GUI thread's next describe/bootstrap call.
-    mMutex.lock();
-    auto *runtime = mHostProcessRuntime.get();
-    mMutex.unlock();
+    auto *runtime = static_cast<PluginHostProcessRuntime *>( nullptr );
+    {
+        std::lock_guard<std::mutex> lock( mMutex );
+        runtime = mHostProcessRuntime.get();
+    }
     if ( runtime )
     {
         exprs::PluginDiagnosticLog log;
@@ -168,6 +172,41 @@ void PluginRuntimeHost::installPluginOperator( const std::string &pluginId,
         return;
 
     const bool created = existing == mOperators.end();
+    auto makeExternalFactory = [&op]( const std::string &pluginDir, bool spawnAllowed ) {
+        return [op, opId = op.id, pluginDir, spawnAllowed]()
+            -> std::unique_ptr<sicnu::operators::RSOperator> {
+            return std::make_unique<ExternalToolOperator>( opId, op, pluginDir, spawnAllowed );
+        };
+    };
+    auto externalDeclaration = [&pluginId]() {
+        // Copies under the registry lock (no raw record pointer held).
+        const std::string pluginDir =
+            exprs::PluginRegistry::instance().pluginDirectoryFor( pluginId );
+        const Json::Value access =
+            exprs::PluginRegistry::instance().accessDeclarationFor( pluginId );
+        // Capability gate (9.0): explicit access.externalProcess:false
+        // produces operators that refuse to spawn (typed PolicyRefused).
+        const bool spawnAllowed = exprs::accessBool( access, "externalProcess" ) != 0;
+        return std::pair<std::string, bool>{ pluginDir, spawnAllowed };
+    };
+    auto registerDirectFactory = [&op, &pluginId](
+        const std::function<std::unique_ptr<sicnu::operators::RSOperator>()> &factory ) {
+        if ( !factory )
+            return;
+        sicnu::operators::RSOperatorRegistry::instance().registerOperator(
+            op.id,
+            [pluginId, factory]() -> std::unique_ptr<sicnu::operators::RSOperator> {
+                auto lease = PluginExecutionBarrier::instance().acquire( pluginId );
+                if ( !lease )
+                    return nullptr; // plugin unloading/unloaded: clean refusal
+                auto inner = factory();
+                if ( !inner )
+                    return nullptr;
+                return std::make_unique<LeaseHoldingOperator>( std::move( inner ),
+                                                               std::move( lease ) );
+            } );
+    };
+
     if ( created )
     {
         OperatorEntry entry;
@@ -176,45 +215,28 @@ void PluginRuntimeHost::installPluginOperator( const std::string &pluginId,
         entry.isExternalTool = op.hasExternalTool;
         if ( op.hasExternalTool )
         {
-            // Copies under the registry lock (no raw record pointer held).
-            const std::string pluginDir =
-                exprs::PluginRegistry::instance().pluginDirectoryFor( pluginId );
-            const Json::Value access =
-                exprs::PluginRegistry::instance().accessDeclarationFor( pluginId );
-            // Capability gate (9.0): explicit access.externalProcess:false
-            // produces operators that refuse to spawn (typed PolicyRefused).
-            const bool spawnAllowed =
-                exprs::accessBool( access, "externalProcess" ) != 0;
-            entry.factory =
-                [op, opId = op.id, pluginDir, spawnAllowed]() -> std::unique_ptr<sicnu::operators::RSOperator> {
-                return std::make_unique<ExternalToolOperator>( opId, op, pluginDir,
-                                                               spawnAllowed );
-            };
+            const auto declaration = externalDeclaration();
+            entry.factory = makeExternalFactory( declaration.first, declaration.second );
         }
         mOperators[op.id] = entry;
 
-        // Lazy RSOperatorRegistry factory (JobEngine direct path): only on
-        // entry creation — a reload lands here with the live proxy or
-        // external-tool factory already in place and must not re-wrap it.
-        // The wrapper acquires the execution lease at CREATE time and holds
-        // it for the operator instance's lifetime (created -> run ->
-        // destroyed), keeping the drain honest for #747.
-        auto factory = mOperators[op.id].factory;
-        if ( factory )
-        {
-            sicnu::operators::RSOperatorRegistry::instance().registerOperator(
-                op.id,
-                [pluginId, factory]() -> std::unique_ptr<sicnu::operators::RSOperator> {
-                    auto lease = PluginExecutionBarrier::instance().acquire( pluginId );
-                    if ( !lease )
-                        return nullptr; // plugin unloading/unloaded: clean refusal
-                    auto inner = factory();
-                    if ( !inner )
-                        return nullptr;
-                    return std::make_unique<LeaseHoldingOperator>( std::move( inner ),
-                                                                   std::move( lease ) );
-                } );
-        }
+        // Lazy RSOperatorRegistry factory (JobEngine direct path). The
+        // wrapper acquires the execution lease at CREATE time and holds it
+        // for the operator instance's lifetime (created -> run -> destroyed),
+        // keeping the drain honest for #747.
+        registerDirectFactory( mOperators[op.id].factory );
+    }
+    else if ( op.hasExternalTool && existing->second.isExternalTool )
+    {
+        // Manifest refresh path: an already-installed external tool is host
+        // code parameterized by the manifest, not plugin binary code. Unlike
+        // a binary factory it must be rebuilt from the NEW argv/access/plugin
+        // directory or the JobEngine direct path keeps executing the stale
+        // declaration while the atomic adapter describes the refreshed one.
+        existing->second.manifest = op;
+        const auto declaration = externalDeclaration();
+        existing->second.factory = makeExternalFactory( declaration.first, declaration.second );
+        registerDirectFactory( existing->second.factory );
     }
 
     // Lazy AtomicAlgorithmRegistry adapter: descriptor from manifest, binary
@@ -365,6 +387,13 @@ void PluginRuntimeHost::revokePluginContributions( const std::string &pluginId )
         }
     }
     PluginAgentToolProvider::unregisterPluginExecutors( pluginId );
+    // The executor removal alone left the catalog provider registered: the
+    // plugin's tools stayed discoverable forever while every execute answered
+    // NOT_LOADED (F-S-plugins-02-04). unregisterProvider invalidates the
+    // catalog cache itself, so discovery stops serving the dead plugin's
+    // descriptors immediately.
+    sicnu::agent::tool_catalog::AgentToolCatalog::instance().unregisterProvider(
+        "PluginToolProvider:" + pluginId );
     DataProviderRegistry::instance().unregisterPlugin( pluginId );
     mRegisteredAgentToolIds.erase(
         std::remove( mRegisteredAgentToolIds.begin(), mRegisteredAgentToolIds.end(), pluginId ),

@@ -247,6 +247,34 @@ Json::Value preflightCheckJson( const Json::Value &args, const IAssetFactsProvid
     {
         return checkError( "invalid_arguments", "acknowledgements must be an array of codes" );
     }
+    // Subject-scoped acknowledgements mirror the engine's wire shape
+    // (toRequestJson): an array of {code, subject} objects. Dropping them
+    // here would silently keep scoped accepts loud — the engine supports
+    // them, so the tool surface must parse them.
+    if ( args["acknowledged_subjects"].isArray() )
+    {
+        for ( const auto &entry : args["acknowledged_subjects"] )
+        {
+            if ( !entry.isObject() || !entry["code"].isString() || !entry["subject"].isString() )
+            {
+                return checkError( "invalid_arguments",
+                                   "acknowledged_subjects entries must be {code, subject} "
+                                   "objects" );
+            }
+        }
+        for ( const auto &entry : args["acknowledged_subjects"] )
+        {
+            AcknowledgedFinding ack;
+            ack.code = entry["code"].asString();
+            ack.subject = entry["subject"].asString();
+            request.acknowledgedSubjects.push_back( std::move( ack ) );
+        }
+    }
+    else if ( !args["acknowledged_subjects"].isNull() )
+    {
+        return checkError( "invalid_arguments",
+                           "acknowledged_subjects must be an array of {code, subject} objects" );
+    }
     if ( args["budgets"].isObject() )
     {
         const std::optional<PreflightBudgets> budgets = PreflightBudgets::fromJson( args["budgets"] );

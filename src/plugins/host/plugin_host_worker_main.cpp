@@ -171,6 +171,18 @@ public:
     void setManifest( const PluginManifest *manifest ) { mManifest = manifest; }
     const PluginManifest *manifest() const { return mManifest; }
 
+    /// Drops every contribution registration. A failed plugin.load can leave
+    /// partial registrations behind (the loader registered some contributions
+    /// before failing); without this reset a second load would merge into the
+    /// residue and expose contributions of a plugin that never loaded.
+    void clearRegistrations()
+    {
+        mOperatorFactories.clear();
+        mDataProviders.clear();
+        mModelRuntimeFactories.clear();
+        mAgentTools.clear();
+    }
+
     std::map<std::string, std::function<std::unique_ptr<sicnu::operators::RSOperator>()>>
         mOperatorFactories;
     std::map<std::string, std::shared_ptr<IPluginDataProviderV1>> mDataProviders;
@@ -243,9 +255,30 @@ public:
         if ( mStarted )
             return;
         mWidth = width < 1 ? 1 : ( width > kWorkerMaxSlots ? kWorkerMaxSlots : width );
-        for ( int i = 0; i < mWidth; ++i )
-            mThreads.emplace_back( [this] { workerLoop(); } );
+        // std::thread construction THROWS (std::system_error on resource
+        // exhaustion). Uncaught, it escaped plugin.load's handler and killed
+        // the worker with std::terminate instead of answering a typed
+        // resource refusal. The pool records the failure; post() refuses
+        // everything from then on and the load path unwinds cleanly.
+        try
+        {
+            for ( int i = 0; i < mWidth; ++i )
+                mThreads.emplace_back( [this] { workerLoop(); } );
+        }
+        catch ( ... )
+        {
+            mStartFailed = true;
+        }
         mStarted = true;
+    }
+
+    /// True when thread creation failed inside start(). Sticky: the worker's
+    /// one-plugin-per-process isolation means the launcher replaces this
+    /// worker after a failed load, so there is no retry semantics to honor.
+    bool startFailed() const
+    {
+        std::lock_guard<std::mutex> lock( mMutex );
+        return mStartFailed;
     }
 
     /// Queues one task. False when the pool is not accepting (drained).
@@ -253,7 +286,7 @@ public:
     {
         {
             std::lock_guard<std::mutex> lock( mMutex );
-            if ( !mStarted || mDraining )
+            if ( !mStarted || mDraining || mStartFailed )
                 return false;
             mTasks.push_back( std::move( task ) );
             ++mOutstanding;
@@ -386,6 +419,7 @@ private:
     int mOutstanding = 0;
     bool mDraining = false;
     bool mStarted = false;
+    bool mStartFailed = false;
 };
 
 /// Per-request cooperative-cancel registry. The reader thread delivers
@@ -1248,6 +1282,7 @@ int main( int argc, char **argv )
                 // launcher will kill this worker and start fresh.
                 manifest = PluginManifest();
                 sink.setManifest( nullptr );
+                sink.clearRegistrations();
                 services.reset();
                 continue;
             }
@@ -1285,6 +1320,34 @@ int main( int argc, char **argv )
                 }
             }
             pool.start( width );
+            if ( pool.startFailed() )
+            {
+                // Thread creation failed (resource exhaustion): answer the
+                // load with a typed initialization refusal instead of dying
+                // with an uncaught std::system_error, and unwind every trace
+                // of the half-loaded plugin — the launcher's fresh worker is
+                // the retry path (one plugin per process).
+                channel.sendError(
+                    request.id,
+                    { "E4003", "worker could not create its execution threads" } );
+                pool.drain( 1000 );
+                if ( uiProvider )
+                {
+                    delete uiProvider;
+                    uiProvider = nullptr;
+                }
+                {
+                    PluginLoader unloadLoader;
+                    PluginDiagnosticLog unloadLog;
+                    unloadLoader.unload( loadedInstance, unloadLog );
+                }
+                instanceValid = false;
+                manifest = PluginManifest();
+                sink.setManifest( nullptr );
+                sink.clearRegistrations();
+                services.reset();
+                continue;
+            }
             poolStarted = true;
 
             Json::Value registered( Json::objectValue );

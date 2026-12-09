@@ -6,7 +6,9 @@
 #include "plugin_execution_barrier.h"
 
 #include "operators/runtime/model_runtime.h"
+#include "exprs/plugin_registry.h"
 
+#include <cstring>
 #include <limits>
 #include <map>
 #include <mutex>
@@ -108,6 +110,9 @@ public:
                 throw std::runtime_error( "model runtime plugin '" + mPluginId
                                           + "' is unloading or was unloaded" );
         }
+        if ( nchwBlob.dims > 4 )
+            throw std::runtime_error( "model runtime bridge: input tensors with more than four "
+                                      "dimensions are not supported by the NCHW plugin ABI" );
         exprs::PluginTensorV1 input;
         input.batch = nchwBlob.dims >= 4 ? nchwBlob.size[0] : 1;
         input.channels = nchwBlob.dims >= 4 ? nchwBlob.size[1]
@@ -117,8 +122,18 @@ public:
         if ( input.batch <= 0 || input.channels <= 0 || input.rows <= 0 || input.cols <= 0 )
             throw std::runtime_error( "model runtime bridge: input tensor has a non-positive "
                                       "dimension" );
-        const size_t total = static_cast<size_t>( input.batch ) * input.channels * input.rows
-                             * input.cols;
+        size_t total = static_cast<size_t>( input.batch );
+        for ( const int dimension : { input.channels, input.rows, input.cols } )
+        {
+            const size_t factor = static_cast<size_t>( dimension );
+            if ( total > std::numeric_limits<size_t>::max() / factor )
+                throw std::runtime_error( "model runtime bridge: input tensor shape overflows "
+                                          "the element count" );
+            total *= factor;
+        }
+        if ( nchwBlob.total() != total )
+            throw std::runtime_error( "model runtime bridge: input Mat element count does not "
+                                      "match its projected NCHW shape" );
         // ptr<float>() walks one contiguous plane: a non-continuous Mat (ROI,
         // sliced column range) must be materialized before the memcpy, or the
         // bridge reads past the planeload it was handed.
@@ -165,7 +180,7 @@ public:
                                           "the element count" );
             outTotal *= factor;
         }
-        if ( out.data.size() < outTotal )
+        if ( out.data.size() != outTotal )
             throw std::runtime_error( "model runtime bridge: plugin returned " +
                                       std::to_string( out.data.size() ) + " values for a " +
                                       std::to_string( outTotal ) + "-element tensor" );
@@ -230,6 +245,17 @@ bool registerPluginModelRuntime( const std::string &framework, const std::string
                                std::string *errorMessage )
             -> sicnu::operators::runtime::ModelRuntimePtr {
             (void)hw;
+            // The bridge contract is lazy acquisition: model runtime use is
+            // a first-use of the plugin contribution, so bootstrap-only
+            // CLI/headless flows load the plugin here before looking for the
+            // factory its registration phase stores.
+            if ( !pluginId.empty()
+                 && !exprs::PluginRegistry::instance().ensureLoaded( pluginId ) )
+            {
+                if ( errorMessage )
+                    *errorMessage = "model runtime plugin '" + pluginId + "' could not be loaded";
+                return nullptr;
+            }
             exprs::PluginModelRuntimeFactoryV1 factory;
             {
                 std::lock_guard<std::mutex> lock( factoryMutex() );

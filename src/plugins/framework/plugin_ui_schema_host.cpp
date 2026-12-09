@@ -37,10 +37,6 @@ QString jsonString( const Json::Value &value, const char *key )
     return field.isString() ? QString::fromStdString( field.asString() ) : QString();
 }
 
-/// QMetaObject::invokeMethod needs a QObject; route cross-thread response
-/// application through the renderer itself.
-constexpr int kDeliveryPollMs = 50;
-
 /// Defense-in-depth render bounds (issue #1039): the schema is validated
 /// before it reaches the renderer, but a caller that bypasses validation
 /// must still not exhaust the GUI thread (stack via group recursion, or
@@ -261,10 +257,25 @@ void PluginUiSchemaRenderer::buildControls( QWidget *parent, const Json::Value &
             else
             {
                 // Slider: bounded integer mapping over the step grid.
+                // Manifest-controlled minimum/maximum/step can be huge,
+                // opposite-signed (span overflows to inf) or non-finite —
+                // std::lround is UNDEFINED outside long's range, so every
+                // ratio is clamped in double space BEFORE rounding
+                // (F-S-plugins-02-08). 10000 matches the step-count cap
+                // below; QSlider clamps positions into [0, steps] anyway.
+                const auto clampedGridRatio = []( double numerator, double stepSize ) {
+                    const double effectiveStep = stepSize > 0 ? stepSize : 1.0;
+                    const double ratio = numerator / effectiveStep;
+                    if ( !std::isfinite( ratio ) )
+                        return 0;
+                    if ( ratio >= 10000.0 )
+                        return 10000;
+                    if ( ratio <= -10000.0 )
+                        return -10000;
+                    return static_cast<int>( std::lround( ratio ) );
+                };
                 auto *slider = new QSlider( Qt::Horizontal, parent );
-                const int steps = std::max( 1, std::min( 10000,
-                    static_cast<int>( std::lround( ( maximum - minimum )
-                                                   / ( step > 0 ? step : 1.0 ) ) ) ) );
+                const int steps = std::max( 1, clampedGridRatio( maximum - minimum, step ) );
                 slider->setRange( 0, steps );
                 auto toDouble = [minimum, step]( int position ) {
                     return minimum + position * step;
@@ -272,19 +283,20 @@ void PluginUiSchemaRenderer::buildControls( QWidget *parent, const Json::Value &
                 if ( defaultValue.isNumeric() )
                 {
                     const double value = defaultValue.asDouble();
-                    slider->setValue( static_cast<int>( std::lround( ( value - minimum )
-                                                                     / ( step > 0 ? step : 1.0 ) ) ) );
+                    slider->setValue(
+                        std::max( 0, clampedGridRatio( value - minimum, step ) ) );
                 }
                 field = slider;
                 binding.readValue = [toDouble, slider]() {
                     return Json::Value( toDouble( slider->value() ) );
                 };
-                binding.applyValue = [minimum, step, slider]( const Json::Value &value ) {
+                binding.applyValue = [clampedGridRatio, minimum, step, slider](
+                                         const Json::Value &value ) {
                     if ( value.isNumeric() )
                     {
                         QSignalBlocker blocker( slider );
-                        slider->setValue( static_cast<int>( std::lround(
-                            ( value.asDouble() - minimum ) / ( step > 0 ? step : 1.0 ) ) ) );
+                        slider->setValue( std::max(
+                            0, clampedGridRatio( value.asDouble() - minimum, step ) ) );
                     }
                 };
             }

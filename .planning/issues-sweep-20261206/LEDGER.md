@@ -1196,3 +1196,4 @@ batch verification”.
 - W4-39 — 33/33 rows exact; regression passed (30 assertions / 3 cases).
 - W4-43 — 45/45 rows exact; regression passed (85 assertions / 24 cases).
 - W4-51 — 44/44 rows exact; regression passed (87 assertions / 15 cases).
+- W4-41 — 30/30 rows exact; regression passed (101 assertions / 18 cases).
