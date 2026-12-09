@@ -9,9 +9,12 @@
 #include <QPlainTextEdit>
 #include <QVBoxLayout>
 
+#include <QFutureWatcher>
+#include <QtConcurrent/QtConcurrentRun>
+
 #include <algorithm>
 #include <cmath>
-#include <thread>
+#include <mutex>
 #include <vector>
 
 #include <gdal.h>
@@ -21,6 +24,16 @@ namespace sicnu::agent
 
 namespace
 {
+
+/// Process-wide GDAL lock: driver registration + probing is NOT thread-safe
+/// under concurrent first use (the QtConcurrent preview pool can run several
+/// thumbnails at once; a racing GDALOpenEx aborts inside libgdal). Thumbnails
+/// are rare and bounded, so serializing them is the honest fix.
+std::mutex &gdalMutex()
+{
+    static std::mutex mutex;
+    return mutex;
+}
 
 QString lowerSuffix( const std::string &path )
 {
@@ -33,6 +46,7 @@ QString lowerSuffix( const std::string &path )
 /// placeholder). Runs on a worker thread.
 QImage renderRasterThumbnail( const QString &path, int maxEdge )
 {
+    const std::lock_guard<std::mutex> gdalLock( gdalMutex() );
     GDALAllRegister();
     GDALDatasetH dataset = GDALOpenEx( path.toUtf8().constData(),
                                        GDAL_OF_RASTER | GDAL_OF_READONLY,
@@ -124,6 +138,17 @@ OutputPreviewWidget::OutputPreviewWidget( QWidget *parent )
     clear();
 }
 
+OutputPreviewWidget::~OutputPreviewWidget()
+{
+    // Drain outstanding thumbnail jobs: a QtConcurrent GDAL call still
+    // running while the process tears down static state crashed libgdal at
+    // exit (observed as exit-139 after a green test run). Waiting here is
+    // bounded by the per-file thumbnail budget.
+    const auto watchers = findChildren<QFutureWatcherBase *>();
+    for ( QFutureWatcherBase *watcher : watchers )
+        watcher->waitForFinished();
+}
+
 bool OutputPreviewWidget::isRasterPreview( const sicnu::outputs::OutputRecord &record )
 {
     if ( record.kind == "raster" )
@@ -161,24 +186,25 @@ void OutputPreviewWidget::setRecord( sicnu::outputs::OutputRecord record )
     {
         applyPlaceholder( tr( "Generating thumbnail…" ) );
         const QString path = QString::fromStdString( record.path );
-        auto generationGuard = m_generation;
-        std::thread( [this, path, generationGuard, generation]() {
-            const QImage image = renderRasterThumbnail( path, kThumbnailMaxEdge );
-            if ( generationGuard->load() != generation )
-                return; // selection moved on — drop the stale result
-            QMetaObject::invokeMethod(
-                this,
-                [this, image, generation]() {
-                    if ( *m_generation == generation )
-                    {
-                        if ( image.isNull() )
-                            applyPlaceholder( tr( "Thumbnail unavailable for this raster." ) );
-                        else
-                            applyThumbnail( image );
-                    }
-                },
-                Qt::QueuedConnection );
-        } ).detach();
+        // QtConcurrent + a watcher PARENTED to this widget: the worker only
+        // produces a QImage (path + limits by value — no widget access off
+        // the GUI thread), and the watcher dies with the widget, so a late
+        // result can never touch a destroyed object (detached std::thread +
+        // invokeMethod(this) crashed at teardown).
+        auto *watcher = new QFutureWatcher<QImage>( this );
+        connect( watcher, &QFutureWatcher<QImage>::finished, this,
+                 [this, watcher, generation]() {
+                     watcher->deleteLater();
+                     if ( *m_generation != generation )
+                         return; // selection moved on — drop the stale result
+                     const QImage image = watcher->result();
+                     if ( image.isNull() )
+                         applyPlaceholder( tr( "Thumbnail unavailable for this raster." ) );
+                     else
+                         applyThumbnail( image );
+                 } );
+        watcher->setFuture( QtConcurrent::run(
+            [path]() { return renderRasterThumbnail( path, kThumbnailMaxEdge ); } ) );
         return;
     }
 

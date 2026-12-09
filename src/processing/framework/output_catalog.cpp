@@ -303,7 +303,9 @@ bool OutputCatalog::loadIndex( const std::string &path )
   std::string errors;
   if ( !Json::parseFromStream( builder, in, &root, &errors ) || !root.isObject() )
     return false;
-  if ( root["schema"].asString() != kIndexSchema )
+  // Untrusted file: typed getters only — jsoncpp's asString() THROWS on a
+  // type mismatch, and an index loader must answer "stale", never throw.
+  if ( !root["schema"].isString() || root["schema"].asString() != kIndexSchema )
     return false;
   if ( !root["entries"].isArray() )
     return false;

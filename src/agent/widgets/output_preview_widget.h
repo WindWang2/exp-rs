@@ -27,6 +27,7 @@ class OutputPreviewWidget : public QWidget
 
   public:
     explicit OutputPreviewWidget( QWidget *parent = nullptr );
+    ~OutputPreviewWidget() override;
 
     /// Shows `record`. Raster kinds generate a thumbnail asynchronously;
     /// text-like kinds render immediately; everything else shows a

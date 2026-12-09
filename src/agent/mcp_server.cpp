@@ -2066,7 +2066,13 @@ void McpServer::sendResourceUnsubscribe(const QVariant &id, const QVariantMap &p
         sendError(id, -32602, QStringLiteral("resources/unsubscribe: uri is required"));
         return;
     }
-    if (!m_outputSubscriptions.unsubscribe(kOutputResourceSession.toStdString(), uri.toStdString()))
+    // Canonicalize like subscribe does, so equivalent spellings address the
+    // same table entry (parse refuses foreign uris; unknown → "not
+    // subscribed" below).
+    const sicnu::agent::OutputSubscriptionTarget target =
+        sicnu::agent::parseOutputSubscriptionTarget(uri.toStdString());
+    const std::string canonicalUri = target.valid ? target.uri : uri.toStdString();
+    if (!m_outputSubscriptions.unsubscribe(kOutputResourceSession.toStdString(), canonicalUri))
     {
         sendError(id, -32602,
                   QStringLiteral("resources/unsubscribe: not subscribed: %1").arg(uri.left(128)));
