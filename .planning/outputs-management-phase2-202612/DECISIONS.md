@@ -28,7 +28,10 @@ Every decision taken autonomously under GOAL "Operating envelope". Format: ID ·
 ## Phase 4 (WP D)
 
 - **D-P4-1 · Drag-drop export target policy.** Allowed targets = directories the user explicitly drops onto (the OS drop action IS the explicit user path action), refused when inside the governed asset root (overlap check reuses `exportOutputsToDirectory`'s core rejection). Preview/drag sources are the governed files; destinations follow GOAL default 5.
-- **D-P4-2 · Thumbnail source.** Raster thumbnails via `raster_display_service` (existing seam); JSON/report via bounded text view. >2 s generation → placeholder icon + async completion.
+- **D-P4-2 · Thumbnail source.** Raster thumbnails via GDAL downsampled read (the existing `RasterDisplayService` is canvas-bound, not a thumbnailer — using it would couple the preview to an open canvas). ≤512 px, contrast stretch, generated on a worker thread; JSON/report via bounded (≤256 KiB) read-only PLAIN text view. >2 s budget met by the single-pass decimated read; unreadable → placeholder.
+- **D-P4-3 · Progress-list granularity.** The export core has no live per-file callback; the progress list is created up-front (one row per artifact, "waiting") and updated from the final `ExportResult` entries (exported / cancelled / failed), plus a status label. Rationale: no new cross-thread marshaling surface for a UI nicety; the cancel button drives the same cooperative flag the CLI/tests use. (Live streaming progress is a future refinement, not required by the gate.)
+- **D-P4-4 · Governed-tree rejection surfacing.** The drop handler does NOT re-implement path containment (D-017 forbids a second implementation): it starts the worker and the export core's `InvalidDestination` refusal lands in the status label ("…overlaps the governed asset tree…"). The test asserts nothing was written and the refusal is visible.
+- **D-P4-5 · Drag semantics.** Artifact rows expose BOTH `text/uri-list` (governed source paths → desktop file manager copies natively) and `application/x-sicnu-output-records` (in-app payload). Dropping OUTPUT RECORDS onto the app's drop zone is refused with guidance (no destination folder in that gesture); dropping a FOLDER onto it is the export gesture.
 
 ## Phase 5 (WP E)
 

@@ -1,6 +1,7 @@
 // results_panel_widget.cpp — see results_panel_widget.h for the contract.
 #include "results_panel_widget.h"
 
+#include "output_preview_widget.h"
 #include "results_panel_model.h"
 
 #include "agent/spatial_tools/governance_tools.h"
@@ -11,7 +12,14 @@
 
 #include <QClipboard>
 #include <QComboBox>
+#include <QDateTime>
 #include <QDesktopServices>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QFrame>
+#include <QListWidget>
+#include <QMimeData>
+#include <QSplitter>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFutureWatcher>
@@ -76,7 +84,18 @@ ResultsPanelWidget::ResultsPanelWidget( QWidget *parent )
     for ( int column = 1; column < ResultsPanelModel::ColumnCount; ++column )
         m_tree->header()->setSectionResizeMode( column, QHeaderView::ResizeToContents );
     m_tree->setSelectionMode( QAbstractItemView::SingleSelection );
-    layout->addWidget( m_tree, 1 );
+    // Phase-2 (WP D): rows drag out (file:// urls for the file manager +
+    // the custom records payload for the in-app export drop zone).
+    m_tree->setDragEnabled( true );
+    m_tree->setDragDropMode( QAbstractItemView::DragOnly );
+    auto *splitter = new QSplitter( Qt::Horizontal, this );
+    splitter->setObjectName( QStringLiteral( "outputsSplitter" ) );
+    splitter->addWidget( m_tree );
+    m_preview = new OutputPreviewWidget( splitter );
+    splitter->addWidget( m_preview );
+    splitter->setStretchFactor( 0, 3 );
+    splitter->setStretchFactor( 1, 2 );
+    layout->addWidget( splitter, 1 );
 
     // Action row: the five actions.
     auto *actions = new QHBoxLayout();
@@ -103,6 +122,43 @@ ResultsPanelWidget::ResultsPanelWidget( QWidget *parent )
     m_summaryLabel->setObjectName( QStringLiteral( "outputsSummaryLabel" ) );
     layout->addWidget( m_summaryLabel );
 
+    // Phase-2 (WP D): export-by-drag. Dropping a FOLDER onto this zone
+    // exports the current selection (or every listed output when nothing is
+    // selected) into it — the drop IS the explicit user-given path. A drop
+    // inside the governed asset tree is refused by the export core and the
+    // refusal surfaces right here.
+    m_dropZone = new QFrame( this );
+    m_dropZone->setObjectName( QStringLiteral( "outputsExportDropZone" ) );
+    m_dropZone->setFrameShape( QFrame::StyledPanel );
+    m_dropZone->setAcceptDrops( true );
+    m_dropZone->installEventFilter( this );
+    auto *dropLayout = new QVBoxLayout( m_dropZone );
+    dropLayout->setContentsMargins( 6, 4, 6, 4 );
+    m_dropZoneLabel = new QLabel(
+        tr( "Drop a folder here to export the selection (rows also drag into your file manager)." ),
+        m_dropZone );
+    m_dropZoneLabel->setObjectName( QStringLiteral( "outputsDropZoneLabel" ) );
+    m_dropZoneLabel->setWordWrap( true );
+    dropLayout->addWidget( m_dropZoneLabel );
+    layout->addWidget( m_dropZone );
+
+    // Export progress: one row per artifact, live-status label, cancel.
+    m_progressList = new QListWidget( this );
+    m_progressList->setObjectName( QStringLiteral( "outputsExportProgress" ) );
+    m_progressList->setMaximumHeight( 110 );
+    m_progressList->setVisible( false );
+    layout->addWidget( m_progressList );
+    auto *exportStatusRow = new QHBoxLayout();
+    m_exportStatusLabel = new QLabel( this );
+    m_exportStatusLabel->setObjectName( QStringLiteral( "outputsExportStatus" ) );
+    m_exportStatusLabel->setWordWrap( true );
+    m_cancelExportBtn = new QPushButton( tr( "Cancel export" ), this );
+    m_cancelExportBtn->setObjectName( QStringLiteral( "outputsCancelExportBtn" ) );
+    m_cancelExportBtn->setVisible( false );
+    exportStatusRow->addWidget( m_exportStatusLabel, 1 );
+    exportStatusRow->addWidget( m_cancelExportBtn );
+    layout->addLayout( exportStatusRow );
+
     connect( m_filterEdit, &QLineEdit::textChanged, this, [this]( const QString &text ) {
         m_model->applyFilter( text, m_stateCombo->currentData().toString() );
     } );
@@ -117,6 +173,10 @@ ResultsPanelWidget::ResultsPanelWidget( QWidget *parent )
     connect( m_exportBtn, &QPushButton::clicked, this, &ResultsPanelWidget::onExport );
     connect( m_copyPathBtn, &QPushButton::clicked, this, &ResultsPanelWidget::onCopyPath );
     connect( m_discardBtn, &QPushButton::clicked, this, &ResultsPanelWidget::onDiscard );
+    connect( m_cancelExportBtn, &QPushButton::clicked, this, [this]() {
+        if ( m_exportCancel )
+            m_exportCancel->store( true );
+    } );
     updateActionStates();
 }
 
@@ -186,6 +246,12 @@ bool ResultsPanelWidget::selectionIsLineageReferenced() const
 
 void ResultsPanelWidget::onSelectionChanged()
 {
+    // Phase-2 (WP D): the preview follows the selection (records COPIED —
+    // the async thumbnail must never borrow m_lastRecords storage).
+    if ( const sicnu::outputs::OutputRecord *previewed = selectedRecord() )
+        m_preview->setRecord( *previewed );
+    else
+        m_preview->clear();
     // The discard gate needs the lineage fact only for the single selected
     // artifact — one bounded query, never per-row scans.
     if ( sicnu::outputs::OutputRecord *record =
@@ -256,25 +322,189 @@ void ResultsPanelWidget::onExport()
     if ( dest.isEmpty() )
         return;
 
+    launchExport( { *record }, dest, /*fromDrop=*/false );
+}
+
+bool ResultsPanelWidget::launchExport( const QVector<sicnu::outputs::OutputRecord> &records,
+                                       const QString &dest, bool fromDrop )
+{
+    if ( m_exportRunning || records.isEmpty() )
+        return false;
+    m_exportFromDrop = fromDrop;
     // Worker thread: the export is Qt-free filesystem work. Cancellation is
     // cooperative via the shared atomic flag; the result lands back here
-    // through a queued connection (no GUI access off the GUI thread).
+    // through a queued connection (no GUI access off the GUI thread). The
+    // worker captures records BY VALUE (review rule: async paths never
+    // capture bare pointers into panel-owned storage).
     m_exportCancel = std::make_shared<std::atomic_bool>( false );
     m_exportRunning = true;
     m_exportBtn->setText( tr( "Cancel export" ) );
+    m_cancelExportBtn->setVisible( true );
+    setProgressRows( records );
 
-    QVector<sicnu::outputs::OutputRecord> selected{ *record };
     auto cancel = m_exportCancel;
     auto *watcher = new QFutureWatcher<sicnu::outputs::ExportResult>( this );
     connect( watcher, &QFutureWatcher<sicnu::outputs::ExportResult>::finished, this,
              &ResultsPanelWidget::onExportFinished );
     watcher->setFuture( QtConcurrent::run(
-        [selected, dest, cancel]() {
+        [records, dest, cancel]() {
             sicnu::outputs::ExportOptions options;
             options.shouldStop = [cancel]() { return cancel->load(); };
-            return sicnu::outputs::exportOutputsToDirectory( std::vector<sicnu::outputs::OutputRecord>( selected.cbegin(), selected.cend() ),
-                                                             dest.toStdString(), options );
+            return sicnu::outputs::exportOutputsToDirectory(
+                std::vector<sicnu::outputs::OutputRecord>( records.cbegin(), records.cend() ),
+                dest.toStdString(), options );
         } ) );
+    return true;
+}
+
+bool ResultsPanelWidget::startExportToDirectory( const QVector<sicnu::outputs::OutputRecord> &records,
+                                                 const QString &destDir )
+{
+    return launchExport( records, destDir, /*fromDrop=*/true );
+}
+
+void ResultsPanelWidget::setProgressRows( const QVector<sicnu::outputs::OutputRecord> &records )
+{
+    m_progressList->clear();
+    for ( const sicnu::outputs::OutputRecord &record : records )
+    {
+        auto *item = new QListWidgetItem(
+            tr( "%1 — waiting" ).arg( QString::fromStdString( record.displayName ) ),
+            m_progressList );
+        item->setData( Qt::UserRole, QString::fromStdString( record.assetId ) );
+    }
+    m_progressList->setVisible( true );
+    m_exportStatusLabel->setText( tr( "Exporting %1 artifact(s)…" ).arg( records.size() ) );
+}
+
+void ResultsPanelWidget::updateProgressFromResult( const sicnu::outputs::ExportResult &result )
+{
+    for ( int row = 0; row < m_progressList->count(); ++row )
+    {
+        QListWidgetItem *item = m_progressList->item( row );
+        const QString assetId = item->data( Qt::UserRole ).toString();
+        for ( const sicnu::outputs::ExportEntry &entry : result.entries )
+        {
+            if ( QString::fromStdString( entry.assetId ) != assetId )
+                continue;
+            QString state;
+            if ( entry.ok )
+                state = tr( "exported (%1 bytes)" ).arg( entry.bytes );
+            else if ( entry.error == "cancelled" )
+                state = tr( "cancelled" );
+            else
+                state = tr( "failed: %1" ).arg( QString::fromStdString( entry.error ) );
+            const QString base = item->text().section( QStringLiteral( " — " ), 0, 0 );
+            item->setText( base + QStringLiteral( " — " ) + state );
+            break;
+        }
+    }
+    switch ( result.status )
+    {
+        case sicnu::outputs::ExportStatus::Success:
+            m_exportStatusLabel->setText( tr( "Export finished: %1 copied." ).arg( result.copied ) );
+            break;
+        case sicnu::outputs::ExportStatus::Partial:
+            m_exportStatusLabel->setText( tr( "Export partial: %1 copied, %2 missing." )
+                                              .arg( result.copied )
+                                              .arg( result.missing ) );
+            break;
+        default:
+            m_exportStatusLabel->setText( tr( "Export failed: %1" )
+                                              .arg( QString::fromStdString( result.error ) ) );
+            break;
+    }
+}
+
+bool ResultsPanelWidget::eventFilter( QObject *watched, QEvent *event )
+{
+    if ( m_dropZone && watched == m_dropZone )
+    {
+        if ( event->type() == QEvent::DragEnter )
+        {
+            auto *dragEvent = static_cast<QDragEnterEvent *>( event );
+            const QMimeData *mime = dragEvent->mimeData();
+            if ( mime && mime->hasUrls() && mime->urls().size() == 1 && mime->urls().first().isLocalFile() )
+            {
+                dragEvent->acceptProposedAction();
+                return true;
+            }
+            if ( mime && mime->hasFormat( QString::fromLatin1( kOutputRecordsMimeType ) ) )
+            {
+                // Dragging outputs ONTO the zone has no destination folder —
+                // guide instead of guessing one.
+                m_dropZoneLabel->setText( tr( "Drag output rows OUT to your file manager; drop a FOLDER here to export into it." ) );
+                dragEvent->ignore();
+                return true;
+            }
+            return false;
+        }
+        if ( event->type() == QEvent::DragLeave )
+        {
+            m_dropZoneLabel->setText(
+                tr( "Drop a folder here to export the selection (rows also drag into your file manager)." ) );
+            return false;
+        }
+        if ( event->type() == QEvent::Drop )
+        {
+            auto *dropEvent = static_cast<QDropEvent *>( event );
+            const QMimeData *mime = dropEvent->mimeData();
+            m_dropZoneLabel->setText(
+                tr( "Drop a folder here to export the selection (rows also drag into your file manager)." ) );
+            if ( !mime || !mime->hasUrls() || mime->urls().size() != 1 || !mime->urls().first().isLocalFile() )
+                return false;
+            const QString target = mime->urls().first().toLocalFile();
+            if ( !QFileInfo( target ).isDir() )
+            {
+                m_exportStatusLabel->setText( tr( "Drop target is not a folder: %1" ).arg( target ) );
+                dropEvent->ignore();
+                return true;
+            }
+            // The export publishes atomically via a staging-directory RENAME,
+            // which requires the destination NOT to exist — a dropped folder
+            // therefore receives a fresh child directory named after the
+            // drop time. The child inherits the folder's containment, so a
+            // drop inside the governed tree still refuses in the core.
+            const QString exportDir =
+                target + QStringLiteral( "/outputs-export-" ) +
+                QDateTime::currentDateTime().toString( QStringLiteral( "yyyyMMdd-HHmmss" ) );
+            QVector<sicnu::outputs::OutputRecord> records;
+            if ( const sicnu::outputs::OutputRecord *record = selectedRecord() )
+                records.push_back( *record );
+            else
+                records = m_lastRecords;
+            if ( records.isEmpty() )
+            {
+                m_exportStatusLabel->setText( tr( "No outputs to export." ) );
+                dropEvent->ignore();
+                return true;
+            }
+            if ( !launchExport( records, exportDir, /*fromDrop=*/true ) )
+            {
+                m_exportStatusLabel->setText( tr( "An export is already running." ) );
+                dropEvent->ignore();
+                return true;
+            }
+            dropEvent->acceptProposedAction();
+            return true;
+        }
+    }
+    return QWidget::eventFilter( watched, event );
+}
+
+QWidget *ResultsPanelWidget::exportDropZoneForTest() const
+{
+    return m_dropZone;
+}
+
+QWidget *ResultsPanelWidget::exportProgressListForTest() const
+{
+    return m_progressList;
+}
+
+OutputPreviewWidget *ResultsPanelWidget::previewWidgetForTest() const
+{
+    return m_preview;
 }
 
 void ResultsPanelWidget::onExportFinished()
@@ -285,14 +515,19 @@ void ResultsPanelWidget::onExportFinished()
     watcher->deleteLater();
     m_exportRunning = false;
     m_exportBtn->setText( tr( "Export / download…" ) );
+    if ( m_cancelExportBtn )
+        m_cancelExportBtn->setVisible( false );
     const sicnu::outputs::ExportResult result = watcher->result();
+    updateProgressFromResult( result );
     if ( result.status == sicnu::outputs::ExportStatus::InvalidDestination ||
          result.status == sicnu::outputs::ExportStatus::IoError ||
          result.status == sicnu::outputs::ExportStatus::TooLarge )
     {
         // TooLarge included: nothing was written (budget pre-check), so there
         // is no destination to announce — never shape this as a success.
-        QMessageBox::warning( this, tr( "Export" ), QString::fromStdString( result.error ) );
+        // Drop-initiated runs report inline only (m_exportFromDrop).
+        if ( !m_exportFromDrop )
+            QMessageBox::warning( this, tr( "Export" ), QString::fromStdString( result.error ) );
         return;
     }
     const QString dest =
@@ -304,10 +539,11 @@ void ResultsPanelWidget::onExportFinished()
         const bool cancelled = std::any_of(
             result.entries.cbegin(), result.entries.cend(),
             []( const sicnu::outputs::ExportEntry &entry ) { return entry.error == "cancelled"; } );
-        QMessageBox::information(
-            this, tr( "Export" ),
-            cancelled ? tr( "Export cancelled — already copied files are in the destination; see manifest.json." )
-                      : tr( "Export finished with missing entries; see manifest.json." ) );
+        if ( !m_exportFromDrop )
+            QMessageBox::information(
+                this, tr( "Export" ),
+                cancelled ? tr( "Export cancelled — already copied files are in the destination; see manifest.json." )
+                          : tr( "Export finished with missing entries; see manifest.json." ) );
     }
 }
 

@@ -21922,3 +21922,25 @@ target_include_directories(test_output_export_split_resume PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 sicnu_discover_tests(test_output_export_split_resume TEST_PREFIX "test_output_export_split_resume::")
+
+# Outputs management phase-2 (GOAL 05 二期 / WP-D): Dock outputs panel
+# preview (raster thumbnail + read-only text view), row drag payload and the
+# drop-to-export flow (governed-tree refusal, cooperative cancel, progress
+# list). Offscreen; same recipe as test_results_panel.
+qt_add_executable(test_results_panel_preview_dnd test_results_panel_preview_dnd.cpp)
+target_link_libraries(test_results_panel_preview_dnd PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  sicnu_agent
+  sicnu_data
+  sicnu_processing
+  GDAL::GDAL
+)
+target_include_directories(test_results_panel_preview_dnd PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_results_panel_preview_dnd TEST_PREFIX "test_results_panel_preview_dnd::" TIMEOUT 300)

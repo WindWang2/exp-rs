@@ -14,7 +14,9 @@ Left:   数据管理 (Data assets) | 工作区治理 (Results & governance) | �
 Center: Map canvas / Layout studio / primary work areas (classification, OBIA, georeferencer)
 Right:  one shared tab group: 处理工具箱, inspector docks (识别/光谱/拉伸),
         任务 panel, 流程 editor, AI Copilot (页签: 对话 / 产物 OutputsTab —
-        生成产物按运行分组, 上图/打开文件夹/导出/复制路径/丢弃),
+        生成产物按运行分组, 上图/打开文件夹/导出/复制路径/丢弃,
+        右栏预览 (栅格缩略图 ≤512 px / JSON 只读文本框),
+        行可拖出到资源管理器, 面板底部导出拖放区+进度列表+取消),
         时序/数据集/模型/实验/制图/视觉分析
 Bottom: 任务中心 (RsJobPanel) | 系统日志
 ```
@@ -128,6 +130,33 @@ Authoritative path: `UI → TaskCenter → JobEngine → RSOperator → kernel`.
   from the ADR 0108 `onResult` seam — the shared view is for hosts that
   otherwise only show raw JSON. New dialogs should not hand-roll a generic
   "success" presentation when `RsResultSummary` fits.
+
+### 5.1 Outputs panel preview / drag-drop (outputs phase 2, WP D)
+
+The AI Copilot `产物 OutputsTab` (ResultsPanelWidget) adds, beside the five
+phase-1 actions:
+
+- **Preview pane** (`OutputPreviewWidget`, right side of the tree splitter):
+  raster artifacts render a thumbnail ≤ 512 px generated OFF the GUI thread
+  (GDAL downsampled read with contrast stretch, ≤ 2 s/file budget); JSON/
+  report/text artifacts render a bounded (≤ 256 KiB) READ-ONLY **plain
+  text** view — never rich text/HTML, so file content has no rendering or
+  injection surface. Other kinds show a placeholder. Records are copied by
+  value into the async thumbnail job (review rule: no bare pointers across
+  async paths); a selection change bumps a generation counter and stale
+  results are dropped.
+- **Drag out**: artifact rows are draggable (`application/x-sicnu-output-
+  records` JSON payload + `text/uri-list` of the governed paths), so any
+  desktop file manager copies the files natively.
+- **Drop-to-export**: dropping a FOLDER onto the panel's drop zone exports
+  the current selection (or every listed output when nothing is selected)
+  into it — the drop is the explicit user-given destination. The export
+  core's governed-tree overlap refusal (D-017 — never re-implemented at the
+  UI) rejects folders inside the asset tree and the refusal is surfaced in
+  the status label. Progress: one row per artifact in the progress list
+  (waiting → exported / cancelled / failed:reason), with a **Cancel**
+  button driving the cooperative stop flag. Records ride the worker BY
+  VALUE; results return through a queued connection.
 
 ## 6. Design tokens
 

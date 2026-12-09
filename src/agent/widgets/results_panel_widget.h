@@ -18,14 +18,17 @@
 #include <memory>
 
 class QComboBox;
+class QFrame;
 class QLabel;
 class QLineEdit;
+class QListWidget;
 class QPushButton;
 class QTreeView;
 
 namespace sicnu::agent
 {
 
+class OutputPreviewWidget;
 class ResultsPanelModel;
 
 class ResultsPanelWidget : public QWidget
@@ -53,6 +56,21 @@ class ResultsPanelWidget : public QWidget
     /// downstream lineage (discard disabled). Exposed for tests.
     bool selectionIsLineageReferenced() const;
 
+    // ── Phase-2 (WP D): preview + drag-drop export seams ─────────────────
+    /// Starts an export of `records` into `destDir` exactly like a drop does
+    /// (worker thread, cooperative cancel, per-entry progress list). Returns
+    /// false when an export is already running. The destination must be an
+    /// explicit path outside the governed tree — the export core refuses
+    /// overlap (InvalidDestination) and the UI surfaces the refusal.
+    bool startExportToDirectory( const QVector<sicnu::outputs::OutputRecord> &records,
+                                 const QString &destDir );
+    /// Test seams: the drag/drop zone frame, the progress list and the
+    /// preview pane.
+    QWidget *exportDropZoneForTest() const;
+    QWidget *exportProgressListForTest() const;
+    OutputPreviewWidget *previewWidgetForTest() const;
+    bool exportRunningForTest() const { return m_exportRunning; }
+
   signals:
     /// The dock relays this through its existing showResultOnMapRequested.
     void showOnMapRequested( const QString &assetId );
@@ -68,10 +86,23 @@ class ResultsPanelWidget : public QWidget
     void onCopyPath();
     void onDiscard();
 
+  protected:
+    /// Phase-2 (WP D): intercepts DragEnter/Drop on the export drop zone
+    /// (drag from the tree with kOutputRecordsMimeType or a folder URL from
+    /// the file manager). Off-root drops are refused with a message.
+    bool eventFilter( QObject *watched, QEvent *event ) override;
+
   private:
     QVector<sicnu::outputs::OutputRecord> collectRecords() const;
     const sicnu::outputs::OutputRecord *selectedRecord() const;
     void updateActionStates();
+    /// Shared worker entry: fails fast while a run is active; the worker
+    /// holds records BY VALUE (review rule: async paths never capture bare
+    /// pointers) and reports back through the queued watcher.
+    bool launchExport( const QVector<sicnu::outputs::OutputRecord> &records,
+                       const QString &dest, bool fromDrop );
+    void setProgressRows( const QVector<sicnu::outputs::OutputRecord> &records );
+    void updateProgressFromResult( const sicnu::outputs::ExportResult &result );
 
     ResultsPanelModel *m_model = nullptr;
     QPointer<QTreeView> m_tree;
@@ -84,6 +115,13 @@ class ResultsPanelWidget : public QWidget
     QPointer<QPushButton> m_copyPathBtn;
     QPointer<QPushButton> m_discardBtn;
     QPointer<QLabel> m_summaryLabel;
+    /// Phase-2 (WP D): preview pane, export drop zone + progress list.
+    OutputPreviewWidget *m_preview = nullptr;
+    QPointer<QFrame> m_dropZone;
+    QPointer<QLabel> m_dropZoneLabel;
+    QPointer<QListWidget> m_progressList;
+    QPointer<QLabel> m_exportStatusLabel;
+    QPointer<QPushButton> m_cancelExportBtn;
     class QTimer *m_refreshDebounce = nullptr;
     QVector<sicnu::outputs::OutputRecord> m_lastRecords;
     /// Export worker state: one run at a time; the cancel flag is cooperative
@@ -91,6 +129,11 @@ class ResultsPanelWidget : public QWidget
     /// queued connection so no GUI touch happens off the GUI thread.
     std::shared_ptr<std::atomic_bool> m_exportCancel;
     bool m_exportRunning = false;
+    /// True when the running export was started by a drop/startExportToDirectory
+    /// call: its outcome surfaces ONLY in the inline status label — modal
+    /// message boxes would block unattended/headless flows and the drop
+    /// gesture already carries an inline report surface.
+    bool m_exportFromDrop = false;
 };
 
 } // namespace sicnu::agent
