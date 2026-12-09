@@ -298,6 +298,13 @@ bool parseStacItem( const Json::Value &feature, StacItem *out, QString *error,
                  .arg( item.id );
     return false;
   }
+  if ( !parseAcquisitionTime( item.datetime ).valid )
+  {
+    if ( error )
+      *error = QStringLiteral( "STAC item '%1' has an unparseable properties.datetime '%2'" )
+                 .arg( item.id, item.datetime );
+    return false;
+  }
   item.platform = propertiesString( feature["properties"], "platform" );
   item.processingLevel = propertiesString( feature["properties"], "s2:processing_level" );
   if ( item.processingLevel.isEmpty() )
@@ -449,6 +456,7 @@ QVector<StacItem> filterStacItems( const QVector<StacItem> &items, const QString
     };
     const int sep = datetime.indexOf( QLatin1Char( '/' ) );
     QDateTime start, end;
+    bool endExclusive = false;
     bool filterOk = true;
     if ( sep >= 0 )
     {
@@ -473,6 +481,7 @@ QVector<StacItem> filterStacItems( const QVector<StacItem> &items, const QString
           // A date-only end bound includes that whole calendar day
           // (half-open [start, next-midnight], matching the single-date path).
           end = parsed.wholeDay ? parsed.dt.addDays( 1 ) : parsed.dt;
+          endExclusive = parsed.wholeDay;
       }
     }
     else
@@ -481,6 +490,7 @@ QVector<StacItem> filterStacItems( const QVector<StacItem> &items, const QString
       filterOk = parsed.dt.isValid();
       start = parsed.dt;
       end = parsed.wholeDay ? parsed.dt.addDays( 1 ) : parsed.dt;
+      endExclusive = parsed.wholeDay;
     }
     if ( !filterOk )
     {
@@ -492,15 +502,18 @@ QVector<StacItem> filterStacItems( const QVector<StacItem> &items, const QString
       QVector<StacItem> byDate;
       for ( const StacItem &item : filtered )
       {
-        QDateTime t = QDateTime::fromString( item.datetime, Qt::ISODateWithMs );
-        if ( !t.isValid() )
-          t = QDateTime::fromString( item.datetime, Qt::ISODate );
-        if ( !t.isValid() )
+        const AcquisitionTime parsedTime = parseAcquisitionTime( item.datetime );
+        if ( !parsedTime.valid )
           continue;
-        if ( start.isValid() && t < start )
+        const qint64 t = parsedTime.epochMillis;
+        if ( start.isValid() && t < start.toMSecsSinceEpoch() )
           continue;
-        if ( end.isValid() && t > end )
-          continue;
+        if ( end.isValid() )
+        {
+          const qint64 endMs = end.toMSecsSinceEpoch();
+          if ( endExclusive ? t >= endMs : t > endMs )
+            continue;
+        }
         byDate.append( item );
       }
       filtered = byDate;
@@ -550,14 +563,12 @@ QVector<StacItem> filterStacItems( const QVector<StacItem> &items, const QString
   // Chronological sort (missing datetimes last, id tie-break).
   std::stable_sort( filtered.begin(), filtered.end(),
                     []( const StacItem &a, const StacItem &b ) {
-                      const QDateTime ta = QDateTime::fromString( a.datetime, Qt::ISODateWithMs );
-                      const QDateTime tb = QDateTime::fromString( b.datetime, Qt::ISODateWithMs );
-                      const bool va = ta.isValid();
-                      const bool vb = tb.isValid();
-                      if ( va != vb )
-                        return va;
-                      if ( va && ta != tb )
-                        return ta < tb;
+                      const AcquisitionTime ta = parseAcquisitionTime( a.datetime );
+                      const AcquisitionTime tb = parseAcquisitionTime( b.datetime );
+                      if ( ta.valid != tb.valid )
+                        return ta.valid;
+                      if ( ta.valid && ta.epochMillis != tb.epochMillis )
+                        return ta.epochMillis < tb.epochMillis;
                       return a.id < b.id;
                     } );
 

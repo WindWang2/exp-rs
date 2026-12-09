@@ -973,3 +973,12 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   affected production translation units direct compile-checked; integration
   renamed a C++20 keyword-colliding local in `grader_types.cpp`. The Windows
   native file has no Linux compile object and remains inspection-only.
+
+## W4 processing algorithms behavioral batch (2026-12-08)
+
+- W4-44: 45 rows exact (30 fixed, 6 deferred, 4 cross-file, 5 none);
+  narrow behavioral regression passed 74 assertions / 10 cases. Integration
+  created a narrow algorithm lane that avoids unrelated in-flight provider
+  edits, corrected the test's UTF-8 needle decoding and stale config field,
+  and fixed a real modality-inference bug: bare `DEM` now requires token
+  boundaries so `TanDEM-X` is not misclassified as elevation.

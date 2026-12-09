@@ -56,7 +56,7 @@ bool fuseScores( const float *scores, const uint8_t *valid, int width, int heigh
             const size_t p = static_cast<size_t>( y ) * width + x;
             const float self = scores[p];
             const bool selfValid =
-                valid ? ( valid[p] != 0 ) : std::isfinite( self );
+                std::isfinite( self ) && ( !valid || valid[p] != 0 );
             if ( !selfValid )
             {
                 result->fused[p] = std::numeric_limits<float>::quiet_NaN();
@@ -79,7 +79,7 @@ bool fuseScores( const float *scores, const uint8_t *valid, int width, int heigh
                 {
                     const size_t q = static_cast<size_t>( wy ) * width + wx;
                     const float v = scores[q];
-                    const bool qValid = valid ? ( valid[q] != 0 ) : std::isfinite( v );
+                    const bool qValid = std::isfinite( v ) && ( !valid || valid[q] != 0 );
                     if ( !qValid )
                         continue;
                     double w = 1.0;

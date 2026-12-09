@@ -821,9 +821,25 @@ bool TerrainAnalysis::hillshadeMultidirectional( const float *dem, float *out, i
     // evidence on an axis (PROC-A2-4) and that direction returns nodata —
     // such a pixel has no full 8-direction mean and carries nodata too.
     std::vector<unsigned char> valid( n, 1 );
-    for ( size_t i = 0; i < n; ++i )
-        if ( dem[i] == nodata || !std::isfinite( dem[i] ) )
-            valid[i] = 0;
+    auto invalidDem = [nodata]( float v ) { return v == nodata || !std::isfinite( v ); };
+    auto insideValue = [&]( int r, int c ) {
+        if ( r < 0 || r >= height || c < 0 || c >= width )
+            return nodata;
+        return dem[static_cast<size_t>( r ) * width + c];
+    };
+    for ( int r = 0; r < height; ++r )
+    {
+        for ( int c = 0; c < width; ++c )
+        {
+            const size_t i = static_cast<size_t>( r ) * width + c;
+            const bool horizontalEvidence = !invalidDem( insideValue( r, c - 1 ) )
+                                            || !invalidDem( insideValue( r, c + 1 ) );
+            const bool verticalEvidence = !invalidDem( insideValue( r - 1, c ) )
+                                          || !invalidDem( insideValue( r + 1, c ) );
+            if ( invalidDem( dem[i] ) || !horizontalEvidence || !verticalEvidence )
+                valid[i] = 0;
+        }
+    }
     // Accumulating mean: the output must start from zero — streaming callers
     // reuse one product buffer across tiles, so a pre-zeroed assumption would
     // silently mix previous tiles into the result.
@@ -836,12 +852,8 @@ bool TerrainAnalysis::hillshadeMultidirectional( const float *dem, float *out, i
             return false;
         for ( size_t i = 0; i < n; ++i )
         {
-            if ( !valid[i] )
-                continue;
-            if ( shade[i] == nodata )
-                valid[i] = 0; // a direction without evidence voids the mean
-            else
-                out[i] += shade[i] / 8.0f;
+            if ( valid[i] )
+                out[i] += shade[i] / 8.0f; // evidence was evaluated independently of nodata
         }
     }
     for ( size_t i = 0; i < n; ++i )

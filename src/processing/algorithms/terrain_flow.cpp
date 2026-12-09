@@ -302,6 +302,12 @@ bool watershedLabels( const float *dir, int width, int height,
     if ( dir == nullptr || labels == nullptr || width <= 0 || height <= 0 )
         return false;
     const size_t n = static_cast<size_t>( width ) * height;
+    for ( const auto &pourPoint : pourPoints )
+    {
+        if ( pourPoint.first < 0 || pourPoint.second < 0 ||
+             pourPoint.first >= width || pourPoint.second >= height )
+            return false; // validate before mutating labels (stronger failure atomicity)
+    }
     labels->assign( n, 0.0f );
     if ( pourPoints.empty() )
         return true;
@@ -315,8 +321,6 @@ bool watershedLabels( const float *dir, int width, int height,
     {
         const int px = pourPoints[k].first;
         const int py = pourPoints[k].second;
-        if ( px < 0 || py < 0 || px >= width || py >= height )
-            return false;
         const size_t idx = static_cast<size_t>( py ) * width + px;
         if ( ( *labels )[idx] == 0.0f ) // duplicate pour points keep their first label
         {

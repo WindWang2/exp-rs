@@ -122,10 +122,12 @@ std::vector<float> whittakerSmooth( const std::vector<float> &y, const std::vect
 
     const std::vector<double> weights = effectiveWeights( y, w );
 
-    // Documented contract: no finite sample -> no fit -> all-NaN (same size).
-    const bool anyFinite = std::any_of( weights.begin(), weights.end(),
-                                        []( double v ) { return v > 0.0; } );
-    if ( !anyFinite )
+    // Documented contract: insufficient positive-weight samples -> no fit ->
+    // all-NaN (same size). d=2 needs two anchors to separate data from the
+    // unpenalized linear component; d=1 needs one.
+    const std::size_t positiveWeights = static_cast<std::size_t>(
+        std::count_if( weights.begin(), weights.end(), []( double v ) { return v > 0.0; } ) );
+    if ( positiveWeights < static_cast<std::size_t>( d ) )
         return std::vector<float>( n, kNan );
 
     // Assemble A = W + λDᵀD band entries (Eilers' pentadiagonal pattern).
@@ -167,7 +169,7 @@ std::vector<float> whittakerSmooth( const std::vector<float> &y, const std::vect
 
     std::vector<float> z;
     if ( !bandedCholeskySolve( diag, subA, subB, d, rhs, z ) )
-        return {};
+        return std::vector<float>( n, kNan );
     return z;
 }
 

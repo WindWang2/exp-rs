@@ -3,6 +3,7 @@
 
 #include <QCryptographicHash>
 #include <QHash>
+#include <QRegularExpression>
 
 namespace sicnu::temporal
 {
@@ -74,35 +75,26 @@ Modality inferModalityFromClues( const QString &platform,
                                  const QStringList &bandRoles )
 {
   const QString combined = QStringLiteral( "%1 %2" ).arg( platform, sensor ).toUpper();
-  // "ALOS" is a substring of "ALOS WORLD 3D". Those DEM names have to win
-  // before the SAR token scan, or the DEM is classified as SAR.
-  if ( combined.contains( QLatin1String( "ALOS WORLD 3D" ) )
-       || combined.contains( QLatin1String( "AW3D" ) ) )
-    return Modality::Dem;
-  // SAR platforms / sensors first: their band roles overlap with nothing else.
-  if ( combined.contains( QLatin1String( "SENTINEL-1" ) ) || combined.contains( QLatin1String( "SENTINEL 1" ) ) ||
-       combined.contains( QLatin1String( "S1A" ) ) || combined.contains( QLatin1String( "S1B" ) ) ||
-       combined.contains( QLatin1String( "S1C" ) ) || combined.contains( QLatin1String( "ALOS" ) ) ||
-       combined.contains( QLatin1String( "TERRASAR" ) ) || combined.contains( QLatin1String( "TANDEM-X" ) ) ||
-       combined.contains( QLatin1String( "RADARSAT" ) ) || combined.contains( QLatin1String( "SENTINEL-1" ) ) ||
-       combined.contains( QLatin1String( "SAR" ) ) || combined.contains( QLatin1String( "ERS-1" ) ) ||
-       combined.contains( QLatin1String( "ERS-2" ) ) || combined.contains( QLatin1String( "ENVISAT" ) ) ||
-       combined.contains( QLatin1String( "GAOFEN-3" ) ) || combined.contains( QLatin1String( "GF-3" ) ) ||
-       combined.contains( QLatin1String( "LT-1" ) ) )
-    return Modality::Sar;
-  if ( combined.contains( QLatin1String( "DEM" ) ) || combined.contains( QLatin1String( "COPERNICUS DEM" ) ) ||
-       combined.contains( QLatin1String( "SRTM" ) ) || combined.contains( QLatin1String( "ASTER GDEM" ) ) ||
-       combined.contains( QLatin1String( "ALOS WORLD 3D" ) ) || combined.contains( QLatin1String( "AW3D" ) ) ||
-       combined.contains( QLatin1String( "NASADEM" ) ) )
-    return Modality::Dem;
+
+  // Measurement clues are stronger than platform names: one platform can
+  // publish optical, SAR and DEM products (ALOS, Envisat, TanDEM-X). Decide
+  // from the observed bands/radiometric state first, then use platform names
+  // only as the fallback heuristic.
   for ( const QString &role : bandRoles )
   {
     const QString r = role.toLower();
     if ( r == QLatin1String( "vv" ) || r == QLatin1String( "vh" ) || r == QLatin1String( "hh" ) ||
-         r == QLatin1String( "hv" ) )
+         r == QLatin1String( "hv" ) || r == QLatin1String( "co-pol" ) ||
+         r == QLatin1String( "cross-pol" ) )
       return Modality::Sar;
     if ( r == QLatin1String( "elevation" ) )
       return Modality::Dem;
+    if ( r == QLatin1String( "blue" ) || r == QLatin1String( "green" ) ||
+         r == QLatin1String( "red" ) || r == QLatin1String( "red_edge" ) ||
+         r == QLatin1String( "nir" ) || r == QLatin1String( "swir1" ) ||
+         r == QLatin1String( "swir2" ) || r == QLatin1String( "pan" ) ||
+         r == QLatin1String( "thermal" ) )
+      return Modality::Optical;
   }
   const QString state = radiometricState.toLower();
   if ( state.contains( QLatin1String( "sigma" ) ) || state.contains( QLatin1String( "gamma" ) ) ||
@@ -114,6 +106,33 @@ Modality inferModalityFromClues( const QString &platform,
        state == QLatin1String( "surface_reflectance" ) || state == QLatin1String( "brightness_temperature" ) ||
        state == QLatin1String( "radiance" ) )
     return Modality::Optical;
+
+  // Product-level DEM tokens outrank SAR platform names. In particular
+  // TanDEM-X is a SAR mission whose widely distributed elevation product is
+  // still a DEM observation.
+  // Match DEM as a token, not as an arbitrary substring: TanDEM-X embeds
+  // the letters DEM but is a SAR mission unless its product/roles say otherwise.
+  const bool standaloneDem = QRegularExpression(
+    QStringLiteral( "(^|[^A-Z0-9])DEM([^A-Z0-9]|$)" ) ).match( combined ).hasMatch();
+  if ( combined.contains( QLatin1String( "ALOS WORLD 3D" ) )
+       || combined.contains( QLatin1String( "AW3D" ) )
+       || combined.contains( QLatin1String( "COPERNICUS DEM" ) )
+       || combined.contains( QLatin1String( "ASTER GDEM" ) )
+       || combined.contains( QLatin1String( "NASADEM" ) )
+       || combined.contains( QLatin1String( "SRTM" ) )
+       || standaloneDem )
+    return Modality::Dem;
+
+  if ( combined.contains( QLatin1String( "SENTINEL-1" ) ) || combined.contains( QLatin1String( "SENTINEL 1" ) ) ||
+       combined.contains( QLatin1String( "S1A" ) ) || combined.contains( QLatin1String( "S1B" ) ) ||
+       combined.contains( QLatin1String( "S1C" ) ) || combined.contains( QLatin1String( "ALOS" ) ) ||
+       combined.contains( QLatin1String( "TERRASAR" ) ) || combined.contains( QLatin1String( "TANDEM-X" ) ) ||
+       combined.contains( QLatin1String( "RADARSAT" ) ) ||
+       combined.contains( QLatin1String( "SAR" ) ) || combined.contains( QLatin1String( "ERS-1" ) ) ||
+       combined.contains( QLatin1String( "ERS-2" ) ) || combined.contains( QLatin1String( "ENVISAT" ) ) ||
+       combined.contains( QLatin1String( "GAOFEN-3" ) ) || combined.contains( QLatin1String( "GF-3" ) ) ||
+       combined.contains( QLatin1String( "LT-1" ) ) )
+    return Modality::Sar;
   return Modality::Unknown;
 }
 

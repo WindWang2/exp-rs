@@ -200,6 +200,51 @@ function(sicnu_add_source_contract_test NAME)
   sicnu_discover_tests(${NAME} TEST_PREFIX "${NAME}::")
 endfunction()
 
+# W4-44 processing-algorithms narrow lane. The generic processing target links
+# the monolithic processing library, which makes a completed algorithm cluster
+# hostage to unrelated in-flight provider edits. This lane compiles only the
+# algorithm units exercised by the behavioral cases; section GC keeps unused
+# sibling functions in those units from dragging in the rest of processing.
+function(sicnu_add_w4_44_algorithm_test NAME)
+  add_executable(${NAME}
+    ${NAME}.cpp
+    ${CMAKE_SOURCE_DIR}/src/processing/algorithms/spectral_spatial_fusion.cpp
+    ${CMAKE_SOURCE_DIR}/src/processing/algorithms/terrain_analysis.cpp
+    ${CMAKE_SOURCE_DIR}/src/processing/algorithms/temporal/spatiotemporal_contracts.cpp
+    ${CMAKE_SOURCE_DIR}/src/processing/algorithms/temporal/temporal_collection.cpp
+    ${CMAKE_SOURCE_DIR}/src/processing/algorithms/temporal/temporal_stac_adapter.cpp
+    ${CMAKE_SOURCE_DIR}/src/processing/algorithms/temporal_smoothing.cpp
+    ${CMAKE_SOURCE_DIR}/src/processing/algorithms/trend_analysis.cpp
+    ${CMAKE_SOURCE_DIR}/src/processing/gdal/gdal_dataset_wrapper.cpp
+    ${CMAKE_SOURCE_DIR}/src/processing/framework/input_validator.cpp
+    ${CMAKE_SOURCE_DIR}/src/processing/algorithms/temporal/temporal_time.cpp
+    ${CMAKE_SOURCE_DIR}/src/data/providers/gdal_raster_source_provider.cpp
+  )
+  target_link_libraries(${NAME} PRIVATE
+    Catch2::Catch2WithMain
+    Qt6::Core
+    GDAL::GDAL
+    qgis_core
+    Sicnu::Geospatial
+  )
+  sicnu_link_jsoncpp(${NAME})
+  target_include_directories(${NAME} PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}/src/core
+    ${CMAKE_SOURCE_DIR}/src/processing
+    ${CMAKE_BINARY_DIR}
+    ${CMAKE_BINARY_DIR}/src/core
+  )
+  target_compile_definitions(${NAME} PRIVATE
+    CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+  )
+  if(UNIX AND NOT APPLE)
+    target_compile_options(${NAME} PRIVATE -ffunction-sections -fdata-sections)
+    target_link_options(${NAME} PRIVATE -Wl,--gc-sections)
+  endif()
+  sicnu_discover_tests(${NAME} TEST_PREFIX "${NAME}::")
+endfunction()
+
 # Geospatial I/O Foundation 4.0: light test executables. Links only
 # Catch2 + sicnu_geospatial (GDAL + jsoncpp transitively) — no Qt, no QGIS —
 # so the I/O contract suites build and run without the full vendored chain.
@@ -22574,6 +22619,8 @@ foreach(_sicnu_w4_production_test IN ITEMS
       sicnu_add_io_test(${_sicnu_w4_production_test})
     elseif(_sicnu_w4_production_test MATCHES "^(test_mixed_swarm_w4_23|test_mixed_swarm_w4_24|test_mixed_swarm_w4_38|test_operators_swarm_w4_39|test_processing_swarm_w4_42|test_mixed_swarm_w4_34|test_mixed_swarm_w4_41|test_processing_swarm_w4_43|test_mixed_swarm_w4_51)$")
       sicnu_add_source_contract_test(${_sicnu_w4_production_test})
+    elseif(_sicnu_w4_production_test STREQUAL "test_processing_swarm_w4_44")
+      sicnu_add_w4_44_algorithm_test(${_sicnu_w4_production_test})
     elseif(_sicnu_w4_production_test STREQUAL "test_mixed_swarm_w4_30")
       sicnu_add_science_contract_test(${_sicnu_w4_production_test})
     else()

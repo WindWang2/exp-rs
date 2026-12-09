@@ -45,9 +45,10 @@ enum class Modality : quint8
 Modality modalityFromString( const QString &token );
 QString modalityToString( Modality modality );
 
-/// Normalizes a polarization token to the canonical upper-case form
-/// ("vv" → "VV", "vh" → "VH", "co-pol" keeps its vocabulary shape).
-/// Returns a normalized copy; unknown tokens are upper-cased best effort.
+/// Normalizes a polarization token to the canonical vocabulary: channel
+/// polarizations are upper-case ("vv" → "VV", "vh" → "VH"), while the
+/// aggregate roles use their lower-case vocabulary shape ("co-pol",
+/// "cross-pol"). Unknown tokens are upper-cased best effort.
 QString normalizePolarization( const QString &token );
 QStringList normalizePolarizations( const QStringList &tokens );
 
@@ -76,7 +77,7 @@ struct ObservationContract
   QString processingLevel;
   AcquisitionTime time;
   QStringList bandRoles;        ///< declared roles (overrides keys + declared list, deduped, input order)
-  QStringList polarizations;    ///< normalized (upper case)
+  QStringList polarizations;    ///< normalized canonical vocabulary (VV/VH/HH/HV, co-pol/cross-pol)
   std::map<QString, int> bandOverrides;  ///< role id → 1-based band (as declared)
   QString radiometricState;
   double resolutionMeters = 0.0;
