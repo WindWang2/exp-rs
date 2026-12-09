@@ -3,6 +3,140 @@
 > 生成时间：2026-12-04（本地会话）
 > 分支：`merge/all-open-prs-20261203`　PR：**#2259**
 > 最新 head：`425d6338`（本文档提交后 +1 个 docs 提交）
+> 更新：2026-12-09（第二轮。现状见下一节；「附」之后是 #2259 的原始记录，保留备查）
+
+## 2026-12-09 现状（第二轮：9 个待合的 open PR）
+
+- 用户已明确：**无需等待 CI**，状态记录于此。
+- 目标：把下面 9 个 open PR 合入 master，并让 master 的必需检查重新可信。
+- 路线图与实现计划在主工作树 `docs/superpowers/`（未跟踪、未提交）：
+  `specs/2026-12-09-land-then-harden-roadmap.md` 和 4 个 `plans/2026-12-09-*.md`。
+  路线图 §8 列了 5 个待用户决定的点（D1–D5），未表态时按表里的建议值。
+
+### 基线
+
+- `origin/master` = `2ce21996`（2026-12-07，PR #2261）。主工作树在 `master` @ `54460431`，落后且带本地修改，没有动。
+- 待合的 open PR **9 个，0 个合入**，合计 +48,373 / −4,107 行、1,124 个文件（2026-12-09 晚 `gh pr list`；不含下面单独提的修复 PR）：
+
+| PR | 分支 | 规模 | 内容 | 检查 |
+|---|---|---|---|---|
+| #2262 | `track/issues-all-20261207` | +14945 / −1016，187 文件 | swarm 清扫 phase 2 | 10 过 1 败 |
+| #2263 | `track/issues-w1-16-20261207` | +1211 / −124，53 | W1 清扫 | 没有 CI 记录 |
+| #2264 | `track/issues-w1-18-20261207` | +17698 / −1848，680 | W1-18 geospatial（18 条） | 没有 CI 记录 |
+| #2265 | `fix/ocr-delegate-egress-20261208` | +519 / −190，18 | OCR 委托审查出口门禁收敛 | 9 过 2 败 |
+| #2266 | `zcode/foundation-ci-green-and-new-code-review-202612` | +1700 / −389，42 | 主干 CI 转绿 + 新代码复审 + sleep 清偿 | 8 过 2 败 1 在跑 |
+| #2267 | `zcode/feature-platform-capabilities-phase2-202612` | +4620 / −62，47 | Data Doctor 批量体检、可观测导出、STAC COG、prompts schema | 9 过 2 败 |
+| #2268 | `zcode/pi-sdk-1-8-integration` | +1675 / −378，45 | Pi SDK 1.7.0 → 1.8.0 | 8 过 2 败 1 在跑 |
+| #2323 | `zcode/outputs-management-phase2-202612` | +5256 / −88，40 | 产物管理二期 | 8 过 2 败 1 在跑 |
+| #2324 | `zcode/pi-p4-p5-execution-and-default-flip` | +749 / −12，12 | Pi P4/P5 实跑与默认切换 | 11 全过 |
+
+- master 的必需检查：`Tier 1 - Fast Required (Linux GCC)`、`Tier 2 - Full Integration & Sanitizers`、`Tier 3 - Windows MSVC Build Verification`，`enforce_admins=true`。
+  12 月以来的合入都靠临时解除分支保护。`master` 最近三次推送的 Tier 1 / Tier 2（`ci.yml`，12-09 夜查日志）：
+
+  | master | Tier 1 | Tier 2（Debug + ASan/UBSan） |
+  |---|---|---|
+  | `54460431`（12-04，#2259） | 通过 | 失败 1 个：`test_d16_temporal_phenology_e2e` |
+  | `e1808321`（12-05，#2260） | 失败 7 个：3 个中止（见下一节），4 个漂移门禁 | 失败 4 个：同样是那 4 个漂移门禁 |
+  | `2ce21996`（12-07，#2261） | 失败 1 个（10,781 个里）：`Classification Task Center keeps cancellation running until its worker exits` | 取消，没有结论 |
+
+  4 个漂移门禁是 `test_surface_snapshot` 2 条、`D8 drift: derived sidecar fields match live descriptors`、`cli_outputs`，12-07 那次的 Tier 1 里已经不红。
+  #2263、#2264、#2324 的 `mergeStateStatus` 是 `CLEAN`，其余是 `BLOCKED`。
+
+### 中止用例（`Subprocess aborted`）：判断与修复
+
+- 现象：日志都一样，`All tests passed (N assertions in 1 test case)` 之后进程退出时报
+  `malloc(): unaligned fastbin chunk detected`，ctest 记为 `Subprocess aborted`。
+- 出现过的用例，分属 3 个测试文件（一用例一进程，#1414）：
+  - `tests/test_classification_task_center.cpp`：
+    `Classification Task Center keeps cancellation running until its worker exits`
+    （master `2ce21996` 12-07 那次是 ctest #3656；#2266 的 run `48139988221`，head `eb0a84c7`，12-09 03:15 触发，是 #3658），
+    `Classification Task Center reports cross-validation failures`（master `e1808321` 12-05 那次是 #3657）。
+  - `tests/test_agent_workflow_executor.cpp`：
+    `AgentWorkflowExecutor handles multi-step agent plans and reference resolution`（12-05 的 #756）。
+  - `tests/test_trace_chain_8.cpp`：
+    `trace: TaskCenter terminal transitions reach the chain with the task and op identity`（12-05 的 #7305）。
+- #2266 已给分类文件每个用例末尾加 `waitUntilIdleForTests()`（提交 `a95c6273`），它自己那次运行仍中止。
+- 判断（读码；**这些用例没有抓到栈**。同类的「静态析构撞上活线程」在 Tier 2 的另一个单例上有栈，见下一节）：
+  `TaskCenter::instance()` 是函数内静态对象（`src/processing/framework/task_center.cpp:401`），析构时才调 `shutdown()`；
+  `JobEngine::instance()` 是不析构的单例（`src/jobs/job_engine.cpp:182-192`，注释写明就是为了躲这种 use-after-destroy）；
+  `waitUntilIdleForTests()` 只等两个计数器，超时静默返回（`:724-746`）。
+  用例返回、进程 `exit()` 时没有任何东西等分离的 worker，worker 的收尾和静态析构竞争。
+- 修复（**只覆盖第一个文件**）：该文件包含 `tests/support/task_center_lifecycle.h`
+  （`testRunEnded` 时调 `TaskCenter::instance().shutdown()`，已有 4 个测试在用这个头）。
+  提交 **`70890865`**，分支 `track/ci-gate-trust-202612`（从 `origin/master` `2ce21996` 开出，worktree `../exp-rs-ci-gate`）。
+  用户 12-09 指示「提交PR」后单独向 master 提了 PR，**没有放进 #2266 的分支**；
+  PR 号用 `gh pr list --head track/ci-gate-trust-202612 --state all` 查。
+  两边改的不是同一块，合并无冲突（`git merge-tree` 实测）。
+- 本地验证（Windows）：用 `exp-rs-issues-20261206/build-dev` 的原始编译命令重编该 TU、重链接到临时目录。
+  6/6 用例通过，二进制里有监听器的注册对象，该用例循环 300 次 0 失败。
+  **未打补丁的原版同样 300 次 0 失败**：Windows 上没有复现。修复是否成立要看 Linux 的 Tier 1。
+
+### Tier 2 上另外两个失败（本修复管不到）
+
+#2266 那次 run `48139988221` 的 Tier 2 失败 2 个，和上面的中止无关：
+
+- `test_dialog_wave3::doctor dialog destroyed mid-examination survives the pool landing`
+  （`tests/test_dialog_wave3_pool_marshal.cpp`，#2266 的提交 `6823700f` 新增，master 上没有）。
+  断言全过之后在 `exit()` 里 heap-use-after-free，ASan 栈完整：
+  `RsScanPool::instance()` 是函数内静态对象，静态析构时成员按声明的逆序销毁。`m_pool` 声明在最前，最后才析构（析构才等线程结束），
+  而 `m_ownerActiveGeneration`、`m_canceled`、`m_canceledMutex` 先销毁了，还在跑的体检线程这时调 `isStale()` 去读它们。
+  **这是产品缺陷**，不只是测试问题：应用退出时如果还有扫描在跑，同样会读到已释放的内存。
+  建议的修法：给 `RsScanPool` 加析构函数，先把在途的代数全部判为过期，再 `m_pool.waitForDone()`，然后才轮到成员销毁。
+- `notifications/progress relays TaskCenter fractions at true scale`
+  （`tests/test_r18_c_progress_units.cpp:284`，master 上就有）。`CHECK( s.progressNotifications.size() == after )` 得到 `5 == 4`：
+  状态读到 Completed 之后又来了一条进度通知。看着像「终态先发布、收尾的进度信号还在路上」，**没有进一步验证**。
+
+### 没做的，和踩过的坑
+
+- 上面另外两个文件（`test_agent_workflow_executor.cpp`、`test_trace_chain_8.cpp`）还没加这个头。
+  另有 60 个测试文件直接提交作业但没包含它（清单命令和门禁测试的代码见计划一 Task 3）。
+  那份清单是按 `submitJob(` 这类直接调用筛的，**不全**：`test_agent_workflow_executor.cpp` 经 `AgentWorkflowExecutor` 间接提交，
+  没筛进来，却真的中止过。
+  逐个加之前先看各自 worker 的收尾路径：`shutdown()` 会先取消全部任务，再带时限地等 worker 退出（默认 5 s），
+  超时的 worker 被放弃。要在有完整构建树的环境里重编重链接；只链接 `JobEngine` 的目标可能出现 `TaskCenter` 未解析符号。
+- 不要把监听器全局挂到 `Catch2::Catch2WithMain`：
+  `set_property(... APPEND PROPERTY INTERFACE_LINK_LIBRARIES <objlib>)` 在 CMake 3.29.3 上实测不生效（静默 LNK2001）；
+  换成 `"$<TARGET_OBJECTS:...>"` 能生效，但会把整条 Qt/QGIS/GDAL 链拖给有意只链接 Catch2 的轻量测试
+  （`sicnu_add_io_test`、SDK、fuzz、`test_platform_portability`）。
+- 计划二到四（安全 JSON、量纲契约、表达式校验）没开始，按路线图排在 PR 落地之后。
+- `#3656`（#2266 的标题和提交信息）是 ctest 序号，不是本仓库的 issue 号（issue 到 #2322）：master 12-07 那次 ctest 里它就是上面那条分类取消用例，已对日志确认。`#5807`（第三波 README）应同理，没有核对。
+
+### 下一步
+
+```bash
+# 1. 先看修复 PR 的必需检查。Windows 上没有复现，本地 300 次不能作数；
+#    以 Linux 的 Tier 1 里分类文件的那几条不再中止为准。
+gh pr list --head track/ci-gate-trust-202612 --state all --json number,state,mergedAt
+gh pr checks <修复PR>
+gh run rerun <run-id> --failed      # 中止一族，最多 2 次
+gh pr merge <修复PR> --merge        # 三个必需检查都绿之后
+
+# 2. 再逐个落地。顺序：#2266 → #2263 → #2262 → #2264 → #2265 / #2267 → #2268 → #2324 → #2323
+gh pr view <N> --json mergeable,mergeStateStatus,statusCheckRollup
+gh run rerun <run-id> --failed      # 同上，最多 2 次
+gh pr merge <N> --merge             # 三个必需检查都绿之后
+```
+
+- 修复 PR 只管分类文件。它的 Tier 1 若红在另外两个文件的中止上，按抖动重跑；根治要把这个头补到那两个文件和其余候选里。
+- #2266 自己的 Tier 2 还红着，其中一条是它新增的测试暴露的 `RsScanPool` 缺陷，要先在它那边修。
+- #2263、#2264 没有 CI 记录，落地前先跑一轮。
+- #2324 依赖 #2268；#2268 与 #2262 都改 `pi/mcp_bridge.ts`；#2323 与 #2268 都改 `agent_copilot_dock_widget.cpp`。
+- 同一个用例失败 2 次就不是抖动，先修再合。
+- 待用户决定：#2266 合入之后是否停止临时解除分支保护（路线图 D5，建议停止）。
+
+### 本机环境（2026-12-09 核对）
+
+- 主工作树没有构建树。唯一完整的构建在 `../exp-rs-issues-20261206/build-dev`
+  （Ninja、Debug、MSVC 2022、vcpkg；分支 `track/issues-all-20261207`；1,309 个 `test_*.exe` 在 build 根目录；**没有第一方 PDB**）。
+- 不动那棵树也能验证单个测试 TU：`ninja -C <build> -t commands <target>` 取编译命令（约 14 KB，要写 `.rsp`），
+  `build.ninja` 的 `build <exe>:` 行和 `LINK_LIBRARIES` 取链接输入，只重编改过的 TU、重链接到临时目录。
+  本次的脚本和日志在 `%TEMP%\exp-rs-ci-gate\`。
+- 跑测试 exe：PATH 照仓库根的 `run_tests.cmd`，`QT_QPA_PLATFORM=offscreen`；循环运行时设 `_NO_DEBUG_HEAP=1`，
+  否则调试堆断言会弹模态框。
+- `cdb`（10.0.22621.755）带 `-g` 时 `-c` / `-cf` 的启动命令不执行，要用 `-G -c "…"`。
+- 机器常被别的会话占用（当晚空闲内存 5–8 GB / 32 GB，另一个仓库在 `--parallel 8` 构建），编译保持 `-j2` 以内。
+
+## 附：2026-12-04 原始记录（#2259 集成，已合入 master）
 
 ## 目标与当前状态
 
@@ -111,3 +245,5 @@ gh pr list --state open --limit 30
 ## 本地辅助脚本（未跟踪，勿提交）
 
 `_zbuild.cmd`、`_zbuildr.cmd`、`_zrun.cmd`、`_ztidy.cmd` 已写入 `.git/info/exclude`。工作区另有未跟踪目录 `review/swarm-full-2026-11-10/`、`zcode-goals-20261202*/`、`data/samples/manifest.json`、`kMaxGridPairs`、`resolution`、`sweepEnd`，**不要 `git add -A`**（曾误提交 640 个未跟踪文件，已回退）。
+
+2026-12-09 补充：工作区另有未跟踪的 `review/swarm-ui-agent-2026-12-08/`、`zcode-goals-20261208/`、`.agents/skills/{ocr-review,open-code-review-delegate}/`、`.claude/skills/{ocr-review,open-code-review-delegate}/`、`exp-rs-zcode-goal-prompts-20261208.zip`，同样**不要 `git add -A`**。`docs/superpowers/` 下 2026-12-09 的 5 个文件是有意写的路线图和实现计划。
