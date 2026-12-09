@@ -207,6 +207,10 @@ const char *verdictFor( CheckStatus status )
 std::string headlineFor( CheckStatus status, std::size_t violated, std::size_t undecided,
                          bool emptyReport )
 {
+    if ( emptyReport )
+    {
+        return "This result cannot be judged yet: no verification evidence was recorded.";
+    }
     switch ( status )
     {
         case CheckStatus::Pass:
@@ -471,14 +475,15 @@ TeachingView renderTeaching( const VerificationReport &report )
     {
         for ( const CheckResult &result : report.results )
         {
-            if ( result.status == CheckStatus::Pass )
+            const CheckStatus contributed = contributingStatus( result );
+            if ( contributed == CheckStatus::Pass )
             {
                 continue;
             }
             const std::vector<std::string> codes =
                 result.failureCode.empty() ? std::vector<std::string>{}
                                            : std::vector<std::string>{ result.failureCode };
-            if ( result.status == CheckStatus::Fail )
+            if ( contributed == CheckStatus::Fail )
             {
                 view.reasons.push_back( "Check '" + result.checkId +
                                         "' did not meet what was declared for it" +
@@ -537,7 +542,7 @@ TeachingView renderTeaching( const VerificationReport &report )
         // The title is what the student reads; falling back to the id keeps the
         // row identifiable rather than blank.
         check.title = result.title.empty() ? result.checkId : result.title;
-        check.status = result.status;
+        check.status = contributingStatus( result );
         check.failureCode = result.failureCode;
         check.expected = expectedText( result );
         check.observed = observedText( result );

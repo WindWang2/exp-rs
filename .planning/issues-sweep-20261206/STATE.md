@@ -946,3 +946,16 @@ Goal: dispose every finding in the 34 open swarm-review umbrellas
   ledger truth, not a validation omission.
 - All 51 affected operator translation units were direct compile-checked;
   integration repaired one `ifg`/`ds` typo in `rs_sar_unwrap_operator.cpp`.
+
+## W4 SAR/spectral processing and study/verification batch (2026-12-08)
+
+- W4-43 and W4-51 validate exactly against their generated fid sets: 89 rows,
+  exact key order and sweep vocabulary; every `.done` marker exists.
+- W4-43: 45 rows (30 fixed, 7 deferred, 7 cross-file, 1 none); source-contract
+  regression passed 85 assertions / 24 cases. Integration completed the
+  geodetic surface-normal implementation in `sar_orbit.cpp`.
+- W4-51: 44 rows (23 fixed, 13 deferred, 6 cross-file, 2 none); source-contract
+  regression passed 87 assertions / 15 cases.
+- Eighty affected production translation units across processing, study,
+  suitability, teaching-admin and verification were direct compile-checked;
+  only the `sar_orbit.cpp` integration error above required repair.

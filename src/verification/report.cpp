@@ -365,8 +365,10 @@ NodeOutcome rollUpNode( const std::string &nodeId, const std::vector<std::string
             {
                 continue;
             }
+            // Worst-wins above already folds every duplicate carrying this id;
+            // the codes must do the same. Breaking after the first duplicate
+            // would hide a contradictory failure in a hand-assembled report.
             addUniqueSorted( outcome.failureCodes, result.failureCode );
-            break;
         }
     }
 
@@ -463,6 +465,11 @@ bool VerificationReport::fromJson( const Json::Value &json, VerificationReport &
             return false;
         }
         loaded.schemaVersion = json["schema_version"].asInt();
+        if ( loaded.schemaVersion != kVerificationReportSchemaVersion )
+        {
+            error = "unsupported report schema_version " + std::to_string( loaded.schemaVersion );
+            return false;
+        }
     }
     if ( json.isMember( "spec_id" ) )
     {

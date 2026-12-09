@@ -153,6 +153,16 @@ SuitabilityCriterion assessLabelAvailability( const ResolvedRequirements &req,
         return criterion;
     }
 
+    if ( !req.pseudoLabelsAllowed && facts->pseudoLabelCount < 0 )
+    {
+        criterion.level = SuitabilityLevel::Unknown;
+        criterion.summary = QStringLiteral(
+            "The pseudo-label count is unknown; the forbidden-label policy cannot be checked." );
+        criterion.evidence.insert( QStringLiteral( "status" ), QStringLiteral( "unknown" ) );
+        criterion.evidence.insert( QStringLiteral( "reason" ), QStringLiteral( "pseudo_label_count_unknown" ) );
+        return criterion;
+    }
+
     if ( pseudoConflict )
     {
         criterion.level = SuitabilityLevel::Marginal;

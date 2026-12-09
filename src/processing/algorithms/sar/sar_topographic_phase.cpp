@@ -9,22 +9,17 @@ namespace sicnu::sar
 namespace
 {
 constexpr double kTwoPi = 2.0 * M_PI;
-
-double wrapToPi( double phase )
-{
-    if ( !std::isfinite( phase ) )
-        return phase;
-    // fmod-based wrap into (−π, π]; deterministic for any finite input.
-    double wrapped = std::fmod( phase + M_PI, kTwoPi );
-    if ( wrapped < 0.0 )
-        wrapped += kTwoPi;
-    return wrapped - M_PI;
-}
 } // namespace
 
 double wrapPhaseRad( double phaseRad )
 {
-    return wrapToPi( phaseRad );
+    if ( !std::isfinite( phaseRad ) )
+        return phaseRad;
+    // fmod-based wrap into (−π, π]; deterministic for any finite input.
+    double wrapped = std::fmod( phaseRad + M_PI, kTwoPi );
+    if ( wrapped < 0.0 )
+        wrapped += kTwoPi;
+    return wrapped - M_PI;
 }
 
 bool topographicPhaseAtGround( const OrbitSegment &masterOrbit,
@@ -107,7 +102,7 @@ bool topographicPhaseAtGround( const OrbitSegment &masterOrbit,
     }
 
 
-    *phaseRad = wrapToPi( -4.0 * M_PI * ( rMaster - rSlave ) / wavelengthM );
+    *phaseRad = wrapPhaseRad( -4.0 * M_PI * ( rMaster - rSlave ) / wavelengthM );
     return true;
 }
 
@@ -125,7 +120,7 @@ void removeTopographicPhase( const double *ifgPhase, const double *topoPhase,
             ++nanOut;
             continue;
         }
-        out[i] = wrapToPi( a - b );
+        out[i] = wrapPhaseRad( a - b );
     }
     if ( nanCount )
         *nanCount = nanOut;

@@ -507,8 +507,14 @@ MultimodalMatchReport MultimodalMatcher::matchImages(const float* srcData, int s
         // shrink it below the side so at least one cell can be placed.
         if (win >= minDim)
             win = minDim - 2;
-        if (win < 16)
-            break;
+        if (win < 16) {
+            // A too-small coarse level carries no usable prediction down the
+            // pyramid; skipping it must not skip the mandatory finest level.
+            prevTies.clear();
+            prevMedianOx = 0.0;
+            prevMedianOy = 0.0;
+            continue;
+        }
         const int halfL = win / 2;
         const int spacingL = std::max(1, halfL);
         const int radiusL = level == 0 ? std::max(1, options.searchRadius)

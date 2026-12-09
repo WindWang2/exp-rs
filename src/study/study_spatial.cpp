@@ -5,6 +5,7 @@
 #include <QJsonObject>
 #include <QVector>
 
+#include <cfloat>
 #include <cmath>
 #include <limits>
 
@@ -24,6 +25,25 @@ Diagnostic spatialError( const QString &code, const QString &message )
     d.message = message;
     d.severity = sicnu::data::DiagnosticSeverity::Error;
     return d;
+}
+
+bool strictIntegerMember( const QJsonObject &json, const QString &member, qint64 &out )
+{
+    const QJsonValue value = json.value( member );
+    if ( !value.isDouble() || !std::isfinite( value.toDouble() )
+         || std::floor( value.toDouble() ) != value.toDouble() || value.toDouble() < 0.0 )
+        return false;
+    out = static_cast<qint64>( value.toDouble() );
+    return true;
+}
+
+bool strictDoubleMember( const QJsonObject &json, const QString &member, double &out )
+{
+    const QJsonValue value = json.value( member );
+    if ( !value.isDouble() || !std::isfinite( value.toDouble() ) )
+        return false;
+    out = value.toDouble();
+    return true;
 }
 
 } // namespace
@@ -46,8 +66,9 @@ QJsonObject SpatialDifferenceSummary::toJson() const
 
 Result<SpatialDifferenceSummary> SpatialDifferenceSummary::fromJson( const QJsonObject &json )
 {
-    if ( json.value( QStringLiteral( "schema_version" ) ).toInt()
-         != kSpatialSummarySchemaVersion )
+    const QJsonValue version = json.value( QStringLiteral( "schema_version" ) );
+    if ( !version.isDouble() || std::floor( version.toDouble() ) != version.toDouble()
+         || static_cast<int>( version.toDouble() ) != kSpatialSummarySchemaVersion )
         return Result<SpatialDifferenceSummary>::failure( spatialError(
             QStringLiteral( "study.spatial_unsupported_version" ),
             QStringLiteral( "spatial summary requires schema_version %1" )
@@ -55,16 +76,18 @@ Result<SpatialDifferenceSummary> SpatialDifferenceSummary::fromJson( const QJson
     SpatialDifferenceSummary summary;
     summary.baselinePath = json.value( QStringLiteral( "baseline_path" ) ).toString();
     summary.runPath = json.value( QStringLiteral( "run_path" ) ).toString();
-    summary.totalPixels =
-        static_cast<qint64>( json.value( QStringLiteral( "total_pixels" ) ).toDouble() );
-    summary.validPixels =
-        static_cast<qint64>( json.value( QStringLiteral( "valid_pixels" ) ).toDouble() );
-    summary.changedPixels =
-        static_cast<qint64>( json.value( QStringLiteral( "changed_pixels" ) ).toDouble() );
-    summary.changedPercent = json.value( QStringLiteral( "changed_percent" ) ).toDouble();
-    summary.meanAbsDiff = json.value( QStringLiteral( "mean_abs_diff" ) ).toDouble();
-    summary.maxAbsDiff = json.value( QStringLiteral( "max_abs_diff" ) ).toDouble();
-    summary.rmsDiff = json.value( QStringLiteral( "rms_diff" ) ).toDouble();
+    if ( !strictIntegerMember( json, QStringLiteral( "total_pixels" ), summary.totalPixels )
+         || !strictIntegerMember( json, QStringLiteral( "valid_pixels" ), summary.validPixels )
+         || !strictIntegerMember( json, QStringLiteral( "changed_pixels" ), summary.changedPixels )
+         || !strictDoubleMember( json, QStringLiteral( "changed_percent" ), summary.changedPercent )
+         || !strictDoubleMember( json, QStringLiteral( "mean_abs_diff" ), summary.meanAbsDiff )
+         || !strictDoubleMember( json, QStringLiteral( "max_abs_diff" ), summary.maxAbsDiff )
+         || !strictDoubleMember( json, QStringLiteral( "rms_diff" ), summary.rmsDiff )
+         || summary.validPixels > summary.totalPixels
+         || summary.changedPixels > summary.validPixels )
+        return Result<SpatialDifferenceSummary>::failure( spatialError(
+            QStringLiteral( "study.spatial_invalid_type" ),
+            QStringLiteral( "spatial summary counts must be non-negative integers and metrics finite numbers" ) ) );
     return Result<SpatialDifferenceSummary>::success( summary );
 }
 
@@ -218,11 +241,27 @@ Result<SpatialDifferenceSummary> GdalRasterDifferenceSummarizer::summarize(
     int runHasNodata = 0;
     const double baselineNodata = baselineBand->GetNoDataValue( &baselineHasNodata );
     const double runNodata = runBand->GetNoDataValue( &runHasNodata );
+    // RasterIO above forced every sample through Float32. A nodata marker that
+    // cannot survive that same conversion exactly can never be equal to a
+    // decoded sample, so comparing it in double would leave the marker
+    // unmasked and fabricate a huge difference.
+    const auto nodataAsFloat = []( double value, float &out ) {
+        if ( !std::isfinite( value ) || value < -FLT_MAX || value > FLT_MAX )
+            return false;
+        out = static_cast<float>( value );
+        return static_cast<double>( out ) == value;
+    };
+    float baselineNodataFloat = 0.0f;
+    float runNodataFloat = 0.0f;
+    const bool useBaselineNodata = baselineHasNodata != 0
+                                   && nodataAsFloat( baselineNodata, baselineNodataFloat );
+    const bool useRunNodata = runHasNodata != 0
+                              && nodataAsFloat( runNodata, runNodataFloat );
     for ( qint64 i = 0; i < count; ++i )
     {
-        if ( baselineHasNodata && baselineBuffer.at( i ) == baselineNodata )
+        if ( useBaselineNodata && baselineBuffer.at( i ) == baselineNodataFloat )
             baselineBuffer[i] = std::numeric_limits<float>::quiet_NaN();
-        if ( runHasNodata && runBuffer.at( i ) == runNodata )
+        if ( useRunNodata && runBuffer.at( i ) == runNodataFloat )
             runBuffer[i] = std::numeric_limits<float>::quiet_NaN();
     }
 

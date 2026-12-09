@@ -77,11 +77,11 @@ std::vector<float> SpatiotemporalFilter::predictStarfm( const float *fine0,
                         // across the edge.
                         const double s = std::abs( f - c0 ) + kEpsilonS;
                         const double tDiff = std::abs( ck - c0 ) + kEpsilonT;
-                        const double dDist =
-                            ( std::sqrt( static_cast<double>( ( yy - cy ) * ( yy - cy ) +
-                                                           ( xx - cx ) * ( xx - cx ) ) ) +
-                              1.0 ) *
-                            decay;
+                        const double dDist = std::pow(
+                            std::sqrt( static_cast<double>( ( yy - cy ) * ( yy - cy ) +
+                                                            ( xx - cx ) * ( xx - cx ) ) ) +
+                                1.0,
+                            decay );
                         const double weight = 1.0 / ( s * tDiff * dDist );
                         sumWeight += weight;
                         sumWeighted += weight * ( ck + f - c0 );

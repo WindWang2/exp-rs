@@ -10,6 +10,7 @@
 #include "verification/failure_codes.h"
 
 #include <algorithm>
+#include <cctype>
 #include <string>
 #include <vector>
 
@@ -190,9 +191,9 @@ bool readExpectation( const Json::Value &params, Expectation &expectation,
     const Json::Value *keysMember = optionalMember( params, "required_keys" );
     if ( keysMember != nullptr )
     {
-        if ( !keysMember->isArray() )
+        if ( !keysMember->isArray() || keysMember->empty() )
         {
-            problem = "member 'required_keys' must be an array of fact keys";
+            problem = "member 'required_keys' must be a non-empty array of fact keys";
             return false;
         }
         for ( const Json::Value &entry : *keysMember )
@@ -497,7 +498,11 @@ CheckResult runArtifactShapeCheck( const VerificationCheck &check, const Verific
     Json::Value missing{ Json::arrayValue };
     for ( const std::string &key : requiredKeySet( declaredKeys, expectation, facts ) )
     {
-        if ( !facts.isMember( key ) )
+        const Json::Value *fact = facts.isMember( key ) ? &facts[key] : nullptr;
+        const bool emptyString = fact != nullptr && fact->isString() && fact->asString().empty();
+        const bool emptyContainer = fact != nullptr && ( fact->isObject() || fact->isArray() )
+                                    && fact->empty();
+        if ( fact == nullptr || fact->isNull() || emptyString || emptyContainer )
         {
             missing.append( key );
         }
@@ -599,7 +604,12 @@ CheckResult runArtifactShapeCheck( const VerificationCheck &check, const Verific
         }
 
         const std::string observedCrs = facts["crs_authid"].asString();
-        if ( observedCrs != expectation.crsAuthId )
+        const auto normalizedAuthId = []( std::string value ) {
+            std::transform( value.begin(), value.end(), value.begin(),
+                            []( unsigned char c ) { return static_cast<char>( std::toupper( c ) ); } );
+            return value;
+        };
+        if ( normalizedAuthId( observedCrs ) != normalizedAuthId( expectation.crsAuthId ) )
         {
             result.evidence.details["failing_key"] = "crs_authid";
             result.evidence.details["observed"] = observedCrs;

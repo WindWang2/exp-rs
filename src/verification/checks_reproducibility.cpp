@@ -33,6 +33,18 @@ namespace sicnu::verification
 namespace
 {
 
+std::string lowerAscii( std::string value )
+{
+    for ( char &c : value )
+    {
+        if ( c >= 'A' && c <= 'F' )
+        {
+            c = static_cast<char>( c - 'A' + 'a' );
+        }
+    }
+    return value;
+}
+
 void readPin( const Json::Value &params, std::string &algorithm, std::string &digest )
 {
     if ( !params.isObject() || !params.isMember( "expected" ) ||
@@ -161,7 +173,7 @@ CheckResult runReproducibilityDigestCheck( const VerificationCheck &check,
 
     result.evidence.details["comparable"] = true;
 
-    if ( observed.digest == declaredDigest )
+    if ( lowerAscii( observed.digest ) == lowerAscii( declaredDigest ) )
     {
         result.status = CheckStatus::Pass;
         result.message =

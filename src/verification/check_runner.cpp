@@ -297,15 +297,32 @@ VerificationReport runSpec( const VerificationSpec &spec, const VerificationInpu
         usage.maxEvidenceBytes = std::max( usage.maxEvidenceBytes, bytes );
         if ( bytes > spec.budget.maxEvidenceBytes )
         {
+            usage.exceeded = true;
+            usage.reasons.emplace_back( "evidence_bytes_exceeded" );
+            if ( result.status == CheckStatus::Fail )
+            {
+                // Oversized evidence is a reason not to trust a pass, not a
+                // reason to erase a computed failure. Keep the worst verdict
+                // and annotate it, or a failing check could be laundered into
+                // merely "undecided" by attaching a huge record.
+                result.evidence.details["evidence_bytes"] = static_cast<Json::Int64>( bytes );
+                result.evidence.details["budget_exceeded"] = true;
+                if ( result.failureCode.empty() )
+                {
+                    result.failureCode = failure_codes::kBudgetExceeded;
+                }
+                result.message += " The evidence record also exceeds the byte budget.";
+                ++usage.checksEvaluated;
+                results.push_back( std::move( result ) );
+                continue;
+            }
             // A provider that hands back an enormous record is not telling us
-            // more; it is exhausting the budget. The check it fed becomes
-            // Indeterminate rather than being trusted on oversized input.
+            // more; it is exhausting the budget. A non-failing check it fed
+            // becomes Indeterminate rather than being trusted on oversized input.
             results.push_back( indeterminateResult(
                 check, failure_codes::kBudgetExceeded,
                 "the evidence produced for this check exceeds the byte budget", inputs.sourceId ) );
             ++usage.checksUnevaluated;
-            usage.exceeded = true;
-            usage.reasons.emplace_back( "evidence_bytes_exceeded" );
             continue;
         }
 
@@ -329,6 +346,26 @@ VerificationReport runSpec( const VerificationSpec &spec, const VerificationInpu
         // invalidity is already carried by the individual result that tripped
         // it; hoisting it here too would claim the WHOLE spec was invalid.
         addUniqueSorted( report.outcome.failureCodes, failure_codes::kBudgetExceeded );
+    }
+    if ( !spec.checks.empty() || usage.exceeded )
+    {
+        // buildReport computed replan classes before these late outcome-level
+        // codes were added. Re-derive them from the final code set rather than
+        // leaving kNoChecks/kBudgetExceeded without their caller guidance.
+        report.outcome.replanClasses.clear();
+        for ( const std::string &code : report.outcome.failureCodes )
+        {
+            const ReplanClass candidate = replanClassForCode( code );
+            if ( std::find( report.outcome.replanClasses.begin(),
+                            report.outcome.replanClasses.end(), candidate )
+                 == report.outcome.replanClasses.end() )
+            {
+                report.outcome.replanClasses.push_back( candidate );
+            }
+        }
+        std::sort( report.outcome.replanClasses.begin(), report.outcome.replanClasses.end(),
+                   []( ReplanClass left, ReplanClass right )
+                   { return static_cast<int>( left ) < static_cast<int>( right ); } );
     }
 
     return report;

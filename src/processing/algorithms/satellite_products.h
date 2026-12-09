@@ -180,7 +180,7 @@ QStringList defaultLandsatOpticalBands();
  * Semantic role of a Landsat band name (B1..B11, QA_*, ST_*, SR_*), given the
  * MTL SPACECRAFT_ID (e.g. "LANDSAT_8"). OLI (Landsat 8/9) and legacy TM/ETM
  * (Landsat 4-7) band assignments differ (B1: Coastal vs Blue; B6/B7: SWIR vs
- * Thermal). An unknown spacecraft defaults to the OLI layout.
+ * Thermal). An unknown spacecraft defaults to the legacy TM/ETM layout.
  */
 sicnu::data::BandRole landsatBandRole(const QString& bandName, const QString& spacecraft);
 

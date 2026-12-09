@@ -46,7 +46,9 @@ double ratioValue( double a, double b, const RatioParams &params )
   }
   if ( params.output == RatioOutput::Ratio )
   {
-    if ( b == 0.0 )
+    // Linear-power ratios are physically nonnegative; negative inputs are
+    // invalid power samples, not data whose sign cancels in a quotient.
+    if ( !( a >= 0.0 ) || !( b > 0.0 ) )
       return std::numeric_limits<double>::quiet_NaN();
     return a / b;
   }

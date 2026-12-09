@@ -202,7 +202,7 @@ CheckResult runCrossOutputConsistencyCheck( const VerificationCheck &check,
     result.evidence.observed["right"]["artifact"] = references[1];
     result.evidence.observed["right"]["value"] = roundSignificant( values[1] );
 
-    if ( delta > tolerance )
+    if ( !numericSame( values[0], values[1], tolerance ) )
     {
         result.status = CheckStatus::Fail;
         result.failureCode = failure_codes::kCrossOutputInconsistent;

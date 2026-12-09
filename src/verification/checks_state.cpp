@@ -122,22 +122,37 @@ CheckResult unavailableResult( CheckResult result, Availability availability,
 /// whether the output is salvageable.
 std::string domainConsequence( const std::string &expected, const std::string &observed )
 {
+    const bool sarDomains = ( expected == "linear" || expected == "db" || expected == "sigma0" )
+                            && ( observed == "linear" || observed == "db" || observed == "sigma0" );
+    if ( sarDomains )
+    {
+        return "the input carries the '" + observed + "' numeric domain where '" + expected +
+               "' was contracted: dB magnitudes are logarithmic rather than linear power, so any "
+               "operator calibrated for '" + expected +
+               "' mis-scales radiometry; every ratio, index and radiometric comparison computed "
+               "from this step inherits that bias and cannot be compared against calibrated products";
+    }
     return "the input carries the '" + observed + "' numeric domain where '" + expected +
-           "' was contracted: dB magnitudes are logarithmic rather than linear power, so any "
-           "operator calibrated for '" + expected +
-           "' mis-scales radiometry by roughly 4x with a slope-dependent bias; every ratio, "
-           "index and radiometric comparison computed from this step inherits that bias and "
-           "cannot be compared against calibrated products";
+           "' was contracted: values encoded in one numeric domain are not interchangeable with "
+           "another, so every quantity computed from this step inherits that state mismatch";
 }
 
 std::string radiometryConsequence( const std::string &expected, const std::string &observed )
 {
+    const bool sarRadiometry = ( expected == "beta0" || expected == "sigma0" || expected == "gamma0" )
+                               && ( observed == "beta0" || observed == "sigma0" || observed == "gamma0" );
+    if ( sarRadiometry )
+    {
+        return "the input is declared '" + observed + "' where '" + expected +
+               "' was contracted: these normalisations differ by the local incidence angle "
+               "(gamma0 additionally carries terrain-flattening), so mixing them folds that "
+               "cosine factor in twice and biases slope-facing and slope-away pixels in opposite "
+               "directions — a terrain-related difference that is entirely an artefact of the "
+               "state, not of the surface";
+    }
     return "the input is declared '" + observed + "' where '" + expected +
-           "' was contracted: these normalisations differ by the local incidence angle "
-           "(gamma0 additionally carries terrain-flattening), so mixing them folds that "
-           "cosine factor in twice and biases slope-facing and slope-away pixels in opposite "
-           "directions — a terrain-related difference that is entirely an artefact of the "
-           "state, not of the surface";
+           "' was contracted: radiometric states are calibration contracts, not interchangeable "
+           "labels, so every radiometric quantity computed from this step inherits that mismatch";
 }
 
 CheckResult undeclaredResult( CheckResult result, const VerificationCheck &check,

@@ -35,6 +35,7 @@
 #include <complex>
 #include <functional>
 #include <QString>
+#include <QtGlobal>
 #include <vector>
 
 class GdalDatasetWrapper;
@@ -139,7 +140,7 @@ class ComplexBandTileStream
                            int halo = 0 );
 
     int tileCount() const { return static_cast<int>( m_tiles.size() ); }
-    const ComplexTile &tile( int i ) const { return m_tiles[i]; }
+    const ComplexTile &tile( int i ) const { Q_ASSERT( i >= 0 && i < static_cast<int>( m_tiles.size() ) ); return m_tiles[static_cast<size_t>( i )]; }
     int bandCount() const { return static_cast<int>( m_bands.size() ); }
 
     using TileCallback =

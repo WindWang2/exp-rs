@@ -241,7 +241,7 @@ bool dualWindowRx( const float *pixels, int width, int height, int bands,
             *errorMessage = QStringLiteral( "Invalid dual-window RX arguments" );
         return false;
     }
-    if ( config.outerWindow < 1 || config.outerWindow % 2 == 0
+    if ( config.outerWindow < 1 || config.outerWindow > 1023 || config.outerWindow % 2 == 0
          || config.innerWindow < 1 || config.innerWindow % 2 == 0
          || config.innerWindow >= config.outerWindow )
     {
@@ -288,9 +288,9 @@ bool dualWindowRx( const float *pixels, int width, int height, int bands,
 
     // Working buffer for the per-pixel background gather (window minus guard).
     std::vector<float> background;
-    background.reserve( static_cast<size_t>( config.outerWindow )
-                            * static_cast<size_t>( config.outerWindow )
-                        * static_cast<size_t>( bands ) );
+    const size_t windowPixels = static_cast<size_t>( config.outerWindow )
+                                * static_cast<size_t>( config.outerWindow );
+    background.reserve( std::min( count, windowPixels ) * static_cast<size_t>( bands ) );
 
     for ( int y = 0; y < height; ++y )
     {

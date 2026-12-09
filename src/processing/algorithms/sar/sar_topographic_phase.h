@@ -64,11 +64,5 @@ bool topographicPhaseAtGround( const OrbitSegment &masterOrbit,
 void removeTopographicPhase( const double *ifgPhase, const double *topoPhase,
                              long long n, double *out, long long *nanCount = nullptr );
 
-/// Statistics of a plane removal (operator seam reporting).
-struct TopoPhaseRemovalStats
-{
-    long long evaluated = 0;   ///< elements processed
-    long long nanOutput = 0;   ///< elements that came out NaN (invalid inputs)
-};
 
 } // namespace sicnu::sar

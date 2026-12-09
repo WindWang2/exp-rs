@@ -78,11 +78,28 @@ bool fitAffine(const std::vector<RpcBiasSample>& s, std::array<double, 6>& out, 
     cx /= static_cast<double>(s.size());
     cy /= static_cast<double>(s.size());
 
-    double sxx = 0, sxy = 0, syy = 0;
-    std::array<double, 3> bx{0.0, 0.0, 0.0}, by{0.0, 0.0, 0.0};
+    // Normalize each centered coordinate by its RMS spread before forming
+    // the normal equations. Meter-scale scene coordinates otherwise make the
+    // absolute 1e-12 pivot test meaningless: nearly-collinear point sets can
+    // look well conditioned simply because their coordinates are large.
+    double sxxRaw = 0.0, syyRaw = 0.0;
     for (const auto& p : s) {
         const double x = p.groundX - cx;
         const double y = p.groundY - cy;
+        sxxRaw += x * x;
+        syyRaw += y * y;
+    }
+    const double n = static_cast<double>(s.size());
+    const double scaleX = std::sqrt(sxxRaw / n);
+    const double scaleY = std::sqrt(syyRaw / n);
+    if (!(scaleX > 0.0) || !(scaleY > 0.0) || !std::isfinite(scaleX) || !std::isfinite(scaleY))
+        return false;
+
+    double sxx = 0, sxy = 0, syy = 0;
+    std::array<double, 3> bx{0.0, 0.0, 0.0}, by{0.0, 0.0, 0.0};
+    for (const auto& p : s) {
+        const double x = (p.groundX - cx) / scaleX;
+        const double y = (p.groundY - cy) / scaleY;
         sxx += x * x;
         sxy += x * y;
         syy += y * y;
@@ -93,14 +110,17 @@ bool fitAffine(const std::vector<RpcBiasSample>& s, std::array<double, 6>& out, 
         }
     }
     std::array<std::array<double, 3>, 3> A{
-        {{sxx, sxy, 0.0}, {sxy, syy, 0.0}, {0.0, 0.0, static_cast<double>(s.size())}}};
+        {{sxx, sxy, 0.0}, {sxy, syy, 0.0}, {0.0, 0.0, n}}};
     std::array<double, 3> wa{}, wb{};
     if (!solve3x3(A, bx, wa) || !solve3x3(A, by, wb))
         return false;
-    // Report coefficients in raw (uncentered) ground coordinates. The solve
-    // basis is {x, y, 1} (row = {x, y, 1}), i.e. bias(x',y') = w0·x' + w1·y' + w2
-    // with x' = x-cx, y' = y-cy; un-centering gives
-    //   bias(x,y) = (w2 - w0·cx - w1·cy) + w0·x + w1·y
+
+    // Map the normalized-coordinate solution back to raw ground units:
+    // bias = w0·xn + w1·yn + w2 with xn=(x-cx)/sx, yn=(y-cy)/sy.
+    wa[0] /= scaleX;
+    wa[1] /= scaleY;
+    wb[0] /= scaleX;
+    wb[1] /= scaleY;
     out = {wa[2] - wa[0] * cx - wa[1] * cy, wa[0], wa[1], wb[2] - wb[0] * cx - wb[1] * cy,
            wb[0], wb[1]};
     return true;

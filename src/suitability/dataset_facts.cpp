@@ -55,6 +55,13 @@ sicnu::data::Result<qint64> boundedCount( const QJsonValue &value, const QString
             QStringLiteral( "%1 is not a representable integer" ).arg( key ),
             sicnu::data::DiagnosticSeverity::Error } );
     }
+    if ( std::floor( raw ) != raw )
+    {
+        return sicnu::data::Result<qint64>::failure( sicnu::data::Diagnostic{
+            QStringLiteral( "suitability.facts_invalid" ),
+            QStringLiteral( "%1 must be an integer" ).arg( key ),
+            sicnu::data::DiagnosticSeverity::Error } );
+    }
     if ( raw < 0.0 )
     {
         return sicnu::data::Result<qint64>::failure( sicnu::data::Diagnostic{

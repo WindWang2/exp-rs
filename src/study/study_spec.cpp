@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace sicnu::study
 {
@@ -19,6 +20,50 @@ Diagnostic specError( const QString &code, const QString &message )
     d.message = message;
     d.severity = sicnu::data::DiagnosticSeverity::Error;
     return d;
+}
+
+Result<qint64> strictIntegerMember( const QJsonObject &object, const QString &member,
+                                    qint64 defaultValue, double minimum, double maximum )
+{
+    const QJsonValue value = object.value( member );
+    if ( value.isUndefined() )
+        return Result<qint64>::success( defaultValue );
+    if ( !value.isDouble() )
+        return Result<qint64>::failure( specError(
+            QStringLiteral( "study.spec_invalid_type" ),
+            QStringLiteral( "%1 must be an integer" ).arg( member ) ) );
+    const double raw = value.toDouble();
+    if ( !std::isfinite( raw ) || std::floor( raw ) != raw || raw < minimum || raw > maximum )
+        return Result<qint64>::failure( specError(
+            QStringLiteral( "study.spec_invalid_type" ),
+            QStringLiteral( "%1 must be an integer in range" ).arg( member ) ) );
+    return Result<qint64>::success( static_cast<qint64>( raw ) );
+}
+
+Result<bool> strictBoolMember( const QJsonObject &object, const QString &member,
+                               bool defaultValue )
+{
+    const QJsonValue value = object.value( member );
+    if ( value.isUndefined() )
+        return Result<bool>::success( defaultValue );
+    if ( !value.isBool() )
+        return Result<bool>::failure( specError(
+            QStringLiteral( "study.spec_invalid_type" ),
+            QStringLiteral( "%1 must be a boolean" ).arg( member ) ) );
+    return Result<bool>::success( value.toBool() );
+}
+
+Result<double> strictDoubleMember( const QJsonObject &object, const QString &member,
+                                   double defaultValue )
+{
+    const QJsonValue value = object.value( member );
+    if ( value.isUndefined() )
+        return Result<double>::success( defaultValue );
+    if ( !value.isDouble() || !std::isfinite( value.toDouble() ) )
+        return Result<double>::failure( specError(
+            QStringLiteral( "study.spec_invalid_type" ),
+            QStringLiteral( "%1 must be a finite number" ).arg( member ) ) );
+    return Result<double>::success( value.toDouble() );
 }
 
 } // namespace
@@ -343,23 +388,60 @@ Result<ParameterStudySpec> ParameterStudySpec::fromJson( const QJsonObject &json
                            QStringLiteral( "every dimension must be an object" ) ) );
         ParameterDimension dim;
         dim.parameterPath = d.value( QStringLiteral( "parameter_path" ) ).toString();
-        dim.minValue = d.value( QStringLiteral( "min_value" ) ).toDouble();
-        dim.maxValue = d.value( QStringLiteral( "max_value" ) ).toDouble();
-        dim.stepCount = d.value( QStringLiteral( "step_count" ) ).toInt();
+        if ( auto value = strictDoubleMember( d, QStringLiteral( "min_value" ), 0.0 ); !value )
+            return Result<ParameterStudySpec>::failure( value.diagnostics() );
+        else
+            dim.minValue = value.value();
+        if ( auto value = strictDoubleMember( d, QStringLiteral( "max_value" ), 0.0 ); !value )
+            return Result<ParameterStudySpec>::failure( value.diagnostics() );
+        else
+            dim.maxValue = value.value();
+        if ( auto value = strictIntegerMember( d, QStringLiteral( "step_count" ), 0, 2.0,
+                                               static_cast<double>( experiment::kMaxMatrixCells ) );
+             !value )
+            return Result<ParameterStudySpec>::failure( value.diagnostics() );
+        else
+            dim.stepCount = static_cast<int>( value.value() );
         spec.dimensions.append( dim );
     }
 
     const QJsonObject budgetJson = json.value( QStringLiteral( "budget" ) ).toObject();
     if ( !budgetJson.isEmpty() )
     {
-        spec.budget.maxRuns = budgetJson.value( QStringLiteral( "max_runs" ) ).toInt();
-        spec.budget.maxInFlight = budgetJson.value( QStringLiteral( "max_in_flight" ) ).toInt();
-        spec.budget.perRunTimeoutMs =
-            budgetJson.value( QStringLiteral( "per_run_timeout_ms" ) ).toInt();
-        spec.budget.seedReplicates =
-            budgetJson.value( QStringLiteral( "seed_replicates" ) ).toInt();
-        spec.budget.seed = static_cast<quint64>(
-            budgetJson.value( QStringLiteral( "seed" ) ).toDouble( 0.0 ) );
+        const double intMax = static_cast<double>( std::numeric_limits<int>::max() );
+        if ( auto value = strictIntegerMember( budgetJson, QStringLiteral( "max_runs" ),
+                                               spec.budget.maxRuns, 1.0, intMax );
+             !value )
+            return Result<ParameterStudySpec>::failure( value.diagnostics() );
+        else
+            spec.budget.maxRuns = static_cast<int>( value.value() );
+        if ( auto value = strictIntegerMember( budgetJson, QStringLiteral( "max_in_flight" ),
+                                               spec.budget.maxInFlight, 1.0, intMax );
+             !value )
+            return Result<ParameterStudySpec>::failure( value.diagnostics() );
+        else
+            spec.budget.maxInFlight = static_cast<int>( value.value() );
+        if ( auto value = strictIntegerMember( budgetJson, QStringLiteral( "per_run_timeout_ms" ),
+                                               spec.budget.perRunTimeoutMs, 0.0, intMax );
+             !value )
+            return Result<ParameterStudySpec>::failure( value.diagnostics() );
+        else
+            spec.budget.perRunTimeoutMs = static_cast<int>( value.value() );
+        if ( auto value = strictIntegerMember( budgetJson, QStringLiteral( "seed_replicates" ),
+                                               spec.budget.seedReplicates, 1.0, intMax );
+             !value )
+            return Result<ParameterStudySpec>::failure( value.diagnostics() );
+        else
+            spec.budget.seedReplicates = static_cast<int>( value.value() );
+        // A JSON integer is exact only through 2^53-1; larger seeds cannot
+        // survive the document roundtrip unchanged.
+        if ( auto value = strictIntegerMember( budgetJson, QStringLiteral( "seed" ),
+                                               static_cast<qint64>( spec.budget.seed ), 0.0,
+                                               9007199254740991.0 );
+             !value )
+            return Result<ParameterStudySpec>::failure( value.diagnostics() );
+        else
+            spec.budget.seed = static_cast<quint64>( value.value() );
     }
 
     const QJsonArray metrics = json.value( QStringLiteral( "metrics" ) ).toArray();
@@ -372,12 +454,21 @@ Result<ParameterStudySpec> ParameterStudySpec::fromJson( const QJsonObject &json
         const QJsonObject o = entry.toObject();
         StudyMetricSpec metricSpec;
         metricSpec.name = o.value( QStringLiteral( "name" ) ).toString();
-        metricSpec.maximize = o.value( QStringLiteral( "maximize" ) ).toBool( true );
+        if ( auto value = strictBoolMember( o, QStringLiteral( "maximize" ), true ); !value )
+            return Result<ParameterStudySpec>::failure( value.diagnostics() );
+        else
+            metricSpec.maximize = value.value();
         spec.objectiveMetrics.append( metricSpec );
     }
     spec.objectiveMetric = json.value( QStringLiteral( "objective_metric" ) ).toString();
-    spec.spatialComparison = json.value( QStringLiteral( "spatial_comparison" ) ).toBool( false );
-    spec.spatialEpsilon = json.value( QStringLiteral( "spatial_epsilon" ) ).toDouble( 0.0 );
+    if ( auto value = strictBoolMember( json, QStringLiteral( "spatial_comparison" ), false ); !value )
+        return Result<ParameterStudySpec>::failure( value.diagnostics() );
+    else
+        spec.spatialComparison = value.value();
+    if ( auto value = strictDoubleMember( json, QStringLiteral( "spatial_epsilon" ), 0.0 ); !value )
+        return Result<ParameterStudySpec>::failure( value.diagnostics() );
+    else
+        spec.spatialEpsilon = value.value();
 
     const auto validation = spec.validate();
     if ( !validation )

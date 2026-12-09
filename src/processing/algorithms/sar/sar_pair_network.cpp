@@ -199,7 +199,7 @@ bool buildPairNetwork( const std::vector<InSarSceneTruth> &scenes,
                 if ( !considerPair( i, j ) )
                     return false;
     }
-    else // Consecutive: each scene to its temporal successor
+    else // Consecutive: each scene to the next entry in the input list order
     {
         for ( int i = 0; i + 1 < n; ++i )
             if ( !considerPair( i, i + 1 ) )

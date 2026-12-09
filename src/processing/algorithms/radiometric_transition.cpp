@@ -159,7 +159,7 @@ Json::Value edgeProvenance( const QString &step, const StepInputs &in )
         }
         else
         {
-            e["formula"] = "rho = (DN + offset)/scale";
+            e["formula"] = "rho = DN*scale + offset";
             e["scale"] = in.coeffs ? in.coeffs->scale : 0.0;
             e["offset"] = in.coeffs ? in.coeffs->offset : 0.0;
         }

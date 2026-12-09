@@ -69,7 +69,15 @@ TeachingReleaseReport runPreflight( const PreflightInput &in )
     if ( !in.processRubric.isEmpty() )
     {
         const auto pv = validateProcessRubric( in.processRubric );
-        report.sections.insert( QStringLiteral( "process_rubric" ), pv.toJson() );
+        QJsonObject processSection = pv.toJson();
+        // release_preflight.h is outside this cluster's ownership, so the
+        // digest cannot be a new struct member without a cross-file change.
+        // Embedding it in the validated section still makes canonicalDigest
+        // cover the exact rubric bytes because canonicalBytes() serializes
+        // the complete sections object.
+        processSection.insert( QStringLiteral( "input_digest" ),
+                               sha256Hex( canonicalJsonBytes( sortKeys( in.processRubric ) ) ) );
+        report.sections.insert( QStringLiteral( "process_rubric" ), processSection );
         report.issues += pv.issues;
     }
 

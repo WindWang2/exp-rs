@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <numeric>
 #include <queue>
 #include <utility>
 
@@ -341,6 +342,8 @@ bool qualityGuidedUnwrap( const double *wrapped, const double *quality,
     seedOrder.reserve( n );
     for ( size_t i = 0; i < n; ++i )
     {
+        if ( cancelProbe && ( i % 4096 ) == 0 )
+            cancelProbe();
         if ( !std::isfinite( wrapped[i] ) )
             continue;
         seedOrder.push_back( { qualityAt( i ), static_cast<int>( i / w ),
@@ -656,7 +659,8 @@ bool coregistrationShift( const std::complex<float> *master, const std::complex<
     out->dx = medianOf( offsetsX );
     out->dy = medianOf( offsetsY );
     out->confidentPatches = static_cast<long>( offsetsX.size() );
-    out->meanPeakRatio = medianOf( peakRatios );
+    out->meanPeakRatio = std::accumulate( peakRatios.begin(), peakRatios.end(), 0.0 )
+                         / static_cast<double>( peakRatios.size() );
     return true;
 }
 

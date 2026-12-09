@@ -34,7 +34,8 @@ fitInlierHomography( const std::vector<RegistrationPoint> &points )
     std::vector<std::pair<double, double>> dst;
     for ( const auto &p : points )
     {
-        if ( !p.inlier )
+        if ( !p.inlier || !std::isfinite( p.srcX ) || !std::isfinite( p.srcY )
+             || !std::isfinite( p.dstX ) || !std::isfinite( p.dstY ) )
             continue;
         src.emplace_back( p.srcX, p.srcY );
         dst.emplace_back( p.dstX, p.dstY );
@@ -86,7 +87,7 @@ RegistrationQualityReport RegistrationQuality::evaluate(const std::vector<Regist
     std::vector<double> radial;
     double sqAcc = 0.0;
     for (const auto& p : points) {
-        if (!p.inlier)
+        if (!p.inlier || !std::isfinite(p.residual))
             continue;
         const double r = p.residual; // callers fill residual from the consensus fit
         radial.push_back(r);
@@ -95,6 +96,10 @@ RegistrationQualityReport RegistrationQuality::evaluate(const std::vector<Regist
     }
     rep.candidateCount = static_cast<int>(points.size());
     if (rep.inlierCount == 0) {
+        rep.rmse = std::numeric_limits<double>::quiet_NaN();
+        rep.ce90 = std::numeric_limits<double>::quiet_NaN();
+        rep.ce90NormalReference = std::numeric_limits<double>::quiet_NaN();
+        rep.ce90Degraded = true;
         rep.localConfidence.assign(points.size(), 0.0);
         return rep;
     }
@@ -224,7 +229,7 @@ ResidualVectorField RegistrationQuality::residualField(const std::vector<Registr
     std::vector<double> sumX(field.cells.size(), 0.0), sumY(field.cells.size(), 0.0);
     std::vector<int> counts(field.cells.size(), 0);
     for (const auto& p : points) {
-        if (!p.inlier)
+        if (!p.inlier || !std::isfinite(p.srcX) || !std::isfinite(p.srcY))
             continue;
         double ex = 0.0, ey = 0.0;
         if (!signedResidual(*h, p, ex, ey))
