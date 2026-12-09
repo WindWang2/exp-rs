@@ -405,6 +405,7 @@ void QgsGeometryValidator::validateGeometry( const QgsGeometry &geometry, QVecto
   connect( gv, &QgsGeometryValidator::errorFound, gv, &QgsGeometryValidator::addError );
   gv->run();
   gv->wait();
+  delete gv;
 }
 
 //

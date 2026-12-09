@@ -18,6 +18,9 @@
 
 #include "qgis.h"
 
+#include <cmath>
+#include <limits>
+
 #include "moc_qgsmathutils.cpp"
 
 void QgsMathUtils::doubleToRational( double value, qlonglong &numerator, qlonglong &denominator, double tolerance, int maxIterations )
@@ -31,8 +34,22 @@ void QgsMathUtils::doubleToRational( double value, qlonglong &numerator, qlonglo
     return;
   }
 
+  if ( std::isnan( value ) )
+  {
+    numerator = 0;
+    denominator = 1;
+    return;
+  }
+
   const int sign = ( value > 0 ) ? 1 : -1;
   const double x = std::abs( value );
+  constexpr double maxLongLongPlusOne = 0x1.0p63;
+  if ( !std::isfinite( x ) || x >= maxLongLongPlusOne )
+  {
+    numerator = sign * std::numeric_limits<qlonglong>::max();
+    denominator = 1;
+    return;
+  }
 
   // convergents:
   // numerator continuants
@@ -47,7 +64,12 @@ void QgsMathUtils::doubleToRational( double value, qlonglong &numerator, qlonglo
 
   for ( int i = 0; i < maxIterations; ++i )
   {
-    long long a = static_cast< long long >( std::floor( fractionalPart ) );
+    const double integerPart = std::floor( fractionalPart );
+    if ( !std::isfinite( integerPart ) || integerPart >= maxLongLongPlusOne )
+    {
+      break;
+    }
+    long long a = static_cast< long long >( integerPart );
 
     // guard against overflows before continuing, if so, abort early
     if ( currentAConvergent != 0 && a > ( std::numeric_limits<long long>::max() - previousAConvergent ) / currentAConvergent )

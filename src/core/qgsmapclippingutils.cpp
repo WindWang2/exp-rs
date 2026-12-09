@@ -173,7 +173,7 @@ QPainterPath QgsMapClippingUtils::calculatePainterClipRegion( const QList<QgsMap
     }
   }
 
-  if ( !shouldClip )
+  if ( !shouldClip || result.isNull() )
     return QPainterPath();
 
   // transform to painter coordinates

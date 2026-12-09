@@ -1051,7 +1051,7 @@ void QgsGmlStreamingParser::endElement( const XML_Char *el )
   else if ( parseMode == Attribute && mAttributeDepth == mParseDepth ) //add a thematic attribute to the feature
   {
     mParseModeStack.pop();
-    mParseDepth = -1;
+    mAttributeDepth = -1;
 
     if ( mAttributeValIsNested )
     {
@@ -1179,6 +1179,8 @@ void QgsGmlStreamingParser::endElement( const XML_Char *el )
     for ( auto iter = mMapFieldNameToJSONContent.constBegin(); iter != mMapFieldNameToJSONContent.constEnd(); ++iter )
     {
       const QMap<QString, QPair<int, QgsField> >::const_iterator att_it = mThematicAttributes.constFind( iter.key() );
+      if ( att_it == mThematicAttributes.constEnd() )
+        continue;
       const int attrIndex = att_it.value().first;
       mCurrentFeature->setAttribute( attrIndex, iter.value() );
     }

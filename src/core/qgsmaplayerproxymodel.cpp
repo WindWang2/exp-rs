@@ -25,7 +25,7 @@
 QgsMapLayerProxyModel::QgsMapLayerProxyModel( QObject *parent )
   : QSortFilterProxyModel( parent )
   , mFilters( Qgis::LayerFilter::All )
-  , mModel( new QgsMapLayerModel( parent ) )
+  , mModel( new QgsMapLayerModel( this ) )
 {
   setSourceModel( mModel );
   setDynamicSortFilter( true );
@@ -111,6 +111,7 @@ void QgsMapLayerProxyModel::setExceptedLayerList( const QList<QgsMapLayer *> &ex
 
 void QgsMapLayerProxyModel::setProject( QgsProject *project )
 {
+  mProject = project ? project : QgsProject::instance(); // skip-keyword-check
   mModel->setProject( project );
 }
 
@@ -118,10 +119,14 @@ void QgsMapLayerProxyModel::setExceptedLayerIds( const QStringList &ids )
 {
   mExceptList.clear();
 
+  QgsProject *project = mProject ? mProject.data() : QgsProject::instance(); // skip-keyword-check
+  if ( !project )
+    return;
+
   const auto constIds = ids;
   for ( const QString &id : constIds )
   {
-    QgsMapLayer *l = QgsProject::instance()->mapLayer( id ); // skip-keyword-check
+    QgsMapLayer *l = project->mapLayer( id );
     if ( l )
       mExceptList << l;
   }

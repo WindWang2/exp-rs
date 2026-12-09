@@ -36,11 +36,10 @@ bool QgsMbTiles::open()
   if ( mFilename.isEmpty() )
     return false;
 
-  const sqlite3_database_unique_ptr database;
   const int result = mDatabase.open_v2( mFilename, SQLITE_OPEN_READONLY, nullptr );
   if ( result != SQLITE_OK )
   {
-    QgsDebugError( u"Can't open MBTiles database: %1"_s.arg( database.errorMessage() ) );
+    QgsDebugError( u"Can't open MBTiles database: %1"_s.arg( mDatabase.errorMessage() ) );
     return false;
   }
   return true;
@@ -59,11 +58,10 @@ bool QgsMbTiles::create()
   if ( QFile::exists( mFilename ) )
     return false;
 
-  const sqlite3_database_unique_ptr database;
   int result = mDatabase.open_v2( mFilename, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr );
   if ( result != SQLITE_OK )
   {
-    QgsDebugError( u"Can't create MBTiles database: %1"_s.arg( database.errorMessage() ) );
+    QgsDebugError( u"Can't create MBTiles database: %1"_s.arg( mDatabase.errorMessage() ) );
     return false;
   }
 
@@ -90,7 +88,7 @@ QString QgsMbTiles::metadataValue( const QString &key ) const
   }
 
   int result;
-  const QString sql = u"select value from metadata where name='%1'"_s.arg( key );
+  const QString sql = u"select value from metadata where name=%1"_s.arg( QgsSqliteUtils::quotedValue( key ) );
   sqlite3_statement_unique_ptr preparedStatement = mDatabase.prepare( sql, result );
   if ( result != SQLITE_OK )
   {

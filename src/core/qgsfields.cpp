@@ -218,7 +218,8 @@ QgsField QgsFields::field( int fieldIdx ) const
 
 QgsField QgsFields::field( const QString &name ) const
 {
-  return d->fields[indexFromName( name )].field;
+  const int fieldIdx = indexFromName( name );
+  return fieldIdx >= 0 ? d->fields[fieldIdx].field : QgsField();
 }
 
 /***************************************************************************

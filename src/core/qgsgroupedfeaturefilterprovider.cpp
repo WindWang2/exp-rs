@@ -74,7 +74,6 @@ QStringList QgsGroupedFeatureFilterProvider::layerAttributes( const QgsVectorLay
   QStringList allowedAttributes { attributes };
   for ( const QgsFeatureFilterProvider *provider : mProviders )
   {
-    const QgsFeatureRequest temp;
     allowedAttributes = provider->layerAttributes( layer, allowedAttributes );
   }
   return allowedAttributes;

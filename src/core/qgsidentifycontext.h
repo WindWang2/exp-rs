@@ -77,4 +77,4 @@ class CORE_EXPORT QgsIdentifyContext
     QgsDoubleRange mZRange;
 };
 
-#endif // QGSEXPRESSIONCONTEXT_H
+#endif // QGSIDENTIFYCONTEXT_H

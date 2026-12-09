@@ -131,6 +131,12 @@ QList<int> QgsMapLayerLegendUtils::legendNodeOrder( QgsLayerTreeLayer *nodeLayer
   if ( orderStr == "empty"_L1 )
     return QList<int>();
 
+  if ( !nodeLayer->layer() || !nodeLayer->layer()->legend() )
+  {
+    QgsDebugError( u"Legend node order manipulation is invalid without existing legend"_s );
+    return QList<int>();
+  }
+
   const int numNodes = _originalLegendNodeCount( nodeLayer );
 
   QList<int> lst;
@@ -334,7 +340,7 @@ void QgsMapLayerLegendUtils::applyLayerNodeProperties( QgsLayerTreeLayer *nodeLa
     const auto constOrder = order;
     for ( const int idx : constOrder )
     {
-      if ( usedIndices.contains( idx ) )
+      if ( usedIndices.contains( idx ) || idx < 0 || idx >= nodes.count() )
       {
         QgsDebugError( u"invalid node order. ignoring."_s );
         return;
@@ -513,6 +519,8 @@ QgsDefaultRasterLayerLegend::QgsDefaultRasterLayerLegend( QgsRasterLayer *rl )
 QList<QgsLayerTreeModelLegendNode *> QgsDefaultRasterLayerLegend::createLayerTreeModelLegendNodes( QgsLayerTreeLayer *nodeLayer )
 {
   QList<QgsLayerTreeModelLegendNode *> nodes;
+  if ( !mLayer )
+    return nodes;
 
   // temporary solution for WMS. Ideally should be done with a delegate.
   if ( mLayer->dataProvider() && mLayer->dataProvider()->supportsLegendGraphic() )
@@ -543,6 +551,8 @@ QgsDefaultMeshLayerLegend::QgsDefaultMeshLayerLegend( QgsMeshLayer *ml )
 QList<QgsLayerTreeModelLegendNode *> QgsDefaultMeshLayerLegend::createLayerTreeModelLegendNodes( QgsLayerTreeLayer *nodeLayer )
 {
   QList<QgsLayerTreeModelLegendNode *> nodes;
+  if ( !mLayer )
+    return nodes;
 
   const QgsMeshRendererSettings rendererSettings = mLayer->rendererSettings();
 
@@ -670,6 +680,9 @@ QgsDefaultPointCloudLayerLegend::QgsDefaultPointCloudLayerLegend( QgsPointCloudL
 
 QList<QgsLayerTreeModelLegendNode *> QgsDefaultPointCloudLayerLegend::createLayerTreeModelLegendNodes( QgsLayerTreeLayer *nodeLayer )
 {
+  if ( !mLayer )
+    return QList<QgsLayerTreeModelLegendNode *>();
+
   QgsPointCloudRenderer *renderer = mLayer->renderer();
   if ( !renderer )
     return QList<QgsLayerTreeModelLegendNode *>();

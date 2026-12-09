@@ -22726,7 +22726,7 @@ foreach(_sicnu_w5_core_test IN ITEMS
     test_core_swarm_w5_15
 )
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_sicnu_w5_core_test}.cpp")
-    if(_sicnu_w5_core_test STREQUAL "test_core_swarm_w5_15")
+    if(_sicnu_w5_core_test MATCHES "^(test_core_swarm_w5_02|test_core_swarm_w5_15)$")
       sicnu_add_source_contract_test(${_sicnu_w5_core_test})
     else()
       sicnu_add_qgis_core_contract_test(${_sicnu_w5_core_test})

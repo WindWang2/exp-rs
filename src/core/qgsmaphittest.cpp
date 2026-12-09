@@ -17,6 +17,7 @@
 
 #include "qgsexpressioncontextutils.h"
 #include "qgsfeatureiterator.h"
+#include "qgsfeedback.h"
 #include "qgsgeometry.h"
 #include "qgsgeometryengine.h"
 #include "qgsmaplayerstyle.h"
@@ -416,7 +417,9 @@ void QgsMapHitTest::runHitTestMeshSource(
 QgsMapHitTestTask::QgsMapHitTestTask( const QgsLayerTreeFilterSettings &settings )
   : QgsTask( tr( "Updating Legend" ), QgsTask::Flag::CanCancel | QgsTask::Flag::CancelWithoutPrompt | QgsTask::Flag::Silent )
   , mSettings( settings )
+  , mFeedback( std::make_unique< QgsFeedback >() )
 {
+  connect( mFeedback.get(), &QgsFeedback::progressChanged, this, &QgsTask::progressChanged );
   prepare();
 }
 
@@ -524,9 +527,6 @@ void QgsMapHitTestTask::cancel()
 
 bool QgsMapHitTestTask::run()
 {
-  mFeedback = std::make_unique< QgsFeedback >();
-  connect( mFeedback.get(), &QgsFeedback::progressChanged, this, &QgsTask::progressChanged );
-
   auto hitTest = std::make_unique< QgsMapHitTest >( mSettings );
 
   // TODO: do we need this temp image?
@@ -601,8 +601,6 @@ bool QgsMapHitTestTask::run()
   mResults = hitTest->mHitTestRuleKey;
 
   mResultsRenderersUpdatedCanvas = hitTest->mHitTestRenderersUpdatedCanvas;
-
-  mFeedback.reset();
 
   // data moved to the task thread above need to explicitly emptied here
   // otherwise destructors run in the main thread may comply

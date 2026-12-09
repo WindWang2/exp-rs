@@ -92,7 +92,25 @@ void QgsMessageLogConsole::logMessage( const QString &message, const QString &ta
 QString QgsMessageLogConsole::formatLogMessage( const QString &message, const QString &tag, Qgis::MessageLevel level ) const
 {
   const QString time = QTime::currentTime().toString();
-  const QString levelStr = level == Qgis::MessageLevel::Info ? u"INFO"_s : level == Qgis::MessageLevel::Warning ? u"WARNING"_s : u"CRITICAL"_s;
+  QString levelStr;
+  switch ( level )
+  {
+    case Qgis::MessageLevel::Info:
+      levelStr = u"INFO"_s;
+      break;
+    case Qgis::MessageLevel::Warning:
+      levelStr = u"WARNING"_s;
+      break;
+    case Qgis::MessageLevel::Critical:
+      levelStr = u"CRITICAL"_s;
+      break;
+    case Qgis::MessageLevel::Success:
+      levelStr = u"SUCCESS"_s;
+      break;
+    case Qgis::MessageLevel::NoLevel:
+      levelStr = u"NONE"_s;
+      break;
+  }
   const QString pid = QString::number( QCoreApplication::applicationPid() );
   return u"%1 %2 %3[%4]: %5\n"_s.arg( time, levelStr, tag, pid, message );
 }

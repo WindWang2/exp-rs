@@ -22,6 +22,8 @@
 #include <QObject>
 #include <QString>
 
+#include <atomic>
+
 /**
  * \ingroup core
  * \brief Interface for logging messages from QGIS in GUI independent way.
@@ -107,7 +109,7 @@ class CORE_EXPORT QgsMessageLog : public QObject
   private:
     void emitMessage( const QString &message, const QString &tag, Qgis::MessageLevel level, bool notifyUser = true, Qgis::StringFormat format = Qgis::StringFormat::PlainText );
 
-    int mAdviseBlockCount = 0;
+    std::atomic<int> mAdviseBlockCount = 0;
 
     friend class QgsMessageLogNotifyBlocker;
 };

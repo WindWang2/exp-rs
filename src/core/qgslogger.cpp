@@ -63,7 +63,7 @@ void QgsLogger::debug( const QString &msg, int debuglevel, const char *file, con
 {
   init();
 
-  if ( !file && !sFileFilter()->isEmpty() && !sFileFilter()->endsWith( file ) )
+  if ( file && !sFileFilter()->isEmpty() && !sFileFilter()->endsWith( file ) )
     return;
 
   if ( sDebugLevel == 0 || debuglevel > sDebugLevel )

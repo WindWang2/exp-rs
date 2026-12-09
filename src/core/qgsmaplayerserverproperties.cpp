@@ -304,7 +304,7 @@ QString QgsMapLayerServerProperties::wfsTypeName() const
 
   name.replace( ' ', '_' ).replace( ':', '-' ).replace( QChar( 0x2014 ) /* em-dash */, '-' );
 
-  return name.toLocal8Bit();
+  return name;
 }
 
 void QgsMapLayerServerProperties::readXml( const QDomNode &layerNode ) // cppcheck-suppress duplInheritedMember

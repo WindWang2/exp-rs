@@ -66,8 +66,13 @@ void QgsFieldFormatterRegistry::removeFieldFormatter( QgsFieldFormatter *formatt
 
 void QgsFieldFormatterRegistry::removeFieldFormatter( const QString &id )
 {
-  const QgsReadWriteLocker locker( mLock, QgsReadWriteLocker::Write );
-  if ( QgsFieldFormatter *formatter = mFieldFormatters.take( id ) )
+  QgsFieldFormatter *formatter = nullptr;
+  {
+    const QgsReadWriteLocker locker( mLock, QgsReadWriteLocker::Write );
+    formatter = mFieldFormatters.take( id );
+  }
+
+  if ( formatter )
   {
     emit fieldFormatterRemoved( formatter );
     delete formatter;

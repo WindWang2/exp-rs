@@ -20,6 +20,7 @@
 #include "qgis_core.h"
 #include "qgis_sip.h"
 
+#include <QPointer>
 #include <QSortFilterProxyModel>
 #include <QStringList>
 
@@ -216,6 +217,7 @@ class CORE_EXPORT QgsMapLayerProxyModel : public QSortFilterProxyModel
     QList<QgsMapLayer *> mExceptList;
     QList<QgsMapLayer *> mLayerAllowlist;
     QgsMapLayerModel *mModel = nullptr;
+    QPointer<QgsProject> mProject;
     QStringList mExcludedProviders;
     QString mFilterString;
 };

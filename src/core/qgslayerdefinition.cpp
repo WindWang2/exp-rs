@@ -62,13 +62,16 @@ bool QgsLayerDefinition::loadLayerDefinition(
   }
 
   const QFileInfo fileinfo( file );
+  const QString previousCurrentPath = QDir::currentPath();
   QDir::setCurrent( fileinfo.absoluteDir().path() );
 
   QgsReadWriteContext context;
   context.setPathResolver( QgsPathResolver( path ) );
   context.setProjectTranslator( project );
 
-  return loadLayerDefinition( doc, project, rootGroup, errorMessage, context, insertMethod, insertPoint );
+  const bool result = loadLayerDefinition( doc, project, rootGroup, errorMessage, context, insertMethod, insertPoint );
+  QDir::setCurrent( previousCurrentPath );
+  return result;
 }
 
 bool QgsLayerDefinition::loadLayerDefinition(

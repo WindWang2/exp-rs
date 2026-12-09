@@ -17,6 +17,7 @@
 #ifndef QGSMAPTOPIXEL
 #define QGSMAPTOPIXEL
 
+#include <algorithm>
 #include <cassert>
 
 #include "qgis.h"
@@ -189,8 +190,8 @@ class CORE_EXPORT QgsMapToPixel
       assert( x.size() == y.size() );
       T *xData = x.data();
       T *yData = y.data();
-      const auto size = x.size();
-      for ( int i = 0; i < size; ++i )
+      const auto size = std::min( x.size(), y.size() );
+      for ( qsizetype i = 0; i < size; ++i )
         transformInPlace( *xData++, *yData++ );
     }
 #endif

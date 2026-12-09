@@ -606,6 +606,8 @@ bool QgsMapLayerModel::setData( const QModelIndex &index, const QVariant &value,
       if ( !isEmpty && additionalIndex < 0 )
       {
         QgsMapLayer *layer = static_cast<QgsMapLayer *>( index.internalPointer() );
+        if ( !layer )
+          return false;
         mLayersChecked[layer->id()] = ( Qt::CheckState ) value.toInt();
         emit dataChanged( index, index, QVector< int >() << Qt::CheckStateRole );
         return true;
@@ -616,7 +618,10 @@ bool QgsMapLayerModel::setData( const QModelIndex &index, const QVariant &value,
     case static_cast< int >( CustomRole::LayerId ):
       if ( !isEmpty && additionalIndex < 0 )
       {
-        mLayers[index.row() - ( mAllowEmpty ? 1 : 0 )] = mProject->mapLayer( value.toString() );
+        QgsMapLayer *layer = mProject ? mProject->mapLayer( value.toString() ) : nullptr;
+        if ( !layer )
+          return false;
+        mLayers[index.row() - ( mAllowEmpty ? 1 : 0 )] = layer;
         emit dataChanged( index, index );
         return true;
       }

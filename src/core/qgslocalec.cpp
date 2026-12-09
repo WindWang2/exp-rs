@@ -21,7 +21,7 @@
 
 #include <QByteArray>
 
-QMutex QgsLocaleNumC::sLocaleLock;
+QRecursiveMutex QgsLocaleNumC::sLocaleLock;
 
 QgsLocaleNumC::QgsLocaleNumC()
 {

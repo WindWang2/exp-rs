@@ -953,7 +953,6 @@ Qgis::VsiHandlerType QgsGdalUtils::vsiHandlerType( const QString &prefix )
     return Qgis::VsiHandlerType::Network;
 
   else if ( vsiPrefix == "vsis3"_L1
-            || vsiPrefix == "vsicurl_streaming"_L1
             || vsiPrefix == "vsigs"_L1
             || vsiPrefix == "vsigs_streaming"_L1
             || vsiPrefix == "vsiaz"_L1

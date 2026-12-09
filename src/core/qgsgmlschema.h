@@ -141,8 +141,6 @@ class CORE_EXPORT QgsGmlSchema : public QObject
     */
     QString readAttribute( const QString &attributeName, const XML_Char **attr ) const;
 
-    //! Returns pointer to main window or 0 if it does not exist
-    QWidget *findMainWindow() const;
 
     //! Gets dom elements by path
     QList<QDomElement> domElements( const QDomElement &element, const QString &path );
