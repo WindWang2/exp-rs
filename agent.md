@@ -3,8 +3,49 @@
 > 生成时间：2026-12-04（本地会话）
 > 分支：`merge/all-open-prs-20261203`　PR：**#2259**
 > 最新 head：`425d6338`（本文档提交后 +1 个 docs 提交）
+> 更新：2026-12-11（第五轮结果与第六轮内容。见下一节；12-10、12-09 的记录在其后，保留备查）
 > 更新：2026-12-10（第三轮。见下一节；12-09 的记录在其后，保留备查）
 > 更新：2026-12-09（第二轮。现状见下一节；「附」之后是 #2259 的原始记录，保留备查）
+
+## 2026-12-11 现状（第五轮结果，第六轮待跑）
+
+- **#2325**（分支 `track/ci-gate-trust-202612`，worktree `../exp-rs-ci-gate`）第五轮 run `48568381866`（head `bf153af8`）：
+  - Tier 1：10,783 个里失败 1 个，没有再卡住（68 分钟）。`test_execution_plane` 的
+    `watch token can be removed before the terminal transition (#702)`，`All tests passed` 之后 worker 线程 SIGSEGV。
+    **第一次拿到栈**（`[test-crash]`），但可执行文件之外的帧全是 `(no image)`：报告器的文件表只留前 32 个不同的文件。
+  - Tier 2、Windows MSVC 构建：推送第六轮时都还在跑（Windows 那一步已 3 小时 35 分，往轮约 2 小时 55 分），被 `cancel-in-progress` 取消，没有结果。Windows 上的新代码（`adopted_thread_watcher.h`、`sicnu_test_main.cpp`）在本机用 build-dev 的 MSVC Debug 选项编过。
+  - macOS：作业没有被 runner 领取（容量不足），15 分钟后取消，一个步骤都没跑，与代码无关。#2326 那一轮同样。
+- **#2326**：`4d54682b` 修抖动用例后的 run `48592637567`：Tier 1 在 10,782 个里失败 1 个，是同一族的另一个实例——
+  `test_task_center::Running cancellation waits for the worker terminal state`，`All tests passed (5 assertions in 1 test case)` 之后 SIGSEGV。
+  那条分支没有报告器，也没有栈。Tier 2、Windows MSVC：17:48Z 时还在跑。Tier 1 那个失败是上面那一族，不是 #2326 的改动；那一轮另有 macOS 未执行。
+- **第四轮 Tier 1 卡 5 小时的原因**：`test_obia_task_center` 的两个进程打印 `All tests passed` 后不退出；ctest 没有超时；
+  `RUN_SERIAL` 用例要等「没有别的测试在跑」才能启动，后面的用例全被堵住，直到 6 小时上限（04:20:45Z–09:18:30Z）。
+- **第六轮内容**（`bf153af8` 之上的四个提交，另加本记录）：
+  - `a9b14bb3` 报告器：文件表 32 → 4096，移出信号处理函数的备用栈；新增能红绿的回归用例（旧表下 libc 的帧是 `(no image)`）。
+  - `5a94d8cc` CI：五处 ctest 加 `--timeout 1800`。它只是没有显式 `TIMEOUT` 的用例的默认值。
+  - `500ceea9` 从 #2326 挑来的 `test_plugin_host_process` 抖动用例修复。
+  - `4e00c232` Linux 退出排空：`sicnu::shutdownTaskCenterIfConstructed()`（构造时登记、析构时注销，不构造就返回 false）
+    + `tests/support/exit_drain.{h,cpp}`（挂在 `Catch2WithMain` 的链接接口上，每个 Linux 测试程序都带；run 结束时注册
+    `exit()` 钩子，glibc 后注册的先跑，所以在任何静态析构之前——先关停 Task Center，再等其它线程退完，上限 500 ms）
+    + `test_exit_drain`（4 用例）+ `test_task_center` 的正向用例（有库时弱引用必须解析到实体函数）。
+  - **没有证明的**：第五轮那一下撞在哪个库/函数（栈里认不出来）；排空挡不挡得住它。本机没有复现过
+    （空载下那个进程 `exit()` 时只剩主线程）。下一次 CI 还有崩溃的话，修复后的报告器会报出库和函数。
+- **Windows 严格成对 A/B**（不加负载，每轮 2 + 2，300 轮，5,485 秒）：只带监听器 7 / 600 挂死，监听器 + 改动五（`bf153af8`）0 / 600。
+- 下一步：看第六轮的 Tier 1 / Tier 2 / Windows MSVC 构建（三项必需检查）；在日志里搜 `[test-crash]`。
+  #2326 的 Tier 1 那个失败在 #2325 的排空合入之前每次都可能再出现，先别反复重跑。都不自动合并。
+
+### 教训（12-11）
+
+- **WSL 实例整体重启过一次**（01:17 本地，原因不明）：里面的编译、观察循环全没，`/tmp` 清空；同一时刻本机 Git Bash 的后台脚本
+  也全被终止（Windows 对比、CI 监视器）。长构建用 `setsid nohup` 起在 WSL 里，状态文件放 `~` 下；后台任务没了就重新查 CI，
+  不要相信旧监视器的「还在跑」。
+- **过滤编译输出时别按文件名前缀滤**：`grep -v "^test_"` 把 `test_teardown_crash_report.cpp:90: error:` 一起滤掉了，
+  看起来编译成功，跑的其实是上一版留下的旧二进制（「新旧都通过」是假象）。只看返回码和 `: error:` 的计数。
+- ninja 的 `Linking CXX executable <path>` 行，路径在第 5 个字段。`tests/` 下每个目标都有 `*-<hash>_include.cmake`，
+  数「已经编出来的测试程序」要逐个用 `-x` 判断，不能只看文件名。
+- 报告器的文件表按**不同的已映射文件**去重计数，匿名映射不占位。要造「很多文件」的测试，得映射真实文件（测试自己建 40 个）。
+- GitHub 的 macOS runner 会因容量不足不接活（注解 `The job was not acquired by Runner of type hosted even after multiple attempts`），
+  显示为 15 分钟后 `cancelled`、没有任何步骤。这是没执行，不是失败；重跑即可，不要当测试失败去查。
 
 ## 2026-12-10 现状（第三轮：#2325、#2326 的 CI 结果）
 
