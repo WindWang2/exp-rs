@@ -28,6 +28,25 @@ if(WIN32 AND TARGET Catch2WithMain)
   target_link_libraries(Catch2WithMain PRIVATE sicnu_runtime)
 endif()
 
+# A test binary on Linux links Catch2's own main, and Catch2 3.7 guards only
+# the test-case body: a crash in testRunEnded() or exit() (#1357 exit-phase
+# family) leaves nothing behind but ctest's "SEGFAULT" or "Subprocess aborted"
+# (support/teardown_crash_report.h). The reporter needs nothing a light test
+# does not already link, so it rides the link interface of Catch2::Catch2WithMain.
+# An OBJECT library joined by plain name is dropped from every consumer;
+# $<TARGET_OBJECTS:> is not.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET Catch2::Catch2WithMain)
+  add_library(sicnu_test_crash_report OBJECT support/teardown_crash_report.cpp)
+  target_include_directories(sicnu_test_crash_report PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+  set_target_properties(sicnu_test_crash_report PROPERTIES
+    CXX_STANDARD 20
+    CXX_STANDARD_REQUIRED ON
+    CXX_EXTENSIONS OFF
+  )
+  set_property(TARGET Catch2::Catch2WithMain APPEND PROPERTY INTERFACE_LINK_LIBRARIES
+    "$<TARGET_OBJECTS:sicnu_test_crash_report>")
+endif()
+
 # Wrapper around catch_discover_tests that injects LSAN_OPTIONS when sanitizers
 # are enabled, suppressing known singleton leaks (QgsExpression functions,
 # QgsNumericFormatRegistry, Nvidia EGL driver). Callers may pass extra
@@ -548,6 +567,22 @@ set_target_properties(test_platform_portability PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
 )
 sicnu_discover_tests(test_platform_portability)
+
+# The reporter that names a crash outside a test case (see the top of this
+# file) has to keep working on its own: a broken report looks exactly like a
+# crash that leaves no trace. Light lane like the one above, Linux only —
+# nowhere else is there anything to report.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  add_executable(test_teardown_crash_report test_teardown_crash_report.cpp)
+  target_link_libraries(test_teardown_crash_report PRIVATE Catch2::Catch2WithMain)
+  target_include_directories(test_teardown_crash_report PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+  )
+  set_target_properties(test_teardown_crash_report PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+  )
+  sicnu_discover_tests(test_teardown_crash_report TEST_PREFIX "test_teardown_crash_report::")
+endif()
 
 # R6: the single sidecar write authority (src/platform/durable_sidecar).
 # Light lane like test_platform_portability: Catch2 + sicnu_platform only —
