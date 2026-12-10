@@ -3,7 +3,52 @@
 > 生成时间：2026-12-04（本地会话）
 > 分支：`merge/all-open-prs-20261203`　PR：**#2259**
 > 最新 head：`425d6338`（本文档提交后 +1 个 docs 提交）
+> 更新：2026-12-10（第三轮。见下一节；12-09 的记录在其后，保留备查）
 > 更新：2026-12-09（第二轮。现状见下一节；「附」之后是 #2259 的原始记录，保留备查）
+
+## 2026-12-10 现状（第三轮：#2325、#2326 的 CI 结果）
+
+- `origin/master` = `09a43dfc`（PR #2324 合入，12-10 00:05Z）。原来 9 个待合的 open PR 合入 1 个，
+  加上单独提的 #2325、#2326，现在开着 10 个。
+- **#2326（`RsScanPool` 退出缺陷）**：重跑 run `48444822064`（head `8cb32f9a`）Tier 1 通过，macOS、AppImage 通过；
+  Tier 2（Debug + ASan/UBSan）和 Windows MSVC 还在跑。
+- **#2325（中止一族）**，分支 `track/ci-gate-trust-202612`，worktree `../exp-rs-ci-gate`：
+  - 第一轮 run `48334260562`（head `782a6f74`）：Tier 1 失败 2 个（10,781 个里），都是 `All tests passed` 之后 SIGSEGV：
+    `AgentWorkflowExecutor handles multi-step agent plans and reference resolution`、
+    `Georef match Task Center cancel waits for worker exit`。分类取消用例这轮通过，但 `Subprocess aborted` 0 次
+    只说明这一轮没撞上。
+  - **监听器不够**：`test_georef_match_task_center.cpp` 本来就带监听器，照样崩，整个进程只用了 0.36 s。
+  - 崩溃点收窄到：Catch2 3.7 只在用例体执行期间挂信号处理（`RunContext::invokeActiveTestCase` 里的
+    `FatalConditionHandlerGuard`），`testRunEnded()` 在 `~RunContext()` 里调用，之后直到 `exit()` 结束都没有保护。
+    没有栈，分不清是监听器自身、Catch2 收尾、静态析构，还是 worker 计数归零之后的线程退出。
+  - `f4204009`：Linux 上给每个测试程序挂崩溃报告器（`tests/support/teardown_crash_report.{h,cpp}`），
+    最后一个用例之后崩溃时打印线程、出错地址、调用栈和函数名。处理函数里只用 `write(2)`、读 `/proc/self/maps`、
+    `vfork` + `execv`（`fork()` 会给每个 malloc arena 上锁，因堆损坏 abort 的线程自己还持着锁）。
+  - **第二轮 run `48456048952`：配置阶段就失败，是 `f4204009` 的错。**
+    `set_property can not be used on an ALIAS target.`：`Catch2::Catch2WithMain` 是别名，
+    对别名目标 `set_property` 是 CMake 4.5 才接受的；CI 是 3.28.3，本机 WSL 是 4.5.1，所以本地验证没发现。
+  - 修正 `8dde4a05`：用真实目标名 `Catch2WithMain`。这笔是另一个会话在 12-10 10:59 直接推到这条分支上的，
+    和我在本地做的修正内容相同（我那笔重复的已经丢弃，没有强推）。用官方 CMake 3.28.3 二进制（sha256 核对过）在 WSL 里验证过：已提交的写法配置失败，报的就是这条；分支上这份改后配置通过，报告器对象在轻量测试的链接行上，`test_teardown_crash_report` / `test_build_wiring_drift` / `test_platform_portability` 通过。
+  - `784c39d2`：`tests/test_r18_c_progress_units.cpp:284` 的 `5 == 4` 是**测试自己的竞态**，不是产品缺陷。
+    `markTaskCompleted` 先在锁里置 Completed，再在锁外存执行缓存、排空信号；终态那条进度通知在排空时才发。
+    测试等到「状态是 Completed」就数通知数，终态那条还在路上。改成等完成回调（最后一次排空之后触发）。
+    Windows（MSVC Debug）上该用例原版 500 次失败 27 次，修后 500 次 0 次。
+  - 报告器在 CI 上还没有一次跑完的运行结果：带它的第一轮（run `48460864015`，head `8dde4a05`）被下一次推送取代。
+    它有没有进重型测试二进制、有没有抓到栈，要等 #2325 的 Checks；在日志里搜 `[test-crash]`。
+
+### 教训（12-10）
+
+- **同一条 PR 分支上有另一个会话在同时工作**（它推了 `8dde4a05`）。推送前先 `git fetch` 看远端，被拒就 rebase，
+  不要强推；推送被拒不是网络问题，别重试。
+- 本机 WSL 的工具链全面比 CI 新：CMake 4.5.1 / GCC 16 / Qt 6.12 / GDAL 3.13，CI 是 3.28.3 / 13 / 6.8 / 3.8。
+  **本地配置、编译通过不等于 CI 能过。** 改 CMake 先对 3.28.3 配置一遍
+  （官方二进制在 WSL `~/tools-dl/cmake-3.28.3/`，脚本 `%TEMP%\exp-rs-scanpool\scripts\verify_cmake_328.sh`）。
+  在 WSL 里跑它之前先把 `/mnt/` 条目从 PATH 里去掉：从 Windows 启动的 WSL 带着整条 Windows PATH，
+  3.28 的 `FindPython` 逐个探测那些目录，十几分钟都配不完，看着像卡死。
+- Linux 上测试程序链接的是 Catch2 自带的 main：`tests/sicnu_test_main.cpp` 只在 `if(WIN32)` 下接线。
+  要给所有测试程序加东西，只能走 `Catch2WithMain` 的链接接口（`$<TARGET_OBJECTS:>`，普通名字不生效）。
+- 改 `src/` 的提交先跑 `check_scheduler_gate.py`：`test_execution_authority_11` 的正则连注释里的 `std::thread` 都算。
+- Git Bash 里 `awk '/\r$/'` 数 CRLF 不可靠（结果恒为 0），看行尾用 `git ls-files --eol <file>`。
 
 ## 2026-12-09 现状（第二轮：9 个待合的 open PR）
 
