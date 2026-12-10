@@ -5,7 +5,9 @@
 // exprs_test_env.h) so the no-Qt sdk/io consumers of that header stay
 // Qt-free; it reuses that header's localPid/scratchRoot discipline.
 //
-// Redirects the IniFormat UserScope QSettings root to a pid-unique scratch.
+// Redirects the IniFormat UserScope QSettings root to a pid-unique scratch
+// and makes IniFormat the process default (on Windows NativeFormat would
+// otherwise keep `QSettings()` in the registry, bypassing that redirect).
 // Without it, `QSettings()` in test code lands in the REAL
 // ~/.config/<org>/<app>.conf — parallel one-case-per-process runs of the same
 // binary share that file and each case's clear()/write tramples the other's
@@ -33,6 +35,7 @@ struct QSettingsUserRootRedirect
     {
         std::error_code ec;
         std::filesystem::create_directories( scratch, ec );
+        QSettings::setDefaultFormat( QSettings::IniFormat );
         QSettings::setPath( QSettings::IniFormat, QSettings::UserScope,
                             QString::fromStdString( scratch ) );
     }

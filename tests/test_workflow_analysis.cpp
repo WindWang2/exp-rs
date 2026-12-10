@@ -143,9 +143,12 @@ TEST_CASE( "Unknown operators, missing params and unwired ports are typed errors
   loadHarnessKnowledge();
   Json::Value doc = parse( R"({
     "kind": "workflow_ir", "schema_version": "1.0",
+    "inputs": [ { "name": "t1", "ref": "asset-1" } ],
     "nodes": [
       { "id": "ghost", "operator": "rs:does_not_exist" },
-      { "id": "no_params", "operator": "rs:spectral_index", "inputs": [] }
+      { "id": "no_params", "operator": "rs:spectral_index", "inputs": [] },
+      { "id": "half_wired", "operator": "rs:change_difference",
+        "inputs": [ { "input": "t1", "as": "after" } ] }
     ]
   })" );
   WorkflowIr ir;
@@ -157,6 +160,19 @@ TEST_CASE( "Unknown operators, missing params and unwired ports are typed errors
   CHECK( unknown->details["operator"].asString() == "rs:does_not_exist" );
   // rs:spectral_index needs an index param (capability io contract).
   CHECK( findIssue( analysis, "INVALID_PARAMETER", "no_params" ) != nullptr );
+  // The title promises unwired-port coverage: rs:change_difference requires
+  // BOTH the after and before ports (capability io.inputs), and only after
+  // is wired here — the missing before port must surface as a typed error
+  // naming the port. findIssue alone cannot distinguish the port, so pin
+  // the details payload too.
+  bool beforePortReported = false;
+  for ( const IrIssue &issue : analysis.issues )
+  {
+    if ( issue.node == "half_wired" && issue.details.isObject() &&
+         issue.details["required_port"].asString() == "before" )
+      beforePortReported = true;
+  }
+  CHECK( beforePortReported );
   CHECK( analysis.verdict != "ok" );
 }
 
@@ -594,6 +610,22 @@ TEST_CASE( "Object-shaped grid facts (the real inspect shapes) are compared",
   // Case-folded + crs_authid fallback: one CRS, no noise; identical grids.
   CHECK( findIssue( noCrsNoise, "CRS_MISMATCH" ) == nullptr );
   CHECK( findIssue( noCrsNoise, "GRID_MISMATCH" ) == nullptr );
+  // Positive control for the crs_authid fallback leg: the assertions above
+  // stay green even if the flat crs_authid key is never read, because a
+  // missing CRS produces no noise either. A DIFFERENT fallback CRS must
+  // surface CRS_MISMATCH — proving the fallback value genuinely feeds the
+  // comparison.
+  Json::Value doc4b = parse( R"({
+    "kind": "dataset_understanding", "source_kind": "raster",
+    "crs_authid": "EPSG:32650",
+    "size": { "width": 100, "height": 100 },
+    "pixel_size": { "x": 10, "y": 10 },
+    "band_roles": [ "red", "nir" ]
+  })" );
+  input.inputFacts["t1"] = doc3;
+  input.inputFacts["t2"] = doc4b;
+  const IrAnalysis crsNoise = analyzeWorkflowIr( ir, input );
+  CHECK( findIssue( crsNoise, "CRS_MISMATCH" ) != nullptr );
 }
 
 TEST_CASE( "Declared facts conflicting with observations become FACT_CONFLICT warnings",

@@ -21,6 +21,7 @@
 
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 using sicnu::testing::BoundedRandom;
@@ -121,7 +122,6 @@ TEST_CASE( "condition AST fuzz: validation is total and bounds are enforced",
             const std::string expr = generateExpr( random );
             std::vector<std::string> problems;
             REQUIRE_NOTHROW( sicnu::agent::mapspec::validateConditionSyntax( expr, &problems ) );
-            REQUIRE_NOTHROW( sicnu::agent::mapspec::conditionPaths( expr ) );
 
             // A path-only probe is total as well.
             std::set<std::string> paths;
@@ -173,6 +173,38 @@ TEST_CASE( "condition AST fuzz: valid expressions evaluate truthfully against "
                 REQUIRE( error.find( "unknown path" ) == std::string::npos );
             }
         }
+    }
+}
+
+TEST_CASE( "condition AST: known answers evaluate to the pinned boolean",
+           "[contract][condition]" )
+{
+    Json::Value context( Json::objectValue );
+    context["count"] = 2;
+    context["name"] = "a";
+    context["bindings"]["x"] = true;
+    context["params"]["y"] = 3;
+
+    const std::vector<std::pair<std::string, bool>> truthTable = {
+        { "count > 1", true },
+        { "count < 2", false },
+        { "count >= 2 and name == \"a\"", true },
+        { "count < 2 or name == \"a\"", true },
+        { "name != \"a\"", false },
+        { "has(params.y)", true },
+        { "has(params.z)", false },
+        { "has(params.z) or params.y == 3", true },
+        { "true and has(bindings.x)", true },
+        { "false or false", false },
+    };
+    for ( const auto &[expr, expected] : truthTable )
+    {
+        INFO( "expr: " << expr );
+        bool value = !expected;
+        std::string error;
+        REQUIRE( sicnu::agent::mapspec::evaluateCondition( expr, context, &value, &error ) );
+        INFO( "error: " << error );
+        CHECK( value == expected );
     }
 }
 

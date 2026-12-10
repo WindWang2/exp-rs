@@ -76,6 +76,19 @@ WorkflowDocument chain( int steps )
     return def;
 }
 
+class CurrentDirGuard
+{
+  public:
+    explicit CurrentDirGuard( const QString &path ) : m_previous( QDir::currentPath() )
+    {
+        QDir::setCurrent( path );
+    }
+    ~CurrentDirGuard() { QDir::setCurrent( m_previous ); }
+
+  private:
+    QString m_previous;
+};
+
 } // namespace
 
 TEST_CASE( "G1: an out-of-range checkpoint attempt is refused typed (swarm #1955 P2-3)",
@@ -168,7 +181,20 @@ TEST_CASE( "G2: a relative run-directory spelling still anchors the checkpoint a
 
     // And the recorded run directory is absolute, so a resume from a
     // DIFFERENT working directory finds the artifacts back.
+    QFile checkpoint( checkpointFile );
+    REQUIRE( checkpoint.open( QIODevice::ReadOnly ) );
+    const QJsonObject checkpointDoc =
+        QJsonDocument::fromJson( checkpoint.readAll() ).object();
+    checkpoint.close();
+    const QString recordedRunDir =
+        checkpointDoc.value( QStringLiteral( "runDirectory" ) ).toString();
+    CHECK( QDir::isAbsolutePath( recordedRunDir ) );
+    CHECK( QDir::cleanPath( recordedRunDir ) == QDir::cleanPath( absRunDir ) );
+
+    QTemporaryDir otherCwd;
+    REQUIRE( otherCwd.isValid() );
     {
+        const CurrentDirGuard cwd( otherCwd.path() );
         PipelineRunCoordinator resumer;
         resumer.setExecutor( makeSyntheticNodeExecutor() );
         QString error;

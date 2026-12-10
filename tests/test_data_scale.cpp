@@ -247,6 +247,26 @@ class ScopedCwd
     QString m_previous;
 };
 
+/// RAII wrappers for the SQLite C API: a failing REQUIRE inside a probe must
+/// not leak the database handle or the statement.
+struct SqliteDbGuard
+{
+    SqliteDbGuard() = default;
+    ~SqliteDbGuard() { if ( db ) sqlite3_close( db ); }
+    SqliteDbGuard( const SqliteDbGuard & ) = delete;
+    SqliteDbGuard &operator=( const SqliteDbGuard & ) = delete;
+    sqlite3 *db = nullptr;
+};
+
+struct SqliteStmtGuard
+{
+    SqliteStmtGuard() = default;
+    ~SqliteStmtGuard() { if ( stmt ) sqlite3_finalize( stmt ); }
+    SqliteStmtGuard( const SqliteStmtGuard & ) = delete;
+    SqliteStmtGuard &operator=( const SqliteStmtGuard & ) = delete;
+    sqlite3_stmt *stmt = nullptr;
+};
+
 } // namespace
 
 //------------------------------------------------------------------------------
@@ -459,6 +479,12 @@ TEST_CASE( "data scale: path index stays consistent across every mutation",
         f.close();
     }
 
+    // The relative probes and the relative re-registration below only mean
+    // anything with the process cwd inside the scratch dir; without this pin
+    // they resolve against the build tree, the files never exist, and both
+    // implementations vacuously agree on a miss.
+    const ScopedCwd cwd( scratch.path() );
+
     auto manager = makeManager();
     const AssetId a = registerAsset( *manager, first );
     const AssetId b = registerAsset( *manager, second );
@@ -470,6 +496,7 @@ TEST_CASE( "data scale: path index stays consistent across every mutation",
         QFileInfo( first ).canonicalFilePath(),
         QStringLiteral( "one.tif" ),
         QStringLiteral( "two.tif" ),
+        QStringLiteral( "./two.tif" ),
         QStringLiteral( "missing.tif" ),
         QStringLiteral( "https://obs.example/remote.tif" ),
         QStringLiteral( "/vsicurl/https://obs.example/remote.tif" ),
@@ -482,6 +509,14 @@ TEST_CASE( "data scale: path index stays consistent across every mutation",
     };
 
     check( "registration" );
+
+    // Direction pin: inside the scratch cwd the relative spellings must HIT
+    // their records, not vacuously miss — otherwise the agreement oracle above
+    // proves nothing about relative-path handling.
+    CHECK( manager->findByPath( QStringLiteral( "one.tif" ) )->id() == a );
+    CHECK( manager->findByPath( QStringLiteral( "two.tif" ) )->id() == b );
+    CHECK( manager->findByPath( QStringLiteral( "./two.tif" ) )->id() == b );
+    CHECK_FALSE( manager->findByPath( QStringLiteral( "missing.tif" ) ).has_value() );
 
     // update: relocate moves an asset's canonical source; the index must drop
     // the old spelling and answer for the new one. The target must be a path
@@ -537,9 +572,17 @@ TEST_CASE( "data scale: path index stays consistent across every mutation",
         REQUIRE( static_cast<bool>( manager->unload( plan ) ) );
     }
     check( "unload b" );
-    registerAsset( *manager, QStringLiteral( "./two.tif" ) );
+    const AssetId b2 = registerAsset( *manager, QStringLiteral( "./two.tif" ) );
     probes.push_back( QFileInfo( second ).absoluteFilePath() );
     check( "re-register two.tif under a relative spelling" );
+
+    // The re-registered record owns every spelling of the file: bare relative,
+    // dot-segment relative and absolute. Without the ScopedCwd pin the
+    // relative half of this paragraph used to resolve nothing at all.
+    CHECK( b2 != b );
+    CHECK( manager->findByPath( QStringLiteral( "two.tif" ) )->id() == b2 );
+    CHECK( manager->findByPath( QStringLiteral( "./two.tif" ) )->id() == b2 );
+    CHECK( manager->findByPath( second )->id() == b2 );
 }
 
 TEST_CASE( "data scale: first registration wins duplicate path identities",
@@ -860,28 +903,29 @@ TEST_CASE( "data scale: governance deep page is index-driven, not a table rescan
     // un-indexed or mixed-direction ORDER BY forces per page). The plan is
     // read from the store's own database file through the SQLite C API.
     auto planOf = [&]( const QString &sql, const QVector<QString> &binds ) {
-        sqlite3 *raw = nullptr;
-        REQUIRE( sqlite3_open_v2( dbPath.toUtf8().constData(), &raw, SQLITE_OPEN_READONLY,
+        SqliteDbGuard raw;
+        REQUIRE( sqlite3_open_v2( dbPath.toUtf8().constData(), &raw.db, SQLITE_OPEN_READONLY,
                                   nullptr ) == SQLITE_OK );
-        sqlite3_stmt *stmt = nullptr;
+        SqliteStmtGuard stmt;
         const QByteArray utf8 = ( QStringLiteral( "EXPLAIN QUERY PLAN " ) + sql ).toUtf8();
-        REQUIRE( sqlite3_prepare_v2( raw, utf8.constData(), utf8.size(), &stmt, nullptr )
+        REQUIRE( sqlite3_prepare_v2( raw.db, utf8.constData(), utf8.size(), &stmt.stmt, nullptr )
                  == SQLITE_OK );
         for ( int i = 0; i < binds.size(); ++i )
         {
             const QByteArray value = binds[ i ].toUtf8();
-            REQUIRE( sqlite3_bind_text( stmt, i + 1, value.constData(), value.size(),
+            REQUIRE( sqlite3_bind_text( stmt.stmt, i + 1, value.constData(), value.size(),
                                         SQLITE_TRANSIENT ) == SQLITE_OK );
         }
         QString plan;
-        while ( sqlite3_step( stmt ) == SQLITE_ROW )
+        while ( sqlite3_step( stmt.stmt ) == SQLITE_ROW )
         {
-            const unsigned char *detail = sqlite3_column_text( stmt, 3 );
-            plan += QString::fromUtf8( reinterpret_cast<const char *>( detail ) );
+            // sqlite3_column_text yields nullptr for a NULL column; feeding
+            // that straight into fromUtf8 is undefined for a null pointer.
+            const unsigned char *detail = sqlite3_column_text( stmt.stmt, 3 );
+            if ( detail )
+                plan += QString::fromUtf8( reinterpret_cast<const char *>( detail ) );
             plan += QLatin1Char( '\n' );
         }
-        sqlite3_finalize( stmt );
-        sqlite3_close( raw );
         return plan;
     };
 

@@ -16,6 +16,7 @@
 #include <QItemSelectionModel>
 #include <QLabel>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QThread>
 
@@ -187,6 +188,16 @@ TEST_CASE( "D2: enable and action target the same row (no cross-task cancellatio
     // disabled, rerun enabled — one rule for enable and act.
     CHECK_FALSE( cancelBtn->isEnabled() );
     CHECK( rerunBtn->isEnabled() );
+
+    // Act as well as inspect enablement: the row the button armed against
+    // (the finished CURRENT row) is the row whose id appears in the outcome.
+    // The fake id is not retryable, so the outcome is the fallback
+    // resubmission path — crucially it names task 200, never running task 100.
+    rerunBtn->click();
+    QLabel *status = panel.findChild<QLabel *>();
+    REQUIRE( status != nullptr );
+    CHECK( status->text().contains( QStringLiteral( "Task 200" ) ) );
+    CHECK_FALSE( status->text().contains( QStringLiteral( "Task 100" ) ) );
 }
 
 TEST_CASE( "D2: multi-artifact choices expose existence honestly",
@@ -269,4 +280,11 @@ TEST_CASE( "D2: retry names the new task id and distinguishes resubmission",
     CHECK( ( text.contains( QStringLiteral( "retry queued as new task" ) )
              || text.contains( QStringLiteral( "resubmitted as new task" ) ) ) );
     CHECK( text.contains( QString::number( original ) ) );
+    const QRegularExpression newIdRe(
+      QStringLiteral( "(?:retry queued as new task|resubmitted as new task) (\\d+)" ) );
+    const QRegularExpressionMatch match = newIdRe.match( text );
+    REQUIRE( match.hasMatch() );
+    const long newId = match.captured( 1 ).toLong();
+    CHECK( newId > 0 );
+    CHECK( newId != original );
 }

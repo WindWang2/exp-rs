@@ -90,9 +90,9 @@ struct Recipe
     bool jsonOnly = false; // product is the JSON payload, nothing on disk
 };
 
-/// The shared 16×16 two-band float fixture (band 1: ramp, band 2: constant
-/// with a NoData margin): rich enough for ratios/thresholds/mosaics, small
-/// enough to keep the suite bounded.
+/// The shared 16×16 two-band float fixture (band 1: ramp, band 2: constant):
+/// rich enough for ratios/thresholds/mosaics, small enough to keep the suite
+/// bounded.
 QString writeFixture( const QTemporaryDir &dir, const std::string &name )
 {
     auto raster = sicnu::testing::RsSyntheticRasterBuilder( 16, 16, 2, GDT_Float32 )
@@ -274,7 +274,12 @@ TEST_CASE( "corpus shape: coverage counts", "[determinism11][corpus-shape]" )
     int raster = 0;
     int json = 0;
     for ( const Recipe &r : corpus() )
-        r.jsonOnly ? ++json : ++raster;
+    {
+        if ( r.jsonOnly )
+            ++json;
+        else
+            ++raster;
+    }
     CHECK( raster >= 8 );
     CHECK( json >= 1 );
 }

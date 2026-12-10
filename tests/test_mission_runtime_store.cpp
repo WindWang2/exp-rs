@@ -343,3 +343,59 @@ TEST_CASE( "the authority round-trips through a Unicode project path",
     CHECK( loaded.timeline.tasks().first().title == QStringLiteral( "正射纠正" ) );
     CHECK( loaded.timeline.missionId() == state.timeline.missionId() );
 }
+
+TEST_CASE( "project XML restores the authority when sidecar artifacts are absent",
+           "[mission][runtime_store][xml]" )
+{
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const QString project = dir.filePath( QStringLiteral( "xml-only.qgs" ) );
+
+    MissionRuntimeState state = stateWithOneTask( project );
+    state.context.missionName = QStringLiteral( "xml-authority" );
+    QDomDocument doc;
+    REQUIRE( doc.setContent( QStringLiteral( "<qgis></qgis>" ) ) );
+    QString error;
+    REQUIRE( saveMissionRuntime( project, doc, state, &error ) );
+    REQUIRE( QFile::remove( sidecarPath( project ) ) );
+    REQUIRE( QFile::remove( missionRuntimeLastGoodPathForProject( project ) ) );
+
+    MissionRuntimeState loaded;
+    QString loadErr;
+    REQUIRE( loadMissionRuntime( project, doc, loaded, &loadErr ) );
+    CHECK( loaded.authorityLoaded );
+    CHECK_FALSE( loaded.recoveredFromLastGood );
+    CHECK( loaded.context.missionId == state.context.missionId );
+    CHECK( loaded.context.missionName == QStringLiteral( "xml-authority" ) );
+    REQUIRE( loaded.timeline.tasks().size() == 1 );
+    CHECK( loaded.timeline.tasks().first().id == QStringLiteral( "task-1" ) );
+}
+
+TEST_CASE( "a present sidecar wins over conflicting project XML",
+           "[mission][runtime_store][xml]" )
+{
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const QString project = dir.filePath( QStringLiteral( "conflict.qgs" ) );
+
+    MissionRuntimeState state = stateWithOneTask( project );
+    state.context.missionName = QStringLiteral( "sidecar-authority" );
+    QDomDocument doc;
+    REQUIRE( doc.setContent( QStringLiteral( "<qgis></qgis>" ) ) );
+    QString error;
+    REQUIRE( saveMissionRuntime( project, doc, state, &error ) );
+
+    MissionContext conflictingXml = state.context;
+    conflictingXml.missionName = QStringLiteral( "xml-shadow" );
+    QString xmlErr;
+    REQUIRE( writeMissionContextToProjectXml( doc, conflictingXml, &xmlErr ) );
+
+    MissionRuntimeState loaded;
+    QString loadErr;
+    REQUIRE( loadMissionRuntime( project, doc, loaded, &loadErr ) );
+    CHECK( loaded.authorityLoaded );
+    CHECK( loaded.context.missionId == state.context.missionId );
+    CHECK( loaded.context.missionName == QStringLiteral( "sidecar-authority" ) );
+    REQUIRE( loaded.timeline.tasks().size() == 1 );
+    CHECK( loaded.timeline.tasks().first().id == QStringLiteral( "task-1" ) );
+}

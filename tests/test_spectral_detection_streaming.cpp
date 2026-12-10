@@ -227,7 +227,6 @@ TEST_CASE( "rs:matched_filter / rs:ace / rs:cem_detection streaming matches the 
            "[spectral][detection][streaming]" )
 {
     constexpr int kB = 4;
-    constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
 
     auto runCase = []( const char *opName, int W, int H, bool exact, bool withNoData,
                        const Json::Value &interference = Json::Value() ) {

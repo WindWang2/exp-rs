@@ -32,6 +32,7 @@
 #include <sqlite3.h>
 
 #include <cmath>
+#include <limits>
 
 using namespace sicnu::experiment;
 using Catch::Approx;

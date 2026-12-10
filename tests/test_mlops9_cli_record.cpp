@@ -246,8 +246,11 @@ TEST_CASE( "CLI --experiment-record records failures truthfully", "[mlops9][cli]
     REQUIRE( runs.value().second.size() == 1 );
     const ExperimentRun &recorded = runs.value().second.first();
     CHECK( recorded.status() == RunStatus::Failed );
-    // The failed run explains itself.
-    CHECK( recorded.metrics().value( QStringLiteral( "error" ) ).toObject().size() > 0 );
+    // The failed run explains itself with the stable typed failure evidence.
+    const QJsonObject error = recorded.metrics().value( QStringLiteral( "error" ) ).toObject();
+    CHECK( error.value( QStringLiteral( "error_code" ) ).toString()
+           == QStringLiteral( "workflow.failed" ) );
+    CHECK( !error.value( QStringLiteral( "message" ) ).toString().isEmpty() );
     store.close();
 }
 

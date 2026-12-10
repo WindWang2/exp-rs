@@ -55,14 +55,17 @@ TEST_CASE( "Timeline scrubber teardown: destroyed while playing stops ticks", "[
                       [&]( int, const QString & ) { ++dateChangedCount; } );
     w.setCurrentIndex( 0 );
     w.play();
-    // ~4 ticks at 16 ms advance frames; dateChanged commits require a full
-    // slice (~0.5 s), so only assert the widget stayed live and ticking
-    // state was entered via play() (index still valid).
-    // Bounded fixed wait: survival across the window is the oracle, so a
-    // condition wait would pass trivially at t=0 (#1751 review decision).
-    QTest::qWait( 60 );
+    w.resize( 320, 40 );
+    w.show();
+    REQUIRE( w.width() > 0 );
+    REQUIRE( w.height() > 0 );
+    // One slice is 30 16-ms frames. Waiting past that boundary makes play()
+    // observable: if the timer never started, neither the index nor the
+    // signal count can move. (Installation itself emitted the first signal.)
+    QTest::qWait( 650 );
     REQUIRE( guard.data() == &w );
-    REQUIRE( w.currentIndex() >= 0 );
+    REQUIRE( w.currentIndex() >= 1 );
+    REQUIRE( dateChangedCount >= 2 );
   }
   // The 16 ms pulse must die with the widget: two more pulse periods must
   // not crash and the guard must be null (no post-mortem notifications).

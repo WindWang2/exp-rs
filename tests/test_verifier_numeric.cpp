@@ -236,13 +236,20 @@ TEST_CASE( "relational.consistency judges metric algebra", "[verify][numeric][C]
         list[0] = relation( "ne", "ndvi_red", 0.25 );
         REQUIRE( relations( list ).status == VerificationStatus::Fail );
     }
-    SECTION( "approx requires an explicit tolerance to mean something" )
+    SECTION( "approx without tolerance is exact equality; explicit tolerance widens it" )
     {
         Json::Value list( Json::arrayValue );
         Json::Value approx = relation( "approx", "ndvi", 1.0 );
         approx["tolerance"] = 0.05;
         list.append( approx );
         metrics.metrics["ndvi"] = 1.02;
+        REQUIRE( relations( list ).status == VerificationStatus::Pass );
+
+        // Documented production contract: an omitted tolerance defaults to
+        // zero, so approx is exact equality rather than a silent epsilon.
+        list[0] = relation( "approx", "ndvi", 1.0 );
+        REQUIRE( relations( list ).status == VerificationStatus::Fail );
+        metrics.metrics["ndvi"] = 1.0;
         REQUIRE( relations( list ).status == VerificationStatus::Pass );
     }
 }

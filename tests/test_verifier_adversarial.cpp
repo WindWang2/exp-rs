@@ -367,13 +367,15 @@ TEST_CASE( "mutation oracle: hostile params cannot pass even with providers atta
         p["sameGrid"] = false;
         // validateSpec refuses it at the door...
         VerificationCheckSpec vacuous = check( "co", "cross.output.consistency", p );
-        REQUIRE( validateSpec( [ & ] {
+        const std::vector<std::string> specErrors = validateSpec( [ & ] {
             VerificationSpec s;
             s.specId = "spec.vacuous";
             s.scope = "node";
             s.checks.push_back( vacuous );
             return s;
-        }() )[0].find( "vacuous" ) != std::string::npos );
+        }() );
+        REQUIRE_FALSE( specErrors.empty() );
+        REQUIRE( specErrors[0].find( "vacuous" ) != std::string::npos );
         // ...and the single-check backstop refuses it identically.
         const VerificationCheckResult result = evaluateCheck( vacuous, context );
         REQUIRE_FALSE( pass( result ) );

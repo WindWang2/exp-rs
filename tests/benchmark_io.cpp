@@ -87,7 +87,7 @@ Json::Value record( const char *name, double milliseconds, const Json::Value &ex
 
 int main( int argc, char **argv )
 {
-  std::string outPath = ( fs::path( scratchDir().substr( 0, 0 ) ) / "benchmarks" / "io-foundation-4.json" ).string();
+  std::string outPath = ( fs::path( "benchmarks" ) / "io-foundation-4.json" ).string();
   for ( int i = 1; i < argc; ++i )
   {
     const std::string arg = argv[i];

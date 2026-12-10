@@ -552,10 +552,10 @@ TEST_CASE( "phenologyThreshold keeps metrics consistent across a year "
     const SeasonalMetrics m = phenologyThreshold( y, t, doyOf, 330, 60, 0.2 );
     REQUIRE( m.valid );
     REQUIRE( m.amplitude == Approx( 0.7 ).margin( 1e-3 ) );
-    REQUIRE( m.sos >= 0.0 );
-    REQUIRE( m.eos >= 0.0 );
-    // LOS is measured on the real time axis, not position count.
-    REQUIRE( m.los > 0.0 );
+    REQUIRE( m.sos == Approx( 340.0 ).margin( 3.0 ) );
+    REQUIRE( m.eos == Approx( 47.0 ).margin( 3.0 ) );
+    // LOS is measured on the real wrapped time axis, not position count.
+    REQUIRE( m.los == Approx( 72.0 ).margin( 5.0 ) );
 }
 
 // ---------------------------------------------------------------------------

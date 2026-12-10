@@ -6,9 +6,9 @@
 // and the manager defers its OWN sync inside ScopedBatchUpdate. This pins
 // the contract with counts, not wall time:
 //   - N visibility toggles in one event-loop turn ⇒ at most 2 canvas layer
-//     set changes (bridge coalesce + batch-exit sync), never N;
+//     set changes (bridge coalesce + any batch-exit bridge pass), never N;
 //   - the settled canvas layer list is exactly the visible set;
-//   - the manager's batch bookkeeping still performs exactly one sync.
+//   - visibility edits do not invoke the manager's own canvas-layer sync.
 // A regression that reintroduces per-toggle canvas refreshes (bridge
 // replaced, deferral dropped) fails here loudly instead of shipping a
 // render-invalidation storm.
@@ -106,7 +106,7 @@ TEST_CASE( "visibility edits coalesce into bounded canvas invalidations", "[r25d
   // Drain any queued bridge work from the add phase.
   QCoreApplication::processEvents();
 
-  SECTION( "N in-batch toggles settle with bounded invalidations and one sync" )
+  SECTION( "N in-batch toggles settle with bounded invalidations and no manager sync" )
   {
     const quint64 syncBefore = displayManager.canvasLayerSyncCount( viewId );
     {

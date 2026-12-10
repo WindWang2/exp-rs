@@ -185,6 +185,14 @@ TEST_CASE( "ArtifactGC protects live execution-cache claims and releases them (#
   ArtifactGC::installProtectedArtifactProvider( [step1Out]() {
     return QStringList{ step1Out };
   } );
+  // The provider is process-global mutable state: a failing REQUIRE aborts
+  // this case mid-way, and without an exception-safe reset every later test
+  // in the binary would run against a stale protection set. Uninstall on
+  // ALL exit paths.
+  struct ProviderReset
+  {
+    ~ProviderReset() { ArtifactGC::installProtectedArtifactProvider( {} ); }
+  } providerReset;
 
   ArtifactGC gc;
   REQUIRE( gc.inspectReapable( *setup.run ).isEmpty() );

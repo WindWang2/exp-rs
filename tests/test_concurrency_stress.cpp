@@ -24,12 +24,14 @@
 
 #include "jobs/job_engine.h"
 #include "jobs/job_types.h"
+#include "operators/framework/rs_operator_error.h"
 #include "operators/framework/rs_operator_registry.h"
 
 #include <atomic>
 #include <mutex>
 #include <cstdio>
 #include <chrono>
+#include <semaphore>
 #include <string>
 #include <thread>
 #include <vector>
@@ -48,6 +50,7 @@ struct EngineReset
         auto &engine = JobEngine::instance();
         engine.clearExecutors();
         engine.setFallbackExecutor( {} );
+        engine.setListener( {} );
         engine.setMaxWorkers( JobEngine::kMinWorkers );
         engine.shutdownForTests();
         engine.clearCompleted();
@@ -56,6 +59,7 @@ struct EngineReset
     {
         auto &engine = JobEngine::instance();
         engine.clearExecutors();
+        engine.setListener( {} );
         engine.shutdownForTests();
         engine.clearCompleted();
     }
@@ -113,32 +117,80 @@ TEST_CASE( "stress: cancel race always lands in a terminal state", "[stress][job
     engine.setMaxWorkers( JobEngine::kMinWorkers );
 
     constexpr int kJobs = 60;
+    const std::string runningJobId = "cancel-0";
     std::atomic<int> observedCancel{ 0 };
-    for ( int i = 0; i < kJobs; ++i )
+    std::counting_semaphore<> runningCancelGate{ 0 };
+
+    // Even a failed assertion must release the gated worker before the
+    // captured semaphore leaves scope.
+    struct RunningCancelTeardown
     {
-        JobRequest request = simpleRequest( "cancel-" + std::to_string( i ) );
-        request.algorithmId = "callable:stress";
+        JobEngine &engine;
+        std::counting_semaphore<> &gate;
+        ~RunningCancelTeardown()
+        {
+            gate.release();
+            engine.waitUntilIdleForTests( kWaitMs + 1000 );
+        }
+    } runningCancelTeardown{ engine, runningCancelGate };
+
+    // Pin the running-job half of the race deterministically: cancel only
+    // after cancel-0 is publicly Running, and use the cancel hook to wake a
+    // cooperative executor that must observe the flag and stop.
+    REQUIRE( engine.submitWithId(
+                 simpleRequest( runningJobId ), runningJobId,
+                 [ &runningCancelGate, &observedCancel ](
+                     const JobRequest &, sicnu::operators::RSOperatorContext &ctx ) -> Json::Value {
+                     if ( !runningCancelGate.try_acquire_for( std::chrono::milliseconds( kWaitMs ) ) )
+                         throw sicnu::operators::RSOperatorError(
+                             sicnu::operators::ErrorCode::ComputationError,
+                             "cancel hook was not invoked" );
+                     if ( ctx.isCancelled() )
+                     {
+                         ++observedCancel;
+                         ctx.throwIfCancelled();
+                     }
+                     throw sicnu::operators::RSOperatorError(
+                         sicnu::operators::ErrorCode::ComputationError,
+                         "cancel hook ran without arming the cancel flag" );
+                 },
+                 [ &runningCancelGate ] { runningCancelGate.release(); } ) == runningJobId );
+
+    const auto runningDeadline = std::chrono::steady_clock::now() + std::chrono::milliseconds( kWaitMs );
+    bool sawRunning = false;
+    while ( !sawRunning && std::chrono::steady_clock::now() < runningDeadline )
+    {
+        const auto record = engine.snapshot( runningJobId );
+        REQUIRE( record.has_value() );
+        sawRunning = record->state == JobState::Running;
+        if ( !sawRunning )
+            std::this_thread::yield();
+    }
+    REQUIRE( sawRunning );
+    REQUIRE( engine.cancel( runningJobId ) );
+
+    // The remaining jobs keep the race stress: cancellation can land while
+    // queued, while running, or after a legitimate completion. Their terminal
+    // states are all valid; cancel-0 above is the deterministic cooperative
+    // running-cancel half.
+    for ( int i = 1; i < kJobs; ++i )
+    {
         const std::string jobId = "cancel-" + std::to_string( i );
         engine.submitWithId(
-            request, jobId,
+            simpleRequest( jobId ), jobId,
             [ &observedCancel ]( const JobRequest &, sicnu::operators::RSOperatorContext &ctx )
                 -> Json::Value {
-                // Cooperative cancellation: spin until the flag flips.
-                for ( int spin = 0; spin < 20000 && !ctx.isCancelled(); ++spin )
-                    std::this_thread::yield();
                 if ( ctx.isCancelled() )
+                {
                     ++observedCancel;
+                    ctx.throwIfCancelled();
+                }
                 Json::Value result;
                 result["done"] = true;
                 return result;
             },
             [] { /* cancel hook */ } );
 
-        // Race by construction: half the cancels are requested while the job
-        // is still queued (workers = 2), half likely while running. The
-        // cancel() return value is intentionally NOT asserted — a job that
-        // already finished before the cancel landed is legitimate; the
-        // invariant under test is terminality of every job below.
         if ( i % 2 == 0 )
             engine.cancel( jobId );
     }
@@ -156,9 +208,11 @@ TEST_CASE( "stress: cancel race always lands in a terminal state", "[stress][job
         REQUIRE( terminal );
         if ( record->state == JobState::Cancelled )
             REQUIRE( record->request.algorithmId == "callable:stress" );
+        if ( jobId == runningJobId )
+            REQUIRE( record->state == JobState::Cancelled );
     }
-    // Every cooperative executor that saw the flag still terminated.
-    REQUIRE( observedCancel.load() >= 0 ); // exercised without hanging
+    // At least the deterministic running job observed the cooperative flag.
+    REQUIRE( observedCancel.load() > 0 );
 }
 
 TEST_CASE( "stress: worker-thread child wait is rejected, never deadlocks "

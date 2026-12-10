@@ -963,7 +963,7 @@ TEST_CASE( "ToolCallDispatcher synchronous dispatchAndAwait does not deadlock on
            "[processing][dispatcher]" )
 {
   AtomicAlgorithmRegistry::instance().reset();
-  AtomicAlgorithmRegistry::instance().registerAdapter( std::make_unique<StubAdapter>( "stub:test_op" ) );
+  AtomicAlgorithmRegistry::instance().registerAdapter( std::make_shared<StubAdapter>( "stub:test_op" ) );
 
   ToolCallDispatcher::SubmissionSink sink = []( const QString &, const QVariantMap & ) -> long {
     return 42;
@@ -1162,6 +1162,7 @@ TEST_CASE( "ToolCallDispatcher verification failure rolls back committed asset",
   {
     GDALDriverH driver = GDALGetDriverByName( "GTiff" );
     GDALDatasetH ds = GDALCreate( driver, outPath2.toUtf8().constData(), 4, 4, 1, GDT_Byte, nullptr );
+    REQUIRE( ds != nullptr );
     GDALClose( ds );
   }
   src2.canonicalSource = outPath2;

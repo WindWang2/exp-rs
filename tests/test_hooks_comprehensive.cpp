@@ -13,6 +13,7 @@
 // - All virtual function override scenarios
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/catch_approx.hpp>
 #include <catch2/reporters/catch_reporter_event_listener.hpp>
 #include <catch2/reporters/catch_reporter_registrars.hpp>
 
@@ -535,15 +536,58 @@ TEST_CASE( "Hook integration: GCP list changes trigger recompute",
 
   auto *panel = w.findChild<RsGeorefParamsPanel *>();
   REQUIRE( panel != nullptr );
-
-  // The session's gcpsChanged signal drives refit → fitChanged
-  // When GCPs change, the fit should be recomputed
-  // This is tested indirectly through signal emissions
-
-  // Verify initial state - panel exists and has a valid transform method
   auto method = panel->transformMethod();
   REQUIRE( ( method == QgsGcpTransformerInterface::TransformMethod::Linear ||
              method == QgsGcpTransformerInterface::TransformMethod::PolynomialOrder1 ) );
+
+  RsGeoreferencingSession *session = w.georefSessionForTest();
+  REQUIRE( session != nullptr );
+  session->setTransformMethod( QgsGcpTransformerInterface::TransformMethod::Linear );
+
+  int gcpsChangedCount = 0;
+  int fitChangedCount = 0;
+  RsGeorefFitResult lastFit;
+  QObject::connect( session, &RsGeoreferencingSession::gcpsChanged,
+                    session, [&gcpsChangedCount]() { ++gcpsChangedCount; } );
+  QObject::connect( session, &RsGeoreferencingSession::fitChanged,
+                    session, [&fitChangedCount, &lastFit]( const RsGeorefFitResult &fit ) {
+                      ++fitChangedCount;
+                      lastFit = fit;
+                    } );
+
+  const auto mkGcp = []( const QgsPointXY &source, const QgsPointXY &destination ) {
+    return QgsGcpPoint( source, destination, QgsCoordinateReferenceSystem(), true );
+  };
+  session->addGcp( mkGcp( QgsPointXY( 0, 0 ), QgsPointXY( 10, 20 ) ) );
+  session->addGcp( mkGcp( QgsPointXY( 4, 0 ), QgsPointXY( 18, 20 ) ) );
+  session->addGcp( mkGcp( QgsPointXY( 0, 3 ), QgsPointXY( 10, 26 ) ) );
+  session->addGcp( mkGcp( QgsPointXY( 4, 3 ), QgsPointXY( 18, 27 ) ) );
+
+  REQUIRE( gcpsChangedCount == 4 );
+  REQUIRE( fitChangedCount == 4 );
+  REQUIRE( session->gcps().size() == 4 );
+  REQUIRE( session->isFitReady() );
+  REQUIRE( lastFit.ready );
+  REQUIRE( lastFit.enabledGcpCount == 4 );
+  REQUIRE( lastFit.residuals.size() == 4 );
+  const double initialRms = lastFit.rms;
+  REQUIRE( initialRms > 0.0 );
+
+  // Moving the fourth destination onto the exact affine solution must refit:
+  // the nonzero four-point RMS collapses rather than keeping the stale fit.
+  session->setGcpDestination( 3, QgsPointXY( 18, 26 ) );
+  REQUIRE( gcpsChangedCount == 5 );
+  REQUIRE( fitChangedCount == 5 );
+  REQUIRE( lastFit.ready );
+  CHECK( lastFit.rms == Catch::Approx( 0.0 ).margin( 1e-9 ) );
+  CHECK( lastFit.rms < initialRms );
+
+  session->removeGcpAt( 3 );
+  REQUIRE( gcpsChangedCount == 6 );
+  REQUIRE( fitChangedCount == 6 );
+  CHECK( session->gcps().size() == 3 );
+  CHECK( lastFit.enabledGcpCount == 3 );
+  CHECK( lastFit.residuals.size() == 3 );
 }
 
 // ============================================================================

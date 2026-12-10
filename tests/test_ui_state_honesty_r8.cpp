@@ -17,12 +17,21 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <sstream>
 #include <string>
 
 namespace
 {
+
+std::string compactWhitespace( std::string text )
+{
+  text.erase( std::remove_if( text.begin(), text.end(),
+                              []( unsigned char c ) { return std::isspace( c ) != 0; } ),
+              text.end() );
+  return text;
+}
 
 std::string readSource( const std::string &relativePath )
 {
@@ -47,13 +56,13 @@ TEST_CASE( "guided workflow gates Next on the running job", "[ui_honesty][r8]" )
   // showStep: Next must be state-driven exactly like Run — disabled while
   // this step's job is in flight, re-armed by restoreButton's
   // updateStepDisplay() when the job lands.
-  CHECK( source.find( "m_nextButton->setEnabled(!m_jobHandle->isRunning());" ) !=
+  const std::string compact = compactWhitespace( source );
+  CHECK( compact.find( "m_nextButton->setEnabled(!m_jobHandle->isRunning());" ) !=
          std::string::npos );
 
   // onNextStep: the completion branch (workflow complete) must never run
   // while a job is still in flight.
-  CHECK( source.find( "if (m_jobHandle->isRunning())\n        return;" ) !=
-         std::string::npos );
+  CHECK( compact.find( "if(m_jobHandle->isRunning())return;" ) != std::string::npos );
 }
 
 TEST_CASE( "the teaching menu entries are the command-registry projection",

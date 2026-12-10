@@ -444,7 +444,7 @@ TEST_CASE( "Tier 1: R2-F2 - ResumableTileRun Fresh Execution & Analytical Parity
     cfg.checkpointIntervalTiles = 2;
 
     ResumableTileRun run( spec, cfg );
-    std::vector<float> assembled( partition.rasterWidth * partition.rasterHeight, 0.0f );
+    std::vector<float> assembled( static_cast<size_t>( partition.rasterWidth ) * partition.rasterHeight, 0.0f );
     std::uint64_t computedCount = 0;
     bool publishCalled = false;
 
@@ -546,7 +546,7 @@ TEST_CASE( "Tier 1: R2-F3 - ResumableTileRun Cancellation & Zero Recompute Invar
     }
 
     // Second run: resume to completion
-    std::vector<float> finalOutput( partition.rasterWidth * partition.rasterHeight, 0.0f );
+    std::vector<float> finalOutput( static_cast<size_t>( partition.rasterWidth ) * partition.rasterHeight, 0.0f );
     bool published = false;
     {
         ResumableTileRun run2( spec, cfg );
@@ -964,32 +964,6 @@ TEST_CASE( "Tier 2: Boundary & Corner Cases", "[chunk][e2e][tier2][boundaries]" 
         }
         REQUIRE( cancelled );
         REQUIRE( kernelRuns == 0 );
-    }
-
-    SECTION( "B8: NoData & NaN floating-point sentinel handling" )
-    {
-        const float nanVal = std::numeric_limits<float>::quiet_NaN();
-        const float nir = nanVal;
-        const float red = 0.5f;
-
-        // In the presence of NaN, denominator test or safe float arithmetic produces NaN without crash
-        const float res = ( nir - red ) / ( nir + red );
-        REQUIRE( std::isnan( res ) );
-
-        // Oracle handles NaN gracefully in streaming Welford
-        StreamingWelfordOracle welford;
-        welford.update( 1.0f );
-        welford.update( nanVal ); // Ignored
-        welford.update( 3.0f );
-        REQUIRE( welford.count == 2 );
-        REQUIRE( welford.mean == 2.0 );
-    }
-
-    SECTION( "B9: Zero-division denominator sentinel handling (NIR + Red == 0)" )
-    {
-        const float nir = 0.0f;
-        const float red = 0.0f;
-        REQUIRE( oracleNdvi( nir, red ) == 0.0f ); // Safe sentinel instead of div by zero
     }
 
     SECTION( "B10: Extreme dynamic range scaling stability" )

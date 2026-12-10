@@ -538,8 +538,7 @@ TEST_CASE( "VectorInspectTool does not reject PG connection string at existence 
     // Must fail (no real DB), but NOT via the local-file existence gate
     CHECK_FALSE( result.success );
     CHECK( result.error.find( "not found" ) == std::string::npos );
-    if ( !result.errorCode.empty() )
-        CHECK( result.errorCode == "provider_open_failed" );
+    CHECK( result.errorCode == "provider_open_failed" );
 }
 
 TEST_CASE( "Missing local raster still reports not found with local_file_not_found", "[agent][spatial][raster][resolver]" )
@@ -550,8 +549,7 @@ TEST_CASE( "Missing local raster still reports not found with local_file_not_fou
     const auto result = tool.execute( input );
     CHECK_FALSE( result.success );
     CHECK( result.error.find( "not found" ) != std::string::npos );
-    if ( !result.errorCode.empty() )
-        CHECK( result.errorCode == "local_file_not_found" );
+    CHECK( result.errorCode == "local_file_not_found" );
 }
 
 TEST_CASE( "Missing local vector still reports not found with local_file_not_found", "[agent][spatial][vector][resolver]" )
@@ -562,8 +560,7 @@ TEST_CASE( "Missing local vector still reports not found with local_file_not_fou
     const auto result = tool.execute( input );
     CHECK_FALSE( result.success );
     CHECK( result.error.find( "not found" ) != std::string::npos );
-    if ( !result.errorCode.empty() )
-        CHECK( result.errorCode == "local_file_not_found" );
+    CHECK( result.errorCode == "local_file_not_found" );
 }
 
 

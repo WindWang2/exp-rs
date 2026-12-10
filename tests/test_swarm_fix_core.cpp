@@ -67,13 +67,18 @@ using sicnu::temporal::TemporalCubeConfig;
 namespace
 {
 
-// GDAL driver registration is process-global; do it exactly once.
+// GDAL driver registration is process-global; do it exactly once even though
+// each fixture constructs this guard at its own boundary.
 struct GdalInit
 {
     GdalInit()
     {
-        GDALAllRegister();
-        GDALSetCacheMax64( 64 * 1024 * 1024 );
+        static const bool once = [] {
+            GDALAllRegister();
+            GDALSetCacheMax64( 64 * 1024 * 1024 );
+            return true;
+        }();
+        ( void )once;
     }
 };
 
@@ -406,15 +411,38 @@ TEST_CASE( "Spatial split refuses degenerate configurations with an empty report
 
     SECTION( "a usable configuration still partitions every sample" )
     {
+        // Hand-picked deterministic blocks under seed 42: (0,1) is train,
+        // (0,0) is test one unit away, and (0,3) is validation two units
+        // away. With a 1.5-unit guard ring the near evaluation sample MUST
+        // demote to ExcludedBuffer while the far one keeps its role.
+        std::vector<SpatialSamplePoint> probe;
+        auto addPoint = [&probe]( std::int64_t id, double x, double y ) {
+            SpatialSamplePoint p;
+            p.id = id;
+            p.x = x;
+            p.y = y;
+            p.label = static_cast<int>( id );
+            probe.push_back( p );
+        };
+        addPoint( 0, 0.5, 1.5 ); // train block
+        addPoint( 1, 0.5, 0.5 ); // inside guard ring
+        addPoint( 2, 0.5, 3.5 ); // outside guard ring
+
         SpatialBlockConfig cfg;
-        cfg.blockWidth = 1.0; // every lattice column is its own block
+        cfg.blockWidth = 1.0;
         cfg.blockHeight = 1.0;
-        cfg.bufferDistance = 0.5;
-        const SpatialSplitReport report = SpatialBlockPartitioner().partition( samples, cfg );
-        REQUIRE( report.assignments.size() == samples.size() );
+        cfg.bufferDistance = 1.5;
+        const SpatialSplitReport report = SpatialBlockPartitioner().partition( probe, cfg );
+        REQUIRE( report.assignments.size() == probe.size() );
+        REQUIRE( report.trainCount == 1 );
+        REQUIRE( report.bufferCount == 1 );
+        REQUIRE( report.valCount + report.testCount == 1 );
+        REQUIRE( report.assignments[0] == SampleRole::Train );
+        REQUIRE( report.assignments[1] == SampleRole::ExcludedBuffer );
+        REQUIRE( report.assignments[2] == SampleRole::Validation );
         CHECK( report.trainCount + report.valCount + report.testCount + report.bufferCount
-               == samples.size() );
-        for ( std::size_t i = 0; i < samples.size(); ++i )
+               == probe.size() );
+        for ( std::size_t i = 0; i < probe.size(); ++i )
         {
             CHECK( report.assignments[i] != SampleRole::Unassigned );
             if ( report.assignments[i] == SampleRole::Train )
@@ -422,12 +450,12 @@ TEST_CASE( "Spatial split refuses degenerate configurations with an empty report
             // The header invariant, checked against the code's own output:
             // an evaluation sample keeps its role only strictly outside the
             // guard ring, and every demoted sample lies inside it.
-            for ( std::size_t j = 0; j < samples.size(); ++j )
+            for ( std::size_t j = 0; j < probe.size(); ++j )
             {
                 if ( report.assignments[j] != SampleRole::Train )
                     continue;
-                const double dx = samples[i].x - samples[j].x;
-                const double dy = samples[i].y - samples[j].y;
+                const double dx = probe[i].x - probe[j].x;
+                const double dy = probe[i].y - probe[j].y;
                 const double distance = std::sqrt( dx * dx + dy * dy );
                 if ( report.assignments[i] == SampleRole::ExcludedBuffer )
                     CHECK( distance <= cfg.bufferDistance );

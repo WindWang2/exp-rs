@@ -36,6 +36,7 @@
 #include <json/json.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <regex>
 #include <filesystem>
 #include <fstream>
@@ -166,29 +167,120 @@ TEST_CASE( "help operator ids resolve in the live registry", "[crosssurface11]" 
     }
 }
 
+/// Remove C++ comments while preserving string/character literals. Keeping the
+/// literals (rather than dropping the whole line) lets the implementation probe
+/// match registration strings while preventing a commented-out or explanatory
+/// mention of an id from masquerading as an implementation.
+std::string stripCppComments( const std::string &text )
+{
+    enum class State { Normal, String, Character, LineComment, BlockComment };
+    State state = State::Normal;
+    std::string out;
+    out.reserve( text.size() );
+    for ( std::size_t i = 0; i < text.size(); ++i )
+    {
+        const char c = text[i];
+        const char next = i + 1 < text.size() ? text[i + 1] : '\0';
+        switch ( state )
+        {
+        case State::Normal:
+            if ( c == '/' && next == '/' )
+            {
+                out.push_back( ' ' );
+                out.push_back( ' ' );
+                ++i;
+                state = State::LineComment;
+            }
+            else if ( c == '/' && next == '*' )
+            {
+                out.push_back( ' ' );
+                out.push_back( ' ' );
+                ++i;
+                state = State::BlockComment;
+            }
+            else
+            {
+                out.push_back( c );
+                if ( c == '"' )
+                    state = State::String;
+                else if ( c == '\'' )
+                    state = State::Character;
+            }
+            break;
+        case State::String:
+            out.push_back( c );
+            if ( c == '\\' && i + 1 < text.size() )
+                out.push_back( text[++i] );
+            else if ( c == '"' )
+                state = State::Normal;
+            break;
+        case State::Character:
+            out.push_back( c );
+            if ( c == '\\' && i + 1 < text.size() )
+                out.push_back( text[++i] );
+            else if ( c == '\'' )
+                state = State::Normal;
+            break;
+        case State::LineComment:
+            if ( c == '\n' )
+            {
+                out.push_back( c );
+                state = State::Normal;
+            }
+            else
+                out.push_back( ' ' );
+            break;
+        case State::BlockComment:
+            if ( c == '*' && next == '/' )
+            {
+                out.push_back( ' ' );
+                out.push_back( ' ' );
+                ++i;
+                state = State::Normal;
+            }
+            else
+                out.push_back( c == '\n' ? '\n' : ' ' );
+            break;
+        }
+    }
+    return out;
+}
+
+/// Concatenated, comment-stripped agent sources. The scan is intentionally
+/// cached: capability binding checks many ids, and re-walking/re-reading the
+/// tree for each id makes the gate quadratic in the size of the taxonomy.
+const std::string &agentSourceCorpus()
+{
+    static const std::string corpus = [] {
+        std::string combined;
+        std::error_code ec;
+        const fs::path root = fs::path( sourceRoot() ) / "src" / "agent";
+        std::filesystem::recursive_directory_iterator it(
+            root, fs::directory_options::skip_permission_denied, ec );
+        std::filesystem::recursive_directory_iterator end;
+        while ( !ec && it != end )
+        {
+            std::error_code fileEc;
+            const auto &p = it->path();
+            const auto ext = p.extension().string();
+            if ( it->is_regular_file( fileEc ) && ( ext == ".h" || ext == ".cpp" ) )
+            {
+                std::ifstream in( p.string(), std::ios::binary );
+                const std::string text{ std::istreambuf_iterator<char>( in ),
+                                        std::istreambuf_iterator<char>() };
+                combined += stripCppComments( text );
+                combined.push_back( '\n' );
+            }
+            it.increment( ec );
+        }
+        return combined;
+    }();
+    return corpus;
+}
+
 bool toolIdImplementedInAgentSources( const std::string &id )
 {
-    std::error_code ec;
-    const fs::path root = fs::path( sourceRoot() ) / "src" / "agent";
-    std::filesystem::recursive_directory_iterator it(
-        root, fs::directory_options::skip_permission_denied, ec );
-    std::filesystem::recursive_directory_iterator end;
-    while ( !ec && it != end )
-    {
-        std::error_code fileEc;
-        const auto &p = it->path();
-        const auto ext = p.extension().string();
-        if ( it->is_regular_file( fileEc ) && ( ext == ".h" || ext == ".cpp" ) )
-        {
-            std::ifstream in( p.string(), std::ios::binary );
-            const std::string text{ std::istreambuf_iterator<char>( in ),
-                                    std::istreambuf_iterator<char>() };
-            if ( text.find( "\"" + id + "\"" ) != std::string::npos )
-                return true;
-        }
-        it.increment( ec );
-    }
-    return false;
+    return agentSourceCorpus().find( "\"" + id + "\"" ) != std::string::npos;
 }
 
 TEST_CASE( "agent capability knowledge ids resolve in the live registry or the tool taxonomy",
@@ -247,9 +339,14 @@ TEST_CASE( "help coverage of the live rs: surface is monotone", "[crosssurface11
         if ( id.rfind( "rs:", 0 ) == 0 && !helpIds.count( id ) )
             missing.push_back( id );
 
-    // Monotone baseline: the 11.0 census counted the live help surface; the
+    // Monotone baseline: the 11.0 census counted the rs: help surface; the
     // number may only grow (docs debt must converge, never silently regress).
-    CHECK( helpIds.size() >= 109 );
+    // Count the rs: surface explicitly rather than helpIds.size(): future help
+    // pages for other operator families must not mask an rs: regression.
+    const std::size_t rsHelpCount = static_cast<std::size_t>( std::count_if(
+        helpIds.begin(), helpIds.end(),
+        []( const std::string &id ) { return id.rfind( "rs:", 0 ) == 0; } ) );
+    CHECK( rsHelpCount >= 109 );
 
     if ( !missing.empty() )
     {

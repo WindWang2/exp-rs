@@ -35,6 +35,18 @@ Json::Value jsonObject( const std::string &text )
     return value;
 }
 
+Json::Value terrainProfileParams( const QString &raster, const char *from, const char *to,
+                                  int samples = 0 )
+{
+    Json::Value value( Json::objectValue );
+    value["raster"] = raster.toStdString();
+    value["from"] = from;
+    value["to"] = to;
+    if ( samples > 0 )
+        value["samples"] = samples;
+    return value;
+}
+
 SpatialToolPtr tool( const std::string &name )
 {
     registerTerrainTools(); // idempotent (static guard)
@@ -61,9 +73,7 @@ TEST_CASE( "spatial:terrain_profile returns exact elevations along a line",
     REQUIRE( !demPath.isEmpty() );
 
     const auto result = tool( "spatial:terrain_profile" )
-                            ->execute( jsonObject( R"( {"raster": ")" + demPath.toStdString()
-                                                   + R"(", "from": "0,0", "to": "10,0", )"
-                                                     R"("samples": 11} )" ) );
+                            ->execute( terrainProfileParams( demPath, "0,0", "10,0", 11 ) );
     REQUIRE( result.success );
     const Json::Value &out = result.output;
     REQUIRE( out["samples"].size() == 11 );
@@ -97,8 +107,7 @@ TEST_CASE( "spatial:terrain_profile handles Unicode paths and rejects bad input"
     REQUIRE( !demPath.isEmpty() );
 
     const auto result = tool( "spatial:terrain_profile" )
-                            ->execute( jsonObject( R"( {"raster": ")" + demPath.toStdString()
-                                                   + R"(", "from": "1,1", "to": "4,4"} )" ) );
+                            ->execute( terrainProfileParams( demPath, "1,1", "4,4" ) );
     REQUIRE( result.success );
     CHECK( result.output["samples"].size() == 64 );
 
@@ -107,8 +116,7 @@ TEST_CASE( "spatial:terrain_profile handles Unicode paths and rejects bad input"
         tool( "spatial:terrain_profile" )->execute( jsonObject( R"( {"raster": "/nonexistent.tif", "from": "0,0", "to": "1,1"} )" ) );
     CHECK_FALSE( missing.success );
     const auto badPair = tool( "spatial:terrain_profile" )
-                             ->execute( jsonObject( R"( {"raster": ")" + demPath.toStdString()
-                                                    + R"(", "from": "0", "to": "1,1"} )" ) );
+                             ->execute( terrainProfileParams( demPath, "0", "1,1" ) );
     CHECK_FALSE( badPair.success );
     CHECK( badPair.errorCode == "INVALID_PARAMETER" );
 }

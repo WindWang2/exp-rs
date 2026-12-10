@@ -114,5 +114,9 @@ TEST_CASE( "ClassifierCvBackend: nullptr m_clf is guarded safely (#437)", "[clas
   cv::Mat y = cv::Mat::ones( 10, 1, CV_32S );
   REQUIRE_FALSE( backend.fit( X, y ) );
   REQUIRE( backend.predict( X ).empty() );
-  REQUIRE_FALSE( backend.save( QStringLiteral( "/tmp/dummy.yml" ) ) );
+  // A fixed /tmp path is shared state across parallel test processes (and
+  // root-owned hosts can even write it). The contract only needs a path the
+  // backend cannot persist to — use a path inside a file, not a directory,
+  // which cannot exist as a writable yml destination.
+  REQUIRE_FALSE( backend.save( QStringLiteral( "/dev/null/dummy.yml" ) ) );
 }

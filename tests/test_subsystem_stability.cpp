@@ -110,7 +110,11 @@ QString createSyntheticGeoTiff( const QString &dirPath, int width, int height, i
             {
                 rowBuf[c] = static_cast<float>( ( r + c * 2 + b * 10 ) % 256 );
             }
-            GDALRasterIO( band, GF_Write, 0, r, width, 1, rowBuf.data(), width, 1, GDT_Float32, 0, 0 );
+            if ( GDALRasterIO( band, GF_Write, 0, r, width, 1, rowBuf.data(), width, 1, GDT_Float32, 0, 0 ) != CE_None )
+            {
+                GDALClose( ds );
+                return {};
+            }
         }
     }
 

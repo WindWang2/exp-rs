@@ -39,7 +39,7 @@ char *appArgv[] = { appArgv0, nullptr };
 void ensureApp()
 {
     if ( !QCoreApplication::instance() )
-        new QCoreApplication( appArgc(), appArgv );
+        static QCoreApplication app( appArgc(), appArgv );
 }
 
 /// Synthetic scene writer with explicit multimodal metadata knobs.

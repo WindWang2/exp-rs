@@ -171,7 +171,9 @@ TEST_CASE( "TensorBlob cv bridge is exact-dtype and rank-preserving", "[models][
 
   // A non-continuous 2-D ROI keeps the row-range copy path.
   cv::Mat plane( 6, 8, CV_32F, cv::Scalar( 0.0f ) );
-  plane.setTo( cv::Scalar( 3.5f ) );
+  for ( int r = 0; r < plane.rows; ++r )
+    for ( int c = 0; c < plane.cols; ++c )
+      plane.at<float>( r, c ) = static_cast<float>( 100 * r + c );
   cv::Mat planeRoi = plane( cv::Range( 1, 5 ), cv::Range( 2, 7 ) );
   REQUIRE_FALSE( planeRoi.isContinuous() );
   auto planeBlob = TensorBlob::fromMat( planeRoi );
@@ -179,7 +181,10 @@ TEST_CASE( "TensorBlob cv bridge is exact-dtype and rank-preserving", "[models][
   CHECK( planeBlob.countOrZero() == 20 );
   const float *planeData = reinterpret_cast< const float * >( planeBlob.bytes.data() );
   for ( int i = 0; i < 20; ++i )
-    CHECK( planeData[i] == 3.5f );
+  {
+    INFO( "roi row " << ( i / 5 ) << " col " << ( i % 5 ) );
+    CHECK( planeData[i] == static_cast<float>( 100 * ( 1 + i / 5 ) + ( 2 + i % 5 ) ) );
+  }
 }
 
 TEST_CASE( "failure taxonomy classifies the 7.0 kinds", "[models][failure]" )

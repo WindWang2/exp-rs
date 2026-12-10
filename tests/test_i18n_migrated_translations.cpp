@@ -3,23 +3,22 @@
  *
  * Guards the zh_CN backfill entries created by the WP-B migrations.
  *
- * WHY THIS EXISTS: the current lupdate (6.11) attributes tr() calls in
- * namespace-qualified classes (e.g. sicnu::app::CartographyDock) to the
- * fully-qualified context name, while the Qt runtime looks translations up
- * under the moc short class name (CartographyDock) — which is also the
- * form the pre-existing tracked .ts uses. Running `sicnu_i18n_update`
- * (-no-obsolete) with today's lupdate would therefore drop the short-name
- * entries this track added. Nothing else in the suite would notice (the
- * .ts completeness gate only counts unfinished entries), and the failure
- * mode is silent: Chinese-locale users would see English source text.
+ * WHY THIS EXISTS: Qt 6 moc exposes namespace-qualified class names for
+ * namespaced classes and short class names for global classes. The tracked
+ * .ts/.qm catalog must key each migrated string under that exact runtime
+ * context; a context drift makes Chinese-locale users see English source
+ * text even though the completeness gate still counts a finished entry.
  *
- * This gate pins a representative sample of migrated (context, source,
- * translation) triples so the regression is loud.
+ * This gate loads the compiled sicnu_zh_CN.qm and pins a representative
+ * sample of migrated (context, source, translation) triples through the
+ * same QCoreApplication::translate lookup path used at runtime.
  ***************************************************************************/
 #include <catch2/catch_test_macros.hpp>
 
+#include <QCoreApplication>
 #include <QFile>
 #include <QString>
+#include <QTranslator>
 
 #include <cstring>
 #include <vector>
@@ -73,44 +72,62 @@ bool hasTranslation( const QString &ts, const QString &ctx, const QString &src )
   return body.mid( trPos + openLen, textLen ).trimmed().isEmpty() == false;
 }
 
+QCoreApplication *ensureCoreApp()
+{
+  if ( QCoreApplication::instance() )
+    return QCoreApplication::instance();
+  static int argc = 1;
+  static char appName[] = "test_i18n_migrated_translations";
+  static char *argv[] = { appName, nullptr };
+  static QCoreApplication *app = new QCoreApplication( argc, argv );
+  return app;
+}
+
 } // namespace
 
-TEST_CASE( "WP-B migrated strings keep their zh_CN translations under the",
-           "moc short-name contexts" )
+TEST_CASE( "WP-B migrated strings resolve in the compiled zh_CN catalog", "[i18n][migrated]" )
 {
   const QString ts = loadTs();
+  ensureCoreApp();
+  const QString qmPath = QCoreApplication::applicationDirPath()
+                         + QStringLiteral( "/resources/translations/sicnu_zh_CN.qm" );
+  INFO( "qm path: " << qmPath.toStdString() );
+  REQUIRE( QFile::exists( qmPath ) );
+
+  QTranslator translator;
+  REQUIRE( translator.load( qmPath ) );
+  REQUIRE( QCoreApplication::installTranslator( &translator ) );
 
   struct Triple
   {
     const char *ctx;
     const char *src;
+    const char *zh;
   };
   // One representative per migrated context. Contexts are the RUNTIME ones:
   // Qt 6 moc emits the namespace-qualified name in staticMetaObject (see the
-  // generated moc_cartography_dock.cpp string table), so the .ts must key the
-  // qualified names — the pre-R14-D short-name entries never matched a lookup.
-  // VaWorkbenchPanel's per-band string is authored via a QObject-context tr().
+  // generated moc_cartography_dock.cpp string table), while global classes keep
+  // their short names. VaWorkbenchPanel's per-band string is authored via a
+  // QObject-context tr().
   const std::vector<Triple> triples = {
-    { "sicnu::app::CartographyDock", "Cartography Workbench" },
-    { "sicnu::agent::AgentCopilotDockWidget", "AI Copilot Assistant" },
-    { "sicnu::app::teaching::LabCockpitDock", "Capsule exported: %1 (%2 bytes)" },
-    { "QObject", "Per-band means (sampled estimate %1×%2)" },
-    { "sicnu::app::va::VaCursorProbe", "Cursor coordinates could not be transformed to the layer CRS." },
-    { "sicnu::agent::LlmSettingsDialog", "Connection failed: %1" },
-    { "GuidedWorkflowWidget", "Run this step" },
-    { "sicnu::app::StepExplanationPanel", "Cannot explain this step" },
-    { "sicnu::app::RsOperatorCatalogPanel", "Remote Sensing Operator Catalog" },
-    { "QgisDesktopWindow", "Undergraduate Lab Teaching Workbench" },
-    { "QObject", "Undergraduate Lab Teaching Workbench" },
+    { "sicnu::app::CartographyDock", "Cartography Workbench", "制图工作台" },
+    { "sicnu::agent::AgentCopilotDockWidget", "AI Copilot Assistant", "AI 副驾驶助手" },
+    { "sicnu::app::teaching::LabCockpitDock", "Capsule exported: %1 (%2 bytes)", "胶囊已导出：%1（%2 字节）" },
+    { "QObject", "Per-band means (sampled estimate %1×%2)", "各波段均值（采样估计 %1×%2）" },
+    { "sicnu::app::va::VaCursorProbe", "Cursor coordinates could not be transformed to the layer CRS.", "光标坐标无法变换到图层坐标系 (CRS)。" },
+    { "sicnu::agent::LlmSettingsDialog", "Connection failed: %1", "连接失败：%1" },
+    { "GuidedWorkflowWidget", "Run this step", "执行此步" },
+    { "sicnu::app::StepExplanationPanel", "Cannot explain this step", "无法解释此步骤" },
+    { "sicnu::app::RsOperatorCatalogPanel", "Remote Sensing Operator Catalog", "遥感算子目录" },
+    { "QgisDesktopWindow", "Undergraduate Lab Teaching Workbench", "遥感实验学习工作台" },
+    { "QObject", "Undergraduate Lab Teaching Workbench", "遥感实验学习工作台" },
   };
 
-  QStringList missing;
   for ( const Triple &t : triples )
   {
-    if ( !hasTranslation( ts, QString::fromUtf8( t.ctx ), QString::fromUtf8( t.src ) ) )
-      missing << QStringLiteral( "%1 / %2" ).arg( t.ctx, t.src );
+    CAPTURE( t.ctx );
+    CAPTURE( t.src );
+    CHECK( hasTranslation( ts, QString::fromUtf8( t.ctx ), QString::fromUtf8( t.src ) ) );
+    CHECK( QCoreApplication::translate( t.ctx, t.src ) == QString::fromUtf8( t.zh ) );
   }
-  for ( const QString &m : missing )
-    UNSCOPED_INFO( "missing or empty zh_CN translation: " << m.toStdString() );
-  CHECK( missing.isEmpty() );
 }

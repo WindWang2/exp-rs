@@ -366,13 +366,46 @@ TEST_CASE( "TC_ADM_03_ZeroGhostIdJournalInvariant", "[agent_ops][admission][refu
 TEST_CASE( "TC_ADM_04_ResourceBudgetRefusal", "[agent_ops][admission][refusal]" )
 {
     TestCleaner cleaner;
-    TaskCenter::instance().setMaxPendingTasks( 0 );
 
+    // Resource budgets are enforced by the scientific session before the
+    // executor seam is invoked (the executor itself has no budget-refusal
+    // vocabulary). The fake planner declares 256 MB; a 1 MB session budget
+    // must therefore abort with RESOURCE_OVER_BUDGET and submit no task.
+    sicnu::agent_loop::FakeScenario scenario;
+    scenario.intent = "ndvi";
+    sicnu::agent_loop::FakeSeams seams( scenario );
     TaskCenterExecutor executor;
-    const PlanDraft plan = makeTestPlan();
-    const ExecutionStart start = executor.begin( plan );
-    CHECK( start.started );
-    CHECK( start.runId.rfind( "task-", 0 ) == 0 );
+    sicnu::agent_loop::ScientificAgentSession::Dependencies deps{
+        &seams.dataProvider(),
+        &seams.planner(),
+        &seams.preflight(),
+        &executor,
+        &seams.verifier(),
+        &seams.diagnoser()
+    };
+    sicnu::agent_loop::SessionPolicy policy = sicnu::agent_loop::SessionPolicy::defaults();
+    policy.resourceBudgetMb = 1;
+    sicnu::agent_loop::ScientificAgentSession session( policy, deps, {}, "sess-adm-04" );
+    sicnu::agent_loop::SessionRunRequest req;
+    req.goal = "calculate ndvi";
+    req.intent = "ndvi";
+
+    const auto result = session.run( req );
+    CHECK_FALSE( result.ok );
+    CHECK( result.stopReason == "RESOURCE_OVER_BUDGET" );
+    CHECK( result.summary.outcome == "aborted" );
+    bool sawBudgetDecision = false;
+    for ( const auto &decision : result.summary.decisions )
+    {
+        if ( decision.inputs.isMember( "plan_estimate_mb" ) )
+        {
+            sawBudgetDecision = true;
+            CHECK( decision.inputs["plan_estimate_mb"].asInt64() == 256 );
+            CHECK( decision.inputs["resource_budget_mb"].asInt64() == 1 );
+        }
+    }
+    CHECK( sawBudgetDecision );
+    CHECK( TaskCenter::instance().pendingTaskCount() == 0 );
 }
 
 TEST_CASE( "TC_ADM_05_AdmissionRecoveryAfterRefusal", "[agent_ops][admission][refusal]" )
@@ -443,6 +476,8 @@ TEST_CASE( "TC_LAT_05_TelemetryInteractiveCounters", "[agent_ops][priority][late
 {
     TestCleaner cleaner;
     TaskCenterExecutor executor;
+    const uint64_t submittedBefore =
+        ExecutionTelemetry::instance().counters()["tasks_submitted"];
     const PlanDraft plan = makeTestPlan();
     const ExecutionStart start = executor.begin( plan );
     REQUIRE( start.started );
@@ -451,6 +486,9 @@ TEST_CASE( "TC_LAT_05_TelemetryInteractiveCounters", "[agent_ops][priority][late
     const auto info = TaskCenter::instance().getTaskInfo( taskId );
     CHECK( info.latencyClass == LatencyClass::Interactive );
     CHECK( info.source == "agent" );
+    const uint64_t submittedAfter =
+        ExecutionTelemetry::instance().counters()["tasks_submitted"];
+    CHECK( submittedAfter == submittedBefore + 1 );
 }
 
 // ===========================================================================
@@ -527,15 +565,31 @@ TEST_CASE( "TC_CNC_04_TerminalCancellationIdempotency", "[agent_ops][cancel][toc
 TEST_CASE( "TC_CNC_05_ResourceReclaimOnCancel", "[agent_ops][cancel][toctou]" )
 {
     TestCleaner cleaner;
+    TaskCenter::instance().setGlobalConcurrencyLimit( 1 );
     TaskCenterExecutor executor;
-    const PlanDraft plan = makeTestPlan();
-    const ExecutionStart start = executor.begin( plan );
-    REQUIRE( start.started );
 
-    executor.cancel( start );
-    const auto outcome = executor.poll( start, 500 );
-    CHECK( outcome.finished );
-    CHECK( outcome.state == "cancelled" );
+    const PlanDraft firstPlan = makeTestPlan( "p-cancel-reclaim-1" );
+    const ExecutionStart firstStart = executor.begin( firstPlan );
+    REQUIRE( firstStart.started );
+    const long firstTaskId = TaskCenterExecutor::parseTaskId( firstStart.runId );
+    REQUIRE( firstTaskId > 0 );
+    REQUIRE( waitForTaskStatus( firstTaskId, TaskStatus::Running, std::chrono::milliseconds( 5000 ) ) );
+
+    executor.cancel( firstStart );
+    const auto outcome = executor.poll( firstStart, 5000 );
+    REQUIRE( outcome.finished );
+    REQUIRE( outcome.state == "cancelled" );
+    REQUIRE( TaskCenter::instance().getTaskInfo( firstTaskId ).status == TaskStatus::Canceled );
+
+    // The single execution slot must have been reclaimed: a second task can
+    // enter Running rather than staying queued behind the canceled first run.
+    const PlanDraft secondPlan = makeTestPlan( "p-cancel-reclaim-2" );
+    const ExecutionStart secondStart = executor.begin( secondPlan );
+    REQUIRE( secondStart.started );
+    const long secondTaskId = TaskCenterExecutor::parseTaskId( secondStart.runId );
+    REQUIRE( secondTaskId > 0 );
+    CHECK( waitForTaskStatus( secondTaskId, TaskStatus::Running, std::chrono::milliseconds( 5000 ) ) );
+    executor.cancel( secondStart );
 }
 
 // ===========================================================================

@@ -72,6 +72,7 @@ TEST_CASE( "ROI mean spectrum averages the covered pixels", "[spectral_roi]" )
     // Band 2 = 100 + band1 -> mean 105.5
     CHECK( result.mean[1] == Approx( 105.5f ).margin( 1e-4f ) );
     // Stddev of {0,1,10,11}: sqrt(mean(x^2) - mean(x)^2) = sqrt(55.5 - 30.25)
+    REQUIRE( result.stddev.size() == 2 );
     CHECK( result.stddev[0] == Approx( 5.0249f ).margin( 1e-4f ) );
 }
 

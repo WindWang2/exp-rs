@@ -581,15 +581,12 @@ TEST_CASE( "R26-S8 polygonize keeps 8-connected objects whole",
       RsClassRaster::polygonize( raster, tmp.path() + "/diag.shp" );
     REQUIRE( res.ok );
     CHECK( countFeatures( tmp.path() + "/diag.shp" ) == 1 );
-    // The single feature is one polygon whose ring touches itself at the
-    // shared corner — that self-touch is the TRUE topology of an object
-    // whose pixels connect only diagonally, and OGR_G_IsValid() (strict OGC
-    // rules, GEOS-backed) reports it invalid. This is pinned deliberately:
-    // object identity (one object = one feature) outranks OGC strictness,
-    // and a consumer that needs strictly valid geometry must post-process
-    // (GEOS makeValid) rather than split the object. Splitting it — the old
-    // 4-connected behaviour — silently changed the object count, which is
-    // the defect S8 fixes.
+    // The object-identity contract is one feature for one 8-connected object.
+    // Do not pin the ring representation's strict OGC validity here: GDAL's
+    // current corner-touching ring is invalid, but a future producer repair
+    // may legitimately emit a valid MultiPolygon (or makeValid output) for the
+    // same object. Splitting the object — the old 4-connected behaviour — is
+    // the regression this case must keep rejecting.
     {
       GDALDatasetH ds = GDALOpenEx( ( tmp.path() + "/diag.shp" ).toUtf8().constData(),
                                     GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr );
@@ -601,9 +598,8 @@ TEST_CASE( "R26-S8 polygonize keeps 8-connected objects whole",
       OGRGeometryH geom = OGR_F_GetGeometryRef( feat );
       REQUIRE( geom != nullptr );
       const OGRwkbGeometryType gt = OGR_G_GetGeometryType( geom );
-      CHECK( ( gt == wkbPolygon || gt == wkbPolygon25D ) );
-      CHECK( !OGR_G_IsValid( geom ) ); // single-corner self-touch: documented
-      CHECK( OGR_G_GetGeometryCount( geom ) == 1 ); // one ring, not two parts
+      CHECK( ( gt == wkbPolygon || gt == wkbPolygon25D
+               || gt == wkbMultiPolygon || gt == wkbMultiPolygon25D ) );
       OGR_F_Destroy( feat );
       GDALClose( ds );
     }

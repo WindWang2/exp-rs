@@ -517,6 +517,7 @@ TEST_CASE( "studio live: real spine closed loop — study, spatial refusal, "
         REQUIRE( capsuleFile.open( QIODevice::ReadOnly ) );
         bytes = capsuleFile.readAll();
     }
+    REQUIRE( bytes.size() >= 2 );
     bytes[bytes.size() / 2] = static_cast<char>( bytes[bytes.size() / 2] ^ 0x40 );
     const QString tamperedPath =
         workDir.filePath( QStringLiteral( "capsule-tampered.json" ) );

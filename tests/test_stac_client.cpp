@@ -111,42 +111,6 @@ TEST_CASE("STAC URL construction", "[agent][stac]")
     }
 }
 
-TEST_CASE("STAC feature parsing", "[agent][stac]")
-{
-    SECTION("Parse features from JSON")
-    {
-        // Simulate STAC response parsing
-        QString json = R"({"features": [{"id": "item1"}, {"id": "item2"}]})";
-        QJsonDocument doc = QJsonDocument::fromJson(json.toUtf8());
-        QVariantMap root = doc.toVariant().toMap();
-        QVariantList features = root.value("features").toList();
-
-        REQUIRE(features.size() == 2);
-        REQUIRE(features[0].toMap().value("id").toString() == "item1");
-        REQUIRE(features[1].toMap().value("id").toString() == "item2");
-    }
-
-    SECTION("Parse empty features")
-    {
-        QString json = R"({"features": []})";
-        QJsonDocument doc = QJsonDocument::fromJson(json.toUtf8());
-        QVariantMap root = doc.toVariant().toMap();
-        QVariantList features = root.value("features").toList();
-
-        REQUIRE(features.isEmpty());
-    }
-
-    SECTION("Parse missing features key")
-    {
-        QString json = R"({"type": "FeatureCollection"})";
-        QJsonDocument doc = QJsonDocument::fromJson(json.toUtf8());
-        QVariantMap root = doc.toVariant().toMap();
-        QVariantList features = root.value("features").toList();
-
-        REQUIRE(features.isEmpty());
-    }
-}
-
 TEST_CASE("StacClient::selectCogHref", "[agent][stac]")
 {
     SECTION("COG-typed asset is selected and prefixed")

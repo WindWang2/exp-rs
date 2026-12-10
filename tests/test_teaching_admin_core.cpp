@@ -357,7 +357,9 @@ TEST_CASE( "batch corrupted + 1-of-N + cancel + missing evidence + atomic publis
         if ( row.missingEvidence )
         {
             REQUIRE( row.verdict == QLatin1String( "unavailable" ) );
-            REQUIRE( ( row.score != 0.0 || row.status == QLatin1String( "unavailable" ) ) );
+            REQUIRE( row.status == QLatin1String( "unavailable" ) );
+            REQUIRE( row.score == 0.0 ); // silent-zero source score is never published as a pass/fail grade
+            REQUIRE( row.message.contains( QLatin1String( "missing evidence" ) ) );
             sawUnavailable = true;
         }
     }
@@ -549,10 +551,9 @@ TEST_CASE( "grader cli resolution: explicit path wins, env honored", "[teaching_
     REQUIRE( resolveGraderCli( QStringLiteral( "/explicit/grader" ) )
              == QLatin1String( "/explicit/grader" ) );
 
-    qputenv( "SICNU_GEO_RS_CLI", fakeGraderCliPath().toLocal8Bit() );
+    const ScopedEnvironment env( "SICNU_GEO_RS_CLI", fakeGraderCliPath().toLocal8Bit() );
     const QString resolved = resolveGraderCli();
     REQUIRE( resolved == fakeGraderCliPath() );
-    qunsetenv( "SICNU_GEO_RS_CLI" );
 }
 
 TEST_CASE( "gradeViaCli: pass/fail/unverifiable/usage over the real CLI contract",

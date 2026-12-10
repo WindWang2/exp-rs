@@ -367,7 +367,7 @@ TEST_CASE("VectorMergeAlgorithm refuses unwritable features instead of dropping 
     CHECK(outLayer->featureCount() == 2);
 }
 
-TEST_CASE("VectorDissolveAlgorithm unions groups once and keeps every group (#1056)",
+TEST_CASE("VectorDissolveAlgorithm keeps every group and the union area (#1056)",
           "[processing][vector][dissolve]") {
     // Two adjacent squares share the edge x=1; dissolving by the group field
     // must yield ONE feature per group with the correct union geometry. The

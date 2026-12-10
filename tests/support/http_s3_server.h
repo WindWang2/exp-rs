@@ -219,11 +219,19 @@ class HttpS3Server
       std::string path;
       {
         const std::size_t sp1 = request.find( ' ' );
-        const std::size_t sp2 = request.find( ' ', sp1 == std::string::npos ? 0 : sp1 + 1 );
-        path = request.substr( sp1 + 1, sp2 == std::string::npos ? std::string::npos : sp2 - sp1 - 1 );
-        const std::size_t query = path.find( '?' );
-        if ( query != std::string::npos )
-          path = path.substr( 0, query );
+        if ( sp1 != std::string::npos )
+        {
+          const std::size_t targetBegin = sp1 + 1;
+          std::size_t targetEnd = request.find( ' ', targetBegin );
+          if ( targetEnd == std::string::npos )
+            targetEnd = request.find( '\r', targetBegin );
+          if ( targetEnd == std::string::npos )
+            targetEnd = request.size();
+          path = request.substr( targetBegin, targetEnd - targetBegin );
+          const std::size_t query = path.find( '?' );
+          if ( query != std::string::npos )
+            path = path.substr( 0, query );
+        }
       }
 
       std::string etag;

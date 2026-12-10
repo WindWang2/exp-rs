@@ -13,6 +13,7 @@
 #include "qgscoordinatereferencesystem.h"
 #include "qgspointxy.h"
 #include "warper_test_helpers.h"
+#include "geospatial/gdal_guard.h"
 
 #include <QTemporaryDir>
 #include <QVector>
@@ -54,6 +55,9 @@ TEST_CASE( "ImageWarper: source==target CRS does not reproject", "[georef][warpe
   GDALAllRegister();
   GDALDatasetH ds = GDALOpen( out.toUtf8().constData(), GA_ReadOnly );
   REQUIRE( ds );
+  // RAII close: a failing REQUIRE below throws past any manual GDALClose,
+  // leaking the handle (and locking the file the QTemporaryDir must remove).
+  const sicnu::geo::GdalDatasetGuard dsGuard( ds );
   double gt[6];
   REQUIRE( GDALGetGeoTransform( ds, gt ) == CE_None );
   CHECK( gt[0] == Approx( 500.0 ).margin( 1.0 ) );
@@ -67,5 +71,4 @@ TEST_CASE( "ImageWarper: source==target CRS does not reproject", "[georef][warpe
   // fragile substring of the WKT body.
   CHECK( ( projStr.contains( QStringLiteral( "UTM zone 50" ) ) ||
            projStr.contains( QStringLiteral( "32650" ) ) ) );
-  GDALClose( ds );
 }

@@ -35,8 +35,17 @@ namespace
 void plantTrigger( const QString &dbPath, const QString &sql )
 {
     sqlite3 *raw = nullptr;
-    REQUIRE( sqlite3_open_v2( dbPath.toUtf8().constData(), &raw, SQLITE_OPEN_READWRITE,
-                              nullptr ) == SQLITE_OK );
+    const int openRc = sqlite3_open_v2( dbPath.toUtf8().constData(), &raw, SQLITE_OPEN_READWRITE,
+                                        nullptr );
+    if ( openRc != SQLITE_OK )
+    {
+        INFO( QStringLiteral( "sqlite open failed: %1" )
+                  .arg( QString::fromUtf8( raw ? sqlite3_errmsg( raw ) : "no handle" ) )
+                  .toStdString() );
+        if ( raw )
+            sqlite3_close( raw );
+    }
+    REQUIRE( openRc == SQLITE_OK );
     char *err = nullptr;
     const int rc = sqlite3_exec( raw, sql.toUtf8().constData(), nullptr, nullptr, &err );
     if ( rc != SQLITE_OK )
@@ -209,9 +218,14 @@ TEST_CASE( "corrupt rows fail paged reads closed on cursor and offset paths "
         sqlite3 *raw = nullptr;
         REQUIRE( sqlite3_open_v2( expPath.toUtf8().constData(), &raw,
                                   SQLITE_OPEN_READWRITE, nullptr ) == SQLITE_OK );
-        sqlite3_exec( raw, "UPDATE experiment_runs SET json='{broken' WHERE run_id='r-1'",
-                      nullptr, nullptr, nullptr );
+        char *err = nullptr;
+        const int rc = sqlite3_exec( raw, "UPDATE experiment_runs SET json='{broken' WHERE run_id='r-1'",
+                                     nullptr, nullptr, &err );
+        if ( rc != SQLITE_OK )
+            INFO( QString::fromUtf8( err ).toStdString() );
+        sqlite3_free( err );
         sqlite3_close( raw );
+        REQUIRE( rc == SQLITE_OK );
     }
 
     ExperimentStore reopened;

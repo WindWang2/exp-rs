@@ -263,11 +263,20 @@ TEST_CASE( "a truncated batch report is refused, never summarized as empty",
     f.close();
 
     BatchAssessmentReport report;
+    report.total = 7;
+    BatchRowResult sentinel;
+    sentinel.studentId = QStringLiteral( "sentinel" );
+    sentinel.status = QStringLiteral( "pass" );
+    report.rows.append( sentinel );
     QString error;
     CHECK_FALSE( loadBatchReportFromFile( path, report, error ) );
     CHECK_FALSE( error.isEmpty() );
-    CHECK( report.total == 0 );
-    CHECK( report.rows.isEmpty() );
+    // Contract: a refused load leaves the caller's object untouched. The
+    // sentinel proves these assertions cannot pass against a merely
+    // default-constructed report.
+    CHECK( report.total == 7 );
+    REQUIRE( report.rows.size() == 1 );
+    CHECK( report.rows.first().studentId == QStringLiteral( "sentinel" ) );
 }
 
 TEST_CASE( "a non-batch JSON document is refused, never summarized as empty",

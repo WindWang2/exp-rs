@@ -166,11 +166,7 @@ TEST_CASE( "algorithm entries declare prerequisites and limitations honestly",
         // entry it reflects the descriptor default (deterministic true) —
         // never a missing key or a prose string like "true".
         const QVariantMap entry = findEntry( catalog, QStringLiteral( "gdal:reproject" ) );
-        if ( entry.isEmpty() )
-        {
-            WARN( "gdal:reproject not in this host's catalog — provider shape unchecked" );
-            return;
-        }
+        REQUIRE_FALSE( entry.isEmpty() );
         const QVariantMap guarantees = entry.value( "guarantees" ).toMap();
         REQUIRE( guarantees.contains( QStringLiteral( "deterministic" ) ) );
         REQUIRE( guarantees.contains( QStringLiteral( "idempotent" ) ) );

@@ -247,8 +247,13 @@ TEST_CASE( "latin hypercube covers every stratum exactly once and is seed-reprod
     REQUIRE( other.has_value() );
     bool differs = false;
     for ( int i = 0; i < n; ++i )
-        differs = differs
-                  || other.value().at( i ).pointId != points.at( i ).pointId;
+    {
+        auto firstAssignments = points.at( i ).assignments;
+        auto otherAssignments = other.value().at( i ).assignments;
+        firstAssignments.remove( QStringLiteral( "seed" ) );
+        otherAssignments.remove( QStringLiteral( "seed" ) );
+        differs = differs || firstAssignments != otherAssignments;
+    }
     REQUIRE( differs );
 }
 

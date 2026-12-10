@@ -2,6 +2,9 @@
 // dialog and verify the vector-specific tabs exist (a memory-layer metadata
 // echo cannot catch a properties-page regression: #2170 F-T-tests-102-01).
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/catch_approx.hpp>
+#include <catch2/reporters/catch_reporter_event_listener.hpp>
+#include <catch2/reporters/catch_reporter_registrars.hpp>
 
 #include <QApplication>
 #include <QDialog>
@@ -19,6 +22,10 @@
 
 #include <memory>
 
+#include "support/qt_lifecycle.h"
+
+CATCH_REGISTER_LISTENER( sicnu::test::qtlifecycle::TeardownListener )
+
 namespace
 {
 
@@ -29,8 +36,7 @@ void ensureQgisApplication()
     static int argc = 1;
     static char applicationName[] = "test_vector_properties";
     static char *argv[] = { applicationName, nullptr };
-    static auto *application = new QgsApplication( argc, argv, true );
-    ( void ) application;
+    ( void ) sicnu::test::qtlifecycle::heapQgsApplication( argc, argv, true );
     QgsApplication::initQgis();
 }
 
@@ -86,15 +92,15 @@ TEST_CASE("Vector layer properties dialog has vector-specific tabs", "[vector][p
 }
 
 TEST_CASE("Vector statistics computation", "[vector][statistics]") {
-    QgsVectorLayer *layer = createTestVectorLayer();
+    ensureQgisApplication();
+    std::unique_ptr<QgsVectorLayer> layer( createTestVectorLayer() );
     REQUIRE(layer->isValid());
 
     SECTION("Empty layer has zero feature count") {
         CHECK(layer->featureCount() == 0);
     }
 
-    SECTION("Layer has spatial index capability") {
-        // QgsVectorLayer should support spatial index
+    SECTION("Layer exposes its data provider") {
         CHECK(layer->dataProvider() != nullptr);
     }
 
@@ -102,5 +108,21 @@ TEST_CASE("Vector statistics computation", "[vector][statistics]") {
         CHECK(layer->geometryType() == Qgis::GeometryType::Point);
     }
 
-    delete layer;
+    SECTION("Numeric field statistics are computed from features") {
+        QgsFeature first( layer->fields() );
+        first.setAttribute( QStringLiteral( "name" ), QStringLiteral( "a" ) );
+        first.setAttribute( QStringLiteral( "value" ), 2.5 );
+        first.setAttribute( QStringLiteral( "count" ), 4 );
+        QgsFeature second( layer->fields() );
+        second.setAttribute( QStringLiteral( "name" ), QStringLiteral( "b" ) );
+        second.setAttribute( QStringLiteral( "value" ), 7.5 );
+        second.setAttribute( QStringLiteral( "count" ), 8 );
+        QgsFeatureList features{ first, second };
+        REQUIRE( layer->dataProvider()->addFeatures( features ) );
+        REQUIRE( layer->featureCount() == 2 );
+        CHECK( layer->minimumValue( 1 ).toDouble() == Catch::Approx( 2.5 ) );
+        CHECK( layer->maximumValue( 1 ).toDouble() == Catch::Approx( 7.5 ) );
+        CHECK( layer->minimumValue( 2 ).toInt() == 4 );
+        CHECK( layer->maximumValue( 2 ).toInt() == 8 );
+    }
 }

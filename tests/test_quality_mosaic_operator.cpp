@@ -34,6 +34,7 @@
 #include <ogr_spatialref.h>
 
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <fstream>
 #include <memory>
@@ -44,6 +45,17 @@ using namespace sicnu::operators;
 using Catch::Approx;
 
 namespace {
+
+QString spatialReferenceWkt( const char *authority )
+{
+    OGRSpatialReference srs;
+    REQUIRE( srs.SetFromUserInput( authority ) == OGRERR_NONE );
+    char *w = nullptr;
+    REQUIRE( srs.exportToWkt( &w ) == OGRERR_NONE );
+    REQUIRE( w != nullptr );
+    std::unique_ptr<char, void ( * )( void * )> owned( w, &CPLFree );
+    return QString::fromUtf8( owned.get() );
+}
 
 struct Fixture
 {
@@ -58,18 +70,13 @@ struct Fixture
         // them rewrote each other's fixtures mid-run ("Cannot publish mosaic
         // output ... mosaic.tif"). One private tree per process keeps every
         // parallel case deterministic.
+        static std::atomic<unsigned long long> fixtureSerial{ 0 };
+        const unsigned long long serial = fixtureSerial.fetch_add( 1, std::memory_order_relaxed );
         f.dir = QString::fromStdString(
-            sicnu_test::processScratchDir( "exp_rs_qmosaic_test", "fixture" ) );
+            sicnu_test::processScratchDir( "exp_rs_qmosaic_test",
+                                           "fixture_" + std::to_string( serial ) ) );
         QDir().mkpath( f.dir );
-        const QString crs = [] {
-            OGRSpatialReference srs;
-            srs.SetFromUserInput( "EPSG:32631" );
-            char *w = nullptr;
-            srs.exportToWkt( &w );
-            QString out( w );
-            CPLFree( w );
-            return out;
-        }();
+        const QString crs = spatialReferenceWkt( "EPSG:32631" );
         f.pathA = f.dir + QStringLiteral( "/a.tif" );
         f.pathB = f.dir + QStringLiteral( "/b.tif" );
         f.pathMask = f.dir + QStringLiteral( "/mask.tif" );
@@ -259,16 +266,12 @@ TEST_CASE( "QualityMosaic: fail-closed on missing input and CRS mismatch",
         QFile::remove( fx2.pathB );
         GdalDatasetWrapper ds;
         std::array<double, 6> gt { 0.0, 0.001, 0.0, 0.0, 0.0, -0.001 };
-        OGRSpatialReference srs;
-        srs.SetFromUserInput( "EPSG:4326" );
-        char *w = nullptr;
-        srs.exportToWkt( &w );
+        const QString crs = spatialReferenceWkt( "EPSG:4326" );
         REQUIRE( ds.create( fx2.pathB, 24, 24, 1, static_cast<int>( GDT_Float32 ), gt,
-                            QString( w ) ) );
+                            crs ) );
         std::vector<float> data( static_cast<size_t>( 24 ) * 24, 1.0f );
         REQUIRE( ds.writeBandWindow( 1, 0, 0, 24, 24, data.data() ) );
         ds.close();
-        CPLFree( w );
     }
     Json::Value p2( Json::objectValue );
     p2["inputs"] = Json::Value( Json::arrayValue );

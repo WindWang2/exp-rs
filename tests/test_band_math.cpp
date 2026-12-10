@@ -859,8 +859,13 @@ TEST_CASE("BandMath SIMD vs Scalar differential oracle testing over 10,000 point
                 CHECK(std::isnan(s));
             } else if (std::isinf(c)) {
                 CHECK(std::isinf(s));
+                CHECK(std::signbit(s) == std::signbit(c));
+            } else if (c == 0.0f) {
+                CHECK(s == 0.0f);
+                CHECK(std::signbit(s) == std::signbit(c));
             } else {
-                CHECK_THAT(s, Catch::Matchers::WithinAbs(c, 0.001f));
+                CHECK(std::signbit(s) == std::signbit(c));
+                CHECK_THAT(s, Catch::Matchers::WithinRel(c, 0.0002f));
             }
         }
     }

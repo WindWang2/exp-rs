@@ -279,16 +279,14 @@ TEST_CASE( "R21-B e2e: failed inference leaves no half product",
   const QString inputPath = dir.filePath( QStringLiteral( "ok.tif" ) );
   sicnu::testing::RsSyntheticRasterBuilder( 32, 32, 1 ).withRampPattern( 1, 0.0f, 1.0f ).writeToDisk(
     inputPath );
-  QFile roMarker( roDir + QStringLiteral( "/keep" ) );
-  REQUIRE( roMarker.open( QIODevice::WriteOnly ) );
-  roMarker.write( "x" );
-  roMarker.close();
-  REQUIRE( QFile::setPermissions( roDir, QFileDevice::ReadOwner | QFileDevice::ExeOwner
-                                                 | QFileDevice::ReadUser | QFileDevice::ExeUser ) );
   const QString refused = roDir + QStringLiteral( "/refused.tif" );
+  // Permission bits are not enforceable for root. Use a permission-independent
+  // refusal injection instead: a directory squats at the output path, so the
+  // publish layer itself must fail typed rather than replacing it.
+  REQUIRE( QDir().mkpath( refused ) );
   REQUIRE_THROWS_AS( engine.run( inputPath.toStdString(), {}, refused.toStdString(), context ),
                      sicnu::operators::RSOperatorError );
-  CHECK_FALSE( QFile::exists( refused ) );
+  CHECK( QFileInfo( refused ).isDir() );
   // Restore permissions for QTemporaryDir cleanup.
   QFile::setPermissions( roDir, QFileDevice::ReadOwner | QFileDevice::WriteOwner
                                   | QFileDevice::ExeOwner | QFileDevice::ReadUser

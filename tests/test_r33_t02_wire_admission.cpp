@@ -131,7 +131,7 @@ TEST_CASE( "wire protocol typing distinguishes omitted from mistyped", "[models]
   }
 }
 
-TEST_CASE( "wire tensor decode refuses impossible payloads before allocating",
+TEST_CASE( "wire tensor decode refuses impossible payload shapes",
            "[models][wire][r33t02]" )
 {
   // Canonical round-trip first: a real float32 2x2 with real values.
@@ -149,7 +149,7 @@ TEST_CASE( "wire tensor decode refuses impossible payloads before allocating",
                        Catch::Matchers::ContainsSubstring( "maximum rank" ) );
 
   // A 2 KB base64 payload against a 16-byte declaration: the alphabet-count
-  // admission refuses BEFORE QByteArray::fromBase64 allocates the buffer.
+  // admission refuses the mismatched payload with a typed shape error.
   QByteArray hugePayload( 2048, 'A' ); // 2048 alphabet chars, needs 4*ceil(16/3)=24
   QJsonObject mismatch = tensorObject( "head", QJsonArray { 1, 1, 2, 2 }, "float32",
                                        QByteArray() );

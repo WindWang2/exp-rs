@@ -49,9 +49,7 @@ namespace fs = std::filesystem;
 
 std::unique_ptr<RSOperator> create( const std::string &id )
 {
-    auto op = RSOperatorRegistry::instance().create( id );
-    REQUIRE( op != nullptr );
-    return op;
+    return RSOperatorRegistry::instance().create( id );
 }
 
 /// Runs @p op expecting an RSOperatorError; returns the typed code.
@@ -87,6 +85,8 @@ void expectNoArtifacts( const QTemporaryDir &dir, const QString &prefix )
         if ( name.rfind( prefix.toStdString(), 0 ) == 0 )
             leftovers.push_back( name );
     }
+    INFO( "directory iteration error: " << ec.message() );
+    REQUIRE_FALSE( ec );
     CHECK( leftovers.empty() );
     if ( !leftovers.empty() )
         FAIL( "partial artifacts after refusal: " + leftovers.front() );
@@ -107,6 +107,7 @@ TEST_CASE( "F1: corrupt input is a typed refusal with no product",
     }
 
     auto op = create( "io:translate" );
+    REQUIRE( op != nullptr );
     Json::Value p;
     p["input"] = corrupt.toStdString();
     p["output"] = dir.filePath( QStringLiteral( "f1_out.tif" ) ).toStdString();
@@ -124,14 +125,14 @@ TEST_CASE( "F2: missing input is a typed FileNotFound-class refusal",
     REQUIRE( dir.isValid() );
 
     auto op = create( "rs:band_ratio" );
+    REQUIRE( op != nullptr );
     Json::Value p;
     p["input"] = dir.filePath( QStringLiteral( "does_not_exist.tif" ) ).toStdString();
     p["output"] = dir.filePath( QStringLiteral( "f2_out.tif" ) ).toStdString();
     p["numeratorBand"] = 1;
     p["denominatorBand"] = 2;
     const std::string code = expectTypedFailure( op.get(), p );
-    CHECK( ( code == "FileNotFound" || code == "FileNotReadable"
-             || code == "InvalidInputData" ) );
+    CHECK( ( code == "FileNotFound" || code == "FileNotReadable" ) );
     expectNoArtifacts( dir, QStringLiteral( "f2_out" ) );
 }
 
@@ -148,6 +149,7 @@ TEST_CASE( "F3: out-of-range band index is a typed parameter refusal",
     REQUIRE_FALSE( raster.isEmpty() );
 
     auto op = create( "rs:band_ratio" );
+    REQUIRE( op != nullptr );
     Json::Value p;
     p["input"] = raster.toStdString();
     p["output"] = dir.filePath( QStringLiteral( "f3_out.tif" ) ).toStdString();
@@ -155,9 +157,7 @@ TEST_CASE( "F3: out-of-range band index is a typed parameter refusal",
     p["denominatorBand"] = 99; // out of range
     const std::string code = expectTypedFailure( op.get(), p );
     INFO( "typed refusal: " << code );
-    CHECK( ( code == "OutOfRange" || code == "InvalidParameter"
-             || code == "InvalidEnumValue" || code == "TypeMismatch"
-             || code == "ComputationError" ) );
+    CHECK( ( code == "OutOfRange" || code == "InvalidParameter" ) );
     expectNoArtifacts( dir, QStringLiteral( "f3_out" ) );
 }
 
@@ -227,6 +227,7 @@ TEST_CASE( "F5: read-only output location is a typed write refusal with no parti
     const QString missingDir = dir.filePath( QStringLiteral( "no_such_dir" ) );
 
     auto op = create( "io:translate" );
+    REQUIRE( op != nullptr );
     Json::Value p;
     p["input"] = raster.toStdString();
     p["output"] = ( missingDir + QStringLiteral( "/f5_out.tif" ) ).toStdString();

@@ -18,14 +18,9 @@
 namespace
 {
 
-QApplication *ensureApp()
-{
-    static int argc = 1;
-    static char arg0[] = "test_edit_annotation";
-    static char arg1[] = "--quiet";
-    static char *argv[] = { arg0, arg1, nullptr };
-    return qApp ? nullptr : new QApplication( argc, argv );
-}
+// (The dead ensureApp() helper was removed: nothing ever called it — the
+// fixture below boots a QgsApplication directly, and a qApp-owned helper
+// returning nullptr in half its paths had no honest contract.)
 
 struct AnnFixture
 {

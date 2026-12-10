@@ -13,6 +13,7 @@
 #include <atomic>
 #include <cassert>
 #include <chrono>
+#include <filesystem>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -312,7 +313,10 @@ void testReverseDestruction()
     for ( const bool adopting : { false, true } )
     {
         std::atomic<bool> threadCaughtShutdown{ false };
-        auto waitingPool = std::make_unique<TileMemoryPool>( TileMemoryPool::Config{ 4096, 0 } );
+        TileMemoryPool::Config waitingPoolCfg{};
+        waitingPoolCfg.maxAllocatedBytes = 4096; // named fields: aggregate reorder cannot silently swap budgets
+        waitingPoolCfg.maxPoolBytes = 0;
+        auto waitingPool = std::make_unique<TileMemoryPool>( waitingPoolCfg );
         auto holdBuf = waitingPool->acquireBuffer( 1024 );
         auto *pool = waitingPool.get();
 
@@ -409,7 +413,24 @@ void testLeakDetection()
             cfg.scratchBytes = 10000;
             cfg.writeInFlightBytes = 10000;
             cfg.maxAllocatedBytes = 10000;
-            cfg.scratchRoot = "multi-leak-test";
+            // unique absolute scratch root per run: a fixed relative path left
+            // residue in the working directory on every execution
+            const std::string scratchRoot =
+              ( std::filesystem::temp_directory_path() /
+                ( "multi-leak-test-" + std::to_string(
+                      static_cast<unsigned long long>(
+                        std::chrono::steady_clock::now().time_since_epoch().count() ) ) ) )
+                .string();
+            cfg.scratchRoot = scratchRoot;
+            struct ScratchRootCleanup
+            {
+                std::string root;
+                ~ScratchRootCleanup()
+                {
+                    std::error_code ec;
+                    std::filesystem::remove_all( root, ec );
+                }
+            } scratchRootCleanup{ scratchRoot };
             ExecutionGovernor gov( cfg );
 
             leakedLease = gov.scratch().acquire( "run-x", "t0", 1234 );

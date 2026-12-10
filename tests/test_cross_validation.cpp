@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 #include <QSet>
+#include <cmath>
 #include <opencv2/core.hpp>
 #include "rs_cross_validation.h"
 #include "rs_classifier_normalbayes.h"
@@ -78,15 +79,29 @@ TEST_CASE("CV: NormalBayes 5-fold on 3 Gaussians yields mean > 0.85", "[classify
     REQUIRE(r.meanAccuracy > 0.85);
 }
 
-TEST_CASE("CV: std accuracy non-negative and bounded", "[classify][cv]") {
+TEST_CASE("CV: mean/std accuracy agree with an independent fold recomputation", "[classify][cv]") {
     cv::Mat X, y;
     makeGaussianData(X, y);
     auto factory = []() -> std::unique_ptr<RsClassifierBackend> {
         return std::make_unique<RsClassifierNormalBayes>();
     };
     auto r = RsCrossValidation::kFold(X, y, factory, 5);
-    REQUIRE(r.stdAccuracy >= 0.0);
-    REQUIRE(r.stdAccuracy <= 0.5);
+    REQUIRE(r.foldAccuracies.size() == 5);
+
+    double sum = 0.0;
+    for (const double accuracy : r.foldAccuracies)
+        sum += accuracy;
+    const double expectedMean = sum / static_cast<double>(r.foldAccuracies.size());
+    double squaredDeviations = 0.0;
+    for (const double accuracy : r.foldAccuracies) {
+        const double deviation = accuracy - expectedMean;
+        squaredDeviations += deviation * deviation;
+    }
+    const double expectedStd = std::sqrt(
+        squaredDeviations / static_cast<double>(r.foldAccuracies.size()));
+
+    CHECK(r.meanAccuracy == Approx(expectedMean).epsilon(1e-12));
+    CHECK(r.stdAccuracy == Approx(expectedStd).epsilon(1e-12));
 }
 
 TEST_CASE("CV: empty data returns error", "[classify][cv]") {

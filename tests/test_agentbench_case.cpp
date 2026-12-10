@@ -349,8 +349,6 @@ TEST_CASE( "integer range violations are typed rejections (review pass 1)", "[ag
 	CHECK( result.error.details["field"].asString() == "resource_budget.max_tokens" );
 
 	doc = minimalValidCaseDoc();
-	Json::Value params = doc["invariants"][0]["params"];
-	doc = minimalValidCaseDoc();
 	doc["minimal_steps"] = Json::Value( Json::Int64( 4294967296ll ) );
 	result = parseDoc( doc );
 	REQUIRE( result.error.code == "agentbench.case_invalid" );

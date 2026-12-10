@@ -145,19 +145,9 @@ TEST_CASE( "Contract snapshot is fresh (byte-compare against live graph)",
 
     const std::string fresh = canonicalJson( assembled.graph.toJson() );
 
-    // Deliberate regeneration path (R6): a contract change must consciously
-    // refresh the snapshot. Setting SICNU_CONTRACT_SNAPSHOT_WRITE=<path>
-    // writes the fresh canonical JSON to <path> and skips the byte-compare
-    // for this run; commit the result with the contract change.
-    if ( const char *writePath = std::getenv( "SICNU_CONTRACT_SNAPSHOT_WRITE" ) )
-    {
-        std::ofstream out( writePath, std::ios::binary );
-        REQUIRE_FALSE( out.fail() );
-        out << fresh;
-        WARN( "contract snapshot regenerated: " << writePath );
-        return;
-    }
-
+    // The test is strictly read-only. Regeneration is a separate conscious
+    // contract_inventory invocation (the failure text below names it), never an
+    // environment-variable bypass that could turn CI into a snapshot writer.
     std::ifstream in( snapshotPath, std::ios::binary );
     REQUIRE_FALSE( in.fail() ); // snapshot must exist
     const std::string committed{

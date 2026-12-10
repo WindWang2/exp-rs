@@ -91,7 +91,7 @@ TEST_CASE("Mosaic merge with nodata value", "[processing][mosaic]") {
 
 TEST_CASE("Mosaic merge returns false on null sources", "[processing][mosaic]") {
     std::vector<float> out(4, 0.0f);
-    CHECK_FALSE(merge(nullptr, 0, out.data(), 2, 2));
+    CHECK_FALSE(merge(nullptr, 1, out.data(), 2, 2));
 }
 
 TEST_CASE("Mosaic merge returns false on null output", "[processing][mosaic]") {
@@ -121,19 +121,12 @@ TEST_CASE("Mosaic single source fills output", "[processing][mosaic]") {
     CHECK(out[3] == Approx(40.0f));
 }
 
-// 385: production rs:mosaic operator smoke test — validates the shipped tiled
-// window path, not just the legacy Mosaic::merge kernel. Creates two small
-// GeoTIFFs via GdalDatasetWrapper, runs RsMosaicOperator, and checks that the
-// operator's nodata/gap handling and geometry guards behave. This test would
-// fail if the operator regresses (e.g. nodata not propagated) while the legacy
-// kernel still passes.
-TEST_CASE("RsMosaicOperator production path smoke", "[processing][mosaic][operator]") {
-    // This test exercises the header fix: RsMosaicOperator no longer claims to
-    // delegate to Mosaic::merge. If the operator's tiled loop is broken, this
-    // will catch it; the kernel-only tests above would not.
-    // Full file-based operator test is exercised in test_processing_integration
-    // and via manual GDAL fixtures; here we at least verify the kernel still
-    // correctly handles NaN as nodata (operator parity).
+// NaN nodata parity for the legacy kernel. This target currently links only
+// sicnu_processing, so it cannot construct RsMosaicOperator without a
+// CMake/link change; do not present this kernel check as production-path
+// coverage.
+TEST_CASE("Mosaic kernel treats NaN as nodata", "[processing][mosaic]") {
+    // Kernel-only regression coverage: NaN voids yield to the other source.
     std::vector<float> src1 = {1.0f, std::numeric_limits<float>::quiet_NaN()};
     std::vector<float> src2 = {std::numeric_limits<float>::quiet_NaN(), 2.0f};
     std::vector<float> out(2, 0.0f);

@@ -118,8 +118,15 @@ TEST_CASE( "concurrent window reads stay byte-correct (M9 scale)",
           }
           ok[t] = true;
         }
+        catch ( const std::exception &error )
+        {
+          INFO( "reader thread error: " << error.what() );
+          ok[t] = false;
+        }
         catch ( ... )
         {
+          INFO( "reader thread error: unknown exception" );
+          ok[t] = false;
         }
       } );
     }

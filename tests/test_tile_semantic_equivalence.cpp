@@ -360,6 +360,20 @@ TEST_CASE( "extreme manifest integers are bounded or refused — never overflow"
     REQUIRE( model.has_value() );
     CHECK( model->readiness == ModelReadiness::Ready );
     CHECK( model->tiling.batchSize >= 1 );
+    CHECK( sicnu::operators::runtime::TileInferenceEngine::effectiveTileSize( *model ) >= 1 );
+
+    const QString input = writeRampRaster( dir, QStringLiteral( "negative-input.tif" ), 64 );
+    const QString output = dir.filePath( QStringLiteral( "negative-output.tif" ) );
+    RSOperatorContext context;
+    REQUIRE_NOTHROW( sicnu::operators::runtime::runModelInference(
+      runRequest( input.toStdString(), output.toStdString(), "x-neg" ), context ) );
+    REQUIRE( QFile::exists( output ) );
+    GDALDatasetH ds = GDALOpen( output.toUtf8().constData(), GA_ReadOnly );
+    REQUIRE( ds != nullptr );
+    CHECK( GDALGetRasterXSize( ds ) == 64 );
+    CHECK( GDALGetRasterYSize( ds ) == 64 );
+    CHECK( GDALGetRasterCount( ds ) == 2 );
+    GDALClose( ds );
   }
 }
 
@@ -411,8 +425,21 @@ TEST_CASE( "terminal OOM leaves no output, no sidecar, no residue",
   REQUIRE_THROWS_AS( sicnu::operators::runtime::runModelInference( request, context ),
                      RSOperatorError );
 
-  // Atomic publication: nothing at the caller's path, no sidecar, no staging.
+  // Atomic publication: nothing at the caller's path, no sidecar, and no
+  // per-attempt staging residue (<final>.<pid>x<n>.tmp~ / morph intermediates).
   CHECK_FALSE( QFile::exists( output ) );
   CHECK_FALSE( QFile::exists( output + QStringLiteral( ".prov.json" ) ) );
-  CHECK_FALSE( QFile::exists( output + QStringLiteral( ".tmp~" ) ) );
+  QStringList residue;
+  const QDir outputDir = QFileInfo( output ).absoluteDir();
+  const QString outputName = QFileInfo( output ).fileName();
+  for ( const QString &entry : outputDir.entryList( QDir::Files | QDir::NoDotAndDotDot ) )
+  {
+    if ( entry.startsWith( outputName )
+         && ( entry.contains( QStringLiteral( ".tmp~" ) )
+              || entry.contains( QStringLiteral( ".morph~" ) )
+              || entry.contains( QStringLiteral( ".stage~" ) ) ) )
+      residue << entry;
+  }
+  INFO( "staging residue: " << residue.join( QStringLiteral( ", " ) ).toStdString() );
+  CHECK( residue.isEmpty() );
 }

@@ -114,7 +114,10 @@ struct RegistryGuard
       auto &registry = ModelRuntimeRegistry::instance();
       registry.releaseAll();
       registry.vramLedger().reset();
-      registry.setHardwareForTest( std::nullopt );
+      // Restore the hardware view the constructor captured — never nullopt:
+      // resetting the override wholesale would destroy an OUTER guard's (or
+      // an earlier test's) override, and savedHardware was dead state here.
+      registry.setHardwareForTest( savedHardware );
       registry.setMaxCachedSessions( 2 );
     }
     ModelHardwareCapabilities savedHardware;
@@ -384,6 +387,30 @@ TEST_CASE( "concurrent acquire/release respects the ledger bound", "[models][pla
     thread.join();
   CHECK_FALSE( overCommitted.load() );
   CHECK( registry.vramLedger().reservedMb( 0 ) <= 100 );
+  // The stress above is only meaningful if admission actually happened —
+  // with every acquire refused (a broken ledger, a mis-seeded capacity) the
+  // loop passes vacuously because no reservation ever exists to over-commit.
+  CHECK( admitted.load() > 0 );
+  // Every session the threads acquired was released and dropped with its last
+  // reference (reservations follow the session lifetime, #1160), so the
+  // ledger returns exactly to zero once the workers join.
+  CHECK( registry.vramLedger().reservedMb( 0 ) == 0 );
+
+  // Deterministic overlap — no scheduler dependence: capacity 100 admits
+  // exactly two concurrently HELD 40 MB sessions (peak reservedMb 80) and
+  // refuses the third, and the refusal must leave no partial booking behind.
+  std::string holdError;
+  const ModelInfo modelA = makeModel( dir, "hold-a", 40 );
+  const ModelInfo modelB = makeModel( dir, "hold-b", 40 );
+  const ModelInfo modelC = makeModel( dir, "hold-c", 40 );
+  auto sessionA = registry.acquire( modelA, RequestedDevice::autoDetect(), &holdError );
+  REQUIRE( sessionA );
+  auto sessionB = registry.acquire( modelB, RequestedDevice::autoDetect(), &holdError );
+  REQUIRE( sessionB );
+  CHECK( registry.vramLedger().reservedMb( 0 ) == 80 );
+  auto sessionC = registry.acquire( modelC, RequestedDevice::autoDetect(), &holdError );
+  CHECK_FALSE( sessionC );
+  CHECK( registry.vramLedger().reservedMb( 0 ) == 80 );
 }
 
 TEST_CASE( "device inventory derives deterministically from hardware", "[models][planner]" )

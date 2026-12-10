@@ -14,6 +14,7 @@
 #include "agent_ops/repair_approval.h"
 
 #include <QApplication>
+#include <QSignalSpy>
 #include <atomic>
 #include <chrono>
 #include <thread>
@@ -204,7 +205,12 @@ TEST_CASE("r27/t03 dock: operator intent is recorded without coordinator arming"
     sicnu::app::agent_ops::AgentOpsControlCenterDock dock;
     // No coordinator attached: the Approve click still records intent and
     // reports honestly; nothing arms (fail closed, no crash).
+    QSignalSpy intentSpy(&dock, &sicnu::app::agent_ops::AgentOpsControlCenterDock::approveRepairRequested);
+    QSignalSpy statusSpy(&dock, &sicnu::app::agent_ops::AgentOpsControlCenterDock::approvalStatusChanged);
     dock.requestApproveRepair();
-    SUCCEED("operator intent recorded without a coordinator");
+    REQUIRE(intentSpy.count() == 1);
+    REQUIRE(statusSpy.count() == 1);
+    CHECK(statusSpy.first().first().toString().contains(
+        QStringLiteral("operator approval recorded"), Qt::CaseInsensitive));
     dock.joinWorker();
 }

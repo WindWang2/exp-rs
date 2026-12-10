@@ -31,6 +31,7 @@
 #include <QFile>
 #include <QTemporaryDir>
 
+#include <atomic>
 #include <memory>
 #include <string>
 
@@ -51,7 +52,13 @@ class SingleSeamRuntime final : public IModelRuntime
     std::string backendName() const override { return "r15c-single"; }
     std::string deviceName() const override { return "cpu"; }
     std::string artifactPath() const override { return "fake://r15c-single"; }
-    cv::Mat infer( const cv::Mat &blob ) override { return blob.clone(); }
+    cv::Mat infer( const cv::Mat &blob ) override
+    {
+        inferCalls.fetch_add( 1, std::memory_order_relaxed );
+        return blob.clone();
+    }
+
+    std::atomic<int> inferCalls{ 0 };
 };
 
 } // namespace
@@ -177,21 +184,23 @@ TEST_CASE( "R15-C C05: a single-seam session refuses a multi-input manifest befo
     TileInferenceEngine engine( model, runtime );
     RSOperatorContext context;
 
+    const QString outputPath = dir.filePath( QStringLiteral( "out.tif" ) );
     bool refused = false;
     try
     {
         engine.runMultiInput( { NamedRasterFeed{ "before", { before.toStdString() }, { 1 } },
                                 NamedRasterFeed{ "after", { after.toStdString() }, { 1 } } },
-                              dir.filePath( QStringLiteral( "out.tif" ) ).toStdString(), context,
-                              {} );
+                              outputPath.toStdString(), context, {} );
     }
     catch ( const RSOperatorError &e )
     {
         refused = true;
         CHECK( e.code() == ErrorCode::InvalidInputData );
-        CHECK_THAT( e.message(), Catch::Matchers::ContainsSubstring( "does not support multi-input" ) );
+        CHECK_THAT( e.message(), Catch::Matchers::ContainsSubstring( "capabilities().multiInput" ) );
     }
     CHECK( refused );
+    CHECK( runtime->inferCalls.load( std::memory_order_relaxed ) == 0 );
+    CHECK_FALSE( QFile::exists( outputPath ) );
 }
 
 TEST_CASE( "R15-C C11: a VRAM-budget refusal projects ResourceBudgetExceeded, not InvalidInputData",
@@ -227,10 +236,18 @@ TEST_CASE( "R15-C C11: a VRAM-budget refusal projects ResourceBudgetExceeded, no
                      .writeToDisk( input )
                      .isEmpty() );
     std::string regError;
+    Json::Value manifest( Json::objectValue );
+    manifest["name"] = "r15c-vram";
+    manifest["task"] = "segmentation";
+    manifest["framework"] = "onnx";
+    manifest["artifact"]["path"] = weights.toStdString();
+    manifest["runtime"]["gpu"] = true;
+    manifest["runtime"]["cpu_fallback"] = false;
+    manifest["runtime"]["estimated_vram_mb"] = 999999;
+    Json::StreamWriterBuilder manifestWriter;
+    manifestWriter["indentation"] = "";
     REQUIRE( ModelCatalog::instance().registerManifestJson(
-        R"({"name": "r15c-vram", "task": "segmentation", "framework": "onnx",
-            "artifact": {"path": ")" + weights.toStdString() + R"("},
-            "runtime": {"gpu": true, "cpu_fallback": false, "estimated_vram_mb": 999999}})",
+        Json::writeString( manifestWriter, manifest ),
         dir.filePath( QStringLiteral( "r15c-vram/model.json" ) ).toStdString(), &regError ) );
     struct CatalogRegistrationGuard
     {

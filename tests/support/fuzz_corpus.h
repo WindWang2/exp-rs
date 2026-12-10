@@ -266,7 +266,11 @@ inline Json::Value mutateTypes( const Json::Value &seed, BoundedRandom &random )
     Json::Value out;
     const Json::Value replacement =
         wrongTypeSoup()[random.below( static_cast<uint32_t>( wrongTypeSoup().size() ) )];
-    if ( jsonSetAtPathRecursive( seed, replacement, target, 0, out ) )
+    // Array element paths are encoded with a leading slash ("/0/2"). Skip
+    // that separator: starting at 0 makes the first key empty, so root-array
+    // mutations always failed and degenerated into replacing the whole seed.
+    const size_t initialPos = !target.empty() && target.front() == '/' ? 1 : 0;
+    if ( jsonSetAtPathRecursive( seed, replacement, target, initialPos, out ) )
         return out;
     return replacement;
 }

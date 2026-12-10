@@ -171,203 +171,32 @@ std::optional<fs::path> resolve_subdir_operand( const std::string &operand, cons
 
 } // namespace
 
+// Rules 1–3 are implemented inside namespace wiring below (next to the
+// target-graph rules) so the mutation fixtures can inject each fault class
+// and prove the rule still turns red; forward-declared here for the gate.
+namespace wiring
+{
+std::vector<std::string> check_unreachable_cmakelists( const fs::path &root );
+std::vector<std::string> check_unlisted_src_sources( const fs::path &root );
+std::vector<std::string> check_unregistered_test_sources( const fs::path &root );
+} // namespace wiring
+
 TEST_CASE( "build wiring drift gate", "[build_wiring][contract][drift]" )
 {
     const fs::path root = fs::weakly_canonical( CMAKE_SOURCE_DIR );
-    const fs::path src_root = fs::weakly_canonical( root / "src" );
     REQUIRE( fs::exists( root / "CMakeLists.txt" ) );
 
-    // 1. Reachability of every src/**/CMakeLists.txt from the root file.
-    std::set<fs::path> reachable;
-    std::vector<fs::path> queue{ root };
-    reachable.insert( root );
-    while ( !queue.empty() )
-    {
-        const fs::path dir = queue.back();
-        queue.pop_back();
-        const fs::path cm = dir / "CMakeLists.txt";
-        if ( !fs::exists( cm ) )
-            continue;
-        const std::string text = strip_cmake_comments( slurp( cm ) );
-        for ( std::sregex_iterator it( text.begin(), text.end(), subdir_regex() ), end; it != end;
-              ++it )
-        {
-            const auto resolved = resolve_subdir_operand( ( *it )[1].str(), dir );
-            if ( !resolved )
-                continue;
-            if ( reachable.insert( *resolved ).second )
-                queue.push_back( *resolved );
-        }
-    }
-
-    std::vector<fs::path> unreachable;
-    for ( auto it = fs::recursive_directory_iterator( src_root ),
-               end = fs::recursive_directory_iterator();
-          it != end; ++it )
-    {
-        if ( it->is_regular_file() && it->path().filename() == "CMakeLists.txt" )
-        {
-            const fs::path dir = fs::weakly_canonical( it->path().parent_path() );
-            if ( !reachable.count( dir ) )
-                unreachable.push_back( it->path() );
-        }
-    }
-
-    // 2. Every src/**/*.cpp named by an eligible build script. Bare-basename
-    // listings only count inside the file's module scope (or outside src/);
-    // path-qualified listings (${CMAKE_SOURCE_DIR}/src/... or relative
-    // subpaths) count anywhere, since a path cannot collide by basename.
-    const std::regex cpp_token_re( R"([A-Za-z0-9_./-]+\.cpp)" );
-    struct ScriptTokens
-    {
-        fs::path path;
-        std::set<std::string> basenames;
-        std::vector<std::string> paths; // tokens containing '/'
-    };
-    std::vector<ScriptTokens> scripts;
-    std::vector<std::string> all_path_tokens;
-    for ( const fs::path &script : collect_build_scripts( root ) )
-    {
-        const std::string text = strip_cmake_comments( slurp( script ) );
-        ScriptTokens entry;
-        entry.path = fs::weakly_canonical( script );
-        for ( std::sregex_iterator it( text.begin(), text.end(), cpp_token_re ), end; it != end;
-              ++it )
-        {
-            const std::string tok = ( *it )[0].str();
-            entry.basenames.insert( tok.substr( tok.rfind( '/' ) + 1 ) );
-            if ( tok.find( '/' ) != std::string::npos )
-            {
-                entry.paths.push_back( tok );
-                all_path_tokens.push_back( tok );
-            }
-        }
-        scripts.push_back( std::move( entry ) );
-    }
-
-    std::vector<fs::path> unlisted;
-    // Known-unwired sources kept intentionally, each with its reason. Anything
-    // not on this list still trips the gate.
-    //  - src/stubs/qwt/qwt_plot_renderer.cpp: offline qwt-free stub lane with
-    //    no include-path consumer on master (real Qwt comes from
-    //    external/qwt-6.3.0 or the system install). The stub header's inline
-    //    render() delegates to renderPlot() defined here, so the pair must
-    //    stay coherent; wiring or deleting the lane is a product-lane
-    //    decision, not wiring cleanup.
-    //  - src/app/maptools/{qgsappmaptools,qgsmaptoolsdigitizingtechniquemanager}.cpp:
-    //    deliberately commented out of src/app/CMakeLists.txt ("needs deep
-    //    QgisApp integration"); no header consumers. Owned by the app-shell
-    //    integration effort, not this track.
-    static const std::set<fs::path> kExemptUnlisted = {
-        src_root / "stubs" / "qwt" / "qwt_plot_renderer.cpp",
-        src_root / "app" / "maptools" / "qgsappmaptools.cpp",
-        src_root / "app" / "maptools" / "qgsmaptoolsdigitizingtechniquemanager.cpp",
-    };
-    for ( auto it = fs::recursive_directory_iterator( src_root ),
-               end = fs::recursive_directory_iterator();
-          it != end; ++it )
-    {
-        if ( !it->is_regular_file() || it->path().extension() != ".cpp" )
-            continue;
-        const fs::path file = fs::weakly_canonical( it->path() );
-        const std::string basename = file.filename().string();
-        // The file's module scope: the nearest ancestor directory (walking up
-        // to src/) that carries a CMakeLists.txt. A sibling module's script is
-        // NOT eligible, so a same-named source listed elsewhere under src/
-        // cannot mask this file being delisted from its own module.
-        fs::path module_root;
-        for ( fs::path anc = file.parent_path();; anc = anc.parent_path() )
-        {
-            if ( fs::exists( anc / "CMakeLists.txt" ) )
-            {
-                module_root = anc;
-                break;
-            }
-            if ( anc == src_root )
-                break;
-        }
-        bool covered = false;
-        for ( const ScriptTokens &script : scripts )
-        {
-            // Eligible: script outside src/ (tests/tools compiling a source
-            // directly), or under the file's own module scope.
-            const bool eligible = !is_under( script.path, src_root ) ||
-                                  ( !module_root.empty() && is_under( script.path, module_root ) );
-            if ( eligible && script.basenames.count( basename ) )
-            {
-                covered = true;
-                break;
-            }
-        }
-        if ( !covered )
-        {
-            // Path-qualified listing anywhere in the repository (relative
-            // subpath like widgets/x.cpp, or .../src/<module-relative>/x.cpp).
-            // Candidate tails are the module-relative path itself and its
-            // suffixes that still contain a slash; the bare basename stays
-            // scoped to the module so it can never match globally.
-            const std::string rel = fs::relative( file, src_root ).generic_string();
-            std::vector<std::string> tails{ rel };
-            for ( std::size_t slash = rel.find( '/' ); slash != std::string::npos;
-                  slash = rel.find( '/', slash + 1 ) )
-            {
-                const std::string tail = rel.substr( slash + 1 );
-                if ( tail.find( '/' ) != std::string::npos )
-                    tails.push_back( tail );
-            }
-            for ( const std::string &tail : tails )
-            {
-                if ( covered )
-                    break;
-                for ( const std::string &tok : all_path_tokens )
-                {
-                    if ( tok == tail || ( tok.size() > tail.size() &&
-                                          tok.compare( tok.size() - tail.size() - 1, tail.size() + 1,
-                                                       "/" + tail ) == 0 ) )
-                    {
-                        covered = true;
-                        break;
-                    }
-                }
-            }
-        }
-        if ( !covered && !kExemptUnlisted.count( file ) )
-            unlisted.push_back( it->path() );
-    }
-
-    // 3. Every tests/test_*.cpp (recursive) registered in tests/CMakeLists.txt.
-    const std::string tests_cm =
-        strip_cmake_comments( slurp( root / "tests" / "CMakeLists.txt" ) );
-    std::vector<std::string> unregistered;
-    for ( auto it = fs::recursive_directory_iterator( root / "tests" ),
-               end = fs::recursive_directory_iterator();
-          it != end; ++it )
-    {
-        if ( it->is_directory() && is_excluded_dir( it->path().filename().string() ) )
-        {
-            it.disable_recursion_pending();
-            continue;
-        }
-        const fs::path p = it->path();
-        if ( !it->is_regular_file() || p.extension() != ".cpp" )
-            continue;
-        const std::string stem = p.stem().string();
-        if ( stem.rfind( "test_", 0 ) != 0 )
-            continue;
-        if ( !contains_word( tests_cm, stem ) )
-            unregistered.push_back( stem );
-    }
-
     std::string violations;
-    for ( const fs::path &p : unreachable )
-        violations += "unreachable CMakeLists (never add_subdirectory'ed): " + p.string() + "\n";
-    for ( const fs::path &p : unlisted )
-        violations += "src source file named by no eligible CMake script: " + p.string() + "\n";
-    for ( const std::string &s : unregistered )
-        violations += "test source not registered in tests/CMakeLists.txt: " + s + "\n";
+    for ( const std::string &v : wiring::check_unreachable_cmakelists( root ) )
+        violations += v + "\n";
+    for ( const std::string &v : wiring::check_unlisted_src_sources( root ) )
+        violations += v + "\n";
+    for ( const std::string &v : wiring::check_unregistered_test_sources( root ) )
+        violations += v + "\n";
     INFO( "wiring drift:\n" << violations );
     REQUIRE( violations.empty() );
 }
+
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Target-graph rules (post-merge build health, #1274/#1276 incident classes).
@@ -1810,6 +1639,242 @@ RepoModel build_model( const fs::path &root )
     return model;
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Tree-level drift rules 1–3 (the original wiring gate), extracted from the
+// gate TEST_CASE so the mutation fixtures below can inject each fault class
+// into a synthetic tree and prove the rule still turns red. All three scan
+// the filesystem directly; build-output/VCS directories are skipped in every
+// traversal so an in-source build cannot feed stale artifacts into the scan.
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Rule 1 — every src/**/CMakeLists.txt must be reachable from the root
+// CMakeLists.txt through add_subdirectory edges (textual over-approximation:
+// conditionally added directories count as reachable, which is the direction
+// that keeps honest modules green; edges with unresolved variables or
+// absolute paths cannot be checked statically and are skipped).
+std::vector<std::string> check_unreachable_cmakelists( const fs::path &root )
+{
+    std::vector<std::string> out;
+    const fs::path canon_root = fs::weakly_canonical( root );
+    const fs::path src_root = fs::weakly_canonical( canon_root / "src" );
+    if ( !fs::exists( src_root ) )
+        return out;
+
+    std::set<fs::path> reachable;
+    std::vector<fs::path> queue{ canon_root };
+    reachable.insert( canon_root );
+    while ( !queue.empty() )
+    {
+        const fs::path dir = queue.back();
+        queue.pop_back();
+        const fs::path cm = dir / "CMakeLists.txt";
+        if ( !fs::exists( cm ) )
+            continue;
+        const std::string text = strip_cmake_comments( slurp( cm ) );
+        for ( std::sregex_iterator it( text.begin(), text.end(), subdir_regex() ), end; it != end;
+              ++it )
+        {
+            const auto resolved = resolve_subdir_operand( ( *it )[1].str(), dir );
+            if ( !resolved )
+                continue;
+            if ( reachable.insert( *resolved ).second )
+                queue.push_back( *resolved );
+        }
+    }
+
+    for ( auto it = fs::recursive_directory_iterator( src_root ),
+               end = fs::recursive_directory_iterator();
+          it != end; ++it )
+    {
+        if ( it->is_directory() && is_excluded_dir( it->path().filename().string() ) )
+        {
+            it.disable_recursion_pending();
+            continue;
+        }
+        if ( it->is_regular_file() && it->path().filename() == "CMakeLists.txt" )
+        {
+            const fs::path dir = fs::weakly_canonical( it->path().parent_path() );
+            if ( !reachable.count( dir ) )
+                out.push_back( "unreachable CMakeLists (never add_subdirectory'ed): " +
+                               it->path().string() );
+        }
+    }
+    return out;
+}
+
+// Rule 2 — every src/**/*.cpp must be named — as a "*.cpp" token — by a build
+// script that either lives in the file's module scope (the nearest ancestor
+// directory carrying a CMakeLists.txt, up to src/) or outside src/ entirely
+// (tests/tools compiling a source directly). A same-named file in an
+// unrelated sibling module cannot mask a delisting. Bare-basename listings
+// only count inside the file's module scope; path-qualified listings count
+// anywhere, since a path cannot collide by basename.
+std::vector<std::string> check_unlisted_src_sources( const fs::path &root )
+{
+    std::vector<std::string> out;
+    const fs::path canon_root = fs::weakly_canonical( root );
+    const fs::path src_root = fs::weakly_canonical( canon_root / "src" );
+    if ( !fs::exists( src_root ) )
+        return out;
+
+    const std::regex cpp_token_re( R"([A-Za-z0-9_./-]+\.cpp)" );
+    struct ScriptTokens
+    {
+        fs::path path;
+        std::set<std::string> basenames;
+        std::vector<std::string> paths; // tokens containing '/'
+    };
+    std::vector<ScriptTokens> scripts;
+    std::vector<std::string> all_path_tokens;
+    for ( const fs::path &script : collect_build_scripts( canon_root ) )
+    {
+        const std::string text = strip_cmake_comments( slurp( script ) );
+        ScriptTokens entry;
+        entry.path = fs::weakly_canonical( script );
+        for ( std::sregex_iterator it( text.begin(), text.end(), cpp_token_re ), end; it != end;
+              ++it )
+        {
+            const std::string tok = ( *it )[0].str();
+            entry.basenames.insert( tok.substr( tok.rfind( '/' ) + 1 ) );
+            if ( tok.find( '/' ) != std::string::npos )
+            {
+                entry.paths.push_back( tok );
+                all_path_tokens.push_back( tok );
+            }
+        }
+        scripts.push_back( std::move( entry ) );
+    }
+
+    // Known-unwired sources kept intentionally, each with its reason. Anything
+    // not on this list still trips the gate.
+    //  - src/stubs/qwt/qwt_plot_renderer.cpp: offline qwt-free stub lane with
+    //    no include-path consumer on master (real Qwt comes from
+    //    external/qwt-6.3.0 or the system install). The stub header's inline
+    //    render() delegates to renderPlot() defined here, so the pair must
+    //    stay coherent; wiring or deleting the lane is a product-lane
+    //    decision, not wiring cleanup.
+    //  - src/app/maptools/{qgsappmaptools,qgsmaptoolsdigitizingtechniquemanager}.cpp:
+    //    deliberately commented out of src/app/CMakeLists.txt ("needs deep
+    //    QgisApp integration"); no header consumers. Owned by the app-shell
+    //    integration effort, not this track.
+    // Deliberately not static: the exemption paths are rooted at whichever
+    // tree the call scans, so caching the first caller's root would be wrong.
+    const std::set<fs::path> kExemptUnlisted = {
+        src_root / "stubs" / "qwt" / "qwt_plot_renderer.cpp",
+        src_root / "app" / "maptools" / "qgsappmaptools.cpp",
+        src_root / "app" / "maptools" / "qgsmaptoolsdigitizingtechniquemanager.cpp",
+    };
+    for ( auto it = fs::recursive_directory_iterator( src_root ),
+               end = fs::recursive_directory_iterator();
+          it != end; ++it )
+    {
+        if ( it->is_directory() && is_excluded_dir( it->path().filename().string() ) )
+        {
+            it.disable_recursion_pending();
+            continue;
+        }
+        if ( !it->is_regular_file() || it->path().extension() != ".cpp" )
+            continue;
+        const fs::path file = fs::weakly_canonical( it->path() );
+        const std::string basename = file.filename().string();
+        // The file's module scope: the nearest ancestor directory (walking up
+        // to src/) that carries a CMakeLists.txt. A sibling module's script is
+        // NOT eligible, so a same-named source listed elsewhere under src/
+        // cannot mask this file being delisted from its own module.
+        fs::path module_root;
+        for ( fs::path anc = file.parent_path();; anc = anc.parent_path() )
+        {
+            if ( fs::exists( anc / "CMakeLists.txt" ) )
+            {
+                module_root = anc;
+                break;
+            }
+            if ( anc == src_root )
+                break;
+        }
+        bool covered = false;
+        for ( const ScriptTokens &script : scripts )
+        {
+            // Eligible: script outside src/ (tests/tools compiling a source
+            // directly), or under the file's own module scope.
+            const bool eligible = !is_under( script.path, src_root ) ||
+                                  ( !module_root.empty() && is_under( script.path, module_root ) );
+            if ( eligible && script.basenames.count( basename ) )
+            {
+                covered = true;
+                break;
+            }
+        }
+        if ( !covered )
+        {
+            // Path-qualified listing anywhere in the repository (relative
+            // subpath like widgets/x.cpp, or .../src/<module-relative>/x.cpp).
+            // Candidate tails are the module-relative path itself and its
+            // suffixes that still contain a slash; the bare basename stays
+            // scoped to the module so it can never match globally.
+            const std::string rel = fs::relative( file, src_root ).generic_string();
+            std::vector<std::string> tails{ rel };
+            for ( std::size_t slash = rel.find( '/' ); slash != std::string::npos;
+                  slash = rel.find( '/', slash + 1 ) )
+            {
+                const std::string tail = rel.substr( slash + 1 );
+                if ( tail.find( '/' ) != std::string::npos )
+                    tails.push_back( tail );
+            }
+            for ( const std::string &tail : tails )
+            {
+                if ( covered )
+                    break;
+                for ( const std::string &tok : all_path_tokens )
+                {
+                    if ( tok == tail || ( tok.size() > tail.size() &&
+                                          tok.compare( tok.size() - tail.size() - 1, tail.size() + 1,
+                                                       "/" + tail ) == 0 ) )
+                    {
+                        covered = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if ( !covered && !kExemptUnlisted.count( file ) )
+            out.push_back( "src source file named by no eligible CMake script: " +
+                           it->path().string() );
+    }
+    return out;
+}
+
+// Rule 3 — every tests/test_*.cpp (recursive) must be registered in
+// tests/CMakeLists.txt, i.e. its stem must appear as a whole word.
+std::vector<std::string> check_unregistered_test_sources( const fs::path &root )
+{
+    std::vector<std::string> out;
+    const fs::path canon_root = fs::weakly_canonical( root );
+    if ( !fs::exists( canon_root / "tests" / "CMakeLists.txt" ) )
+        return out;
+    const std::string tests_cm =
+        strip_cmake_comments( slurp( canon_root / "tests" / "CMakeLists.txt" ) );
+    for ( auto it = fs::recursive_directory_iterator( canon_root / "tests" ),
+               end = fs::recursive_directory_iterator();
+          it != end; ++it )
+    {
+        if ( it->is_directory() && is_excluded_dir( it->path().filename().string() ) )
+        {
+            it.disable_recursion_pending();
+            continue;
+        }
+        const fs::path p = it->path();
+        if ( !it->is_regular_file() || p.extension() != ".cpp" )
+            continue;
+        const std::string stem = p.stem().string();
+        if ( stem.rfind( "test_", 0 ) != 0 )
+            continue;
+        if ( !contains_word( tests_cm, stem ) )
+            out.push_back( "test source not registered in tests/CMakeLists.txt: " + stem );
+    }
+    return out;
+}
+
 // Rule 4 — duplicate target definitions (CMP0002 class, the #1276 incident).
 //
 // A pair of definition sites collides only when both can execute in one
@@ -2530,7 +2595,11 @@ std::vector<std::string> check_duplicate_subdirs( const RepoModel &m )
         const std::vector<Site> &v = entry.second;
         if ( v.size() < 2 )
             continue;
-        for ( std::size_t i = 0; i < v.size(); ++i )
+        // Report each directory at most once: with 3+ conflicting sites the
+        // pair scan would otherwise emit one entry per conflicting pair,
+        // spamming the same path repeatedly.
+        bool reported = false;
+        for ( std::size_t i = 0; i < v.size() && !reported; ++i )
             for ( std::size_t j = i + 1; j < v.size(); ++j )
             {
                 const Script &sa = m.scripts[v[i].script];
@@ -2545,7 +2614,7 @@ std::vector<std::string> check_duplicate_subdirs( const RepoModel &m )
                 out.push_back( "duplicate add_subdirectory (CMP0002 class): " + entry.first.string() +
                                "\n  " + sa.path.string() + ":" + std::to_string( v[i].line ) +
                                "\n  " + sb.path.string() + ":" + std::to_string( v[j].line ) );
-                j = v.size();
+                reported = true;
                 break;
             }
     }
@@ -3132,6 +3201,9 @@ TEST_CASE( "wiring oracle rules kill injected faults (mutation)", "[build_wiring
     {
         const Fixture fx = Fixture::make( "pristine" );
         const wiring::RepoModel m = fx.model();
+        REQUIRE( wiring::check_unreachable_cmakelists( fx.root ).empty() );
+        REQUIRE( wiring::check_unlisted_src_sources( fx.root ).empty() );
+        REQUIRE( wiring::check_unregistered_test_sources( fx.root ).empty() );
         REQUIRE( wiring::check_duplicate_targets( m ).empty() );
         REQUIRE( wiring::check_registered_test_sources( m ).empty() );
         REQUIRE( wiring::check_listed_sources( m ).empty() );
@@ -3142,6 +3214,81 @@ TEST_CASE( "wiring oracle rules kill injected faults (mutation)", "[build_wiring
         REQUIRE( wiring::check_embed_companion_sources( m ).empty() );
         REQUIRE( wiring::check_test_tu_includes( m ).empty() );
         REQUIRE( wiring::check_embed_automoc( m ).empty() );
+    }
+    SECTION( "rule 1 kills an unreachable CMakeLists; ignores in-source build artifacts" )
+    {
+        // a module whose directory no add_subdirectory edge ever reaches
+        const Fixture fx = Fixture::make( "orphan_module" );
+        fs::create_directories( fx.root / "src" / "orphan" );
+        std::ofstream( fx.root / "src" / "orphan" / "CMakeLists.txt" ) << "add_library(orphan o.cpp)\n";
+        std::ofstream( fx.root / "src" / "orphan" / "o.cpp" ) << "int fx_o;\n";
+        REQUIRE( count_with_prefix( wiring::check_unreachable_cmakelists( fx.root ),
+                                    "unreachable CMakeLists" ) == 1 );
+
+        // a commented-out add_subdirectory does not count as an edge either
+        Fixture fx2 = Fixture::make( "orphan_commented" );
+        fs::create_directories( fx2.root / "src" / "orphan" );
+        std::ofstream( fx2.root / "src" / "orphan" / "CMakeLists.txt" ) << "add_library(orphan o.cpp)\n";
+        std::ofstream( fx2.root / "src" / "orphan" / "o.cpp" ) << "int fx_o;\n";
+        fx2.append( "CMakeLists.txt", "# add_subdirectory(src/orphan)\n" );
+        REQUIRE( count_with_prefix( wiring::check_unreachable_cmakelists( fx2.root ),
+                                    "unreachable CMakeLists" ) == 1 );
+
+        // control: once the edge really exists the rule is green again
+        Fixture fx3 = Fixture::make( "orphan_reached" );
+        fs::create_directories( fx3.root / "src" / "orphan" );
+        std::ofstream( fx3.root / "src" / "orphan" / "CMakeLists.txt" ) << "add_library(orphan o.cpp)\n";
+        std::ofstream( fx3.root / "src" / "orphan" / "o.cpp" ) << "int fx_o;\n";
+        fx3.append( "CMakeLists.txt", "add_subdirectory(src/orphan)\n" );
+        REQUIRE( wiring::check_unreachable_cmakelists( fx3.root ).empty() );
+
+        // in-source build artifacts under src/ (CMakeFiles scratch copies)
+        // must not feed the scan — the traversal skips them like the others
+        Fixture fx4 = Fixture::make( "insource_build" );
+        fs::create_directories( fx4.root / "src" / "lib" / "CMakeFiles" / "scratch.dir" );
+        std::ofstream( fx4.root / "src" / "lib" / "CMakeFiles" / "scratch.dir" / "CMakeLists.txt" )
+            << "add_library(scratch s.cpp)\n";
+        REQUIRE( wiring::check_unreachable_cmakelists( fx4.root ).empty() );
+    }
+    SECTION( "rule 2 kills a delisted src source; comment-only listings do not count" )
+    {
+        // a .cpp present on disk but named by no script of its module
+        const Fixture fx = Fixture::make( "delisted" );
+        std::ofstream( fx.root / "src" / "lib" / "delisted.cpp" ) << "int fx_delisted;\n";
+        const std::vector<std::string> v = wiring::check_unlisted_src_sources( fx.root );
+        REQUIRE( count_with_prefix( v, "src source file named by no eligible CMake script" ) == 1 );
+        REQUIRE( v.front().find( "delisted.cpp" ) != std::string::npos );
+
+        // a source listed only inside a CMake comment is NOT wired: the
+        // comment stripper must make exactly the commented file red
+        Fixture fx2 = Fixture::make( "commented_listing" );
+        fx2.overwrite( "src/lib/CMakeLists.txt", "# add_library(fxlib a.cpp)\n" );
+        const std::vector<std::string> v2 = wiring::check_unlisted_src_sources( fx2.root );
+        REQUIRE( count_with_prefix( v2, "src source file named by no eligible CMake script" ) == 1 );
+        REQUIRE( v2.front().find( "a.cpp" ) != std::string::npos );
+
+        // in-source build artifacts (object-file scratch trees) must not be
+        // mistaken for delisted sources
+        Fixture fx3 = Fixture::make( "artifact_sources" );
+        fs::create_directories( fx3.root / "src" / "lib" / "CMakeFiles" / "fxlib.dir" );
+        std::ofstream( fx3.root / "src" / "lib" / "CMakeFiles" / "fxlib.dir" / "unity_0.cpp" )
+            << "int fx_unity;\n";
+        REQUIRE( wiring::check_unlisted_src_sources( fx3.root ).empty() );
+    }
+    SECTION( "rule 3 kills an unregistered test source" )
+    {
+        // test_ghost.cpp exists on disk but no registration names its stem
+        const Fixture fx = Fixture::make( "unregistered_test" );
+        std::ofstream( fx.root / "tests" / "test_ghost.cpp" ) << "int main(){return 0;}\n";
+        const std::vector<std::string> v = wiring::check_unregistered_test_sources( fx.root );
+        REQUIRE( count_with_prefix( v, "test source not registered in tests/CMakeLists.txt" ) == 1 );
+        REQUIRE( v.front().find( "test_ghost" ) != std::string::npos );
+
+        // control: registering the stem keeps the rule green
+        Fixture fx2 = Fixture::make( "registered_test" );
+        std::ofstream( fx2.root / "tests" / "test_ghost.cpp" ) << "int main(){return 0;}\n";
+        fx2.append( "tests/CMakeLists.txt", "sicnu_fx_add_test(test_ghost)\n" );
+        REQUIRE( wiring::check_unregistered_test_sources( fx2.root ).empty() );
     }
     SECTION( "rule 4 kills an unguarded duplicate; accepts guarded and branch-separated forms" )
     {
@@ -3235,9 +3382,18 @@ TEST_CASE( "wiring oracle rules kill injected faults (mutation)", "[build_wiring
         Fixture fx2 = Fixture::make( "gensrc" );
         fx2.append( "src/lib/CMakeLists.txt",
                     "configure_file(v.tpl gen_version.h)\n"
-                    "set_property(TARGET fxlib APPEND PROPERTY SOURCES gen_version.h)\n" );
+                    "target_sources(fxlib PRIVATE gen_version.h)\n" );
         std::ofstream( fx2.root / "src" / "lib" / "v.tpl" ) << "1\n";
         REQUIRE( wiring::check_listed_sources( fx2.model() ).empty() );
+
+        // control: the same listed-but-absent header WITHOUT the
+        // configure_file generation must turn the rule red — otherwise the
+        // generated-output exemption above proves nothing
+        Fixture fx3 = Fixture::make( "gensrc_missing" );
+        fx3.append( "src/lib/CMakeLists.txt",
+                    "target_sources(fxlib PRIVATE gen_version.h)\n" );
+        REQUIRE( count_with_prefix( wiring::check_listed_sources( fx3.model() ),
+                                    "listed source does not exist" ) == 1 );
     }
     SECTION( "rule 7 kills a phantom link; accepts in-tree, namespaced and allowlisted names" )
     {
@@ -3334,6 +3490,15 @@ TEST_CASE( "wiring oracle rules kill injected faults (mutation)", "[build_wiring
         fx3.append( "CMakeLists.txt", "add_subdirectory(src/lib/sub)\n" );
         REQUIRE( count_with_prefix( wiring::check_duplicate_subdirs( fx3.model() ),
                                     "duplicate add_subdirectory" ) == 1 );
+
+        // three conflicting sites for one directory still produce exactly
+        // one report for it — the gate lists offenders, not pair counts
+        Fixture fx5 = Fixture::make( "dup_subdir_triple" );
+        fx5.append( "CMakeLists.txt", "add_subdirectory(src/lib)\nadd_subdirectory(src/lib)\n" );
+        const std::vector<std::string> dv = wiring::check_duplicate_subdirs( fx5.model() );
+        REQUIRE( count_with_prefix( dv, "duplicate add_subdirectory" ) == 1 );
+        // and the one report must name the offending directory, not a pair index
+        REQUIRE( dv.front().find( "src/lib" ) != std::string::npos );
     }
     SECTION( "rule 10 kills an embed missing a required external link; accepts direct and transitive provision" )
     {

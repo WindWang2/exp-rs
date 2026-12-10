@@ -86,7 +86,7 @@ TEST_CASE( "validator accepts produced COGs and rejects untiled GeoTIFFs", "[io]
   const std::string plain = ( fs::path( dir ) / "plain.tif" ).string();
   {
     sicnu::geo::RasterWriter writer = sicnu::geo::RasterWriter::create(
-      plain, 1400, 900, { sicnu::geo::RasterBandSpec{} },
+      plain, 1400, 900, { sicnu::geo::RasterBandSpec{ "Float32", "", true, -9999.0, false, true, 0.5, true, 7.25 } },
       sicnu::geo::RasterWriteOptions{ "GTiff", { "COMPRESS=LZW", "TILED=NO" }, true } );
     sicnu::geo::RasterWindow full;
     full.width = 1400;
@@ -110,6 +110,14 @@ TEST_CASE( "validator accepts produced COGs and rejects untiled GeoTIFFs", "[io]
   sicnu::geo::RasterReader reader = sicnu::geo::RasterReader::open( cog );
   CHECK( reader.metadata().bandCount == 1 );
   CHECK( reader.metadata().compression == "DEFLATE" );
+  REQUIRE( reader.metadata().bands.size() == 1 );
+  const sicnu::geo::BandInfo &band = reader.metadata().bands.front();
+  CHECK( band.hasNoData );
+  CHECK( band.noDataValue == Approx( -9999.0 ) );
+  CHECK( band.hasScale );
+  CHECK( band.scale == Approx( 0.5 ) );
+  CHECK( band.hasOffset );
+  CHECK( band.offset == Approx( 7.25 ) );
 }
 
 TEST_CASE( "makeCog applies preset warnings to the result payload", "[io][cog][presets]" )

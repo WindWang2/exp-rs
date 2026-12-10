@@ -16,6 +16,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <QCoreApplication>
+#include <QFileInfo>
 #include <QTemporaryDir>
 
 #include <json/json.h>
@@ -91,7 +92,9 @@ void runMedian( const QString &in, const QString &out, int kernelSize )
     params["output"] = out.toStdString();
     params["kernelSize"] = kernelSize;
     RSOperatorContext ctx;
-    op->run( params, ctx );
+    const Json::Value result = op->run( params, ctx );
+    REQUIRE( result.isObject() );
+    REQUIRE( QFileInfo::exists( out ) );
 }
 
 /// SPEC-level independent oracle: collect the valid taps of the k×k
@@ -151,6 +154,7 @@ TEST_CASE( "median ksize>5 runs an exact float32 selection median (#2088)",
         const QString outPath = tmp.filePath( "out7.tif" );
         runMedian( in, outPath, 7 );
         const std::vector<float> out = readRaster( outPath );
+        REQUIRE( out.size() == static_cast<size_t>( kN ) * kN );
 
         // Hand-tallied replicate weights for the centre (2,2), r=3 on 5×5:
         // per axis the clamped index multiset is {0×2, 1, 2, 3, 4×2}; the
@@ -185,6 +189,7 @@ TEST_CASE( "median ksize>5 runs an exact float32 selection median (#2088)",
         const QString outPath = tmp.filePath( "out101.tif" );
         runMedian( in, outPath, 101 );
         const std::vector<float> out = readRaster( outPath );
+        REQUIRE( out.size() == static_cast<size_t>( kN ) * kN );
         for ( int y = 0; y < kN; ++y )
             for ( int x = 0; x < kN; ++x )
             {
@@ -213,6 +218,7 @@ TEST_CASE( "median ksize>5 runs an exact float32 selection median (#2088)",
         const QString outPath = tmp.filePath( "out_even.tif" );
         runMedian( in, outPath, 7 );
         const std::vector<float> out = readRaster( outPath );
+        REQUIRE( out.size() == static_cast<size_t>( kN ) * kN );
         for ( int y = 0; y < kN; ++y )
             for ( int x = 0; x < kN; ++x )
             {
@@ -253,6 +259,7 @@ TEST_CASE( "median ksize>5 runs an exact float32 selection median (#2088)",
         const QString outPath = tmp.filePath( "out300.tif" );
         runMedian( in, outPath, 9 );
         const std::vector<float> out = readRaster( outPath );
+        REQUIRE( out.size() == static_cast<size_t>( kN ) * kN );
         // Seam columns and the NaN neighbourhood, plus corners/edges.
         const int probeX[] = { 0, 1, 254, 255, 256, 257, 298, 299 };
         const int probeY[] = { 0, 1, 150, 255, 256, 299 };
@@ -297,6 +304,7 @@ TEST_CASE( "median small kernels keep the OpenCV path (parity, #2088)",
         const QString outPath = tmp.filePath( QString( "out_%1.tif" ).arg( k ) );
         runMedian( in, outPath, k );
         const std::vector<float> out = readRaster( outPath );
+        REQUIRE( out.size() == static_cast<size_t>( kN ) * kN );
 
         // Independent OpenCV reference with the operator's mask semantics.
         cv::Mat ref( kN, kN, CV_32FC1, dem.data() );

@@ -31,6 +31,10 @@ using namespace sicnu::geo::envcheck;
 #include <string>
 #include <vector>
 
+#ifndef _WIN32
+#include <unistd.h>
+#endif
+
 namespace
 {
 
@@ -142,6 +146,63 @@ TEST_CASE( "env doctor healthy-host report is well-formed and self-consistent",
   REQUIRE( temp != nullptr );
   if ( (*temp)["severity"].asString() == "ok" )
     REQUIRE( (*temp)["detail"]["path"].asString().size() > 0 );
+}
+
+TEST_CASE( "env doctor reports an unwritable temp root with the curated diagnostic",
+           "[env_doctor][f19][negative]" )
+{
+#ifdef _WIN32
+  SKIP( "std::filesystem::temp_directory_path does not key off TMPDIR in this POSIX probe" );
+#else
+  // Permission bits do not constrain root; without the skip this becomes a
+  // false red in container CI exactly like every permission-based negative.
+  if ( ::geteuid() == 0 )
+    SKIP( "permission-based failure simulation requires a non-root user" );
+
+  const std::filesystem::path root =
+    std::filesystem::temp_directory_path()
+    / ( "sicnu-envcheck-rotmp-f19-" + std::to_string( sicnu::portable::pid() ) );
+  std::filesystem::remove_all( root );
+  std::filesystem::create_directories( root );
+  std::filesystem::permissions( root, std::filesystem::perms::owner_read |
+                                      std::filesystem::perms::owner_exec );
+
+  struct TmpdirRestore
+  {
+    bool hadValue = false;
+    std::string oldValue;
+    TmpdirRestore()
+    {
+      if ( const char *old = ::getenv( "TMPDIR" ) )
+      {
+        hadValue = true;
+        oldValue = old;
+      }
+    }
+    void restore()
+    {
+      if ( hadValue )
+        ::setenv( "TMPDIR", oldValue.c_str(), 1 );
+      else
+        ::unsetenv( "TMPDIR" );
+    }
+    ~TmpdirRestore() { restore(); }
+  } restore;
+  REQUIRE( ::setenv( "TMPDIR", root.string().c_str(), 1 ) == 0 );
+
+  const sicnu::geo::envcheck::EnvDoctorReport report = runEnvironmentDoctor();
+  restore.restore(); // never hold the process-wide override longer than needed
+
+  const Json::Value *temp = findCheck( report, "fs.temp" );
+  REQUIRE( temp != nullptr );
+  CHECK( (*temp)["severity"].asString() == "error" );
+  CHECK( (*temp)["message"].asString().find( "not writable" ) != std::string::npos );
+  CHECK( (*temp)["diagnostic"].asString() == "diagnostic.env.temp_not_writable" );
+  CHECK( report.errorCount >= 1 );
+
+  std::filesystem::permissions( root, std::filesystem::perms::owner_all );
+  std::filesystem::remove_all( root );
+#endif
 }
 
 TEST_CASE( "env doctor names a missing required driver verbatim",

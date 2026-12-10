@@ -13,8 +13,8 @@ TEST_CASE("histogramEqualize bins validation", "[image_enhancement][edge_case]")
     SECTION("Zero bins does not crash")
     {
         std::vector<float> input = {1.0f, 2.0f, 3.0f, 4.0f};
-        std::vector<float> output(4);
-        // Should not crash or produce NaN
+        std::vector<float> output(4, std::numeric_limits<float>::quiet_NaN());
+        // Should not crash or leave any output cell unwritten/NaN
         ImageEnhancement::histogramEqualize(input.data(), output.data(), 4, 0, -9999.0f);
         for (float v : output) {
             REQUIRE(std::isfinite(v));
@@ -24,7 +24,7 @@ TEST_CASE("histogramEqualize bins validation", "[image_enhancement][edge_case]")
     SECTION("Negative bins does not crash")
     {
         std::vector<float> input = {1.0f, 2.0f, 3.0f, 4.0f};
-        std::vector<float> output(4);
+        std::vector<float> output(4, std::numeric_limits<float>::quiet_NaN());
         ImageEnhancement::histogramEqualize(input.data(), output.data(), 4, -1, -9999.0f);
         for (float v : output) {
             REQUIRE(std::isfinite(v));
@@ -34,7 +34,7 @@ TEST_CASE("histogramEqualize bins validation", "[image_enhancement][edge_case]")
     SECTION("Single bin")
     {
         std::vector<float> input = {1.0f, 2.0f, 3.0f, 4.0f};
-        std::vector<float> output(4);
+        std::vector<float> output(4, std::numeric_limits<float>::quiet_NaN());
         ImageEnhancement::histogramEqualize(input.data(), output.data(), 4, 1, -9999.0f);
         for (float v : output) {
             REQUIRE(std::isfinite(v));
@@ -48,10 +48,10 @@ TEST_CASE("histogramEqualize all NaN input", "[image_enhancement][edge_case]")
     {
         float nan = std::numeric_limits<float>::quiet_NaN();
         std::vector<float> input = {nan, nan, nan, nan};
-        std::vector<float> output(4, -999.0f);
+        std::vector<float> output(4, 0.0f);
         ImageEnhancement::histogramEqualize(input.data(), output.data(), 4, 256, -999.0f);
         for (float v : output) {
-            REQUIRE(v == -999.0f); // Should preserve nodata
+            REQUIRE(v == -999.0f); // Should actively write nodata, not merely leave the buffer untouched
         }
     }
 
@@ -71,11 +71,11 @@ TEST_CASE("histogramEqualize uniform input", "[image_enhancement][edge_case]")
     SECTION("All same value produces constant output")
     {
         std::vector<float> input = {5.0f, 5.0f, 5.0f, 5.0f};
-        std::vector<float> output(4);
+        std::vector<float> output(4, 0.0f);
         ImageEnhancement::histogramEqualize(input.data(), output.data(), 4, 256, 0.0f);
-        // All outputs should be the same
+        // Uniform valid input is defined to produce the mid-scale constant.
         for (float v : output) {
-            REQUIRE(v == Catch::Approx(output[0]));
+            REQUIRE(v == Catch::Approx(128.0f));
         }
     }
 }

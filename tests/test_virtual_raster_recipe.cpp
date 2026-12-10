@@ -198,19 +198,17 @@ TEST_CASE( "Union extent and fill-value nodata round-trip",
   CHECK( restored.value().noDataPolicy == NoDataPolicy::FillValue );
 }
 
-TEST_CASE( "BandRef equality and PreflightResult shape",
+TEST_CASE( "BandRef equality compares asset and band",
            "[virtual_raster_recipe]" )
 {
   const AssetId id = AssetId::generate();
   CHECK( BandRef{ id, 1 } == BandRef{ id, 1 } );
   CHECK( BandRef{ id, 1 } != BandRef{ id, 2 } );
 
-  // PreflightResult carries a verdict, a canCreate flag, and diagnostics.
-  PreflightResult result;
-  result.verdict = PreflightVerdict::NoOverlap;
-  result.canCreate = false;
-  CHECK( result.verdict == PreflightVerdict::NoOverlap );
-  CHECK_FALSE( result.canCreate );
+  // PreflightResult behaviour is deliberately NOT asserted here: this is the
+  // value-type lane, and a shape check that only reads back assigned fields
+  // proves nothing. Real preflight verdicts are pinned in
+  // tests/test_virtual_raster_preflight.cpp against resolved snapshots.
 }
 
 TEST_CASE( "VirtualRasterRecipe contentDigest computes deterministic RFC 8785 SHA-256 (#1450)",

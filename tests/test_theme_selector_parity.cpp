@@ -10,6 +10,8 @@
 #include <QString>
 #include <QStringList>
 
+#include <stdexcept>
+
 namespace {
 
 QString readSource( const QString &relativePath )
@@ -415,9 +417,12 @@ namespace {
 
 std::array<double, 3> rgbChannels( const QString &hex )
 {
-  bool ok = false;
-  const auto channel = [&ok]( const QString &part ) {
-    return part.toInt( &ok, 16 ) / 255.0;
+  const auto channel = []( const QString &part ) {
+    bool ok = false;
+    const int value = part.toInt( &ok, 16 );
+    if ( !ok )
+      throw std::invalid_argument( "malformed hex colour channel" );
+    return value / 255.0;
   };
   return { channel( hex.mid( 1, 2 ) ), channel( hex.mid( 3, 2 ) ), channel( hex.mid( 5, 2 ) ) };
 }

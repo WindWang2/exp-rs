@@ -10,6 +10,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <QByteArray>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -125,6 +126,30 @@ std::string imageBaseFor( const std::string &fixtureStem )
   return std::string();
 }
 
+/// Golden assertions must read the committed registry, never a host-level
+/// SICNU_DATA_DIR override. RAII because a failed REQUIRE unwinds the case.
+struct SourceDataDirPin
+{
+  SourceDataDirPin()
+    : hadPreviousValue( qEnvironmentVariableIsSet( "SICNU_DATA_DIR" ) )
+    , previousValue( qgetenv( "SICNU_DATA_DIR" ) )
+  {
+    qputenv( "SICNU_DATA_DIR", ( QString::fromUtf8( CMAKE_SOURCE_DIR ) + "/data" ).toUtf8() );
+  }
+  ~SourceDataDirPin()
+  {
+    if ( hadPreviousValue )
+      qputenv( "SICNU_DATA_DIR", previousValue );
+    else
+      qunsetenv( "SICNU_DATA_DIR" );
+  }
+  SourceDataDirPin( const SourceDataDirPin & ) = delete;
+  SourceDataDirPin &operator=( const SourceDataDirPin & ) = delete;
+
+  bool hadPreviousValue;
+  QByteArray previousValue;
+};
+
 } // namespace
 
 TEST_CASE( "cn_fixtures: manifest matches the committed file set (drift gate)",
@@ -166,6 +191,7 @@ TEST_CASE( "cn_fixtures: golden products parse to their recorded metadata",
            "[cn11][fixtures][golden]" )
 {
   ensureAppShim();
+  const SourceDataDirPin dataDirPin;
   QTemporaryDir tmp;
   REQUIRE( tmp.isValid() );
 
@@ -333,7 +359,6 @@ TEST_CASE( "cn_fixtures: golden products parse to their recorded metadata",
       REQUIRE( measurements == golden["measurement_assets"].asInt() );
     }
   }
-  qunsetenv( "SICNU_DATA_DIR" );
 }
 
 TEST_CASE( "cn_fixtures: corrupt fixtures are typed refusals",

@@ -16,7 +16,7 @@ namespace
 {
 constexpr float kNan = std::numeric_limits<float>::quiet_NaN();
 
-bool isNan( float v ) { return !std::isfinite( v ); }
+bool isNan( float v ) { return std::isnan( v ); }
 } // namespace
 
 TEST_CASE( "parseCadenceToken accepts days and month tokens only", "[temporal][calendar]" )

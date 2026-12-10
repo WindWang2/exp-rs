@@ -179,6 +179,7 @@ TEST_CASE( "in-memory backend applies the full filter vocabulary with honest pag
 
   // Pagination: limit 1 with continuation walks the whole set honestly.
   CatalogQuery all;
+  all.limit = 1;
   CatalogContinuation continuation;
   std::vector<std::string> seen;
   while ( true )
@@ -191,6 +192,7 @@ TEST_CASE( "in-memory backend applies the full filter vocabulary with honest pag
     continuation = page.next;
   }
   REQUIRE( seen.size() == 3 );
+  CHECK( seen == std::vector<std::string>{ "a", "b", "c" } );
   // CatalogQuery.limit=1 keeps pages at one record.
   CatalogQuery limited;
   limited.limit = 1;

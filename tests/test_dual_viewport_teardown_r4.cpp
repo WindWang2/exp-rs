@@ -59,14 +59,19 @@ TEST_CASE( "Dual viewport teardown: canvases die before controller", "[teardown]
   CanvasPair pair;
   RsDualViewportSyncController ctl( pair.primary.get(), pair.secondary.get() );
   pair.primary->setExtent( QgsRectangle( 0, 0, 10, 10 ) );
-  REQUIRE( QTest::qWaitFor( [&]() { return ctl.stats().appliedSyncCount >= 1; }, 5000 ) );
 
-  // Wrong-order story: both canvases go first; the (still-alive) controller
-  // must not touch them via queued extent signals afterwards.
+  // Wrong-order story with the sync still PENDING: the canvases are destroyed
+  // immediately after the extent change — before the debounce timer ever
+  // fires — so the controller's queued/scheduled work refers to dead canvases
+  // when it finally runs. (The pre-strengthening case first waited for
+  // appliedSyncCount >= 1, draining exactly the timer this scenario exists to
+  // exercise; the QPointer check then proved nothing beyond reset() itself.)
   QPointer<QgsMapCanvas> primaryGuard( pair.primary.get() );
   pair.primary.reset();
   pair.secondary.reset();
-  QTest::qWait( 60 ); // bounded window: the survival/absence check below IS the oracle
+  // Bounded window longer than the debounce: any latent timer fires inside it.
+  // Reaching the end of the case without a crash/ASAN report IS the oracle.
+  QTest::qWait( 300 );
   REQUIRE( primaryGuard.isNull() );
 }
 

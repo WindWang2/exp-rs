@@ -145,6 +145,28 @@ TEST_CASE( "r18e T101: lab_status completed over an empty summary is corrected o
   CHECK( !restored.issuesZh.empty() );
 }
 
+TEST_CASE( "r18e T101fail: a fail summary restores NeedsCorrection even when lab_status claims completed",
+           "[teaching][session][restore][r18_e]" )
+{
+  Json::Value verifier = passingVerifierReport();
+  verifier["overall"] = "fail";
+  Json::Value grade = passingGradeTranscript();
+  grade["verdict"] = "fail";
+  grade["score"] = 20.0;
+  grade["evidence"][0]["passed"] = false;
+  auto fb = LabFeedbackProjection::fromReports( "lab12", verifier, grade );
+  REQUIRE( fb.ok );
+  REQUIRE( fb.overallStatus == "fail" );
+  auto s = LabSessionState::makeNew( "s1", "c1", "lab12" );
+  Json::Value doc = s.toJson();
+  doc["lab_status"] = "completed";
+  doc["last_validation_summary"] = fb.toJson();
+  const auto restored = LabSessionState::fromJson( doc );
+  REQUIRE( restored.ok );
+  CHECK( restored.labStatus == LabUiStatus::NeedsCorrection );
+  CHECK( !restored.issuesZh.empty() );
+}
+
 TEST_CASE( "r18e T101b: a fail summary keeps needs_correction (consistent restore)",
            "[teaching][session][restore][r18_e]" )
 {

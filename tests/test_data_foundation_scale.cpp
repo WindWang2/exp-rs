@@ -265,7 +265,9 @@ TEST_CASE( "100k catalog + 10k runs: batch ingest, cursor paging, indexed "
                              QStringLiteral( "/data-foundation-perf.json" );
         QFile file( path );
         REQUIRE( file.open( QIODevice::WriteOnly | QIODevice::Truncate ) );
-        file.write( QJsonDocument( report ).toJson( QJsonDocument::Indented ) );
+        const QByteArray evidenceBytes =
+            QJsonDocument( report ).toJson( QJsonDocument::Indented );
+        REQUIRE( file.write( evidenceBytes ) == evidenceBytes.size() );
     }
     INFO( "perf report: " << QJsonDocument( report ).toJson( QJsonDocument::Compact ).toStdString() );
     CHECK( ingestMs < 300000 );

@@ -27,16 +27,16 @@
 #include "processing/framework/execution_id.h"
 #include "processing/framework/task_center.h"
 
-// The MCP sandbox is default-deny; fixtures here live under /tmp, so this
-// binary opts into the widest root (same rationale as test_surface_protocol).
-static const bool kFixtureWorkspaceInstalled = [] {
-    if ( qEnvironmentVariableIsEmpty( "SICNU_MCP_WORKSPACE" ) )
-        qputenv( "SICNU_MCP_WORKSPACE", "/" );
-    return true;
-}();
 
 namespace
 {
+struct WorkspaceGuard
+{
+  const QByteArray old = qgetenv( "SICNU_MCP_WORKSPACE" );
+  const bool had = qEnvironmentVariableIsSet( "SICNU_MCP_WORKSPACE" );
+  WorkspaceGuard() { qputenv( "SICNU_MCP_WORKSPACE", "/" ); }
+  ~WorkspaceGuard() { had ? qputenv( "SICNU_MCP_WORKSPACE", old ) : qunsetenv( "SICNU_MCP_WORKSPACE" ); }
+};
 
 class ProtocolServer : public McpServer
 {
@@ -191,6 +191,7 @@ double progressAt( const ProtocolServer &s, int index )
 TEST_CASE( "notifications/progress relays TaskCenter fractions at true scale",
            "[agent][mcp][progress][r18c]" )
 {
+    WorkspaceGuard workspaceGuard;
     ProtocolServer &s = server();
 
     // Arm a subscription before allowing the real worker to report progress.

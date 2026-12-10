@@ -156,6 +156,7 @@ TEST_CASE( "dataset capabilities answer per dataset, not per format",
     CHECK( hasCapability( caps.caps, DataCapability::Crs ) );
     CHECK( hasCapability( caps.caps, DataCapability::Streaming ) );
     // Absence answers are as important as presence:
+    CHECK( !hasCapability( caps.caps, DataCapability::NoData ) );
     CHECK( !hasCapability( caps.caps, DataCapability::Overviews ) );
     CHECK( !hasCapability( caps.caps, DataCapability::Multiband ) );
     CHECK( !hasCapability( caps.caps, DataCapability::Vector ) );
@@ -166,9 +167,12 @@ TEST_CASE( "dataset capabilities answer per dataset, not per format",
   SECTION( "multiband + declared nodata + overviews" )
   {
     const std::string path = dir + "/rich.tif";
+    RasterBandSpec nodataBand;
+    nodataBand.hasNoData = true;
+    nodataBand.noDataValue = -9999.0;
     {
       RasterWriter writer = RasterWriter::create(
-        path, 32, 32, { RasterBandSpec {}, RasterBandSpec {} },
+        path, 32, 32, { nodataBand, RasterBandSpec {} },
         { "GTiff", { "TILED=YES", "BLOCKXSIZE=16", "BLOCKYSIZE=16" }, true } );
       writer.setGeotransform( { 0.0, 1.0, 0.0, 0.0, 0.0, -1.0 } );
       std::vector<double> values( 32 * 32, 1.0 );
@@ -178,6 +182,7 @@ TEST_CASE( "dataset capabilities answer per dataset, not per format",
     }
     const ResolvedCapabilities caps = resolveDatasetCapabilities( path );
     CHECK( hasCapability( caps.caps, DataCapability::Multiband ) );
+    CHECK( hasCapability( caps.caps, DataCapability::NoData ) );
     CHECK( hasCapability( caps.caps, DataCapability::Overviews ) == false ); // none built yet
     // Overviews built in place are the one sanctioned in-place op:
     buildOverviews( path, { 2 }, "NEAREST" );
@@ -191,14 +196,10 @@ TEST_CASE( "capability names form the stable JSON surface", "[io][probe][capabil
   const std::vector<std::string> names = capabilityNames(
     DataCapability::WindowRead | DataCapability::RemoteRange | DataCapability::Subdataset );
   REQUIRE( names.size() == 3 );
-  const bool has = []( const std::vector<std::string> &list, const std::string &name ) {
+  const auto contains = []( const std::vector<std::string> &list, const std::string &name ) {
     return std::find( list.begin(), list.end(), name ) != list.end();
-  }( names, "window_read" )
-    && []( const std::vector<std::string> &list, const std::string &name ) {
-    return std::find( list.begin(), list.end(), name ) != list.end();
-  }( names, "remote_range" )
-    && []( const std::vector<std::string> &list, const std::string &name ) {
-    return std::find( list.begin(), list.end(), name ) != list.end();
-  }( names, "subdataset" );
-  CHECK( has );
+  };
+  CHECK( contains( names, "window_read" ) );
+  CHECK( contains( names, "remote_range" ) );
+  CHECK( contains( names, "subdataset" ) );
 }

@@ -177,9 +177,8 @@ TEST_CASE( "SimpleSegmenter: cancel before work returns empty map", "[segmentati
     REQUIRE( segMap.isEmpty() );
 }
 
-TEST_CASE( "SimpleSegmenter: cancel mid-pipeline returns empty map", "[segmentation][simple]" )
+TEST_CASE( "SimpleSegmenter: cancel after quantization returns empty map", "[segmentation][simple]" )
 {
-    // 512x512 checkerboard — enough work that the phase/CC cancel polls run.
     const int w = 512, h = 512;
     QVector<float> data( w * h );
     for ( int i = 0; i < data.size(); ++i )
@@ -190,13 +189,36 @@ TEST_CASE( "SimpleSegmenter: cancel mid-pipeline returns empty map", "[segmentat
     params.quantizeBins = 2;
     params.minRegionSize = 1;
 
-    // Turn cancellation on at the second poll (after the start check), i.e.
-    // mid-pipeline — the result must still be an empty map.
+    // Polls: start (1), after smoothing (2), after quantization/masking (3).
     int polls = 0;
     auto segMap = RsSimpleSegmenter::segment(
         data.data(), w, h, -9999.0f, params,
-        [&polls]() { return ++polls >= 2; } );
+        [&polls]() { return ++polls >= 3; } );
     REQUIRE( segMap.isEmpty() );
+    REQUIRE( polls == 3 );
+}
+
+TEST_CASE( "SimpleSegmenter: cancel during connected components returns empty map", "[segmentation][simple]" )
+{
+    // 512x512 checkerboard — enough work that the connected-components scan
+    // reaches its first fine-grained cancellation poll.
+    const int w = 512, h = 512;
+    QVector<float> data( w * h );
+    for ( int i = 0; i < data.size(); ++i )
+        data[i] = ( i % 2 == 0 ) ? 0.0f : 255.0f;
+
+    RsSimpleSegmenter::Params params;
+    params.smoothKernel = 3;
+    params.quantizeBins = 2;
+    params.minRegionSize = 1;
+
+    // The fourth poll is the first one inside connected-components labeling.
+    int polls = 0;
+    auto segMap = RsSimpleSegmenter::segment(
+        data.data(), w, h, -9999.0f, params,
+        [&polls]() { return ++polls >= 4; } );
+    REQUIRE( segMap.isEmpty() );
+    REQUIRE( polls == 4 );
 }
 
 TEST_CASE( "SimpleSegmenter: progress hook covers the full range", "[segmentation][simple]" )
@@ -237,19 +259,27 @@ TEST_CASE( "SimpleSegmenter: multi-band progress is scaled to the whole call", "
     params.quantizeBins = 8;
     params.minRegionSize = 5;
 
-    float first = -1.0f, last = -1.0f;
-    int calls = 0;
+    QVector<float> progress;
     auto segMap = RsSimpleSegmenter::segmentMultiBand(
         bands, nBands, w, h, -9999.0f, params, {},
-        [&]( float f ) {
-            if ( calls == 0 )
-                first = f;
-            last = f;
-            ++calls;
-        } );
+        [&]( float f ) { progress.push_back( f ); } );
     REQUIRE( !segMap.isEmpty() );
-    REQUIRE( first == Approx( 0.0f ) );
-    REQUIRE( last == Approx( 1.0f ) );
+    REQUIRE( progress.size() >= 4 );
+    REQUIRE( progress.first() == Approx( 0.0f ) );
+    REQUIRE( progress.last() == Approx( 1.0f ) );
+    for ( int i = 1; i < progress.size(); ++i )
+        REQUIRE( progress[i] >= progress[i - 1] );
+    int firstBandEnd = -1;
+    int secondBandEnd = -1;
+    for ( int i = 0; i < progress.size(); ++i )
+    {
+        if ( firstBandEnd < 0 && progress[i] == Approx( 0.35f ) )
+            firstBandEnd = i;
+        if ( secondBandEnd < 0 && progress[i] == Approx( 0.6f ) )
+            secondBandEnd = i;
+    }
+    REQUIRE( firstBandEnd > 0 );
+    REQUIRE( secondBandEnd > firstBandEnd );
 }
 
 TEST_CASE( "SimpleSegmenter: a single +/-Inf pixel must not collapse the scene (Inf governance, R10-A/AN-5)", "[segmentation][simple][r10a]" )

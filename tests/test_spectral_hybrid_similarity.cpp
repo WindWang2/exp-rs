@@ -169,7 +169,7 @@ TEST_CASE( "Hybrid classification labels pixels to the most similar reference", 
     CHECK( std::isnan( scores[3] ) );
     // The hybrid is brightness-invariant by construction: an exact match and
     // a positively-scaled copy of the reference both reach the maximal score.
-    CHECK( scores[0] == Approx( scores[2] ).margin( 1e-6 ) );
+    CHECK( scores[1] == Approx( scores[0] ).margin( 1e-6 ) );
     CHECK( scores[0] > 0.999f );
 
     // Invalid arguments refuse.

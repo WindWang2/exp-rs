@@ -285,14 +285,19 @@ TEST_CASE( "every sample appears exactly once across roles and folds",
         const auto materialized = folds->materializeFold( fold );
         REQUIRE( materialized );
         REQUIRE( materialized->size() == total );
+        std::set<QString> foldTestIds;
         for ( const SplitAssignment &assignment : *materialized )
         {
             if ( assignment.role == SplitRole::Test )
             {
                 REQUIRE( assignment.fold == fold );
+                foldTestIds.insert( assignment.sampleId );
                 ++testTotal;
             }
         }
+        REQUIRE( static_cast<qint64>( foldTestIds.size() ) == total / kfold.foldCount );
+        for ( const QString &sampleId : foldTestIds )
+            REQUIRE( seen.insert( sampleId ).second );
     }
     REQUIRE( testTotal == total );
 }

@@ -321,6 +321,8 @@ TEST_CASE( "windowed slices read only the requested extent",
   // Out-of-extent windows are typed errors, never clamped lies.
   CHECK_THROWS_AS( view.readSliceWindow( "sst", { { "time", 1 } }, 2, 0, 2, 4 ),
                    sicnu::geo::GeoError );
+  CHECK_THROWS_AS( view.readSliceWindow( "sst", { { "time", 1 } }, 0, 3, 2, 2 ),
+                   sicnu::geo::GeoError );
   CHECK_THROWS_AS( view.readSliceWindow( "sst", { { "time", 1 } }, 0, 0, 4, 4 ),
                    sicnu::geo::GeoError );
 }

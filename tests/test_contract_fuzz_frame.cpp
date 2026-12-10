@@ -7,9 +7,10 @@
 //   IpcFrame::writeJson / IpcFrame::read (exprs/ipc_frame.h):
 //     1. Round-trip identity: every bounded JSON value written by the builder
 //        is read back byte-identical by the parser.
-//     2. Truncation cage: for EVERY prefix of a written frame, read() is total
-//        (never throws) and never reports Ok unless the complete frame was on
-//        the wire; a cut frame is Eof/Timeout/Error — never a silent success.
+//     2. Truncation cage: for every prefix up to 256 bytes plus a bounded
+//        sample of longer prefixes, read() is total (never throws) and never
+//        reports Ok unless the complete frame was on the wire; a cut frame is
+//        Eof/Timeout/Error — never a silent success.
 //     3. Corrupt length prefix: flipping prefix bytes yields Ok (exact
 //        payload), TooLarge (beyond cap), Eof/Timeout/Error — never a crash,
 //        and Ok always carries exactly the announced payload bytes.
@@ -230,9 +231,9 @@ TEST_CASE( "ipc frame fuzz: every truncation and corruption of a frame is total"
         {
             const std::optional<std::string> failure =
                 wireOracle( mutation, closed, IpcFrameLimits(), closed ? 2000 : 30 );
-            REQUIRE_FALSE( failure.has_value() );
             if ( failure )
                 WARN( *failure );
+            REQUIRE_FALSE( failure.has_value() );
             ++checks;
         }
     }

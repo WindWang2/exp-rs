@@ -59,6 +59,21 @@ QApplication *ensureApp()
     return app;
 }
 
+struct DetachIfUnjoined
+{
+    std::thread thread;
+    ~DetachIfUnjoined()
+    {
+        if ( thread.joinable() )
+            thread.detach();
+    }
+    void join()
+    {
+        if ( thread.joinable() )
+            thread.join();
+    }
+};
+
 QString scratchDir( const QString &tag )
 {
     const QString dir = QDir::temp().filePath( QStringLiteral( "d17-e2e-%1-%2" ).arg( tag, QString::number( QCoreApplication::applicationPid() ) ) );
@@ -563,6 +578,7 @@ TEST_CASE( "Foreign-thread destruction during a whole-file hash never frees live
     auto *coordinator = new PipelineRunCoordinator;
     QPointer<PipelineRunCoordinator> guard( coordinator );
     const QPointer<QEventLoop> loopGuard = new QEventLoop;
+    DetachIfUnjoined destroyer;
 
     // Window-hit oracle: when the delete lands inside onNodeFinished (the
     // point of this test), the destructor's phase-1 shutdown latch is already
@@ -576,7 +592,7 @@ TEST_CASE( "Foreign-thread destruction during a whole-file hash never frees live
                       Qt::DirectConnection );
 
     coordinator->setExecutor(
-        [artifactBytes, coordinator, destroyed, loopGuard]( const NodeFact &node,
+        [artifactBytes, coordinator, destroyed, loopGuard, &destroyer]( const NodeFact &node,
                                                             const QHash<QString, QString> &,
                                                             const QString &runDirectory,
                                                             const std::atomic<bool> * ) -> NodeExecutionResult {
@@ -617,13 +633,13 @@ TEST_CASE( "Foreign-thread destruction during a whole-file hash never frees live
         // armed from this pool thread would be parked on a dispatcher no one
         // runs — the timer must live on the driven event loop.
         QTimer::singleShot( 10, loopGuard, [armed] { armed->set_value(); } );
-        std::thread( [coordinator, destroyed, loopGuard, armedFuture] {
+        destroyer.thread = std::thread( [coordinator, destroyed, loopGuard, armedFuture] {
             armedFuture.wait();
             delete coordinator; // foreign-thread destruction
             destroyed->store( true );
             if ( loopGuard )
                 QMetaObject::invokeMethod( loopGuard, &QEventLoop::quit, Qt::QueuedConnection );
-        } ).detach();
+        } );
         result.success = true;
         result.artifactPath = artifact;
         return result;
@@ -635,7 +651,11 @@ TEST_CASE( "Foreign-thread destruction during a whole-file hash never frees live
     QTimer::singleShot( 60000, loopGuard, &QEventLoop::quit );
     loopGuard->exec();
 
-    REQUIRE( waitUntilPredicate( [destroyed] { return destroyed->load(); }, 30000 ) );
+    const bool destroyerFinished =
+        waitUntilPredicate( [destroyed] { return destroyed->load(); }, 30000 );
+    if ( destroyerFinished )
+        destroyer.join();
+    REQUIRE( destroyerFinished );
     REQUIRE( guard.isNull() );
     REQUIRE_FALSE( completionSeen->load() );
     delete loopGuard;
@@ -788,17 +808,25 @@ TEST_CASE( "A completion whose worker outlives the coordinator is never delivere
                == ExecutionState::Running;
     } ) );
 
-    std::thread( [coordinator, destroyed, loopGuard] {
+    DetachIfUnjoined destroyer;
+    destroyer.thread = std::thread( [coordinator, destroyed, loopGuard] {
         delete coordinator; // foreign-thread destruction while the worker is parked
         destroyed->store( true );
         if ( loopGuard )
             QMetaObject::invokeMethod( loopGuard, &QEventLoop::quit, Qt::QueuedConnection );
-    } ).detach();
+    } );
 
     // The destructor's drain trips the cancel flag first, so the parked
     // worker exits within one sleep quantum, posts its completion and
-    // terminates; the drain then drops every posted completion.
-    REQUIRE( waitUntilPredicate( [destroyed] { return destroyed->load(); }, 30000 ) );
+    // terminates; the drain then drops every posted completion. Join before
+    // deleting the event loop; on failure the RAII holder detaches and the
+    // loop is deliberately left allocated, so the foreign thread can never
+    // dereference freed test state.
+    const bool destroyerFinished =
+        waitUntilPredicate( [destroyed] { return destroyed->load(); }, 30000 );
+    if ( destroyerFinished )
+        destroyer.join();
+    REQUIRE( destroyerFinished );
     REQUIRE( guard.isNull() );
     REQUIRE_FALSE( completionSeen->load() );
     delete loopGuard;

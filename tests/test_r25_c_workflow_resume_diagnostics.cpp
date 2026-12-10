@@ -27,8 +27,11 @@
 #include <QTemporaryDir>
 #include <QVariantList>
 #include <QVariantMap>
-#include <QRegularExpression>
+#include <QScopeGuard>
+#include <chrono>
 #include <functional>
+#include <stdexcept>
+#include <thread>
 #include "jobs/job_types.h"
 #include "jobs/job_engine.h"
 
@@ -55,8 +58,9 @@ public:
 
     /// handleRequest is protected on McpServer; expose it.
     void dispatch( const QVariantMap &req ) { handleRequest( req ); }
-    /// Handler-level entry (no dispatch-layer trimming).
+    /// Handler-level entries (no dispatch-layer trimming).
     QVariantMap statusByRun( const QString &runId ) { return handleGetWorkflowStatusByRun( runId ); }
+    QVariantMap resumeByRun( const QString &runId ) { return handleResumeWorkflow( runId ); }
 
     /// One tools/call round-trip. Returns the parsed payload on success;
     /// on a tool failure returns {isError, errorCode, message} instead.
@@ -291,6 +295,7 @@ TEST_CASE( "pipeline_id status carries the resumable advisory for live tracked r
     REQUIRE( checkpointDir.isValid() );
     auto &coordinator = sicnu::workflow::WorkflowRunCoordinator::instance();
     coordinator.setCheckpointDirectory( checkpointDir.path() );
+    const auto shutdownGuard = qScopeGuard( [&] { coordinator.shutdownForTests(); } );
 
     TestServer server;
     // Single-step definition (an unregistered operator id is fine: the
@@ -316,12 +321,7 @@ TEST_CASE( "pipeline_id status carries the resumable advisory for live tracked r
                         || run->state() == sicnu::workflow::WorkflowRunState::Canceled );
     } );
 
-    if ( !terminal )
-    {
-        WARN( "tracked run did not settle in time — advisory keys unchecked" );
-        coordinator.shutdownForTests();
-        return;
-    }
+    REQUIRE( terminal );
 
     const auto run = coordinator.runForPipeline( pipelineId );
     REQUIRE( run );
@@ -338,8 +338,6 @@ TEST_CASE( "pipeline_id status carries the resumable advisory for live tracked r
     CHECK( res.payload.value( "resumable" ).toBool() == !completed );
     if ( completed )
         CHECK_FALSE( res.payload.value( "resume_hint" ).toString().isEmpty() );
-
-    coordinator.shutdownForTests();
 }
 
 // --- R1/R2 fix discriminating tests -----------------------------------------
@@ -357,40 +355,28 @@ TEST_CASE( "run_id guards reject a trailing-newline id (\\z anchor)",
     TestServer server;
     // PCRE2 $ and \Z also match BEFORE a trailing newline, which would let
     // "run\n" through as a legal id (R2 P3). \z anchors the absolute end.
-    // Driven through the HANDLER directly: the tools/call dispatch trims the
-    // argument first (a second line of defence), so this pins the handler's
-    // own contract for any other caller.
-    // McpToolError lives in mcp_server.cpp's anonymous namespace, so the
-    // handler is driven through the public tools/call path here (its
-    // dispatch layer trims first — the handler's \z anchor is the second
-    // line of defence, pinned by the regex unit below).
+    // Drive both handlers directly: the tools/call dispatch trims the argument
+    // first, so only the handler-level path pins their own \z contract.
     for ( const QString &bad : { QStringLiteral( "run\n" ), QStringLiteral( "run\n\n" ),
                                  QStringLiteral( "ok\nx" ) } )
     {
-        const auto res = server.callTool( QStringLiteral( "resume_workflow" ), runArgs( bad ) );
-        // resume_workflow's dispatch does NOT trim-away an inner newline the
-        // same way... it does; so pin the REGEX unit directly instead.
-        (void)res;
-    }
-    // Regex unit: the exact pattern the handler uses must reject a trailing
-    // newline (PCRE2 $ and \Z do not).
-    static const QRegularExpression kPattern( QStringLiteral( "^[A-Za-z0-9_.-]+\\z" ) );
-    CHECK( kPattern.match( QStringLiteral( "run-plain" ) ).hasMatch() );
-    CHECK( !kPattern.match( QStringLiteral( "run\n" ) ).hasMatch() );
-    CHECK( !kPattern.match( QStringLiteral( "run\n\n" ) ).hasMatch() );
-    CHECK( !kPattern.match( QStringLiteral( "ok\nx" ) ).hasMatch() );
-    // And the handler's own guard must still refuse a newline-bearing id
-    // when it reaches it un-trimmed (dispatch-layer trim removed).
-    for ( const QString &bad : { QStringLiteral( "run\n" ), QStringLiteral( "run\n\n" ) } )
-    {
-        bool refused = false;
-        try { server.statusByRun( bad ); }
-        catch ( const std::runtime_error &err )
+        for ( int handler = 0; handler < 2; ++handler )
         {
-            refused = QString::fromUtf8( err.what() ).contains(
-                QStringLiteral( "invalid characters" ), Qt::CaseInsensitive );
+            bool refused = false;
+            try
+            {
+                if ( handler == 0 )
+                    (void)server.resumeByRun( bad );
+                else
+                    (void)server.statusByRun( bad );
+            }
+            catch ( const std::runtime_error &err )
+            {
+                refused = QString::fromUtf8( err.what() ).contains(
+                    QStringLiteral( "invalid characters" ), Qt::CaseInsensitive );
+            }
+            CHECK( refused );
         }
-        CHECK( refused );
     }
 }
 

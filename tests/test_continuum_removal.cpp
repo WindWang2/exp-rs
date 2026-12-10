@@ -85,6 +85,13 @@ TEST_CASE("Continuum Removal keeps hull vertices at exactly 1.0", "[hyperspectra
     REQUIRE(std::find(vertices.begin(), vertices.end(), size_t{5}) != vertices.end()); // 900 nm peak
     REQUIRE(std::find(vertices.begin(), vertices.end(), size_t{0}) != vertices.end()); // left endpoint
 
+    // Interior valleys sit strictly below the envelope; the two hand-traced
+    // values come from the 500→900 nm hull segment (Rc = 0.825 at 600 nm and
+    // Rc = 0.875 at 800 nm).
+    REQUIRE(normalized[3] < 1.0f - 1e-4f);
+    REQUIRE_THAT(normalized[2], WithinAbs(0.4 / 0.825, 1e-3));
+    REQUIRE_THAT(normalized[4], WithinAbs(0.3 / 0.875, 1e-3));
+
     // Every normalized value stays in (0, 1].
     for (size_t i = 0; i < 7; ++i)
     {
@@ -128,10 +135,9 @@ TEST_CASE("Continuum Removal isolates multiple overlapping-free troughs", "[hype
     auto features = ContinuumRemoval::extractFeatures(wl.data(), normalized.data(), N);
     REQUIRE(features.size() == 2);
 
-    const SpectralAbsorptionFeature &a = features[0].centerWavelengthNm < features[1].centerWavelengthNm
-                                           ? features[0] : features[1];
-    const SpectralAbsorptionFeature &b = features[0].centerWavelengthNm < features[1].centerWavelengthNm
-                                           ? features[1] : features[0];
+    const bool firstIsLower = features[0].centerWavelengthNm < features[1].centerWavelengthNm;
+    const SpectralAbsorptionFeature &a = firstIsLower ? features[0] : features[1];
+    const SpectralAbsorptionFeature &b = firstIsLower ? features[1] : features[0];
     REQUIRE_THAT(a.centerWavelengthNm, WithinAbs(550.0, 0.5));
     REQUIRE_THAT(b.centerWavelengthNm, WithinAbs(1150.0, 0.5));
     REQUIRE_THAT(a.absorptionDepth, WithinRel(0.30, 1e-3));

@@ -115,13 +115,9 @@ QString writeSyntheticTiff( const QString &path )
 }
 
 /// A staged draft version to work with (real store API).
-sicnu::dataset::DatasetVersionId makeStagedDraft( sicnu::dataset::DatasetStore &store,
-                                                  const QTemporaryDir &dir,
-                                                  const QString &tag )
+sicnu::dataset::DatasetVersionId makeStagedDraft( sicnu::dataset::DatasetStore &store )
 {
     using namespace sicnu::dataset;
-    Q_UNUSED( dir );
-    Q_UNUSED( tag );
     const DatasetId datasetId = DatasetId::generate();
     REQUIRE( store.createDataset( datasetId, QStringLiteral( "trace-chain-dataset" ) ).has_value() );
 
@@ -166,7 +162,7 @@ TEST_CASE( "trace: dataset commit emits a dataset_commit event carrying the "
     QString error;
     REQUIRE( store.open( dbPath, &error ) );
 
-    const auto versionId = makeStagedDraft( store, dir, QStringLiteral( "ok" ) );
+    const auto versionId = makeStagedDraft( store );
     const auto committed = store.commitVersion( versionId );
     REQUIRE( committed );
 
@@ -258,7 +254,7 @@ TEST_CASE( "fault: dataset_store.commit fails truthfully, keeps the version "
     QString error;
     REQUIRE( store.open( dir.filePath( QStringLiteral( "datasets.db" ) ), &error ) );
 
-    const auto versionId = makeStagedDraft( store, dir, QStringLiteral( "fault" ) );
+    const auto versionId = makeStagedDraft( store );
 
     {
         TraceScope scope;
@@ -359,13 +355,15 @@ TEST_CASE( "trace: TaskCenter terminal transitions reach the chain with the "
     // Contended hosts may hold the task in WaitingResource (RSS watermark);
     // wait briefly for admission headroom so the instant job actually runs
     // (bounded poll, honest failure if the gate never opens).
-    const sicnu::TaskAdmissionSnapshot admission =
+    sicnu::TaskAdmissionSnapshot admission =
         sicnu::TaskCenter::instance().admissionSnapshot( "trace8:instant" );
-    if ( !admission.wouldAdmit )
+    const auto admissionDeadline = std::chrono::steady_clock::now() + std::chrono::seconds( 5 );
+    while ( !admission.wouldAdmit && std::chrono::steady_clock::now() < admissionDeadline )
     {
-        WARN( "admission gate closed on this host; TaskCenter chain leg skipped" );
-        return;
+        std::this_thread::sleep_for( std::chrono::milliseconds( 50 ) );
+        admission = sicnu::TaskCenter::instance().admissionSnapshot( "trace8:instant" );
     }
+    REQUIRE( admission.wouldAdmit );
 
     sicnu::jobs::JobRequest request;
     request.algorithmId = "trace8:instant";
@@ -388,7 +386,7 @@ TEST_CASE( "trace: TaskCenter terminal transitions reach the chain with the "
         {
             CHECK( e.op == "trace8:instant" );
             if ( e.status == "ok" && e.phase.empty() )
-                terminalOk = e.durationUs > 0;
+                terminalOk = terminalOk || e.durationUs > 0;
         }
     }
     CHECK( terminalOk );

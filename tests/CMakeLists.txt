@@ -13653,6 +13653,7 @@ sicnu_discover_tests(test_processing_catalog_ux)
     Qt6::Core
     Qt6::Gui
     Qt6::Widgets
+    qgis_core
     sicnu_temporal_timeline
   )
   target_include_directories(test_d16_timeline_scrubber_widget PRIVATE

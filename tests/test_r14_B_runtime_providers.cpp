@@ -374,6 +374,7 @@ TEST_CASE( "#r18B OpenCV infer detaches the output under the session lock",
 
   std::atomic<bool> stop{ false };
   std::atomic<long long> tears{ 0 };
+  std::atomic<long long> malformedOutputs{ 0 };
   const auto hammer = [ & ]( float value ) {
     const cv::Mat blob = blobOf( value );
     const float expected = expectedOf( value );
@@ -381,7 +382,16 @@ TEST_CASE( "#r18B OpenCV infer detaches the output under the session lock",
     {
       const cv::Mat out = runtime.infer( blob );
       // Full-plane scan: a tear shows up as pixels from the OTHER request's
-      // answer or a mid-write mix of both.
+      // answer or a mid-write mix of both. Validate the rank before indexing
+      // size[] (a malformed lower-rank output must count as a failure, not
+      // invoke out-of-bounds reads in the test itself).
+      if ( out.dims != 4 || out.size[0] != 1 || out.size[1] != 1
+           || out.size[2] != kSide || out.size[3] != kSide || out.empty()
+           || out.type() != CV_32F || !out.isContinuous() )
+      {
+        malformedOutputs.fetch_add( 1, std::memory_order_relaxed );
+        continue;
+      }
       const int rows = out.size[2];
       const int cols = out.size[3];
       const float *p = out.ptr<float>();
@@ -404,5 +414,6 @@ TEST_CASE( "#r18B OpenCV infer detaches the output under the session lock",
   for ( auto &w : workers )
     w.join();
 
+  CHECK( malformedOutputs.load() == 0 );
   CHECK( tears.load() == 0 );
 }

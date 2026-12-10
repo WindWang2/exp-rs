@@ -19,11 +19,37 @@
 #include <QTemporaryDir>
 #include <QJsonObject>
 
+#include <sqlite3.h>
+
 using namespace sicnu::dataset;
 using namespace sicnu::experiment;
 
 namespace
 {
+
+void stampExperimentSchemaVersionAsFuture( const QString &path )
+{
+    sqlite3 *raw = nullptr;
+    const int openRc = sqlite3_open_v2( path.toUtf8().constData(), &raw,
+                                        SQLITE_OPEN_READWRITE, nullptr );
+    if ( openRc != SQLITE_OK )
+    {
+        if ( raw )
+            sqlite3_close( raw );
+        REQUIRE( openRc == SQLITE_OK );
+    }
+
+    char *error = nullptr;
+    const int execRc = sqlite3_exec(
+        raw, "UPDATE exp_meta SET value='9999' WHERE key='schema_version';",
+        nullptr, nullptr, &error );
+    const QString message = error ? QString::fromUtf8( error ) : QString();
+    sqlite3_free( error );
+    const int closeRc = sqlite3_close( raw );
+    INFO( "sqlite error: " << message.toStdString() );
+    REQUIRE( execRc == SQLITE_OK );
+    REQUIRE( closeRc == SQLITE_OK );
+}
 
 struct BridgeFixture
 {
@@ -485,13 +511,52 @@ TEST_CASE( "secret-looking keys in event evidence are redacted", "[bridge][secur
 
 TEST_CASE( "read-only experiment stores fail typed, never partially", "[bridge][compat]" )
 {
-    BridgeFixture fx;
-    const QString ref = QStringLiteral( "wf-run-ro" );
-    REQUIRE( fx.bridge.handleExecutionEvent( fx.event( ref, "Running" ) ).has_value() );
-    // Simulate an externally downgraded store by reopening read-only is not
-    // exposed by the store API; instead exercise the closed-store path.
-    ExperimentStore closedStore;
-    ExperimentRunBridge orphanBridge( closedStore );
-    REQUIRE( orphanBridge.ensureExperiment( QStringLiteral( "e" ), QStringLiteral( "e" ) )
-                 .has_value() == false );
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const QString path = dir.filePath( QStringLiteral( "future-exp.db" ) );
+    const QString experimentId = BridgeFixture::experimentId();
+
+    {
+        ExperimentStore seedStore;
+        REQUIRE( seedStore.open( path ) );
+        ExperimentRunBridge seedBridge( seedStore );
+        REQUIRE( seedBridge.ensureExperiment( experimentId, QStringLiteral( "read-only seed" ) )
+                     .has_value() );
+        seedStore.close();
+    }
+    stampExperimentSchemaVersionAsFuture( path );
+
+    ExperimentStore readOnlyStore;
+    QString openError;
+    REQUIRE( readOnlyStore.open( path, &openError ) );
+    REQUIRE( readOnlyStore.isReadOnly() );
+    const qint64 runCountBefore = readOnlyStore.runCount();
+    const auto experimentsBefore = readOnlyStore.listExperiments();
+    REQUIRE( experimentsBefore.has_value() );
+
+    ExperimentRunBridge bridge( readOnlyStore );
+    const auto newExperiment = bridge.ensureExperiment(
+        QStringLiteral( "11111111-1111-4111-8111-111111111111" ),
+        QStringLiteral( "must not be written" ) );
+    REQUIRE_FALSE( newExperiment.has_value() );
+    REQUIRE( newExperiment.diagnostics().first().code
+             == QStringLiteral( "experiment.store_read_only" ) );
+
+    // The pre-existing experiment lets the bridge reach the run write without
+    // first succeeding at a schema-gated experiment write.
+    REQUIRE( bridge.ensureExperiment( experimentId, QStringLiteral( "read-only seed" ) )
+                 .has_value() );
+    ExecutionEvent event;
+    event.executionRef = QStringLiteral( "wf-run-ro" );
+    event.workflowId = QStringLiteral( "wf-test" );
+    event.state = QStringLiteral( "Running" );
+    const auto started = bridge.handleExecutionEvent( event );
+    REQUIRE_FALSE( started.has_value() );
+    REQUIRE( started.diagnostics().first().code
+             == QStringLiteral( "experiment.store_read_only" ) );
+
+    CHECK( readOnlyStore.runCount() == runCountBefore );
+    const auto experimentsAfter = readOnlyStore.listExperiments();
+    REQUIRE( experimentsAfter.has_value() );
+    CHECK( experimentsAfter->first == experimentsBefore->first );
 }

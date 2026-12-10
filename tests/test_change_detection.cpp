@@ -648,6 +648,12 @@ TEST_CASE("MAD streaming peak memory is independent of raster size", "[processin
 #if defined(__linux__) || defined(__APPLE__)
     // Keep GDAL's internal block cache out of the measurement: the streaming
     // pipeline itself must not allocate proportionally to the raster extent.
+    const GIntBig cacheMaxBefore = GDALGetCacheMax64();
+    struct CacheMaxRestore
+    {
+        GIntBig previous;
+        ~CacheMaxRestore() { GDALSetCacheMax64( previous ); } // process-global: restore or every later test measures the wrong cache
+    } cacheMaxRestore{ cacheMaxBefore };
     GDALSetCacheMax(16 * 1024 * 1024);
 
     QTemporaryDir tmp;

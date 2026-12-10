@@ -137,7 +137,24 @@ TEST_CASE( "color table survives when the target dtype supports it", "[io][fidel
 
   sicnu::geo::RasterReader reader = sicnu::geo::RasterReader::open( target );
   CHECK( reader.metadata().bands.at( 0 ).hasColorTable );
-  CHECK( reader.metadata().bands.at( 0 ).colorTableEntryCount >= 3 );
+  CHECK( reader.metadata().bands.at( 0 ).colorTableEntryCount == 3 );
+
+  GDALDatasetH converted = GDALOpen( target.c_str(), GA_ReadOnly );
+  REQUIRE( converted != nullptr );
+  struct DatasetGuard { ~DatasetGuard() { if ( handle ) GDALClose( handle ); } GDALDatasetH handle; } guard{ converted };
+  GDALColorTableH convertedTable = GDALGetRasterColorTable( GDALGetRasterBand( converted, 1 ) );
+  REQUIRE( convertedTable != nullptr );
+  REQUIRE( GDALGetColorEntryCount( convertedTable ) == 3 );
+  const GDALColorEntry *entry1 = GDALGetColorEntry( convertedTable, 1 );
+  const GDALColorEntry *entry2 = GDALGetColorEntry( convertedTable, 2 );
+  REQUIRE( entry1 != nullptr );
+  REQUIRE( entry2 != nullptr );
+  CHECK( entry1->c1 == 200 );
+  CHECK( entry1->c2 == 30 );
+  CHECK( entry1->c3 == 30 );
+  CHECK( entry2->c1 == 30 );
+  CHECK( entry2->c2 == 200 );
+  CHECK( entry2->c3 == 90 );
 }
 
 TEST_CASE( "float→byte narrowing never happens implicitly", "[io][fidelity][narrowing]" )

@@ -15,13 +15,15 @@
 #   3. timeout kill       hang row killed ≈ timeout, batch still finishes
 #   4. concurrency cap    STUB_PROBE_DIR shows max parallel == --jobs
 #   5. submission cap     --max-submissions truncates rows, capped>0, exit 1
-#   6. discovery skips    hidden files, subdirs, .csv/.json excluded
+#   6. discovery skips    hidden files, subdirs, opt-in .csv/.json exclusion
 #   7. usage errors       missing dir / missing cli / empty dir → exit 2
 #   8. real CLI           corrupt GeoTIFF → typed error row (exit 3 lane)
 
 import json
 import os
+import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -30,6 +32,10 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 DRIVER = os.path.join(REPO, "scripts", "run_classroom_batch.py")
+# --cli is only a validated placeholder when --command-template selects the
+# stub worker. Use the current Python executable rather than POSIX /bin/true
+# so the same conformance matrix can run on Windows.
+CLI_PLACEHOLDER = sys.executable
 
 FAILURES = []
 
@@ -63,8 +69,10 @@ def write_submissions(root, names, slot=""):
 
 
 def stub_template():
+    # The driver expands placeholders after shlex.split(). Quote the worker
+    # path itself so Windows backslashes and spaces survive that pre-split.
     return ("{python} %s --artifact {artifact} --out {out}"
-            % os.path.join(HERE, "stub_cli.py"))
+            % shlex.quote(os.path.join(HERE, "stub_cli.py")))
 
 
 def scenario_matrix(root):
@@ -75,7 +83,7 @@ def scenario_matrix(root):
     ])
     out = os.path.join(root, "out", "报告")
     proc = run_driver([
-        "--cli", "/bin/true", "--lab", "ndvi_basics",
+        "--cli", CLI_PLACEHOLDER, "--lab", "ndvi_basics",
         "--submissions", subs, "--out-prefix", out,
         "--timeout", "3", "--jobs", "4",
         "--command-template", stub_template(),
@@ -98,8 +106,11 @@ def scenario_matrix(root):
           "fail row keeps top deduction")
     check(by_id["carol_corrupt"][4] == "error" and by_id["carol_corrupt"][5] == "3",
           "corrupt artifact → typed error row (exit 3)")
-    check(by_id["dave_crash"][4] == "crash" and by_id["dave_crash"][5] == "-11",
-          "signal crash → crash row")
+    expected_crash_exit = (-signal.SIGSEGV if os.name == "posix"
+                           else signal.SIGSEGV)
+    check(by_id["dave_crash"][4] == "crash"
+          and by_id["dave_crash"][5] == str(expected_crash_exit),
+          "signal crash → crash row (platform exit %d)" % expected_crash_exit)
     check(by_id["frank_usage"][4] == "error" and by_id["frank_usage"][5] == "2",
           "usage → error row (exit 2)")
     check(by_id["学生 赵六_hang"][4] == "timeout",
@@ -122,7 +133,7 @@ def scenario_determinism(root, out):
     # flags must match; the CSV is flag-independent).
     out2 = os.path.join(root, "out2", "报告")
     proc = run_driver([
-        "--cli", "/bin/true", "--lab", "ndvi_basics",
+        "--cli", CLI_PLACEHOLDER, "--lab", "ndvi_basics",
         "--submissions", os.path.join(root, "submissions"),
         "--out-prefix", out2, "--timeout", "3", "--jobs", "4",
         "--command-template", stub_template(),
@@ -142,7 +153,7 @@ def scenario_timeout(root):
     out = os.path.join(root, "out3")
     start = time.monotonic()
     proc = run_driver([
-        "--cli", "/bin/true", "--lab", "ndvi_basics",
+        "--cli", CLI_PLACEHOLDER, "--lab", "ndvi_basics",
         "--submissions", subs, "--out-prefix", out,
         "--timeout", "2", "--jobs", "2",
         "--command-template", stub_template(),
@@ -165,7 +176,7 @@ def scenario_concurrency(root):
     out = os.path.join(root, "out4")
     env_extra = {"STUB_PROBE_DIR": probe, "STUB_WORK_MS": "400"}
     cmd = [sys.executable, DRIVER,
-           "--cli", "/bin/true", "--lab", "ndvi_basics",
+           "--cli", CLI_PLACEHOLDER, "--lab", "ndvi_basics",
            "--submissions", subs, "--out-prefix", out,
            "--timeout", "30", "--jobs", "2",
            "--command-template", stub_template()]
@@ -199,7 +210,7 @@ def scenario_cap(root):
                              slot="cap")
     out = os.path.join(root, "out5")
     proc = run_driver([
-        "--cli", "/bin/true", "--lab", "ndvi_basics",
+        "--cli", CLI_PLACEHOLDER, "--lab", "ndvi_basics",
         "--submissions", subs, "--out-prefix", out,
         "--timeout", "10", "--jobs", "2", "--max-submissions", "3",
         "--command-template", stub_template(),
@@ -226,21 +237,26 @@ def scenario_discovery(root):
         handle.write(b"x")
     out = os.path.join(root, "out6")
     proc = run_driver([
-        "--cli", "/bin/true", "--lab", "ndvi_basics",
+        "--cli", CLI_PLACEHOLDER, "--lab", "ndvi_basics",
         "--submissions", subs, "--out-prefix", out,
         "--timeout", "10", "--jobs", "2",
         "--command-template", stub_template(),
+        "--skip-extensions", ".csv,.json",
     ])
     check(proc.returncode == 0, "discovery batch exits 0")
     with open(out + ".csv", encoding="utf-8-sig") as handle:
         ids = [line.split(",")[0] for line in
                handle.read().splitlines()[1:]]
     check(ids == ["one_pass"], "only the real submission graded (got %s)" % ids)
+    with open(out + ".json", encoding="utf-8") as handle:
+        summary = json.load(handle)
+    check(summary["skipped_files"] == ["grades.csv", "old.json"],
+          "opt-in extension skips are accounted in json")
 
 
 def scenario_usage(root):
     print("scenario 7: usage errors")
-    base = ["--cli", "/bin/true", "--lab", "x", "--out-prefix",
+    base = ["--cli", CLI_PLACEHOLDER, "--lab", "x", "--out-prefix",
             os.path.join(root, "u")]
     for args, label in [
         (base + ["--submissions", os.path.join(root, "nope")],

@@ -58,6 +58,22 @@ QString scratchDir( const QString &tag )
 {
     const QString dir = QDir::temp().filePath( QStringLiteral( "d17-coord-%1-%2" ).arg( tag, QString::number( QCoreApplication::applicationPid() ) ) );
     QDir().mkpath( dir );
+    // Every scratch tree used to be left behind in the system temp dir —
+    // hundreds of MB per test run accumulating across CI runs. Register each
+    // tree for removal at process exit (a crash still leaks, which is the
+    // right trade-off: post-mortem evidence survives a crash but not a green
+    // run).
+    struct ScratchCleanup
+    {
+        QStringList dirs;
+        ~ScratchCleanup()
+        {
+            for ( const QString &d : dirs )
+                QDir( d ).removeRecursively();
+        }
+    };
+    static ScratchCleanup cleanup;
+    cleanup.dirs << dir;
     return dir;
 }
 
@@ -416,23 +432,33 @@ TEST_CASE( "#1158: a cancel racing a resume is never swallowed into Succeeded no
     REQUIRE( coordinator.startRun( chain( 3 ), dir ) );
     REQUIRE( waitForCompleted( coordinator ) );
 
-    // Bounded phase-1 bias (#1392, kept as a fixed window deliberately):
-    // requestCancel() is two-phase (pipeline_run_coordinator.cpp:745) — the
-    // phase-1 flag lands lock-free, but the call only RETURNS after the
-    // phase-2 hop drains on the affinity thread, which is parked until the
-    // pump below. The refusal under test keys on the PHASE-1 flag, and
-    // RunState is private, so a deterministic wait is impossible without a
-    // production seam; the resume itself fails closed if the flag has not
-    // landed, so a missed window fails the test rather than corrupting it.
-    std::thread canceler( [&coordinator] { coordinator.requestCancel(); } );
-    QThread::msleep( 50 ); // phase 1 lands; phase 2 waits for the pump
+    // Bounded phase-1 bias (#1392): requestCancel() is two-phase
+    // (pipeline_run_coordinator.cpp:745) — the phase-1 flag lands lock-free,
+    // but the call only RETURNS after the phase-2 hop drains on the affinity
+    // thread, which is parked until the pump below. The refusal under test
+    // keys on the PHASE-1 flag, and RunState is private, so a fully
+    // deterministic wait is impossible without a production seam. What CAN be
+    // eliminated is the dominant flake source of the old fixed 50 ms window:
+    // the canceler thread's startup latency. The latch below fires inside the
+    // live thread one statement before the lock-free phase-1 write, so once
+    // it is observed the write is microseconds away — the margin only has to
+    // cover preemption, not cold thread scheduling. The resume itself still
+    // fails closed on a missed window, so a residual flake fails the test
+    // rather than corrupting it.
+    std::atomic<bool> cancelerLive{ false };
+    std::thread canceler( [&coordinator, &cancelerLive] {
+        cancelerLive.store( true );
+        coordinator.requestCancel();
+    } );
+    REQUIRE( sicnu_test::waitUntil( [&cancelerLive] { return cancelerLive.load(); }, 10000,
+                                    [] { return "canceler thread never started"; } ) );
+    QThread::msleep( 100 ); // phase 1 lands; phase 2 waits for the pump
     QString error;
-    const bool refusedDebug = getenv( "SKIP_CANCEL" ) == nullptr;
-    if ( refusedDebug )
-    {
-        REQUIRE_FALSE( coordinator.resumeFromCheckpoint( checkpointFile, &error ) );
-        REQUIRE( error.contains( QStringLiteral( "cancel" ), Qt::CaseInsensitive ) );
-    }
+    // The core regression assertions are unconditional: a SKIP_CANCEL-style
+    // environment gate used to silence them, which made the binary green on
+    // machines where the whole #1158 mechanism was broken.
+    REQUIRE_FALSE( coordinator.resumeFromCheckpoint( checkpointFile, &error ) );
+    REQUIRE( error.contains( QStringLiteral( "cancel" ), Qt::CaseInsensitive ) );
     // Pump so the queued phase-2 hop completes (terminal path clears the flag).
     {
         QEventLoop pump;
@@ -606,6 +632,38 @@ TEST_CASE( "startRun rejects cyclic documents and rejects double starts", "[d17]
     QString error;
     REQUIRE_FALSE( coordinator.startRun( def, dir, &error ) );
     REQUIRE( error.contains( QStringLiteral( "cycle" ), Qt::CaseInsensitive ) );
+
+    // The title also promises double-start coverage. (The foreign-thread
+    // double-start path is exercised by the marshalled-intruder case below;
+    // here pin the same-thread refusal.) The executor parks on a gate so the
+    // first run is definitely still active when the second start is attempted
+    // — a fast executor could finish first and turn the refusal into a
+    // vacuous pass. The gate self-opens on its budget if an assertion aborts
+    // the case before open().
+    const sicnu_test::TestGate firstRunGate( 10000 );
+    coordinator.setExecutor( [&firstRunGate]( const NodeFact &node, const QHash<QString, QString> &,
+                                              const QString &nodeDir, const std::atomic<bool> * ) {
+        firstRunGate.wait();
+        NodeExecutionResult result;
+        const QString artifact =
+            QDir( nodeDir ).filePath( node.nodeId + QStringLiteral( ".artifact" ) );
+        QFile f( artifact );
+        if ( !f.open( QIODevice::WriteOnly ) )
+        {
+            result.errorMessage = QStringLiteral( "artifact open failed for %1" ).arg( node.nodeId );
+            return result;
+        }
+        f.write( QByteArrayLiteral( "ok" ) );
+        result.success = true;
+        result.artifactPath = artifact;
+        return result;
+    } );
+    REQUIRE( coordinator.startRun( chain( 1 ), dir, &error ) );
+    QString secondError;
+    REQUIRE_FALSE( coordinator.startRun( chain( 1 ), dir, &secondError ) );
+    REQUIRE( secondError.contains( QStringLiteral( "already active" ), Qt::CaseInsensitive ) );
+    firstRunGate.open();
+    REQUIRE( waitForCompleted( coordinator ) );
 }
 
 TEST_CASE( "Cross-thread accessors read a consistent run state", "[d17][workflow][engine]" )

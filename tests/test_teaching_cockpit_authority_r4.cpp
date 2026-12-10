@@ -205,9 +205,12 @@ TEST_CASE( "cockpit r4: status wire vocabulary refuses unknown spellings and kee
 
     // Text+icon contract: every legal status has both a label and an icon
     // token (never color-only).
-    for ( int s = 0; s <= static_cast<int>( LabUiStatus::Unknown ); ++s )
+    for ( const LabUiStatus value : { LabUiStatus::NotStarted, LabUiStatus::Ready,
+                                      LabUiStatus::InProgress, LabUiStatus::WaitingHuman,
+                                      LabUiStatus::PendingVerify, LabUiStatus::Completed,
+                                      LabUiStatus::NeedsCorrection, LabUiStatus::Unavailable,
+                                      LabUiStatus::Unknown } )
     {
-        const LabUiStatus value = static_cast<LabUiStatus>( s );
         REQUIRE( std::string( labUiStatusLabelZh( value ) ).size() > 0 );
         REQUIRE( std::string( labUiStatusIconToken( value ) ).size() > 0 );
     }

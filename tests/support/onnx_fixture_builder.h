@@ -29,6 +29,8 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <limits>
+#include <stdexcept>
 #include <string>
 #include <variant>
 #include <vector>
@@ -176,18 +178,51 @@ inline std::string valueInfo( const std::string &name, int elemType, const std::
     return info;
 }
 
+inline std::size_t elementByteSize( int elemType )
+{
+    switch ( elemType )
+    {
+    case Float:
+    case Int32:
+        return 4;
+    case Uint8:
+    case Int8:
+        return 1;
+    case UInt16:
+        return 2;
+    case Int64:
+    case Double:
+        return 8;
+    default:
+        throw std::invalid_argument( "unsupported ONNX fixture element type" );
+    }
+}
+
 /// TensorProto with raw little-endian bytes (the exact on-disk encoding).
 inline std::string rawTensor( const std::string &name, int elemType,
                               const std::vector<Dim> &dims, const std::string &rawBytes )
 {
-    std::string tensor;
+    std::size_t elementCount = 1;
     for ( const Dim &d : dims )
     {
-        const std::int64_t v = std::holds_alternative<std::int64_t>( d )
-                                 ? std::get<std::int64_t>( d )
-                                 : 1; // dynamic dims never appear on initializers
-        putInt64Field( tensor, 1, v ); // repeated int64 dims (unpackable per entry is fine too)
+        if ( !std::holds_alternative<std::int64_t>( d ) )
+            throw std::invalid_argument( "ONNX initializer '" + name + "' has a dynamic dimension" );
+        const std::int64_t v = std::get<std::int64_t>( d );
+        if ( v < 0 )
+            throw std::invalid_argument( "ONNX initializer '" + name + "' has a negative dimension" );
+        const std::size_t extent = static_cast<std::size_t>( v );
+        if ( elementCount != 0 && extent > std::numeric_limits<std::size_t>::max() / elementCount )
+            throw std::invalid_argument( "ONNX initializer '" + name + "' dimension product overflows" );
+        elementCount *= extent;
     }
+    const std::size_t bytesPerElement = elementByteSize( elemType );
+    if ( elementCount > std::numeric_limits<std::size_t>::max() / bytesPerElement
+         || rawBytes.size() != elementCount * bytesPerElement )
+        throw std::invalid_argument( "ONNX initializer '" + name + "' raw byte count does not match its shape/type" );
+
+    std::string tensor;
+    for ( const Dim &d : dims )
+        putInt64Field( tensor, 1, std::get<std::int64_t>( d ) ); // repeated int64 dims
     putVarintField( tensor, 2, static_cast<std::uint64_t>( elemType ) );
     putStringField( tensor, 8, name );
     putLengthDelimited( tensor, 9, rawBytes ); // raw_data
@@ -197,7 +232,8 @@ inline std::string rawTensor( const std::string &name, int elemType,
 inline std::string floatRaw( const std::vector<float> &values )
 {
     std::string raw( values.size() * sizeof( float ), '\0' );
-    std::memcpy( raw.data(), values.data(), values.size() * sizeof( float ) );
+    if ( !values.empty() )
+        std::memcpy( raw.data(), values.data(), values.size() * sizeof( float ) );
     return raw;
 }
 
@@ -285,6 +321,8 @@ inline std::string sumDual( const std::vector<Dim> &shape )
 /// Exercises multi-head outputs, differing output ranks and named selection.
 inline std::string dualHead( const std::vector<Dim> &shape )
 {
+    if ( shape.size() != 4 )
+        throw std::invalid_argument( "dualHead requires a rank-4 input shape" );
     return buildModel(
         { node( "Identity", { "x" }, { "logits" } ),
           node( "ReduceMean", { "x" }, { "pooled" },

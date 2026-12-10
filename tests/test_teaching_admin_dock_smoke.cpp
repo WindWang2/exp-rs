@@ -413,7 +413,14 @@ TEST_CASE( "TeachingAdminDock rapid destruction during batch run", "[teaching_ad
         subs->setText( dir.path() );
         out->setText( dir.filePath( QStringLiteral( "out_%1" ).arg( i ) ) );
         btn->click();
-        // Destroy immediately
+        auto *cancelBtn = dock->findChild<QPushButton *>( QStringLiteral( "teachingAdminBatchCancelButton" ) );
+        pumpUntil( [&] { return cancelBtn && cancelBtn->isEnabled() && !btn->isEnabled(); }, 10000 );
+        REQUIRE( cancelBtn != nullptr );
+        REQUIRE( cancelBtn->isEnabled() );
+        REQUIRE_FALSE( btn->isEnabled() );
+        // Destroy only after the batch observably entered its running state.
+        const auto destroyStart = std::chrono::steady_clock::now();
         dock.reset();
+        CHECK( std::chrono::steady_clock::now() - destroyStart < std::chrono::seconds( 20 ) );
     }
 }

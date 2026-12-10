@@ -93,11 +93,35 @@ TEST_CASE( "makeExecutionFingerprintV2 framing is not injectable via delimiters"
   REQUIRE_FALSE( fpInjected == fpHonest );
 
   // Port names carrying framing characters must stay distinct from honest
-  // field boundaries.
+  // field boundaries. The old comparison ran fpPortInject against fpHonest —
+  // a DIFFERENT algorithm version — so the two digests were unequal no matter
+  // how the port was serialized, and the #639 escaping regression could never
+  // be red. First pin the same-version baseline (port content feeds the
+  // fingerprint at all)...
   TaggedDerivationInput portInject = in;
   portInject.fromPort = "output\nin=other@rev=1";
   const auto fpPortInject = makeExecutionFingerprintV2( "rs:op", "1.0", params, { portInject } );
-  REQUIRE_FALSE( fpPortInject == fpHonest );
+  const auto fpSameVersion = makeExecutionFingerprintV2( "rs:op", "1.0", params, { in } );
+  REQUIRE_FALSE( fpPortInject == fpSameVersion );
+
+  // ...then pin the escaping property itself with a true collision pair: if
+  // fromPort were concatenated raw, an embedded "\nin=<other>@rev=1" would
+  // forge a second input entry — bytes identical to the honest two-input
+  // tuple below (sort order: empty toPort first, matching the injection).
+  // With correct JSON-escaped hex framing the digests MUST differ.
+  const AssetId other = AssetId::generate();
+  TaggedDerivationInput portForge = in;
+  portForge.fromPort = QStringLiteral( "output\nin=" ) + other.toString() + QStringLiteral( "@rev=1" );
+  const auto fpForge = makeExecutionFingerprintV2( "rs:op", "1.0", params, { portForge } );
+  TaggedDerivationInput honestA = in;
+  honestA.fromPort = QStringLiteral( "output" );
+  honestA.toPort = QString();
+  TaggedDerivationInput honestB;
+  honestB.assetId = other;
+  honestB.revision = AssetRevision::fromValue( 1 );
+  honestB.toPort = QStringLiteral( "inputA" );
+  const auto fpHonestPair = makeExecutionFingerprintV2( "rs:op", "1.0", params, { honestA, honestB } );
+  REQUIRE_FALSE( fpForge == fpHonestPair );
 
   // Band references with framing characters likewise.
   TaggedDerivationInput bandInject = in;

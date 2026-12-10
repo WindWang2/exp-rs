@@ -12,8 +12,8 @@
 
     T303 (D3): checkpoint adoption publishes rows the current run did not
       grade. That is the durable-resume contract — but the published row
-      must SAY so (`resumed: true`), so a consumer reading the report can
-      tell a fresh grade from an adopted one. (Full verdict-provenance
+      is visible through the report-level `resumed` counter; per-row resumed
+      remains transport-only so report rows stay byte-identical. (Full verdict-provenance
       binding needs a keyed MAC — out of scope, recorded in DECISIONS.)
  ***************************************************************************/
 

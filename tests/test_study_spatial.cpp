@@ -72,11 +72,17 @@ TEST_CASE( "an all-invalid buffer never divides by zero", "[study][spatial][boun
 TEST_CASE( "epsilon gates the changed-pixel count", "[study][spatial][boundary]" )
 {
     const std::vector<float> baseline = { 1.0f, 1.0f };
-    const std::vector<float> run = { 1.05f, 1.15f };
+    // 1.5f - 1.0f == 0.5f exactly in binary floating point: equality is not
+    // a change. 1.25f - 1.0f == 0.25f is strictly inside epsilon either.
+    const std::vector<float> boundaryRun = { 1.5f, 1.25f };
     const auto atBoundary = summarizeBufferDifference(
-        QStringLiteral( "a" ), QStringLiteral( "b" ), baseline.data(), run.data(), 2, 0.05 );
-    // |diff| == epsilon is NOT a change (strictly greater contract).
-    REQUIRE( atBoundary.changedPixels == 1 );
+        QStringLiteral( "a" ), QStringLiteral( "b" ), baseline.data(), boundaryRun.data(), 2, 0.5 );
+    REQUIRE( atBoundary.changedPixels == 0 );
+
+    const std::vector<float> aboveRun = { 1.5f, 1.75f };
+    const auto aboveBoundary = summarizeBufferDifference(
+        QStringLiteral( "a" ), QStringLiteral( "b" ), baseline.data(), aboveRun.data(), 2, 0.5 );
+    REQUIRE( aboveBoundary.changedPixels == 1 );
 }
 
 TEST_CASE( "spatial summary JSON roundtrips and refuses foreign versions",

@@ -4,10 +4,9 @@
 // LCG speckle. Nothing is derived from the code under test.
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/matchers/catch_matchers_floating_point.hpp>
-
 #include "processing/algorithms/registration/multimodal_matcher.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdint>
@@ -330,9 +329,9 @@ TEST_CASE("multimodal: scratch estimate is a deterministic closed form", "[f13][
     MultimodalMatchOptions opt;
     // 512² pair, window 64: fft = 4·64²·16 B; pyramid ≤ 2×(512²+512²)·4 B.
     const double miB = MultimodalMatcher::estimateScratchMiB(512, 512, 512, 512, opt);
-    REQUIRE(miB == Catch::Approx(4.0 * 64 * 64 * 16.0 / (1024 * 1024)
-                                 + (512.0 * 512 + 512.0 * 512) * 4.0 * 2.0 / (1024 * 1024))
-                         .epsilon(1e-9));
+    // Independent closed form: 0.25 MiB of window FFT buffers plus 4.0 MiB
+    // for the two-image pyramid upper bound.
+    REQUIRE(miB == Catch::Approx(4.25).epsilon(1e-9));
 }
 
 TEST_CASE("multimodal: invalid buffers throw, tiny images refuse", "[f13][matcher][negative]")

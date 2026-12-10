@@ -174,7 +174,8 @@ class Tc12DimsAdapter : public sicnu::processing::AtomicAlgorithmAdapter
 /// must stay registered for the duration of the test (unregister at scope end).
 void registerDimsAdapter( sicnu::processing::AtomicAlgorithmRegistry &registry,
                           const std::string &id, unsigned diskReadW, unsigned diskWriteW,
-                          unsigned networkW, unsigned cpuThreads = 0 )
+                          unsigned networkW, unsigned cpuThreads = 0,
+                          unsigned ramMb = 0, unsigned tempDiskMb = 0 )
 {
     sicnu::processing::AlgorithmDescriptor desc;
     desc.id = id;
@@ -188,6 +189,12 @@ void registerDimsAdapter( sicnu::processing::AtomicAlgorithmRegistry &registry,
         desc.agentMetadata.execution["networkWeight"] = networkW;
     if ( cpuThreads > 0 )
         desc.agentMetadata.execution["cpuThreads"] = cpuThreads;
+    if ( ramMb > 0 )
+        desc.agentMetadata.execution["estimatedRamBytes"] =
+          Json::Value( static_cast<Json::UInt64>( static_cast<Json::UInt64>( ramMb ) * 1024ull * 1024ull ) );
+    if ( tempDiskMb > 0 )
+        desc.agentMetadata.execution["temporaryDiskBytes"] =
+          Json::Value( static_cast<Json::UInt64>( static_cast<Json::UInt64>( tempDiskMb ) * 1024ull * 1024ull ) );
     registry.registerAdapter( std::make_shared<Tc12DimsAdapter>( id, desc ) );
 }
 
@@ -465,8 +472,17 @@ TEST_CASE( "Telemetry reports queue wait, run time, cancel latency and counters"
     };
 
     engine.clearExecutors();
-    engine.registerExecutor( "tc12:", []( const JobRequest &,
-                                          sicnu::operators::RSOperatorContext & ) {
+    engine.registerExecutor( "tc12:", []( const JobRequest &req,
+                                          sicnu::operators::RSOperatorContext &context ) {
+        if ( req.algorithmId == "tc12:cancelme" )
+        {
+            for ( int i = 0; i < 400; ++i )
+            {
+                context.throwIfCancelled();
+                QThread::msleep( 5 );
+            }
+            return Json::Value();
+        }
         QThread::msleep( 10 );
         return Json::Value();
     } );
@@ -475,16 +491,22 @@ TEST_CASE( "Telemetry reports queue wait, run time, cancel latency and counters"
     REQUIRE( okTask > 0 );
     REQUIRE( waitForStatus( okTask, { TaskStatus::Completed }, 15000 ) );
 
+    const long cancelTask = center.submitJob( tc12Request( "tc12:cancelme" ) );
+    REQUIRE( cancelTask > 0 );
+    REQUIRE( waitForStatus( cancelTask, { TaskStatus::Running }, 15000 ) );
+    REQUIRE( center.cancelTask( cancelTask ) );
+    REQUIRE( waitForStatus( cancelTask, { TaskStatus::Canceled }, 15000 ) );
+
     const auto after = telemetry.counters();
     auto delta = [&after, &count]( const char *name ) -> uint64_t {
         const auto it = after.find( name );
         const uint64_t now = it == after.end() ? 0 : it->second;
         return now - count( name );
     };
-    REQUIRE( delta( "tasks_submitted" ) == 1 );
+    REQUIRE( delta( "tasks_submitted" ) == 2 );
     REQUIRE( delta( "tasks_completed" ) == 1 );
     REQUIRE( delta( "tasks_failed" ) == 0 );
-    REQUIRE( delta( "tasks_canceled" ) == 0 );
+    REQUIRE( delta( "tasks_canceled" ) == 1 );
 
     const auto events = telemetry.events();
     auto hasEvent = [&events, okTask]( EventKind kind ) {
@@ -510,6 +532,20 @@ TEST_CASE( "Telemetry reports queue wait, run time, cancel latency and counters"
     } );
     REQUIRE( qw != events.end() );
     REQUIRE( qw->valueNanos >= 0 );
+
+    const auto end = std::find_if( events.begin(), events.end(), [&]( const auto &e ) {
+        return e.kind == EventKind::ExecutionEnd && e.taskId == okTask;
+    } );
+    REQUIRE( end != events.end() );
+    REQUIRE( end->valueNanos > 0 );
+
+    const auto cancelled = std::find_if( events.begin(), events.end(), [&]( const auto &e ) {
+        return e.kind == EventKind::Cancelled && e.taskId == cancelTask;
+    } );
+    REQUIRE( cancelled != events.end() );
+    REQUIRE( cancelled->valueNanos > 0 );
+    REQUIRE( cancelled->valueNanos < 10000000000LL ); // inside the bounded 10 s test window
+    REQUIRE( cancelled->subject == "user" );
 
     telemetry.setEnabled( false );
     engine.clearExecutors();
@@ -615,8 +651,60 @@ TEST_CASE( "admissionSnapshot reports the pending bound and all gate families",
 
     center.resetResourceProfileLimits();
     engine.shutdownForTests();
-}
 
+    auto runWeightSnapshotCase = [&]( const std::string &prefix, unsigned activeCpu,
+                                      unsigned candidateCpu, unsigned activeRamMb,
+                                      unsigned candidateRamMb, unsigned activeTempMb,
+                                      unsigned candidateTempMb, unsigned budgetMb,
+                                      const QString &reasonNeedle ) {
+        center.shutdownForTests();
+        center.resetResourceProfileLimits();
+        center.setMaxPendingTasks( 0 );
+        center.setCpuThreadLimit( 4 );
+        center.setTempDiskBudgetMb( 600 );
+        if ( budgetMb > 0 )
+            center.setResourceBudgetMb( budgetMb );
+        auto &registry = sicnu::processing::AtomicAlgorithmRegistry::instance();
+        registerDimsAdapter( registry, prefix + ":active", 0, 0, 0, activeCpu, activeRamMb, activeTempMb );
+        registerDimsAdapter( registry, prefix + ":candidate", 0, 0, 0, candidateCpu,
+                             candidateRamMb, candidateTempMb );
+        sicnu_test::TestGate gate( 5000 );
+        engine.clearExecutors();
+        engine.registerExecutor( prefix + ":", [&gate]( const JobRequest &,
+                                                        sicnu::operators::RSOperatorContext & ) {
+            gate.wait();
+            return Json::Value();
+        } );
+        const long active = center.submitJob( tc12Request( ( prefix + ":active" ).c_str() ) );
+        REQUIRE( active > 0 );
+        REQUIRE( waitForStatus( active, { TaskStatus::Running }, 5000 ) );
+        const auto snap = center.admissionSnapshot(
+          QString::fromStdString( prefix + ":candidate" ), candidateRamMb );
+        CHECK_FALSE( snap.wouldAdmit );
+        CHECK( snap.reason.contains( reasonNeedle ) );
+        gate.open();
+        CHECK( !gate.timedOut() );
+        REQUIRE( waitForStatus( active, { TaskStatus::Completed, TaskStatus::Failed }, 5000 ) );
+        registry.unregisterAdapter( prefix + ":active" );
+        registry.unregisterAdapter( prefix + ":candidate" );
+    };
+
+    SECTION( "cpu thread gate" )
+    {
+        runWeightSnapshotCase( "snapcpu", 3, 2, 0, 0, 0, 0, 0,
+                               QStringLiteral( "Weight admission" ) );
+    }
+    SECTION( "RAM budget gate" )
+    {
+        runWeightSnapshotCase( "snapram", 0, 0, 500, 200, 0, 0, 600,
+                               QStringLiteral( "RAM budget" ) );
+    }
+    SECTION( "temporary disk gate" )
+    {
+        runWeightSnapshotCase( "snapdisk", 0, 0, 0, 0, 500, 200, 0,
+                               QStringLiteral( "Weight admission" ) );
+    }
+}
 TEST_CASE( "Explicit latency-class override wins over the source lane map",
            "[tc12][latency]" )
 {

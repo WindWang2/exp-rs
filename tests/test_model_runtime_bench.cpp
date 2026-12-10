@@ -156,7 +156,10 @@ TEST_CASE( "model runtime benchmark (SICNU_MODEL_BENCH=1)", "[.] [model_bench]" 
   const double warmLoadMs =
     std::chrono::duration<double, std::milli>( std::chrono::steady_clock::now() - warmStart )
       .count();
-  CHECK( warmLoadMs <= coldLoadMs + 50.0 ); // the cached acquire cannot be slower by much
+  // The comparison is benchmark telemetry, not a correctness invariant: CI
+  // scheduler noise may legitimately make either acquire slower. The values
+  // are published in the baseline JSON below instead of being wall-clock
+  // assertions.
 
   // --- Tiled throughput -----------------------------------------------------
   const QString input = dir.filePath( QStringLiteral( "bench-in.tif" ) );

@@ -271,11 +271,17 @@ TEST_CASE( "Compiled chains only name registered operators (source-of-truth)", "
         REQUIRE( plan.suggestedActions.size() == 1 );
         return WorkflowRepairEngine::applyRepairPlan( def, plan );
     }();
+    int inspected = 0;
     for ( const NodeFact &n : healed.nodes )
     {
         if ( !n.nodeId.startsWith( QLatin1String( "adapter_" ) ) )
             continue; // the synthetic fixture nodes carry a placeholder op id
         INFO( "adapter: " << n.nodeId.toStdString() );
         REQUIRE( registered.contains( n.operatorId ) );
+        ++inspected;
     }
+    // Without this count the loop above is vacuous the moment the repair
+    // engine renames (or stops inserting) its adapter node: zero iterations,
+    // zero assertions, green test.
+    REQUIRE( inspected == 1 );
 }

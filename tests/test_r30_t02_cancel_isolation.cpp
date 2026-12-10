@@ -111,7 +111,7 @@ class ScopedCancelRuntime final : public IModelRuntime
         if ( scope->cancelled.load( std::memory_order_relaxed ) )
           terminated.store( true, std::memory_order_relaxed );
       }
-      forwardsEntered += 1;
+      forwardsEntered.fetch_add( 1, std::memory_order_relaxed );
       // Simulated kernel: poll the per-forward terminate bit.
       const auto deadline = std::chrono::steady_clock::now()
                             + std::chrono::milliseconds( m_sleepMs );
@@ -124,7 +124,7 @@ class ScopedCancelRuntime final : public IModelRuntime
             std::lock_guard<std::mutex> lock( scope->activeMutex );
             scope->activeCancelled = nullptr;
           }
-          forwardsTerminated += 1;
+          forwardsTerminated.fetch_add( 1, std::memory_order_relaxed );
           throw std::runtime_error( "inference canceled during the forward pass" );
         }
         std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
@@ -141,8 +141,8 @@ class ScopedCancelRuntime final : public IModelRuntime
       return out;
     }
 
-    int forwardsEntered = 0;
-    int forwardsTerminated = 0;
+    std::atomic<int> forwardsEntered{ 0 };
+    std::atomic<int> forwardsTerminated{ 0 };
 
   private:
     int m_sleepMs = 0;
@@ -167,12 +167,14 @@ class CoarseSleepRuntime final : public IModelRuntime
 
     cv::Mat infer( const cv::Mat &nchw ) override
     {
-      forwardsEntered += 1;
+      forwardsEntered.fetch_add( 1, std::memory_order_relaxed );
       std::this_thread::sleep_for( std::chrono::milliseconds( 200 ) );
+      forwardsCompleted.fetch_add( 1, std::memory_order_relaxed );
       return nchw.clone();
     }
 
     std::atomic<int> forwardsEntered{ 0 };
+    std::atomic<int> forwardsCompleted{ 0 };
 };
 
 ModelInfo cancellationModel( int tile = 32, int sleepUnused = 0 )
@@ -348,26 +350,44 @@ TEST_CASE( "R30-T02: coarse providers keep batch-boundary cancellation",
   REQUIRE_FALSE( raster.isEmpty() );
 
   std::atomic<bool> cancelFlag{ false };
-  bool threwCancelled = false;
-  {
-    TileInferenceEngine engine( model, runtime );
-    RSOperatorContext context;
-    context.setCancelFlag( &cancelFlag );
-    // Pre-cancel: the engine refuses at its first checkpoint and never
-    // enters a forward.
-    cancelFlag.store( true );
+  std::atomic<bool> threwCancelled{ false };
+  std::string failureNote;
+  std::thread runner( [ & ] {
     try
     {
+      TileInferenceEngine engine( model, runtime );
+      RSOperatorContext context;
+      context.setCancelFlag( &cancelFlag );
       engine.run( raster.toStdString(), {},
                   dir.filePath( QStringLiteral( "out.tif" ) ).toStdString(), context );
     }
     catch ( const RSOperatorError &e )
     {
       threwCancelled = e.code() == ErrorCode::Cancelled;
+      failureNote = e.message();
     }
+    catch ( const std::exception &e )
+    {
+      failureNote = e.what();
+    }
+  } );
+
+  // Cancel after the first forward has really started. A coarse provider
+  // cannot interrupt that active forward, but the next tile checkpoint must
+  // stop the run before any second forward begins.
+  for ( int waited = 0; waited < 100 && runtime->forwardsEntered.load() == 0; ++waited )
+    std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
+  if ( runtime->forwardsEntered.load() == 0 )
+  {
+    runner.join();
+    FAIL( "engine never entered a coarse forward: " + failureNote );
   }
-  CHECK( threwCancelled );
-  CHECK( runtime->forwardsEntered.load() == 0 );
+  cancelFlag.store( true );
+  runner.join();
+  INFO( failureNote );
+  CHECK( threwCancelled.load() );
+  CHECK( runtime->forwardsEntered.load() == 1 );
+  CHECK( runtime->forwardsCompleted.load() == 1 );
 }
 
 TEST_CASE( "R30-T02: the bridge is inert for providers without the capability",

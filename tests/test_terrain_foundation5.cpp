@@ -262,7 +262,8 @@ TEST_CASE( "DEM flow accumulation preserves NoData sentinel",
 
   REQUIRE( TerrainFlow::fillDepressions( dem.data(), filled.data(), W, H, nodataVal ) );
   REQUIRE( TerrainFlow::flowDirections( filled.data(), dir.data(), W, H, nodataVal ) );
-  REQUIRE( TerrainFlow::flowAccumulation( dir.data(), acc.data(), W, H ) );
+  REQUIRE( TerrainFlow::flowAccumulation( dir.data(), acc.data(), W, H,
+                                           filled.data(), nodataVal ) );
 
   // NoData cells must retain the NoData sentinel and not become 1.0f ridges
   REQUIRE( dir[2] == nodataVal );

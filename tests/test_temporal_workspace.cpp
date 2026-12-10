@@ -318,6 +318,7 @@ TEST_CASE( "Scene asset binding stores assetId/revision; revision bump changes t
     REQUIRE( bumped.assetId == assetIds.first() );
     REQUIRE( bumped.reusedExisting );
     const auto afterBump = dm.asset( assetIds.first() );
+    REQUIRE( afterBump.has_value() );
     REQUIRE( afterBump->revision().value() == 2 );
 
     inputs.clear();
@@ -566,7 +567,7 @@ TEST_CASE( "STAC datetime range treats a date-only end bound as inclusive",
     CHECK( feb.first().id == QStringLiteral( "on-end" ) );
 }
 
-TEST_CASE( "STAC datetime range rejects malformed bounds instead of treating them as open",
+TEST_CASE( "STAC datetime range ignores malformed bounds with a warning instead of treating them as open",
            "[temporal][stac]" )
 {
     ensureApp();
@@ -593,6 +594,7 @@ TEST_CASE( "STAC datetime range rejects malformed bounds instead of treating the
       filterStacItems( items, QString(), QStringLiteral( "nope/2024-02-28" ), -1, QString(),
                        &warnings );
     REQUIRE_FALSE( warnings.isEmpty() );
+    CHECK( warnings.join( QLatin1Char( ' ' ) ).contains( QStringLiteral( "malformed datetime" ) ) );
     CHECK( garbageStart.size() == items.size() );
 }
 
@@ -978,11 +980,16 @@ TEST_CASE( "Temporal provenance records collection identity, revision, and const
     REQUIRE( dm.notifyExternalContentChange( id1 ) );
     const sicnu::data::InputLineage lineage2 =
         sicnu::data::resolveInputLineageForParams( &dm, params );
+    bool foundScene = false;
     for ( const auto &in : lineage2.inputs )
     {
         if ( in.assetId == id1 )
+        {
+            foundScene = true;
             CHECK( in.revision == sicnu::data::AssetRevision::fromValue( 2 ) );
+        }
     }
+    REQUIRE( foundScene );
 }
 
 // ---------------------------------------------------------------------------

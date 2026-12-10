@@ -50,6 +50,7 @@ QString makeGradientRaster( const QString &path, int w = 64, int h = 48 )
     REQUIRE( driver != nullptr );
     GDALDataset *ds = driver->Create( path.toUtf8().constData(), w, h, 3, GDT_Byte, nullptr );
     REQUIRE( ds != nullptr );
+    REQUIRE( w <= 4096 ); // row below is a fixed 4096-byte stack buffer
     double gt[6] = { 0.0, 1.0, 0.0, static_cast<double>( h ), 0.0, -1.0 };
     ds->SetGeoTransform( gt );
     for ( int band = 1; band <= 3; ++band )
@@ -355,7 +356,20 @@ TEST_CASE( "Service drops canceled requests and dead receivers", "[wb8][preview]
                                 [&]( const AssetPreviewService::Result & ) { ++deadCalls; } );
         doomed->deleteLater();
         QCoreApplication::sendPostedEvents( nullptr, QEvent::DeferredDelete );
-        drainEvents();
+
+        // Do not treat "nothing happened within 300 ms" as proof of the
+        // dead-receiver gate. The worker may still be rendering in that
+        // case. Pending removal happens inside onComputed() BEFORE the
+        // receiver-liveness gate, so reaching zero proves the delivery
+        // decision was actually exercised.
+        QElapsedTimer wait;
+        wait.start();
+        while ( service.pendingRequests() != 0 && !wait.hasExpired( 5000 ) )
+        {
+            QCoreApplication::processEvents( QEventLoop::AllEvents, 10 );
+            QThread::msleep( 1 );
+        }
+        REQUIRE( service.pendingRequests() == 0 );
         REQUIRE( deadCalls == 0 );
     }
 }

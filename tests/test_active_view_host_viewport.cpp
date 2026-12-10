@@ -53,6 +53,7 @@ TEST_CASE( "ActiveViewHost viewport methods manipulate QgsMapCanvas", "[app][act
     const QgsRectangle rect( 100.0, 200.0, 300.0, 400.0 );
     host.setExtent( rect );
     CHECK_FALSE( host.mapCanvasExtent().isEmpty() );
+    CHECK( host.mapCanvasExtent().contains( rect.center() ) );
   }
 
   SECTION( "setCenter updates map canvas center" )

@@ -21,6 +21,7 @@
 #include <ogr_spatialref.h>
 
 #include <cmath>
+#include <sstream>
 #include <string>
 #include <vector>
 

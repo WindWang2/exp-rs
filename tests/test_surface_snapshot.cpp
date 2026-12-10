@@ -177,6 +177,9 @@ std::vector<SnapshotEntry> loadSnapshot()
         {
             INFO("snapshot entry has a wrongly-typed field: " << kRegenHint);
             REQUIRE(entry["name"].isString());
+            REQUIRE(entry["family"].isString());
+            REQUIRE(entry["description"].isString());
+            REQUIRE(entry["inputSchema"].isObject());
         }
         SnapshotEntry e;
         e.name = entry["name"].asString();

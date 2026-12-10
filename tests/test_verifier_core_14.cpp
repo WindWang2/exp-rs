@@ -28,6 +28,7 @@
 
 #include <limits>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace
@@ -257,6 +258,11 @@ TEST_CASE( "verifier14: spec digest is stable and sensitive to real changes", "[
     grid.kind = "artifact_shape";
     grid.title = "output grid matches the declared expectation";
     spec.checks.push_back( grid );
+    VerificationCheck histogram;
+    histogram.id = "metrics.histogram";
+    histogram.kind = "numeric_range";
+    histogram.title = "histogram stays inside the declared envelope";
+    spec.checks.push_back( histogram );
 
     const std::string first = specDigest( spec );
     REQUIRE( first.size() == 64 );
@@ -266,6 +272,8 @@ TEST_CASE( "verifier14: spec digest is stable and sensitive to real changes", "[
     sicnu::verification::VerificationSpec reordered;
     reordered.specId = spec.specId;
     reordered.checks = spec.checks;
+    REQUIRE( reordered.checks.size() == 2 );
+    std::swap( reordered.checks[0], reordered.checks[1] );
     REQUIRE( specDigest( reordered ) == first );
 
     // Changing anything meaningful MUST change it — otherwise the digest is

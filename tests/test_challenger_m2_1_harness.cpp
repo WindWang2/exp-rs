@@ -607,7 +607,11 @@ void testTornJournalRecovery()
             cb.consume = []( const TilePayload & ) {};
             cb.publish = [] {};
             TileRunCancelSource cancel;
-            try { run.execute( cancel, cb ); } catch ( ... ) {}
+            // expected: ChunkCancelled propagates out of execute(); anything
+            // else is a real defect and must fail the test, not vanish.
+            try { run.execute( cancel, cb ); }
+            catch ( const ChunkCancelled & ) {}
+
         }
 
         // Invalidate a line in the MIDDLE of the journal (not the tail)
@@ -689,7 +693,11 @@ void testCorruptTileSelfHealing()
         cb.consume = []( const TilePayload & ) {};
         cb.publish = [] {};
         TileRunCancelSource cancel;
-        try { run.execute( cancel, cb ); } catch ( ... ) {}
+        // expected: ChunkCancelled propagates out of execute(); anything
+        // else is a real defect and must fail the test, not vanish.
+        try { run.execute( cancel, cb ); }
+        catch ( const ChunkCancelled & ) {}
+
     }
 
     // Step 2: Corrupt tile-5.tl on disk (flip payload bytes near the end)

@@ -61,21 +61,12 @@ int sleepMs( long long milliseconds )
     return 0;
 }
 
-#ifdef _WIN32
 std::string numberAsString( unsigned long long value )
 {
     char buffer[ 32 ];
     std::snprintf( buffer, sizeof( buffer ), "%llu", value );
     return buffer;
 }
-#else
-std::string numberAsString( unsigned long long value )
-{
-    char buffer[ 32 ];
-    std::snprintf( buffer, sizeof( buffer ), "%llu", value );
-    return buffer;
-}
-#endif
 
 int spawnSleep( const std::string &milliseconds, const std::string &self )
 {

@@ -478,7 +478,9 @@ TEST_CASE("Projection scales linearly and MCP pagination stays bounded", "[surfa
     int seen = 0;
     int cursor = 0;
     int pages = 0;
-    while (pages < 50)
+    constexpr int kPageLimit = 500;
+    constexpr int kMaxPages = 50;
+    for (; pages < kMaxPages; ++pages)
     {
         s.request(QVariantMap{
             { QStringLiteral("jsonrpc"), QStringLiteral("2.0") },
@@ -486,7 +488,7 @@ TEST_CASE("Projection scales linearly and MCP pagination stays bounded", "[surfa
             { QStringLiteral("method"), QStringLiteral("tools/list") },
             { QStringLiteral("params"), QVariantMap{
                                              { QStringLiteral("includeSchemas"), false },
-                                             { QStringLiteral("limit"), 500 },
+                                             { QStringLiteral("limit"), kPageLimit },
                                              { QStringLiteral("cursor"), cursor } } } });
         REQUIRE(s.lastErrorCode == 0);
         const QVariantMap result = s.lastResponseResult;
@@ -494,13 +496,16 @@ TEST_CASE("Projection scales linearly and MCP pagination stays bounded", "[surfa
         seen += result.value(QStringLiteral("tools")).toList().size();
         const QVariant next = result.value(QStringLiteral("nextCursor"));
         if (!next.isValid() || next.toInt() < 0)
+        {
+            ++pages; // count the terminal page as a page too
             break;
+        }
         cursor = next.toInt();
-        ++pages;
     }
     REQUIRE(total == static_cast<int>(baseCount) + kProbes);
     REQUIRE(seen == total);
-    REQUIRE(pages <= 50); // bounded pagination: ceil((base+2000)/500)
+    REQUIRE(pages == (total + kPageLimit - 1) / kPageLimit);
+    REQUIRE(pages <= kMaxPages); // bounded pagination: ceil((base+2000)/500)
 
     // Lookup of the last probe resolves through findSurfaceTool.
     REQUIRE(findSurfaceTool(probeNames.back()).has_value());

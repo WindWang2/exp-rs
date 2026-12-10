@@ -11,7 +11,6 @@
 //                 throws into nullptr, which would test the wrong branch)
 //     initfail    initialize() returns false           (InitializationFailed)
 //     initthrow   initialize() throws                  (InitializationFailed)
-//     idmismatch  pluginId() disagrees with the manifest (InitializationFailed)
 //
 // The mode is read per call (not cached) so one test process can flip modes
 // between loads without reloading the library.
@@ -62,8 +61,6 @@ class BrokenPlugin : public exprs::PluginV1
 public:
     std::string pluginId() const override
     {
-        if ( brokenMode() == "idmismatch" )
-            return "org.exprs.test.not-the-manifest-id";
         return "org.exprs.test.broken-plugin";
     }
 

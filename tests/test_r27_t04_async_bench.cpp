@@ -126,6 +126,7 @@ namespace
 
   double percentile( std::vector<qint64> v, double p )
   {
+    REQUIRE_FALSE( v.empty() );
     std::sort( v.begin(), v.end() );
     const size_t idx = std::min( v.size() - 1,
                                  static_cast<size_t>( p * ( v.size() - 1 ) ) );

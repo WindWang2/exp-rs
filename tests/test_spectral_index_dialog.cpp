@@ -102,10 +102,19 @@ TEST_CASE( "SpectralIndexDialog band pickers preselect by semantic role", "[spec
   SpectralIndexDialog plainDialog;
   plainDialog.setRasterLayer( plainLayer );
   auto *pNir = plainDialog.findChild<QComboBox *>( QStringLiteral( "spectralIndexNirCombo" ) );
+  auto *pRed = plainDialog.findChild<QComboBox *>( QStringLiteral( "spectralIndexRedCombo" ) );
+  auto *pGreen = plainDialog.findChild<QComboBox *>( QStringLiteral( "spectralIndexGreenCombo" ) );
+  auto *pBlue = plainDialog.findChild<QComboBox *>( QStringLiteral( "spectralIndexBlueCombo" ) );
   auto *pSwir = plainDialog.findChild<QComboBox *>( QStringLiteral( "spectralIndexSwirCombo" ) );
   REQUIRE( pNir != nullptr );
+  REQUIRE( pRed != nullptr );
+  REQUIRE( pGreen != nullptr );
+  REQUIRE( pBlue != nullptr );
   REQUIRE( pSwir != nullptr );
   CHECK( pNir->currentData().toInt() == 0 );
+  CHECK( pRed->currentData().toInt() == 0 );
+  CHECK( pGreen->currentData().toInt() == 0 );
+  CHECK( pBlue->currentData().toInt() == 0 );
   CHECK( pSwir->currentData().toInt() == 0 );
 
   QgsProject::instance()->clear();

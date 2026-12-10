@@ -16,7 +16,6 @@
 #include "agent_ops/repair_approval.h"
 #include "agent_ops/session_surface.h"
 
-#include <filesystem>
 #include <map>
 #include <memory>
 #include <string>
@@ -25,14 +24,6 @@ using namespace sicnu::agent_ops;
 using namespace sicnu::agent_loop;
 
 namespace {
-
-std::string uniqueTemp(const char *tag)
-{
-    auto base = std::filesystem::temp_directory_path() /
-                (std::string("r27_t03_approval_") + tag);
-    std::filesystem::create_directories(base);
-    return base.string();
-}
 
 OpsRunRequest ndviRequest()
 {

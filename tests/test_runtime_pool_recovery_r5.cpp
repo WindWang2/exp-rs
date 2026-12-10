@@ -52,6 +52,7 @@
 #include <csignal>
 #include <filesystem>
 #include <thread>
+#include <vector>
 
 using namespace sicnu::python::isolated;
 
@@ -68,6 +69,20 @@ struct FixtureEnv
 
     explicit FixtureEnv( const char *mode = nullptr, const char *stderrMarker = nullptr )
     {
+        // Capture the prior state of every variable this fixture overrides:
+        // the destructor must restore it, otherwise each case leaks variables
+        // that point INTO THE DELETED temporary directory and silently
+        // redirect any later worker spawn in this process.
+        for ( const char *name : { "SICNU_FAKE_WORKER_PIDFILE", "SICNU_FAKE_WORKER_LOG",
+                                   "SICNU_FAKE_WORKER_MODE", "SICNU_FAKE_WORKER_STDERR" } )
+        {
+            PriorEnv prior;
+            prior.name = QByteArray( name );
+            prior.wasSet = qEnvironmentVariableIsSet( name );
+            prior.value = qgetenv( name );
+            m_priors.push_back( prior );
+        }
+
         logPath = dir.filePath( QStringLiteral( "worker.log" ) );
         qputenv( "SICNU_FAKE_WORKER_PIDFILE", dir.filePath( QStringLiteral( "worker.pid" ) ).toUtf8() );
         qputenv( "SICNU_FAKE_WORKER_LOG", logPath.toUtf8() );
@@ -80,6 +95,26 @@ struct FixtureEnv
         else
             qunsetenv( "SICNU_FAKE_WORKER_STDERR" );
     }
+
+    ~FixtureEnv()
+    {
+        for ( const PriorEnv &prior : m_priors )
+        {
+            if ( prior.wasSet )
+                qputenv( prior.name.constData(), prior.value );
+            else
+                qunsetenv( prior.name.constData() );
+        }
+    }
+
+private:
+    struct PriorEnv
+    {
+        QByteArray name;
+        bool wasSet = false;
+        QByteArray value;
+    };
+    std::vector<PriorEnv> m_priors;
 };
 
 bool waitOn( std::atomic<bool> &flag, int timeoutMs = 45'000 )

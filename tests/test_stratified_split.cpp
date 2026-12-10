@@ -1,8 +1,7 @@
 // Phase 10A review patch — RsClassificationSplit::stratifiedSplit() tests.
 //
-// 1. 100 samples × 3 classes evenly → train 70 / test 30 with class
-//    proportions preserved (≈ 23/23/24 train, 7/7/9 test depending on
-//    rounding of 0.7 × 30 ≈ 21 / 0.3 × 30 ≈ 9).
+// 1. 90 samples × 3 classes evenly (30/30/30) → train about 63 / test 27
+//    with class proportions preserved (about 21 train and 9 test per class).
 // 2. Class with 5 samples → all 5 go to train, none to test; other
 //    classes split normally.
 #include <catch2/catch_test_macros.hpp>
@@ -126,6 +125,8 @@ TEST_CASE( "stratifiedSplit: seed parameter controls determinism and variation",
 {
   cv::Mat X, y;
   makeSyntheticDataset( { { 1, 50 }, { 2, 50 } }, X, y );
+  for ( int r = 0; r < X.rows; ++r )
+    X.at<float>( r, 0 ) = static_cast<float>( r );
 
   const auto split1 = RsClassificationSplit::stratifiedSplit( X, y, 0.7, 42u );
   const auto split2 = RsClassificationSplit::stratifiedSplit( X, y, 0.7, 42u );
@@ -138,6 +139,11 @@ TEST_CASE( "stratifiedSplit: seed parameter controls determinism and variation",
   cv::Mat diff;
   cv::absdiff( split1.trainX, split2.trainX, diff );
   REQUIRE( cv::countNonZero( diff ) == 0 );
+
+  // A different seed must choose a different row subset/order, not merely
+  // preserve the same row count.
+  cv::absdiff( split1.trainX, split3.trainX, diff );
+  REQUIRE( cv::countNonZero( diff ) > 0 );
 }
 
 TEST_CASE( "stratifiedSplit: group-level split assigns whole groups/ROIs to train or test",

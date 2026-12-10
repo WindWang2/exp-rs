@@ -200,10 +200,10 @@ TEST_CASE( "transform between incompatible CRS declarations surfaces TransformFa
   {
     const sicnu::geo::Crs a = sicnu::geo::Crs::fromDatasetInfo( broken );
     const sicnu::geo::Crs b = sicnu::geo::Crs::fromDatasetInfo( other );
-    sicnu::geo::CrsTransform::create( a, b );
+    const sicnu::geo::CrsTransform transform = sicnu::geo::CrsTransform::create( a, b );
     // GDAL may accept this pair via ballpark transformation — allowed, but the
     // diagnostics must say so.
-    SUCCEED( "GDAL provided a (ballpark) transformation path" );
+    CHECK( transform.diagnostics().ballpark );
   }
   catch ( const sicnu::geo::GeoError &error )
   {

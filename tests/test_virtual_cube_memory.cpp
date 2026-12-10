@@ -16,8 +16,10 @@
 #include <atomic>
 #include <cmath>
 #include <limits>
+#include <map>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 using Catch::Approx;
@@ -244,7 +246,14 @@ std::size_t peakRssBytes()
 #endif
     rusage usage;
     getrusage( RUSAGE_SELF, &usage );
+#if defined(__APPLE__)
+    // ru_maxrss units are platform-dependent: bytes on macOS, kilobytes on
+    // Linux. Scaling unconditionally inflated the redline measurement 1024x
+    // on macOS — and the /proc oracle above never runs there.
+    return static_cast<std::size_t>( usage.ru_maxrss );
+#else
     return static_cast<std::size_t>( usage.ru_maxrss ) * 1024ull;
+#endif
 }
 
 /// Disk-backed fixture directory under the build tree, removed on scope exit.
@@ -599,20 +608,47 @@ TEST_CASE( "Concurrent readChunk threads do not corrupt LRU cache or cause UAF (
     auto cube = TemporalCube::open( scenes, cfg );
     REQUIRE( cube != nullptr );
 
+    // Single-threaded baseline for the four quadrants the threads below read.
+    // Compositing is deterministic, so every concurrent read of the same
+    // window must reproduce these values element-for-element; a size-only
+    // check cannot see an LRU eviction handing back another scene's tile
+    // (right shape, wrong content).
+    std::map<std::pair<int, int>, std::vector<float>> baseline;
+    for ( const int qx : { 0, 256 } )
+        for ( const int qy : { 0, 256 } )
+        {
+            baseline[{ qx, qy }] = cube->readChunk( qx, qy, 128, 128, 0, 1 );
+            REQUIRE( baseline[{ qx, qy }].size() == 128 * 128 );
+        }
+
     std::atomic<bool> failed{ false };
     std::vector<std::thread> threads;
     threads.reserve( 4 );
     for ( int t = 0; t < 4; ++t )
     {
-        threads.emplace_back( [&cube, &failed, t]() {
+        threads.emplace_back( [&cube, &failed, &baseline, t]() {
             for ( int iter = 0; iter < 20; ++iter )
             {
                 const int x = ( ( iter + t ) % 2 ) * 256;
                 const int y = ( ( iter + t ) / 2 % 2 ) * 256;
                 auto chunk = cube->readChunk( x, y, 128, 128, 0, 1 );
-                if ( chunk.size() != 128 * 128 )
+                const std::vector<float> &expected = baseline.at( { x, y } );
+                if ( chunk.size() != expected.size() )
                 {
                     failed.store( true );
+                }
+                else
+                {
+                    for ( std::size_t i = 0; i < chunk.size(); ++i )
+                    {
+                        const float actual = chunk[i];
+                        const float want = expected[i];
+                        if ( actual != want && !( std::isnan( actual ) && std::isnan( want ) ) )
+                        {
+                            failed.store( true );
+                            break;
+                        }
+                    }
                 }
                 auto series = cube->extractPixelSeries( x, y );
                 if ( series.empty() )

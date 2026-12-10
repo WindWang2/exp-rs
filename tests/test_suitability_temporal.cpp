@@ -348,7 +348,7 @@ TEST_CASE( "temporal seasonality grades observed seasons from scenes and facts",
     REQUIRE( withUnknown.level == SuitabilityLevel::Unsuitable );
 }
 
-TEST_CASE( "assessor emits the full ten-criteria report in canonical order", "[suitability][temporal]" )
+TEST_CASE( "assessor emits the full eleven-criteria report in canonical order", "[suitability][temporal]" )
 {
     // A fully-answered subject: AOI covered by two in-window summer scenes
     // (density above the minimum, so nothing sits Marginal), carrying

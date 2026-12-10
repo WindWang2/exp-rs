@@ -822,6 +822,17 @@ TEST_CASE( "detection ensemble publishes an empty product when no member detects
   REQUIRE_NOTHROW( result = sicnu::operators::runtime::runModelInference( request, context ) );
   CHECK( result.payload["detections"].asUInt64() == 0 );
 
+  // features.empty() alone cannot distinguish "published product with zero
+  // detections" from "readDetectionVector failed to open anything". Pin the
+  // container first: the GeoPackage must exist, open as vector, and carry
+  // exactly one layer even when that layer has no features.
+  REQUIRE( QFile::exists( output ) );
+  GDALDatasetH productDs = GDALOpenEx( output.toUtf8().constData(), GDAL_OF_VECTOR,
+                                       nullptr, nullptr, nullptr );
+  REQUIRE( productDs != nullptr );
+  CHECK( GDALDatasetGetLayerCount( productDs ) == 1 );
+  GDALClose( productDs );
+
   const std::vector<VectorFeature> features = readDetectionVector( output );
   CHECK( features.empty() );
   // No residue anywhere in the output directory.

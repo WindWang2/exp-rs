@@ -6,7 +6,7 @@
 //    is the nadir BRF in the MODIS literature); both kernels are reciprocal
 //    (symmetric under sun↔view swap); the geometric kernel is positive at
 //    the hotspot and negative at large phase angles.
-//  * Scripted/hand reference values: k_vol(30°,0°,·) = −0.03151 and the
+//  * Scripted/hand reference values: k_vol(30°,0°,·) = −0.0314429 and the
 //    k_geo references below were computed with an independent scripted
 //    implementation of the published formulas (outside this codebase's
 //    production code), plus in-comment hand derivations.
@@ -68,8 +68,8 @@ TEST_CASE( "hand-computed kernel reference values", "[brdf]" )
 {
     // k_vol(30°, 0°, ·): cosξ = cos30° = 0.86603, ξ = 0.52360 rad
     //   ((π/2 − 0.52360)·0.86603 + sin 0.52360) / (cos30° + 1) − π/4
-    //   = (1.04720·0.86603 + 0.50000)/1.86603 − 0.78540 = −0.03151
-    CHECK( rossThick( 30.0, 0.0, 0.0 ) == Catch::Approx( -0.03151 ).margin( 1e-4 ) );
+    //   = (1.04720·0.86603 + 0.50000)/1.86603 − 0.78540 = −0.0314429
+    CHECK( rossThick( 30.0, 0.0, 0.0 ) == Catch::Approx( -0.0314429 ).margin( 1e-6 ) );
 
     // k_vol(40°, 30°, 0°): independent reference (scripted implementation of
     //   the published formula, computed outside the production code):

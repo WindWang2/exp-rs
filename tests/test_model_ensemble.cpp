@@ -35,7 +35,9 @@
 #include <cmath>
 #include <iostream>
 #include <atomic>
+#include <limits>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -157,6 +159,28 @@ struct RegistryReset
     ~RegistryReset() { ModelRuntimeRegistry::instance().releaseAll(); }
 };
 
+/// Restore an environment variable even when an assertion or exception
+/// unwinds the case; leakage otherwise changes later tests' block geometry.
+struct EnvVarGuard
+{
+    explicit EnvVarGuard( const char *name, const char *value )
+        : m_name( name ), m_hadValue( qEnvironmentVariableIsSet( name ) ),
+          m_oldValue( qgetenv( name ) )
+    {
+      qputenv( name, value );
+    }
+    ~EnvVarGuard()
+    {
+      if ( m_hadValue )
+        qputenv( m_name.constData(), m_oldValue );
+      else
+        qputenv( m_name.constData(), "" );
+    }
+    QByteArray m_name;
+    bool m_hadValue;
+    QByteArray m_oldValue;
+};
+
 /// Single-member manifest document (artifact = the committed fixture).
 Json::Value memberManifest( const std::string &name, const std::string &framework )
 {
@@ -188,7 +212,8 @@ void registerMember( const std::string &name, const std::string &framework,
 void registerEnsemble( const QTemporaryDir &dir, const std::string &ensembleName,
                        double weightA = 1.0, double weightB = 1.0,
                        const std::string &combination = std::string(),
-                       const std::string &uncertainty = std::string() )
+                       const std::string &uncertainty = std::string(),
+                       int maxConcurrentMembers = 0 )
 {
   Json::Value json( Json::objectValue );
   json["name"] = ensembleName;
@@ -209,6 +234,8 @@ void registerEnsemble( const QTemporaryDir &dir, const std::string &ensembleName
     ensemble["combination"] = combination;
   if ( !uncertainty.empty() )
     ensemble["uncertainty"] = uncertainty;
+  if ( maxConcurrentMembers > 0 )
+    ensemble["max_concurrent_members"] = maxConcurrentMembers;
 
   std::string error;
   const bool ok = ModelCatalog::instance().registerManifestJson(
@@ -445,6 +472,14 @@ TEST_CASE( "ensemble manifests parse with the contract vocabulary",
     const std::vector<std::string> issues = issuesFor( json );
     REQUIRE_FALSE( issues.empty() );
     CHECK( issues.front().find( "weight" ) != std::string::npos );
+
+    // The finite-value guard itself needs a genuinely non-finite weight;
+    // 1e300 above is finite and only exercises the upper-bound branch.
+    sicnu::operators::ModelEnsembleContract direct;
+    direct.members = { { "m1", std::numeric_limits<double>::infinity() },
+                       { "m2", 1.0 } };
+    const std::string directIssue = direct.validate();
+    CHECK( directIssue.find( "finite value" ) != std::string::npos );
   }
 
   SECTION( "unknown ensemble keys are refused (closed vocabulary)" )
@@ -609,10 +644,22 @@ TEST_CASE( "weighted_vote resolves ties to the lowest class and honors weights",
     Json::writeString( Json::StreamWriterBuilder(), json ),
     dir.filePath( QStringLiteral( "vote/model.json" ) ).toStdString(), &error ) );
 
-  // Two-band raster: band 1 = 1, band 2 = 3.
+  Json::Value tieJson = json;
+  tieJson["name"] = "ens-vote-tie";
+  tieJson["ensemble"]["members"][0]["weight"] = 1.0;
+  tieJson["ensemble"]["members"][1]["weight"] = 1.0;
+  REQUIRE( ModelCatalog::instance().registerManifestJson(
+    Json::writeString( Json::StreamWriterBuilder(), tieJson ),
+    dir.filePath( QStringLiteral( "vote-tie/model.json" ) ).toStdString(), &error ) );
+
+  // Two-band raster: most pixels are [1,3] (members vote opposite classes);
+  // the top-left block is [1,1] (both members resolve their internal tie to
+  // class 0, a single-win agreement=1.0 pixel).
   const QString input = dir.filePath( QStringLiteral( "vote_input.tif" ) );
   sicnu::testing::RsSyntheticRasterBuilder builder( 16, 16, 2, GDT_Float32 );
   builder.withConstantValue( 1, 1.0f ).withConstantValue( 2, 3.0f );
+  builder.withRect( 1, 0, 0, 4, 4, 1.0f );
+  builder.withRect( 2, 0, 0, 4, 4, 1.0f );
   builder.withCrs( QStringLiteral( "EPSG:4326" ) ).writeToDisk( input );
   const QString output = dir.filePath( QStringLiteral( "vote_out.tif" ) );
 
@@ -631,6 +678,26 @@ TEST_CASE( "weighted_vote resolves ties to the lowest class and honors weights",
   REQUIRE( ok );
   CHECK( agreement == Catch::Approx( 191.0f ).margin( 1e-3f ) );
   CHECK( rasterBandCount( output ) == 2 );
+
+  // Equal weights make the opposing votes a true ensemble tie: the lowest
+  // class wins. The [1,1] block makes both members pick class 0, exposing the
+  // agreement=1.0 quantization as 254 (never the 255 NoData sentinel).
+  const QString tieOutput = dir.filePath( QStringLiteral( "vote_tie_out.tif" ) );
+  ModelExecutionRequest tieRequest =
+    rasterRequest( input.toStdString(), tieOutput.toStdString(), "ens-vote-tie" );
+  REQUIRE_NOTHROW( sicnu::operators::runtime::runModelInference( tieRequest, context ) );
+  const float tieLabel = readPixel( tieOutput, 1, 8, 8, &ok );
+  REQUIRE( ok );
+  CHECK( tieLabel == 0.0f );
+  const float tieAgreement = readPixel( tieOutput, 2, 8, 8, &ok );
+  REQUIRE( ok );
+  CHECK( tieAgreement == Catch::Approx( 127.0f ).margin( 1e-3f ) );
+  const float unanimousLabel = readPixel( tieOutput, 1, 2, 2, &ok );
+  REQUIRE( ok );
+  CHECK( unanimousLabel == 0.0f );
+  const float unanimousAgreement = readPixel( tieOutput, 2, 2, 2, &ok );
+  REQUIRE( ok );
+  CHECK( unanimousAgreement == Catch::Approx( 254.0f ).margin( 1e-3f ) );
 }
 
 TEST_CASE( "weighted_vote writes the NoData sentinel into the agreement band",
@@ -708,20 +775,32 @@ TEST_CASE( "ensemble failures are atomic — no partial output, no residue",
            "[models][ensemble][failure]" )
 {
   RegistryReset reset;
-  // Member B's provider fails to load → the ensemble must fail BEFORE any
-  // output exists.
+  // Member B fails inside infer(), after member A has produced a staged stack.
+  // The one-member execution budget makes that staging order deterministic.
   const ScaleProviderGuard guardA( "ensfw-a", 2.0 );
   ModelRuntimeRegistry::instance().registerProvider(
     "ensfw-b",
-    []( const ModelInfo &, const ModelHardwareCapabilities &, std::string *error ) -> ModelRuntimePtr {
-      if ( error )
-        *error = "member-b load failure (injected)";
-      return nullptr;
+    []( const ModelInfo &model, const ModelHardwareCapabilities &, std::string * ) -> ModelRuntimePtr {
+      const std::string artifact = model.resolvedArtifactPath;
+      struct Throwing final : IModelRuntime
+      {
+        explicit Throwing( std::string artifact ) : m_artifact( std::move( artifact ) ) {}
+        cv::Mat infer( const cv::Mat & ) override
+        {
+          throw std::runtime_error( "member-b inference failure (injected)" );
+        }
+        std::string framework() const override { return "ensfw-b"; }
+        std::string backendName() const override { return "throwing"; }
+        std::string deviceName() const override { return "cpu"; }
+        std::string artifactPath() const override { return m_artifact; }
+        std::string m_artifact;
+      };
+      return std::make_shared<Throwing>( artifact );
     } );
   QTemporaryDir dir;
   registerMember( "member-a", "ensfw-a", dir );
   registerMember( "member-b", "ensfw-b", dir );
-  registerEnsemble( dir, "ens-fail", 1.0, 1.0, std::string(), "none" );
+  registerEnsemble( dir, "ens-fail", 1.0, 1.0, std::string(), "none", 1 );
 
   const QString input = writeConstantRaster( dir, "input.tif", 16, 2, 10.0f );
   const QString output = dir.filePath( QStringLiteral( "never.tif" ) );
@@ -871,26 +950,43 @@ TEST_CASE( "combine pass handles multi-block and tail blocks with an identical p
   registerMember( "member-b", "ensfw-b", dir );
   registerEnsemble( dir, "ens-blocks", 1.0, 1.0, std::string(), "variance" );
 
-  // 16x16 constant raster; the shrunken budget forces rowsPerBlock=1, so the
+  // 16x16 ramp raster; the shrunken budget forces rowsPerBlock=1, so the
   // pass runs 16 single-row blocks and the row-band channel offsets are
   // exercised on every iteration (the last block is the tail).
-  const QString input = writeConstantRaster( dir, "input.tif", 16, 2, 10.0f );
+  const QString input = dir.filePath( QStringLiteral( "input.tif" ) );
+  sicnu::testing::RsSyntheticRasterBuilder builder( 16, 16, 2, GDT_Float32 );
+  builder.withRampPattern( 1, 1.0f, 2.0f );
+  builder.withRampPattern( 2, 101.0f, 102.0f );
+  builder.withCrs( QStringLiteral( "EPSG:4326" ) ).writeToDisk( input );
   const QString output = dir.filePath( QStringLiteral( "blocks.tif" ) );
 
-  qputenv( "SICNU_ENSEMBLE_BLOCK_VALUES", "8" ); // 8 floats << members*channels*width
+  const EnvVarGuard blockBudget( "SICNU_ENSEMBLE_BLOCK_VALUES", "8" ); // 8 floats << members*channels*width
   ModelExecutionRequest request = rasterRequest( input.toStdString(), output.toStdString(), "ens-blocks" );
   RSOperatorContext context;
   ModelExecutionResult result;
   REQUIRE_NOTHROW( result = sicnu::operators::runtime::runModelInference( request, context ) );
-  qputenv( "SICNU_ENSEMBLE_BLOCK_VALUES", "" );
 
+  const auto ramp = []( float minValue, float maxValue, int x, int y ) {
+    const float t = static_cast<float>( y * 16 + x ) / 255.0f;
+    return minValue + t * ( maxValue - minValue );
+  };
+  const auto expectedMean = [&ramp]( float minValue, float maxValue, int x, int y ) {
+    const float inputValue = ramp( minValue, maxValue, x, y );
+    return ( inputValue * 2.0f + inputValue * 0.5f ) / 2.0f;
+  };
   bool ok = false;
-  const float v = readPixel( output, 1, 2, 15, &ok ); // last row, tail block
+  CHECK( readPixel( output, 1, 2, 15, &ok ) == Catch::Approx( expectedMean( 1.0f, 2.0f, 2, 15 ) ).margin( 1e-4f ) );
   REQUIRE( ok );
-  CHECK( v == Catch::Approx( 12.5f ).margin( 1e-4f ) );
-  const float unc = readPixel( output, 3, 2, 15, &ok );
+  CHECK( readPixel( output, 2, 2, 15, &ok ) == Catch::Approx( expectedMean( 101.0f, 102.0f, 2, 15 ) ).margin( 1e-3f ) );
   REQUIRE( ok );
-  CHECK( unc == Catch::Approx( 56.25f ).margin( 1e-3f ) );
+  CHECK( readPixel( output, 1, 9, 7, &ok ) == Catch::Approx( expectedMean( 1.0f, 2.0f, 9, 7 ) ).margin( 1e-4f ) );
+  REQUIRE( ok );
+  CHECK( readPixel( output, 2, 9, 7, &ok ) == Catch::Approx( expectedMean( 101.0f, 102.0f, 9, 7 ) ).margin( 1e-3f ) );
+  REQUIRE( ok );
+  const float varianceInput = ramp( 1.0f, 2.0f, 2, 15 );
+  CHECK( readPixel( output, 3, 2, 15, &ok )
+         == Catch::Approx( 0.5625f * varianceInput * varianceInput ).margin( 1e-3f ) );
+  REQUIRE( ok );
   CHECK( result.rasterStats.outHeight == 16 );
 }
 

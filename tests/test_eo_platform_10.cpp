@@ -539,6 +539,9 @@ class ChangeStackRuntime final : public IModelRuntime
       ( void )outputNames;
       for ( const auto &nt : inputs )
         fedNames.push_back( nt.first );
+      // front() on an empty inputs vector is UB — fail the test explicitly
+      // instead of reading past the end.
+      REQUIRE( !inputs.empty() );
       const TensorBlob &first = inputs.front().second;
       const std::int64_t B = first.shape[0];
       const std::int64_t H = first.shape[2];

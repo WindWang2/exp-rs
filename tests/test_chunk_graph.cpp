@@ -109,8 +109,8 @@ TEST_CASE( "buildTileGrid typed-refuses int overflow instead of wrapping (#1056)
     REQUIRE_THROWS_AS( ( buildTileGrid( 1000, 700, 256, 256, -1, 1 ) ), std::invalid_argument );
     REQUIRE_THROWS_AS( ( buildTileGrid( 1000, 700, 256, 256, 0, 0 ) ), std::invalid_argument );
 
-    // The largest in-domain grid still works: 1px tiles over a 65535px raster
-    // (cols*rows = 65535^0 ... keep it int-safe) — sanity: boundary values.
+    // The largest in-domain grid still works: 1px tiles over a 65535px-wide
+    // one-row raster (65535 tiles, comfortably int-safe) — sanity: boundary values.
     const auto tiles = buildTileGrid( 65535, 1, 1, 1, 0, 1 );
     REQUIRE( tiles.size() == 65535 );
     REQUIRE( tiles.back().totalTiles == 65535 );
@@ -124,11 +124,20 @@ TEST_CASE( "BoundedChunkQueue enforces capacity (backpressure)", "[chunk][queue]
     REQUIRE( q.push( 2 ) );
 
     std::atomic<bool> thirdPushed{ false };
+    std::atomic<bool> pusherInsidePush{ false };
     std::thread pusher( [&] {
+        pusherInsidePush = true; // visible BEFORE the blocking push call
         thirdPushed = q.push( 3 );
     } );
-    // Give the pusher a moment: it must be BLOCKED on the bounded queue.
-    std::this_thread::sleep_for( std::chrono::milliseconds( 50 ) );
+    // Wait until the pusher has actually entered push() — otherwise a
+    // starved thread (never scheduled inside the fixed sleep) makes even an
+    // unbounded queue look "bounded". Only then is the negative observation
+    // meaningful.
+    const auto gateDeadline = std::chrono::steady_clock::now() + std::chrono::seconds( 5 );
+    while ( !pusherInsidePush.load() && std::chrono::steady_clock::now() < gateDeadline )
+        std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
+    REQUIRE( pusherInsidePush.load() );
+    std::this_thread::sleep_for( std::chrono::milliseconds( 100 ) );
     REQUIRE( thirdPushed.load() == false );
     int v = 0;
     REQUIRE( q.pop( v ) );
@@ -191,8 +200,8 @@ TEST_CASE( "ChunkPipeline preserves tile order through stages", "[chunk][pipelin
     ChunkPipeline::Config cfg;
     cfg.queueCapacity = 2;
     ChunkPipeline pipeline(
-        []( TilePayload &out ) {
-            static int next = 0;
+        [next = 0]( TilePayload &out ) mutable {
+            // init-capture: fresh zero per pipeline — a function-local static would survive section re-entry
             const int total = 64;
             if ( next >= total )
                 return false;
@@ -227,8 +236,8 @@ TEST_CASE( "ChunkPipeline stages transform payloads and can filter", "[chunk][pi
     std::mutex sumsMutex;
 
     ChunkPipeline pipeline(
-        []( TilePayload &out ) {
-            static int next = 0;
+        [next = 0]( TilePayload &out ) mutable {
+            // init-capture: fresh zero per pipeline — a function-local static would survive section re-entry
             if ( next >= 8 )
                 return false;
             const bool even = next % 2 == 0;
@@ -267,8 +276,8 @@ TEST_CASE( "ChunkPipeline propagates stage failure without deadlock", "[chunk][p
     ChunkPipeline::Config cfg;
     cfg.queueCapacity = 1;
     ChunkPipeline pipeline(
-        []( TilePayload &out ) {
-            static int next = 0;
+        [next = 0]( TilePayload &out ) mutable {
+            // init-capture: fresh zero per pipeline — a function-local static would survive section re-entry
             if ( next >= 1000 )
                 return false;
             out = makePayload( baseSpec( next++, 1000 ), 1.0f );
@@ -312,8 +321,8 @@ TEST_CASE( "ChunkPipeline consumer abort cancels the stream", "[chunk][pipeline]
     ChunkPipeline::Config cfg;
     cfg.queueCapacity = 1;
     ChunkPipeline pipeline(
-        []( TilePayload &out ) {
-            static int next = 0;
+        [next = 0]( TilePayload &out ) mutable {
+            // init-capture: fresh zero per pipeline — a function-local static would survive section re-entry
             if ( next >= 1000 )
                 return false;
             out = makePayload( baseSpec( next++, 1000 ), 1.0f );
@@ -364,8 +373,8 @@ TEST_CASE( "ChunkPipeline reports progress against totalTiles", "[chunk][pipelin
     ChunkPipeline::Config cfg;
     cfg.queueCapacity = 2;
     ChunkPipeline pipeline(
-        []( TilePayload &out ) {
-            static int next = 0;
+        [next = 0]( TilePayload &out ) mutable {
+            // init-capture: fresh zero per pipeline — a function-local static would survive section re-entry
             if ( next >= 32 )
                 return false;
             out = makePayload( baseSpec( next++, 32 ), 1.0f );

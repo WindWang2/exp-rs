@@ -42,8 +42,9 @@ TEST_CASE( "sidecar names derive from the stem with the PAM full-name exception"
         // scene.2020.v2.shp → scene.2020.v2.dbf (the FULL stem, not the
         // first-segment name).
         const QString shp = dir.filePath( QStringLiteral( "scene.2020.v2.shp" ) );
-        CHECK( ArtifactGC::sidecarPathForMain( shp, QStringLiteral( ".dbf" ) )
-               == dir.filePath( QStringLiteral( "scene.2020.v2.dbf" ) ) );
+        const QString dbf = ArtifactGC::sidecarPathForMain( shp, QStringLiteral( ".dbf" ) );
+        CHECK( dbf == dir.filePath( QStringLiteral( "scene.2020.v2.dbf" ) ) );
+        CHECK( QFileInfo( dbf ).absolutePath() == QFileInfo( shp ).absolutePath() );
         // .shp.xml rides the stem as a whole suffix.
         CHECK( ArtifactGC::sidecarPathForMain( shp, QStringLiteral( ".shp.xml" ) )
                == dir.filePath( QStringLiteral( "scene.2020.v2.shp.xml" ) ) );

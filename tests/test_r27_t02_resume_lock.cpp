@@ -119,7 +119,17 @@ struct LockCrashChild
         const char *readyFile = std::getenv( "SICNU_R27T02_READY_FILE" );
         if ( !root || !state )
             std::_Exit( 64 );
-        const int k = std::atoi( armed );
+        int k = 0;
+        for ( const char *p = armed; *p; ++p )
+        {
+            if ( *p < '0' || *p > '9' )
+                std::_Exit( 65 ); // harness protocol error, not a mid-run crash
+            k = k * 10 + ( *p - '0' );
+            if ( k > 64 )
+                std::_Exit( 65 );
+        }
+        if ( k <= 0 )
+            std::_Exit( 65 );
 
         ResumableTileRun::Config cfg;
         cfg.scratchRoot = root;

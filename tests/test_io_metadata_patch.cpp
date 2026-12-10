@@ -26,6 +26,10 @@ using Catch::Approx;
 #include <mutex>
 #include <string>
 
+#ifndef _WIN32
+#include <unistd.h>
+#endif
+
 namespace fs = std::filesystem;
 
 using namespace sicnu::geo;
@@ -186,6 +190,10 @@ TEST_CASE( "applyMetadataPatch refuses invalid batches before opening for update
 
 TEST_CASE( "applyMetadataPatch refuses read-only media with a typed error", "[io][metadata_patch][negative]" )
 {
+#ifndef _WIN32
+  if ( ::geteuid() == 0 )
+    SKIP( "running as root: file permission bits are not enforced" );
+#endif
   const std::string dir = scratch( "readonly" );
   const std::string tif = makeRaster( dir, "grid.tif" );
   std::filesystem::permissions( fs::u8path( tif ), fs::perms::owner_read | fs::perms::group_read | fs::perms::others_read );

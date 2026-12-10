@@ -493,7 +493,9 @@ TEST_CASE( "concurrent readers of one resource share the origin fetch",
 
   const std::string cachedPath = RemoteRangeCache::cachedPath( server.url() );
   // Telemetry counters are process-cumulative: diff around this test's reads.
-  const std::uint64_t fetchedBefore = RemoteRangeCache::telemetryJson()["bytes_fetched"].asUInt64();
+  const Json::Value telemetryBefore = RemoteRangeCache::telemetryJson();
+  const std::uint64_t fetchedBefore = telemetryBefore["bytes_fetched"].asUInt64();
+  const std::uint64_t dedupBefore = telemetryBefore["dedup_hits"].asUInt64();
 
   // The expected window bytes, from the local file.
   std::vector<double> expected;
@@ -508,7 +510,7 @@ TEST_CASE( "concurrent readers of one resource share the origin fetch",
   // worth of blocks, and every reader must see identical, correct bytes.
   constexpr int kReaders = 4;
   std::vector<std::vector<double>> results( kReaders );
-  std::vector<bool> ok( kReaders, false );
+  std::vector<char> ok( kReaders, 0 );
   {
     std::vector<std::thread> readers;
     for ( int i = 0; i < kReaders; ++i )
@@ -550,11 +552,12 @@ TEST_CASE( "concurrent readers of one resource share the origin fetch",
   // the bound must reject a no-dedup run (~4× ≈ 1.05 MB) while leaving the
   // dedup run generous headroom.
   const std::uint64_t windowBlockBytes = 4ull * 64 * 1024; // 256×256 Float32 ≤ 4 blocks
-  CHECK( fetchedBytes < windowBlockBytes * 2 );
+  const std::uint64_t slack = 32ull * 1024; // per-open metadata/IFD round trips
+  CHECK( fetchedBytes < windowBlockBytes + slack );
   // The byte bound above is the dedup proof; also count the mechanism
   // directly (waiters that found the concurrent fetch's results cached).
-  INFO( "dedup hits this file so far=" << telemetry["dedup_hits"].asUInt64() );
-  CHECK( telemetry["dedup_hits"].asUInt64() > 0 );
+  INFO( "dedup hits this test=" << telemetry["dedup_hits"].asUInt64() - dedupBefore );
+  CHECK( telemetry["dedup_hits"].asUInt64() > dedupBefore );
 }
 
 TEST_CASE( "adjacent and overlapping window reads stay byte-correct and pay once",
@@ -1161,6 +1164,7 @@ TEST_CASE( "concurrent disk publishes all land with no temp residue",
 
   InstalledDiskStore store( diskDir, 16ull * 1024 * 1024 );
   REQUIRE( RangeDiskBlockStore::enabled() );
+  const std::uint64_t putsBefore = RangeDiskBlockStore::stats().puts;
 
   std::vector<std::thread> publishers;
   for ( int i = 0; i < kPublishers; ++i )
@@ -1173,7 +1177,7 @@ TEST_CASE( "concurrent disk publishes all land with no temp residue",
   for ( std::thread &publisher : publishers )
     publisher.join();
 
-  CHECK( RangeDiskBlockStore::stats().puts == static_cast<std::uint64_t>( kPublishers ) );
+  CHECK( RangeDiskBlockStore::stats().puts - putsBefore == static_cast<std::uint64_t>( kPublishers ) );
   for ( int i = 0; i < kPublishers; ++i )
   {
     std::vector<unsigned char> got;

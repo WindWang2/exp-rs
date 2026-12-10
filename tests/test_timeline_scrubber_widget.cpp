@@ -3,6 +3,8 @@
 // (100 slice switches < 1600 ms), all headless (QT_QPA_PLATFORM=offscreen).
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
+#include <catch2/reporters/catch_reporter_event_listener.hpp>
+#include <catch2/reporters/catch_reporter_registrars.hpp>
 
 #include "app/widgets/timeline_scrubber_widget.h"
 
@@ -11,11 +13,16 @@
 #include <QMouseEvent>
 #include <QThread>
 
+#include "sicnu_test_time_budget.h"
+#include "support/qt_lifecycle.h"
+
 #include <chrono>
 #include <string>
 #include <vector>
 
 using sicnu::gui::TimelineScrubberWidget;
+
+CATCH_REGISTER_LISTENER( sicnu::test::qtlifecycle::TeardownListener )
 
 namespace
 {
@@ -30,9 +37,7 @@ char *appArgv[] = { appArgv0, nullptr };
 
 QApplication &ensureApp()
 {
-    if ( !QApplication::instance() )
-        new QApplication( appArgc(), appArgv );
-    return *qobject_cast<QApplication *>( QApplication::instance() );
+    return *sicnu::test::qtlifecycle::heapQApplication( appArgc(), appArgv );
 }
 
 struct SignalLog
@@ -189,5 +194,5 @@ TEST_CASE( "Sixty-fps redline: 100 slice switches stay under 1600 ms",
                                     std::chrono::high_resolution_clock::now() - start )
                                     .count();
     INFO( "elapsed ms: " << elapsedMs );
-    REQUIRE( elapsedMs < 1600 ); // average frame < 16 ms (D16 §G)
+    REQUIRE( elapsedMs < sicnu::testsupport::wallClockBudgetMs( 1600 ) ); // average frame < 16 ms (D16 §G)
 }

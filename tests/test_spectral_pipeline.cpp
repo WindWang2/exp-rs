@@ -14,6 +14,8 @@
 
 #include <json/json.h>
 
+#include <gdal.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -75,7 +77,7 @@ std::vector<float> simplexPixels()
     return pixels;
 }
 
-QString writeSimplexRaster(const QString &path)
+QString writeSimplexRaster(const QString &path, bool withWavelengths = false)
 {
     const std::vector<float> pixels = simplexPixels();
     std::vector<std::vector<float>> bands(3, std::vector<float>(8, 0.0f));
@@ -86,6 +88,16 @@ QString writeSimplexRaster(const QString &path)
     QString err;
     if (!writeGdalOutput(path, 8, 1, bands, gt, "EPSG:32648", &err))
         return err;
+    if (withWavelengths)
+    {
+        GDALDatasetH ds = GDALOpen(path.toUtf8().constData(), GA_Update);
+        if (!ds)
+            return QStringLiteral("GDALOpen for wavelength metadata failed");
+        const char *values[3] = {"500", "600", "700"};
+        for (int b = 0; b < 3; ++b)
+            GDALSetMetadataItem(GDALGetRasterBand(ds, b + 1), "WAVELENGTH", values[b], nullptr);
+        GDALClose(ds);
+    }
     return {};
 }
 
@@ -208,20 +220,20 @@ TEST_CASE("Reference seam refuses disjoint wavelength ranges and ambiguous input
     QTemporaryDir tmp;
     REQUIRE(tmp.isValid());
     const QString inputPath = tmp.path() + "/scene.tif";
-    REQUIRE(writeSimplexRaster(inputPath).isEmpty());
+    REQUIRE(writeSimplexRaster(inputPath, /*withWavelengths=*/true).isEmpty());
 
-    // A measured table without license cannot be produced (validated at save),
-    // so build a derived table whose wavelength range is disjoint from the
-    // raster (which carries no wavelengths here) — the width-mismatch refusal
-    // is the reachable branch; the disjoint-range branch is exercised with
-    // synthetic grids below.
+    // The input carries a 500/600/700 nm grid so a disjoint table exercises
+    // the operator-level range refusal rather than only the width validator.
     GdalDatasetWrapper ds;
     REQUIRE(ds.open(inputPath));
     std::vector<int> bands = {1, 2, 3};
     QString gridError;
     const auto grid = RasterWavelengthGrid::read(ds, bands, &gridError);
     REQUIRE(gridError.isEmpty());
-    CHECK_FALSE(grid.present);
+    REQUIRE(grid.present);
+    REQUIRE(grid.grid.centersNm.size() == 3);
+    CHECK(grid.grid.centersNm.front() == Catch::Approx(500.0f));
+    CHECK(grid.grid.centersNm.back() == Catch::Approx(700.0f));
 
     // Inline width mismatch: typed refusal naming the widths.
     auto samOp = RSOperatorRegistry::instance().create("rs:sam_classify");
@@ -260,6 +272,37 @@ TEST_CASE("Reference seam refuses disjoint wavelength ranges and ambiguous input
     {
         threw = true;
         CHECK(e.message().find("ambiguous") != std::string::npos);
+    }
+    CHECK(threw);
+
+    // A validated table whose 2000–2100 nm grid is disjoint from the input's
+    // 500–700 nm grid is refused through the real refsRef loading path.
+    SpectralTable::Table disjointTable;
+    disjointTable.id = QStringLiteral("swir-reference");
+    disjointTable.bandCount = 3;
+    disjointTable.wavelengthsNm = {2000.0f, 2050.0f, 2100.0f};
+    disjointTable.spectra = {{1.0f, 1.0f, 1.0f}};
+    disjointTable.labels = {QStringLiteral("swir")};
+    disjointTable.provenance.sourceOperator = QStringLiteral("rs:test");
+    disjointTable.provenance.sourceInput = QStringLiteral("synthetic");
+    disjointTable.provenance.synthetic = true;
+    const QString disjointPath = tmp.path() + "/swir_reference.json";
+    QString saveError;
+    REQUIRE(SpectralTable::save(disjointTable, disjointPath, &saveError));
+
+    Json::Value disjointParams;
+    disjointParams["input"] = inputPath.toStdString();
+    disjointParams["output"] = (tmp.path() + "/disjoint.tif").toStdString();
+    disjointParams["refsRef"] = disjointPath.toStdString();
+    threw = false;
+    try
+    {
+        (void)samOp->run(disjointParams, ctx);
+    }
+    catch (const RSOperatorError &e)
+    {
+        threw = true;
+        CHECK(e.message().find("wavelength ranges are disjoint") != std::string::npos);
     }
     CHECK(threw);
 }

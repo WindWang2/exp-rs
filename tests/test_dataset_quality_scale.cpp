@@ -16,6 +16,7 @@
 #include <QHash>
 #include <QTemporaryDir>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 
@@ -167,6 +168,18 @@ TEST_CASE( "label QA catches unknown classes, conflicts, duplicates and geometry
     CHECK( hasCode( QStringLiteral( "label.outside_raster" ), QStringLiteral( "s-outside" ) ) );
     CHECK( !hasCode( QStringLiteral( "label.unknown_class" ), QStringLiteral( "s-good" ) ) );
     CHECK( !hasCode( QStringLiteral( "label.tiny_polygon" ), QStringLiteral( "s-good" ) ) );
+
+    // The clean sample must produce ZERO findings of ANY code — not just the
+    // two probed above: one false-positive Error finding is enough for the
+    // gate below to press every dataset down to Draft, so an over-reporting
+    // regression on an unprobed code would otherwise escape both directions.
+    const auto goodFindings = static_cast<int>( std::count_if(
+        findings.cbegin(), findings.cend(),
+        []( const LabelQualityFinding &finding ) {
+            return finding.sampleId == QStringLiteral( "s-good" );
+        } ) );
+    INFO( "unexpected findings on s-good: " << goodFindings );
+    CHECK( goodFindings == 0 );
 
     // The gate: errors force Draft quality.
     CHECK( recommendQualityLevel( findings ) == DatasetQualityLevel::Draft );

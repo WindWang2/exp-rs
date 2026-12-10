@@ -87,7 +87,7 @@ TEST_CASE( "workbench:context registers under its name without clobbering",
     SpatialToolPtr{ new WorkbenchContextTool( [] { return Json::Value(); } ) } );
   const auto found = registry.find( "workbench:context" );
   REQUIRE( found.has_value() );
-  if ( first )
-    CHECK( !second ); // keep-first: the duplicate was rejected outright
+  REQUIRE( first );
+  CHECK_FALSE( second ); // keep-first: the duplicate was rejected outright
   REQUIRE( ( *found )->name() == "workbench:context" );
 }

@@ -166,24 +166,25 @@ TEST_CASE( "confusion matrix toJson/fromJson round-trips dense and sparse (WE-25
     CHECK( reparsedLarge.value() == large );
     CHECK( reparsedLarge->overallAccuracy() == Catch::Approx( 1.0 ) );
 
-    // A legacy dense document for a big matrix still parses (sparse store).
+    // A legacy dense document just above the sparse threshold still parses
+    // (1025 labels is the smallest dense legacy fixture that exercises it).
     QJsonObject legacy;
     QStringList names;
-    for ( int i = 0; i < 1500; ++i )
+    for ( int i = 0; i < 1025; ++i )
         names << QString::number( i );
     legacy.insert( QStringLiteral( "labels" ), QJsonArray::fromStringList( names ) );
     QJsonArray rows;
-    for ( int r = 0; r < 1500; ++r )
+    for ( int r = 0; r < 1025; ++r )
     {
         QJsonArray row;
-        for ( int c = 0; c < 1500; ++c )
+        for ( int c = 0; c < 1025; ++c )
             row.append( r == c ? 2 : 0 );
         rows.append( row );
     }
     legacy.insert( QStringLiteral( "counts" ), rows );
     const auto legacyParsed = ConfusionMatrix::fromJson( legacy );
     REQUIRE( legacyParsed.has_value() );
-    CHECK( legacyParsed->total() == 1500 * 2 );
+    CHECK( legacyParsed->total() == 1025 * 2 );
     CHECK( legacyParsed->overallAccuracy() == Catch::Approx( 1.0 ) );
 }
 

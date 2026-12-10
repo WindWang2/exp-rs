@@ -190,13 +190,25 @@ class Sw2Session final : public IModelRuntime
 struct RegistryReset
 {
     RegistryReset()
+        : m_previousMaxCachedSessions( ModelRuntimeRegistry::instance().maxCachedSessions() )
+        , m_previousIdleEvictionMs( ModelRuntimeRegistry::instance().idleEvictionMs() )
     {
       ModelRuntimeRegistry::instance().releaseAll();
       ModelRuntimeRegistry::instance().resetLoadCount();
       ModelRuntimeRegistry::instance().setMaxCachedSessions( 8 );
       ModelRuntimeRegistry::instance().setIdleEvictionMs( 0 );
     }
-    ~RegistryReset() { ModelRuntimeRegistry::instance().releaseAll(); }
+    ~RegistryReset()
+    {
+      ModelRuntimeRegistry::instance().releaseAll();
+      ModelRuntimeRegistry::instance().vramLedger().reset();
+      ModelRuntimeRegistry::instance().setHardwareForTest( std::nullopt );
+      ModelRuntimeRegistry::instance().setMaxCachedSessions( m_previousMaxCachedSessions );
+      ModelRuntimeRegistry::instance().setIdleEvictionMs( m_previousIdleEvictionMs );
+    }
+  private:
+    std::size_t m_previousMaxCachedSessions;
+    std::uint64_t m_previousIdleEvictionMs;
 };
 
 /// One ensemble member manifest over the committed identity fixture. @p output
@@ -517,13 +529,9 @@ TEST_CASE( "swarm OPS-RT-2: a second acquire of a loaded GPU model hits the cach
            "instead of starving on its own reservation",
            "[models][runtime][swarm][ops-rt-2]" )
 {
+  RegistryReset reset;
   QTemporaryDir dir;
   auto &registry = ModelRuntimeRegistry::instance();
-  registry.releaseAll();
-  registry.vramLedger().reset();
-  registry.resetLoadCount();
-  registry.setMaxCachedSessions( 8 );
-  registry.setIdleEvictionMs( 0 );
 
   ModelHardwareCapabilities hw;
   hw.cudaAvailable = true;
@@ -606,10 +614,6 @@ TEST_CASE( "swarm OPS-RT-2: a second acquire of a loaded GPU model hits the cach
     CHECK( registry.vramLedger().reservedMb( 0 ) == 60 );
   }
 
-  registry.releaseAll();
-  registry.vramLedger().reset();
-  registry.setHardwareForTest( std::nullopt );
-  registry.setMaxCachedSessions( 2 );
 }
 
 // ---------------------------------------------------------------------------

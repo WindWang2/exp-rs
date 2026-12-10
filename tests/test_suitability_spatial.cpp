@@ -369,8 +369,9 @@ TEST_CASE( "goal JSON round-trip and deterministic digest", "[suitability][spati
     REQUIRE( parsedForeign.diagnostics().first().code == QStringLiteral( "suitability.goal_schema" ) );
 
     // Digests are deterministic and content-sensitive.
-    const SuitabilityGoal sameGoal = *( SuitabilityGoal::fromJson( goal.toJson() ) );
-    REQUIRE( goal.contentDigest() == sameGoal.contentDigest() );
+    const auto parsedSameGoal = SuitabilityGoal::fromJson( goal.toJson() );
+    REQUIRE( parsedSameGoal.has_value() );
+    REQUIRE( goal.contentDigest() == parsedSameGoal->contentDigest() );
     REQUIRE( !goal.contentDigest().isEmpty() );
     SuitabilityGoal changed = goal;
     changed.minSamples = 201;

@@ -292,7 +292,7 @@ TEST_CASE( "seasonal_breaks: compute_ci produces per-break finite bounds or "
     for ( int p = 0; p < 2; ++p )
     {
         INFO( "pixel " << p << " breaks=" << counts[p] );
-        REQUIRE( counts[p] >= 1.0f );
+        REQUIRE( counts[p] >= 2.0f ); // fixture truth: two genuine steps
         CHECK( std::isfinite( lo1[p] ) );
         CHECK( std::isfinite( hi1[p] ) );
         CHECK( lo1[p] <= hi1[p] );

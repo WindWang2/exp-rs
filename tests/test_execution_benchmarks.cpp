@@ -230,8 +230,14 @@ void writeBenchJson( const std::string &workload, const BenchSample &s )
     while ( std::getline( cpuinfo, line ) )
         if ( line.compare( 0, 10, "model name" ) == 0 )
         {
-            model = line.substr( line.find( ':' ) + 2 );
-            break;
+            // find(':') == npos would wrap npos+2 to 1 and harvest the wrong
+            // model string — skip malformed lines instead.
+            const std::string::size_type colon = line.find( ':' );
+            if ( colon != std::string::npos && colon + 2 <= line.size() )
+            {
+                model = line.substr( colon + 2 );
+                break;
+            }
         }
     hw[ "cpu_model" ] = model;
     hw[ "build_type" ] = "Release";
@@ -298,7 +304,7 @@ struct BenchFixture
         static char arg0[] = "test_execution_benchmarks";
         static char *argv[] = { arg0, nullptr };
         if ( !QCoreApplication::instance() )
-            new QCoreApplication( argc, argv );
+            new QCoreApplication( argc, argv ); // intentional leak: the app must outlive every static QGIS teardown user
 
         auto &engine = sicnu::jobs::JobEngine::instance();
         engine.shutdownForTests();
@@ -960,7 +966,10 @@ TEST_CASE( "ebench dag multi-step cache hit", "[execution_bench]" )
         REQUIRE( QFileInfo( outDir + "/dag_final.tif" ).exists() );
     } );
     writeBenchJson( "dag_multi_step_cache_hit", s );
-    REQUIRE( s.cacheHits >= 1 );
+    // All four steps have the same logical identity and unchanged outputs, so
+    // a warm second submission must serve every one of them from cache; a
+    // single hit still allowed 3/4 of the pipeline to recompute unnoticed.
+    REQUIRE( s.cacheHits == 4 );
 }
 
 //------------------------------------------------------------------------------
@@ -1129,8 +1138,10 @@ TEST_CASE( "ebench data manager query", "[execution_bench]" )
 
     // Lineage fan-out scan.
     BenchSample derived = timeWorkload( [&]( BenchSample &sample ) {
-        const auto outputs = manager.derivedOutputsOf(
-            manager.findByPath( QStringLiteral( "mem://bench/asset_000000.tif" ) )->id() );
+        const auto firstAsset =
+            manager.findByPath( QStringLiteral( "mem://bench/asset_000000.tif" ) );
+        REQUIRE( firstAsset.has_value() ); // -> on an empty optional is UB
+        const auto outputs = manager.derivedOutputsOf( firstAsset->id() );
         sample.extra[ "outputs_of_first" ] = static_cast<Json::Int64>( outputs.size() );
         REQUIRE( !outputs.isEmpty() );
     } );

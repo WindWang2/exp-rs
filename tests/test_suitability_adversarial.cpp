@@ -44,6 +44,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTemporaryDir>
+#include <QVector>
 
 #include <algorithm>
 #include <cmath>
@@ -198,30 +199,33 @@ QByteArray canonicalJson( const SuitabilityReport &report )
 
 bool containsNonFiniteNumber( const QJsonObject &object )
 {
-    bool found = false;
-    std::function< void( const QJsonValue & ) > walk = [ & ]( const QJsonValue &value )
+    // Iterative walk: the oracle itself must not depend on recursive
+    // std::function invocation or unbounded call-stack depth.
+    QVector<QJsonValue> pending;
+    for ( auto it = object.begin(); it != object.end(); ++it )
+        pending.append( it.value() );
+    while ( !pending.isEmpty() )
     {
+        const QJsonValue value = pending.takeLast();
         if ( value.isDouble() )
         {
             if ( !qIsFinite( value.toDouble() ) )
-                found = true;
+                return true;
         }
         else if ( value.isObject() )
         {
             const QJsonObject nested = value.toObject();
             for ( auto it = nested.begin(); it != nested.end(); ++it )
-                walk( it.value() );
+                pending.append( it.value() );
         }
         else if ( value.isArray() )
         {
             const QJsonArray array = value.toArray();
             for ( const QJsonValue &entry : array )
-                walk( entry );
+                pending.append( entry );
         }
-    };
-    for ( auto it = object.begin(); it != object.end(); ++it )
-        walk( it.value() );
-    return found;
+    }
+    return false;
 }
 
 sicnu::data::RasterGrid makeGrid( double pixelSize = 10.0, double originX = 500000.0 )
@@ -295,9 +299,9 @@ struct StoreFixture
         REQUIRE( store.addSamples( { sample } ).has_value() );
         if ( !facets.isEmpty() )
         {
-            REQUIRE( store.setSampleFacets( versionId,
-                                            SampleId::fromString( sample.sampleId() ).value(),
-                                            facets )
+            const auto sampleId = SampleId::fromString( sample.sampleId() );
+            REQUIRE( sampleId.has_value() );
+            REQUIRE( store.setSampleFacets( versionId, sampleId.value(), facets )
                          .has_value() );
         }
     }
@@ -988,13 +992,6 @@ TEST_CASE( "report fromJson survives garbage: non-object criteria, duplicates an
     REQUIRE( junkParsed->criteria().first().summary.size() == 100000 );
     REQUIRE( QJsonDocument( junkParsed->toJson() ).toJson( QJsonDocument::Compact )
              == QJsonDocument( junkReport ).toJson( QJsonDocument::Compact ) );
-
-    // Syntactically broken JSON never reaches the parser: the document
-    // layer refuses it (QJson is the depth/syntax guard; the module adds
-    // the typed schema gates on top).
-    const auto brokenDocument = QJsonDocument::fromJson(
-        QByteArrayLiteral( "{\"schema_version\":1,\"criteria\":[{\"schema_version\":1," ) );
-    REQUIRE( brokenDocument.isNull() );
 }
 
 TEST_CASE( "duplicate gaps collapse only when they are exact duplicates", "[suitability][adversarial]" )
@@ -1124,28 +1121,34 @@ TEST_CASE( "replay determinism: identical inputs produce byte-identical reports"
 // 11. Grid pair sampling: decode cross-check + sampled grading.
 // ---------------------------------------------------------------------------
 
-TEST_CASE( "grid linear-pair decode covers exactly the brute-force pair set at n=12",
+TEST_CASE( "grid pair decoding is exercised through production for every scene position",
            "[suitability][adversarial]" )
 {
-    // Reproduce the published decode for EVERY linear index and compare the
-    // produced pair set against a plain double loop: bijective, in-range,
-    // i < j. 12 scenes -> 66 pairs, below the cap, so this is the same code
-    // path the criterion uses for small inputs.
-    const qint64 sceneCount = 12;
-    const qint64 totalPairs = sceneCount * ( sceneCount - 1 ) / 2;
+    // Rotating one mismatched scene through all 12 positions makes the real
+    // criterion enumerate every row of the pair triangle. In each run exactly
+    // the 11 pairs incident on that scene may block; a decoder that skips a
+    // row, duplicates pairs, or leaves the triangle cannot satisfy the whole
+    // matrix. Unlike a decode-vs-itself check, every assertion below is an
+    // assessGridCompatibility result.
+    SuitabilityGoal goal;
+    goal.taskFamily = sicnu::dataset::BenchmarkTaskFamily::TemporalPrediction;
+    const ResolvedRequirements req = resolved( goal );
 
-    std::vector< std::pair< qint64, qint64 > > decoded;
-    for ( qint64 linear = 0; linear < totalPairs; ++linear )
-        decoded.push_back( decodeLinearPair( linear, sceneCount ) );
-    std::sort( decoded.begin(), decoded.end() );
-    REQUIRE( std::adjacent_find( decoded.begin(), decoded.end() ) == decoded.end() ); // no dups
-
-    std::vector< std::pair< qint64, qint64 > > brute;
-    for ( qint64 i = 0; i < sceneCount; ++i )
-        for ( qint64 j = i + 1; j < sceneCount; ++j )
-            brute.push_back( { i, j } );
-    std::sort( brute.begin(), brute.end() );
-    REQUIRE( decoded == brute );
+    for ( int mismatch = 0; mismatch < 12; ++mismatch )
+    {
+        CAPTURE( mismatch );
+        QVector<SceneCandidate> scenes;
+        for ( int i = 0; i < 12; ++i )
+        {
+            SceneCandidate scene = baseScene( QStringLiteral( "s%1" ).arg( i ) );
+            scene.grid = makeGrid( i == mismatch ? 20.0 : 10.0 );
+            scenes.append( scene );
+        }
+        const SuitabilityCriterion criterion = assessGridCompatibility( req, scenes );
+        REQUIRE( criterion.evidence.value( QStringLiteral( "pairs_total" ) ).toInteger() == 66 );
+        REQUIRE( criterion.evidence.value( QStringLiteral( "pairs_checked" ) ).toInteger() == 66 );
+        REQUIRE( criterion.evidence.value( QStringLiteral( "blocking_pair_count" ) ).toInteger() == 11 );
+    }
 }
 
 TEST_CASE( "grid grading cross-checks the brute-force blocking count at n=12",

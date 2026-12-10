@@ -352,7 +352,16 @@ TEST_CASE( "rs:obia_segment validates engine parameters", "[obia][operator][segm
         params["output"] = ( tmp.path() + "/o.tif" ).toStdString();
         params["engine"] = "otb";
         params["spatialRadius"] = 0;
-        REQUIRE_THROWS_AS( op.run( params, ctx ), RSOperatorError );
+        try
+        {
+            op.run( params, ctx );
+            FAIL( "spatialRadius guard did not throw" );
+        }
+        catch ( const RSOperatorError &error )
+        {
+            CHECK( error.code() == ErrorCode::InvalidParameter );
+            CHECK( error.message().find( "spatialRadius" ) != std::string::npos );
+        }
     }
 }
 

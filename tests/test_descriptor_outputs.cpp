@@ -11,6 +11,7 @@
 #include "operators/rs/rs_endmember_extraction_operator.h"
 #include "operators/rs/rs_spectral_index_operator.h"
 #include "operators/rs/rs_change_detection_operator.h"
+#include "operators/rs/rs_band_tools_operators.h"
 
 using namespace sicnu::processing;
 using namespace sicnu::operators;
@@ -108,9 +109,36 @@ TEST_CASE( "Descriptor input ports carry type/range/array constraints", "[proces
 
   SECTION( "numeric range constraints survive into the JSON schema" )
   {
-    auto op = std::make_unique<RsChangeDetectionOperator>();
+    // RsContrastStretchOperator declares clipPercent with setRange(0.0, 50.0)
+    // — one of the few rs: schemas carrying a machine-readable range. Pin the
+    // whole propagation chain, not just key presence: schema minimum/maximum
+    // must reach BOTH the PortDescriptor (hasMinimum/minimum) and the emitted
+    // input schema. (change_detection's percentile was the original probe but
+    // declares no range at all, so nothing about constraint propagation could
+    // ever fail there.)
+    auto op = std::make_unique<RsContrastStretchOperator>();
     const AlgorithmDescriptor desc = AlgorithmDescriptorBuilder::buildFromRsOperator( *op );
+
+    const PortDescriptor *clipPercent = nullptr;
+    for ( const auto &in : desc.inputs )
+      if ( in.name == "clipPercent" ) clipPercent = &in;
+    REQUIRE( clipPercent != nullptr );
+    REQUIRE( clipPercent->hasMinimum );
+    REQUIRE( clipPercent->hasMaximum );
+    CHECK( clipPercent->minimum == Catch::Approx( 0.0 ) );
+    CHECK( clipPercent->maximum == Catch::Approx( 50.0 ) );
+
     const Json::Value inputSchema = desc.toInputSchema();
-    REQUIRE( inputSchema["properties"].isMember( "percentile" ) );
+    REQUIRE( inputSchema["properties"].isMember( "clipPercent" ) );
+    CHECK( inputSchema["properties"]["clipPercent"]["minimum"].asDouble() == Catch::Approx( 0.0 ) );
+    CHECK( inputSchema["properties"]["clipPercent"]["maximum"].asDouble() == Catch::Approx( 50.0 ) );
+
+    // The percentile port stays present on the change_detection descriptor
+    // (the pre-strengthening probe), and the day its schema declares the
+    // documented 0-100 range this block should grow minimum/maximum pins here.
+    auto changeOp = std::make_unique<RsChangeDetectionOperator>();
+    const AlgorithmDescriptor changeDesc = AlgorithmDescriptorBuilder::buildFromRsOperator( *changeOp );
+    const Json::Value changeSchema = changeDesc.toInputSchema();
+    REQUIRE( changeSchema["properties"].isMember( "percentile" ) );
   }
 }

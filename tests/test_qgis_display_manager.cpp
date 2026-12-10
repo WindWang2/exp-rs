@@ -1165,7 +1165,6 @@ class SwipeBlockingLayer : public QgsRasterLayer
                           QStringLiteral( "r6-swipe-compare" ) )
         , mGate( std::make_shared<SwipeRenderGate>() )
     {
-      setValid( isValid() );
       setCrs( QgsCoordinateReferenceSystem( QStringLiteral( "EPSG:4326" ) ) );
     }
 

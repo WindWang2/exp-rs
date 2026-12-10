@@ -923,17 +923,27 @@ TEST_CASE( "DataManager reap refuses ProjectPersistent and leased assets", "[dat
   CHECK( persistentReap.diagnostics.first().code == QStringLiteral( "reap.persistent" ) );
   CHECK( manager->asset( persistentId ).has_value() );
 
-  // Leased temporary refusal
+  // Leased temporary refusal. The temporary asset deliberately uses a distinct
+  // canonical source: reusing the persistent SourceKey makes registration alias
+  // the first asset and the lease branch below never executes.
+  SourceDescriptor tempSource;
+  tempSource.providerKey = QStringLiteral( "memory-raster" );
+  tempSource.canonicalSource = QStringLiteral( "/tmp/fake_temp_reap.tif" );
   RegisterRequest tempReq;
-  tempReq.source = source;
+  tempReq.source = tempSource;
   tempReq.persistence = PersistencePolicy::SessionTemporary;
   tempReq.additionalCapabilities = AssetCapability::DeletableSource;
   const AssetId tempId = manager->registerSource( tempReq ).assetId;
+  REQUIRE( tempId != persistentId );
+  REQUIRE( manager->asset( tempId ).has_value() );
+  CHECK( manager->asset( tempId )->persistence() == PersistencePolicy::SessionTemporary );
 
   auto lease = manager->acquire( AssetRef{ tempId }, AssetUse{ LeaseKind::View } ).take();
   const auto leasedReap = manager->reap( { tempId } );
   REQUIRE_FALSE( leasedReap.unloaded );
   REQUIRE_FALSE( leasedReap.sourceDeleted );
+  REQUIRE_FALSE( leasedReap.diagnostics.isEmpty() );
+  CHECK( leasedReap.diagnostics.first().code == QStringLiteral( "reap.leased" ) );
   CHECK( manager->asset( tempId ).has_value() );
 }
 
@@ -1148,24 +1158,28 @@ TEST_CASE( "restoreSource of a remote raster does not block on the application t
   RestoreRequest request;
   request.id = AssetId::generate();
   request.source.providerKey = QStringLiteral( "gdal" );
-  request.source.canonicalSource = QStringLiteral( "https://198.51.100.1/issue-728.tif" );
+  request.source.canonicalSource = QStringLiteral( "https://raster.invalid/issue-728.tif" );
 
   QElapsedTimer timer;
   timer.start();
   const auto restored = manager.restoreSource( request );
-  // #1699: hang-guard, not a latency budget. The deferred/async behaviour
-  // is asserted structurally below (immediate Missing asset with the
-  // vsicurl canonical source); a genuinely blocking restoreSource would sit
-  // in the kernel's SYN-retry window for the TEST-NET address (~20s+), far
-  // above this ceiling, while a tight 2s ceiling only flaked under ASan or
-  // a loaded parallel ctest lane.
+  // #1699: the structural proof is the provider diagnostic, not the wall
+  // clock. A synchronous fast-failure network probe would report
+  // source.unreadable; only the deferred app-thread path reports
+  // source.deferred_remote_open. The reserved .invalid host is never a real
+  // external dependency on the passing path because no network open may run.
   CHECK( timer.elapsed() < 10000 );
   REQUIRE( restored );
+  bool sawDeferredOpen = false;
+  for ( const Diagnostic &diagnostic : restored.diagnostics() )
+    sawDeferredOpen = sawDeferredOpen ||
+                      diagnostic.code == QStringLiteral( "source.deferred_remote_open" );
+  CHECK( sawDeferredOpen );
   const auto asset = manager.asset( restored.value() );
   REQUIRE( asset.has_value() );
   CHECK( asset->state() == AssetState::Missing );
   CHECK( asset->source().canonicalSource ==
-         QStringLiteral( "/vsicurl/https://198.51.100.1/issue-728.tif" ) );
+         QStringLiteral( "/vsicurl/https://raster.invalid/issue-728.tif" ) );
 }
 
 TEST_CASE( "Re-registering an updated source with the update flag advances the "

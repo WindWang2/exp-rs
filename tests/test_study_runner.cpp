@@ -252,10 +252,16 @@ TEST_CASE( "study runner records every point truthfully (happy path)", "[study][
         REQUIRE( fix.backend.submittedParameters.at( i )
                      .value( QStringLiteral( "output" ) )
                      .toString() == expected );
-        // …and the recorded parameters carry the swept value.
+        // …and both the submitted and recorded parameters carry this point's
+        // exact swept value.
+        const double expectedThreshold =
+            points.at( i ).parameters.value( QStringLiteral( "threshold" ) ).toDouble();
+        REQUIRE( fix.backend.submittedParameters.at( i )
+                     .value( QStringLiteral( "threshold" ) )
+                     .toDouble() == expectedThreshold );
         REQUIRE( run.value().parameters()
                      .value( QStringLiteral( "threshold" ) )
-                     .toDouble() != 0.0 );
+                     .toDouble() == expectedThreshold );
         REQUIRE( run.value().executionRef() == QString::number( 1001 + i ) );
         // Ledger linkage exists for the point.
         const auto linkedRuns = fix.ledger.runsForCell( pointId );

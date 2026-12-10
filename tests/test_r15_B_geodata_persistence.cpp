@@ -970,6 +970,27 @@ extern "C" int getaddrinfo( const char *node, const char *service, const struct 
 {
   using Fn = int ( * )( const char *, const char *, const struct addrinfo *, struct addrinfo ** );
   static Fn real = reinterpret_cast<Fn>( dlsym( RTLD_NEXT, "getaddrinfo" ) );
+  static thread_local bool resolvingReal = false;
+
+  // Never chain into a null or self-resolved symbol. The self-check is not
+  // theoretical: an interposing executable object can be what RTLD_NEXT finds
+  // on unusual link layouts, and blindly recursing here would turn one DNS
+  // query into stack exhaustion. EAI_SYSTEM is a lawful resolver failure for
+  // the test oracle (and far safer than dereferencing null).
+  if ( !real || real == &getaddrinfo || resolvingReal )
+  {
+    if ( res )
+      *res = nullptr;
+    return EAI_SYSTEM;
+  }
+
+  struct ResolutionGuard
+  {
+    bool &active;
+    ResolutionGuard() : active( resolvingReal ) { active = true; }
+    ~ResolutionGuard() { active = false; }
+  } guard;
+
   if ( node && g_rebindActive.load() && std::strcmp( node, kRebindHost ) == 0 )
   {
     const int n = g_rebindCalls.fetch_add( 1 );

@@ -111,6 +111,7 @@ TEST_CASE( "in-workspace relative subdataset references still work (#1741)",
         QStringLiteral( "NITF_IM:0:scene.ntf" ),
         QStringLiteral( "HDF4_SDS:HDF4_EOS:EOS_GRID:x.hdf:0" ),
     };
+    QString detail;
     for ( const QString &reference : benign )
     {
         const containment::ReferenceVerdict verdict =
@@ -118,7 +119,16 @@ TEST_CASE( "in-workspace relative subdataset references still work (#1741)",
         INFO( "reference: " << reference.toStdString()
                             << " kind=" << static_cast<int>( verdict.kind ) );
         CHECK( verdict.kind == containment::ReferenceKind::LocalPath );
+        CHECK_FALSE( containment::pathOutsideWorkspace( reference, workspace.path(), &detail ) );
     }
+
+    // A file-backed driver's embedded ABSOLUTE path is also re-contained:
+    // inside the workspace it must pass rather than being denied merely for
+    // carrying a driver prefix.
+    const QString insideHdf = QStringLiteral( "HDF5:\"" ) + workspace.path()
+                              + QStringLiteral( "/ok.h5\"://dset" );
+    CHECK( containment::classifyReference( insideHdf ).kind == containment::ReferenceKind::DriverPath );
+    CHECK_FALSE( containment::pathOutsideWorkspace( insideHdf, workspace.path(), &detail ) );
 
     // A POSIX filename that merely contains a colon keeps its legacy
     // relative-name treatment.

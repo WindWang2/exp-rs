@@ -35,8 +35,22 @@ TEST_CASE("Standard deviation stretch", "[enhancement]") {
     std::vector<float> input = {10, 20, 30, 40, 50, 60, 70, 80, 90, 100};
     std::vector<float> output(10);
     ImageEnhancement::stddevStretch(input.data(), output.data(), 10, 2.0f);
-    REQUIRE(output[0] >= 0.0f);
-    REQUIRE(output[9] <= 255.0f);
+
+    // Population statistics of the fixture: mean=55, variance=825.
+    // k=2 therefore stretches [-2.445626, 112.445626] into 0..255.
+    constexpr double mean = 55.0;
+    const double stddev = std::sqrt(825.0);
+    const double lo = mean - 2.0 * stddev;
+    const double hi = mean + 2.0 * stddev;
+    const double expected0 = (10.0 - lo) / (hi - lo) * 255.0;
+    const double expected9 = (100.0 - lo) / (hi - lo) * 255.0;
+    REQUIRE(output[0] == Approx(expected0).margin(0.01));
+    REQUIRE(output[9] == Approx(expected9).margin(0.01));
+
+    std::vector<float> outputK1(10), outputK3(10);
+    ImageEnhancement::stddevStretch(input.data(), outputK1.data(), 10, 1.0f);
+    ImageEnhancement::stddevStretch(input.data(), outputK3.data(), 10, 3.0f);
+    CHECK(outputK1[1] != Approx(outputK3[1]));
 }
 
 TEST_CASE("Histogram equalization", "[enhancement]") {

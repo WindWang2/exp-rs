@@ -502,12 +502,15 @@ TEST_CASE( "8 concurrent ensemble runs conserve the VRAM ledger and leave no res
     CHECK_FALSE( QFile::exists( output + QStringLiteral( ".tmp~" ) ) );
   }
 
-  // Ledger conservation: every session reservation returned (CPU fake
-  // runtimes reserve nothing; the invariant is "nothing leaked").
-  ModelRuntimeRegistry::instance().releaseAll();
-  const auto devices = ModelRuntimeRegistry::instance().deviceReport();
-  for ( const auto &device : devices )
+  // Ledger conservation while the sessions are still cached — reading the
+  // ledger AFTER releaseAll() was tautological because releaseAll itself
+  // returns every reservation. Any reservation leaked by the run must already
+  // be visible here. releaseAll then remains teardown, not the thing that
+  // makes the oracle true.
+  const auto devicesBeforeRelease = ModelRuntimeRegistry::instance().deviceReport();
+  for ( const auto &device : devicesBeforeRelease )
     CHECK( device.reservedMb == 0 );
+  ModelRuntimeRegistry::instance().releaseAll();
 
   // Zero staged residue across the whole output directory.
   const QStringList residue =

@@ -27,8 +27,10 @@
 #include "exprs/path_policy.h"
 #include "support/fuzz_corpus.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -65,8 +67,13 @@ struct TempRoot
 /// defect rather than a finding.
 fs::path pathFromText( const std::string &text )
 {
-    return fs::path( std::u8string( reinterpret_cast<const char8_t *>( text.data() ),
-                                    text.size() ) );
+    std::u8string utf8;
+    utf8.reserve( text.size() );
+    std::transform( text.begin(), text.end(), std::back_inserter( utf8 ),
+                    []( const char c ) {
+                        return static_cast<char8_t>( static_cast<unsigned char>( c ) );
+                    } );
+    return fs::path( utf8 );
 }
 
 /// pathFromText that reports the un-representable case instead of throwing.

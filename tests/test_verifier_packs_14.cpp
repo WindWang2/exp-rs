@@ -543,7 +543,9 @@ TEST_CASE( "verifier14: composition order does not change spec identity", "[veri
     {
         std::string text;
         std::string canonicalError;
-        sicnu::verification::canonicalJson( specForward.toJson(), text, canonicalError );
+        // The result must be required, not assumed: a silently failed
+        // canonicalization would compare as a confusing empty-string diff.
+        REQUIRE( sicnu::verification::canonicalJson( specForward.toJson(), text, canonicalError ) );
         return text;
     }();
     CHECK( textForwardAgain == textForward );

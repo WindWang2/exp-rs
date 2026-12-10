@@ -110,7 +110,12 @@ Json::Value scriptDoc( const Json::Value &stepOverrides = Json::Value( Json::arr
 	{
 		for ( const auto &name : stepOverrides.getMemberNames() )
 		{
+			INFO( "step override key: " << name );
+			REQUIRE_FALSE( name.empty() );
+			REQUIRE( name.find_first_not_of( "0123456789" ) == std::string::npos );
 			const int index = std::stoi( name );
+			REQUIRE( index >= 0 );
+			REQUIRE( static_cast<Json::ArrayIndex>( index ) < steps.size() );
 			steps[index] = stepOverrides[name];
 		}
 	}

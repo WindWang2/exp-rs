@@ -27,6 +27,7 @@
 #include "app/display/qgis_display_manager.h"
 #include "app/panels/data_manager_panel.h"
 #include "data/data_manager.h"
+#include "support/qt_lifecycle.h"
 #include <QThread>
 
 using sicnu::data::AssetId;
@@ -42,6 +43,8 @@ using sicnu::display::DisplayViewId;
 using sicnu::display::DisplayViewSpec;
 using sicnu::display::QgisDisplayManager;
 
+CATCH_REGISTER_LISTENER( sicnu::test::qtlifecycle::TeardownListener )
+
 namespace
 {
 
@@ -53,7 +56,8 @@ void ensureQgisApplication()
   static int argc = 1;
   static char applicationName[] = "test_data_manager_panel";
   static char *argv[] = { applicationName, nullptr };
-  static auto *application = new QgsApplication( argc, argv, true );
+  static auto *application =
+    sicnu::test::qtlifecycle::heapQgsApplication( argc, argv, true );
   ( void ) application;
   QgsApplication::initQgis();
 }

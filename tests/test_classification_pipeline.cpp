@@ -965,9 +965,12 @@ TEST_CASE(
   const int p2 = readPixel( ds, 16, 20 );
   GDALClose( ds );
 
-  CHECK( ( p0 == 10 || p0 == 20 || p0 == 30 ) );
-  CHECK( ( p1 == 10 || p1 == 20 || p1 == 30 ) );
-  CHECK( ( p2 == 10 || p2 == 20 || p2 == 30 ) );
+  // Exact remap pins: accepting any permutation of {10,20,30} would also
+  // pass a sidecar that stored the mapping scrambled — the whole point of
+  // the round-trip is that each region keeps ITS user class id.
+  CHECK( p0 == 10 );
+  CHECK( p1 == 20 );
+  CHECK( p2 == 30 );
 }
 
 TEST_CASE(

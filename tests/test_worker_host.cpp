@@ -118,6 +118,15 @@ TEST_CASE( "worker host cancel path terminates an unresponsive worker",
         std::this_thread::sleep_for( std::chrono::milliseconds( 500 ) );
         cancelled = true;
     });
+    // Join on EVERY exit path: a non-runtime_error escaping runInLocalWorker
+    // would otherwise reach scope end with a joinable thread, and destroying
+    // a joinable std::thread is std::terminate — the real failure would be
+    // hidden behind a process abort.
+    struct CancellerJoiner
+    {
+        std::thread &thread;
+        ~CancellerJoiner() { if ( thread.joinable() ) thread.join(); }
+    } cancellerJoiner{ canceller };
     bool typedFailure = false;
     try
     {
@@ -130,7 +139,6 @@ TEST_CASE( "worker host cancel path terminates an unresponsive worker",
         const std::string what = e.what();
         typedFailure = what.find( "worker" ) != std::string::npos; // cancelled/crashed/error
     }
-    canceller.join();
     REQUIRE( typedFailure );
 }
 
@@ -163,7 +171,10 @@ TEST_CASE( "worker pool reuses a warm worker across jobs and reports health",
     const auto health = pool.health();
     REQUIRE( health.totalRuns == 2 );
     // Warm reuse: one worker served both jobs (no spawn churn between them).
-    REQUIRE( health.aliveWorkers <= 1 );
+    // "<= 1" admitted zero — a pool that killed its worker between runs (or
+    // respawned per job) satisfied the old bound. Pin the exact warm shape.
+    REQUIRE( health.aliveWorkers == 1 );
+    REQUIRE( health.totalRecycles == 0 );
     REQUIRE( health.healthy() );
     pool.shutdown();
     REQUIRE_FALSE( pool.isRunning() );
@@ -355,7 +366,9 @@ TEST_CASE( "worker pool reports a typed failure for a broken worker program",
         typedFailure = what.find( "worker" ) != std::string::npos;
     }
     REQUIRE( typedFailure );
-    REQUIRE( pool.health().totalCrashes >= 0 ); // health stays queryable
+    // The handshake failure MUST be counted: a count of zero here means the
+    // pool lost the crash (">= 0" was a tautology that never checked anything).
+    REQUIRE( pool.health().totalCrashes >= 1 );
     pool.shutdown();
 }
 

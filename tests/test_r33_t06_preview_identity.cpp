@@ -559,11 +559,9 @@ TEST_CASE( "R33-T06 WP02: a same-size rewrite is invalidated by its timestamp",
     makeGradientRaster( path, 64, 48 );
 
     const QFileInfo after( path );
-    if ( after.size() == sizeBefore )
-    {
-        INFO( "same byte length — the timestamp alone must move the identity" );
-        REQUIRE( after.lastModified() != mtimeBefore );
-    }
+    REQUIRE( after.size() == sizeBefore );
+    INFO( "same byte length — the timestamp alone must move the identity" );
+    REQUIRE( after.lastModified() != mtimeBefore );
 
     AssetPreviewService::Result second;
     int secondCalls = 0;

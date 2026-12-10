@@ -10,6 +10,7 @@
 #include <thread>
 #include <memory>
 #include <cmath>
+#include <atomic>
 
 #include "agent/interaction_tool_registry.h"
 #include "agent/view_control_service.h"
@@ -359,21 +360,28 @@ TEST_CASE( "CRS validation and coordinate transformation", "[agent][interaction]
 TEST_CASE( "GUI thread safety and cross-thread invocation", "[agent][interaction][threading]" )
 {
   TestAppFixture fixture;
-  QgsMapCanvas canvas;
-  canvas.setDestinationCrs( QgsCoordinateReferenceSystem::fromEpsgId( 4326 ) );
-  canvas.setExtent( QgsRectangle( 100, 20, 110, 30 ) );
+  auto canvas = std::make_unique<QgsMapCanvas>();
+  canvas->setDestinationCrs( QgsCoordinateReferenceSystem::fromEpsgId( 4326 ) );
+  canvas->setExtent( QgsRectangle( 100, 20, 110, 30 ) );
 
-  ViewControlService service( nullptr, &canvas );
+  auto service = std::make_unique<ViewControlService>( nullptr, canvas.get() );
 
   SECTION( "calling ViewControlService from background thread marshals safely" )
   {
-    Json::Value capturedState;
-    Json::Value capturedSetExtent;
-    Json::Value capturedSetScale;
-    std::atomic<bool> done{ false };
-    std::thread worker( [&]() {
+    struct Captured
+    {
+      Json::Value state;
+      Json::Value setExtent;
+      Json::Value setScale;
+      std::atomic<bool> done{ false };
+    };
+    auto captured = std::make_unique<Captured>();
+    Captured *capturedPtr = captured.get();
+    ViewControlService *servicePtr = service.get();
+
+    std::thread worker( [capturedPtr, servicePtr]() {
       // 1. Query state from background thread
-      capturedState = service.getState();
+      capturedPtr->state = servicePtr->getState();
 
       // 2. Set extent from background thread
       Json::Value extentParams( Json::objectValue );
@@ -383,31 +391,43 @@ TEST_CASE( "GUI thread safety and cross-thread invocation", "[agent][interaction
       bbox["xmax"] = 109.0;
       bbox["ymax"] = 29.0;
       extentParams["bbox"] = bbox;
-      capturedSetExtent = service.setExtent( extentParams );
+      capturedPtr->setExtent = servicePtr->setExtent( extentParams );
 
       // 3. Set scale from background thread
       Json::Value scaleParams( Json::objectValue );
       scaleParams["scale"] = 25000.0;
-      capturedSetScale = service.setScale( scaleParams );
+      capturedPtr->setScale = servicePtr->setScale( scaleParams );
 
-      done = true;
+      capturedPtr->done = true;
     } );
 
-    while ( !done )
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds( 10 );
+    while ( !captured->done.load() && std::chrono::steady_clock::now() < deadline )
     {
       QCoreApplication::processEvents( QEventLoop::AllEvents, 50 );
       std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
     }
+    if ( !captured->done.load() )
+    {
+      // A marshalling deadlock cannot be joined or cancelled safely through
+      // std::thread. Keep the objects it references alive, detach the stuck
+      // worker, and fail deterministically instead of hanging the whole suite.
+      (void) captured.release();
+      (void) service.release();
+      (void) canvas.release();
+      worker.detach();
+      FAIL( "timed out waiting for cross-thread ViewControlService marshalling" );
+    }
     worker.join();
 
-    REQUIRE( capturedState["status"].asString() == "success" );
-    REQUIRE( capturedState["crs"].asString() == "EPSG:4326" );
-    REQUIRE( capturedSetExtent["status"].asString() == "success" );
-    REQUIRE( capturedSetExtent["extent"]["xmin"].asDouble() <= 101.0 );
-    REQUIRE( capturedSetExtent["extent"]["xmax"].asDouble() >= 109.0 );
-    REQUIRE( capturedSetScale["status"].asString() == "success" );
-    REQUIRE( capturedSetScale["scale"].asDouble() > 0.0 );
-    REQUIRE( canvas.scale() > 0.0 );
+    REQUIRE( captured->state["status"].asString() == "success" );
+    REQUIRE( captured->state["crs"].asString() == "EPSG:4326" );
+    REQUIRE( captured->setExtent["status"].asString() == "success" );
+    REQUIRE( captured->setExtent["extent"]["xmin"].asDouble() <= 101.0 );
+    REQUIRE( captured->setExtent["extent"]["xmax"].asDouble() >= 109.0 );
+    REQUIRE( captured->setScale["status"].asString() == "success" );
+    REQUIRE( captured->setScale["scale"].asDouble() > 0.0 );
+    REQUIRE( canvas->scale() > 0.0 );
   }
 }
 

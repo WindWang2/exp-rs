@@ -8,6 +8,7 @@
 // Uses fake providers (deterministic failure injection) and the committed
 // identity ONNX fixture; synthetic rasters <= 512 px, except the sparse
 // 100k x 100k logical-extent case which never materializes pixels.
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include "sicnu_test_time_budget.h" // #1699 scaled wall-clock ceilings
 #include "support/bounded_wait.h"
@@ -38,6 +39,7 @@
 #include <random>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -47,7 +49,9 @@ using sicnu::operators::ModelInfo;
 using sicnu::operators::ModelReadiness;
 using sicnu::operators::RSOperatorContext;
 using sicnu::operators::RSOperatorError;
+using sicnu::operators::ErrorCode;
 using sicnu::operators::runtime::classifyInferenceError;
+using sicnu::operators::runtime::errorCodeForInferenceFailure;
 using sicnu::operators::runtime::DetectionBox;
 using sicnu::operators::runtime::IModelRuntime;
 using sicnu::operators::runtime::InferenceFailureKind;
@@ -203,6 +207,24 @@ QString tmpResidue( const QString &outputPath )
   return outputPath + QStringLiteral( ".tmp~" );
 }
 
+float readPixel( const QString &path, int band, int x, int y, bool *ok )
+{
+  GDALDataset *ds = GDALDataset::Open( path.toUtf8().constData(), GA_ReadOnly );
+  if ( !ds )
+  {
+    if ( ok )
+      *ok = false;
+    return 0.0f;
+  }
+  float value = 0.0f;
+  const bool read = ds->GetRasterBand( band )->RasterIO(
+    GF_Read, x, y, 1, 1, &value, 1, 1, GDT_Float32, 0, 0 ) == CE_None;
+  GDALClose( ds );
+  if ( ok )
+    *ok = read;
+  return value;
+}
+
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -284,7 +306,11 @@ TEST_CASE( "an over-budget batch is retried tile-by-tile and still publishes", "
   guard.script->oomAfter = "1";
 
   QTemporaryDir dir;
-  const QString input = writeRaster( dir, QStringLiteral( "oom-in.tif" ), 64, 64 );
+  const QString input = dir.filePath( QStringLiteral( "oom-in.tif" ) );
+  sicnu::testing::RsSyntheticRasterBuilder builder( 64, 64, 2, GDT_Float32 );
+  builder.withRampPattern( 1, 0.0f, 1.0f );
+  builder.withRampPattern( 2, 100.0f, 101.0f );
+  builder.withCrs( QStringLiteral( "EPSG:4326" ) ).writeToDisk( input );
   const QString output = dir.filePath( QStringLiteral( "oom-out.tif" ) );
 
   ModelInfo model = scriptedModel( input.toStdString() );
@@ -296,9 +322,26 @@ TEST_CASE( "an over-budget batch is retried tile-by-tile and still publishes", "
 
   CHECK( stats.batchReductions >= 1 );
   CHECK( stats.tilesProcessed == 4 );
-  // The output was published atomically despite the mid-run OOM.
+  // The output was published atomically despite the mid-run OOM, and the
+  // retried tiles carry the identity provider's input pixels rather than
+  // merely existing as a raster file.
   CHECK( fileExists( output ) );
   CHECK_FALSE( fileExists( tmpResidue( output ) ) );
+  const auto ramp = []( float minValue, float maxValue, int x, int y ) {
+    const float t = static_cast<float>( y * 64 + x ) / 4095.0f;
+    return minValue + t * ( maxValue - minValue );
+  };
+  bool ok = false;
+  for ( const auto &[x, y] : { std::pair<int, int>{ 4, 4 }, { 48, 4 },
+                               { 4, 48 }, { 48, 48 } } )
+  {
+    CHECK( readPixel( output, 1, x, y, &ok )
+           == Catch::Approx( ramp( 0.0f, 1.0f, x, y ) ).margin( 1e-5f ) );
+    REQUIRE( ok );
+    CHECK( readPixel( output, 2, x, y, &ok )
+           == Catch::Approx( ramp( 100.0f, 101.0f, x, y ) ).margin( 1e-4f ) );
+    REQUIRE( ok );
+  }
 }
 
 TEST_CASE( "OOM at batch=1 is terminal and carries the diagnostic", "[models][failure][oom]" )
@@ -385,9 +428,19 @@ TEST_CASE( "an unwritable output path fails with FileNotWritable and no residue"
   ModelInfo model = scriptedModel( input.toStdString() );
   RSOperatorContext context;
   TileInferenceEngine engine( model, ModelRuntimeRegistry::instance().acquire( model ) );
-  REQUIRE_THROWS_AS( engine.run( input.toStdString(), {}, output.toStdString(), context ),
-                     RSOperatorError );
+  bool threw = false;
+  try
+  {
+    engine.run( input.toStdString(), {}, output.toStdString(), context );
+  }
+  catch ( const RSOperatorError &e )
+  {
+    threw = true;
+    CHECK( e.code() == ErrorCode::FileNotWritable );
+  }
+  REQUIRE( threw );
   CHECK_FALSE( fileExists( output ) );
+  CHECK_FALSE( fileExists( tmpResidue( output ) ) );
 }
 
 TEST_CASE( "corrupt weight bytes are rejected at load with a structured error", "[models][failure][corrupt]" )
@@ -408,8 +461,7 @@ TEST_CASE( "corrupt weight bytes are rejected at load with a structured error", 
   const auto session = ModelRuntimeRegistry::instance().acquire( model, &error );
   CHECK_FALSE( session );
   REQUIRE_FALSE( error.empty() );
-  CHECK( ( classifyInferenceError( error ) == InferenceFailureKind::CorruptModel
-           || error.find( "load" ) != std::string::npos ) );
+  CHECK( errorCodeForInferenceFailure( classifyInferenceError( error ) ) != ErrorCode::Success );
   // And the failed load left nothing in the pool.
   CHECK( ModelRuntimeRegistry::instance().cachedSessionCount() == 0 );
 }

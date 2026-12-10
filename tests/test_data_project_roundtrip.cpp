@@ -1256,45 +1256,75 @@ TEST_CASE("A temporal collection record round-trips through the project and re-b
   CHECK(restored->revision == 3);
   CHECK(restored->descriptor == descriptor);
   CHECK(context->dataManager().temporalCollections().size() == 1);
+}
 
+TEST_CASE("A project missing the temporalCollections element reads cleanly",
+          "[project][data_roundtrip][temporal]") {
   // Bare extension prefix: older projects without <temporalCollections> reload
-  // without failing (nothing to migrate).
+  // without failing (nothing to migrate). The writer ALWAYS emits the element
+  // (even when empty), so the file is post-processed here to strip it — the
+  // same injection technique as the duplicate-child case above — otherwise the
+  // missing-element read path is never exercised.
+  QgsProject *project = QgsProject::instance();
+  project->clear();
+
+  QgsMapCanvas canvas;
+  const sicnu::display::DisplayViewSpec viewSpec{
+      &canvas, project->layerTreeRoot(), project->layerStore()};
+  auto createdContext = sicnu::app::ProjectContext::create(viewSpec);
+  REQUIRE(createdContext);
+  std::unique_ptr<sicnu::app::ProjectContext> context = createdContext.take();
+
+  sicnu::app::DataProjectSerializer serializer;
+  bool writeSucceeded = false;
+  bool readSucceeded = false;
+  QObject signalReceiver;
+  QObject::connect(project, &QgsProject::writeProject, &signalReceiver,
+                   [&](QDomDocument &document) {
+                     writeSucceeded =
+                         static_cast<bool>(serializer.write(document, *context));
+                   });
+
+  QTemporaryDir temporaryDirectory;
+  const QString projectPath =
+      temporaryDirectory.filePath(QStringLiteral("temporal_missing_block.qgs"));
+  REQUIRE(project->write(projectPath));
+  REQUIRE(writeSucceeded);
+
+  // Strip the empty <temporalCollections> element so the file matches projects
+  // saved before the temporal workspace existed.
   {
-    bool writeSucceeded2 = false;
-    bool readSucceeded2 = false;
-    QObject signalReceiver2;
-    // Create a new project context without any temporal records and write it
-    // so the next read sees no <temporalCollections> block.
-    project->clear();
-    const sicnu::display::DisplayViewSpec viewSpec2{
-        &canvas, project->layerTreeRoot(), project->layerStore()};
-    auto createdContext2 = sicnu::app::ProjectContext::create(viewSpec2);
-    REQUIRE(createdContext2);
-    std::unique_ptr<sicnu::app::ProjectContext> context2 = createdContext2.take();
-    QObject::connect(project, &QgsProject::writeProject, &signalReceiver2,
-                     [&](QDomDocument &document) {
-                       writeSucceeded2 =
-                           static_cast<bool>(serializer.write(document, *context2));
-                     });
-    QTemporaryDir dir2;
-    const QString projectPath2 = dir2.filePath(QStringLiteral("temporal_empty.qgs"));
-    REQUIRE(project->write(projectPath2));
-    REQUIRE(writeSucceeded2);
-    // Read back into a fresh catalog: missing <temporalCollections> is additive,
-    // not fatal.
-    project->clear();
-    auto createdContext3 = sicnu::app::ProjectContext::create(viewSpec2);
-    REQUIRE(createdContext3);
-    std::unique_ptr<sicnu::app::ProjectContext> context3 = createdContext3.take();
-    QObject signalReceiver3;
-    QObject::connect(project, &QgsProject::readProject, &signalReceiver3,
-                     [&](const QDomDocument &document) {
-                       const sicnu::data::Result<void> read =
-                           serializer.read(document, *project, *context3);
-                       readSucceeded2 = static_cast<bool>(read);
-                     });
-    REQUIRE(project->read(projectPath2));
-    CHECK(readSucceeded2);
-    CHECK(context3->dataManager().temporalCollections().isEmpty());
+    QFile projectFile(projectPath);
+    REQUIRE(projectFile.open(QIODevice::ReadOnly));
+    QDomDocument document;
+    REQUIRE(document.setContent(&projectFile));
+    projectFile.close();
+
+    QDomElement extension =
+        document.documentElement()
+            .firstChildElement(QStringLiteral("sicnuDataManager"));
+    REQUIRE_FALSE(extension.isNull());
+    QDomElement temporal =
+        extension.firstChildElement(QStringLiteral("temporalCollections"));
+    // The writer emits the element even with zero records; if this ever stops
+    // being true the strip below becomes a no-op and this REQUIRE fails,
+    // forcing the test to be re-anchored.
+    REQUIRE_FALSE(temporal.isNull());
+    CHECK(temporal.firstChildElement(QStringLiteral("temporalCollection")).isNull());
+    extension.removeChild(temporal);
+    REQUIRE(projectFile.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    projectFile.write(document.toByteArray());
+    projectFile.close();
   }
+
+  REQUIRE(context->clearProject(*project));
+  QObject::connect(project, &QgsProject::readProject, &signalReceiver,
+                   [&](const QDomDocument &document) {
+                     const sicnu::data::Result<void> read =
+                         serializer.read(document, *project, *context);
+                     readSucceeded = static_cast<bool>(read);
+                   });
+  REQUIRE(project->read(projectPath));
+  CHECK(readSucceeded);
+  CHECK(context->dataManager().temporalCollections().isEmpty());
 }

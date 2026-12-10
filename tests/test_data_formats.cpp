@@ -5,7 +5,9 @@
 #include <gdal_priv.h>
 #include <cpl_conv.h>
 
+#include <filesystem>
 #include <string>
+#include <system_error>
 
 class GdalDriverChecker
 {
@@ -70,42 +72,56 @@ TEST_CASE("Remote sensing format support", "[gdal][rs]") {
     }
 }
 
-TEST_CASE("ENVI raster open via data file", "[gdal][envi]") {
+TEST_CASE("ENVI raster open via synthetic data file", "[gdal][envi]") {
     GdalDriverChecker checker;
     REQUIRE(checker.hasDriver("ENVI"));
 
-    // Prefer project data samples when present (gitignored large rasters)
-    const char *candidates[] = {
-        "data/dem.dat",
-        "data/CCD1.dat",
-        "data/GF_1",
-    };
+    // Hermetic fixture: the ENVI driver writes a tiny raw raster plus its
+    // sidecar header in a temporary directory. This does not depend on large
+    // optional samples under data/ and therefore exercises the read path on
+    // every host.
+    const std::filesystem::path dir =
+        std::filesystem::temp_directory_path() / "sicnu_envi_format_test";
+    std::filesystem::create_directories(dir);
+    const std::filesystem::path dataPath = dir / "synthetic.dat";
+    const std::filesystem::path headerPath = dir / "synthetic.hdr";
+    std::filesystem::remove(dataPath);
+    std::filesystem::remove(headerPath);
 
-    bool openedAny = false;
-    for (const char *path : candidates) {
-        GDALDatasetH ds = GDALOpen(path, GA_ReadOnly);
-        if (!ds)
-            continue;
-        openedAny = true;
-        CHECK(GDALGetRasterXSize(ds) > 0);
-        CHECK(GDALGetRasterYSize(ds) > 0);
-        CHECK(GDALGetRasterCount(ds) >= 1);
-        const char *driverName = GDALGetDriverShortName(GDALGetDatasetDriver(ds));
-        CHECK(std::string(driverName ? driverName : "") == "ENVI");
-        GDALClose(ds);
-    }
+    GDALDriverH enviDriver = GDALGetDriverByName("ENVI");
+    REQUIRE(enviDriver != nullptr);
+    GDALDatasetH created = GDALCreate(enviDriver, dataPath.string().c_str(),
+                                      2, 2, 1, GDT_Float32, nullptr);
+    REQUIRE(created != nullptr);
+    const float pixels[4] = {1.0f, 2.0f, 3.0f, 4.0f};
+    REQUIRE(GDALRasterIO(GDALGetRasterBand(created, 1), GF_Write, 0, 0, 2, 2,
+                         const_cast<float *>(pixels), 2, 2, GDT_Float32, 0, 0) == CE_None);
+    GDALClose(created);
 
-    // Skip soft if sample ENVI files not checked out locally
-    if (!openedAny) {
-        WARN("No local ENVI samples under data/; driver presence already checked");
-    }
-}
+    GDALDatasetH ds = GDALOpen(dataPath.string().c_str(), GA_ReadOnly);
+    REQUIRE(ds != nullptr);
+    CHECK(GDALGetRasterXSize(ds) == 2);
+    CHECK(GDALGetRasterYSize(ds) == 2);
+    CHECK(GDALGetRasterCount(ds) == 1);
+    const char *driverName = GDALGetDriverShortName(GDALGetDatasetDriver(ds));
+    CHECK(std::string(driverName ? driverName : "") == "ENVI");
+    float readback[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    REQUIRE(GDALRasterIO(GDALGetRasterBand(ds, 1), GF_Read, 0, 0, 2, 2,
+                         readback, 2, 2, GDT_Float32, 0, 0) == CE_None);
+    CHECK(readback[0] == 1.0f);
+    CHECK(readback[3] == 4.0f);
+    GDALClose(ds);
 
-TEST_CASE("ENVI header alone is not openable", "[gdal][envi]") {
-    GdalDriverChecker checker;
-    REQUIRE(checker.hasDriver("ENVI"));
+    // The .hdr sidecar is metadata, not the openable raster payload. Require
+    // the fixture to have produced one before checking the negative leg.
+    REQUIRE(std::filesystem::exists(headerPath));
+    GDALDatasetH headerOnly = GDALOpen(headerPath.string().c_str(), GA_ReadOnly);
+    CHECK(headerOnly == nullptr);
+    if (headerOnly)
+        GDALClose(headerOnly);
 
-    GDALDatasetH ds = GDALOpen("data/dem.hdr", GA_ReadOnly);
-    // GDAL refuses .hdr; open path must be the binary data file
-    CHECK(ds == nullptr);
+    std::error_code ec;
+    std::filesystem::remove(dataPath, ec);
+    std::filesystem::remove(headerPath, ec);
+    std::filesystem::remove(dir, ec);
 }

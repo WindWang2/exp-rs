@@ -443,8 +443,16 @@ TEST_CASE( "Full shell: Save As rebinds store and mission watcher, failed Save A
   CHECK( fx.window.missionRuntime().context.projectRef == projects.pathB );
   CHECK( fx.window.watchedMissionSidecars()
          == QStringList{ projects.sidecarB() } );
+  // No orphan sidecar may survive the rollback. Note the path under roDir is
+  // NOT a meaningful oracle: its parent component is a regular file, so no
+  // implementation could ever create anything there and the check would pass
+  // vacuously. The physically possible drop sites for a misrouted
+  // publication are beside the current project and in the scratch root —
+  // those must genuinely stay clean.
   CHECK( !QFile::exists(
-      QDir( roDir ).filePath( QStringLiteral( "只读工程.mission.json" ) ) ) );
+      QDir( projects.dirB ).filePath( QStringLiteral( "只读工程.mission.json" ) ) ) );
+  CHECK( !QFile::exists(
+      projects.tmp.filePath( QStringLiteral( "只读工程.mission.json" ) ) ) );
   CHECK( readBytes( projects.pathB ) == projectBBefore );
 }
 
@@ -654,6 +662,9 @@ TEST_CASE( "Full shell: model device filters are truthful and status is prominen
   REQUIRE( filter != nullptr );
   REQUIRE( table != nullptr );
   REQUIRE( table->columnCount() == 6 );
+  // item()/horizontalHeaderItem() return nullptr for unset cells — a null
+  // dereference crashes the binary instead of reporting the failed lookup.
+  REQUIRE( table->horizontalHeaderItem( 1 ) != nullptr );
   CHECK( table->horizontalHeaderItem( 1 )->text().contains( QStringLiteral( "Status" ) ) );
 
   filter->setCurrentIndex( 1 ); // CPU Only
@@ -662,6 +673,7 @@ TEST_CASE( "Full shell: model device filters are truthful and status is prominen
   for ( int row = 0; row < cpuRows; ++row )
   {
     REQUIRE( table->item( row, 1 ) != nullptr ); // readiness is now column 1
+    REQUIRE( table->item( row, 4 ) != nullptr );
     CHECK( table->item( row, 4 )->text() == QStringLiteral( "CPU" ) );
   }
   filter->setCurrentIndex( 0 ); // All Devices

@@ -74,8 +74,6 @@ namespace
         }
     }
 
-    QgsApplication *app = nullptr;
-
     /// Minimal JSON reader for the two shipped lab specs (Pkg I verifies the
     /// teaching assets stay consistent with the D13 kernels).
     QJsonObject readLabJson( const std::string &relativePath )
@@ -113,7 +111,6 @@ int main( int argc, char *argv[] )
 {
     QgsApplication application( argc, argv, false );
     QgsApplication::initQgis();
-    app = &application;
     const int result = Catch::Session().run( argc, argv );
     QgsApplication::exitQgis();
     return result;
@@ -351,6 +348,7 @@ TEST_CASE( "D13 uncalibrated DN injection: state preflight refuses and the rubri
     const QString path = dir.filePath( QStringLiteral( "raw_dn.tif" ) );
     {
         GDALDriver *driver = GetGDALDriverManager()->GetDriverByName( "GTiff" );
+        REQUIRE( driver != nullptr );
         GDALDataset *ds = driver->Create( path.toStdString().c_str(), 2, 2, 2, GDT_Float32, nullptr );
         REQUIRE( ds );
         double geotransform[6] = { 0, 1, 0, 0, 0, -1 };

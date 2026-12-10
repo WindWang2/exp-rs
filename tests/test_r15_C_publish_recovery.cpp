@@ -193,4 +193,6 @@ TEST_CASE( "R15-C C13: a partial-disarm crash cannot staple old companions onto 
     CHECK_FALSE( exists( shp + QStringLiteral( ".det-prev~" ) ) );
     CHECK_FALSE( exists( base + QStringLiteral( ".dbf.det-prev~" ) ) );
     CHECK_FALSE( exists( base + QStringLiteral( ".prj.det-prev~" ) ) );
+    CHECK_FALSE( exists( base + QStringLiteral( ".shx.det-prev~" ) ) );
+    CHECK( QDir( dir.path() ).entryList( QStringList{ QStringLiteral( "*.det-prev~" ) }, QDir::Files ).isEmpty() );
 }

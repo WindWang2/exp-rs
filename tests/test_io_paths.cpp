@@ -67,6 +67,9 @@ TEST_CASE( "unicode and spaces in paths work end to end", "[io][paths][unicode]"
     const std::u8string u8 = p.u8string();
     return std::string( u8.begin(), u8.end() );
   };
+#else
+  const auto utf8 = []( const fs::path &p ) { return p.string(); };
+#endif
   const std::string dir = scratch( "unicode" );
   const fs::path target = fs::u8path( dir ) / fs::u8path( "数据集-ünïcødé-狀態.tif" );
   const std::string targetPath = utf8( target );
@@ -89,7 +92,6 @@ TEST_CASE( "unicode and spaces in paths work end to end", "[io][paths][unicode]"
   sicnu::geo::RasterWriter spaceWriter = sicnu::geo::RasterWriter::create( spaced, 4, 4, { {} }, {} );
   spaceWriter.finalize();
   CHECK( sicnu::geo::inspectRaster( spaced ).width == 4 );
-#endif
 }
 
 TEST_CASE( "windows path shapes: relative, backslash, UNC structure", "[io][paths][windows]" )
@@ -110,18 +112,18 @@ TEST_CASE( "windows path shapes: relative, backslash, UNC structure", "[io][path
   // Relative paths resolve against the process CWD like any file API; verify
   // a same-directory relative form works when we chdir there.
   const fs::path oldCwd = fs::current_path();
+  struct CwdGuard
+  {
+    ~CwdGuard()
+    {
+      std::error_code ec;
+      fs::current_path( old, ec );
+    }
+    fs::path old;
+  } cwdGuard{ oldCwd };
   fs::current_path( dir );
-  try
-  {
-    CHECK( sicnu::geo::inspectRaster( "plain.tif" ).width == 4 );
-    CHECK( sicnu::geo::inspectRaster( ".\\plain.tif" ).width == 4 );
-  }
-  catch ( ... )
-  {
-    fs::current_path( oldCwd );
-    throw;
-  }
-  fs::current_path( oldCwd );
+  CHECK( sicnu::geo::inspectRaster( "plain.tif" ).width == 4 );
+  CHECK( sicnu::geo::inspectRaster( ".\\plain.tif" ).width == 4 );
 
   // Long-ish path robustness: nesting depth stays functional.
   fs::path deep = fs::u8path( dir );

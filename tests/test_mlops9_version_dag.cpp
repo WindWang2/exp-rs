@@ -25,10 +25,34 @@
 
 #include <sqlite3.h>
 
+#include <string>
+
 using namespace sicnu::dataset;
 
 namespace
 {
+
+void execSqlInStore( const QString &path, const std::string &sql )
+{
+    sqlite3 *raw = nullptr;
+    const int openRc = sqlite3_open_v2( path.toUtf8().constData(), &raw,
+                                        SQLITE_OPEN_READWRITE, nullptr );
+    if ( openRc != SQLITE_OK )
+    {
+        if ( raw )
+            sqlite3_close( raw );
+        REQUIRE( openRc == SQLITE_OK );
+    }
+
+    char *error = nullptr;
+    const int execRc = sqlite3_exec( raw, sql.c_str(), nullptr, nullptr, &error );
+    const std::string message = error ? error : "";
+    sqlite3_free( error );
+    const int closeRc = sqlite3_close( raw );
+    INFO( "sqlite error: " << message );
+    REQUIRE( execRc == SQLITE_OK );
+    REQUIRE( closeRc == SQLITE_OK );
+}
 
 DatasetManifest makeManifest( const QString &datasetId, const QString &versionId,
                               const QString &parentId = QString() )
@@ -164,18 +188,10 @@ TEST_CASE( "versionAncestors walks child to root and refuses corrupt lineages",
 
     // Corrupt a lineage link directly (a store written before parent
     // validation could contain this): point v2's parent at a missing id.
-    {
-        sqlite3 *raw = nullptr;
-        REQUIRE( sqlite3_open_v2( path.toUtf8().constData(), &raw, SQLITE_OPEN_READWRITE,
-                                  nullptr ) == SQLITE_OK );
-        char *error = nullptr;
-        REQUIRE( sqlite3_exec( raw, "UPDATE dataset_versions SET parent_version_id='dead'"
-                                    " WHERE parent_version_id IS NOT NULL AND"
-                                    " id != (SELECT MIN(id) FROM dataset_versions);",
-                               nullptr, nullptr, &error ) == SQLITE_OK );
-        sqlite3_free( error );
-        sqlite3_close( raw );
-    }
+    execSqlInStore( path,
+                    "UPDATE dataset_versions SET parent_version_id='dead'"
+                    " WHERE parent_version_id IS NOT NULL AND"
+                    " id != (SELECT MIN(id) FROM dataset_versions);" );
 
     REQUIRE( store.open( path ) );
     const auto dangling = store.versionAncestors(
@@ -188,9 +204,6 @@ TEST_CASE( "versionAncestors walks child to root and refuses corrupt lineages",
     // refuses to CREATE cycles — the read path must still detect legacy ones.
     store.close();
     {
-        sqlite3 *raw = nullptr;
-        REQUIRE( sqlite3_open_v2( path.toUtf8().constData(), &raw, SQLITE_OPEN_READWRITE,
-                                  nullptr ) == SQLITE_OK );
         const std::string clear =
             "UPDATE dataset_versions SET parent_version_id='';";
         const std::string a =
@@ -199,12 +212,9 @@ TEST_CASE( "versionAncestors walks child to root and refuses corrupt lineages",
         const std::string b =
             "UPDATE dataset_versions SET parent_version_id='" + chain.first().toStdString() +
             "' WHERE id='" + chain.at( 1 ).toStdString() + "';";
-        char *error = nullptr;
-        REQUIRE( sqlite3_exec( raw, clear.c_str(), nullptr, nullptr, &error ) == SQLITE_OK );
-        REQUIRE( sqlite3_exec( raw, a.c_str(), nullptr, nullptr, &error ) == SQLITE_OK );
-        REQUIRE( sqlite3_exec( raw, b.c_str(), nullptr, nullptr, &error ) == SQLITE_OK );
-        sqlite3_free( error );
-        sqlite3_close( raw );
+        execSqlInStore( path, clear );
+        execSqlInStore( path, a );
+        execSqlInStore( path, b );
     }
     REQUIRE( store.open( path ) );
     const auto cycle = store.versionAncestors( DatasetVersionId::fromString( chain.at( 1 ) ).value() );

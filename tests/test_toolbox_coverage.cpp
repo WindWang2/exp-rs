@@ -43,19 +43,13 @@ TEST_CASE( "Toolbox manifest category coverage", "[processing][coverage]" )
         const int targetPct = cat.value( "target_pct" ).toInt( 100 );
         const QJsonArray required = cat.value( "required" ).toArray();
 
-        int found = 0;
+        INFO( catName.toStdString() << " required tools: " << required.size() );
+        CHECK( targetPct == 100 );
         for ( const QJsonValue &v : required )
         {
-            if ( registry->algorithmById( v.toString() ) )
-                ++found;
+            INFO( "Missing required " << catName.toStdString() << " tool: " << v.toString().toStdString() );
+            CHECK( registry->algorithmById( v.toString() ) != nullptr );
         }
-
-        const int pct = required.isEmpty() ? 100 : ( found * 100 / required.size() );
-        INFO( catName.toStdString() << " coverage: " << found << "/" << required.size() );
-        // S3: tighten to 100% — any single missing tool fails the gate.
-        CHECK( pct >= targetPct );
-        CHECK( found == required.size() );
-        CHECK( pct == 100 );
     }
 }
 

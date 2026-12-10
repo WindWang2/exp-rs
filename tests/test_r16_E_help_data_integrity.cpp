@@ -284,7 +284,7 @@ TEST_CASE( "every reachable help entry carries a non-empty title and summary",
     }
     std::sort( empty.begin(), empty.end() );
     INFO( "offenders: " << empty.size() );
-    for ( int i = 0; i < qMin( empty.size(), 15 ); ++i )
+    for ( qsizetype i = 0; i < qMin( empty.size(), qsizetype( 15 ) ); ++i )
         UNSCOPED_INFO( empty.at( i ).toStdString() );
     if ( empty.size() > 15 )
         UNSCOPED_INFO( "... and " << ( empty.size() - 15 ) << " more" );

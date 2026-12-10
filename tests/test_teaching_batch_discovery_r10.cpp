@@ -122,9 +122,8 @@ int csvSkippedRows( const QString &path, int expectedColumns )
     QFile f( path );
     REQUIRE( f.open( QIODevice::ReadOnly ) );
     QTextStream in( &f );
-    // Skip the BOM the publisher writes as bytes.
-    if ( !in.atEnd() )
-        in.seek( 0 );
+    // QTextStream decodes the publisher's UTF-8 BOM; the header assertion
+    // below is the real contract check (no seek is needed or useful here).
     QString header = in.readLine();
     REQUIRE( header.startsWith( QStringLiteral( "student_id," ) ) );
     const int headerColumns = header.split( QLatin1Char( ',' ) ).size();

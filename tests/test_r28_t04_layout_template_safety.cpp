@@ -121,10 +121,25 @@ TEST_CASE( "template load failure preserves the working layout items (F12)",
     QgsReadWriteContext ctx;
     REQUIRE( layout->saveAsTemplate( saved, ctx ) );
 
+    label->setText( QStringLiteral( "mutated after save" ) );
     QString error;
     CHECK( designer->loadTemplateFromFile( saved, &error ) );
     CHECK( error.isEmpty() );
     CHECK( itemCount( designer->layout() ) >= 2 );
+    bool restored = false;
+    bool mutatedSurvived = false;
+    QList<QgsLayoutItem *> items;
+    designer->layout()->layoutItems( items );
+    for ( QgsLayoutItem *item : items )
+    {
+      auto *textItem = dynamic_cast<QgsLayoutItemLabel *>( item );
+      if ( !textItem )
+        continue;
+      restored = restored || textItem->text() == QLatin1String( "working content" );
+      mutatedSurvived = mutatedSurvived || textItem->text() == QLatin1String( "mutated after save" );
+    }
+    CHECK( restored );
+    CHECK_FALSE( mutatedSurvived );
   }
 
   SECTION( "unreadable path refuses typed" )

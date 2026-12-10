@@ -73,6 +73,8 @@ class MinimalTask : public QgsTask
     MinimalTask()
       : QgsTask( QStringLiteral( "test:r22_workbench_async_teardown" ) )
     {}
+    bool cancelCalled = false;
+    void cancel() override { cancelCalled = true; QgsTask::cancel(); }
   protected:
     bool run() override { return true; }
 };
@@ -130,6 +132,7 @@ TEST_CASE( "r22/#1695-1: runner destroyed mid-run restores the override cursor",
         const auto info = sicnu::TaskCenter::instance().getTaskInfo( taskId );
         REQUIRE( info.taskId == taskId );
         REQUIRE( info.status == sicnu::TaskStatus::Canceled );
+        REQUIRE( task->cancelCalled );
         delete task;
     }
 

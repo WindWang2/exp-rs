@@ -187,8 +187,14 @@ TEST_CASE( "E2E-A: rotated-geotransform ROI chain trains, saves, reloads and sco
   roiC.geometry = QgsGeometry::fromWkt( pixelRectWkt( gt.data(), 2, 30, 20, 44 ) );
   RsTrainingGeometry roiEdge; // class 4, clipped at the raster edge
   roiEdge.classId = 4;
-  roiEdge.geometry = QgsGeometry::fromWkt( pixelRectWkt( gt.data(), 20, 40, 60, 60 ) );
+  roiEdge.geometry = QgsGeometry::fromWkt( pixelRectWkt( gt.data(), 24, 40, 60, 60 ) );
   REQUIRE( !roiEdge.geometry.isNull() );
+  // The clipped class-4 ROI must not claim class-3 pixels (x < 24): 1-NN
+  // otherwise receives contradictory labels at the quadrant boundary.
+  const QVector<quint64> edgePixels = burnToIndices( roiEdge.geometry, gt.data(), W, H );
+  REQUIRE_FALSE( edgePixels.isEmpty() );
+  for ( const quint64 index : edgePixels )
+    CHECK( classOf( static_cast<int>( index % W ), static_cast<int>( index / W ) ) == 4 );
 
   RsTrainingDataExtraction::Options options;
   options.maxSamplesPerClass = 100; // cap keeps the matrix small; seed fixed

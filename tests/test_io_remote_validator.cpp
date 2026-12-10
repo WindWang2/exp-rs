@@ -214,7 +214,7 @@ TEST_CASE( "timeouts are bounded and fold into offline, never hang",
   CHECK( std::chrono::duration_cast<std::chrono::seconds>( elapsed ).count() < 10 );
 }
 
-TEST_CASE( "gone resources are a Changed outcome with a recorded error",
+TEST_CASE( "a gone resource probes as Unknown with a recorded 404 error",
            "[io][remote][validator][revalidate]" )
 {
   HttpRangeServer server( payloadOfSize( 2048 ) );

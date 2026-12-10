@@ -264,13 +264,33 @@ TEST_CASE( "rs:terrain_viewshed plane visibility, radius cut and curvature",
     CHECK( runC.ok );
     CHECK( runC.json["curvatureFactor"].asDouble() > 0.0 );
 
-    // Cumulative with two observers.
+    // Cumulative with two overlapping observers. On a flat plane the only
+    // visibility gate is the radius, so the expected 0/1/2 count at every
+    // cell is a closed-form oracle — and reading it back proves the product
+    // was actually written.
     Json::Value cum( params );
     cum["product"] = "cumulative";
-    cum["observers"] = "4,4;16,16";
+    cum["observers"] = "8,10;12,10";
+    cum["radius"] = 10.0;
     cum["output"] = dir.filePath( "cumulative.tif" ).toStdString();
     const RunResult run2 = runOperator( "rs:terrain_viewshed", cum );
     REQUIRE( run2.ok );
+    GdalDatasetWrapper cumulativeDs;
+    REQUIRE( cumulativeDs.open( dir.filePath( "cumulative.tif" ) ) );
+    std::vector<float> counts( static_cast<size_t>( kW ) * kH );
+    REQUIRE( cumulativeDs.readBandData( 1, counts.data(), kW, kH ) );
+    int expectedAny = 0;
+    for ( int y = 0; y < kH; ++y )
+        for ( int x = 0; x < kW; ++x )
+        {
+            const int expected =
+              ( std::hypot( x - 8.0, y - 10.0 ) <= 10.0 ? 1 : 0 )
+              + ( std::hypot( x - 12.0, y - 10.0 ) <= 10.0 ? 1 : 0 );
+            expectedAny += expected > 0 ? 1 : 0;
+            INFO( "cell (" << x << "," << y << ")" );
+            CHECK( counts[static_cast<size_t>( y ) * kW + x] == Catch::Approx( expected ) );
+        }
+    CHECK( run2.json["cellsWithAnyObserver"].asUInt64() == static_cast<Json::UInt64>( expectedAny ) );
 
     // Refusal: curvature on a geographic CRS fails closed.
     RsSyntheticRasterBuilder g( 8, 8, 1 );

@@ -199,6 +199,11 @@ TEST_CASE( "io:translate band subsetting is an analytic pixel copy",
     const auto out1 = readBand( dir.filePath( QStringLiteral( "copy_out.tif" ) ), 2 );
     REQUIRE( out3.width == b3.width );
     REQUIRE( out3.height == b3.height );
+    REQUIRE( out1.width == b1.width );
+    REQUIRE( out1.height == b1.height );
+    REQUIRE( out3.values.size() == b3.values.size() );
+    REQUIRE( out1.values.size() == b1.values.size() );
+    REQUIRE( b1.values.size() == b3.values.size() );
     for ( std::size_t i = 0; i < b3.values.size(); ++i )
     {
         CHECK( out3.values[i] == b3.values[i] );

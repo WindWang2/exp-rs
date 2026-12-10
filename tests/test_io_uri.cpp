@@ -82,9 +82,11 @@ TEST_CASE( "Windows drives, UNC and long paths", "[io][uri][windows]" )
   const std::string dir = scratch( "windows" );
   REQUIRE( ResourceUri::parse( dir ).kind == ResourceKind::LocalDirectory );
 
-  // Drive letter is not a URI scheme.
+  // Drive letter is not a URI scheme; drive-letter and UNC spellings parse as
+  // local paths rather than scheme URIs.
   REQUIRE( ( dir.size() >= 2 && dir[1] == ':' ) );
-  REQUIRE( dir.substr( 0, 2 ) + "\\" == dir.substr( 0, 2 ) + "\\" );
+  CHECK( ResourceUri::parse( "C:\\data\\x.tif" ).kind == ResourceKind::LocalFile );
+  CHECK( ResourceUri::parse( "\\\\server\\share\\x.tif" ).kind == ResourceKind::LocalFile );
 
   // Unicode (Chinese) filename classifies as a local file. The foundation
   // contract is UTF-8 paths, so the fixture is created through u8path.

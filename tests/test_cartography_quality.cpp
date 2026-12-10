@@ -556,5 +556,50 @@ TEST_CASE( "repair tool clamps max_iterations (1..10)", "[cartography][quality][
   const Json::Value &out = result.output;
   CHECK( out.isObject() );
   CHECK( out["iterations"].asInt() <= 10 );
+  CHECK( out["iterations"].asInt() >= 1 ); // the stray label needs at least one pass
   CHECK( out["quality"].isObject() );
+  CHECK( out["repairs_applied"].asInt() >= 1 );
+
+  // Lower clamp, deterministically observable: an unclamped max_iterations
+  // of -5 would fail the `iterations < maxIterations` entry condition and
+  // produce ZERO iterations; clamped to 1 it must run exactly one pass —
+  // same as an explicit max_iterations = 1.
+  for ( const int probe : { -5, 1 } )
+  {
+    Json::Value lowInput( Json::objectValue );
+    lowInput["mapspec"] = spec;
+    lowInput["max_iterations"] = probe;
+    const auto lowResult = ( *tool )->execute( lowInput );
+    REQUIRE( lowResult.success );
+    INFO( "max_iterations probe " << probe << " must clamp to exactly one pass" );
+    CHECK( lowResult.output["iterations"].asInt() == 1 );
+    // and the one pass must have done real work (the off-page label)
+    CHECK( lowResult.output["repairs_applied"].asInt() >= 1 );
+  }
+
+  // Upper clamp, observably: a spec whose repair cannot converge inside the
+  // ceiling — fifteen independent off-page annotations clamp into the same
+  // page corner and then fight overlap/separation repairs — must stop at
+  // exactly 10 iterations, never at the unclamped 99.
+  Json::Value swarm = fullSpec( "tool-clamp-swarm" );
+  for ( int i = 0; i < 15; ++i )
+  {
+    Json::Value label( Json::objectValue );
+    label["id"] = "swarm-label-" + std::to_string( i + 1 );
+    label["text"] = "swarm " + std::to_string( i + 1 );
+    Json::Value labelRect( Json::arrayValue );
+    labelRect.append( 400 + i );
+    labelRect.append( 400 );
+    labelRect.append( 40 );
+    labelRect.append( 10 );
+    label["rect_mm"] = labelRect;
+    swarm["annotations"].append( label );
+  }
+  Json::Value highInput( Json::objectValue );
+  highInput["mapspec"] = swarm;
+  highInput["max_iterations"] = 99;
+  const auto highResult = ( *tool )->execute( highInput );
+  REQUIRE( highResult.success );
+  INFO( "a non-converging repair must stop at the clamped ceiling of 10" );
+  CHECK( highResult.output["iterations"].asInt() <= 10 );
 }

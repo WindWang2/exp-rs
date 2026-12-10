@@ -56,7 +56,7 @@ TEST_CASE( "analytic CI: noise widens intervals and the 95% bounds bracket "
            "[temporal][uncertainty][analytic]" )
 {
   const temporal_corpus::Scenario scenario =
-    temporal_corpus::noChangeControl( 96, 2.0, 0.0, 0.002, 0.05, 20260924u );
+    temporal_corpus::noChangeControl( 96, 2.0, 0.0, 0.002, 0.000001, 20260924u );
   const int n = static_cast<int>( scenario.y.size() );
   // Truth has NO seasonality → fit with harmonics=1; slope oracle = 0.002.
   const AnalyticCiResult ci =
@@ -64,13 +64,17 @@ TEST_CASE( "analytic CI: noise widens intervals and the 95% bounds bracket "
   REQUIRE( ci.valid );
   const CoefficientInterval &slope = ci.coefficients[1];
   CHECK( slope.stdError > 0.0 );
+  // With near-noiseless input the interval is centred on the true slope;
+  // unlike a random 95%-coverage draw, this assertion cannot be false-red.
+  CHECK( ( slope.lower + slope.upper ) / 2.0 == Approx( 0.002 ).margin( 1e-4 ) );
   CHECK( slope.lower <= 0.002 );
   CHECK( slope.upper >= 0.002 );
   // Width oracle: 2·t_0.975(df)·se with df = 96−4 = 92; the t-table value
   // 1.9861 (not the normal 1.96) — the interval is exact under Gaussian
   // noise, and the t quantile is what makes small-df bounds honest.
-  CHECK( slope.upper - slope.lower ==
-         Approx( 2.0 * 1.9861 * slope.stdError ).margin( 1e-3 ) );
+  // Normalize by se: a fixed absolute margin would accept 1.96 just as well.
+  CHECK( ( slope.upper - slope.lower ) / ( 2.0 * slope.stdError ) ==
+         Approx( 1.9861 ).margin( 1e-4 ) );
   // A larger noise realization must not shrink the same-truth interval.
   const temporal_corpus::Scenario noisier =
     temporal_corpus::noChangeControl( 96, 2.0, 0.0, 0.002, 0.20, 20260925u );
@@ -240,16 +244,19 @@ TEST_CASE( "bootstrap: missing/irregular sampling keeps only observed indices",
     temporal_corpus::noChangeControl( 80, 1.0, 0.0, 0.0, 0.1, 20260929u );
   temporal_corpus::applyMissing( scenario, 0.4, 99u );
   std::vector<float> fitted( scenario.y.size(), 1.0f );
+  int observedCount = 0;
+  for ( float x : scenario.y )
+    observedCount += std::isfinite( x ) ? 1 : 0;
+  REQUIRE( observedCount > 0 );
+  REQUIRE( observedCount < static_cast<int>( scenario.y.size() ) );
+  // Counting finite entries makes gap preservation observable: imputing or
+  // materializing the missing positions would raise the statistic to n.
   const auto countStat = []( const std::vector<float> &v ) {
-    double s = 0.0;
     int c = 0;
     for ( float x : v )
       if ( std::isfinite( x ) )
-      {
-        s += x;
         ++c;
-      }
-    return c > 0 ? s / c : std::numeric_limits<double>::quiet_NaN();
+    return static_cast<double>( c );
   };
   BootstrapOptions options;
   options.seed = 5u;
@@ -257,8 +264,9 @@ TEST_CASE( "bootstrap: missing/irregular sampling keeps only observed indices",
   // Gaps stay NaN in every resample (residuals are only drawn at observed
   // indices); the statistic still succeeds and the CI is finite.
   REQUIRE( ci.valid );
-  CHECK( std::isfinite( ci.lower ) );
-  CHECK( std::isfinite( ci.upper ) );
+  CHECK( ci.estimate == Catch::Approx( static_cast<double>( observedCount ) ) );
+  CHECK( ci.lower == Catch::Approx( static_cast<double>( observedCount ) ) );
+  CHECK( ci.upper == Catch::Approx( static_cast<double>( observedCount ) ) );
 }
 
 // ---------------------------------------------------------------------------

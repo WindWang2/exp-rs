@@ -1052,8 +1052,8 @@ TEST_CASE("agent_ops capsule export emits portable refs (no absolute paths)",
     auto capsule = assembler.capsuleExportDocument(delivery);
     REQUIRE(capsule["outputs"][0]["portable_ref"].asString() == portable0);
     REQUIRE(capsule["outputs"][0]["path"].isNull());
-    REQUIRE(capsule["outputs"][1]["portable_ref"].asString() ==
-            capsule["outputs"][1]["portable_ref"].asString());
+    REQUIRE(capsule["outputs"][1]["portable_ref"].asString() !=
+            capsule["outputs"][2]["portable_ref"].asString());
 }
 
 // ---------------------------------------------------------------------------

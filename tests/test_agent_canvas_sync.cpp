@@ -11,6 +11,8 @@
 #include <QJsonObject>
 #include <QJsonArray>
 
+#include <algorithm>
+
 using namespace sicnu::agent;
 using namespace sicnu::workflow;
 using namespace sicnu::workflow::gui;
@@ -64,6 +66,13 @@ TEST_CASE( "Agent plan converts to WorkflowDefinition and loads on PipelineCanva
   bool parsed = workflowDefinitionFromJson( cppPlan, def, parseErr );
   REQUIRE( parsed );
   REQUIRE( def.steps.size() == 2 );
+  REQUIRE( def.steps[0].params["index"].asString() == "NDVI" );
+  REQUIRE( def.steps[1].params["kernel_size"].asInt() == 5 );
+  REQUIRE( def.steps[1].params["input"].asString() == "$step1.output" );
+  REQUIRE( def.steps[1].inputs.size() == 1 );
+  CHECK( def.steps[1].inputs[0].fromStepId == "step1" );
+  CHECK( def.steps[1].inputs[0].fromPort == "output" );
+  CHECK( def.steps[1].inputs[0].toPort == "input" );
 
   // Load onto PipelineCanvasWidget
   PipelineCanvasWidget canvas;
@@ -72,4 +81,17 @@ TEST_CASE( "Agent plan converts to WorkflowDefinition and loads on PipelineCanva
   REQUIRE( canvas.pipelineScene() != nullptr );
   REQUIRE( canvas.pipelineScene()->findNode( QStringLiteral( "step1" ) ) != nullptr );
   REQUIRE( canvas.pipelineScene()->findNode( QStringLiteral( "step2" ) ) != nullptr );
+  REQUIRE( canvas.pipelineScene()->connections().size() == 1 );
+  const WorkflowDefinition roundTrip = canvas.pipelineScene()->exportWorkflowDefinition( def );
+  REQUIRE( roundTrip.steps.size() == 2 );
+  const auto step2It = std::find_if( roundTrip.steps.begin(), roundTrip.steps.end(), []( const StepDef &step ) {
+    return step.id == "step2";
+  } );
+  REQUIRE( step2It != roundTrip.steps.end() );
+  CHECK_FALSE( step2It->params.isMember( "index" ) );
+  CHECK( step2It->params["kernel_size"].asInt() == 5 );
+  REQUIRE( step2It->inputs.size() == 1 );
+  CHECK( step2It->inputs[0].fromStepId == "step1" );
+  CHECK( step2It->inputs[0].fromPort == "output" );
+  CHECK( step2It->inputs[0].toPort == "input" );
 }

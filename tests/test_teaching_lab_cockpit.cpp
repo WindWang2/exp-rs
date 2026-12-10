@@ -20,6 +20,7 @@
 
 #include "agent/autonomy/autonomy_capability.h"
 
+#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <json/json.h>
@@ -232,10 +233,9 @@ TEST_CASE( "4 autonomy allow / deny / downgrade", "[teaching][autonomy]" )
              || deny["decision"].asString() == "forbidden" ) );
 
   auto down = d.requestCapability( policy, kNextStepRecommendation, "student", "lab" );
-  // exam L2: next-step is above → downgrade or deny
-  REQUIRE( ( down["decision"].asString() == "downgrade"
-             || down["decision"].asString() == "deny"
-             || down["decision"].asString() == "limited" ) );
+  // exam L2: next-step is above and the engine's documented degradation is
+  // the downgrade vocabulary — a blanket deny must not impersonate it.
+  REQUIRE( down["decision"].asString() == "downgrade" );
 }
 
 TEST_CASE( "5 human-only step flagged", "[teaching][timeline][human]" )
@@ -345,7 +345,9 @@ TEST_CASE( "10 grader feedback projection without leaking answers", "[teaching][
         "id": "c_stage",
         "outcome": "not_earned",
         "reasons": ["grader:missing_stage"],
-        "evidence_ids": ["ev1"]
+        "evidence_ids": ["ev1"],
+        "expected": 0.81,
+        "observed": 0.42
       }
     ]
   })" );
@@ -356,10 +358,15 @@ TEST_CASE( "10 grader feedback projection without leaking answers", "[teaching][
   bool foundSlug = false;
   for ( const auto &row : fb.rows ) {
     if ( row.reasonZh.find( "grader:missing_stage" ) != std::string::npos ) foundSlug = true;
-    // Must not embed a golden numeric answer field
+    // Must not embed golden numeric answers or their machine field names.
     REQUIRE( row.reasonZh.find( "expected_answer" ) == std::string::npos );
+    REQUIRE( row.reasonZh.find( "expected" ) == std::string::npos );
+    REQUIRE( row.reasonZh.find( "0.81" ) == std::string::npos );
+    REQUIRE( row.reasonZh.find( "observed" ) == std::string::npos );
   }
   REQUIRE( foundSlug );
+  const std::string serialized = fb.toJson().toStyledString();
+  REQUIRE( serialized.find( "0.81" ) == std::string::npos );
   REQUIRE( fb.graderScore.isObject() );
 }
 
@@ -485,7 +492,7 @@ TEST_CASE( "13 session save routes through the durable-sidecar authority",
   fs::remove_all( dir );
 }
 
-TEST_CASE( "13 offline mode readiness item", "[teaching][offline]" )
+TEST_CASE( "14 offline mode readiness item", "[teaching][offline]" )
 {
   auto slice = parse( R"({
     "lab_id": "lab15_data_inspection",
@@ -551,10 +558,10 @@ TEST_CASE( "real-repo lab15 chain projects end-to-end", "[teaching][e2e][lab15]"
   const fs::path root = fs::path( SICNU_TEST_SOURCE_DIR );
   const fs::path curriculum = root / "data/curriculum/undergraduate_rs.curriculum.json";
   const fs::path lab = root / "data/labs/lab15_data_inspection.lab.json";
-  if ( !fs::exists( curriculum ) || !fs::exists( lab ) ) {
-    WARN( "repo data missing; skip real-repo chain" );
-    return;
-  }
+  INFO( std::string( "repo data missing: " ) + curriculum.string() );
+  REQUIRE( fs::exists( curriculum ) );
+  INFO( std::string( "repo data missing: " ) + lab.string() );
+  REQUIRE( fs::exists( lab ) );
   std::ifstream cf( curriculum );
   std::stringstream cs;
   cs << cf.rdbuf();

@@ -214,9 +214,8 @@ TEST_CASE( "exemption records are well-formed and never shadow a contract",
         CHECK_FALSE( e.evidence.empty() );
         CHECK( findScientificContract( id ) == nullptr );
     }
-    // Red direction: a malformed exemption file must be rejected, not ignored.
-    // (Verified by the loader contract: an entry missing 'evidence' would set
-    // the error string; pinned here through the real file's validity.)
+    // Red direction (missing/duplicate required fields) is exercised by the
+    // exemptions-red case below; this case pins the committed file's shape.
 }
 
 TEST_CASE( "malformed exemption files are rejected, never silently ignored",
@@ -237,6 +236,33 @@ TEST_CASE( "malformed exemption files are rejected, never silently ignored",
     const auto exemptions = loadContractExemptions( root.string(), error );
     CHECK( exemptions.empty() );
     CHECK_FALSE( error.empty() );
+
+    // Schema-valid but structurally incomplete records are refusals too:
+    // required fields are never defaulted to empty strings.
+    {
+        std::ofstream missing( root / "data" / "contracts" / "contract_exemptions.json" );
+        missing << R"json({"schema":"exp.contract_exemptions.v1","exemptions":[
+  {"operatorId":"rs:missing_evidence","reason":"operator contract is pending"}
+]})json";
+    }
+    std::string missingError;
+    const auto missingEvidence = loadContractExemptions( root.string(), missingError );
+    CHECK( missingEvidence.empty() );
+    CHECK_FALSE( missingError.empty() );
+
+    // Duplicate ids would make later exemptions shadow earlier ones; the
+    // loader must reject the file instead of picking a winner.
+    {
+        std::ofstream duplicate( root / "data" / "contracts" / "contract_exemptions.json" );
+        duplicate << R"json({"schema":"exp.contract_exemptions.v1","exemptions":[
+  {"operatorId":"rs:duplicate","reason":"first","evidence":"first evidence"},
+  {"operatorId":"rs:duplicate","reason":"second","evidence":"second evidence"}
+]})json";
+    }
+    std::string duplicateError;
+    const auto duplicates = loadContractExemptions( root.string(), duplicateError );
+    CHECK( duplicates.empty() );
+    CHECK_FALSE( duplicateError.empty() );
     fs::remove_all( root );
 }
 
@@ -336,16 +362,16 @@ TEST_CASE( "committed census snapshot byte-matches a fresh generation",
     const std::string freshText = canonicalJson( fresh );
     if ( committed != freshText )
     {
-        const Json::Value committedDoc = [&] {
-            Json::Value doc;
-            Json::CharReaderBuilder b;
-            std::istringstream is( committed );
-            std::string errs;
-            Json::parseFromStream( b, is, &doc, &errs );
-            return doc;
-        }();
-        FAIL( "data/contracts/determinism_census.snap.json is stale (committed "
-              "entries " + std::to_string( committedDoc["entryCount"].asInt() )
+        Json::Value committedDoc;
+        Json::CharReaderBuilder readerBuilder;
+        std::istringstream committedStream( committed );
+        std::string parseErrors;
+        const bool parsed = Json::parseFromStream( readerBuilder, committedStream,
+                                                   &committedDoc, &parseErrors );
+        const std::string committedDetail =
+          parsed ? "committed entries " + std::to_string( committedDoc["entryCount"].asInt() )
+                 : "committed snapshot is unparseable: " + parseErrors;
+        FAIL( "data/contracts/determinism_census.snap.json is stale (" + committedDetail
               + ", fresh entries " + std::to_string( fresh["entryCount"].asInt() )
               + ") — regenerate with: contract_inventory --source-root . "
                 "--census-out data/contracts/determinism_census.snap.json" );

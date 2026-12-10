@@ -29,6 +29,7 @@
 #include <sqlite3.h>
 
 #include <stdexcept>
+#include <string>
 
 using namespace sicnu::dataset;
 
@@ -378,6 +379,34 @@ TEST_CASE( "dataset: tools expose bounded, truthful projections",
     diffArgs.insert( QStringLiteral( "to" ), QStringLiteral( "00000000-0000-4000-8000-000000000000" ) );
     REQUIRE_THROWS_AS( handleDataPlatformTool( QStringLiteral( "dataset:diff" ), diffArgs ),
                        std::runtime_error );
+
+    // Cross-dataset versions are rejected before any entry-level comparison.
+    // The production surface currently flattens the typed diagnostic into its
+    // human message, so pin the observable mismatch text here.
+    const auto otherDatasetId = DatasetId::generate();
+    REQUIRE( seeded.store.createDataset( otherDatasetId, QStringLiteral( "other" ) ).has_value() );
+    DatasetManifest otherManifest;
+    const auto otherVersionId = DatasetVersionId::generate();
+    otherManifest.setDatasetId( otherDatasetId.toString() );
+    otherManifest.setVersionId( otherVersionId.toString() );
+    otherManifest.setName( QStringLiteral( "other" ) );
+    otherManifest.setCreatedAtUtc( QDateTime::fromString(
+        QStringLiteral( "2026-09-09T00:00:00.000Z" ), Qt::ISODateWithMs ) );
+    const auto otherDraft = seeded.store.createDraftVersion( otherManifest );
+    REQUIRE( otherDraft.has_value() );
+    REQUIRE( seeded.store.stageVersion( otherVersionId ).has_value() );
+    REQUIRE( seeded.store.commitVersion( otherVersionId ).has_value() );
+
+    diffArgs.insert( QStringLiteral( "to" ), otherVersionId.toString() );
+    try
+    {
+        (void)handleDataPlatformTool( QStringLiteral( "dataset:diff" ), diffArgs );
+        FAIL( "cross-dataset dataset:diff unexpectedly succeeded" );
+    }
+    catch ( const std::runtime_error &error )
+    {
+        CHECK( std::string( error.what() ).find( "cannot diff manifests" ) != std::string::npos );
+    }
 }
 
 TEST_CASE( "experiment: tools inspect and compare runs", "[agent][mcp][data_platform]" )

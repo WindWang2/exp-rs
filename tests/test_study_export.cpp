@@ -112,12 +112,16 @@ TEST_CASE( "study report carries the full teaching + agent evidence",
         fix.recordRun( spec, point, metrics );
     }
 
-    const StudyRunSummary runnerSummary{ /*experimentId*/ QStringLiteral( "exp-export" ),
-                                         /*studyId*/ spec.studyId,
-                                         /*totalPoints*/ 5, /*recordedCount*/ 5,
-                                         /*failedCount*/ 0, /*cancelledCount*/ 0,
-                                         /*runIds*/ {}, /*stoppedReason*/ QString(),
-                                         /*elapsedMs*/ 1234 };
+    StudyRunSummary runnerSummary;
+    runnerSummary.experimentId = QStringLiteral( "exp-export" );
+    runnerSummary.studyId = spec.studyId;
+    runnerSummary.totalPoints = 5;
+    runnerSummary.recordedCount = 5;
+    runnerSummary.failedCount = 0;
+    runnerSummary.cancelledCount = 0;
+    runnerSummary.runIds = {};
+    runnerSummary.stoppedReason = QString();
+    runnerSummary.elapsedMs = 1234;
     const StudyReport report =
         buildStudyReport( fix.store, fix.ledger, spec, points, {}, &runnerSummary,
                           frozenTime() );
@@ -165,7 +169,6 @@ TEST_CASE( "failed runs appear in the table with their typed evidence",
 
     const auto spec = specWithObjective();
     const auto points = sampleStudyPoints( spec ).value();
-    const auto pointsSampled = sampleStudyPoints( spec );
     for ( const StudyPoint &point : points )
     {
         const double threshold =

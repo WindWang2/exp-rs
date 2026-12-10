@@ -245,9 +245,10 @@ TEST_CASE("Transform model artifact round-trips with digest verification", "[mnf
     REQUIRE(parsed.mean.size() == model.mean.size());
     for (size_t i = 0; i < model.mean.size(); ++i)
         CHECK(parsed.mean[i] == Approx(model.mean[i]).epsilon(1e-12));
+    REQUIRE(parsed.forwardBasis.size() == model.forwardBasis.size());
     for (size_t i = 0; i < model.forwardBasis.size(); ++i)
         CHECK(parsed.forwardBasis[i] == Approx(model.forwardBasis[i]).epsilon(1e-12));
-    REQUIRE(parsed.wavelengthsNm.size() == 4);
+    REQUIRE(parsed.wavelengthsNm.size() == model.wavelengthsNm.size());
 
     // Tamper with one basis value -> digest mismatch refusal.
     QJsonObject tampered = json;
@@ -366,8 +367,6 @@ TEST_CASE("MNF reconstructionRmse treats the empty selection as all components",
     CHECK(reconstructionRmse(model, y.data(), {}) == Approx(0.0).margin(1e-12));
 
     // And it agrees with the explicit full enumeration.
-    CHECK(reconstructionRmse(model, y.data(), {0, 1, 2, 3})
-          == Approx(reconstructionRmse(model, y.data(), {0, 1, 2, 3})).margin(0.0));
     CHECK(reconstructionRmse(model, y.data(), {})
           == Approx(reconstructionRmse(model, y.data(), {0, 1, 2, 3})).margin(1e-12));
 }

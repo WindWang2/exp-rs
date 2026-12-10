@@ -1,6 +1,10 @@
 // Phase 10A Task 10.3 — RsClassTableWidget tests.
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/reporters/catch_reporter_event_listener.hpp>
+#include <catch2/reporters/catch_reporter_registrars.hpp>
 
+#include <QTableWidget>
+#include <QItemSelectionModel>
 #include <QApplication>
 #include <QFile>
 #include <QJsonArray>
@@ -11,6 +15,7 @@
 
 #include <opencv2/core.hpp>
 
+#include "support/qt_lifecycle.h"
 #include "rs_class_table_widget.h"
 #include "rs_merge_classes_dialog.h"
 #include "rs_post_process.h"
@@ -21,14 +26,20 @@
 
 namespace
 {
-  QApplication *ensureApp()
+  int fakeArgc = 1;
+  char fakeArgv0[] = "t";
+  char *fakeArgv[] = { fakeArgv0, nullptr };
+
+  void ensureApp()
   {
-    static int argc = 1;
-    static char a[] = "t";
-    static char *v[] = { a, nullptr };
-    return qApp ? nullptr : new QApplication( argc, v );
+    // Heap-owned and deleted by the shared TeardownListener at testRunEnded
+    // (support/qt_lifecycle.h) — a bare `new` without an owner leaks the app
+    // object at process exit.
+    sicnu::test::qtlifecycle::heapQApplication( fakeArgc, fakeArgv );
   }
 } // namespace
+
+CATCH_REGISTER_LISTENER( sicnu::test::qtlifecycle::TeardownListener )
 
 TEST_CASE( "ClassTable: displays 6 classes with ROI counts", "[classify][table]" )
 {
@@ -78,8 +89,19 @@ TEST_CASE( "ClassTable: selectedClassIds returns all selected IDs", "[classify][
   REQUIRE( w.rowCount() == 3 );
 
   w.setCurrentClassId( 1 );
+  // Select a second row as well: a first-only implementation passes the
+  // single-row probe above, so the multi-select contract must be exercised
+  // with two rows actually selected.
+  auto *table = w.findChild<QTableWidget *>();
+  REQUIRE( table != nullptr );
+  table->selectRow( 0 );
+  table->selectionModel()->select(
+      table->model()->index( 2, 0 ),
+      QItemSelectionModel::Select | QItemSelectionModel::Rows );
   const QList<int> sel = w.selectedClassIds();
   REQUIRE( sel.contains( 1 ) );
+  CHECK( sel.contains( 3 ) );
+  CHECK( sel.size() == 2 );
 }
 
 TEST_CASE( "ClassTable: rebuild preserves selection and empty table returns 0 classId", "[classify][table]" )

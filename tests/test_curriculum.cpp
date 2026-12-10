@@ -23,6 +23,7 @@
 #include <json/json.h>
 
 #include <chrono>
+#include <cstddef>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -66,6 +67,14 @@ Json::Value parseJson( const std::string &text, std::string *error = nullptr )
   const bool ok = static_cast<bool>( Json::parseFromStream( builder, stream, &root, &errs ) );
   if ( error ) *error = ok ? "" : errs;
   return root;
+}
+
+void replaceRequiredText( std::string &text, const std::string &needle,
+                          const std::string &replacement )
+{
+  const std::size_t pos = text.find( needle );
+  REQUIRE( pos != std::string::npos );
+  text.replace( pos, needle.size(), replacement );
 }
 
 bool hasIssue( const std::vector<CurriculumIssue> &issues, const std::string &code,
@@ -392,9 +401,8 @@ TEST_CASE( "curriculum: structural contracts produce typed issues", "[curriculum
   SECTION( "prerequisite pointing at an unknown module" )
   {
     std::string manifest = world.manifestJson();
-    manifest.replace( manifest.find( "\"prerequisite_modules\": []" ),
-                      std::string( "\"prerequisite_modules\": []" ).size(),
-                      "\"prerequisite_modules\": [\"m99_ghost\"]" );
+    replaceRequiredText( manifest, "\"prerequisite_modules\": []",
+                           "\"prerequisite_modules\": [\"m99_ghost\"]" );
     validate( manifest );
     CHECK( hasIssue( issues, "unknown_module_reference", "m99_ghost" ) );
   }
@@ -417,9 +425,8 @@ TEST_CASE( "curriculum: structural contracts produce typed issues", "[curriculum
                     "estimated_effort_minutes": 60}]
         })" );
     // m01_fixture now requires m02_cyclic, closing the loop.
-    manifest.replace( manifest.find( "\"prerequisite_modules\": []" ),
-                      std::string( "\"prerequisite_modules\": []" ).size(),
-                      "\"prerequisite_modules\": [\"m02_cyclic\"]" );
+    replaceRequiredText( manifest, "\"prerequisite_modules\": []",
+                           "\"prerequisite_modules\": [\"m02_cyclic\"]" );
     validate( manifest );
     CHECK( hasIssue( issues, "cyclic_prerequisites" ) );
   }
@@ -469,9 +476,8 @@ TEST_CASE( "curriculum: structural contracts produce typed issues", "[curriculum
   SECTION( "empty learning outcomes" )
   {
     std::string manifest = world.manifestJson();
-    manifest.replace( manifest.find( "\"learning_outcomes\": [\"能独立完成夹具实验\"]" ),
-                      std::string( "\"learning_outcomes\": [\"能独立完成夹具实验\"]" ).size(),
-                      "\"learning_outcomes\": []" );
+    replaceRequiredText( manifest, "\"learning_outcomes\": [\"能独立完成夹具实验\"]",
+                           "\"learning_outcomes\": []" );
     validate( manifest );
     CHECK( hasIssue( issues, "empty_learning_outcomes" ) );
   }
@@ -479,9 +485,9 @@ TEST_CASE( "curriculum: structural contracts produce typed issues", "[curriculum
   SECTION( "nonpositive effort at module and lab level" )
   {
     std::string manifest = world.manifestJson();
-    manifest.replace( manifest.find( "\"estimated_effort_minutes\": 120,\n          \"labs\"" ),
-                      std::string( "\"estimated_effort_minutes\": 120,\n          \"labs\"" ).size(),
-                      "\"estimated_effort_minutes\": 0,\n          \"labs\"" );
+    replaceRequiredText( manifest,
+                           "\"estimated_effort_minutes\": 120,\n          \"labs\"",
+                           "\"estimated_effort_minutes\": 0,\n          \"labs\"" );
     validate( manifest );
     CHECK( hasIssue( issues, "nonpositive_effort", "m01_fixture" ) );
 
@@ -499,8 +505,8 @@ TEST_CASE( "curriculum: structural contracts produce typed issues", "[curriculum
 
   SECTION( "wrong-typed containers are rejected, never silently skipped" )
   {
-    FixtureWorld world;
-    std::string manifest = world.manifestJson();
+    FixtureWorld isolatedWorld;
+    std::string manifest = isolatedWorld.manifestJson();
     const auto pos = manifest.rfind( "}" );
     REQUIRE( pos != std::string::npos );
     manifest.insert( pos, R"(,
@@ -511,9 +517,9 @@ TEST_CASE( "curriculum: structural contracts produce typed issues", "[curriculum
 
   SECTION( "non-object teacher_notes is rejected" )
   {
-    FixtureWorld world;
-    validate( world.manifestJson(
-      "{\"lab_id\": \"" + world.labId + "\", \"role\": \"core\", "
+    FixtureWorld isolatedWorld;
+    validate( isolatedWorld.manifestJson(
+      "{\"lab_id\": \"" + isolatedWorld.labId + "\", \"role\": \"core\", "
       "\"estimated_effort_minutes\": 60, \"teacher_notes\": \"读文档\"}" ) );
     CHECK( hasIssue( issues, "missing_field", "teacher_notes" ) );
   }

@@ -287,6 +287,11 @@ TEST_CASE( "Degenerate inputs are refused or NaN-filled without crashing",
         REQUIRE( std::isnan( v ) );
     const auto zRobustHoles = whittakerSmoothRobust( holes, {}, 10.0, 3 );
     REQUIRE( zRobustHoles.size() == holes.size() );
+    // Same no-data-no-fit contract as the plain variant: a zero-filled (or
+    // otherwise fabricated) robust result must fail here, not just any
+    // same-sized vector.
+    for ( float v : zRobustHoles )
+        REQUIRE( std::isnan( v ) );
 
     // Whittaker on a flat series with huge lambda: exact, no blow-up.
     const std::vector<float> flat( 21, 2.5f );
@@ -299,7 +304,14 @@ TEST_CASE( "Degenerate inputs are refused or NaN-filled without crashing",
     REQUIRE( savitzkyGolay( y, 5, 5 ).empty() );
     REQUIRE( savitzkyGolay( {}, 5, 2 ).empty() );
 
-    // SG on an all-flat singular-window series: no crash, finite output.
+    // SG on an all-flat series: positions with degree+1 support reproduce the
+    // constant; the two outermost positions (3 samples inside the shrunk
+    // window, fewer than the 4 coefficients) stay NaN — the documented
+    // no-fabricated-bridging contract, not just "did not crash".
     const auto zFlatSg = savitzkyGolay( flat, 5, 3 );
     REQUIRE( zFlatSg.size() == flat.size() );
+    REQUIRE( std::isnan( zFlatSg.front() ) );
+    REQUIRE( std::isnan( zFlatSg.back() ) );
+    for ( std::size_t i = 1; i + 1 < zFlatSg.size(); ++i )
+        REQUIRE( zFlatSg[i] == Approx( 2.5 ).margin( 1e-5 ) );
 }

@@ -22,6 +22,7 @@ CATCH_REGISTER_LISTENER( sicnu::test::qtlifecycle::TeardownListener )
 
 #include <QApplication>
 #include <QEvent>
+#include <QGraphicsScene>
 #include <QMetaObject>
 #include <QTemporaryDir>
 #include <QThread>
@@ -332,8 +333,14 @@ TEST_CASE( "viewport history restores previous extents step by step",
     CHECK( a.extent() == e0 );
     // Walking further back can only leave e0 (or stop when history ends);
     // it must never jump FORWARD again (redo would be a different command).
-    if ( controller.restorePreviousViewport( viewA ) )
-        CHECK( a.extent() != e2 );
+    // The ring is consumed destructively (restorePreviousViewport pops with
+    // takeFirst), so after the two restores above nothing older than e0
+    // remains: a third call must REFUSE and leave the viewport untouched.
+    // A conditional assertion here was dead code — the exhausted ring made
+    // the guard return false before the check could ever execute.
+    CHECK_FALSE( controller.restorePreviousViewport( viewA ) );
+    CHECK( a.extent() == e0 );
+    CHECK( controller.stats().restoredViewports == 2 );
 }
 
 TEST_CASE( "cursor link projects cross-CRS with a known answer",
@@ -435,10 +442,13 @@ TEST_CASE( "removing a view mid-flight does not crash the link controllers",
            "[view_link][linked11][lifecycle]" )
 {
     DataManager data;
+    // Only the canvas needs heap storage (it is deleteLater'd mid-flight);
+    // the tree and store outlive the removal as ordinary stack objects —
+    // heap copies without a parent or deleteLater were plain leaks.
     auto *a = new QgsMapCanvas();
-    auto *treeA = new QgsLayerTree();
-    auto *storeA = new QgsMapLayerStore();
-    const DisplayViewId viewA = data.createView( *a, *treeA, *storeA );
+    QgsLayerTree treeA;
+    QgsMapLayerStore storeA;
+    const DisplayViewId viewA = data.createView( *a, treeA, storeA );
     REQUIRE( !viewA.isNull() );
 
     QgsMapCanvas b;
@@ -697,10 +707,13 @@ TEST_CASE( "Challenger M2: Canvases destroyed BEFORE ViewLinkController",
     controller.setLinked( viewC, true );
     controller.setCursorMarkersVisible( true );
 
-    // Move cursor on A to spawn vertex markers on B and C
+    // Move cursor on A to spawn vertex markers on B and C. Require the two
+    // projections to have happened — a silently dropped cursor move would
+    // otherwise let this crash-smoke pass without any marker ever existing.
     const QgsPointXY p( 15.0, 25.0 );
     QMetaObject::invokeMethod( canvasA.get(), "xyCoordinates", Q_ARG( QgsPointXY, p ) );
     QApplication::processEvents();
+    REQUIRE( controller.stats().cursorProjections == 2 );
 
     // Destroy canvas B while controller still links it
     canvasB.reset();
@@ -822,10 +835,17 @@ TEST_CASE( "Challenger M2: Closing canvas with active cursor marker triggers UAF
     controller.setLinked( viewB, true );
     controller.setCursorMarkersVisible( true );
 
-    // Move cursor on A to create marker on B
+    // Move cursor on A to create marker on B. The regression only bites when
+    // the marker REALLY exists on B: without a projected crosshair there is
+    // nothing to hide on the dead canvas, the UAF path is never entered and
+    // this smoke passes vacuously. Pin both the projection and the scene item
+    // BEFORE destroying the canvas.
     const QgsPointXY p( 10.0, 10.0 );
+    const int itemsOnBBefore = static_cast<int>( canvasB->scene()->items().size() );
     QMetaObject::invokeMethod( canvasA.get(), "xyCoordinates", Q_ARG( QgsPointXY, p ) );
     QApplication::processEvents();
+    REQUIRE( controller.stats().cursorProjections == 1 );
+    REQUIRE( static_cast<int>( canvasB->scene()->items().size() ) > itemsOnBBefore );
 
     // Canvas B is closed / destroyed by user
     canvasB.reset();

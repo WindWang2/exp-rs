@@ -31,10 +31,10 @@ TEST_CASE( "mission_context round-trips through QJson", "[d18][mission]" )
   ctx.spatial.crs = QStringLiteral( "EPSG:32649" );
   ctx.spatial.aoiWkt = QStringLiteral( "POLYGON((0 0,1 0,1 1,0 1,0 0))" );
   ctx.spatial.hasExtent = true;
-  ctx.spatial.xmin = 0;
-  ctx.spatial.ymin = 0;
-  ctx.spatial.xmax = 1;
-  ctx.spatial.ymax = 1;
+  ctx.spatial.xmin = 10;
+  ctx.spatial.ymin = -5;
+  ctx.spatial.xmax = 30;
+  ctx.spatial.ymax = 7;
   ctx.temporal.collectionId = QStringLiteral( "col-1" );
   ctx.temporal.startIso = QStringLiteral( "2024-01-01" );
   ctx.temporal.endIso = QStringLiteral( "2024-12-31" );
@@ -72,7 +72,13 @@ TEST_CASE( "mission_context round-trips through QJson", "[d18][mission]" )
   REQUIRE( restored.spatial.crs == ctx.spatial.crs );
   REQUIRE( restored.spatial.aoiWkt == ctx.spatial.aoiWkt );
   REQUIRE( restored.spatial.hasExtent );
+  REQUIRE( restored.spatial.xmin == 10 );
+  REQUIRE( restored.spatial.ymin == -5 );
+  REQUIRE( restored.spatial.xmax == 30 );
+  REQUIRE( restored.spatial.ymax == 7 );
   REQUIRE( restored.temporal.collectionId == ctx.temporal.collectionId );
+  REQUIRE( restored.temporal.startIso == QLatin1String( "2024-01-01" ) );
+  REQUIRE( restored.temporal.endIso == QLatin1String( "2024-12-31" ) );
   REQUIRE( restored.activeWorkflow.workflowId == ctx.activeWorkflow.workflowId );
   REQUIRE( restored.activeWorkflow.schemaVersion == QLatin1String( "2.0" ) );
   REQUIRE( restored.assets.size() == 1 );

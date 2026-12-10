@@ -103,6 +103,35 @@ QgsApplication *ensureApp()
   return qobject_cast<QgsApplication *>( QCoreApplication::instance() );
 }
 
+/// Locate the Display Layer carrying @p assetId. The suite used to repeat
+/// this exact scan (with a duplicated fromString call) at every relocation
+/// point; one helper keeps the identity rule consistent.
+QgsVectorLayer *findAssetVectorLayer( const sicnu::data::AssetId &assetId,
+                                      bool requireEditable = false )
+{
+  for ( QgsMapLayer *l : QgsProject::instance()->mapLayers() )
+  {
+    auto *v = qobject_cast<QgsVectorLayer *>( l );
+    if ( !v )
+      continue;
+    const auto id = sicnu::data::AssetId::fromString(
+      v->customProperty( QStringLiteral( "sicnu/assetId" ) ).toString() );
+    if ( id && *id == assetId && ( !requireEditable || v->isEditable() ) )
+      return v;
+  }
+  return nullptr;
+}
+
+/// DataManager::asset() is optional. A missing asset is a test failure, never
+/// a license to dereference nullopt while evaluating the lease oracle.
+sicnu::data::AssetRevision requireAssetRevision( const sicnu::data::DataManager &manager,
+                                                 const sicnu::data::AssetId &assetId )
+{
+  const auto asset = manager.asset( assetId );
+  REQUIRE( asset.has_value() );
+  return asset->revision();
+}
+
 /// Record and dismiss up to @p budget modal QMessageBoxes as they appear,
 /// clicking @p button when the box offers it (fallback: close). Mirrors the
 /// armModalAnswer dismisser of test_workbench_full_shell_lifecycle.cpp, also
@@ -396,19 +425,7 @@ TEST_CASE( "Failed startEditing never reports Stopped editing and leaves no leas
     const sicnu::data::AssetId assetId = registered.assetId;
     QTest::qWait( 100 );
 
-    QgsVectorLayer *assetLayer = nullptr;
-    for ( QgsMapLayer *l : QgsProject::instance()->mapLayers() )
-    {
-      auto *v = qobject_cast<QgsVectorLayer *>( l );
-      if ( v && sicnu::data::AssetId::fromString(
-                    v->customProperty( QStringLiteral( "sicnu/assetId" ) ).toString() ) &&
-           *sicnu::data::AssetId::fromString(
-              v->customProperty( QStringLiteral( "sicnu/assetId" ) ).toString() ) == assetId )
-      {
-        assetLayer = v;
-        break;
-      }
-    }
+    QgsVectorLayer *assetLayer = findAssetVectorLayer( assetId );
     REQUIRE( assetLayer != nullptr );
     // Refuse the session at the layer level while the lease path stays live:
     // acquireEditLease() consults only the asset id, so the lease IS taken
@@ -796,24 +813,12 @@ TEST_CASE( "Edit lease is held for the session, exclusive, and committed (R16-D 
   // Auto-display policy presents the asset on the main view.
   QTest::qWait( 100 );
 
-  QgsVectorLayer *assetLayer = nullptr;
-  for ( QgsMapLayer *l : QgsProject::instance()->mapLayers() )
-  {
-    auto *v = qobject_cast<QgsVectorLayer *>( l );
-    if ( v && sicnu::data::AssetId::fromString(
-                  v->customProperty( QStringLiteral( "sicnu/assetId" ) ).toString() ) &&
-         *sicnu::data::AssetId::fromString(
-            v->customProperty( QStringLiteral( "sicnu/assetId" ) ).toString() ) == assetId )
-    {
-      assetLayer = v;
-      break;
-    }
-  }
+  QgsVectorLayer *assetLayer = findAssetVectorLayer( assetId );
   REQUIRE( assetLayer != nullptr );
   fx.window.mapCanvas()->setCurrentLayer( assetLayer );
   QTest::qWait( 20 );
 
-  const auto revisionBefore = dataManager.asset( assetId )->revision();
+  const auto revisionBefore = requireAssetRevision( dataManager, assetId );
 
   // Start editing through the shell: the lease must be HELD, not acquired
   // and released inside acquireEditLease().
@@ -838,7 +843,7 @@ TEST_CASE( "Edit lease is held for the session, exclusive, and committed (R16-D 
   REQUIRE( assetLayer->addFeature( f ) );
   REQUIRE( assetLayer->isModified() );
   fx.window.saveEdits();
-  const auto revisionAfterSave = dataManager.asset( assetId )->revision();
+  const auto revisionAfterSave = requireAssetRevision( dataManager, assetId );
   CHECK( revisionAfterSave.value() > revisionBefore.value() );
   CHECK( dataManager.hasActiveEditLease( assetId ) );
 
@@ -846,20 +851,7 @@ TEST_CASE( "Edit lease is held for the session, exclusive, and committed (R16-D 
   // The session now lives on the relocated replacement layer — re-select it
   // as the canvas current layer (the shell cleared the stale pointer when
   // the old layer was removed) before stopping, exactly as a user would.
-  QgsVectorLayer *replacement = nullptr;
-  for ( QgsMapLayer *l : QgsProject::instance()->mapLayers() )
-  {
-    auto *v = qobject_cast<QgsVectorLayer *>( l );
-    if ( v && sicnu::data::AssetId::fromString(
-                  v->customProperty( QStringLiteral( "sicnu/assetId" ) ).toString() ) &&
-         *sicnu::data::AssetId::fromString(
-            v->customProperty( QStringLiteral( "sicnu/assetId" ) ).toString() ) == assetId &&
-         v->isEditable() )
-    {
-      replacement = v;
-      break;
-    }
-  }
+  QgsVectorLayer *replacement = findAssetVectorLayer( assetId, true );
   REQUIRE( replacement != nullptr );
   fx.window.mapCanvas()->setCurrentLayer( replacement );
   QTest::qWait( 20 );
@@ -1204,19 +1196,7 @@ TEST_CASE( "Layer switch during a deferred relocation does not crash (R16-D T07 
   const sicnu::data::AssetId assetId = registered.assetId;
   QTest::qWait( 100 );
 
-  QgsVectorLayer *assetLayer = nullptr;
-  for ( QgsMapLayer *l : QgsProject::instance()->mapLayers() )
-  {
-    auto *v = qobject_cast<QgsVectorLayer *>( l );
-    if ( v && sicnu::data::AssetId::fromString(
-                  v->customProperty( QStringLiteral( "sicnu/assetId" ) ).toString() ) &&
-         *sicnu::data::AssetId::fromString(
-            v->customProperty( QStringLiteral( "sicnu/assetId" ) ).toString() ) == assetId )
-    {
-      assetLayer = v;
-      break;
-    }
-  }
+  QgsVectorLayer *assetLayer = findAssetVectorLayer( assetId );
   REQUIRE( assetLayer != nullptr );
   fx.window.mapCanvas()->setCurrentLayer( assetLayer );
   QTest::qWait( 20 );
@@ -1247,20 +1227,9 @@ TEST_CASE( "Layer switch during a deferred relocation does not crash (R16-D T07 
 
   CHECK( doomed.isNull() ); // relocated under the session end
   // The Display Layer identity survives with a fresh, non-editing layer.
-  bool replacementPresent = false;
-  for ( QgsMapLayer *l : QgsProject::instance()->mapLayers() )
-  {
-    auto *v = qobject_cast<QgsVectorLayer *>( l );
-    if ( v && sicnu::data::AssetId::fromString(
-                  v->customProperty( QStringLiteral( "sicnu/assetId" ) ).toString() ) &&
-         *sicnu::data::AssetId::fromString(
-            v->customProperty( QStringLiteral( "sicnu/assetId" ) ).toString() ) == assetId )
-    {
-      replacementPresent = true;
-      CHECK_FALSE( v->isEditable() );
-    }
-  }
-  CHECK( replacementPresent );
+  QgsVectorLayer *replacement = findAssetVectorLayer( assetId );
+  REQUIRE( replacement != nullptr );
+  CHECK_FALSE( replacement->isEditable() );
 
   for ( QgsMapLayer *l : QgsProject::instance()->mapLayers() )
     if ( auto *v = qobject_cast<QgsVectorLayer *>( l ) )
@@ -1347,7 +1316,9 @@ TEST_CASE( "Edit menu session commands gate on the editing session (R19-03)",
     for ( const char *name : sessionGated )
     {
       INFO( name );
-      CHECK_FALSE( fx.window.editingAction( QLatin1String( name ) )->isEnabled() );
+      QAction *a = fx.window.editingAction( QLatin1String( name ) );
+      REQUIRE( a != nullptr );
+      CHECK_FALSE( a->isEnabled() );
     }
     purgeProjectLayers();
   }
@@ -1385,18 +1356,7 @@ struct W1bAssetLayer
       return false;
     assetId = registered.assetId;
     QTest::qWait( 100 ); // auto-display presents the asset on the main view
-    for ( QgsMapLayer *l : QgsProject::instance()->mapLayers() )
-    {
-      auto *v = qobject_cast<QgsVectorLayer *>( l );
-      const auto id = sicnu::data::AssetId::fromString(
-        v ? v->customProperty( QStringLiteral( "sicnu/assetId" ) ).toString()
-          : QString() );
-      if ( v && id && *id == assetId )
-      {
-        layer = v;
-        break;
-      }
-    }
+    layer = findAssetVectorLayer( assetId );
     if ( !layer )
       return false;
     window.mapCanvas()->setCurrentLayer( layer );
@@ -1408,16 +1368,7 @@ struct W1bAssetLayer
   /// Layers synchronously) layer for the asset.
   QgsVectorLayer *resolve()
   {
-    for ( QgsMapLayer *l : QgsProject::instance()->mapLayers() )
-    {
-      auto *v = qobject_cast<QgsVectorLayer *>( l );
-      const auto id = sicnu::data::AssetId::fromString(
-        v ? v->customProperty( QStringLiteral( "sicnu/assetId" ) ).toString()
-          : QString() );
-      if ( v && id && *id == assetId )
-        return v;
-    }
-    return nullptr;
+    return findAssetVectorLayer( assetId );
   }
 
   static bool makeModified( QgsVectorLayer *layer )
@@ -1461,7 +1412,7 @@ TEST_CASE( "Facade toggleEditing stop releases the DataManager Edit Lease (W1b)"
   W1bAssetLayer fxAsset;
   REQUIRE( fxAsset.setup( fx.window ) );
   const auto revisionBefore =
-    fxAsset.dataManager->asset( fxAsset.assetId )->revision();
+    requireAssetRevision( *fxAsset.dataManager, fxAsset.assetId );
 
   // Session starts through the shell menu (the lease owner).
   fx.window.toggleEditing();
@@ -1481,7 +1432,7 @@ TEST_CASE( "Facade toggleEditing stop releases the DataManager Edit Lease (W1b)"
   // The session ended through a non-shell entry: the asset must not stay
   // locked and the commit must have advanced the data-plane revision.
   CHECK_FALSE( fxAsset.dataManager->hasActiveEditLease( fxAsset.assetId ) );
-  CHECK( fxAsset.dataManager->asset( fxAsset.assetId )->revision().value() >
+  CHECK( requireAssetRevision( *fxAsset.dataManager, fxAsset.assetId ).value() >
          revisionBefore.value() );
 
   rollbackAllVectorLayers();
@@ -1498,7 +1449,7 @@ TEST_CASE( "Facade saveEdits with leaveEditable=false ends the lease (W1b)",
   W1bAssetLayer fxAsset;
   REQUIRE( fxAsset.setup( fx.window ) );
   const auto revisionBefore =
-    fxAsset.dataManager->asset( fxAsset.assetId )->revision();
+    requireAssetRevision( *fxAsset.dataManager, fxAsset.assetId );
 
   fx.window.toggleEditing();
   REQUIRE( fxAsset.layer->isEditable() );
@@ -1516,7 +1467,7 @@ TEST_CASE( "Facade saveEdits with leaveEditable=false ends the lease (W1b)",
   REQUIRE( resolved != nullptr );
   CHECK_FALSE( resolved->isEditable() );
   CHECK_FALSE( fxAsset.dataManager->hasActiveEditLease( fxAsset.assetId ) );
-  CHECK( fxAsset.dataManager->asset( fxAsset.assetId )->revision().value() >
+  CHECK( requireAssetRevision( *fxAsset.dataManager, fxAsset.assetId ).value() >
          revisionBefore.value() );
 
   rollbackAllVectorLayers();
@@ -1533,7 +1484,7 @@ TEST_CASE( "Facade batch saveEdits keeps the session under a fresh lease (W1b)",
   W1bAssetLayer fxAsset;
   REQUIRE( fxAsset.setup( fx.window ) );
   const auto revisionBefore =
-    fxAsset.dataManager->asset( fxAsset.assetId )->revision();
+    requireAssetRevision( *fxAsset.dataManager, fxAsset.assetId );
 
   fx.window.toggleEditing();
   REQUIRE( fxAsset.layer->isEditable() );
@@ -1549,7 +1500,7 @@ TEST_CASE( "Facade batch saveEdits keeps the session under a fresh lease (W1b)",
   REQUIRE( resolved != nullptr );
   CHECK( resolved->isEditable() );
   CHECK( fxAsset.dataManager->hasActiveEditLease( fxAsset.assetId ) );
-  CHECK( fxAsset.dataManager->asset( fxAsset.assetId )->revision().value() >
+  CHECK( requireAssetRevision( *fxAsset.dataManager, fxAsset.assetId ).value() >
          revisionBefore.value() );
 
   rollbackAllVectorLayers();
@@ -1566,7 +1517,7 @@ TEST_CASE( "Map-tool vector layer tools bracket the Edit Lease (W1b)",
   W1bAssetLayer fxAsset;
   REQUIRE( fxAsset.setup( fx.window ) );
   const auto revisionBefore =
-    fxAsset.dataManager->asset( fxAsset.assetId )->revision();
+    requireAssetRevision( *fxAsset.dataManager, fxAsset.assetId );
 
   // Ported map tools start sessions through QgsGuiVectorLayerTools (the
   // QgsVectorLayerTools installed at main_window.cpp:534) — that path must
@@ -1590,7 +1541,7 @@ TEST_CASE( "Map-tool vector layer tools bracket the Edit Lease (W1b)",
   REQUIRE( resolved != nullptr );
   CHECK_FALSE( resolved->isEditable() );
   CHECK_FALSE( fxAsset.dataManager->hasActiveEditLease( fxAsset.assetId ) );
-  CHECK( fxAsset.dataManager->asset( fxAsset.assetId )->revision().value() >
+  CHECK( requireAssetRevision( *fxAsset.dataManager, fxAsset.assetId ).value() >
          revisionBefore.value() );
 
   rollbackAllVectorLayers();

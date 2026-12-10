@@ -172,10 +172,8 @@ TEST_CASE( "verifier14 drift: the mirrored fact vocabulary still matches the har
     {
         // Degrade loudly-but-explicitly: we cannot read the authority, so we
         // cannot make a claim about drift. Say so instead of passing.
-        WARN( "cannot read " << kWorkflowIrRelativePath
-                             << " under CMAKE_SOURCE_DIR=" << root
-                             << "; skipping the drift comparison" );
-        return;
+        FAIL( "cannot read authority " << kWorkflowIrRelativePath
+              << " under CMAKE_SOURCE_DIR=" << root );
     }
 
     const std::vector<std::string> authoritative = parseFactKeys( source );

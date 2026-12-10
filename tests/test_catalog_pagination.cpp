@@ -62,6 +62,13 @@ sicnu::data::AssetId registerAsset( sicnu::data::DataManager &manager, const QSt
   return registered.assetId;
 }
 
+/// Mirrors the panel-side sentinel marker contract
+/// (src/app/panels/data_manager_panel.cpp: kSentinelRole stamps the pagination
+/// sentinel row so tests never identify it by display text). The constant is
+/// file-local there, so this mirror is the single coupling point — if the
+/// panel role ever changes, exactly one line here follows.
+constexpr int kPanelSentinelRole = Qt::UserRole + 7;
+
 QTreeWidget *treeOf( sicnu::DataManagerPanel &panel )
 {
   auto *tree = panel.findChild<QTreeWidget *>( QStringLiteral( "dataManagerTree" ) );
@@ -78,7 +85,7 @@ QVector<QTreeWidgetItem *> assetRowsOf( sicnu::DataManagerPanel &panel )
   for ( int i = 0; i < tree->topLevelItemCount(); ++i )
   {
     QTreeWidgetItem *row = tree->topLevelItem( i );
-    if ( !row->data( 0, Qt::UserRole + 7 ).toBool() ) // kSentinelRole
+    if ( !row->data( 0, kPanelSentinelRole ).toBool() )
       rows << row;
   }
   return rows;
@@ -100,7 +107,7 @@ int sentinelRowCount( sicnu::DataManagerPanel &panel )
   int sentinels = 0;
   for ( int i = 0; i < tree->topLevelItemCount(); ++i )
   {
-    if ( tree->topLevelItem( i )->data( 0, Qt::UserRole + 7 ).toBool() )
+    if ( tree->topLevelItem( i )->data( 0, kPanelSentinelRole ).toBool() )
       ++sentinels;
   }
   return sentinels;

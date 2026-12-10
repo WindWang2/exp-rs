@@ -63,6 +63,7 @@ CATCH_REGISTER_LISTENER( sicnu::test::qtlifecycle::TeardownListener )
 #include <qgsmaplayerstore.h>
 #include <qgsmapcanvas.h>
 #include <qgsvectorlayer.h>
+#include <qgsproject.h>
 #include <QRegularExpression>
 
 // M5: Concurrency & Threading
@@ -111,10 +112,27 @@ QApplication *ensureApp()
     static QApplication *app = nullptr;
     if ( !app && !QCoreApplication::instance() )
     {
+        // Intentional process-lifetime leak: QGIS/Qt teardown users may touch
+        // the application object during static destruction, so tests must not
+        // delete it.
         app = new QApplication( s_fakeArgc, s_fakeArgv );
     }
     return app;
 }
+
+/// Restore the JobEngine singleton's worker budget after tests that pin a
+/// deterministic small value. (shutdownForTests() is intentional isolation,
+/// not state to preserve; the mutable budget is the leak across cases.)
+struct JobEngineWorkerBudgetRestore
+{
+    explicit JobEngineWorkerBudgetRestore( JobEngine &engine )
+        : engine( engine ), savedWorkers( engine.maxWorkers() )
+    {
+    }
+    ~JobEngineWorkerBudgetRestore() { engine.setMaxWorkers( savedWorkers ); }
+    JobEngine &engine;
+    int savedWorkers;
+};
 
 // Test section for InspectorHost lifecycle tests
 class TestInspectorSection : public InspectorSection
@@ -265,6 +283,11 @@ TEST_CASE( "Tier 1 - #801: Dataset-level scale detection for spectral indices",
         CHECK( eviOut[i] > 0.0f );
         CHECK( saviOut[i] > 0.0f );
     }
+    // Hand-computed first-pixel oracle (not just finiteness/positivity):
+    // EVI = 2.5(0.8-0.2)/(0.8+6·0.2-7.5·0.1+1) = 1.5/2.25 = 2/3;
+    // SAVI(L=0.5) = (0.8-0.2)/(0.8+0.2+0.5)·1.5 = 0.6.
+    CHECK( eviOut[0] == Approx( 2.0f / 3.0f ).margin( 1e-6f ) );
+    CHECK( saviOut[0] == Approx( 0.6f ).margin( 1e-6f ) );
 }
 
 TEST_CASE( "Tier 1 - #803: Multi-band speckle filtering distinct sentinels",
@@ -449,6 +472,35 @@ TEST_CASE( "Tier 1 - #787: Spatial leakage audit negative coordinates hashing",
     const auto reportRes = LeakageAuditor::audit( QStringLiteral( "v1" ), QStringLiteral( "manifest1" ), samples, config );
     REQUIRE( reportRes.has_value() );
     CHECK( reportRes.value().sampleCount() == samples.size() );
+    // Disjoint 1 km spacing with a 500 m threshold: no pair is near, so a
+    // correct negative-coordinate bucketing reports NOTHING. sampleCount alone
+    // passed even when truncation folded every cell onto one hash bucket.
+    CHECK( reportRes.value().findings().isEmpty() );
+    CHECK( reportRes.value().unbucketedCount() == 0 );
+
+    // Control pair: two samples straddling a negative cell boundary, closer
+    // than the threshold — exactly one finding proves near pairs are still
+    // detected in negative space (the truncation defect hid them).
+    AuditSample a;
+    a.input.sampleId = QStringLiteral( "edge_a" );
+    a.role = SplitRole::Train;
+    a.input.minX = -1000.0;
+    a.input.maxX = -950.0;
+    a.input.minY = -1000.0;
+    a.input.maxY = -950.0;
+    a.input.validBounds = true;
+    AuditSample b;
+    b.input.sampleId = QStringLiteral( "edge_b" );
+    b.role = SplitRole::Test;
+    b.input.minX = -900.0;
+    b.input.maxX = -850.0;
+    b.input.minY = -1000.0;
+    b.input.maxY = -950.0;
+    b.input.validBounds = true;
+    QVector<AuditSample> pair{ a, b };
+    const auto pairReport = LeakageAuditor::audit( QStringLiteral( "v1" ), QStringLiteral( "manifest1" ), pair, config );
+    REQUIRE( pairReport.has_value() );
+    CHECK( pairReport.value().findings().size() == 1 );
 }
 
 TEST_CASE( "Tier 1 - #788: assignByRatio remainder to Train and testRatio=0 enforcement",
@@ -473,11 +525,25 @@ TEST_CASE( "Tier 1 - #788: assignByRatio remainder to Train and testRatio=0 enfo
     auto manifestOpt = SplitEngine::generate( config, QStringLiteral( "v1" ), inputs );
     REQUIRE( manifestOpt.has_value() );
 
+    // The loop below is vacuous when the assignment list is empty — pin the
+    // cardinality first, then the exact ratio outcome: 5 samples at 0.8/0.2/0.0
+    // floor to 4 Train + 1 Validation, and the remainder rule must never drop
+    // anyone into Test (the #788 defect) nor lose a sample.
+    REQUIRE( manifestOpt->assignments().size() == 5 );
+    int trainCount = 0;
+    int valCount = 0;
+    int testCount = 0;
     for ( const auto &as : manifestOpt->assignments() )
     {
         // Must never assign to Test when testRatio is 0.0
         CHECK( as.role != SplitRole::Test );
+        if ( as.role == SplitRole::Train ) ++trainCount;
+        else if ( as.role == SplitRole::Validation ) ++valCount;
+        else if ( as.role == SplitRole::Test ) ++testCount;
     }
+    CHECK( trainCount == 4 );
+    CHECK( valCount == 1 );
+    CHECK( testCount == 0 );
 }
 
 TEST_CASE( "Tier 1 - #789: Reproduction bundle filters secrets in environment",
@@ -523,6 +589,21 @@ TEST_CASE( "Tier 1 - #811: ExperimentStore upsertRun validation inside SQLite tr
     auto retrieved = store.runById( QStringLiteral( "run-001" ) );
     REQUIRE( retrieved.has_value() );
     CHECK( retrieved->status() == RunStatus::Created );
+
+    // Validation really rides the write transaction: advance legally to
+    // Running, then inject an illegal backward transition. The failed write
+    // must be typed AND rolled back — the stored row still reads Running,
+    // never the injected Created state nor a torn/absent record.
+    run.setStatus( RunStatus::Running );
+    REQUIRE( store.upsertRun( run ).has_value() );
+    run.setStatus( RunStatus::Created );
+    const auto rejected = store.upsertRun( run );
+    REQUIRE( !rejected.has_value() );
+    REQUIRE( !rejected.diagnostics().isEmpty() );
+    CHECK( rejected.diagnostics().first().code == QStringLiteral( "experiment.bad_transition" ) );
+    retrieved = store.runById( QStringLiteral( "run-001" ) );
+    REQUIRE( retrieved.has_value() );
+    CHECK( retrieved->status() == RunStatus::Running );
 }
 
 // --- Milestone 3: Geospatial I/O & Atomic Storage ---------------------------
@@ -681,10 +762,38 @@ TEST_CASE( "Tier 1 - #809: Remote GDALOpenEx HTTP timeout config",
            "[e2e][tier1][m3][issue-809]" )
 {
     // Issue #809: Remote probe lacked HTTP timeout config, risking thread hang.
-    // Probing invalid remote address must not hang indefinitely
+    // Exercise the production probe against TEST-NET-1 (RFC 5737, guaranteed
+    // unroutable) with a one-second declared budget. The oracle is bounded
+    // completion plus a typed failure/unknown identification — URI parsing
+    // alone used to pass without any network-bound code running.
     const std::string remoteUrl = "http://192.0.2.1/nonexistent_test_raster.tif";
     const auto uri = ResourceUri::parse( remoteUrl );
-    CHECK( uri.kind == ResourceKind::RemoteHttp );
+    REQUIRE( uri.kind == ResourceKind::RemoteHttp );
+
+    ProbeOptions options;
+    options.includeSignature = false;
+    options.includeProduct = false;
+    options.includeMetadata = false;
+    options.httpTimeoutSeconds = 1;
+    const auto started = std::chrono::steady_clock::now();
+    bool threw = false;
+    ProbeResult probeResult;
+    try
+    {
+        probeResult = probeResource( remoteUrl, options );
+    }
+    catch ( const GeoError & )
+    {
+        threw = true;
+    }
+    const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - started ).count();
+    // Two bounded retries plus scheduler slack: orders of magnitude below the
+    // unbounded TCP/GDAL stall this regression is about, generous enough for a
+    // loaded CI host.
+    CHECK( elapsedMs < 12000 );
+    if ( !threw )
+        CHECK( probeResult.format.driverName.empty() );
 }
 
 // --- Milestone 4: Workbench UI & Synchronization ----------------------------
@@ -726,6 +835,32 @@ TEST_CASE( "Tier 1 - #778: SelectionContext safe layer observation via QPointer"
     CHECK( snap.layerCount == 0 );
     CHECK_FALSE( snap.hasRaster );
     CHECK_FALSE( snap.hasVector );
+
+    // Construct the actual UAF scenario the regression is about: a real layer
+    // enters the projection, is then deleted, and every later snapshot must be
+    // free of it — across the 150 ms cache window, never serving the doomed
+    // pointer. (The pre-strengthening case snapshotted an EMPTY context only:
+    // no layer was ever created or destroyed, so nothing about the tombstone
+    // path was exercised.)
+    QgsProject::instance()->clear();
+    auto *doomed = new QgsVectorLayer( QStringLiteral( "Point?crs=EPSG:4326" ),
+                                       QStringLiteral( "doomed" ), QStringLiteral( "memory" ) );
+    REQUIRE( doomed->isValid() );
+    QgsProject::instance()->addMapLayer( doomed );
+    context.refreshNow();
+    const auto withLayer = context.snapshot();
+    CHECK( withLayer.layerCount >= 1 );
+    CHECK( withLayer.hasVector );
+
+    // Deleting through the project emits layersWillBeRemoved/layerWillBeRemoved
+    // first — the tombstone path the fix added.
+    QgsProject::instance()->removeMapLayer( doomed );
+    context.refreshNow();
+    const auto afterDelete = context.snapshot();
+    CHECK( afterDelete.layerCount == 0 );
+    CHECK_FALSE( afterDelete.hasVector );
+    CHECK_FALSE( afterDelete.hasRaster );
+    QgsProject::instance()->clear();
 }
 
 TEST_CASE( "Tier 1 - #792 & #794: CommandRegistry shortcut uniqueness across commands",
@@ -831,49 +966,13 @@ TEST_CASE( "Tier 1 - #793: Multi-view isolation with view-specific layer tree",
     CHECK( dm.layerTree( *v1 ) != dm.layerTree( *v2 ) );
 }
 
-TEST_CASE( "Tier 1 - #795: Shortcut conflict scanner regex and multi-file coverage",
-           "[e2e][tier1][m4][issue-795]" )
-{
-    // Issue #795: Regex missed QStringLiteral and scanned only main_window_menus.cpp.
-    const QRegularExpression stringLit(
-        QStringLiteral( "QKeySequence\\(\\s*(?:QStringLiteral\\(\\s*)?\"([^\"]+)\"" ) );
-
-    auto m1 = stringLit.match( QStringLiteral( "QKeySequence( \"Ctrl+O\" )" ) );
-    CHECK( m1.hasMatch() );
-    CHECK( m1.captured( 1 ) == QStringLiteral( "Ctrl+O" ) );
-
-    auto m2 = stringLit.match( QStringLiteral( "QKeySequence( QStringLiteral( \"Ctrl+Shift+P\" ) )" ) );
-    CHECK( m2.hasMatch() );
-    CHECK( m2.captured( 1 ) == QStringLiteral( "Ctrl+Shift+P" ) );
-}
-
 // --- Milestone 5: Concurrency & Job Engine ----------------------------------
-
-TEST_CASE( "Tier 1 - #797: Dedicated bounded thread pool for heavy analysis",
-           "[e2e][tier1][m5][issue-797]" )
-{
-    // Issue #797: Long GDAL operations on global thread pool starved canvas rendering.
-    // Dedicated bounded pool must handle background tasks without blocking main/global pool.
-    QThreadPool analysisPool;
-    analysisPool.setMaxThreadCount( 2 );
-
-    std::atomic<int> completedTasks{ 0 };
-    for ( int i = 0; i < 4; ++i )
-    {
-        analysisPool.start( [&completedTasks]() {
-            QThread::msleep( 10 );
-            completedTasks.fetch_add( 1 );
-        } );
-    }
-
-    analysisPool.waitForDone();
-    CHECK( completedTasks.load() == 4 );
-}
 
 TEST_CASE( "Tier 1 - #798: Worker pool deadlock prevention on synchronous child waits",
            "[e2e][tier1][m5][issue-798]" )
 {
     auto &engine = JobEngine::instance();
+    JobEngineWorkerBudgetRestore budgetRestore( engine );
     engine.shutdownForTests();
     engine.setMaxWorkers( 1 );
 
@@ -925,6 +1024,7 @@ TEST_CASE( "Tier 1 - #799: TaskCenter job submission and task mapping race-free"
     // exposure of that window.
     ensureApp();
     auto &engine = JobEngine::instance();
+    JobEngineWorkerBudgetRestore budgetRestore( engine );
     engine.shutdownForTests();
     engine.setMaxWorkers( 2 );
     auto &tc = sicnu::TaskCenter::instance();

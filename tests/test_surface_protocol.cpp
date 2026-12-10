@@ -126,20 +126,26 @@ void registerNoopOperator()
     }
 }
 
-/// Hermetic fixtures: created by the test itself, never assumed to exist
-/// (a fresh machine must pass without manual setup).
+/// Hermetic fixtures: created by the test itself in one process-unique
+/// temporary root, never assumed to exist and never silently unwritten.
+QString fixturePath(const QString &name)
+{
+    static QTemporaryDir fixtureDir;
+    REQUIRE(fixtureDir.isValid());
+    return fixtureDir.filePath(name);
+}
+
+void writeFixture(const QString &name, const QByteArray &bytes)
+{
+    QFile file(fixturePath(name));
+    REQUIRE(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    REQUIRE(file.write(bytes) == bytes.size());
+}
+
 void ensureFixtures()
 {
-    {
-        QFile known(QStringLiteral("/tmp/surface11_known.txt"));
-        if (known.open(QIODevice::WriteOnly | QIODevice::Truncate))
-            known.write("hello surface artifact\n");
-    }
-    {
-        QFile big(QStringLiteral("/tmp/surface11_big.txt"));
-        if (big.open(QIODevice::WriteOnly | QIODevice::Truncate))
-            big.write(QByteArray(300000, 'A'));
-    }
+    writeFixture(QStringLiteral("surface11_known.txt"), QByteArrayLiteral("hello surface artifact\n"));
+    writeFixture(QStringLiteral("surface11_big.txt"), QByteArray(300000, 'A'));
 }
 
 /// The tools/call result payload rides content[0].text as compact JSON.
@@ -297,7 +303,7 @@ TEST_CASE("artifact_read returns bounded slices with digests", "[surface][artifa
     ensureFixtures();
     ProtocolServer &s = server();
 
-    const QString path = QStringLiteral("/tmp/surface11_known.txt");
+    const QString path = fixturePath(QStringLiteral("surface11_known.txt"));
     const QString kExpectedSha = QStringLiteral(
         "5e3d51ee86526a1f327befac17ec7efbbf1edb3ba4a72f8b06280bb276fee725");
     const QString kExpectedB64 = QStringLiteral("aGVsbG8gc3VyZmFjZSBhcnRpZmFjdAo=");
@@ -358,7 +364,7 @@ TEST_CASE("artifact_read clamps to the 256 KiB chunk cap", "[surface][artifact]"
 {
     ensureFixtures();
     ProtocolServer &s = server();
-    const QString path = QStringLiteral("/tmp/surface11_big.txt"); // 300000 bytes of 'A'
+    const QString path = fixturePath(QStringLiteral("surface11_big.txt")); // 300000 bytes of 'A'
 
     QVariantMap result = s.call(QStringLiteral("artifact_read"),
                                 QVariantMap{ { QStringLiteral("path"), path } });
@@ -388,7 +394,7 @@ TEST_CASE("artifact_read clamps to the 256 KiB chunk cap", "[surface][artifact]"
 TEST_CASE("artifact_read rejects non-UTF-8 slices in text mode", "[surface][artifact]")
 {
     ProtocolServer &s = server();
-    const QString path = QStringLiteral("/tmp/surface11_binary.bin");
+    const QString path = fixturePath(QStringLiteral("surface11_binary.bin"));
     {
         QFile file(path);
         REQUIRE(file.open(QIODevice::WriteOnly));
@@ -424,18 +430,19 @@ TEST_CASE("artifact_read enforces the workspace sandbox", "[surface][artifact]")
                 qunsetenv("SICNU_MCP_WORKSPACE");
         }
     } workspaceEnvRestore;
-    qputenv("SICNU_MCP_WORKSPACE", "/tmp/surface11_sandbox");
-    QDir::root().mkpath(QStringLiteral("/tmp/surface11_sandbox"));
-    QFile::remove(QStringLiteral("/tmp/surface11_sandbox/in.txt")); // copy() never overwrites
-    REQUIRE(QFile::copy(QStringLiteral("/tmp/surface11_known.txt"),
-                        QStringLiteral("/tmp/surface11_sandbox/in.txt")));
+    const QString sandbox = fixturePath(QStringLiteral("surface11_sandbox"));
+    qputenv("SICNU_MCP_WORKSPACE", sandbox.toUtf8());
+    REQUIRE(QDir().mkpath(sandbox));
+    QFile::remove(sandbox + QStringLiteral("/in.txt")); // copy() never overwrites
+    REQUIRE(QFile::copy(fixturePath(QStringLiteral("surface11_known.txt")),
+                        sandbox + QStringLiteral("/in.txt")));
 
     // Inside the sandbox: allowed (relative resolution against the root).
     QVariantMap result = s.call(QStringLiteral("artifact_read"),
                                 QVariantMap{ { QStringLiteral("path"), QStringLiteral("in.txt") } });
     REQUIRE(result.value(QStringLiteral("isError")).toBool() == false);
     REQUIRE(payloadOfMap(result).value(QStringLiteral("path")).toString()
-            == QStringLiteral("/tmp/surface11_sandbox/in.txt"));
+            == sandbox + QStringLiteral("/in.txt"));
 
     // Outside the sandbox: rejected.
     result = s.call(QStringLiteral("artifact_read"),

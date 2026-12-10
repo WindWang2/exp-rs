@@ -378,10 +378,31 @@ TEST_CASE( "verifier14: an unverified verdict never borrows the wording of a tru
 
     // And the same words ARE expected in the trustworthy view — otherwise the
     // guard would be vacuous, passing because the renderer never says anything.
+    // The verdict member cannot serve as that evidence: it literally IS the
+    // word "trustworthy", so a find over the unmodified serialization is
+    // self-proving. The wording must come from the human-facing text — the
+    // pass headline says "This result can be trusted: ...".
     const TeachingView trusted = sicnu::verification::renderTeaching( allPassReport() );
     REQUIRE( trusted.verdict == sicnu::verification::kTeachingVerdictTrustworthy );
-    REQUIRE( lowercased( canonicalText( trusted.toJson() ) ).find( "trustworthy" ) !=
-             std::string::npos );
+    REQUIRE( lowercased( trusted.headline ).find( "trusted" ) != std::string::npos );
+
+    // Over the guard's actual surface — the whole serialized view — at least
+    // one forbidden word must survive once the self-proving verdict member is
+    // removed, or requireNoPassWording is guarding a surface that never
+    // carries those words at all.
+    Json::Value serializedTrusted = trusted.toJson();
+    serializedTrusted.removeMember( "verdict" );
+    const std::string trustworthyText = lowercased( canonicalText( serializedTrusted ) );
+    bool anyPassWording = false;
+    for ( const char *word : kForbiddenPassWording )
+    {
+        if ( trustworthyText.find( word ) != std::string::npos )
+        {
+            anyPassWording = true;
+            break;
+        }
+    }
+    REQUIRE( anyPassWording );
 }
 
 TEST_CASE( "verifier14: every teaching check populates expected, observed, whyItMatters and howToFix",

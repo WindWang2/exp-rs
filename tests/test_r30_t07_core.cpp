@@ -30,6 +30,7 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
+#include <QHash>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -950,23 +951,28 @@ TEST_CASE( "R30-T07 G6: guarded feedback packs are delivered as real local files
     REQUIRE( QFileInfo::exists( delivered.manifestPath ) );
     REQUIRE( QFileInfo::exists( delivered.summaryPath ) );
 
-    // Each written file carries the REAL grading result, not a placeholder.
-    bool sawRealScore = false;
-    bool sawNoFabricatedFinding = false;
+    // Each written file carries ITS OWN student's real grading result, not a
+    // placeholder or evidence borrowed from another pack.
+    QHash<QString, QJsonObject> packsByStudent;
     for ( const QString &packPath : delivered.writtenPacks )
     {
-        const QByteArray bytes = readBytes( packPath );
-        const QJsonObject pack = QJsonDocument::fromJson( bytes ).object();
+        const QJsonObject pack = QJsonDocument::fromJson( readBytes( packPath ) ).object();
         CHECK( pack.value( QStringLiteral( "schema" ) ).toString()
                == QString::fromLatin1( sicnu::teaching_admin::kFeedbackPackSchema ) );
-        if ( pack.value( QStringLiteral( "overall" ) )
-                 .toObject().value( QStringLiteral( "score" ) ).toDouble() == 88.0 )
-            sawRealScore = true;
-        if ( pack.value( QStringLiteral( "verifier_findings" ) ).toArray().isEmpty() )
-            sawNoFabricatedFinding = true;
+        packsByStudent.insert( pack.value( QStringLiteral( "student_id" ) ).toString(), pack );
     }
-    CHECK( sawRealScore );
-    CHECK( sawNoFabricatedFinding );
+    REQUIRE( packsByStudent.contains( QStringLiteral( "2023110101" ) ) );
+    REQUIRE( packsByStudent.contains( QStringLiteral( "2023110102" ) ) );
+    const QJsonObject passPack = packsByStudent.value( QStringLiteral( "2023110101" ) );
+    const QJsonObject missingPack = packsByStudent.value( QStringLiteral( "2023110102" ) );
+    CHECK( passPack.value( QStringLiteral( "overall" ) ).toObject()
+               .value( QStringLiteral( "score" ) ).toDouble() == 88.0 );
+    CHECK( passPack.value( QStringLiteral( "verifier_findings" ) ).toArray().isEmpty() );
+    CHECK( missingPack.value( QStringLiteral( "overall" ) ).toObject()
+               .value( QStringLiteral( "score" ) ).toDouble() == -1.0 );
+    CHECK( missingPack.value( QStringLiteral( "overall" ) ).toObject()
+               .value( QStringLiteral( "missing_evidence" ) ).toBool() );
+    CHECK( missingPack.value( QStringLiteral( "verifier_findings" ) ).toArray().isEmpty() );
 
     const QJsonObject manifest =
         QJsonDocument::fromJson( readBytes( delivered.manifestPath ) ).object();

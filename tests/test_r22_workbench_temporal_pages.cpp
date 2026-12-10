@@ -21,23 +21,36 @@
 namespace
 {
 
+enum class TemporalPage : int
+{
+  Summary = 0,
+  Composite,
+  IndexSeries,
+  Trend,
+  Anomaly,
+  ExtractSeries,
+  SeasonalBreaks,
+  ModelSelect,
+  PhenologyMulti,
+};
+
 struct PageCase
 {
   const char *algorithmId;
-  int expectedPage;
+  TemporalPage expectedPage;
   const char *marker; // objectName of a widget that must live on that page
 };
 
 const PageCase kPages[] = {
-  { "rs:temporal_summary", 0, "temporalMedianCheck" },
-  { "rs:temporal_composite", 1, "temporalCompositeMethod" },
-  { "rs:temporal_index_series", 2, "temporalIndexCombo" },
-  { "rs:temporal_trend", 3, nullptr }, // hint-label-only page
-  { "rs:temporal_anomaly", 4, "temporalAnomalyMethod" },
-  { "rs:temporal_extract_series", 5, "temporalPointEdit" },
-  { "rs:temporal_seasonal_breaks", 6, "temporalSeasonalHarmonics" },
-  { "rs:temporal_model_select", 7, "temporalSelectPenalty" },
-  { "rs:temporal_phenology_multi", 8, "temporalPhenoCycles" },
+  { "rs:temporal_summary", TemporalPage::Summary, "temporalMedianCheck" },
+  { "rs:temporal_composite", TemporalPage::Composite, "temporalCompositeMethod" },
+  { "rs:temporal_index_series", TemporalPage::IndexSeries, "temporalIndexCombo" },
+  { "rs:temporal_trend", TemporalPage::Trend, nullptr }, // hint-label-only page
+  { "rs:temporal_anomaly", TemporalPage::Anomaly, "temporalAnomalyMethod" },
+  { "rs:temporal_extract_series", TemporalPage::ExtractSeries, "temporalPointEdit" },
+  { "rs:temporal_seasonal_breaks", TemporalPage::SeasonalBreaks, "temporalSeasonalHarmonics" },
+  { "rs:temporal_model_select", TemporalPage::ModelSelect, "temporalSelectPenalty" },
+  { "rs:temporal_phenology_multi", TemporalPage::PhenologyMulti, "temporalPhenoCycles" },
 };
 
 } // namespace
@@ -71,7 +84,7 @@ TEST_CASE( "r22 W2: each temporal algorithm selects its own parameter page",
     REQUIRE( index >= 0 );
     combo->setCurrentIndex( index );
 
-    CHECK( stack->currentIndex() == c.expectedPage );
+    CHECK( stack->currentIndex() == static_cast<int>( c.expectedPage ) );
     if ( c.marker )
     {
       // The marker widget must be on the visible page — not merely exist

@@ -230,14 +230,15 @@ TEST_CASE("FCLS recovers exact abundances for simplex mixtures", "[unmixing][fcl
 
 TEST_CASE("FCLS sums to one where OLS renormalization alone cannot", "[unmixing][fcls]")
 {
-    // A pixel off the data simplex: unconstrained LS wants a negative
-    // abundance; FCLS must clamp to the constrained optimum and still satisfy
-    // the sum constraint to the stated accuracy.
+    // Identity endmembers and pixel x=[3,2,0]. The legacy OLS path clips
+    // [3,2] to [1,1] and renormalizes to [1/2,1/2]; the true constrained
+    // optimum is [1,0]. These expectations therefore distinguish the two
+    // algorithms instead of merely checking feasibility.
     const std::vector<float> endmembers = {
-        0.6f, 0.2f, 0.2f,
-        0.1f, 0.4f, 0.5f,
+        1.0f, 0.0f, 0.0f,
+        0.0f, 1.0f, 0.0f,
     };
-    std::vector<float> pixel = { -0.1f, 0.3f, 0.35f }; // off-simplex
+    std::vector<float> pixel = { 3.0f, 2.0f, 0.0f };
     std::vector<float> pixels = pixel;
 
     SpectralUnmixing::UnmixResult ols;
@@ -246,8 +247,11 @@ TEST_CASE("FCLS sums to one where OLS renormalization alone cannot", "[unmixing]
     SpectralUnmixing::UnmixResult fcls;
     REQUIRE(SpectralUnmixing::unmixFcls(pixels.data(), 1, 3, endmembers.data(), 2, &fcls, &err));
 
-    for (int e = 0; e < 2; ++e)
-        CHECK(fcls.abundances[static_cast<size_t>(e)] >= -1e-6f);
+    REQUIRE(ols.abundances.size() == 2);
+    CHECK(ols.abundances[0] == Approx(0.5f).margin(1e-3f));
+    CHECK(ols.abundances[1] == Approx(0.5f).margin(1e-3f));
+    CHECK(fcls.abundances[0] == Approx(1.0f).margin(1e-3f));
+    CHECK(fcls.abundances[1] == Approx(0.0f).margin(1e-3f));
     CHECK(fcls.abundances[0] + fcls.abundances[1] == Approx(1.0f).margin(1e-4f));
 }
 

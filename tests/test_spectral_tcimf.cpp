@@ -147,6 +147,33 @@ TEST_CASE( "TCIMF loading escape hatch keeps the closed form",
     REQUIRE( dot( filter.weight, { 1.0, -1.0 } ) == Catch::Approx( 0.0 ).margin( 1e-12 ) );
 }
 
+TEST_CASE( "TCIMF loading changes the spare-degree solution",
+           "[spectral][detection][tcimf]" )
+{
+    // R = diag(4,1,1), t=(1,1,1), S={(1,-1,0)} leaves one degree of freedom
+    // after the distortionless/annihilation constraints. The closed-form
+    // minima are w=(2/9,2/9,5/9) without loading and w=(2/7,2/7,3/7) with
+    // loading=1 (R' = diag(6,3,3)); an implementation that ignores either
+    // the correlation matrix or the loading term cannot satisfy both.
+    const std::vector<double> corr{
+        4.0, 0.0, 0.0,
+        0.0, 1.0, 0.0,
+        0.0, 0.0, 1.0,
+    };
+    const float target[3] = { 1.0f, 1.0f, 1.0f };
+    const std::vector<std::vector<float>> interference{ { 1.0f, -1.0f, 0.0f } };
+
+    Filter unloaded;
+    QString error;
+    REQUIRE( buildFilter( target, 3, interference, corr, 0.0, &unloaded, &error ) );
+    requireNear( unloaded.weight, { 2.0 / 9.0, 2.0 / 9.0, 5.0 / 9.0 } );
+
+    Filter loaded;
+    error.clear();
+    REQUIRE( buildFilter( target, 3, interference, corr, 1.0, &loaded, &error ) );
+    requireNear( loaded.weight, { 2.0 / 7.0, 2.0 / 7.0, 3.0 / 7.0 } );
+}
+
 TEST_CASE( "TCIMF refuses degenerate interference and targets",
            "[spectral][detection][tcimf]" )
 {

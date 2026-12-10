@@ -83,6 +83,10 @@ qlonglong countFeatures( QgsVectorLayer *layer )
 
 } // namespace
 
+#ifndef Q_OS_WIN
+#include <unistd.h>
+#endif
+
 TEST_CASE( "GeoJSON export round-trips features and attributes",
            "[editing][persistence][f11][oracle]" )
 {
@@ -190,6 +194,12 @@ TEST_CASE( "writer failure inside an unwritable directory fails closed and leave
 
 #if defined( Q_OS_WIN )
     SKIP( "NTFS does not enforce POSIX-style directory write permission bits" );
+#endif
+#ifndef Q_OS_WIN
+    // Permission bits do not constrain root: in container CI running as root
+    // the write SUCCEEDS and the case goes falsely red.
+    if ( ::geteuid() == 0 )
+        SKIP( "permission-based failure simulation requires a non-root user" );
 #endif
     // A read-only directory forces a genuine writer-side failure
     // (ErrCreateDataSource), i.e. the failure paths AFTER exportLayer's

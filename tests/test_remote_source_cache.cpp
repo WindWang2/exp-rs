@@ -62,9 +62,20 @@ TEST_CASE( "idle MiniCogServer stops and can restart without a client", "[remote
 TEST_CASE( "remote caching defaults are applied and bounded", "[remote_cache][config]" )
 {
     configureRemoteCachingDefaults();
-    REQUIRE( CPLGetConfigOption( "CPL_VSIL_CURL_CACHE_SIZE", nullptr ) != nullptr );
-    REQUIRE( CPLGetConfigOption( "VSI_CACHE", nullptr ) != nullptr );
-    REQUIRE( CPLGetConfigOption( "GDAL_HTTP_MAX_RETRY", nullptr ) != nullptr );
+    REQUIRE( QString::fromUtf8( CPLGetConfigOption( "CPL_VSIL_CURL_CACHE_SIZE", nullptr ) )
+             == QStringLiteral( "134217728" ) );
+    REQUIRE( QString::fromUtf8( CPLGetConfigOption( "VSI_CACHE", nullptr ) )
+             == QStringLiteral( "TRUE" ) );
+    REQUIRE( QString::fromUtf8( CPLGetConfigOption( "VSI_CACHE_SIZE", nullptr ) )
+             == QStringLiteral( "10485760" ) );
+    REQUIRE( QString::fromUtf8( CPLGetConfigOption( "GDAL_HTTP_MAX_RETRY", nullptr ) )
+             == QStringLiteral( "3" ) );
+    REQUIRE( QString::fromUtf8( CPLGetConfigOption( "GDAL_HTTP_RETRY_DELAY", nullptr ) )
+             == QStringLiteral( "1" ) );
+    REQUIRE( QString::fromUtf8( CPLGetConfigOption( "GDAL_HTTP_CONNECT_TIMEOUT", nullptr ) )
+             == QStringLiteral( "10" ) );
+    REQUIRE( QString::fromUtf8( CPLGetConfigOption( "GDAL_HTTP_TIMEOUT", nullptr ) )
+             == QStringLiteral( "30" ) );
 }
 
 // Pool reuse and contention use an actual local GDAL dataset. Loopback HTTP is

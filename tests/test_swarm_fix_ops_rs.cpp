@@ -184,22 +184,11 @@ std::vector<double> readBandAsDouble( const QString &path, int band1Based )
     return values;
 }
 
-std::uint32_t hashGrain( int x, int y )
-{
-    std::uint32_t h = static_cast<std::uint32_t>( x ) * 374761393u
-                      + static_cast<std::uint32_t>( y ) * 668265263u;
-    h = ( h ^ ( h >> 13 ) ) * 1274126177u;
-    h ^= h >> 16;
-    return h;
-}
-
-float texture( int x, int y )
+float smoothTexture( int x, int y )
 {
     const double fx = x, fy = y;
     return static_cast<float>( 50.0 + 20.0 * std::sin( fx / 9.3 ) * std::sin( fy / 7.7 )
-                               + 10.0 * std::sin( ( fx + fy ) / 5.1 )
-                               + 3.0 * ( static_cast<double>( hashGrain( x, y ) & 0xFFFF )
-                                         / 32767.5 - 1.0 ) );
+                               + 10.0 * std::sin( ( fx + fy ) / 5.1 ) );
 }
 
 void writeRegistrationTiff( const QString &path, int dim,
@@ -748,14 +737,9 @@ TEST_CASE( "swarm fix OPS-R1-5: register_images declares the decimated "
     // RasterIO halving, and per-pixel noise aliases into the phase-correlation
     // window at 128x128 (too_few_matches). The sinusoids survive the halving,
     // which is all this declaration test needs.
-    const auto smooth = []( int x, int y ) {
-        const double fx = x, fy = y;
-        return static_cast<float>( 50.0 + 20.0 * std::sin( fx / 9.3 ) * std::sin( fy / 7.7 )
-                                   + 10.0 * std::sin( ( fx + fy ) / 5.1 ) );
-    };
-    writeRegistrationTiff( tmp.filePath( "reg_src.tif" ), kDim, smooth );
+    writeRegistrationTiff( tmp.filePath( "reg_src.tif" ), kDim, smoothTexture );
     writeRegistrationTiff( tmp.filePath( "reg_ref.tif" ), kDim,
-                           [&smooth]( int x, int y ) { return smooth( x - 4, y - 6 ); } );
+                           []( int x, int y ) { return smoothTexture( x - 4, y - 6 ); } );
 
     const auto run = [&]( const QString &outName, int maxDim ) {
         Json::Value params( Json::objectValue );

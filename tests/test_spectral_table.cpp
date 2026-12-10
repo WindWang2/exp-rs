@@ -24,6 +24,7 @@
 #include "processing/algorithms/spectral_wavelength.h"
 
 #include <cmath>
+#include <limits>
 #include <utility>
 #include <vector>
 

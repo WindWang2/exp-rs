@@ -95,30 +95,6 @@ struct TaskCenterGuard
     ~TaskCenterGuard() { sicnu::TaskCenter::instance().shutdownForTests(); }
 };
 
-QString writeBigRaster( const QString &path, int size )
-{
-    GDALAllRegister();
-    GDALDriverH driver = GDALGetDriverByName( "GTiff" );
-    REQUIRE( driver != nullptr );
-    const char *options[] = { "TILED=YES", "BLOCKXSIZE=512", "BLOCKYSIZE=512",
-                              nullptr };
-    GDALDatasetH dataset = GDALCreate( driver, path.toUtf8().constData(), size, size,
-                                       1, GDT_Float32, const_cast<char **>( options ) );
-    REQUIRE( dataset != nullptr );
-    GDALRasterBandH band = GDALGetRasterBand( dataset, 1 );
-    // Write in 512-row strips: one 40k x 40k malloc would be 6.4 GB.
-    const int rows = 512;
-    std::vector<float> line( static_cast<size_t>( size ) * rows, 0.25f );
-    for ( int y = 0; y < size; y += rows )
-    {
-        const int h = std::min( rows, size - y );
-        REQUIRE( GDALRasterIO( band, GF_Write, 0, y, size, h, line.data(), size, h,
-                               GDT_Float32, 0, 0 ) == CE_None );
-    }
-    GDALClose( dataset );
-    return path;
-}
-
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -202,7 +178,8 @@ TEST_CASE( "watchdog reaping a finished-but-unseen task completes the job exactl
     CHECK( completions == 1 );
     // The recovered result reached the caller: a payload on Completed, or
     // the typed error on Failed/Canceled — never a silent drop.
-    CHECK( ( gotPayload || !lastError.isEmpty() ) );
+    REQUIRE( gotPayload );
+    CHECK( lastError.isEmpty() );
 
     // Now the lost event finally arrives: it must be a no-op (exactly-once).
     QElapsedTimer timer;

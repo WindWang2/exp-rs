@@ -252,8 +252,8 @@ TEST_CASE( "D4: dock import runs the engine's dry-run first and writes nothing",
         ExperimentStore check;
         REQUIRE( check.open( targetStore ) );
         const auto page = check.listRuns( QString(), QString(), QString(), 0, 100 );
-        if ( page )
-            CHECK( page.value().second.isEmpty() );
+        REQUIRE( page.has_value() );
+        CHECK( page.value().second.isEmpty() );
     }
 }
 

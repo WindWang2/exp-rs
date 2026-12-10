@@ -951,15 +951,17 @@ TEST_CASE( "verifier14 C-2: NaN and infinity are never judged to be in range",
         numericCheck( "numeric.minus_inf", "minus_inf", intervalExpectation( 0.0, 1.0 ) );
 
     const CheckResult nanResult = sicnu::verification::runNumericRangeCheck( nanCheck, bundle.inputs() );
+    const CheckResult pinResult = sicnu::verification::runNumericRangeCheck( pinCheck, bundle.inputs() );
     const CheckResult infResult = sicnu::verification::runNumericRangeCheck( infCheck, bundle.inputs() );
     const CheckResult minusInfResult =
         sicnu::verification::runNumericRangeCheck( minusInfCheck, bundle.inputs() );
 
     requireWellFormed( nanResult, nanCheck );
+    requireWellFormed( pinResult, pinCheck );
     requireWellFormed( infResult, infCheck );
     requireWellFormed( minusInfResult, minusInfCheck );
 
-    for ( const CheckResult &result : { nanResult, infResult, minusInfResult } )
+    for ( const CheckResult &result : { nanResult, pinResult, infResult, minusInfResult } )
     {
         REQUIRE( result.status == CheckStatus::Fail );
         REQUIRE( result.status != CheckStatus::Pass );
@@ -968,7 +970,8 @@ TEST_CASE( "verifier14 C-2: NaN and infinity are never judged to be in range",
 
     // A NaN observation compared against a NaN expectation is STILL known to be
     // non-finite: the observation is judged before the expectation is consulted.
-    REQUIRE( nanResult.failureCode != fcv::kSpecInvalid );
+    REQUIRE( pinResult.failureCode != fcv::kSpecInvalid );
+    requireRoundTrip( pinResult );
     requireRoundTrip( nanResult );
     requireRoundTrip( infResult );
 }
@@ -1226,15 +1229,14 @@ TEST_CASE( "verifier14 C-6: a relation whose any side is unevaluated is Indeterm
     REQUIRE( refused.failureCode == fcv::kEvidenceRefused );
     REQUIRE( refused.evidence.details["reason"].asString() == "artifact index was evicted" );
 
-    // The right-hand side must be no more assumable than the left.
-    Bundle rightMissing;
-    rightMissing.artifacts.descriptions[kDemRef] = rasterGrid( 512, 512 );
+    // The right-hand side must be no more assumable than the left: this is
+    // exactly the populated noMetricBundle fixture above.
     const VerificationCheck metricRight = relationalCheck(
         "relation.metric_right", kDemRef,
         relationParams( "sum_equals", operand( "artifact", kDemRef, "size.width" ),
                         operand( "metric", "pixel_count" ), pinExpectation( 262656.0 ) ) );
     const CheckResult rightMissingResult =
-        sicnu::verification::runRelationalCheck( metricRight, rightMissing.inputs() );
+        sicnu::verification::runRelationalCheck( metricRight, noMetricBundle.inputs() );
     requireWellFormed( rightMissingResult, metricRight );
     REQUIRE( rightMissingResult.status == CheckStatus::Indeterminate );
     REQUIRE( rightMissingResult.evidence.details["unevaluated_side"].asString() == "right" );

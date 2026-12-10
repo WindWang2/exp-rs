@@ -134,11 +134,9 @@ TEST_CASE( "Per-operator tool schema stays within its own budget", "[agent][cata
     // for budget reviews).
     const std::string report = topOffendersReport( sizes, 15, kPerOperatorBudgetBytes, 0 );
     INFO( report );
-    if ( qEnvironmentVariableIsEmpty( "SICNU_CATALOG_SIZE_REPORT" ) )
-    {
-        // default: quiet on success
-    }
-    else
+    // default: quiet on success; SICNU_CATALOG_SIZE_REPORT dumps the full
+    // ranking for budget reviews.
+    if ( !qEnvironmentVariableIsEmpty( "SICNU_CATALOG_SIZE_REPORT" ) )
     {
         std::fputs( report.c_str(), stdout );
         std::fflush( stdout );

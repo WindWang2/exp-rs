@@ -212,8 +212,6 @@ TEST_CASE( "microbench: an incompressible scan stays bounded by the budget",
     }
   }
   const Json::Value telemetry = RemoteRangeCache::telemetryJson();
-  const Json::Value bench;
-  ( void ) bench;
   INFO( "scan_ms=" << millisecondsSince( scanStart ) << " evictions="
                    << telemetry["evictions"].asUInt64() );
 

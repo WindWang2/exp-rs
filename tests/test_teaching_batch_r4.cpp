@@ -48,8 +48,7 @@ struct SubmissionTree
         for ( const QString &student : students )
         {
             QDir sd( submissions.filePath( student ) );
-            sd.mkpath( QStringLiteral( "." ) );
-            sd.mkpath( QStringLiteral( "." ) );
+            REQUIRE( sd.mkpath( QStringLiteral( "." ) ) );
             const QString file = QStringLiteral( "artifact_%1.tif" ).arg( ++fileNo );
             QFile f( sd.filePath( file ) );
             REQUIRE( f.open( QIODevice::WriteOnly ) );
@@ -292,8 +291,7 @@ TEST_CASE( "batch r4: atomic publish fails typed on unwritable prefix, writes BO
     CHECK_FALSE( publishBatchOutputsAtomic( report, unwritable ) );
 
     const QString prefix = outDir.filePath( QStringLiteral( "run/prefix" ) );
-    outDir.filePath( QStringLiteral( "run" ) );
-    QDir().mkpath( outDir.filePath( QStringLiteral( "run" ) ) );
+    REQUIRE( QDir().mkpath( outDir.filePath( QStringLiteral( "run" ) ) ) );
     REQUIRE( publishBatchOutputsAtomic( report, prefix ) );
 
     QFile csv( prefix + QStringLiteral( ".csv" ) );

@@ -118,6 +118,8 @@ sicnu::workflow::WorkflowDefinition singleStepDefinition( const std::string &id,
 
 QString writeBigRaster( const QString &path, int size )
 {
+    REQUIRE( size > 0 );
+    REQUIRE( size <= 4096 ); // bounded fixture: accidental huge sizes must fail here
     GDALAllRegister();
     GDALDriverH driver = GDALGetDriverByName( "GTiff" );
     REQUIRE( driver != nullptr );
@@ -311,7 +313,8 @@ TEST_CASE( "late single-job result commits into the captured session, not the li
     }
     controller.onRunClicked();
     REQUIRE( controller.isRunInFlight() );
-    REQUIRE( controller.pendingTaskId() >= 0 );
+    const long runId = controller.pendingTaskId();
+    REQUIRE( runId >= 0 );
 
     // While the job runs, the user opens ANOTHER tool — the live session
     // and step pointers move away from what the run belongs to.
@@ -325,9 +328,9 @@ TEST_CASE( "late single-job result commits into the captured session, not the li
     // must NOT receive the failure (pre-fix, the cleared-before-read
     // capture made sessionQ fall back to the live session and setFailed
     // stamped over the user's new form).
-    REQUIRE( guard.center.getTaskInfo( controller.pendingTaskId() ).status ==
+    REQUIRE( guard.center.getTaskInfo( runId ).status ==
              sicnu::TaskStatus::WaitingResource );
-    guard.center.markTaskFailed( controller.pendingTaskId(),
+    guard.center.markTaskFailed( runId,
                                  QStringLiteral( "late failure for the captured run" ) );
     REQUIRE( waitFor( [&] { return !controller.isRunInFlight(); }, 2000 ) );
     // Switch-away guard held: the failure never reached the panel (the

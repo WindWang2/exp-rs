@@ -157,11 +157,7 @@ TEST_CASE("TaskCenter - Executes an Algorithm Task through JobEngine", "[process
 
     REQUIRE(taskId > 0);
     engine.waitUntilIdleForTests();
-    for (int attempt = 0; attempt < 20
-                      && sicnu::TaskCenter::instance().getTaskInfo(taskId).status == sicnu::TaskStatus::Running;
-         ++attempt) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    }
+    waitForTerminalStatus( sicnu::TaskCenter::instance(), taskId );
     REQUIRE(sicnu::TaskCenter::instance().getTaskInfo(taskId).status == sicnu::TaskStatus::Failed);
 }
 
@@ -182,11 +178,7 @@ TEST_CASE("TaskCenter - Preserves a submitted job result", "[processing][task_ce
     const long taskId = sicnu::TaskCenter::instance().submitJob(request);
 
     engine.waitUntilIdleForTests();
-    for (int attempt = 0; attempt < 20
-                      && sicnu::TaskCenter::instance().getTaskInfo(taskId).status == sicnu::TaskStatus::Running;
-         ++attempt) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    }
+    waitForTerminalStatus( sicnu::TaskCenter::instance(), taskId );
 
     const auto info = sicnu::TaskCenter::instance().getTaskInfo(taskId);
     REQUIRE(sicnu::TaskCenter::instance().allTasks().size() == taskCountBefore + 1);
@@ -312,12 +304,8 @@ TEST_CASE("TaskCenter - clearCompletedTasks also prunes the JobEngine records", 
     REQUIRE(taskB > 0);
 
     engine.waitUntilIdleForTests();
-    for (int attempt = 0; attempt < 20
-                      && (center.getTaskInfo(taskA).status == sicnu::TaskStatus::Running
-                          || center.getTaskInfo(taskB).status == sicnu::TaskStatus::Running);
-         ++attempt) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    }
+    waitForTerminalStatus( center, taskA );
+    waitForTerminalStatus( center, taskB );
     REQUIRE(center.getTaskInfo(taskA).status == sicnu::TaskStatus::Completed);
     REQUIRE(center.getTaskInfo(taskB).status == sicnu::TaskStatus::Completed);
 
@@ -421,11 +409,7 @@ TEST_CASE("TaskCenter - Executes a callable job through the same task seam", "[p
     REQUIRE(taskId > 0);
     REQUIRE(sicnu::TaskCenter::instance().allTasks().size() == taskCountBefore + 1);
     engine.waitUntilIdleForTests();
-    for (int attempt = 0; attempt < 20
-                      && sicnu::TaskCenter::instance().getTaskInfo(taskId).status == sicnu::TaskStatus::Running;
-         ++attempt) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    }
+    waitForTerminalStatus( sicnu::TaskCenter::instance(), taskId );
     const auto info = sicnu::TaskCenter::instance().getTaskInfo(taskId);
     REQUIRE(info.status == sicnu::TaskStatus::Completed);
     REQUIRE(info.resultPayload["output"].asString() == "/tmp/callable-task-center-result.tif");
@@ -1398,6 +1382,7 @@ TEST_CASE( "jsonParamsToVariantMap survives out-of-range integers (#619)", "[tas
     REQUIRE( map.value( "window" ).toLongLong() == 3000000000LL );
     REQUIRE( map.value( "small" ).toInt() == 42 );
     REQUIRE( map.contains( "huge" ) );  // string form, no exception
+    REQUIRE( map.value( "huge" ).toString() == QStringLiteral( "18446744073709551615" ) );
 }
 
 

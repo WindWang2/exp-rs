@@ -17,18 +17,11 @@ namespace
 
 QString readSource( const QString &relativePath )
 {
-  const QStringList candidates = {
-    QStringLiteral( "%1/%2" ).arg( QStringLiteral( CMAKE_SOURCE_DIR ), relativePath ),
-    QStringLiteral( "../%1" ).arg( relativePath ),
-    QStringLiteral( "../../%1" ).arg( relativePath ),
-    relativePath,
-  };
-  for ( const QString &path : candidates )
-  {
-    QFile f( path );
-    if ( f.open( QIODevice::ReadOnly | QIODevice::Text ) )
-      return QString::fromUtf8( f.readAll() );
-  }
+  // CMAKE_SOURCE_DIR is the compile-time authority; do not guess sibling
+  // build-tree layouts (which made the oracle depend on where it was run).
+  QFile f( QStringLiteral( "%1/%2" ).arg( QStringLiteral( CMAKE_SOURCE_DIR ), relativePath ) );
+  if ( f.open( QIODevice::ReadOnly | QIODevice::Text ) )
+    return QString::fromUtf8( f.readAll() );
   return {};
 }
 

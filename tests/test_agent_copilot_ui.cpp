@@ -1107,16 +1107,19 @@ TEST_CASE( "AgentCopilotDockWidget inspector state reflects run lifecycle", "[ag
   approveOperation( dock );
 
   // Eventually the inspector should report a terminal stage.
-  bool terminal = false;
-  for ( int i = 0; i < 400 && !terminal; ++i )
+  bool completed = false;
+  QString finalSummary;
+  for ( int i = 0; i < 400 && !completed; ++i )
   {
     QCoreApplication::processEvents();
-    const QString summary = dock.runInspectorSummary();
-    terminal = summary.contains( QStringLiteral( "stage=Completed" ) ) || summary.contains( QStringLiteral( "stage=Failed" ) );
-    if ( !terminal )
+    finalSummary = dock.runInspectorSummary();
+    completed = finalSummary.contains( QStringLiteral( "stage=Completed" ) );
+    if ( !completed )
       std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
   }
-  CHECK( terminal );
+  INFO( "inspector: " << finalSummary.toStdString() );
+  REQUIRE( completed );
+  CHECK_FALSE( finalSummary.contains( QStringLiteral( "error=" ) ) );
 }
 
 // #1395 (agent-harness-r4 review #10): LlmStreamingClient reports every

@@ -362,8 +362,6 @@ TEST_CASE( "detection decode accepts a strided (non-contiguous) head output (#10
       padded[static_cast<std::size_t>( c ) * 8 + n] =
         values[static_cast<std::size_t>( c ) * kN + n];
   cv::Mat paddedMat( 3, std::vector<int>{ 1, kC, 8 }.data(), CV_32F, padded.data() );
-  const cv::Mat strided =
-    paddedMat( { cv::Range::all(), cv::Range::all(), cv::Range( 0, kN ) } ).clone();
   REQUIRE_FALSE( paddedMat( { cv::Range::all(), cv::Range::all(), cv::Range( 0, kN ) } )
                    .isContinuous() );
 
@@ -557,6 +555,20 @@ TEST_CASE( "rs:segment runs the service end-to-end with derived labels", "[model
   CHECK( result["outBands"].asInt() == 1 );
   CHECK( fileExists( output ) );
   CHECK_FALSE( QFileInfo::exists( output + QStringLiteral( ".tmp~" ) ) );
+
+  // format=labels must really derive the byte argmax raster through the
+  // operator path: falling back to the two-band probability stack, or writing
+  // the wrong band order, is caught by the checkerboard class values.
+  int width = 0;
+  int height = 0;
+  int type = 0;
+  const std::vector<float> labels = readBand( output, 1, &width, &height, &type );
+  CHECK( type == GDT_Byte );
+  REQUIRE( width == 32 );
+  REQUIRE( height == 32 );
+  CHECK( labels[0] == 0.0f ); // (0,0) is the even class
+  CHECK( labels[1] == 1.0f ); // (1,0) is the odd class
+  CHECK( labels[32] == 1.0f ); // (0,1) flips parity
   ModelCatalog::instance().unregister( "plane-model" );
 }
 

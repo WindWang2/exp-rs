@@ -15,7 +15,7 @@
 #include <QTextStream>
 
 #ifndef CMAKE_SOURCE_DIR
-#define CMAKE_SOURCE_DIR "."
+#error "CMAKE_SOURCE_DIR must be defined; silently scanning the cwd would vacuously pass"
 #endif
 
 namespace

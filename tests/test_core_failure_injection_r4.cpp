@@ -561,10 +561,12 @@ TEST_CASE( "inject INTERRUPT: discardStaged sweeps the main file and any sidecar
   const std::string before = readBytes( target );
 
   bool threw = false;
+  std::string stagedPath;
   try
   {
     atomic_fs::writeFileAtomic( target, [ & ]( const std::string &staged ) {
       // The writer produced a sidecar (PAM/world file) before dying.
+      stagedPath = staged;
       writeBytes( staged, "partial" );
       writeBytes( staged + ".aux.xml", "<pam/>" );
       throw std::runtime_error( "die after sidecar" );
@@ -576,8 +578,9 @@ TEST_CASE( "inject INTERRUPT: discardStaged sweeps the main file and any sidecar
   }
   REQUIRE( threw );
   // Main AND sidecar are gone; the delivered target is byte-identical.
-  REQUIRE_FALSE( atomic_fs::fileExists( dir.child( "final.tif.tmp" ) ) );
-  REQUIRE_FALSE( atomic_fs::fileExists( target + ".tmp" ) );
+  REQUIRE_FALSE( stagedPath.empty() );
+  REQUIRE_FALSE( atomic_fs::fileExists( stagedPath ) );
+  REQUIRE_FALSE( atomic_fs::fileExists( stagedPath + ".aux.xml" ) );
   REQUIRE( readBytes( target ) == before );
   for ( const fs::directory_entry &entry : fs::directory_iterator( dir.path() ) )
   {

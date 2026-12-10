@@ -207,18 +207,21 @@ TEST_CASE( "r29_t03 live provider plans a real grid_align candidate (WP08)",
     // knowledge (rs:resample / rs:align family: preprocess), not a
     // fabricated one: exactly one selected action carrying an operator_id.
     REQUIRE( decision.repairPlan["selected"].isArray() );
-    CHECK( decision.repairPlan["selected"].size() >= 1 );
-    bool sawOperator = false;
-    for ( const auto &action : decision.repairPlan["selected"] )
-    {
-        if ( action.isObject() && action.isMember( "operator_id" ) &&
-             !action["operator_id"].asString().empty() )
-            sawOperator = true;
-    }
-    CHECK( sawOperator );
-    // The plan carries the digest the human approval binds to (#1733): the
-    // provider widened what the bridge may PROPOSE, not who may APPROVE.
-    CHECK( decision.repairPlan["provenance"]["findings_digest"].isString() );
+    REQUIRE( decision.repairPlan["selected"].size() == 1 );
+    const Json::Value &selected = decision.repairPlan["selected"][0];
+    REQUIRE( selected.isObject() );
+    // Deterministic capability ordering picks the canonical shape-preserving
+    // aligner for GRID_MISMATCH — not just any non-empty operator string.
+    CHECK( selected["operator_id"].asString() == "rs:align" );
+    CHECK( selected["rule_id"].asString() == "grid_align" );
+    // The plan carries the exact digest the coordinator exposes as the
+    // approval-binding projection (#1733): the provider widened what the
+    // bridge may PROPOSE, not who may APPROVE.
+    REQUIRE( decision.repairPlan["provenance"]["findings_digest"].isString() );
+    const std::string digest =
+        decision.repairPlan["provenance"]["findings_digest"].asString();
+    CHECK( digest.size() == 16 );
+    CHECK( digest == driver->coordinator().lastProjectedFindingsDigest() );
 }
 
 TEST_CASE( "r29_t03 without a provider the bridge still refuses honestly (contrast)",

@@ -263,6 +263,8 @@ TEST_CASE( "D8 knowledge mirror agreement: modality and band roles",
     knowledge.reload();
     REQUIRE( knowledge.loadProblems().empty() );
 
+    size_t comparedModality = 0;
+    size_t comparedBandRoles = 0;
     for ( const std::string &id : boot.catalog.entryIds() )
     {
         const Json::Value mirror = knowledge.entryForOperator( id );
@@ -271,11 +273,25 @@ TEST_CASE( "D8 knowledge mirror agreement: modality and band roles",
         const Json::Value block = boot.catalog.capability( id );
         INFO( "modality/band_roles disagree with the knowledge mirror for " + id
               + " — rerun capability_knowledge_tool gen-meta" );
-        if ( mirror[ "modality" ].isArray() && !mirror[ "modality" ].empty() )
-          CHECK( block[ "modality" ] == mirror[ "modality" ] );
+        // Every mirrored rs: entry carries a merged modality list (the family
+        // defaults guarantee one); a mirror that silently loses the field is
+        // drift, not a reason to skip the comparison.
+        REQUIRE( mirror[ "modality" ].isArray() );
+        REQUIRE( !mirror[ "modality" ].empty() );
+        CHECK( block[ "modality" ] == mirror[ "modality" ] );
+        ++comparedModality;
+        // band_roles is legitimately absent for non-index operators; when the
+        // mirror carries it the catalog must agree exactly.
         if ( mirror[ "band_roles" ].isObject() && !mirror[ "band_roles" ].empty() )
+        {
           CHECK( block[ "band_roles" ] == mirror[ "band_roles" ] );
+          ++comparedBandRoles;
+        }
     }
+    // Non-vacuous: the loop must actually have compared fields — a coverage
+    // collapse in either layer must not pass as zero comparisons.
+    REQUIRE( comparedModality > 0 );
+    REQUIRE( comparedBandRoles > 0 );
 }
 
 TEST_CASE( "D8 relation graph: no dangling refs, acyclic, exclusive consistent",
@@ -925,11 +941,33 @@ TEST_CASE( "D8 query API: bounded browsing over the closed families",
     CHECK( boot.catalog.byInputModality( "sar" ).size() >=
            boot.catalog.byFamily( "sar" ).size() );
 
-    // Pages are deterministic and clamped.
+    // Pages are deterministic and clamped. Determinism is pinned against
+    // ground truth, not by comparing a call with itself (a stateless
+    // implementation always passes that): the concatenated per-page ids
+    // must reproduce the family listing exactly — sorted, complete, no
+    // duplicates — and the first page must stay byte-identical across a
+    // reload of the catalog.
     const Json::Value beyond = boot.catalog.manifestPage( "spectral", 999, 16 );
     CHECK( beyond[ "page" ].asInt() == beyond[ "page_count" ].asInt() );
+
+    const Json::Value firstPage = boot.catalog.manifestPage( "spectral", 1, 16 );
+    REQUIRE( firstPage[ "page_count" ].asInt() >= 1 );
+    REQUIRE( firstPage[ "entries" ].size() > 0 );
+    std::vector<std::string> walked;
+    for ( int p = 1; p <= firstPage[ "page_count" ].asInt(); ++p )
+    {
+        const Json::Value page = boot.catalog.manifestPage( "spectral", p, 16 );
+        CHECK( page[ "page" ].asInt() == p );
+        for ( const Json::Value &entry : page[ "entries" ] )
+          walked.push_back( entry[ "id" ].asString() );
+    }
+    INFO( "walked pages must equal the sorted spectral family listing" );
+    CHECK( walked == boot.catalog.byFamily( "spectral" ) );
+    CHECK( std::is_sorted( walked.begin(), walked.end() ) );
+
+    boot.catalog.reload();
     CHECK( compactBytes( boot.catalog.manifestPage( "spectral", 1, 16 ) ) ==
-           compactBytes( boot.catalog.manifestPage( "spectral", 1, 16 ) ) );
+           compactBytes( firstPage ) );
 
     // chainFrom is browse-shaped and consistent with composeChain.
     const Json::Value links = chainFrom( "rs:spectral_index" );
@@ -1008,10 +1046,12 @@ TEST_CASE( "D8 revision seam: content changes advance the generation, "
 {
     CapabilityKnowledge &knowledge = CapabilityKnowledge::instance();
 
-    const std::string dir = ( QDir::tempPath() + QStringLiteral( "/cap_knowledge_rev_%1" )
-                                  .arg( QCoreApplication::applicationPid() ) )
-                                .toStdString();
-    QDir().mkpath( QString::fromStdString( dir ) );
+    // RAII scratch: a failing REQUIRE mid-test must not leak the directory
+    // (the manual mkpath/removeRecursively pairing leaked on every early
+    // exit). QTemporaryDir is unique per test run and self-cleaning.
+    QTemporaryDir tempDir;
+    REQUIRE( tempDir.isValid() );
+    const std::string dir = tempDir.path().toStdString();
     const std::string path = dir + "/entry.json";
     {
         std::ofstream out( path, std::ios::trunc );
@@ -1050,9 +1090,7 @@ TEST_CASE( "D8 revision seam: content changes advance the generation, "
                              candidate[ "band_roles" ][ "red" ].asInt() == 1 );
     }
     CHECK( servedEntry );
-
-    QFile::remove( QString::fromStdString( path ) );
-    QDir( QString::fromStdString( dir ) ).removeRecursively();
+    // tempDir's destructor removes the scratch tree recursively.
 }
 
 TEST_CASE( "D8 fact sets: variant-declared intents overlay the base entry",

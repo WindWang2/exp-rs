@@ -169,6 +169,12 @@ TEST_CASE( "top-K selection honors the quality policy over a larger match set",
                                     double( 100 - i ) ) );   // earlier scenes: fewer clouds
   }
 
+  // Make the two cleanest records a real tie: s19 is dated newest while s18
+  // has the same cloud cover but no resolvable instant. The instant-desc
+  // tie-break must put s19 ahead of s18 before all cloudier scenes.
+  records[18].cloudCover = records[19].cloudCover;
+  records[18].datetimeUtc.clear();
+
   FabricIntent intent;
   intent.records = records;
   intent.sceneBudget = 5;
@@ -185,8 +191,10 @@ TEST_CASE( "top-K selection honors the quality policy over a larger match set",
   const FabricPlan plan = planFabric( intent );
   REQUIRE( plan.selectedAssets().size() == 5 );
   CHECK( plan.cost().catalogMatches == 20 );
-  // The five CLEANEST scenes win (cloud asc), newest breaks ties.
+  // The five CLEANEST scenes win (cloud asc). In the cloud tie, the dated
+  // newer s19 beats undated s18 before cloudier scenes are considered.
   CHECK( plan.selectedAssets()[0].id == "s19" );
+  CHECK( plan.selectedAssets()[1].id == "s18" );
   CHECK( plan.selectedAssets()[4].id == "s15" );
   CHECK( plan.cost().catalogMatchesTruncated );
 }

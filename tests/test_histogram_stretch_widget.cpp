@@ -672,14 +672,55 @@ TEST_CASE("HistogramStretchWidget resetStretch", "[gui][histogram]") {
 
     HistogramStretchWidget widget;
 
-    auto *layer = new QgsRasterLayer(samplePath("dem_sample.tif"), QStringLiteral("dem"));
+    auto *layer = new QgsRasterLayer(samplePath("CCD1.dat"), QStringLiteral("CCD1"));
     // #656: fail loudly on a missing deterministic fixture instead of
     // silently skipping the regression coverage.
     REQUIRE(layer->isValid());
+    REQUIRE(layer->bandCount() >= 3);
+    layer->setRenderer(new QgsMultiBandColorRenderer(layer->dataProvider(), 1, 2, 3));
     widget.setRasterLayer(layer);
+
+    const QgsRasterBandStats stats = layer->dataProvider()->bandStatistics(
+        1, Qgis::RasterBandStatistic::Min | Qgis::RasterBandStatistic::Max);
+    REQUIRE(stats.maximumValue > stats.minimumValue);
+
+    const QList<QComboBox *> combos = widget.findChildren<QComboBox *>();
+    REQUIRE(combos.size() >= 3);
+    combos.at(2)->setCurrentIndex(4); // Linear Min-Max
+
+    QDoubleSpinBox *minSpin = nullptr;
+    QDoubleSpinBox *maxSpin = nullptr;
+    for (QDoubleSpinBox *spin : widget.findChildren<QDoubleSpinBox *>())
+    {
+        if (spin->value() == widget.minValue())
+            minSpin = spin;
+        if (spin->value() == widget.maxValue())
+            maxSpin = spin;
+    }
+    REQUIRE(minSpin != nullptr);
+    REQUIRE(maxSpin != nullptr);
+
+    const double range = stats.maximumValue - stats.minimumValue;
+    const double narrowedMin = stats.minimumValue + range * 0.2;
+    const double narrowedMax = stats.minimumValue + range * 0.8;
+    minSpin->setValue(narrowedMin);
+    maxSpin->setValue(narrowedMax);
+
+    auto *narrowedRenderer = dynamic_cast<QgsMultiBandColorRenderer *>(layer->renderer());
+    REQUIRE(narrowedRenderer != nullptr);
+    const QgsContrastEnhancement *narrowed = narrowedRenderer->redContrastEnhancement();
+    REQUIRE(narrowed != nullptr);
+    REQUIRE(narrowed->minimumValue() == Catch::Approx(narrowedMin));
+    REQUIRE(narrowed->maximumValue() == Catch::Approx(narrowedMax));
+
     widget.resetStretch();
-    // After reset, min/max should be restored to data range
-    // (verify no crash and layer remains valid)
+
+    auto *resetRenderer = dynamic_cast<QgsMultiBandColorRenderer *>(layer->renderer());
+    REQUIRE(resetRenderer != nullptr);
+    const QgsContrastEnhancement *reset = resetRenderer->redContrastEnhancement();
+    REQUIRE(reset != nullptr);
+    CHECK(reset->minimumValue() == Catch::Approx(stats.minimumValue));
+    CHECK(reset->maximumValue() == Catch::Approx(stats.maximumValue));
     CHECK(widget.rasterLayer() == layer);
 
     widget.setRasterLayer(nullptr);

@@ -4,10 +4,12 @@
 #include <QString>
 #include <QFile>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -40,8 +42,14 @@ public:
         , m_hasNoData(false)
         , m_noDataVal(-9999.0)
     {
+        if (m_width <= 0 || m_height <= 0) {
+            throw std::invalid_argument("RsSyntheticRasterBuilder dimensions must be positive");
+        }
+        if (!isSupportedScalarDataType(m_dataType)) {
+            throw std::invalid_argument("RsSyntheticRasterBuilder dtype is not a supported scalar GDAL type");
+        }
         ensureGdal();
-        m_bandsData.resize(m_bandCount, std::vector<float>(static_cast<size_t>(m_width) * m_height, 0.0f));
+        m_bandsData.resize(m_bandCount, std::vector<float>(checkedPixelCount(m_width, m_height), 0.0f));
     }
 
     RsSyntheticRasterBuilder& withCrs(const QString& epsg) {
@@ -318,16 +326,33 @@ public:
                 GDALSetRasterNoDataValue(band, m_noDataVal);
             }
 
-            GDALRasterIO(
-                band,
-                GF_Write,
-                0, 0,
-                m_width, m_height,
-                const_cast<float*>(m_bandsData[b].data()),
-                m_width, m_height,
-                GDT_Float32,
-                0, 0
-            );
+            // GDALRasterIO may convert the float fixture values to the output
+            // dtype, but the conversion must be exact: otherwise a test can
+            // silently exercise different pixels than it constructed.
+            const auto& values = m_bandsData[b];
+            const bool representable = std::all_of(values.begin(), values.end(), [this](float value) {
+                return valueRepresentable(value, m_dataType);
+            });
+            if (!representable) {
+                GDALClose(ds);
+                QFile::remove(filePath);
+                return QString();
+            }
+
+            if (GDALRasterIO(
+                    band,
+                    GF_Write,
+                    0, 0,
+                    m_width, m_height,
+                    const_cast<float*>(values.data()),
+                    m_width, m_height,
+                    GDT_Float32,
+                    0, 0
+                ) != CE_None) {
+                GDALClose(ds);
+                QFile::remove(filePath);
+                return QString();
+            }
         }
 
         GDALClose(ds);
@@ -347,6 +372,79 @@ public:
     int bandCount() const { return m_bandCount; }
 
 private:
+    static size_t checkedPixelCount(int width, int height) {
+        const size_t w = static_cast<size_t>(width);
+        const size_t h = static_cast<size_t>(height);
+        if (h != 0 && w > std::numeric_limits<size_t>::max() / h) {
+            throw std::length_error("RsSyntheticRasterBuilder dimensions overflow size_t");
+        }
+        return w * h;
+    }
+
+    static bool isSupportedScalarDataType(GDALDataType dtype) {
+        switch (dtype) {
+        case GDT_Byte:
+        case GDT_UInt16:
+        case GDT_Int16:
+        case GDT_UInt32:
+        case GDT_Int32:
+        case GDT_Float32:
+        case GDT_Float64:
+            return true;
+#if GDAL_VERSION_NUM >= 3050000
+        case GDT_UInt64:
+        case GDT_Int64:
+            return true;
+#endif
+#if GDAL_VERSION_NUM >= 3070000
+        case GDT_Int8:
+            return true;
+#endif
+        default:
+            return false;
+        }
+    }
+
+    template <typename T>
+    static bool integralValueRepresentable(float value) {
+        if (!std::isfinite(value) || std::trunc(value) != value) {
+            return false;
+        }
+        const long double v = static_cast<long double>(value);
+        return v >= static_cast<long double>(std::numeric_limits<T>::min())
+            && v <= static_cast<long double>(std::numeric_limits<T>::max());
+    }
+
+    static bool valueRepresentable(float value, GDALDataType dtype) {
+        switch (dtype) {
+        case GDT_Float32:
+        case GDT_Float64:
+            return true;
+        case GDT_Byte:
+            return integralValueRepresentable<uint8_t>(value);
+        case GDT_UInt16:
+            return integralValueRepresentable<uint16_t>(value);
+        case GDT_Int16:
+            return integralValueRepresentable<int16_t>(value);
+        case GDT_UInt32:
+            return integralValueRepresentable<uint32_t>(value);
+        case GDT_Int32:
+            return integralValueRepresentable<int32_t>(value);
+#if GDAL_VERSION_NUM >= 3050000
+        case GDT_UInt64:
+            return integralValueRepresentable<uint64_t>(value);
+        case GDT_Int64:
+            return integralValueRepresentable<int64_t>(value);
+#endif
+#if GDAL_VERSION_NUM >= 3070000
+        case GDT_Int8:
+            return integralValueRepresentable<int8_t>(value);
+#endif
+        default:
+            return false;
+        }
+    }
+
     static void ensureGdal() {
         static bool s_registered = (GDALAllRegister(), true);
         (void)s_registered;

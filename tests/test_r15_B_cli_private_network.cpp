@@ -17,12 +17,17 @@
 #include "support/http_range_server.h"
 #include "support/offline_probe.h"
 
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <string>
+#include <fcntl.h>
+#include <spawn.h>
 #include <sys/wait.h>
+#include <unistd.h>
 #include <vector>
 
 #ifndef SICNU_TEST_CLI
@@ -37,17 +42,61 @@ struct RunResult
   std::string output;
 };
 
+std::vector<std::string> splitWords( const std::string &text )
+{
+  std::istringstream in( text );
+  std::vector<std::string> words;
+  std::string word;
+  while ( in >> word )
+    words.push_back( word );
+  return words;
+}
+
+/// Run the CLI without a shell. The old popen(string) seam concatenated the
+/// fixture URL/spec path into shell syntax; even test input must not turn
+/// metacharacters into shell execution. This harness uses no user-supplied
+/// quoting, so simple whitespace tokenization is sufficient and every
+/// metacharacter is passed to exec as literal argv text.
 RunResult runCli( const std::string &args )
 {
-  const std::string command = std::string( SICNU_TEST_CLI ) + " " + args + " 2>/dev/null";
-  FILE *pipe = ::popen( command.c_str(), "r" );
-  REQUIRE( pipe != nullptr );
+  int pipeFds[2] = { -1, -1 };
+  REQUIRE( ::pipe( pipeFds ) == 0 );
+
+  posix_spawn_file_actions_t actions;
+  REQUIRE( posix_spawn_file_actions_init( &actions ) == 0 );
+  REQUIRE( posix_spawn_file_actions_adddup2( &actions, pipeFds[1], STDOUT_FILENO ) == 0 );
+  REQUIRE( posix_spawn_file_actions_addopen( &actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0 ) == 0 );
+  REQUIRE( posix_spawn_file_actions_addclose( &actions, pipeFds[0] ) == 0 );
+  REQUIRE( posix_spawn_file_actions_addclose( &actions, pipeFds[1] ) == 0 );
+
+  std::vector<std::string> words = splitWords( std::string( SICNU_TEST_CLI ) + " " + args );
+  REQUIRE( words.size() >= 2 );
+  std::vector<char *> argv;
+  argv.reserve( words.size() + 1 );
+  for ( std::string &word : words )
+    argv.push_back( word.data() );
+  argv.push_back( nullptr );
+
+  pid_t pid = -1;
+  const int spawnError = posix_spawnp( &pid, argv[0], &actions, nullptr, argv.data(), environ );
+  posix_spawn_file_actions_destroy( &actions );
+  REQUIRE( spawnError == 0 );
+  REQUIRE( ::close( pipeFds[1] ) == 0 );
+
   char buffer[4096];
-  size_t read = 0;
+  ssize_t readCount = 0;
   RunResult result;
-  while ( ( read = fread( buffer, 1, sizeof( buffer ), pipe ) ) > 0 )
-    result.output.append( buffer, read );
-  const int status = ::pclose( pipe );
+  while ( ( readCount = ::read( pipeFds[0], buffer, sizeof( buffer ) ) ) > 0 )
+    result.output.append( buffer, static_cast<size_t>( readCount ) );
+  REQUIRE( ::close( pipeFds[0] ) == 0 );
+
+  int status = 0;
+  pid_t waited = -1;
+  do
+  {
+    waited = ::waitpid( pid, &status, 0 );
+  } while ( waited < 0 && errno == EINTR );
+  REQUIRE( waited == pid );
   result.exitCode = WIFEXITED( status ) ? WEXITSTATUS( status ) : -1;
   return result;
 }

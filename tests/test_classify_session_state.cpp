@@ -75,7 +75,13 @@ TEST_CASE( "SessionState: window geometry save/restore", "[classify][session]" )
   s.saveWindow( &w );
 
   QWidget w2;
+  w2.resize( 320, 200 ); // deliberately different: a no-op restore must fail below
   s.restoreWindow( &w2 );
   QSettings st;
   REQUIRE( st.contains( QStringLiteral( "Classification/geometry" ) ) );
+  // The restore itself is under test, not just the key's existence: the
+  // saved size must round-trip (offscreen/headless window managers do not
+  // resize top-level windows, but restoreGeometry applies the size
+  // regardless when the bytes are really consumed).
+  REQUIRE( w2.size() == QSize( 640, 480 ) );
 }

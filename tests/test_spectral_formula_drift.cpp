@@ -318,25 +318,51 @@ TEST_CASE( "spectral formula drift guard: degenerate denominators are NaN, never
     QTemporaryDir tmp;
     REQUIRE( tmp.isValid() );
 
-    // red == -nir AND red == nir == 0 makes the NDVI denominator exactly 0.
-    const QString input = tmp.filePath( "degenerate.tif" );
-    REQUIRE( writeMultiBandConst( input, { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }, 2, 2 ) );
+    struct DegenerateCase
+    {
+        const char *index;
+        std::vector<double> bands; // blue, green, red, nir, swir, swir2, rededge
+    };
+    const std::vector<DegenerateCase> cases = {
+        // red == nir == 0 makes every normalized-difference-style denominator
+        // exactly zero; rededge == 0 is the CI divisor.
+        { "NDVI", { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 } },
+        { "BSI", { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 } },
+        { "CI", { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 } },
+        // Exactly at the two BAI anchors: the squared-distance denominator is 0.
+        { "BAI", { 0.0, 0.0, 0.1, 0.06, 0.0, 0.0, 0.0 } },
+        // (2NIR-1)^2 + 8Red < 0: the MSAVI discriminant is negative.
+        { "MSAVI", { 0.0, 0.0, -0.2, 0.1, 0.0, 0.0, 0.0 } },
+    };
 
     auto op = RSOperatorRegistry::instance().create( "rs:spectral_index" );
     REQUIRE( op != nullptr );
-    Json::Value params( Json::objectValue );
-    params["input"] = input.toStdString();
-    params["output"] = tmp.filePath( "ndvi_nan.tif" ).toStdString();
-    params["index"] = "NDVI";
-    params["red"] = 3;
-    params["nir"] = 4;
     RSOperatorContext ctx;
-    Json::Value result;
-    REQUIRE_NOTHROW( result = op->run( params, ctx ) );
-    const auto values = readBand( tmp.filePath( "ndvi_nan.tif" ), 1 );
-    REQUIRE( values.size() == 4 );
-    for ( float value : values )
-        REQUIRE( std::isnan( value ) );
+    for ( const DegenerateCase &degenerate : cases )
+    {
+        CAPTURE( degenerate.index );
+        const QString input = tmp.filePath( QStringLiteral( "degenerate_%1.tif" ).arg( QString::fromLatin1( degenerate.index ) ) );
+        const QString output = tmp.filePath( QStringLiteral( "nan_%1.tif" ).arg( QString::fromLatin1( degenerate.index ) ) );
+        REQUIRE( writeMultiBandConst( input, degenerate.bands, 2, 2 ) );
+
+        Json::Value params( Json::objectValue );
+        params["input"] = input.toStdString();
+        params["output"] = output.toStdString();
+        params["index"] = degenerate.index;
+        params["blue"] = 1;
+        params["green"] = 2;
+        params["red"] = 3;
+        params["nir"] = 4;
+        params["swir"] = 5;
+        params["swir2"] = 6;
+        params["rededge"] = 7;
+        Json::Value result;
+        REQUIRE_NOTHROW( result = op->run( params, ctx ) );
+        const auto values = readBand( output, 1 );
+        REQUIRE( values.size() == 4 );
+        for ( float value : values )
+            REQUIRE( std::isnan( value ) );
+    }
 }
 
 // r21-A R2/M3 seam, pinned END-TO-END (R1 P2-1): a pre-NIR band carrying an

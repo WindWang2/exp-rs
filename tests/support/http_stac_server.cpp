@@ -142,15 +142,15 @@ HttpStacServer::~HttpStacServer()
   // members they reference disappear (same discipline as the range server;
   // join OUTSIDE the mutex — a handler's completion path locks it).
   {
-    std::vector<std::thread> toJoin;
+    std::vector<HandlerSlot> toJoin;
     {
       std::lock_guard<std::mutex> lock( mHandlerMutex );
       toJoin = std::move( mHandlers );
       mHandlers.clear();
     }
-    for ( std::thread &handler : toJoin )
-      if ( handler.joinable() )
-        handler.join();
+    for ( HandlerSlot &handler : toJoin )
+      if ( handler.thread.joinable() )
+        handler.thread.join();
     {
       std::lock_guard<std::mutex> lock( mHandlerMutex );
       mInFlightSockets.clear();
@@ -195,6 +195,26 @@ void HttpStacServer::endInFlight()
   mInFlight.fetch_sub( 1 );
 }
 
+void HttpStacServer::reapFinishedHandlers()
+{
+  std::lock_guard<std::mutex> lock( mHandlerMutex );
+  for ( auto it = mHandlers.begin(); it != mHandlers.end(); )
+  {
+    if ( it->done->load( std::memory_order_acquire ) )
+    {
+      // done is published only after the handler has released mHandlerMutex
+      // for the last time, so joining here cannot deadlock against it.
+      if ( it->thread.joinable() )
+        it->thread.join();
+      it = mHandlers.erase( it );
+    }
+    else
+    {
+      ++it;
+    }
+  }
+}
+
 void HttpStacServer::serveLoop()
 {
   while ( !mStop.load() )
@@ -214,12 +234,14 @@ void HttpStacServer::serveLoop()
       // 12.0 concurrent mode: a bounded side thread per connection so
       // several client workers can be in flight at once (the gauge then
       // measures the client's true overlap).
+      reapFinishedHandlers();
       mLiveHandlers.fetch_add( 1 );
       {
         std::lock_guard<std::mutex> lock( mHandlerMutex );
         mInFlightSockets.insert( client );
       }
-      std::thread handler( [this, client] {
+      auto done = std::make_shared<std::atomic<bool>>( false );
+      std::thread handler( [this, client, done] {
         beginInFlight();
         handleConnection( client );
         endInFlight();
@@ -229,9 +251,12 @@ void HttpStacServer::serveLoop()
         }
         shutdownSocket( client );
         mLiveHandlers.fetch_sub( 1 );
+        // Publish completion only after the final mHandlerMutex use above, so
+        // the reaper can join while holding that mutex without deadlocking.
+        done->store( true, std::memory_order_release );
       } );
       std::lock_guard<std::mutex> lock( mHandlerMutex );
-      mHandlers.push_back( std::move( handler ) );
+      mHandlers.push_back( HandlerSlot{ std::move( done ), std::move( handler ) } );
       continue;
     }
     beginInFlight();

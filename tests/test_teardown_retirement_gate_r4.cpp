@@ -61,6 +61,50 @@ namespace
            verdictCell.find( "语义保留" ) == std::string::npos &&
            verdictCell.find( "保留" ) == std::string::npos;
   }
+
+
+  std::string trimmed( const std::string &value )
+  {
+    const size_t first = value.find_first_not_of( " \t" );
+    if ( first == std::string::npos ) return {};
+    const size_t last = value.find_last_not_of( " \t" );
+    return value.substr( first, last - first + 1 );
+  }
+
+  std::vector<std::string> markdownCells( const std::string &line )
+  {
+    std::vector<std::string> cells;
+    std::string cur;
+    for ( char c : line )
+    {
+      if ( c == '|' ) { cells.push_back( cur ); cur.clear(); }
+      else cur.push_back( c );
+    }
+    cells.push_back( cur );
+    return cells;
+  }
+
+  std::string stripCppCommentsAndStrings( const std::string &src )
+  {
+    std::string out( src.size(), ' ' );
+    bool lineComment = false, blockComment = false, inString = false, inChar = false, rawString = false;
+    for ( size_t i = 0; i < src.size(); ++i )
+    {
+      const char c = src[i], next = i + 1 < src.size() ? src[i + 1] : '\0';
+      if ( lineComment ) { if ( c == '\n' ) { lineComment = false; out[i] = c; } continue; }
+      if ( blockComment ) { if ( c == '*' && next == '/' ) { blockComment = false; ++i; } continue; }
+      if ( inString ) { if ( c == '\\' ) { ++i; continue; } if ( c == '"' ) inString = false; continue; }
+      if ( inChar ) { if ( c == '\\' ) { ++i; continue; } if ( c == '\'' ) inChar = false; continue; }
+      if ( rawString ) { if ( c == ')' && next == '"' ) { rawString = false; ++i; } continue; }
+      if ( c == '/' && next == '/' ) { lineComment = true; ++i; continue; }
+      if ( c == '/' && next == '*' ) { blockComment = true; ++i; continue; }
+      if ( c == 'R' && next == '"' ) { rawString = true; ++i; continue; }
+      if ( c == '"' ) { inString = true; continue; }
+      if ( c == '\'' ) { inChar = true; continue; }
+      out[i] = c;
+    }
+    return out;
+  }
 } // namespace
 
 TEST_CASE( "Retirement gate: RETIREMENT.md 退役 rows are _Exit-free", "[teardown][r4]" )
@@ -70,9 +114,6 @@ TEST_CASE( "Retirement gate: RETIREMENT.md 退役 rows are _Exit-free", "[teardo
     SICNU_SOURCE_DIR "/.planning/qt-teardown-lifecycle-r4/RETIREMENT.md", &ok );
   REQUIRE( ok ); // planning artifact ships with the branch
 
-  // Parse table rows: | N | tests/file.cpp:LINE | ... | verdict | ... |
-  static const std::regex rowRe(
-    "^\\|\\s*[0-9]+\\s*\\|\\s*([^|]+?)\\s*\\|([^|]*)\\|([^|]*)\\|([^|]*)\\|([^|]*)\\|([^|]*)\\|");
   std::map<std::string, int> retiredSites;   // file -> count of retired rows
   std::map<std::string, int> fileExitHits;   // file -> _Exit call sites present
 
@@ -80,11 +121,11 @@ TEST_CASE( "Retirement gate: RETIREMENT.md 退役 rows are _Exit-free", "[teardo
   std::string line;
   while ( std::getline( stream, line ) )
   {
-    std::smatch m;
-    if ( !std::regex_search( line, m, rowRe ) )
+    const auto cells = markdownCells( line );
+    if ( cells.size() < 7 || cells[1].find_first_not_of( " \t0123456789" ) != std::string::npos )
       continue;
-    const std::string site = m[1].str();
-    const std::string verdict = m[4].str();
+    const std::string site = trimmed( cells[2] );
+    const std::string verdict = trimmed( cells[5] );
     const auto colon = site.find( ':' );
     if ( colon == std::string::npos )
       continue;
@@ -104,23 +145,12 @@ TEST_CASE( "Retirement gate: RETIREMENT.md 退役 rows are _Exit-free", "[teardo
       FAIL( "retired file missing: " << entry.first );
       continue;
     }
-    // Count real call sites (std::_Exit / bare _exit( ) — comments may name
-    // them, so require the call form with an open parenthesis.
-    int hits = 0;
-    size_t pos = 0;
-    // "_Exit(" is a deliberate superset of "std::_Exit(" — it also catches a
-    // reintroduced unqualified call (review P2, Phase 5).
-    while ( ( pos = src.find( "_Exit(", pos ) ) != std::string::npos )
-    {
-      ++hits;
-      pos += 6;
-    }
-    pos = 0;
-    while ( ( pos = src.find( "_exit(", pos ) ) != std::string::npos )
-    {
-      ++hits;
-      pos += 6;
-    }
+    // Count real call sites after removing comments and string/character
+    // literals; prose may name _Exit without being an exit call.
+    const std::string codeOnly = stripCppCommentsAndStrings( src );
+    static const std::regex exitCallRe( "(^|[^A-Za-z0-9_:])(?:std::)?_[Ee]xit\\s*\\(" );
+    const int hits = static_cast<int>( std::distance(
+      std::sregex_iterator( codeOnly.begin(), codeOnly.end(), exitCallRe ), std::sregex_iterator() ) );
     if ( hits > 0 )
     {
       drift = true;

@@ -70,6 +70,13 @@ bool writeTif( const QString &path, GDALDataType type, int width, int height,
     GDALDriverH driver = GDALGetDriverByName( "GTiff" );
     if ( !driver )
         return false;
+    if ( width <= 0 || height <= 0 || bands <= 0
+         || data.size() != static_cast<size_t>( bands ) )
+        return false;
+    const size_t pixelCount = static_cast<size_t>( width ) * static_cast<size_t>( height );
+    for ( const std::vector<float> &bandData : data )
+        if ( bandData.size() != pixelCount )
+            return false;
     GDALDatasetH ds = GDALCreate( driver, path.toUtf8().constData(), width, height,
                                   bands, type, nullptr );
     if ( !ds )
@@ -183,7 +190,6 @@ QString makeS2Safe( const QTemporaryDir &tmp, const char *boaOffsetTag,
                  "</n1:Level-2A_User_Product>" )
                    .toUtf8() );
     mtd.close();
-    Q_UNUSED( boaOffsetTag );
     writeTinyS2Band( img + "/T32TQQ_20240615T000000_B02_10m.tif", 1800.f );
     writeTinyS2Band( img + "/T32TQQ_20240615T000000_B03_10m.tif", 2500.f );
     writeTinyS2Band( img + "/T32TQQ_20240615T000000_B04_10m.tif", 1500.f );
@@ -406,7 +412,51 @@ TEST_CASE( "R27-A1 terrain family Inf parity (aspect/hillshade/stats/curvature)"
         for ( size_t i = 0; i < filled.size(); ++i )
             if ( i != static_cast<size_t>( 2 * W + 2 ) )
                 REQUIRE( std::isfinite( filled[i] ) );
-        (void)dir;
+
+        REQUIRE( TerrainFlow::flowDirections( filled.data(), dir.data(), W, H, kNodata ) );
+        constexpr size_t barrier = static_cast<size_t>( 2 * W + 2 );
+        REQUIRE( dir[barrier] == kNodata );
+        // The cell directly uphill of the barrier must route AROUND it: on
+        // this plane the valid steepest descent is southeast (code 2); the
+        // infinite southwards "sink" is not a legal direction.
+        REQUIRE( dir[static_cast<size_t>( 1 * W + 2 )] == 2.0f );
+        // No finite cell may point into the barrier. Decode every D8 branch
+        // independently instead of trusting the accumulation kernel.
+        for ( int r = 0; r < H; ++r )
+            for ( int c = 0; c < W; ++c )
+            {
+                const size_t i = static_cast<size_t>( r * W + c );
+                if ( i == barrier )
+                    continue;
+                REQUIRE( std::isfinite( dir[i] ) );
+                const int code = static_cast<int>( dir[i] );
+                REQUIRE( static_cast<float>( code ) == dir[i] );
+                int dr = 0;
+                int dc = 0;
+                switch ( code )
+                {
+                    case 0: break;
+                    case 1: dc = 1; break;
+                    case 2: dr = 1; dc = 1; break;
+                    case 4: dr = 1; break;
+                    case 8: dr = 1; dc = -1; break;
+                    case 16: dc = -1; break;
+                    case 32: dr = -1; dc = -1; break;
+                    case 64: dr = -1; break;
+                    case 128: dr = -1; dc = 1; break;
+                    default: FAIL( "invalid D8 direction code" );
+                }
+                if ( code != 0 )
+                    REQUIRE( !( r + dr == 2 && c + dc == 2 ) );
+            }
+
+        std::vector<float> acc( W * H, 0 );
+        REQUIRE( TerrainFlow::flowAccumulation( dir.data(), acc.data(), W, H,
+                                                filled.data(), kNodata ) );
+        REQUIRE( acc[barrier] == kNodata );
+        for ( size_t i = 0; i < acc.size(); ++i )
+            if ( i != barrier )
+                REQUIRE( acc[i] >= 1.0f );
     }
 }
 
@@ -832,6 +882,12 @@ TEST_CASE( "R27-B4 ratio index on offset DN equals ratio on physical reflectance
     REQUIRE( writeTif( dnPath, GDT_Float32, 4, 4, 2, { dnNir, dnRed },
                        { { "SICNU_NUMERIC_SCALE", "10000" },
                          { "SICNU_NUMERIC_OFFSET", "-1000" } } ) );
+    // Same encoded values with a deliberately wrong stamp: the explicit
+    // non-zero parameter must override this stamp, not merely reuse it.
+    const QString dnWrongStampPath = tmp.path() + "/dn_wrong_stamp.tif";
+    REQUIRE( writeTif( dnWrongStampPath, GDT_Float32, 4, 4, 2, { dnNir, dnRed },
+                       { { "SICNU_NUMERIC_SCALE", "10000" },
+                         { "SICNU_NUMERIC_OFFSET", "500" } } ) );
 
     auto &registry = sicnu::operators::RSOperatorRegistry::instance();
     auto op = registry.create( "rs:spectral_index" );
@@ -839,7 +895,8 @@ TEST_CASE( "R27-B4 ratio index on offset DN equals ratio on physical reflectance
 
     // Explicit offset param (stored-value space) wins over the stamp.
     const auto ndviOf = [&]( const QString &in, const QString &out,
-                             const Json::Value &extra = Json::Value() ) {
+                             const Json::Value &extra = Json::Value(),
+                             Json::Value *resultOut = nullptr ) {
         sicnu::operators::RSOperatorContext ctx;
         Json::Value params( Json::objectValue );
         params["input"] = in.toStdString();
@@ -849,7 +906,9 @@ TEST_CASE( "R27-B4 ratio index on offset DN equals ratio on physical reflectance
         params["nir"] = 1;
         for ( const auto &key : extra.getMemberNames() )
             params[key] = extra[key];
-        (void)op->run( params, ctx );
+        const Json::Value result = op->run( params, ctx );
+        if ( resultOut )
+            *resultOut = result;
         return readBand1( out );
     };
     const std::vector<float> fromPhysical = ndviOf( physPath, tmp.path() + "/ndvi_phys.tif" );
@@ -872,6 +931,20 @@ TEST_CASE( "R27-B4 ratio index on offset DN equals ratio on physical reflectance
         // offset DN: 4000/7000 = 0.5714 instead of the true 0.4444).
         CHECK( fromDn[i] == approx( fromPhysical[i] ) );
     CHECK( fromPhysical[0] == approx( ( 0.65f - 0.25f ) / ( 0.65f + 0.25f ) ) );
+
+    // A non-zero explicit offset wins over a contradictory stamp and is
+    // reported as param-sourced in the calibration record.
+    Json::Value overrideExtra( Json::objectValue );
+    overrideExtra["offset"] = -1000.0;
+    Json::Value overrideResult;
+    const std::vector<float> overridden = ndviOf(
+        dnWrongStampPath, tmp.path() + "/ndvi_dn_param_override.tif", overrideExtra, &overrideResult );
+    REQUIRE( overridden.size() == fromPhysical.size() );
+    for ( size_t i = 0; i < overridden.size(); ++i )
+        CHECK( overridden[i] == approx( fromPhysical[i] ) );
+    REQUIRE( overrideResult.isMember( "calibration" ) );
+    CHECK( overrideResult["calibration"]["offset"].asDouble() == approx( -1000.0 ) );
+    CHECK( overrideResult["calibration"]["offsetSource"].asString() == "param" );
 }
 
 // ===========================================================================

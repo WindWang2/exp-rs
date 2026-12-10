@@ -229,11 +229,30 @@ TEST_CASE( "F-OPS-5: NMS honours a mid-pass cancel predicate with a typed Cancel
     return ++polls >= 5;
   };
   const int pollsBefore = polls.load();
-  REQUIRE_THROWS_AS( nonMaxSuppression( field, 0.45, predicate ), RSOperatorError );
-  REQUIRE( polls.load() > pollsBefore + 1 ); // strictly mid-scan, not the pre-scan probe
+  // The typed-code assertion must cover the FIRST call: its counter is still
+  // inside the scan when the flip fires, so this is the mid-scan path the case
+  // is named for. (The old shape asserted e.code() on a SECOND call whose
+  // counter had long since flipped — the predicate was true before scanning
+  // even began, so only the pre-scan path was ever verified.)
   try
   {
     nonMaxSuppression( field, 0.45, predicate );
+    FAIL( "expected RSOperatorError" );
+  }
+  catch ( const RSOperatorError &e )
+  {
+    REQUIRE( e.code() == sicnu::operators::ErrorCode::Cancelled );
+  }
+  REQUIRE( polls.load() > pollsBefore + 1 ); // strictly mid-scan, not the pre-scan probe
+
+  // The pre-scan path (predicate already true before scanning begins) carries
+  // the same typed code — verified on a fresh counter so it cannot piggyback
+  // on the mid-scan flip above.
+  std::atomic<int> preScanPolls { 0 };
+  const std::function<bool()> preScanPredicate = [&]() { return ++preScanPolls >= 1; };
+  try
+  {
+    nonMaxSuppression( field, 0.45, preScanPredicate );
     FAIL( "expected RSOperatorError" );
   }
   catch ( const RSOperatorError &e )

@@ -8,8 +8,12 @@
 //   - Tier 4: Real-World Application Scenarios (>=5 comprehensive scenarios)
 //
 // Mathematical & Spatial Invariants:
-//   1. Zero silent bad products: non-finite inputs and NoData sentinels must
-//      never evaluate to valid physical metrics (e.g., NDVI 0.0f from -9999).
+//   1. Zero silent bad products: at the kernel level NON-FINITE inputs never
+//      evaluate to valid physical metrics; DECLARED NoData sentinels are the
+//      caller's responsibility to pre-resolve (the sentinel-aware overloads
+//      filter them exactly). The plain kernels therefore treat an identical
+//      finite -9999/-9999 pair as ordinary data with difference 0 — see Test
+//      2.7 for the deliberate contract split (#1687).
 //   2. Exact CRS comparison: geodetic and structural verification (isSameCrs)
 //      rather than fragile string comparisons; refusal of mismatched CRS.
 //   3. Geographic scale contract: degree DEM spacing must scale by cos(lat)
@@ -308,8 +312,18 @@ TEST_CASE( "Tier 1: Terrain analysis nominal metric gradients",
     std::vector<float> aspect( W * H );
     REQUIRE( TerrainAnalysis::aspect( dem.data(), aspect.data(), W, H, 1.0f, kSentinelNoData ) );
     float centerAspect = aspect[2 * W + 2];
-    REQUIRE( centerAspect >= 0.0f );
-    REQUIRE( centerAspect <= 360.0f );
+    // Exact direction, not just the [0,360] range every angle satisfies:
+    // z increases eastward, so the downslope aspect faces west (270 deg).
+    // Any wrong-but-in-range value used to pass here.
+    REQUIRE( centerAspect == Approx( 270.0f ).margin( 1.0f ) );
+
+    // A NaN elevation input must never yield a valid aspect angle: the pixel
+    // carries the NoData sentinel (the aspect NoData path had no coverage).
+    std::vector<float> nanDem( W * H, 5.0f );
+    nanDem[2 * W + 2] = std::numeric_limits<float>::quiet_NaN();
+    std::vector<float> nanAspect( W * H );
+    REQUIRE( TerrainAnalysis::aspect( nanDem.data(), nanAspect.data(), W, H, 1.0f, kSentinelNoData ) );
+    CHECK( ( nanAspect[2 * W + 2] == kSentinelNoData || std::isnan( nanAspect[2 * W + 2] ) ) );
 
     // Test 1.25: Terrain slope with separate cellSizeX and cellSizeY
     std::vector<float> anisoSlope( W * H );
@@ -407,9 +421,10 @@ TEST_CASE( "Tier 2: NaN and Inf propagation and zero silent bad products",
     // Test 2.9: SAR nonpositive and infinite power conversion safeguards
     // Log of zero or negative is invalid in physical dB; finishValue returns NaN
     REQUIRE( std::isinf( sicnu::sar::linearToDb( 0.0 ) ) ); // IEEE 10*log10(0) = -inf
-    // When converted through finishValue domain guard, negative power must be rejected
-    double negPower = -5.0;
-    REQUIRE( negPower <= 0.0 );
+    // Negative power is outside the log domain: the production conversion must
+    // yield NaN (the deleted local-literal assertion only re-proved
+    // std::log10's IEEE behaviour on a constant the test itself wrote).
+    REQUIRE( std::isnan( sicnu::sar::linearToDb( -0.146 ) ) );
 
     // Test 2.10: Terrain slope on NaN elevation inputs yields NoData sentinel
     const int W = 3, H = 3;

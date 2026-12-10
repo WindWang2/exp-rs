@@ -21,6 +21,8 @@
 #include <fstream>
 #include <string>
 
+#include <unistd.h>
+
 #ifndef SICNU_TEST_CLI
 #error "SICNU_TEST_CLI must point at sicnu_geo_rs_cli"
 #endif
@@ -70,7 +72,7 @@ struct TempDir
     std::filesystem::path path;
     explicit TempDir( const std::string &name )
         : path( std::filesystem::temp_directory_path() /
-                ( "sicnu_surface_parity_r4_" + name ) )
+                ( "sicnu_surface_parity_r4_" + name + "_" + std::to_string( ::getpid() ) ) )
     {
         std::filesystem::remove_all( path );
         std::filesystem::create_directories( path );
@@ -88,7 +90,8 @@ void writeFile( const std::string &path, const std::string &content )
 
 } // namespace
 
-SICNU_OFFLINE_GUARD()
+// This suite invokes only the local CLI through popen and local fixture files.
+// It must not be skipped by the loopback transport probe.
 
 TEST_CASE( "cli parity 1-2: algorithm search shares one authoritative engine shape",
            "[parity][r4]" )
@@ -191,5 +194,9 @@ TEST_CASE( "cli parity 15: session verb vocabulary is the OpsDriver action set",
 TEST_CASE( "cli parity 16: passport names its input, invalid input is 6",
            "[parity][r4]" )
 {
-    runForEnvelope( "passport /nonexistent/sicnu-r4/passport.json --json", 6 );
+    const Json::Value envelope =
+        runForEnvelope( "passport /nonexistent/sicnu-r4/passport.json --json", 6 );
+    REQUIRE_FALSE( envelope.get( "ok", true ).asBool() );
+    REQUIRE( envelope.get( "error", "" ).asString().find( "sicnu-r4/passport.json" ) !=
+             std::string::npos );
 }

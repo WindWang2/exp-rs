@@ -3,11 +3,17 @@
 #include <QtTest/QTest>
 #include "sicnu_test_time_budget.h" // #1699 scaled wall-clock ceilings
 #include <algorithm>               // std::min for the clamped reap window
+#include <atomic>
+#include <chrono>
+#include <thread>
 
 #include "app/agent_ops/agent_ops_control_center_panel.h"
 #include "agent_ops/ops_projection.h"
 
 #include <QApplication>
+#include <QLabel>
+#include <QPushButton>
+#include <QTableWidget>
 
 TEST_CASE("agent_ops UI smoke: panel accepts projection", "[agent_ops][ui]")
 {
@@ -29,11 +35,41 @@ TEST_CASE("agent_ops UI smoke: panel accepts projection", "[agent_ops][ui]")
     proj.controls["bypasses_loop"] = false;
     panel.setProjection(proj);
     REQUIRE(panel.isVisible() == false); // not shown; constructed ok
-    SUCCEED("panel constructed and projection applied");
+
+    const auto *header = panel.findChild<QLabel *>(QStringLiteral("agentOpsHeader"));
+    REQUIRE(header != nullptr);
+    CHECK(header->text().contains(QStringLiteral("sess-ui")));
+    CHECK(header->text().contains(QStringLiteral("verify")));
+    CHECK(header->text().contains(QStringLiteral("running")));
+
+    const auto *timeline = panel.findChild<QTableWidget *>();
+    REQUIRE(timeline != nullptr);
+    REQUIRE(timeline->rowCount() == 1);
+    CHECK(timeline->item(0, 0)->text() == QStringLiteral("1"));
+    CHECK(timeline->item(0, 1)->text() == QStringLiteral("verify"));
+    CHECK(timeline->item(0, 2)->text() == QStringLiteral("stage_enter"));
+    CHECK(timeline->item(0, 3)->text() == QStringLiteral("enter"));
+
+    const auto buttons = panel.findChildren<QPushButton *>();
+    auto buttonByText = [&buttons](const QString &text) -> QPushButton * {
+        for (auto *button : buttons)
+            if (button->text() == text)
+                return button;
+        return nullptr;
+    };
+    REQUIRE(buttonByText(QStringLiteral("Pause")) != nullptr);
+    REQUIRE(buttonByText(QStringLiteral("Cancel")) != nullptr);
+    REQUIRE(buttonByText(QStringLiteral("Resume")) != nullptr);
+    REQUIRE(buttonByText(QStringLiteral("Approve repair")) != nullptr);
+    REQUIRE(buttonByText(QStringLiteral("Export")) != nullptr);
+    CHECK_FALSE(buttonByText(QStringLiteral("Pause"))->isEnabled());
+    CHECK_FALSE(buttonByText(QStringLiteral("Cancel"))->isEnabled());
+    CHECK_FALSE(buttonByText(QStringLiteral("Resume"))->isEnabled());
+    CHECK_FALSE(buttonByText(QStringLiteral("Approve repair"))->isEnabled());
+    CHECK(buttonByText(QStringLiteral("Export"))->isEnabled());
 }
 
 #include "app/agent_ops/agent_ops_control_center_dock.h"
-#include <chrono>
 
 TEST_CASE("agent_ops UI dock: startWorker does not block on prior worker", "[agent_ops][dock][join_lag][issue1493]")
 {
@@ -194,33 +230,35 @@ TEST_CASE("agent_ops UI dock: rapid destruction during active worker and reaper 
     for (int iter = 0; iter < 10; ++iter)
     {
         auto dock = std::make_unique<sicnu::app::agent_ops::AgentOpsControlCenterDock>();
-        std::atomic<bool> workerAlive{true};
+        std::atomic<int> started{0};
+        std::atomic<bool> firstCancelObserved{false};
+        std::atomic<bool> firstFinished{false};
 
-        // Start 3 workers in rapid succession so two are reaped in background
+        // Make the first worker deterministically active before queueing the
+        // rapid replacements. On the serialized executor the later tasks are
+        // pending replacements; destruction drops pending work and must cancel
+        // + join the active first task before returning.
         dock->startWorker([&](const std::atomic<bool> &cancel) {
-            while (!cancel.load() && workerAlive.load())
+            started.fetch_add(1);
+            while (!cancel.load())
             {
-                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
             }
+            firstCancelObserved.store(true);
+            firstFinished.store(true);
+        });
+        REQUIRE( QTest::qWaitFor( [&]() { return started.load() == 1 && dock->isWorkerRunning(); }, 5000 ) );
+
+        dock->startWorker([&](const std::atomic<bool> &) {
+            started.fetch_add(1);
+        });
+        dock->startWorker([&](const std::atomic<bool> &) {
+            started.fetch_add(1);
         });
 
-        dock->startWorker([&](const std::atomic<bool> &cancel) {
-            while (!cancel.load() && workerAlive.load())
-            {
-                std::this_thread::sleep_for(std::chrono::milliseconds(5));
-            }
-        });
-
-        dock->startWorker([&](const std::atomic<bool> &cancel) {
-            while (!cancel.load() && workerAlive.load())
-            {
-                std::this_thread::sleep_for(std::chrono::milliseconds(5));
-            }
-        });
-
-        // Immediately destroy dock: destructor MUST cancel and join active + all retired workers
-        // without crashing, hanging, or leaking detached threads
         dock.reset();
-        workerAlive.store(false);
+        CHECK(firstCancelObserved.load());
+        CHECK(firstFinished.load());
+        CHECK(started.load() == 1);
     }
 }

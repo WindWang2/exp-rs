@@ -7,6 +7,7 @@
 #include <QString>
 #include <QFile>
 #include <QTemporaryDir>
+#include <QUrl>
 
 TEST_CASE( "QgsDataSourceResolver classifies local file paths as LocalFile", "[core][datasource_resolver]" )
 {
@@ -113,33 +114,18 @@ TEST_CASE( "QgsDataSourceResolver priority: VSI wins over all", "[core][datasour
 
 TEST_CASE( "QgsDataSourceResolver requiresLocalExistenceCheck matches classify", "[core][datasource_resolver]" )
 {
-    auto check = []( const QString &s ) {
-        const bool needsCheck = QgsDataSourceResolver::requiresLocalExistenceCheck( s );
-        const bool isLocal = QgsDataSourceResolver::classify( s ) == QgsDataSourceKind::LocalFile;
-        CHECK( needsCheck == isLocal );
-    };
-    // LocalFile -> true
-    check( QStringLiteral( "data/a.tif" ) );
-    check( QStringLiteral( "/tmp/a.tif" ) );
-    check( QStringLiteral( "C:/data/a.tif" ) );
-    check( QStringLiteral( "C:\\data\\a.tif" ) );
-    check( QStringLiteral( "" ) );
-    check( QStringLiteral( "some_random" ) );
-    // GdalVirtualPath -> false
-    check( QStringLiteral( "/vsimem/x.tif" ) );
-    check( QStringLiteral( "/vsizip/a.zip/b.tif" ) );
-    check( QStringLiteral( "/vsicurl/https://x" ) );
-    check( QStringLiteral( "/vsis3/bucket/key" ) );
-    // OgrConnectionString -> false
-    check( QStringLiteral( "PG:dbname=gis" ) );
-    check( QStringLiteral( "GPKG:/tmp/a.gpkg" ) );
-    check( QStringLiteral( "WFS:https://x" ) );
-    check( QStringLiteral( "MySQL:host=localhost" ) );
-    // RemoteUri -> false
-    check( QStringLiteral( "https://example.com/x.tif" ) );
-    check( QStringLiteral( "s3://bucket/key" ) );
-    check( QStringLiteral( "gs://bucket/key" ) );
-    check( QStringLiteral( "az://container/blob" ) );
+    // requiresLocalExistenceCheck is literally `classify == LocalFile` in the
+    // implementation, so the exhaustive matrix this case used to carry only
+    // re-derived the same expression on both sides — a tautology that could
+    // never fail. Keep one representative per polarity as a smoke pin; the
+    // behavioural half of the contract (a file:// URL is really openable
+    // through localPath) is pinned by the temp-file probe in the localPath
+    // case below, which is what an existence-check caller actually does.
+    CHECK( QgsDataSourceResolver::requiresLocalExistenceCheck( QStringLiteral( "data/a.tif" ) ) );
+    CHECK( QgsDataSourceResolver::requiresLocalExistenceCheck( QStringLiteral( "file:///tmp/a.tif" ) ) );
+    CHECK_FALSE( QgsDataSourceResolver::requiresLocalExistenceCheck( QStringLiteral( "/vsimem/x.tif" ) ) );
+    CHECK_FALSE( QgsDataSourceResolver::requiresLocalExistenceCheck( QStringLiteral( "PG:dbname=gis" ) ) );
+    CHECK_FALSE( QgsDataSourceResolver::requiresLocalExistenceCheck( QStringLiteral( "https://example.com/x.tif" ) ) );
 }
 
 TEST_CASE( "QgsDataSourceResolver kindToString round-trips", "[core][datasource_resolver]" )
@@ -210,21 +196,20 @@ TEST_CASE( "QgsDataSourceResolver localPath maps file URLs to openable paths", "
     CHECK( QgsDataSourceResolver::localPath( QStringLiteral( "FILE:///C:/data/a.tif" ) ) == QStringLiteral( "C:/data/a.tif" ) );
 #endif
 
-#ifdef Q_OS_WIN
     // The defect this closes (#1467): the raw URL never exists, the mapped
     // path does. QFile::exists must be given the mapping at every call site.
+    // Platform-independent: file:///tmp/... maps to a plain POSIX path exactly
+    // like file:///C:/... maps to a drive path on Windows.
     QTemporaryDir tmp;
-    if ( tmp.isValid() )
-    {
-        const QString probe = tmp.path() + QStringLiteral( "/probe.tif" );
-        QFile f( probe );
-        REQUIRE( f.open( QIODevice::WriteOnly ) );
-        f.write( "x" );
-        f.close();
-        const QString asUrl = QStringLiteral( "file:///" ) + probe;
-        CHECK( !QFile::exists( asUrl ) );
-        CHECK( QFile::exists( QgsDataSourceResolver::localPath( asUrl ) ) );
-    }
-#endif
+    REQUIRE( tmp.isValid() );
+    const QString probe = tmp.path() + QStringLiteral( "/probe.tif" );
+    QFile f( probe );
+    REQUIRE( f.open( QIODevice::WriteOnly ) );
+    f.write( "x" );
+    f.close();
+    const QString asUrl = QUrl::fromLocalFile( probe ).toString();
+    CHECK( asUrl.startsWith( QStringLiteral( "file://" ) ) );
+    CHECK( !QFile::exists( asUrl ) );
+    CHECK( QFile::exists( QgsDataSourceResolver::localPath( asUrl ) ) );
 }
 

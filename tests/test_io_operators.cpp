@@ -233,13 +233,22 @@ TEST_CASE( "io:vector_convert converts GeoJSON to GeoPackage", "[io][operators][
 TEST_CASE( "io: operators declare memory policy and determinism grades", "[io][operators][contract]" )
 {
   auto &registry = sicnu::operators::RSOperatorRegistry::instance();
-  for ( const char *id : { "io:translate", "io:warp", "io:reproject", "io:clip", "io:convert_format",
-                           "io:build_overviews", "io:make_cog", "io:vector_convert", "io:inspect", "io:doctor" } )
+  const std::vector<std::pair<const char *, const char *>> expected = {
+    { "io:translate", "bit-exact" }, { "io:warp", "tolerance" },
+    { "io:reproject", "tolerance" }, { "io:clip", "bit-exact" },
+    { "io:convert_format", "bit-exact" }, { "io:build_overviews", "tolerance" },
+    { "io:make_cog", "bit-exact" }, { "io:vector_convert", "bit-exact" },
+    { "io:inspect", "bit-exact" }, { "io:doctor", "bit-exact" },
+    { "io:subdatasets", "bit-exact" }, { "io:metadata_patch", "bit-exact" },
+    { "io:verify_dataset", "bit-exact" },
+  };
+  for ( const auto &[id, grade] : expected )
   {
     auto op = registry.create( std::string( id ) );
     REQUIRE( op );
     CHECK_FALSE( op->schema().isNull() );
-    CHECK( ( op->determinismGrade() == "bit-exact" || op->determinismGrade() == "tolerance" ) );
+    CHECK( op->memoryPolicy() == sicnu::operators::RSOperatorMemoryPolicy::Streaming );
+    CHECK( op->determinismGrade() == grade );
   }
 }
 

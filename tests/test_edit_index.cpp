@@ -153,7 +153,11 @@ TEST_CASE( "attach fails closed above the feature cap and honors the env overrid
     CHECK( index.size() == 0 );
     CHECK_FALSE( index.isAttached() );
 
-    // Env opt-in raises the cap.
+    // Env opt-in raises the cap. The restore is RAII: a failing REQUIRE
+    // unwinds this test with the variable still set, poisoning later cases.
+    struct EnvReset {
+        ~EnvReset() { qunsetenv( "RS_EDIT_INDEX_MAX_FEATURES" ); }
+    } envReset;
     qputenv( "RS_EDIT_INDEX_MAX_FEATURES", "2000" );
     CHECK( RsEditIndex::readMaxFeaturesEnv() == 2000 );
     REQUIRE( index.attach( &layer, &err ) );

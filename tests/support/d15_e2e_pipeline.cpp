@@ -95,11 +95,6 @@ namespace
     GDALClose( ds );
     return ok;
   }
-
-  inline size_t planeOffset( const FloatRaster &r, int band, int x, int y )
-  {
-    return static_cast<size_t>( band ) * r.width * r.height + static_cast<size_t>( y ) * r.width + x;
-  }
 } // namespace
 
 bool ClassificationChangeE2ePipeline::runFullWorkflow( const E2ePipelineConfig &config,

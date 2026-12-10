@@ -4,7 +4,12 @@
 
 #include "processing/algorithms/math_utils.h"
 #include "processing/algorithms/spectral_indices.h"
+#include "processing/gdal/gdal_dataset_wrapper.h"
 
+#include <QTemporaryDir>
+#include <gdal.h>
+
+#include <array>
 #include <vector>
 #include <cmath>
 #include <limits>
@@ -172,12 +177,6 @@ TEST_CASE("MNDWI basic calculation", "[spectral][mndwi]")
 
 // --- Integration with GdalDatasetWrapper ---
 
-#include "processing/gdal/gdal_dataset_wrapper.h"
-#include <QTemporaryDir>
-#include <gdal.h>
-
-#include <array>
-
 TEST_CASE("NDVI works with GdalDatasetWrapper band data", "[spectral][ndvi][integration]")
 {
     // Deterministic four-band fixture: band 3 is red, band 4 is NIR.
@@ -334,11 +333,6 @@ TEST_CASE("BUI composes NDBI − NDVI", "[spectral][bui]")
 // ─── D13 · exp_spectral::SpectralIndices seam ─────────────────────────────
 // Independent truths: vegetation endmember reflectances (NIR 0.60, Red 0.10,
 // Blue 0.05, Green 0.30, SWIR 0.10) pushed through hand-computed formulas.
-#include <cmath>
-#include <limits>
-
-#include "processing/algorithms/spectral_indices.h"
-
 namespace
 {
 constexpr float kNoData = -9999.0f;

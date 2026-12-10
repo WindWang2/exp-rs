@@ -526,8 +526,15 @@ TEST_CASE( "RsMultiresSegmenter: Performance & scalability (256x256 multi-band r
     }
     CHECK( totalCounted == w * h );
 
-    // Performance assertion: 256x256 (65,536 pixels) 2-band MRS segmentation completes well within 5 seconds
+    // Performance assertion: useful only in optimized builds. Debug and
+    // sanitizer builds have a different constant-factor contract, so the
+    // wall-clock check is release-only while the topological invariants above
+    // run everywhere.
+#ifdef NDEBUG
     CHECK( elapsedMs < 5000 );
+#else
+    (void)elapsedMs;
+#endif
 }
 
 TEST_CASE( "RsMultiresSegmenter: NoData voids one band's pixels without voiding the other band's (#1461)", "[obia][segmentation][mrs][nodata]" )
@@ -640,17 +647,18 @@ TEST_CASE( "OBIA segment features 64-bit label indexing safety (#472)", "[obia][
     const QString inputPath = createTestRaster( tempDir.path(), 8, 8 );
     REQUIRE( !inputPath.isEmpty() );
 
+    constexpr quint32 kHighLabel = 0x80000001u;
     QVector<quint32> labels( 64, 1 );
     for ( int i = 32; i < 64; ++i )
-        labels[i] = 2;
+        labels[i] = kHighLabel;
     RsSegmentMap segMap( labels, 8, 8 );
     REQUIRE( segMap.segmentCount() == 2 );
 
     auto features = RsSegmentFeatures::extract( inputPath, segMap, { 1 } );
     REQUIRE( features.contains( 1 ) );
-    REQUIRE( features.contains( 2 ) );
+    REQUIRE( features.contains( kHighLabel ) );
     CHECK( features[1].area == 32.0 );
-    CHECK( features[2].area == 32.0 );
+    CHECK( features[kHighLabel].area == 32.0 );
 }
 
 // ===========================================================================

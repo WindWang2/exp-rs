@@ -190,12 +190,21 @@ TEST_CASE( "stratified split keeps every class represented proportionally",
 
     const auto manifest = SplitEngine::generate( config, QStringLiteral( "v" ), inputs );
     REQUIRE( manifest.has_value() );
+    const QStringList train = manifest->sampleIdsOfRole( SplitRole::Train );
+    const QStringList validation = manifest->sampleIdsOfRole( SplitRole::Validation );
     const QStringList test = manifest->sampleIdsOfRole( SplitRole::Test );
-    CHECK( !test.isEmpty() );
-    const bool urbanInTest = std::any_of( test.cbegin(), test.cend(), []( const QString &id ) {
-        return id.startsWith( QLatin1Char( 'u' ) );
-    } );
-    CHECK( urbanInTest );
+    auto countPrefix = []( const QStringList &ids, QLatin1Char prefix ) {
+        return int( std::count_if( ids.cbegin(), ids.cend(), [prefix]( const QString &id ) {
+            return id.startsWith( prefix );
+        } ) );
+    };
+    // Ratios are applied per class: water 70/15/15, urban 14/3/3.
+    CHECK( countPrefix( train, QLatin1Char( 'w' ) ) == 70 );
+    CHECK( countPrefix( validation, QLatin1Char( 'w' ) ) == 15 );
+    CHECK( countPrefix( test, QLatin1Char( 'w' ) ) == 15 );
+    CHECK( countPrefix( train, QLatin1Char( 'u' ) ) == 14 );
+    CHECK( countPrefix( validation, QLatin1Char( 'u' ) ) == 3 );
+    CHECK( countPrefix( test, QLatin1Char( 'u' ) ) == 3 );
 }
 
 TEST_CASE( "grouped split never splits a group", "[dataset][split]" )
@@ -685,18 +694,40 @@ TEST_CASE( "leave-one-year-out groups by year", "[dataset][split]" )
     config.method = SplitMethod::LeaveOneYearOut;
     config.seed = 1;
     QVector<SplitInput> inputs;
+    QHash<QString, int> yearOf;
     for ( int year = 2023; year <= 2025; ++year )
     {
         for ( int i = 0; i < 6; ++i )
         {
             SplitInput input = makeInput( QStringLiteral( "%1-%2" ).arg( year ).arg( i ) );
             input.year = year;
+            yearOf.insert( input.sampleId, year );
             inputs.append( input );
         }
     }
     const auto manifest = SplitEngine::generate( config, QStringLiteral( "v" ), inputs );
     REQUIRE( manifest.has_value() );
-    CHECK( manifest->materializeFold( 0 ).has_value() );
+    QSet<int> coveredYears;
+    for ( int fold = 0; fold < 3; ++fold )
+    {
+        const auto materialized = manifest->materializeFold( fold );
+        REQUIRE( materialized.has_value() );
+        QSet<int> testYears;
+        QSet<int> trainYears;
+        for ( const SplitAssignment &assignment : materialized.value() )
+        {
+            const int year = yearOf.value( assignment.sampleId, -1 );
+            REQUIRE( year > 0 );
+            if ( assignment.role == SplitRole::Test )
+                testYears.insert( year );
+            else if ( assignment.role == SplitRole::Train )
+                trainYears.insert( year );
+        }
+        REQUIRE( testYears.size() == 1 );
+        REQUIRE( !trainYears.contains( *testYears.constBegin() ) );
+        coveredYears.unite( testYears );
+    }
+    CHECK( coveredYears == QSet<int>( { 2023, 2024, 2025 } ) );
     // Years without entries are refused loudly.
     SplitInput missingYear = makeInput( QStringLiteral( "noyear" ) );
     QVector<SplitInput> broken = inputs;
@@ -980,18 +1011,37 @@ TEST_CASE( "patch generator policies produce honest provenance", "[dataset][patc
     PatchGeneratorConfig nodataCap = config;
     nodataCap.noDataMode = NoDataMode::MaxNoDataFraction;
     nodataCap.noDataThreshold = 0.5;
+    // Use an exact 3x3 grid so border overhang cannot make the right-column
+    // assertions unreachable: x=0/32 stay within budget, x=64 is dropped.
     const auto capped = PatchGenerator::generate(
-        nodataCap, 100, 100, transform,
+        nodataCap, 96, 96, transform,
         []( const PixelWindow &window ) {
             return window.x >= 64 ? 0.1 : 0.9; // right column: 90% nodata
         } );
     REQUIRE( capped.has_value() );
+    int cappedKept = 0;
+    int cappedDropped = 0;
+    int rightColumnDropped = 0;
     for ( const GeneratedPatch &patch : capped.value() )
     {
-        if ( patch.dropped || patch.window.x < 64 )
-            continue;
-        CHECK( !patch.validityFlag ); // 90% nodata > 50% budget → dropped
+        if ( patch.dropped )
+        {
+            ++cappedDropped;
+            CHECK( !patch.validityFlag );
+            if ( patch.window.x >= 64 )
+                ++rightColumnDropped;
+        }
+        else
+        {
+            ++cappedKept;
+            CHECK( patch.window.x < 64 );
+            CHECK( patch.validityFlag );
+        }
     }
+    CHECK( capped->size() == 9 );
+    CHECK( cappedKept == 6 );
+    CHECK( cappedDropped == 3 );
+    CHECK( rightColumnDropped == 3 );
 
     // Random strategy replays identically under one seed.
     PatchGeneratorConfig random = config;

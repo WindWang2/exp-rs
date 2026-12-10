@@ -182,8 +182,11 @@ TEST_CASE( "Plan: mixed CRS is diagnosed with transformed footprint envelope",
     REQUIRE( env.has_value() );
     CHECK( ( *env )[0] == Approx( 0.0 ).margin( 1e-4 ) ); // minX ~ lon 0
     CHECK( ( *env )[2] == Approx( 0.0 ).margin( 1e-4 ) ); // maxX ~ lon 0
-    CHECK( ( *env )[1] == Approx( 0.0 ).margin( 1e-4 ) );
-    CHECK( ( *env )[3] > 0.0 );
+    CHECK( ( *env )[1] < ( *env )[3] );
+    // Ten metres at the equator is about 9.04e-5 degrees of latitude. Pin
+    // the envelope span rather than the sign of the y=0 projection roundoff.
+    CHECK( ( *env )[3] - ( *env )[1]
+           == Approx( 10.0 / 110574.0 ).margin( 2e-6 ) );
     CHECK( plan->diagnostics.warnings[0].find( "reproject" ) != std::string::npos );
 }
 

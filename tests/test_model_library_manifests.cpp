@@ -10,6 +10,7 @@
 #include "operators/framework/model_catalog.h"
 
 #include <algorithm>
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
@@ -32,7 +33,10 @@ struct LibraryGuard
     LibraryGuard()
     {
         if ( !QCoreApplication::instance() )
-            new QCoreApplication( appArgc(), appArgv );
+        {
+            static std::unique_ptr<QCoreApplication> ownedApplication;
+            ownedApplication = std::make_unique<QCoreApplication>( appArgc(), appArgv );
+        }
 #ifdef CMAKE_SOURCE_DIR
         {
             const QDir sourceModels(

@@ -423,11 +423,17 @@ TEST_CASE( "Adversarial: assignByRatio behavior across total=1, 2, 3 and boundar
 
         const auto manifest = SplitEngine::generate( config, QStringLiteral( "v1" ), inputs );
         REQUIRE( manifest.has_value() );
+        REQUIRE( manifest->assignments().size() == 11 );
+        bool foundSingleton = false;
         for ( const auto &as : manifest->assignments() )
         {
             if ( as.sampleId == QStringLiteral( "singleton" ) )
+            {
+                foundSingleton = true;
                 CHECK( as.role == SplitRole::Train );
+            }
         }
+        REQUIRE( foundSingleton );
     }
 
     // Test 2: total=2 with 50/50 Train/Validation and 0% Test
@@ -591,6 +597,11 @@ TEST_CASE( "Adversarial: Reproduction bundle strictly filters tokens, keys, cred
     const QByteArray envData = envFile.readAll();
     const QString envContent = QString::fromUtf8( envData );
 
+    // Positive control: the export must not drop the environment section
+    // wholesale while "passing" the secret scan.
+    CHECK( envContent.contains( QStringLiteral( "PATH" ) ) );
+    CHECK( envContent.contains( QStringLiteral( "/usr/bin:/bin" ) ) );
+
     // Adversarial verification: Search entire environment.json for any forbidden patterns or values
     CHECK_FALSE( envContent.contains( QStringLiteral( "sk-1234567890abcdef" ) ) );
     CHECK_FALSE( envContent.contains( QStringLiteral( "sk-proj" ) ) );
@@ -642,11 +653,12 @@ TEST_CASE( "Adversarial: DatasetStore deleteDataset transaction lock release & s
         CHECK( store.datasetById( dsId ) == std::nullopt );
     }
 
-    // Direct SQLite check: autocommit mode must be active (1), meaning no dangling transaction
-    sqlite3 *rawDb = nullptr;
-    REQUIRE( sqlite3_open( dbPath.toUtf8().constData(), &rawDb ) == SQLITE_OK );
-    CHECK( sqlite3_get_autocommit( rawDb ) == 1 );
-    sqlite3_close( rawDb );
+    // A fresh sqlite3 connection is always in autocommit mode, so it cannot
+    // observe this store's transaction state. The meaningful black-box oracle
+    // is that the same store remains fully usable after the delete.
+    const auto finalId = DatasetId::generate();
+    REQUIRE( store.createDataset( finalId, QStringLiteral( "dataset_after_delete" ) ).has_value() );
+    REQUIRE( store.datasetById( finalId ).has_value() );
 }
 
 TEST_CASE( "Adversarial: ExperimentStore transaction rollback on illegal transition or immutable pin mutation",
@@ -708,9 +720,8 @@ TEST_CASE( "Adversarial: ExperimentStore transaction rollback on illegal transit
     CHECK( loaded3->status() == RunStatus::Completed );
 
 
-    // Direct SQLite check: autocommit mode must be active (1), meaning no dangling transaction
-    sqlite3 *rawDb = nullptr;
-    REQUIRE( sqlite3_open( dbPath.toUtf8().constData(), &rawDb ) == SQLITE_OK );
-    CHECK( sqlite3_get_autocommit( rawDb ) == 1 );
-    sqlite3_close( rawDb );
+    // The rollback oracles above are followed by a successful terminal
+    // transition on the same store. A fresh sqlite3 connection would always
+    // report autocommit regardless of this store's state, so no direct-handle
+    // check is meaningful here.
 }

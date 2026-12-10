@@ -277,7 +277,9 @@ TEST_CASE( "pool stress: concurrent acquire/infer/release across devices keeps e
   CHECK( inferences.load() > 0 );
 
   // Ledger conservation: nothing reserved beyond capacity, nothing leaked.
-  for ( const auto &device : registry.deviceReport() )
+  const auto conservedReport = registry.deviceReport();
+  REQUIRE_FALSE( conservedReport.empty() );
+  for ( const auto &device : conservedReport )
     CHECK( device.reservedMb <= device.capacityMb );
 
   // Pool stats conservation: every acquire was served from the cache or
@@ -344,7 +346,9 @@ TEST_CASE( "pool stress: eviction-while-held keeps evicted sessions fully usable
 
   onCuda0.reset();
   onCuda1.reset();
-  for ( const auto &device : registry.deviceReport() )
+  const auto releasedReport = registry.deviceReport();
+  REQUIRE_FALSE( releasedReport.empty() );
+  for ( const auto &device : releasedReport )
     CHECK( device.reservedMb == 0 );
 }
 
@@ -477,6 +481,20 @@ bool waitForLoadStart( LatchedProvider &provider, int attempts = 5000 )
     return false;
 }
 
+/// Bounded spin until the peer is observably WAITING on the in-flight load.
+/// Releasing the factory latch before this point would only test the ordinary
+/// post-insertion cache-hit path, leaving the same-key race unexercised.
+bool waitForCoalescedWait( ModelRuntimeRegistry &registry, int attempts = 5000 )
+{
+    for ( int i = 0; i < attempts; ++i )
+    {
+        if ( registry.poolStats().coalescedWaits > 0 )
+            return true;
+        std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
+    }
+    return false;
+}
+
 } // namespace
 
 TEST_CASE( "same-key concurrent acquire: no false VRAM refusal, one ticket",
@@ -511,7 +529,7 @@ TEST_CASE( "same-key concurrent acquire: no false VRAM refusal, one ticket",
     ModelRuntimePtr second;
     std::string secondError;
     std::thread peer( [ & ] { second = registry.acquire( model, &secondError ); } );
-    std::this_thread::sleep_for( std::chrono::milliseconds( 100 ) );
+    REQUIRE( waitForCoalescedWait( registry ) );
     releaseLatchedProvider( provider );
     loader.join();
     peer.join();
@@ -547,7 +565,7 @@ TEST_CASE( "same-key concurrent acquire on cpu loads the weights once",
 
     ModelRuntimePtr second;
     std::thread peer( [ & ] { second = registry.acquire( model ); } );
-    std::this_thread::sleep_for( std::chrono::milliseconds( 100 ) );
+    REQUIRE( waitForCoalescedWait( registry ) );
     releaseLatchedProvider( provider );
     loader.join();
     peer.join();
@@ -580,7 +598,7 @@ TEST_CASE( "a failed same-key load broadcasts its typed failure to waiters",
 
     std::string peerError;
     std::thread peer( [ & ] { (void)registry.acquire( model, &peerError ); } );
-    std::this_thread::sleep_for( std::chrono::milliseconds( 100 ) );
+    REQUIRE( waitForCoalescedWait( registry ) );
     releaseLatchedProvider( provider );
     loader.join();
     peer.join();

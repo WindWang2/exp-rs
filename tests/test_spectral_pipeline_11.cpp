@@ -181,7 +181,7 @@ TEST_CASE("Spectral 11 chain: PPI table -> analysis -> sparse unmixing keeps pro
     // Provenance echo: the sparse result identifies the consumed table.
     CHECK(sparseResult["endmemberSource"].asString().find("spectral table")
           != std::string::npos);
-    CHECK(sparseResult["convergedFraction"].asDouble() >= 0.0);
+    CHECK(sparseResult["convergedFraction"].asDouble() > 0.5);
 }
 
 TEST_CASE("Local RX operator: anomaly flagged, quality plane honest, provenance stamped",
@@ -277,16 +277,16 @@ TEST_CASE("Hybrid similarity operator labels regions correctly", "[spectral11][o
     std::vector<float> labels(kWidth * kHeight);
     REQUIRE(labelDs.readBandData(1, labels.data(), kWidth, kHeight));
     // Labels are 0-based class ids (master's sam_classify convention):
-    // left third -> class 0 (vegetation), middle -> class 1 (soil).
+    // left/middle/right thirds -> vegetation/soil/water.
     CHECK(labels[10 * kWidth + 5] == Approx(0.0f).margin(1e-6));
     CHECK(labels[10 * kWidth + 20] == Approx(1.0f).margin(1e-6));
-    // The extreme outlier stays labelled but scores lowest; every valid
-    // pixel must carry a class id in [0, refCount).
+    CHECK(labels[10 * kWidth + 35] == Approx(2.0f).margin(1e-6));
+    // Every pixel, including the extreme outlier, carries one of the three
+    // class ids rather than a sentinel or fractional score.
     for (size_t p = 0; p < labels.size(); ++p)
     {
-        if (static_cast<int>(p) == 5 * kWidth + 31)
-            continue;
         CHECK(labels[p] >= -0.5f);
         CHECK(labels[p] <= 2.5f);
+        CHECK(labels[p] == Approx(std::round(labels[p])).margin(1e-6));
     }
 }
