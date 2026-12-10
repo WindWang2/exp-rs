@@ -637,6 +637,20 @@ QString piAcceptanceHostNode()
   return QStandardPaths::findExecutable( QStringLiteral( "node" ) );
 }
 
+// pi_process.cpp's shipping target and node executable name (SICNU_PI_NATIVE_TARGET
+// / SICNU_PI_NODE_EXECUTABLE, pi_process.cpp:44-54): a staged fixture must carry
+// the same pair the running product verifies, mirroring test_r31_t02_gui.
+#if defined( Q_OS_WIN )
+constexpr auto kPiAcceptanceNativeTarget = "x86_64-pc-windows-msvc";
+constexpr auto kPiAcceptanceNodeExecutableName = "node.exe";
+#elif defined( Q_OS_LINUX ) && defined( Q_PROCESSOR_X86_64 )
+constexpr auto kPiAcceptanceNativeTarget = "x86_64-unknown-linux-gnu";
+constexpr auto kPiAcceptanceNodeExecutableName = "node";
+#else
+constexpr auto kPiAcceptanceNativeTarget = "x86_64-pc-windows-msvc";
+constexpr auto kPiAcceptanceNodeExecutableName = "node.exe";
+#endif
+
 // Stages a Pi install prefix whose node.exe is the host Node binary and whose
 // wrapper is a controlled main.mjs importing the real pi/product-runtime
 // protocol.mjs and checkpoint.mjs. The receipts carry the pinned
@@ -660,7 +674,7 @@ struct PiAcceptanceStagedPrefix
       QStringLiteral( "vendor/pi/patches/0001-model-runtime-auth-context.dist.patch" ),
       QStringLiteral( "vendor/pi/patches/0001-model-runtime-auth-context.source.patch" ),
       QStringLiteral( "vendor/pi/patches/manifest.json" ),
-      QStringLiteral( "vendor/pi/runtime.lock.json" ),
+      QStringLiteral( "vendor/pi/pi-1.7.0-runtime.lock.json" ),
     };
 
     QJsonArray sdkFiles;
@@ -673,7 +687,8 @@ struct PiAcceptanceStagedPrefix
       } );
     };
 
-    addSdkFile( QStringLiteral( "libexec/sicnu-geo-rs/node/node.exe" ), piAcceptanceReadFile( nodeExecutable ), true );
+    addSdkFile( QStringLiteral( "libexec/sicnu-geo-rs/node/" ) + QString::fromLatin1( kPiAcceptanceNodeExecutableName ),
+                piAcceptanceReadFile( nodeExecutable ), true );
 
     QJsonObject recipes;
     for ( const QString &key : kRecipeKeys )
@@ -689,8 +704,8 @@ struct PiAcceptanceStagedPrefix
 
     const QJsonObject sdkReceipt{
       { QStringLiteral( "schema" ), QStringLiteral( "sicnu.pi-runtime/1" ) },
-      { QStringLiteral( "target" ), QStringLiteral( "x86_64-pc-windows-msvc" ) },
-      { QStringLiteral( "pi_version" ), QStringLiteral( "1.5.2" ) },
+      { QStringLiteral( "target" ), QString::fromLatin1( kPiAcceptanceNativeTarget ) },
+      { QStringLiteral( "pi_version" ), QStringLiteral( "1.7.0" ) },
       { QStringLiteral( "node_version" ), QStringLiteral( "24.22.3" ) },
       { QStringLiteral( "recipes" ), recipes },
       { QStringLiteral( "files" ), sdkFiles },
@@ -730,8 +745,8 @@ struct PiAcceptanceStagedPrefix
       { QStringLiteral( "protocol_version" ), 1 },
       { QStringLiteral( "entry" ), QStringLiteral( "libexec/sicnu-geo-rs/pi-product/main.mjs" ) },
       { QStringLiteral( "requires_sdk" ), QJsonObject{
-        { QStringLiteral( "target" ), QStringLiteral( "x86_64-pc-windows-msvc" ) },
-        { QStringLiteral( "pi_version" ), QStringLiteral( "1.5.2" ) },
+        { QStringLiteral( "target" ), QString::fromLatin1( kPiAcceptanceNativeTarget ) },
+        { QStringLiteral( "pi_version" ), QStringLiteral( "1.7.0" ) },
         { QStringLiteral( "node_version" ), QStringLiteral( "24.22.3" ) },
         { QStringLiteral( "recipe_digest" ), recipeDigest },
         { QStringLiteral( "receipt_sha256" ), piAcceptanceSha256Hex( sdkBytes ) },
@@ -905,7 +920,7 @@ async function run() {
   const decoder = new JsonLineDecoder();
   let stopped = false;
   const protocol = new PrivateSession({
-    metadata: { nodeVersion: '24.22.3', piVersion: '1.5.2', sdkReceiptSha256 },
+    metadata: { nodeVersion: '24.22.3', piVersion: '1.7.0', sdkReceiptSha256 },
     createSession: createMockControlled,
     emit(frame) {
       const line = `${JSON.stringify(frame)}\n`;
@@ -1215,7 +1230,7 @@ result.update(valid_pixels=int(valid.sum()), changed_pixels=int((mask == 1).sum(
       { QStringLiteral( "mode" ), QStringLiteral( "real" ) },
       { QStringLiteral( "scenario" ), QStringLiteral( "python_run_script" ) },
       { QStringLiteral( "language" ), appliedLanguage },
-      { QStringLiteral( "pi_version" ), QStringLiteral( "1.5.2" ) },
+      { QStringLiteral( "pi_version" ), QStringLiteral( "1.7.0" ) },
       { QStringLiteral( "status" ), QStringLiteral( "passed" ) },
       { QStringLiteral( "oracle" ), QJsonObject{
         { QStringLiteral( "valid_pixels_9" ), true },
@@ -1495,7 +1510,7 @@ result.update(valid_pixels=int(valid.sum()), changed_pixels=int((mask == 1).sum(
     { QStringLiteral( "mode" ), QStringLiteral( "fixture" ) },
     { QStringLiteral( "scenario" ), QStringLiteral( "rs:spectral_index" ) },
     { QStringLiteral( "language" ), appliedLanguage },
-    { QStringLiteral( "pi_version" ), QStringLiteral( "1.5.2" ) },
+    { QStringLiteral( "pi_version" ), QStringLiteral( "1.7.0" ) },
     { QStringLiteral( "status" ), QStringLiteral( "passed" ) },
     { QStringLiteral( "oracle" ), QJsonObject{
       { QStringLiteral( "all_12_pixels_ndvi_half" ), allTwelvePixelsNdvHalf },
