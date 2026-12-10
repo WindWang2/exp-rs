@@ -24,8 +24,8 @@ RsScanPool::~RsScanPool()
     // while a worker was still polling isStale() — a heap-use-after-free at
     // process exit. Make every in-flight generation read stale so workers
     // leave at their next checkpoint, then wait for them while the state
-    // they read is still intact. The wait itself is not new (~QThreadPool
-    // already waited); it used to happen too late.
+    // they read is still intact. The wait itself is not new: the pool's own
+    // destructor already waited, it just used to happen too late.
     // Owner path: a missing record reads as stale — the same fail-closed
     // rule as a destroyed owner (#1474).
     {
