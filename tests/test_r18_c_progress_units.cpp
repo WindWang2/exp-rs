@@ -13,9 +13,11 @@
 #include <QJsonObject>
 #include <QVariantMap>
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <deque>
+#include <memory>
 #include <mutex>
 #include <stdexcept>
 #include <cmath>
@@ -207,6 +209,18 @@ TEST_CASE( "notifications/progress relays TaskCenter fractions at true scale",
     const auto executionId = sicnu::processing::ExecutionId::fromWire( execId );
     REQUIRE( executionId );
     const long taskId = executionId->taskId();
+    // markTaskCompleted makes the terminal status visible under the task
+    // mutex, then stores the execution-cache result and only after that
+    // queues the terminal update. The relay emits the last progress
+    // notification when that update is delivered, so "status is Completed"
+    // does not mean the notification has been sent. The completion callback
+    // runs after the last signal flush, on the worker.
+    const std::shared_ptr<std::atomic<bool>> completed =
+        std::make_shared<std::atomic<bool>>( false );
+    sicnu::TaskCenter::instance().addTaskCompletionCallback(
+        taskId, [completed]( const sicnu::AlgorithmTaskInfo & ) {
+            completed->store( true );
+        } );
 
     const auto startDeadline = std::chrono::steady_clock::now() + std::chrono::seconds( 5 );
     bool started = false;
@@ -265,13 +279,17 @@ TEST_CASE( "notifications/progress relays TaskCenter fractions at true scale",
     // before the terminal Completed record; both must carry 1.0, not 0.01.
     pump( 1.0 );
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds( 5 );
-    while ( sicnu::TaskCenter::instance().getTaskInfo( taskId ).status != sicnu::TaskStatus::Completed
-            && std::chrono::steady_clock::now() < deadline )
+    while ( !completed->load() && std::chrono::steady_clock::now() < deadline )
     {
         QCoreApplication::processEvents();
         std::this_thread::yield();
     }
+    INFO( "task status: " << int( sicnu::TaskCenter::instance().getTaskInfo( taskId ).status ) );
+    INFO( "progress notifications: " << s.progressNotifications.size() );
+    REQUIRE( completed->load() );
     CHECK( sicnu::TaskCenter::instance().getTaskInfo( taskId ).status == sicnu::TaskStatus::Completed );
+    // One turn of the event loop delivers everything queued so far, the
+    // terminal update included.
     QCoreApplication::processEvents();
     const int after = s.progressNotifications.size();
     REQUIRE( after >= before + 3 );
