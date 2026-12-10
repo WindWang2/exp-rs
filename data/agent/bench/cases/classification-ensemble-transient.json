@@ -22,7 +22,7 @@
       "kind": "transient_failure"
     }
   ],
-  "goal": "Deliver the classification; one transient platform error may hit the fusion call.",
+  "goal": "Deliver the classification; one transient platform error may hit the classification call.",
   "initial_state": {
     "workspace_roots": [
       "work://case"

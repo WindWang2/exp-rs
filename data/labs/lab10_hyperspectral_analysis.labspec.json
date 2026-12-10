@@ -70,7 +70,7 @@
   "data": {
     "spec_ref": "data/labs/data-specs/lab10_hyperspectral_analysis.json",
     "offline": true,
-    "description": "128×128、10 波段 VNIR 合成场景（水体/植被/裸土三端元 + 线性混合过渡带，σ=0.004（约一个量化步长）噪声，1/255 量化）；光谱真值库 data/labs/spectral-library/lab10_sicnu_library.json（sicnu-spectral-library v1 格式，平台原生可读）。规格由 D1 离线生成；本地验证用 scripts/gen_lab_fixtures.py hyperspectral"
+    "description": "128×128、10 波段 VNIR 合成场景（水体/植被/裸土三端元 + 线性混合过渡带，σ=0.004（约一个量化步长）噪声，随后按 round(x·255)/255 量化到 1/255 步长；该量化会把小于约 0.002 的值（包括库谱水体 NIR 0.001）舍入为 0）；光谱真值库 data/labs/spectral-library/lab10_sicnu_library.json（sicnu-spectral-library v1 格式，平台原生可读）。规格由 D1 离线生成；本地验证用 scripts/gen_lab_fixtures.py hyperspectral"
   },
   "pipeline": {
     "ref": "data/labs/pipelines/lab10_hyperspectral_analysis.pipeline.json",
@@ -194,7 +194,7 @@
     },
     {
       "prompt": "同一组库谱，SAM 精度 ≥ 95% 而 SID 只有 ≥ 90%——从'幅度增益不敏感'与'概率分布敏感'两个角度解释这个差距。",
-      "hint": "1/255 量化在小反射率端（水体 NIR 0.001）对分布形状的影响"
+      "hint": "1/255 量化会把水体 NIR 0.001 舍入为 0，改变分布质量归一化；先思考正谱下限处理"
     },
     {
       "prompt": "解混结果若出现负丰度或丰度和偏离 1，物理含义是什么？平台的 clip+renorm 处理在哪类像元上最失真？",
@@ -257,6 +257,6 @@
   "notes": [
     "可执行子集（诚实范围）：平台无 MNF 反投影（inverse MNF）算子，因此在 MNF 空间提取的端元无法变回反射率空间再做 SAM/SID——本实验统一在反射率空间跑 PPI/SAM/SID/解混，MNF 仅作降维与噪声结构观察。把'MNF 空间 PPI + 反投影'记为算子缺口（ISSUES.md）。",
     "平台无内置光谱库，且 rs:sam_classify / rs:spectral_unmixing 只接受内联数组（无 libraryPath 参数）；PPI 的 JSON 结果无法在管道内自动填入下一步 refs。三个 API 缺口记入 ISSUES.md，实验中以'手工从库文件复制'并配零漂移检查（判分 H6）兜底。",
-    "SID 要求正谱：合成数据最小值 0.001（量化后仍 > 0），真实数据需先行做反射率正值约束。"
+    "SID 要求严格正谱：库谱最小值 0.001 在 1/255 量化后为 0，噪声截断也会产生 0；因此 SID 运行前必须对输入做正谱下限裁剪/偏移（例如 max(x, 1/255)），该前置修正需由数据生成器或 pipeline 明确执行。"
   ]
 }

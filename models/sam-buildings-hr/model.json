@@ -55,7 +55,7 @@
     "batch_size": 1
   },
   "output": {
-    "type": "polygon"
+    "type": "raster"
   },
   "postprocess": {
     "mask_threshold": -1.0
@@ -68,7 +68,7 @@
     "supports_tiling": true
   },
   "reference": "https://github.com/template/sam-buildings",
-  "description": "SAM-family prompt-free building extraction for high-resolution imagery (0.3-1 m); outputs polygons after mask thresholding.",
+  "description": "SAM-family prompt-free building extraction for high-resolution imagery (0.3-1 m); writes a raster mask, chain gdal:polygonize when building polygons are required.",
   "tags": [
     "buildings",
     "sam",

@@ -40,7 +40,7 @@
   {
     "en": "radiance",
     "zh": "辐射亮度",
-    "definition_zh": "单位投影面积、单位立体角上接收的辐射功率，单位 W·m⁻²·sr⁻¹·μm⁻¹。",
+    "definition_zh": "光谱辐射亮度：单位投影面积、单位立体角、单位波长间隔上接收的辐射功率，单位 W·m⁻²·sr⁻¹·μm⁻¹。",
     "category": "radiometric",
     "related": [
       "irradiance",
@@ -50,7 +50,7 @@
   {
     "en": "irradiance",
     "zh": "辐照度",
-    "definition_zh": "单位表面积上接收的辐射功率，单位 W·m⁻²。",
+    "definition_zh": "宽带辐照度：单位表面积上接收的辐射功率，单位 W·m⁻²；光谱辐照度另以 W·m⁻²·μm⁻¹ 表示。",
     "category": "radiometric",
     "related": [
       "radiance",

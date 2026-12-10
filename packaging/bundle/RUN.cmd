@@ -24,17 +24,24 @@ rem Runtime DLLs live next to the CLI (windeployqt + QGIS runtime in bin\).
 set "PATH=%BUNDLE%\bin;%PATH%"
 
 echo === [1/3] sample data ===
-rem Skip only when the foundry manifest proves the sample set is complete; a
-rem lone .tif from an interrupted run must not skip regeneration.
-if exist "data\samples\manifest.json" (
-  echo     data\samples already present - skipping generation.
-  goto :pipeline
-)
-if not exist "bin\sicnu_generate_samples.exe" (
-  echo ERROR: bin\sicnu_generate_samples.exe missing - bundle incomplete.
-  call :Pause
-  exit /b 1
-)
+rem Skip only when the foundry verifier proves the manifest contents are
+rem complete; a manifest left by an interrupted or corrupted run must not
+rem skip regeneration.
+if not exist "data\samples\manifest.json" goto :generate_samples
+if not exist "bin\sicnu_generate_samples.exe" goto :missing_generator
+echo     data\samples manifest found - verifying completeness.
+bin\sicnu_generate_samples.exe --verify "--out=data\samples"
+set "RC=%errorlevel%"
+if "%RC%"=="0" goto :samples_verified
+echo     sample verification reported drift/missing files ^(exit %RC%^) - regenerating.
+goto :generate_samples
+
+:samples_verified
+echo     data\samples verified - skipping generation.
+goto :pipeline
+
+:generate_samples
+if not exist "bin\sicnu_generate_samples.exe" goto :missing_generator
 bin\sicnu_generate_samples.exe --out=data\samples
 set "RC=%errorlevel%"
 if not "%RC%"=="0" (
@@ -42,6 +49,12 @@ if not "%RC%"=="0" (
   call :Pause
   exit /b %RC%
 )
+goto :pipeline
+
+:missing_generator
+echo ERROR: bin\sicnu_generate_samples.exe missing - bundle incomplete.
+call :Pause
+exit /b 1
 
 :pipeline
 echo === [2/3] lab 1 pipeline ^(NDVI, offline^) ===

@@ -54,9 +54,7 @@
     200
    ],
    "content": {
-    "content": {
-     "title": "Legend"
-    }
+    "title": "Legend"
    }
   },
   {
@@ -106,7 +104,6 @@
   }
  ],
  "recommended_components": [
-  "north-arrow/scientific",
   "grid/graticule"
  ]
 }

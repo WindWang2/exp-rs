@@ -20,7 +20,7 @@
     "related": [
       "workbench.data_manager"
     ],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.band_role_unresolved",
@@ -39,7 +39,8 @@
     "keywords": [
       "band role",
       "波段"
-    ]
+    ],
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.crs_mismatch",
@@ -58,7 +59,8 @@
       "CRS",
       "投影",
       "坐标"
-    ]
+    ],
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.grid_mismatch",
@@ -77,7 +79,8 @@
       "grid",
       "分辨率",
       "对齐"
-    ]
+    ],
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.invalid_radiometry",
@@ -99,7 +102,8 @@
     ],
     "related": [
       "concept.rs.radiometric_chain"
-    ]
+    ],
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.insufficient_memory",
@@ -121,7 +125,8 @@
     ],
     "related": [
       "concept.rs.memory_policy"
-    ]
+    ],
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.model_incompatible",
@@ -143,7 +148,8 @@
     ],
     "related": [
       "operator.rs.infer"
-    ]
+    ],
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.model_not_ready",
@@ -161,7 +167,8 @@
     "keywords": [
       "模型",
       "ready"
-    ]
+    ],
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.execution_failed",
@@ -180,7 +187,8 @@
     "keywords": [
       "execution",
       "失败"
-    ]
+    ],
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.cancelled",
@@ -198,7 +206,8 @@
     "keywords": [
       "取消",
       "cancelled"
-    ]
+    ],
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.output_invalid",
@@ -217,7 +226,8 @@
     "keywords": [
       "output",
       "校验"
-    ]
+    ],
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.map_preflight_failed",
@@ -236,7 +246,8 @@
       "制图",
       "preflight",
       "layout"
-    ]
+    ],
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.preflight_blocked",
@@ -256,7 +267,8 @@
       "preflight",
       "预检",
       "阻断"
-    ]
+    ],
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.entity_ambiguous",
@@ -274,7 +286,8 @@
     "keywords": [
       "ambiguous",
       "歧义"
-    ]
+    ],
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.intent_ambiguous",
@@ -293,7 +306,8 @@
       "intent",
       "ambiguity",
       "意图"
-    ]
+    ],
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.invalid_plan",
@@ -311,7 +325,8 @@
     "keywords": [
       "plan",
       "计划"
-    ]
+    ],
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.invalid_parameter",
@@ -329,7 +344,8 @@
     "keywords": [
       "参数",
       "invalid"
-    ]
+    ],
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.transient_failure",
@@ -347,7 +363,8 @@
     "keywords": [
       "transient",
       "重试"
-    ]
+    ],
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.path_outside_workspace",
@@ -366,7 +383,8 @@
       "路径",
       "workspace",
       "安全"
-    ]
+    ],
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.workflow_not_found",
@@ -383,7 +401,8 @@
     ],
     "keywords": [
       "workflow"
-    ]
+    ],
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.tool_not_found",
@@ -401,7 +420,8 @@
     "keywords": [
       "tool",
       "工具"
-    ]
+    ],
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.time_order_invalid",
@@ -419,7 +439,8 @@
     "keywords": [
       "时间",
       "time order"
-    ]
+    ],
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.modality_mismatch",
@@ -437,7 +458,8 @@
     "keywords": [
       "modality",
       "模态"
-    ]
+    ],
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.polarization_mismatch",
@@ -456,7 +478,8 @@
       "极化",
       "VV",
       "VH"
-    ]
+    ],
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.calibration_mismatch",
@@ -477,7 +500,8 @@
     ],
     "related": [
       "concept.rs.radiometric_chain"
-    ]
+    ],
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.training_invalid",
@@ -501,7 +525,8 @@
     "related": [
       "workbench.classification",
       "concept.dataset.spatial_leakage"
-    ]
+    ],
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.not_supported",
@@ -518,7 +543,8 @@
     ],
     "keywords": [
       "unsupported"
-    ]
+    ],
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.operator.invalid_parameter",
@@ -535,7 +561,8 @@
     ],
     "keywords": [
       "参数"
-    ]
+    ],
+    "category": "算子"
   },
   {
     "id": "diagnostic.operator.missing_required_parameter",
@@ -552,7 +579,8 @@
     ],
     "keywords": [
       "必填"
-    ]
+    ],
+    "category": "算子"
   },
   {
     "id": "diagnostic.operator.type_mismatch",
@@ -569,7 +597,8 @@
     ],
     "keywords": [
       "类型"
-    ]
+    ],
+    "category": "算子"
   },
   {
     "id": "diagnostic.operator.out_of_range",
@@ -587,7 +616,8 @@
     "keywords": [
       "范围",
       "range"
-    ]
+    ],
+    "category": "算子"
   },
   {
     "id": "diagnostic.operator.invalid_enum_value",
@@ -604,7 +634,8 @@
     ],
     "keywords": [
       "枚举"
-    ]
+    ],
+    "category": "算子"
   },
   {
     "id": "diagnostic.operator.file_not_found",
@@ -622,7 +653,8 @@
     "keywords": [
       "文件",
       "路径"
-    ]
+    ],
+    "category": "算子"
   },
   {
     "id": "diagnostic.operator.file_not_readable",
@@ -640,7 +672,8 @@
     "keywords": [
       "读取",
       "权限"
-    ]
+    ],
+    "category": "算子"
   },
   {
     "id": "diagnostic.operator.file_not_writable",
@@ -658,7 +691,8 @@
     "keywords": [
       "写入",
       "磁盘"
-    ]
+    ],
+    "category": "算子"
   },
   {
     "id": "diagnostic.operator.directory_not_found",
@@ -674,7 +708,8 @@
     ],
     "keywords": [
       "目录"
-    ]
+    ],
+    "category": "算子"
   },
   {
     "id": "diagnostic.operator.invalid_input_data",
@@ -691,7 +726,8 @@
     ],
     "keywords": [
       "输入"
-    ]
+    ],
+    "category": "算子"
   },
   {
     "id": "diagnostic.operator.gdal_error",
@@ -708,7 +744,8 @@
     ],
     "keywords": [
       "GDAL"
-    ]
+    ],
+    "category": "算子"
   },
   {
     "id": "diagnostic.operator.open_cv_error",
@@ -724,7 +761,8 @@
     ],
     "keywords": [
       "OpenCV"
-    ]
+    ],
+    "category": "算子"
   },
   {
     "id": "diagnostic.operator.otb_error",
@@ -741,7 +779,8 @@
     ],
     "keywords": [
       "OTB"
-    ]
+    ],
+    "category": "算子"
   },
   {
     "id": "diagnostic.operator.qgis_processing_error",
@@ -758,7 +797,8 @@
     ],
     "keywords": [
       "QGIS"
-    ]
+    ],
+    "category": "算子"
   },
   {
     "id": "diagnostic.operator.computation_error",
@@ -775,7 +815,8 @@
     ],
     "keywords": [
       "计算"
-    ]
+    ],
+    "category": "算子"
   },
   {
     "id": "diagnostic.operator.cancelled",
@@ -791,7 +832,8 @@
     ],
     "keywords": [
       "取消"
-    ]
+    ],
+    "category": "算子"
   },
   {
     "id": "diagnostic.operator.already_running",
@@ -808,7 +850,8 @@
     ],
     "keywords": [
       "并发"
-    ]
+    ],
+    "category": "算子"
   },
   {
     "id": "diagnostic.operator.not_initialized",
@@ -824,7 +867,8 @@
     ],
     "keywords": [
       "初始化"
-    ]
+    ],
+    "category": "算子"
   },
   {
     "id": "diagnostic.operator.external_process_timeout",
@@ -842,7 +886,8 @@
     "keywords": [
       "超时",
       "外部进程"
-    ]
+    ],
+    "category": "算子"
   },
   {
     "id": "diagnostic.operator.external_process_failed",
@@ -858,7 +903,8 @@
     ],
     "keywords": [
       "外部进程"
-    ]
+    ],
+    "category": "算子"
   },
   {
     "id": "diagnostic.operator.device_unavailable",
@@ -878,7 +924,8 @@
       "CUDA",
       "GPU",
       "DeviceUnavailable"
-    ]
+    ],
+    "category": "算子"
   },
   {
     "id": "diagnostic.operator.runtime_provider_failed",
@@ -897,7 +944,8 @@
       "推理引擎",
       "模型运行时",
       "RuntimeProviderFailed"
-    ]
+    ],
+    "category": "算子"
   },
   {
     "id": "diagnostic.operator.unknown",
@@ -913,7 +961,8 @@
     ],
     "keywords": [
       "未知"
-    ]
+    ],
+    "category": "算子"
   },
   {
     "id": "diagnostic.geospatial.invalid_argument",
@@ -929,7 +978,8 @@
     ],
     "keywords": [
       "参数"
-    ]
+    ],
+    "category": "地理空间"
   },
   {
     "id": "diagnostic.geospatial.open_failed",
@@ -947,7 +997,8 @@
     "keywords": [
       "打开",
       "gdal"
-    ]
+    ],
+    "category": "地理空间"
   },
   {
     "id": "diagnostic.geospatial.driver_missing",
@@ -965,7 +1016,8 @@
     "keywords": [
       "驱动",
       "driver"
-    ]
+    ],
+    "category": "地理空间"
   },
   {
     "id": "diagnostic.geospatial.missing_crs",
@@ -983,7 +1035,8 @@
     "keywords": [
       "CRS",
       "坐标系"
-    ]
+    ],
+    "category": "地理空间"
   },
   {
     "id": "diagnostic.geospatial.invalid_crs",
@@ -999,7 +1052,8 @@
     ],
     "keywords": [
       "CRS"
-    ]
+    ],
+    "category": "地理空间"
   },
   {
     "id": "diagnostic.geospatial.transform_failed",
@@ -1017,7 +1071,8 @@
     "keywords": [
       "变换",
       "transform"
-    ]
+    ],
+    "category": "地理空间"
   },
   {
     "id": "diagnostic.geospatial.write_failed",
@@ -1034,7 +1089,8 @@
     ],
     "keywords": [
       "写入"
-    ]
+    ],
+    "category": "地理空间"
   },
   {
     "id": "diagnostic.geospatial.fidelity_loss",
@@ -1052,7 +1108,8 @@
     "keywords": [
       "保真",
       "fidelity"
-    ]
+    ],
+    "category": "地理空间"
   },
   {
     "id": "diagnostic.geospatial.unsupported",
@@ -1068,7 +1125,8 @@
     ],
     "keywords": [
       "不支持"
-    ]
+    ],
+    "category": "地理空间"
   },
   {
     "id": "diagnostic.geospatial.cancelled",
@@ -1084,7 +1142,8 @@
     ],
     "keywords": [
       "取消"
-    ]
+    ],
+    "category": "地理空间"
   },
   {
     "id": "diagnostic.geospatial.io_error",
@@ -1100,7 +1159,8 @@
     ],
     "keywords": [
       "io"
-    ]
+    ],
+    "category": "地理空间"
   },
   {
     "id": "diagnostic.geospatial.not_found",
@@ -1117,7 +1177,8 @@
     ],
     "keywords": [
       "不存在"
-    ]
+    ],
+    "category": "地理空间"
   },
   {
     "id": "diagnostic.geospatial.permission_denied",
@@ -1134,7 +1195,8 @@
     ],
     "keywords": [
       "权限"
-    ]
+    ],
+    "category": "地理空间"
   },
   {
     "id": "diagnostic.geospatial.unsupported_format",
@@ -1150,7 +1212,8 @@
     ],
     "keywords": [
       "格式"
-    ]
+    ],
+    "category": "地理空间"
   },
   {
     "id": "diagnostic.geospatial.unsupported_product",
@@ -1166,7 +1229,8 @@
     ],
     "keywords": [
       "产品"
-    ]
+    ],
+    "category": "地理空间"
   },
   {
     "id": "diagnostic.geospatial.invalid_metadata",
@@ -1183,7 +1247,8 @@
     ],
     "keywords": [
       "元数据"
-    ]
+    ],
+    "category": "地理空间"
   },
   {
     "id": "diagnostic.geospatial.corrupt_data",
@@ -1201,7 +1266,8 @@
     "keywords": [
       "损坏",
       "corrupt"
-    ]
+    ],
+    "category": "地理空间"
   },
   {
     "id": "diagnostic.geospatial.network_error",
@@ -1218,7 +1284,8 @@
     ],
     "keywords": [
       "网络"
-    ]
+    ],
+    "category": "地理空间"
   },
   {
     "id": "diagnostic.geospatial.timeout",
@@ -1235,7 +1302,8 @@
     ],
     "keywords": [
       "超时"
-    ]
+    ],
+    "category": "地理空间"
   },
   {
     "id": "diagnostic.geospatial.resource_exhausted",
@@ -1253,7 +1321,8 @@
     "keywords": [
       "预算",
       "资源"
-    ]
+    ],
+    "category": "地理空间"
   },
   {
     "id": "diagnostic.geospatial.incompatible",
@@ -1269,7 +1338,8 @@
     ],
     "keywords": [
       "不兼容"
-    ]
+    ],
+    "category": "地理空间"
   },
   {
     "id": "diagnostic.dataset.label.empty",
@@ -1286,7 +1356,8 @@
     "keywords": [
       "标签",
       "样本"
-    ]
+    ],
+    "category": "数据集"
   },
   {
     "id": "diagnostic.dataset.label.unknown_class",
@@ -1304,7 +1375,8 @@
     "keywords": [
       "类别",
       "标签"
-    ]
+    ],
+    "category": "数据集"
   },
   {
     "id": "diagnostic.dataset.label.invalid_geometry",
@@ -1321,7 +1393,8 @@
     ],
     "keywords": [
       "几何"
-    ]
+    ],
+    "category": "数据集"
   },
   {
     "id": "diagnostic.dataset.label.multipart",
@@ -1337,7 +1410,8 @@
     ],
     "keywords": [
       "multipart"
-    ]
+    ],
+    "category": "数据集"
   },
   {
     "id": "diagnostic.dataset.label.tiny_polygon",
@@ -1354,7 +1428,8 @@
     ],
     "keywords": [
       "小图斑"
-    ]
+    ],
+    "category": "数据集"
   },
   {
     "id": "diagnostic.dataset.label.outside_raster",
@@ -1372,7 +1447,8 @@
     ],
     "keywords": [
       "范围"
-    ]
+    ],
+    "category": "数据集"
   },
   {
     "id": "diagnostic.dataset.label.duplicate_annotation",
@@ -1388,7 +1464,8 @@
     ],
     "keywords": [
       "重复"
-    ]
+    ],
+    "category": "数据集"
   },
   {
     "id": "diagnostic.dataset.label.conflict",
@@ -1404,7 +1481,8 @@
     ],
     "keywords": [
       "冲突"
-    ]
+    ],
+    "category": "数据集"
   },
   {
     "id": "diagnostic.dataset.leakage.exact_duplicate",
@@ -1425,7 +1503,8 @@
     ],
     "related": [
       "concept.dataset.spatial_leakage"
-    ]
+    ],
+    "category": "数据集"
   },
   {
     "id": "diagnostic.dataset.leakage.overlapping_patch",
@@ -1445,7 +1524,8 @@
     ],
     "related": [
       "concept.dataset.spatial_leakage"
-    ]
+    ],
+    "category": "数据集"
   },
   {
     "id": "diagnostic.dataset.leakage.same_parent_polygon",
@@ -1462,7 +1542,8 @@
     "keywords": [
       "图斑",
       "泄漏"
-    ]
+    ],
+    "category": "数据集"
   },
   {
     "id": "diagnostic.dataset.leakage.same_source_object",
@@ -1479,7 +1560,8 @@
     "keywords": [
       "对象",
       "泄漏"
-    ]
+    ],
+    "category": "数据集"
   },
   {
     "id": "diagnostic.dataset.leakage.same_source_scene",
@@ -1496,7 +1578,8 @@
     "keywords": [
       "景",
       "泄漏"
-    ]
+    ],
+    "category": "数据集"
   },
   {
     "id": "diagnostic.dataset.leakage.distance_below_threshold",
@@ -1513,7 +1596,8 @@
     "keywords": [
       "距离",
       "缓冲"
-    ]
+    ],
+    "category": "数据集"
   },
   {
     "id": "diagnostic.dataset.leakage.buffer_overlap",
@@ -1529,7 +1613,8 @@
     ],
     "keywords": [
       "缓冲"
-    ]
+    ],
+    "category": "数据集"
   },
   {
     "id": "diagnostic.dataset.leakage.augmentation_parent_leakage",
@@ -1546,7 +1631,8 @@
     "keywords": [
       "增强",
       "augmentation"
-    ]
+    ],
+    "category": "数据集"
   },
   {
     "id": "diagnostic.dataset.leakage.pseudo_label_parent_leakage",
@@ -1562,7 +1648,8 @@
     ],
     "keywords": [
       "伪标签"
-    ]
+    ],
+    "category": "数据集"
   },
   {
     "id": "diagnostic.dataset.leakage.temporal_future_leakage",
@@ -1579,7 +1666,8 @@
     "keywords": [
       "时间",
       "前瞻"
-    ]
+    ],
+    "category": "数据集"
   },
   {
     "id": "diagnostic.dataset.leakage.same_event_crossing",
@@ -1595,7 +1683,8 @@
     ],
     "keywords": [
       "事件"
-    ]
+    ],
+    "category": "数据集"
   },
   {
     "id": "diagnostic.dataset.leakage.same_temporal_group_crossing",
@@ -1611,7 +1700,8 @@
     ],
     "keywords": [
       "时间组"
-    ]
+    ],
+    "category": "数据集"
   },
   {
     "id": "diagnostic.dataset.leakage.pre_post_pair_leakage",
@@ -1627,7 +1717,8 @@
     ],
     "keywords": [
       "配对"
-    ]
+    ],
+    "category": "数据集"
   },
   {
     "id": "diagnostic.rs.sar.geometry.missing_look_direction",
@@ -1654,7 +1745,8 @@
     ],
     "docs": [
       "docs/processing/sar-domain.md"
-    ]
+    ],
+    "category": "SAR"
   },
   {
     "id": "diagnostic.rs.sar.speckle.intensity_expected",
@@ -1682,7 +1774,8 @@
     ],
     "docs": [
       "docs/processing/sar-domain.md"
-    ]
+    ],
+    "category": "SAR"
   },
   {
     "id": "diagnostic.preflight.nodata_declared",
@@ -1699,7 +1792,8 @@
     "keywords": [
       "nodata",
       "无效值"
-    ]
+    ],
+    "category": "预检"
   },
   {
     "id": "diagnostic.preflight.calibrate_consistently",
@@ -1719,7 +1813,8 @@
     ],
     "related": [
       "concept.rs.radiometric_chain"
-    ]
+    ],
+    "category": "预检"
   },
   {
     "id": "diagnostic.preflight.align_to_reference",
@@ -1736,7 +1831,8 @@
     "keywords": [
       "对齐",
       "格网"
-    ]
+    ],
+    "category": "预检"
   },
   {
     "id": "diagnostic.preflight.reproject_to_reference",
@@ -1752,7 +1848,8 @@
     ],
     "keywords": [
       "重投影"
-    ]
+    ],
+    "category": "预检"
   },
   {
     "id": "diagnostic.preflight.select_matching_polarization",
@@ -1769,7 +1866,8 @@
     "keywords": [
       "极化",
       "sar"
-    ]
+    ],
+    "category": "预检"
   },
   {
     "id": "diagnostic.preflight.normalize_radiometry",
@@ -1788,7 +1886,8 @@
     ],
     "related": [
       "operator.rs.change_irmad"
-    ]
+    ],
+    "category": "预检"
   },
   {
     "id": "diagnostic.preflight.inspect_bands",
@@ -1804,7 +1903,8 @@
     ],
     "keywords": [
       "波段"
-    ]
+    ],
+    "category": "预检"
   },
   {
     "id": "diagnostic.preflight.model_compatibility_checked",
@@ -1821,7 +1921,8 @@
     "keywords": [
       "模型",
       "兼容"
-    ]
+    ],
+    "category": "预检"
   },
   {
     "id": "diagnostic.harness.identity_mismatch",
@@ -1841,7 +1942,8 @@
       "identity",
       "pin",
       "身份"
-    ]
+    ],
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.io_error",
@@ -1863,7 +1965,7 @@
       "权限",
       "io error"
     ],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.complex_bands_required",
@@ -1884,7 +1986,7 @@
       "SLC",
       "complex bands"
     ],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.acquisition_dates_missing",
@@ -1905,7 +2007,7 @@
       "元数据",
       "acquisition date"
     ],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.dates_not_ascending",
@@ -1926,7 +2028,7 @@
       "日期",
       "ascending"
     ],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.unwrap_provider_unavailable",
@@ -1947,7 +2049,7 @@
       "SNAPHU",
       "provider"
     ],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.wavelength_incompatible",
@@ -1967,7 +2069,7 @@
       "编译",
       "wavelength"
     ],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.temporal_misalignment",
@@ -1987,7 +2089,7 @@
       "对齐",
       "temporal"
     ],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.categorical_mismatch",
@@ -2008,7 +2110,7 @@
       "编码",
       "categorical"
     ],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.resource_over_budget",
@@ -2029,7 +2131,7 @@
       "内存",
       "budget"
     ],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.output_path_collision",
@@ -2050,7 +2152,7 @@
       "冲突",
       "collision"
     ],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.nondeterministic_chain",
@@ -2070,7 +2172,7 @@
       "种子",
       "nondeterministic"
     ],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.fact_conflict",
@@ -2091,7 +2193,7 @@
       "一致性",
       "fact"
     ],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.operator.policy_refused",
@@ -2116,7 +2218,7 @@
     "related": [
       "command.workbench.operatorCatalog"
     ],
-    "category": "错误与诊断"
+    "category": "算子"
   },
   {
     "id": "diagnostic.operator.corrupt_artifact_data",
@@ -2139,7 +2241,8 @@
       "损坏",
       "摘要",
       "校验"
-    ]
+    ],
+    "category": "算子"
   },
   {
     "id": "diagnostic.operator.resource_budget_exceeded",
@@ -2163,7 +2266,8 @@
       "预算",
       "内存",
       "溢出"
-    ]
+    ],
+    "category": "算子"
   },
   {
     "id": "diagnostic.env.gdal_drivers_empty",
@@ -2187,7 +2291,7 @@
     "related": [
       "diagnostic.env.gdal_driver_missing"
     ],
-    "category": "错误与诊断"
+    "category": "环境"
   },
   {
     "id": "diagnostic.env.gdal_driver_missing",
@@ -2211,7 +2315,7 @@
     "related": [
       "diagnostic.env.gdal_drivers_empty"
     ],
-    "category": "错误与诊断"
+    "category": "环境"
   },
   {
     "id": "diagnostic.env.gdal_data_missing",
@@ -2234,7 +2338,7 @@
     "related": [
       "diagnostic.env.proj_db_missing"
     ],
-    "category": "错误与诊断"
+    "category": "环境"
   },
   {
     "id": "diagnostic.env.proj_db_missing",
@@ -2259,7 +2363,7 @@
     "related": [
       "diagnostic.env.proj_db_unusable"
     ],
-    "category": "错误与诊断"
+    "category": "环境"
   },
   {
     "id": "diagnostic.env.proj_db_unusable",
@@ -2284,7 +2388,7 @@
     "related": [
       "diagnostic.env.proj_db_missing"
     ],
-    "category": "错误与诊断"
+    "category": "环境"
   },
   {
     "id": "diagnostic.env.data_dir_missing",
@@ -2306,7 +2410,7 @@
     "related": [
       "diagnostic.env.data_dir_unresolved"
     ],
-    "category": "错误与诊断"
+    "category": "环境"
   },
   {
     "id": "diagnostic.env.data_dir_unresolved",
@@ -2329,7 +2433,7 @@
     "related": [
       "diagnostic.env.data_dir_missing"
     ],
-    "category": "错误与诊断"
+    "category": "环境"
   },
   {
     "id": "diagnostic.env.temp_unresolved",
@@ -2351,7 +2455,7 @@
     "related": [
       "diagnostic.env.temp_not_writable"
     ],
-    "category": "错误与诊断"
+    "category": "环境"
   },
   {
     "id": "diagnostic.env.temp_not_writable",
@@ -2374,7 +2478,7 @@
     "related": [
       "diagnostic.env.temp_unresolved"
     ],
-    "category": "错误与诊断"
+    "category": "环境"
   },
   {
     "id": "diagnostic.env.unicode_path_failed",
@@ -2398,7 +2502,7 @@
     "related": [
       "diagnostic.env.temp_not_writable"
     ],
-    "category": "错误与诊断"
+    "category": "环境"
   },
   {
     "id": "diagnostic.env.ssl_library_missing",
@@ -2419,7 +2523,7 @@
       "TLS"
     ],
     "related": [],
-    "category": "错误与诊断"
+    "category": "环境"
   },
   {
     "id": "diagnostic.env.platform_plugin_missing",
@@ -2442,7 +2546,7 @@
       "offscreen"
     ],
     "related": [],
-    "category": "错误与诊断"
+    "category": "环境"
   },
   {
     "id": "diagnostic.harness.autonomy_agent_mode_required",
@@ -2468,7 +2572,7 @@
     "related": [
       "diagnostic.harness.autonomy_course_cap"
     ],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.autonomy_course_cap",
@@ -2494,7 +2598,7 @@
     "related": [
       "diagnostic.harness.autonomy_agent_mode_required"
     ],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.autonomy_unknown_capability",
@@ -2514,7 +2618,7 @@
       "unknown capability"
     ],
     "related": [],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.autonomy_level_too_low",
@@ -2534,7 +2638,7 @@
       "level"
     ],
     "related": [],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.autonomy_downgraded",
@@ -2554,7 +2658,7 @@
       "downgrade"
     ],
     "related": [],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.autonomy_mode_ceiling",
@@ -2574,7 +2678,7 @@
       "mode ceiling"
     ],
     "related": [],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.autonomy_override_denied",
@@ -2594,7 +2698,7 @@
       "override"
     ],
     "related": [],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.autonomy_lab_student_execution",
@@ -2616,7 +2720,7 @@
       "execution"
     ],
     "related": [],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.numeric_domain_chain",
@@ -2639,7 +2743,7 @@
       "db"
     ],
     "related": [],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.band_identity_mismatch",
@@ -2659,7 +2763,7 @@
       "bands"
     ],
     "related": [],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.temporal_calendar_conflict",
@@ -2680,7 +2784,7 @@
       "cadence"
     ],
     "related": [],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.output_identity_mismatch",
@@ -2701,7 +2805,7 @@
       "provenance"
     ],
     "related": [],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.scene_truth_invalid",
@@ -2723,7 +2827,7 @@
       "orbit"
     ],
     "related": [],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.baseline_no_zero_doppler_master",
@@ -2745,7 +2849,7 @@
       "master"
     ],
     "related": [],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.baseline_no_zero_doppler_slave",
@@ -2767,7 +2871,7 @@
       "slave"
     ],
     "related": [],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.baseline_state_interpolation_failed",
@@ -2788,7 +2892,7 @@
       "interpolation"
     ],
     "related": [],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.orbit_epoch_mismatch",
@@ -2809,7 +2913,7 @@
       "epoch"
     ],
     "related": [],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.orbit_segment_invalid",
@@ -2830,7 +2934,7 @@
       "segment"
     ],
     "related": [],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.coregistration_failed",
@@ -2851,7 +2955,7 @@
       "coregistration"
     ],
     "related": [],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.pair_graph_disconnected",
@@ -2872,7 +2976,7 @@
       "ps"
     ],
     "related": [],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.network_inversion_pair_limit",
@@ -2893,7 +2997,7 @@
       "inversion"
     ],
     "related": [],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.network_inversion_epoch_limit",
@@ -2914,7 +3018,7 @@
       "epoch"
     ],
     "related": [],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.network_inversion_rank_deficient",
@@ -2935,7 +3039,7 @@
       "rank"
     ],
     "related": [],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.topo_phase_metadata_missing",
@@ -2955,7 +3059,7 @@
       "topographic phase"
     ],
     "related": [],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.topo_phase_orbit_coverage",
@@ -2976,7 +3080,7 @@
       "orbit"
     ],
     "related": [],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.dem_crs_mismatch",
@@ -2996,7 +3100,7 @@
       "crs"
     ],
     "related": [],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.dem_extent_insufficient",
@@ -3016,7 +3120,7 @@
       "extent"
     ],
     "related": [],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.dem_grid_unsupported",
@@ -3036,7 +3140,7 @@
       "grid"
     ],
     "related": [],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.grid_crs_missing",
@@ -3056,7 +3160,7 @@
       "crs"
     ],
     "related": [],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.unwrap_provider_failed",
@@ -3078,7 +3182,7 @@
       "provider"
     ],
     "related": [],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.unwrap_provider_timeout",
@@ -3099,7 +3203,7 @@
       "timeout"
     ],
     "related": [],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.unwrap_provider_invalid_output",
@@ -3120,7 +3224,7 @@
       "provider output"
     ],
     "related": [],
-    "category": "错误与诊断"
+    "category": "脚手架"
   },
   {
     "id": "diagnostic.harness.network_inversion_pattern_blowup",
@@ -3148,6 +3252,6 @@
       "diagnostic.harness.network_inversion_rank_deficient",
       "diagnostic.harness.network_inversion_pair_limit"
     ],
-    "category": "错误与诊断"
+    "category": "脚手架"
   }
 ]

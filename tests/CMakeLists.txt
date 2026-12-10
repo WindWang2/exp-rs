@@ -22726,7 +22726,7 @@ foreach(_sicnu_w5_core_test IN ITEMS
     test_core_swarm_w5_15
 )
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_sicnu_w5_core_test}.cpp")
-    if(_sicnu_w5_core_test MATCHES "^(test_core_swarm_w5_02|test_core_swarm_w5_15)$")
+    if(_sicnu_w5_core_test MATCHES "^(test_core_swarm_w5_02|test_core_swarm_w5_10|test_core_swarm_w5_12|test_core_swarm_w5_15)$")
       sicnu_add_source_contract_test(${_sicnu_w5_core_test})
     else()
       sicnu_add_qgis_core_contract_test(${_sicnu_w5_core_test})
@@ -22747,7 +22747,7 @@ foreach(_sicnu_w5_gui_test IN ITEMS
     test_gui_swarm_w5_25
 )
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_sicnu_w5_gui_test}.cpp")
-    if(_sicnu_w5_gui_test STREQUAL "test_gui_swarm_w5_25")
+    if(_sicnu_w5_gui_test MATCHES "^(test_gui_swarm_w5_17|test_gui_swarm_w5_24|test_gui_swarm_w5_25)$")
       sicnu_add_source_contract_test(${_sicnu_w5_gui_test})
     else()
       sicnu_add_qgis_gui_contract_test(${_sicnu_w5_gui_test})
@@ -22768,6 +22768,15 @@ foreach(_sicnu_w6b_index RANGE 1 56)
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_sicnu_w6b_test}.cpp")
     sicnu_add_source_contract_test(${_sicnu_w6b_test})
   endif()
+  # A few build/root-CMake clusters are classified as mixed, build-ci-tests,
+  # or vendored by the sweep planner even though their regression is still a
+  # Qt-only source contract.
+  foreach(_sicnu_w6b_prefix IN ITEMS test_mixed test_buildcitests test_vendored)
+    set(_sicnu_w6b_alt_test "${_sicnu_w6b_prefix}_swarm_w6b_${_sicnu_w6b_suffix}")
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_sicnu_w6b_alt_test}.cpp")
+      sicnu_add_source_contract_test(${_sicnu_w6b_alt_test})
+    endif()
+  endforeach()
 endforeach()
 
 # W4 cluster-specific link augmentations. The lazy registration above uses the

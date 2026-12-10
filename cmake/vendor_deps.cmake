@@ -181,10 +181,40 @@ ExternalProject_Add(vendor_gdal
 # Helper: set CMake prefix path so find_package() finds vendored libs
 # =============================================================================
 macro(sicnu_use_vendored_deps)
-  # Set CMAKE_PREFIX_PATH in cache so find_package(CONFIG) finds vendored libs
-  set(CMAKE_PREFIX_PATH "${SICNU_VENDOR_PREFIX};${CMAKE_PREFIX_PATH}" CACHE STRING "" FORCE)
-  set(CMAKE_FIND_ROOT_PATH "${SICNU_VENDOR_PREFIX};${CMAKE_FIND_ROOT_PATH}" CACHE STRING "" FORCE)
-  set(ENV{PKG_CONFIG_PATH} "${SICNU_VENDOR_PREFIX}/lib/pkgconfig:$ENV{PKG_CONFIG_PATH}")
+  # Set CMAKE_PREFIX_PATH in cache so find_package(CONFIG) finds vendored libs.
+  # Reconfigures read the same cache back, so deduplicate before prepending:
+  # blindly concatenating the prefix accumulates one copy per configure.
+  set(_sicnu_vendor_cmake_prefix "${CMAKE_PREFIX_PATH}")
+  list(REMOVE_ITEM _sicnu_vendor_cmake_prefix "${SICNU_VENDOR_PREFIX}")
+  list(PREPEND _sicnu_vendor_cmake_prefix "${SICNU_VENDOR_PREFIX}")
+  set(CMAKE_PREFIX_PATH "${_sicnu_vendor_cmake_prefix}" CACHE STRING "" FORCE)
+  set(_sicnu_vendor_find_root "${CMAKE_FIND_ROOT_PATH}")
+  list(REMOVE_ITEM _sicnu_vendor_find_root "${SICNU_VENDOR_PREFIX}")
+  list(PREPEND _sicnu_vendor_find_root "${SICNU_VENDOR_PREFIX}")
+  set(CMAKE_FIND_ROOT_PATH "${_sicnu_vendor_find_root}" CACHE STRING "" FORCE)
+
+  set(_sicnu_vendor_pkg_config_dir "${SICNU_VENDOR_PREFIX}/lib/pkgconfig")
+  if(WIN32)
+    set(_sicnu_vendor_pkg_config_sep ";")
+    set(_sicnu_vendor_pkg_config_entries "$ENV{PKG_CONFIG_PATH}")
+  else()
+    set(_sicnu_vendor_pkg_config_sep ":")
+    string(REPLACE ":" ";" _sicnu_vendor_pkg_config_entries "$ENV{PKG_CONFIG_PATH}")
+  endif()
+  list(FIND _sicnu_vendor_pkg_config_entries "${_sicnu_vendor_pkg_config_dir}" _sicnu_vendor_pkg_config_index)
+  if(_sicnu_vendor_pkg_config_index EQUAL -1)
+    if("$ENV{PKG_CONFIG_PATH}" STREQUAL "")
+      set(ENV{PKG_CONFIG_PATH} "${_sicnu_vendor_pkg_config_dir}")
+    else()
+      set(ENV{PKG_CONFIG_PATH} "${_sicnu_vendor_pkg_config_dir}${_sicnu_vendor_pkg_config_sep}$ENV{PKG_CONFIG_PATH}")
+    endif()
+  endif()
+  unset(_sicnu_vendor_cmake_prefix)
+  unset(_sicnu_vendor_find_root)
+  unset(_sicnu_vendor_pkg_config_dir)
+  unset(_sicnu_vendor_pkg_config_sep)
+  unset(_sicnu_vendor_pkg_config_entries)
+  unset(_sicnu_vendor_pkg_config_index)
 
   # Point find_package(CONFIG) at the vendored layouts without forcing cache
   # entries: a stale forced *_DIR outlives the vendored tree and poisons later

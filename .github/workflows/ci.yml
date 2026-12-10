@@ -335,7 +335,12 @@ jobs:
         # Even two-way FAST ran within two minutes of the 360-minute runner
         # limit (run 45291316010). Use three FAST slots, honor CTest RUN_SERIAL,
         # and leave slow benchmarks the whole runner.
-        # LONG_RUN remains the dedicated session documented in TEST_INFRA.md.
+        # LONG_RUN suites run only on demand: no CI lane selects them (every
+        # lane here excludes the label) and TEST_INFRA.md documents no such
+        # session. The LONG_RUN registrations are test_mlops9_scale[longrun],
+        # test_python_agent_gui_delivery and test_pi_p4_real_model; run them
+        # manually with `ctest --test-dir build -L LONG_RUN -j1` when a
+        # full-scale session is needed.
         run: |
           status=0
           ctest --test-dir build-sanitizer -LE "SLOW|LONG_RUN|tier=platform" -j3 --output-on-failure || status=1
@@ -382,7 +387,6 @@ jobs:
         shell: pwsh
         run: |
           Get-PSDrive C | Select-Object Used,Free
-          foreach ($p in @("C:\Android", "C:\Program Files\dotnet", "C:\Program Files (x86)\Android", "$env:AGENT_TOOLSDIRECTORY\..\..")) { if (Test-Path $p) { echo "keep $p" } }
           # Aggressive but safe on GH runners: drop large preinstalled SDKs.
           if (Test-Path "C:\Android") { Remove-Item -Recurse -Force "C:\Android" }
           if (Test-Path "C:\Program Files\dotnet") { Remove-Item -Recurse -Force "C:\Program Files\dotnet" }
@@ -458,7 +462,6 @@ jobs:
         shell: pwsh
         run: |
           Get-PSDrive C | Select-Object Used,Free
-          foreach ($p in @("C:\Android", "C:\Program Files\dotnet", "C:\Program Files (x86)\Android", "$env:AGENT_TOOLSDIRECTORY\..\..")) { if (Test-Path $p) { echo "keep $p" } }
           if (Test-Path "C:\Android") { Remove-Item -Recurse -Force "C:\Android" }
           if (Test-Path "C:\Program Files\dotnet") { Remove-Item -Recurse -Force "C:\Program Files\dotnet" }
           $haskell = Get-ChildItem "C:\ghcup" -ErrorAction SilentlyContinue; if ($haskell) { Remove-Item -Recurse -Force "C:\ghcup" }

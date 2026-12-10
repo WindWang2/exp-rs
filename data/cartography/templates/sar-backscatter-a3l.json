@@ -3,7 +3,7 @@
   "version": 1,
   "facets": {"tasks": ["sar"], "medium": "a3", "purpose": "analysis"},
   "extends": "sar-backscatter-a4l",
-  "description": "SAR backscatter (dB) continuous map with dB colorbar and histogram.",
+  "description": "SAR backscatter (dB) continuous map with legend and histogram.",
   "page": {
     "width_mm": 420,
     "height_mm": 297
@@ -36,7 +36,7 @@
         338.0,
         30.0,
         70.0,
-        231.0
+        94.0
       ],
       "content": {
         "title": "图例"
@@ -71,6 +71,39 @@
         300.0,
         8
       ]
+    },
+    {
+      "role": "chart.distribution",
+      "accepts": "charts",
+      "rect_mm": [
+        338.0,
+        130.0,
+        70.0,
+        44.0
+      ],
+      "content": {
+        "chart": {
+          "kind": "histogram",
+          "binding": {
+            "mode": "inline",
+            "data": [
+              {
+                "label": "-1",
+                "value": 2
+              },
+              {
+                "label": "0",
+                "value": 9
+              },
+              {
+                "label": "+1",
+                "value": 3
+              }
+            ]
+          }
+        },
+        "title": "σ° 分布"
+      }
     }
   ]
 }

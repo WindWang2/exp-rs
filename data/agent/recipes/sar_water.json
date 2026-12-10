@@ -67,11 +67,6 @@
     "from_step": "water",
     "renderer_hint": "categorized"
   },
-  "aliases": [
-    "harness.sar_water_lee",
-    "harness.sar_water_lee-sigma",
-    "harness.sar_water_refined-lee"
-  ],
   "presets": {
     "lee": {
       "description": "identical chain to canonical (alias preset)"

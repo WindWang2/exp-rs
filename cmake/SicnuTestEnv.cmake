@@ -1,5 +1,16 @@
 include_guard(GLOBAL)
 
+# ENVIRONMENT_MODIFICATION was introduced in CMake 3.22. The project floor is
+# lower, so every entry point which relies on that property must fail closed
+# instead of letting an older CTest silently ignore the harness injection.
+function(_sicnu_require_test_env_cmake_version)
+  if(CMAKE_VERSION VERSION_LESS 3.22)
+    message(FATAL_ERROR
+      "SicnuTestEnv requires CMake 3.22 or newer because test environment "
+      "injection uses ENVIRONMENT_MODIFICATION; upgrade CMake or disable tests")
+  endif()
+endfunction()
+
 # Test-harness environment for CTest (#730).
 #
 # Pins interpreter home, system library search, and Qt IM/plugin isolation so
@@ -49,6 +60,7 @@ function(sicnu_gdal_driver_path_snippet plugins_dir out)
 endfunction()
 
 function(sicnu_configure_test_harness_env)
+  _sicnu_require_test_env_cmake_version()
   set(_pythonhome "")
   if(Python_EXECUTABLE)
     execute_process(
@@ -275,6 +287,7 @@ endfunction()
 # Direct add_test() targets (not Catch-discovered). Catch tests get the same
 # mods via sicnu_register_test_env_applier at ctest include time.
 function(sicnu_set_test_env test_name)
+  _sicnu_require_test_env_cmake_version()
   if(NOT SICNU_TEST_ENV_MODS)
     return()
   endif()
@@ -286,6 +299,7 @@ endfunction()
 # the generated include is last in TEST_INCLUDE_FILES. Catch PRE_TEST files
 # register tests when ctest includes them; this file then stamps env on all.
 function(sicnu_register_test_env_applier)
+  _sicnu_require_test_env_cmake_version()
   set(_file "${CMAKE_CURRENT_BINARY_DIR}/SicnuApplyTestEnv.cmake")
   set(_body "")
   string(APPEND _body

@@ -6,7 +6,7 @@ export const PROTOCOL = "sicnu.pi/1";
 export const LIMITS = Object.freeze({
   frameBytes: 2 * 1024 * 1024, promptBytes: 64 * 1024,
   argumentsBytes: 1024 * 1024, resultBytes: 512 * 1024,
-  pending: 16, modelRequests: 16, toolAttempts: 32,
+  pending: 1, modelRequests: 16, toolAttempts: 32,
   totalTokens: 131072, outputTokens: 16384,
   modelIdleMs: 120000, executionMs: 15 * 60 * 1000,
 });
@@ -379,7 +379,7 @@ export class PrivateSession {
     const tool = this.#tools.find((entry) => entry.canonicalId === canonicalId);
     if (!tool || run.calls.has(callId) || !object(args)) throw new ProtocolError("INVALID_TOOL_CALL");
     jsonBytes(args, LIMITS.argumentsBytes);
-    if (run.pending.size >= LIMITS.pending || run.pending.size !== 0) throw new ProtocolError("TOOL_CONCURRENCY");
+    if (run.pending.size >= LIMITS.pending) throw new ProtocolError("TOOL_CONCURRENCY");
     signal?.throwIfAborted();
     run.calls.add(callId);
     return new Promise((resolve, reject) => {

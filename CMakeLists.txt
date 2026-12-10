@@ -29,9 +29,12 @@ else()
     # compiles through a wrapper that raises the soft stack limit — see
     # cmake/raise-compiler-stack.sh. No-op for other compilers.
     if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU"
-       AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 16
-       AND NOT CMAKE_CXX_COMPILER_LAUNCHER)
-        set(CMAKE_CXX_COMPILER_LAUNCHER "${CMAKE_SOURCE_DIR}/cmake/raise-compiler-stack.sh")
+       AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 16)
+        if(CMAKE_CXX_COMPILER_LAUNCHER)
+            set(CMAKE_CXX_COMPILER_LAUNCHER "${CMAKE_SOURCE_DIR}/cmake/raise-compiler-stack.sh;${CMAKE_CXX_COMPILER_LAUNCHER}")
+        else()
+            set(CMAKE_CXX_COMPILER_LAUNCHER "${CMAKE_SOURCE_DIR}/cmake/raise-compiler-stack.sh")
+        endif()
     endif()
     option(ENABLE_LTO "Enable Link-Time Optimization for Release builds" OFF)
 
@@ -60,7 +63,10 @@ set(CPACK_PACKAGE_VERSION_MINOR 0)
 set(CPACK_PACKAGE_VERSION_PATCH 0)
 set(COMPLETE_VERSION "${CPACK_PACKAGE_VERSION_MAJOR}.${CPACK_PACKAGE_VERSION_MINOR}.${CPACK_PACKAGE_VERSION_PATCH}")
 option(SICNU_ENABLE_PACKAGING "Enable CPack install-tree archives" OFF)
-option(ENABLE_LOCAL_BUILD_SHORTCUTS "Skip git version detection for faster local builds" ON)
+option(ENABLE_LOCAL_BUILD_SHORTCUTS "Skip git version detection for faster local builds" OFF)
+if(SICNU_ENABLE_PACKAGING AND ENABLE_LOCAL_BUILD_SHORTCUTS)
+  set(ENABLE_LOCAL_BUILD_SHORTCUTS OFF CACHE BOOL "Skip git version detection for faster local builds" FORCE)
+endif()
 CREATE_QGSVERSION()
 
 # Teaching-lab build profile (D10): -DSICNU_LAB_PROFILE=ON drops optional
@@ -95,7 +101,7 @@ endif()
 # too old for this codebase).
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets Concurrent Network Svg Xml Sql Multimedia
                                        MultimediaWidgets Qml QuickWidgets SvgWidgets UiTools
-                                       Core5Compat Test)
+                                       Core5Compat Test LinguistTools)
 qt_standard_project_setup(REQUIRES 6.8)
 sicnu_dep_note(Qt6 FOUND_VERSION "${Qt6_VERSION}" MODE config PATH "${Qt6_DIR}")
 
@@ -132,7 +138,7 @@ sicnu_require_dependency(EXPAT)
 sicnu_require_dependency(SQLite3)
 sicnu_require_dependency(ZLIB)
 sicnu_require_dependency(LibZip)
-option(WITH_EPT "" ON)
+option(WITH_EPT "Build EPT point-cloud support" ON)
 # ZSTD is only required for point cloud support (WITH_EPT)
 if(WITH_EPT)
     sicnu_require_dependency(ZSTD)
@@ -155,7 +161,11 @@ else()
 endif()
 sicnu_dep_note(Protobuf FOUND_VERSION "${Protobuf_VERSION}" MODE "${SICNU_PROTOBUF_MODE}" PATH "${Protobuf_DIR}")
 find_package(Qt6Keychain QUIET)
-sicnu_dep_note(Qt6Keychain FOUND_VERSION "" MODE "config" PATH "${Qt6Keychain_DIR}")
+if(Qt6Keychain_FOUND)
+    sicnu_dep_note(Qt6Keychain FOUND_VERSION "" MODE "config" PATH "${Qt6Keychain_DIR}")
+else()
+    sicnu_dep_note(Qt6Keychain MODE "absent" PATH "")
+endif()
 # PCRE2 and CURL are transitive dependencies (glib, Qt6, GDAL)
 find_library(PCRE2_16 pcre2-16 REQUIRED)
 find_library(PCRE2_8 pcre2-8 REQUIRED)
@@ -187,7 +197,8 @@ if(NOT OpenCV_DIR OR OpenCV_DIR STREQUAL "OpenCV_DIR-NOTFOUND")
 endif()
 
 # OpenCV 5 renamed cmake components: features2d→features, calib3d→calib.
-# Version pin 4.5 is incompatible with OpenCV 5's package version check.
+# OpenCV 4/5 use different component names; do not pin a version here because
+# OpenCV 5 rejects the historical 4.5 package-version constraint.
 find_package(OpenCV QUIET COMPONENTS core imgproc ml features calib dnn)
 if(NOT OpenCV_FOUND)
     find_package(OpenCV QUIET COMPONENTS core features2d imgproc calib3d ml dnn)
@@ -214,12 +225,10 @@ include(FetchContent)
 include(${CMAKE_CURRENT_LIST_DIR}/cmake/FindQCA.cmake OPTIONAL)
 if(QCA_FOUND)
   include_directories(SYSTEM ${QCA_INCLUDE_DIR} ${QCA_INCLUDE_DIR}/QtCrypto)
-elseif(UNIX)
-  include_directories(SYSTEM /usr/include/qt6/Qca-qt6/QtCrypto)
 endif()
 
 # Internal nlohmann_json: create interface target for vendored header
-option(WITH_INTERNAL_NLOHMANN_JSON "" ON)
+option(WITH_INTERNAL_NLOHMANN_JSON "Use the vendored nlohmann/json headers" ON)
 if(WITH_INTERNAL_NLOHMANN_JSON)
   include_directories(SYSTEM ${CMAKE_SOURCE_DIR}/external/nlohmann)
   add_library(nlohmann_json INTERFACE)
@@ -229,15 +238,14 @@ else()
 endif()
 
 # Internal spatialindex
-option(WITH_INTERNAL_SPATIALINDEX "" ON)
+option(WITH_INTERNAL_SPATIALINDEX "Use the vendored spatialindex headers" ON)
 if(WITH_INTERNAL_SPATIALINDEX)
   set(SPATIALINDEX_INCLUDE_DIR ${CMAKE_SOURCE_DIR}/external/spatialindex/include)
   include_directories(SYSTEM ${SPATIALINDEX_INCLUDE_DIR})
 endif()
 
 # --- qgsconfig.h: all optional features OFF for P0 ---
-# SICNU_GEO_RS: P3 — enable HAVE_GUI so core exposes authMethodEditWidget etc.
-set(HAVE_GUI TRUE)
+# SICNU_GEO_RS: P3 — HAVE_GUI is set after WITH_GUI is declared below.
 set(RELEASE_NAME "SICNU GEO RS")
 set(QGIS_VERSION_INT 10000)
 set(QGIS_PLUGIN_SUBDIR "plugins")
@@ -276,35 +284,41 @@ elseif(UNIX)
 endif()
 
 # --- P0 options: disable optional features, use vendored deps ---
-option(ENABLE_UNITY_BUILDS "" OFF)
-option(WITH_INTERNAL_MESHOPTIMIZER "" ON)
-option(WITH_VECTORTILE "" ON)
-option(WITH_SFCGAL "" OFF)
-option(USE_PRECOMPILED_HEADERS "" ON)
-option(WITH_PDAL "" OFF)
-option(WITH_COPC "" ON)
-option(WITH_POSTGRESQL "" OFF)
-option(WITH_SPATIALITE "" OFF)
-option(WITH_ORACLE "" OFF)
-option(WITH_HANA "" OFF)
-option(WITH_MESH_EXTRAS "" OFF)
-option(WITH_OPENCL "" OFF)
-option(WITH_3D "" OFF)
+option(ENABLE_UNITY_BUILDS "Enable CMake unity builds" OFF)
+option(WITH_INTERNAL_MESHOPTIMIZER "Use the vendored meshOptimizer library" ON)
+option(WITH_VECTORTILE "Build vector-tile support" ON)
+option(WITH_SFCGAL "Enable SFCGAL geometry backend" OFF)
+option(USE_PRECOMPILED_HEADERS "Use precompiled headers where supported" ON)
+option(WITH_PDAL "Enable PDAL point-cloud support" OFF)
+option(WITH_COPC "Build COPC point-cloud support" ON)
+option(WITH_POSTGRESQL "Enable PostgreSQL provider support" OFF)
+option(WITH_SPATIALITE "Enable SpatiaLite provider support" OFF)
+option(WITH_ORACLE "Enable Oracle provider support" OFF)
+option(WITH_HANA "Enable SAP HANA provider support" OFF)
+option(WITH_MESH_EXTRAS "Enable additional mesh processing features" OFF)
+option(WITH_OPENCL "Enable OpenCL acceleration support" OFF)
+option(WITH_3D "Build QGIS 3D support" OFF)
 # Declared once here; the P3 GUI-options block below must not repeat it —
 # CMake ignores a second option() and the duplicate only drifts (#1626).
-option(WITH_QTWEBENGINE "" OFF)
-option(WITH_GRASS "" OFF)
+option(WITH_QTWEBENGINE "Enable Qt WebEngine dependent features" OFF)
+option(WITH_GRASS "Enable GRASS integration" OFF)
 # The vendored QGIS subset omits provider plugins by default. Build the
 # upstream QGIS 4.0.2 WMS provider core directly into qgis_core so WMS, WMTS,
 # XYZ and TMS raster layers are available without a runtime plugin download.
 # It uses only dependencies already required by qgis_core (Qt Network/Xml,
 # GDAL and QGIS core); its GPL-2.0-or-later license matches QGIS core.
 option(WITH_WMS "Build the QGIS WMS/WMTS/XYZ raster provider into qgis_core" ON)
-option(WITH_SERVER "" OFF)
-option(WITH_GUI "" ON)
-option(WITH_ANALYSIS "" OFF)
-option(WITH_BINDINGS "" OFF)
-option(WITH_AUTH "" ON)
+option(WITH_SERVER "Build QGIS server components" OFF)
+option(WITH_GUI "Build the Qt GUI library and desktop application" ON)
+if(WITH_GUI)
+  set(HAVE_GUI TRUE)
+endif()
+option(WITH_ANALYSIS "Build additional QGIS analysis components" OFF)
+option(WITH_BINDINGS "Build language bindings" OFF)
+option(WITH_AUTH "Build authentication framework support" ON)
+if(WITH_AUTH AND NOT QCA_FOUND)
+  message(FATAL_ERROR "WITH_AUTH requires QCA (Qt Cryptographic Architecture, libqca-qt6-dev). Install QCA or configure with -DWITH_AUTH=OFF; silently using a hard-coded include path hides the missing dependency until compile time.")
+endif()
 if(WITH_AUTH)
   set(HAVE_AUTH TRUE)
 endif()
@@ -318,7 +332,7 @@ if(WITH_WMS)
   set(HAVE_WMS TRUE)
   message(STATUS "QGIS WMS provider enabled (WMS/WMTS/XYZ/TMS, static in qgis_core)")
 endif()
-option(ENABLE_TESTS "" ON)
+option(ENABLE_TESTS "Build and register the test suite" ON)
 if(ENABLE_TESTS AND NOT WITH_WMS)
   message(FATAL_ERROR "ENABLE_TESTS requires WITH_WMS: test_remote_map_display asserts that the wms provider is registered")
 endif()
@@ -359,10 +373,8 @@ if(ENABLE_SANITIZERS)
             set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,--allow-shlib-undefined")
         endif()
     endif()
-    # Disable LeakSanitizer: QGIS uses intentional singleton patterns (QgsExpression
-    # function registry, QgsNumericFormatRegistry, Qt/GDAL driver allocations) that
-    # live for the process lifetime and are reported as leaks. These are not bugs.
-    set(ENV{LSAN_OPTIONS} "detect_leaks=0")
+    # LeakSanitizer suppression for test execution is configured in SicnuTestEnv;
+    # a configure-time ENV assignment would not propagate to ctest.
 endif()
 
 # Release optimization flags. ENABLE_LTO is declared once above (NOT MSVC
@@ -375,9 +387,9 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")
     endif()
 endif()
 
-option(WITH_DRACO "" OFF)
-option(WITH_INTERNAL_POLY2TRI "" ON)
-option(WITH_INTERNAL_LAZPERF "" ON)
+option(WITH_DRACO "Enable Draco geometry compression support" OFF)
+option(WITH_INTERNAL_POLY2TRI "Use the vendored poly2tri library" ON)
+option(WITH_INTERNAL_LAZPERF "Use the vendored laz-perf library" ON)
 if(WITH_INTERNAL_LAZPERF)
   include_directories(SYSTEM ${CMAKE_SOURCE_DIR}/external/lazperf)
 endif()
@@ -731,7 +743,14 @@ if(JSONCPP_INCLUDE_DIRS)
   # jsoncpp themselves (e.g. sicnu_python_isolated).
   include_directories(SYSTEM ${JSONCPP_INCLUDE_DIRS})
 endif()
-sicnu_dep_note(jsoncpp MODE "config" PATH "${JSONCPP_INCLUDE_DIRS}")
+if(NOT TARGET jsoncpp AND NOT JSONCPP_LIBRARIES)
+  message(FATAL_ERROR "jsoncpp not found: install libjsoncpp-dev or set jsoncpp_DIR; configure must fail here instead of at the first <json/json.h> compile")
+endif()
+if(TARGET jsoncpp OR JSONCPP_LIBRARIES)
+  sicnu_dep_note(jsoncpp MODE "config" PATH "${JSONCPP_INCLUDE_DIRS}")
+else()
+  sicnu_dep_note(jsoncpp MODE "absent" PATH "")
+endif()
 
 # ─── Portable feature probes: COMPILE CHECKS, never version guesses ─────────
 # #1108's lesson: version-range ifdefs guessed the GDAL 3.8.4 API wrong (the
@@ -873,13 +892,15 @@ add_subdirectory(src/app/georeferencer)
 add_subdirectory(src/app/classification)
 add_subdirectory(src/app/obia)
 # SICNU_GEO_RS: P3 GUI options — disable optional deps not installed on this system
-option(WITH_QWTPOLAR      "" OFF)
-option(WITH_QSCINTILLA    "" OFF)
-option(WITH_QTGAMEPAD     "" OFF)
-option(WITH_QUICK         "" OFF)
+option(WITH_QWTPOLAR "Enable QwtPolar dependent widgets" OFF)
+option(WITH_QSCINTILLA "Enable QScintilla dependent widgets" OFF)
+option(WITH_QTGAMEPAD "Enable Qt Gamepad integration" OFF)
+option(WITH_QUICK "Enable Qt Quick/QML dependent features" OFF)
 add_subdirectory(src/ui)
 add_subdirectory(src/native)
-add_subdirectory(src/gui)
+if(WITH_GUI)
+  add_subdirectory(src/gui)
+endif()
 add_subdirectory(src/processing)
 # Study → ExecutionPlane adapter (RS14-07): thin opt-in bridge leaf; must
 # follow src/processing because it links the sicnu_task_center target defined
@@ -957,12 +978,12 @@ add_subdirectory(src/python/sdk)
 # ExpRS Developer Platform public SDK (plugin infrastructure + install/export)
 add_subdirectory(src/sdk)
 # Headless CLI pipeline executor (depends on sicnu_operators)
-if(TARGET sicnu_operators)
-  add_subdirectory(src/cli)
+add_subdirectory(src/cli)
+if(WITH_GUI)
+  add_subdirectory(src/app)
 endif()
-add_subdirectory(src/app)
 # Agent Ops Control Center UI + Qt benchmark store writer (after app/Qt).
-if(TARGET sicnu_experiment AND TARGET Qt6::Widgets)
+if(WITH_GUI)
   add_subdirectory(src/app/agent_ops)
 endif()
 # Lab Sample Data Foundry (D1) + offline classroom bundle (D7): standalone
@@ -1006,7 +1027,6 @@ endif()
 # maintenance target (sicnu_i18n_update) so ordinary builds never rewrite a
 # tracked source file.
 # =============================================================================
-find_package(Qt6 REQUIRED COMPONENTS LinguistTools)
 set(SICNU_ZH_CN_TS "${CMAKE_SOURCE_DIR}/resources/translations/sicnu_zh_CN.ts")
 set(SICNU_ZH_CN_QM_DIR "${CMAKE_BINARY_DIR}/resources/translations")
 set(SICNU_ZH_CN_QM "${SICNU_ZH_CN_QM_DIR}/sicnu_zh_CN.qm")

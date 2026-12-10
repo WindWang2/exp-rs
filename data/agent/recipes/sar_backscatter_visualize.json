@@ -9,7 +9,7 @@
   "sensors": [
     "sentinel-1"
   ],
-  "description": "Calibrate -> speckle -> dB conversion via log-ratio against a constant? No: direct backscatter product for visualization.",
+  "description": "Calibrate the SAR scene, apply refined-Lee speckle filtering, and render the direct backscatter product for visualization.",
   "slots": [
     {
       "name": "primary",

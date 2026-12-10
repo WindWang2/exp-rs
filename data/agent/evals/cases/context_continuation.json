@@ -1,9 +1,9 @@
 {
   "cases": [
     {
-      "case_id": "context/understand-feeds-context-then-stales",
+      "case_id": "context/understand-feeds-context-then-caches",
       "category": "context_continuation",
-      "description": "A inspected dataset lands in typed context; rewriting the file marks the context stale",
+      "description": "An inspected dataset lands in typed context; a repeated request uses the cache",
       "fixture": {
         "kind": "raster", "width": 8, "height": 8,
         "bands": ["red", "nir"], "nodata": -9999.0

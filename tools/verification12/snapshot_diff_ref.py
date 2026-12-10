@@ -7,10 +7,15 @@ Why this exists: src/contracts/snapshot_diff.cpp is *code I wrote*, so a test
 that calls it and asserts against its own output proves nothing about whether
 the classification rules are right. This reference is written from the
 specification in the header (identity = (kind,id) for nodes, (kind,from,to)
-for edges, operatorId for census entries; `origin` is payload), independently
-of the C++ control flow. Agreement between the two, on the real committed
-snapshot versus a live generation, is the evidence that the rules are
-implemented as specified.
+for edges, operatorId for census entries; every non-identity member is
+payload, flattened field-by-field), independently of the C++ control flow.
+Agreement between the two is the evidence that the rules are implemented as
+specified — and that agreement is no longer a hope: the regression suite
+tests/test_buildci_swarm_w6b_06.cpp executes this script on synthetic drift
+fixtures and pins its output byte-for-byte to the contract the C++
+implementation is specified to produce, so the two cannot silently drift
+apart again. (Pre-regression this file compared only the `origin` member,
+missing every other semantic attribute the snapshots exist to gate.)
 
 Also used to produce the attribution table for the PR body.
 """
@@ -18,7 +23,6 @@ from __future__ import annotations
 
 import json
 import sys
-from collections import OrderedDict
 
 GRAPH_SCHEMA = "exp.contract.graph.v1"
 CENSUS_SCHEMA = "exp.determinism_census.v1"
@@ -26,58 +30,102 @@ CENSUS_SCHEMA = "exp.determinism_census.v1"
 CHANGE_RANK = {"added": 0, "removed": 1, "changed": 2}
 
 
+def _canonical(value):
+    """Inline canonical JSON rendering, mirroring canonicalJsonInline() in the
+    C++ implementation: compact separators, UTF-8 emitted directly. Arrays
+    are ordered payloads and render as one value rather than pretending
+    numeric positions are stable semantic field names."""
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
 def _s(obj, key):
-    v = obj.get(key, "")
+    """Mirror stringOr(): a missing member (or non-object element) reads as
+    ""; strings pass through; non-string payloads (e.g. a numeric attribute)
+    render through the canonical writer so the report stays comparable
+    across types."""
+    if not isinstance(obj, dict) or key not in obj:
+        return ""
+    v = obj[key]
     if isinstance(v, str):
         return v
-    if v is None:
-        return ""
-    return json.dumps(v, ensure_ascii=False, separators=(",", ":"))
+    return _canonical(v)
 
 
-def _index_nodes(nodes):
-    """identity (kind,id) -> (kind, readable_id, origin)
+def _flatten(value, path, out):
+    """Mirror flattenJsonValue(): non-empty objects recurse member by member
+    in sorted-name order; arrays, scalars and empty objects render as one
+    canonical inline value."""
+    if isinstance(value, dict) and len(value) > 0:
+        for name in sorted(value.keys()):
+            _flatten(value[name], name if not path else path + "." + name, out)
+        return
+    out[path] = _canonical(value)
 
-    The readable id is the bare node id: the report already carries `kind` in
-    its own column, so prefixing it would print e.g.
-    `capability_entry capability_entry/benchmark:compare`.
-    """
-    out = OrderedDict()
-    for n in nodes:
-        key = (_s(n, "kind"), _s(n, "id"))
-        out.setdefault(key, (_s(n, "kind"), _s(n, "id"), _s(n, "origin")))
+
+def _payload_fields(value, identity_members):
+    """Mirror payloadFields(): identity members omitted, every other member
+    flattened into field-path -> canonical rendering. Comparing only
+    `origin` would miss every semantic attribute the snapshots exist to
+    gate."""
+    out = {}
+    if not isinstance(value, dict):
+        return out
+    for name in sorted(value.keys()):
+        if name in identity_members:
+            continue
+        _flatten(value[name], name, out)
     return out
 
 
-def _index_edges(edges):
-    """identity (kind,from,to) -> (kind, readable_id, origin)"""
-    out = OrderedDict()
-    for e in edges:
-        key = (_s(e, "kind"), _s(e, "from"), _s(e, "to"))
-        readable = f"{_s(e, 'kind')} {_s(e, 'from')} -> {_s(e, 'to')}"
-        out.setdefault(key, ("edge", readable, _s(e, "origin")))
+def _index(elements, key_fn, kind_fn, id_fn, identity_members):
+    """Mirror indexElements(): first occurrence wins, so a duplicate id
+    cannot silently overwrite a real element (duplicate nodes are already
+    a graph finding, reported elsewhere)."""
+    out = {}
+    for v in elements:
+        key = key_fn(v)
+        if key not in out:
+            out[key] = (kind_fn(v), id_fn(v), _payload_fields(v, identity_members))
     return out
 
 
-def _index_entries(entries):
-    """identity operatorId -> (kind, operatorId, origin)"""
-    out = OrderedDict()
-    for e in entries:
-        key = _s(e, "operatorId")
-        out.setdefault(key, ("entry", key, _s(e, "origin")))
-    return out
+def _node_key(n):
+    return (_s(n, "kind"), _s(n, "id"))
+
+
+def _edge_key(e):
+    return (_s(e, "kind"), _s(e, "from"), _s(e, "to"))
+
+
+def _edge_id(e):
+    return f"{_s(e, 'kind')} {_s(e, 'from')} -> {_s(e, 'to')}"
+
+
+def _entry_key(e):
+    return (_s(e, "operatorId"),)
 
 
 def _diff_sets(rec, live, lines):
-    for key, (kind, rid, origin) in rec.items():
+    """Mirror diffElementSets(). Iteration is sorted so the pre-sort line
+    order is deterministic; the final ordering is pinned by the stable
+    (change, kind, id) sort in diff()."""
+    for key in sorted(rec.keys()):
+        kind, rid, rec_fields = rec[key]
         cur = live.get(key)
         if cur is None:
             lines.append({"change": "removed", "kind": kind, "id": rid})
-        elif cur[2] != origin:
+            continue
+        live_fields = cur[2]
+        for field in sorted(set(rec_fields) | set(live_fields)):
+            before = rec_fields.get(field, "<absent>")
+            after = live_fields.get(field, "<absent>")
+            if before == after:
+                continue
             lines.append({"change": "changed", "kind": kind, "id": rid,
-                          "field": "origin", "before": origin, "after": cur[2]})
-    for key, (kind, rid, _origin) in live.items():
+                          "field": field, "before": before, "after": after})
+    for key in sorted(live.keys()):
         if key not in rec:
+            kind, rid, _fields = live[key]
             lines.append({"change": "added", "kind": kind, "id": rid})
 
 
@@ -85,9 +133,9 @@ def diff(recorded, live):
     """Return dict(schema, schemaMismatch, lines[]) — mirrors the C++ API."""
     rs, ls = _s(recorded, "schema"), _s(live, "schema")
     if not rs:
-        raise ValueError("recorded document carries no schema member")
+        raise ValueError("recorded document carries no `schema` member")
     if not ls:
-        raise ValueError("live document carries no schema member")
+        raise ValueError("live document carries no `schema` member")
     if rs != ls:
         return {"schema": rs, "schemaMismatch": True, "lines": []}
 
@@ -96,28 +144,48 @@ def diff(recorded, live):
         if not all(isinstance(recorded.get(k), list) for k in ("nodes", "edges")) or \
            not all(isinstance(live.get(k), list) for k in ("nodes", "edges")):
             raise ValueError(f"document does not match schema {rs}")
-        _diff_sets(_index_nodes(recorded["nodes"]),
-                   _index_nodes(live["nodes"]), lines)
-        _diff_sets(_index_edges(recorded["edges"]),
-                   _index_edges(live["edges"]), lines)
+        node_identity = {"id", "kind"}
+        _diff_sets(
+            _index(recorded["nodes"], _node_key,
+                   lambda n: _s(n, "kind"), lambda n: _s(n, "id"), node_identity),
+            _index(live["nodes"], _node_key,
+                   lambda n: _s(n, "kind"), lambda n: _s(n, "id"), node_identity),
+            lines)
+        edge_identity = {"kind", "from", "to"}
+        _diff_sets(
+            _index(recorded["edges"], _edge_key,
+                   lambda e: "edge", _edge_id, edge_identity),
+            _index(live["edges"], _edge_key,
+                   lambda e: "edge", _edge_id, edge_identity),
+            lines)
     elif rs == CENSUS_SCHEMA:
         if not isinstance(recorded.get("entries"), list) or \
            not isinstance(live.get("entries"), list):
             raise ValueError(f"document does not match schema {rs}")
-        _diff_sets(_index_entries(recorded["entries"]),
-                   _index_entries(live["entries"]), lines)
+        entry_identity = {"operatorId"}
+        _diff_sets(
+            _index(recorded["entries"], _entry_key,
+                   lambda e: "entry", lambda e: _s(e, "operatorId"), entry_identity),
+            _index(live["entries"], _entry_key,
+                   lambda e: "entry", lambda e: _s(e, "operatorId"), entry_identity),
+            lines)
     else:
         raise ValueError(f"unrecognized snapshot schema: {rs}")
 
+    # Stable ordering by change class, then kind, then id — mirrors
+    # sortLines() so the report does not depend on traversal order.
     lines.sort(key=lambda l: (CHANGE_RANK.get(l["change"], 9),
                               l.get("kind", ""), l.get("id", "")))
     return {"schema": rs, "schemaMismatch": False, "lines": lines}
 
 
 def format_report(rep):
+    """Mirror formatSnapshotDiff() byte for byte."""
     out = [f"snapshot schema: {rep['schema']}"]
     if rep["schemaMismatch"]:
-        out.append("!! SCHEMA MISMATCH — regenerate and review.")
+        out.append("!! SCHEMA MISMATCH — the recorded and live documents do not")
+        out.append("   describe the same contract surface. This is not a small")
+        out.append("   drift; regenerate and review before proceeding.")
         return "\n".join(out)
     if not rep["lines"]:
         out.append("no element differences")

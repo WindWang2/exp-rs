@@ -40,11 +40,7 @@
         "output": "$outputs.pca"
       },
       "verification": "raster",
-      "when_param": "pca",
-      "params_when_skipped": {
-        "input": "$outputs.normalized",
-        "output": "$outputs.pca"
-      }
+      "when_param": "pca"
     }
   ],
   "outputs": [

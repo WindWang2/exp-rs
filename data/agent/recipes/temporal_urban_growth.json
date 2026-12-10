@@ -12,7 +12,7 @@
     "landsat-9",
     "modis"
   ],
-  "description": "NDBI series -> trend -> breakpoint confirmation of expansion events.",
+  "description": "Build an NDBI time series and derive its trend for urban-expansion analysis.",
   "slots": [
     {
       "name": "collection",

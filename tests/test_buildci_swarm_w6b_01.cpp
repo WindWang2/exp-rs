@@ -1,0 +1,427 @@
+// Source-contract regression checks for issue-sweep cluster W6b-01.
+//
+// These tests intentionally inspect the JSON data artifacts as data.  The
+// sweep brief forbids production-code changes in this cluster, so each case
+// pins the owned artifact contract that was repaired (or the cross-file part
+// that this cluster could repair) without requiring the application runtime.
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
+#include <QString>
+#include <QStringList>
+
+#ifndef CMAKE_SOURCE_DIR
+#define CMAKE_SOURCE_DIR "."
+#endif
+
+namespace {
+
+QString repoPath( const char *relative )
+{
+  return QString::fromUtf8( CMAKE_SOURCE_DIR ) + QLatin1Char( '/' ) + QString::fromUtf8( relative );
+}
+
+QJsonDocument readJson( const char *relative )
+{
+  QFile file( repoPath( relative ) );
+  if ( !file.open( QIODevice::ReadOnly ) )
+    return QJsonDocument();
+  QJsonParseError error;
+  const QJsonDocument doc = QJsonDocument::fromJson( file.readAll(), &error );
+  return error.error == QJsonParseError::NoError ? doc : QJsonDocument();
+}
+
+QJsonObject objectAt( const QJsonDocument &doc )
+{
+  return doc.isObject() ? doc.object() : QJsonObject();
+}
+
+QJsonArray arrayValue( const QJsonObject &object, const QString &key )
+{
+  return object.value( key ).toArray();
+}
+
+QStringList stringList( const QJsonArray &array )
+{
+  QStringList out;
+  for ( const QJsonValue &value : array )
+    out << value.toString();
+  return out;
+}
+
+QJsonObject objectById( const QJsonArray &array, const QString &id )
+{
+  for ( const QJsonValue &value : array )
+  {
+    const QJsonObject object = value.toObject();
+    if ( object.value( QStringLiteral( "id" ) ).toString() == id )
+      return object;
+  }
+  return QJsonObject();
+}
+
+QJsonObject taskById( const QJsonObject &bench, const QString &id )
+{
+  return objectById( bench.value( QStringLiteral( "tasks" ) ).toArray(), id );
+}
+
+QJsonObject slotByRole( const QJsonObject &tmpl, const QString &role )
+{
+  const QJsonArray slotArray = tmpl.value( QStringLiteral( "slots" ) ).toArray();
+  for ( const QJsonValue &value : slotArray )
+  {
+    const QJsonObject slot = value.toObject();
+    if ( slot.value( QStringLiteral( "role" ) ).toString() == role )
+      return slot;
+  }
+  return QJsonObject();
+}
+
+bool arrayHasString( const QJsonObject &object, const QString &key, const QString &needle )
+{
+  return stringList( object.value( key ).toArray() ).contains( needle );
+}
+
+} // namespace
+
+TEST_CASE( "w6b01 bench wording and suite arithmetic are honest", "[w6b01][bench]" )
+{
+  const QJsonObject ensemble = objectAt( readJson( "data/agent/bench/cases/classification-ensemble-transient.json" ) );
+  REQUIRE( !ensemble.isEmpty() );
+  CHECK( ensemble.value( QStringLiteral( "goal" ) ).toString().contains( QStringLiteral( "classification call" ) ) );
+  CHECK( !ensemble.value( QStringLiteral( "goal" ) ).toString().contains( QStringLiteral( "fusion call" ) ) );
+
+  const QJsonObject batch = objectAt( readJson( "data/agent/bench/cases/model-batch-explain.json" ) );
+  REQUIRE( !batch.isEmpty() );
+  CHECK( batch.value( QStringLiteral( "goal" ) ).toString().contains( QStringLiteral( "batch 32" ) ) );
+
+  const QJsonObject suite = objectAt( readJson( "data/agent/bench/suite.json" ) );
+  REQUIRE( !suite.isEmpty() );
+  CHECK( suite.value( QStringLiteral( "version" ) ).toString() == QStringLiteral( "1.1.1" ) );
+  const QString description = suite.value( QStringLiteral( "description" ) ).toString();
+  CHECK( description.contains( QStringLiteral( "20 goal-level" ) ) );
+  CHECK( description.contains( QStringLiteral( "24 suite entries" ) ) );
+  CHECK( description.contains( QStringLiteral( "4 recorded-trajectory replays" ) ) );
+  CHECK( arrayValue( suite, QStringLiteral( "cases" ) ).size() == 24 );
+}
+
+TEST_CASE( "w6b01 capability metadata no longer contradicts artifact kinds", "[w6b01][capabilities]" )
+{
+  const QJsonArray spectral = readJson( "data/agent/capabilities/spectral.json" ).array();
+  const QJsonObject spectralIndex = objectById( spectral, QStringLiteral( "rs:spectral_index" ) );
+  REQUIRE( !spectralIndex.isEmpty() );
+  bool foundNdwiVariant = false;
+  for ( const QJsonValue &variantValue : arrayValue( spectralIndex, QStringLiteral( "variants" ) ) )
+  {
+    const QJsonObject when = variantValue.toObject().value( QStringLiteral( "when" ) ).toObject();
+    const QStringList values = stringList( when.value( QStringLiteral( "values" ) ).toArray() );
+    if ( !values.contains( QStringLiteral( "NDWI" ) ) )
+      continue;
+    foundNdwiVariant = true;
+    CHECK( when.value( QStringLiteral( "param" ) ).toString() == QStringLiteral( "index" ) );
+    CHECK( !values.contains( QStringLiteral( "NDWI_MCFEETERS" ) ) );
+  }
+  REQUIRE( foundNdwiVariant );
+
+  const QJsonArray transforms = readJson( "data/agent/capabilities/spectral_transform.json" ).array();
+  for ( const QString id : { QStringLiteral( "rs:endmember_extraction" ), QStringLiteral( "rs:endmember_analysis" ) } )
+  {
+    const QJsonObject entry = objectById( transforms, id );
+    REQUIRE( !entry.isEmpty() );
+    CHECK( entry.value( QStringLiteral( "artifacts" ) ).toObject().value( QStringLiteral( "output" ) ).toObject()
+             .value( QStringLiteral( "kind" ) ).toString() == QStringLiteral( "table" ) );
+    CHECK( entry.value( QStringLiteral( "verification" ) ).toObject()
+             .value( QStringLiteral( "expected_kind" ) ).toString() == QStringLiteral( "table" ) );
+  }
+}
+
+TEST_CASE( "w6b01 eval cases assert the behavior their names advertise", "[w6b01][evals]" )
+{
+  const QJsonObject context = objectAt( readJson( "data/agent/evals/cases/context_continuation.json" ) );
+  REQUIRE( !context.isEmpty() );
+  const QString serialized = QString::fromUtf8( QJsonDocument( context ).toJson( QJsonDocument::Compact ) );
+  CHECK( serialized.contains( QStringLiteral( "context/understand-feeds-context-then-caches" ) ) );
+  CHECK( !serialized.contains( QStringLiteral( "then-stales" ) ) );
+  CHECK( !serialized.contains( QStringLiteral( "marks the context stale" ) ) );
+
+  const QJsonObject plans = objectAt( readJson( "data/agent/evals/cases/long_plan.json" ) );
+  REQUIRE( !plans.isEmpty() );
+  const QString plansText = QString::fromUtf8( QJsonDocument( plans ).toJson( QJsonDocument::Compact ) );
+  CHECK( plansText.contains( QStringLiteral( "plan.steps[7].id" ) ) );
+  CHECK( plansText.contains( QStringLiteral( "three-step BSI recipe" ) ) );
+  CHECK( plansText.contains( QStringLiteral( "plan.steps[0].id" ) ) );
+  CHECK( plansText.contains( QStringLiteral( "plan.steps[1].id" ) ) );
+  CHECK( plansText.contains( QStringLiteral( "plan.steps[2].id" ) ) );
+}
+
+TEST_CASE( "w6b01 recipe metadata matches executable wiring", "[w6b01][recipes]" )
+{
+  const QJsonObject cube = objectAt( readJson( "data/agent/recipes/classify_feature_cube.json" ) );
+  REQUIRE( !cube.isEmpty() );
+  const QJsonArray cubeSteps = arrayValue( cube, QStringLiteral( "steps" ) );
+  REQUIRE( cubeSteps.size() == 2 );
+  const QJsonObject pca = cubeSteps.at( 1 ).toObject();
+  CHECK( pca.value( QStringLiteral( "when_param" ) ).toString() == QStringLiteral( "pca" ) );
+  CHECK( !pca.contains( QStringLiteral( "params_when_skipped" ) ) );
+
+  const QJsonObject sarBackscatter = objectAt( readJson( "data/agent/recipes/sar_backscatter_visualize.json" ) );
+  REQUIRE( !sarBackscatter.isEmpty() );
+  CHECK( !sarBackscatter.value( QStringLiteral( "description" ) ).toString().contains( QStringLiteral( "? No:" ) ) );
+
+  const QJsonObject sarWater = objectAt( readJson( "data/agent/recipes/sar_water.json" ) );
+  REQUIRE( !sarWater.isEmpty() );
+  CHECK( !sarWater.contains( QStringLiteral( "aliases" ) ) );
+  CHECK( sarWater.contains( QStringLiteral( "presets" ) ) );
+}
+
+TEST_CASE( "w6b01 temporal recipes expose all declared products", "[w6b01][temporal-recipes]" )
+{
+  const QJsonObject gapFill = objectAt( readJson( "data/agent/recipes/temporal_gap_fill_smooth.json" ) );
+  REQUIRE( !gapFill.isEmpty() );
+  QStringList outputNames;
+  for ( const QJsonValue &value : arrayValue( gapFill, QStringLiteral( "outputs" ) ) )
+    outputNames << value.toObject().value( QStringLiteral( "name" ) ).toString();
+  CHECK( outputNames.contains( QStringLiteral( "filled" ) ) );
+  CHECK( outputNames.contains( QStringLiteral( "smoothed" ) ) );
+  QStringList artifactNames;
+  for ( const QJsonValue &value : arrayValue( gapFill, QStringLiteral( "expected_artifacts" ) ) )
+    artifactNames << value.toObject().value( QStringLiteral( "name" ) ).toString();
+  CHECK( artifactNames.contains( QStringLiteral( "filled" ) ) );
+  CHECK( artifactNames.contains( QStringLiteral( "smoothed" ) ) );
+  CHECK( gapFill.value( QStringLiteral( "description" ) ).toString().contains( QStringLiteral( "independent" ) ) );
+
+  const QJsonObject urban = objectAt( readJson( "data/agent/recipes/temporal_urban_growth.json" ) );
+  REQUIRE( !urban.isEmpty() );
+  CHECK( !urban.value( QStringLiteral( "description" ) ).toString().contains( QStringLiteral( "breakpoint" ) ) );
+}
+
+TEST_CASE( "w6b01 scientific-recipe existence hooks are filesystem targets", "[w6b01][scientific-recipes]" )
+{
+  for ( const char *path : { "data/agent/scientific_recipes/lab.lab13_hyperspectral_analysis.json",
+                             "data/agent/scientific_recipes/lab.lab14_cartographic_mapping.json" } )
+  {
+    const QJsonObject lab = objectAt( readJson( path ) );
+    REQUIRE( !lab.isEmpty() );
+    for ( const QJsonValue &hookValue : arrayValue( lab, QStringLiteral( "verifier_hooks" ) ) )
+    {
+      const QJsonObject hook = hookValue.toObject();
+      if ( hook.value( QStringLiteral( "kind" ) ).toString() != QStringLiteral( "artifact_exists" ) )
+        continue;
+      const QString artifact = hook.value( QStringLiteral( "artifact" ) ).toString();
+      CHECK( artifact != QStringLiteral( "rs:endmember_extraction JSON 结果" ) );
+      CHECK( artifact != QStringLiteral( "rs:threshold_raster 步骤统计" ) );
+    }
+  }
+}
+
+TEST_CASE( "w6b01 solution contracts avoid wrong semantics and mirror recipe slots", "[w6b01][solutions]" )
+{
+  const QJsonObject cloud = objectAt( readJson( "data/agent/solutions/solution.qa.cloud-report.json" ) );
+  REQUIRE( !cloud.isEmpty() );
+  CHECK( !cloud.contains( QStringLiteral( "style_spec" ) ) );
+
+  const QJsonObject soil = objectAt( readJson( "data/agent/solutions/solution.soil.baresoil-map.json" ) );
+  REQUIRE( !soil.isEmpty() );
+  CHECK( soil.value( QStringLiteral( "map_template" ) ).toString() == QStringLiteral( "remote-sensing-result-a4l" ) );
+  const QJsonArray inputs = arrayValue( soil, QStringLiteral( "input_contracts" ) );
+  bool sawPrimary = false;
+  bool sawOptionalQa = false;
+  for ( const QJsonValue &value : inputs )
+  {
+    const QJsonObject input = value.toObject();
+    sawPrimary = sawPrimary || input.value( QStringLiteral( "name" ) ).toString() == QStringLiteral( "primary" );
+    sawOptionalQa = sawOptionalQa || ( input.value( QStringLiteral( "name" ) ).toString() == QStringLiteral( "qa" ) &&
+                                      input.value( QStringLiteral( "required" ) ).toBool() == false );
+  }
+  CHECK( sawPrimary );
+  CHECK( sawOptionalQa );
+
+}
+
+TEST_CASE( "w6b01 benchmark cartography and interaction tasks are discriminating", "[w6b01][benchmarks]" )
+{
+  const QJsonObject bench = objectAt( readJson( "data/benchmarks/spatial_scientist_tasks.json" ) );
+  REQUIRE( !bench.isEmpty() );
+  const QJsonObject mp001 = taskById( bench, QStringLiteral( "mp-001" ) );
+  const QJsonObject mp009 = taskById( bench, QStringLiteral( "mp-009" ) );
+  REQUIRE( !mp001.isEmpty() );
+  REQUIRE( !mp009.isEmpty() );
+
+  const QJsonObject frame001 = mp001.value( QStringLiteral( "payload" ) ).toObject()
+    .value( QStringLiteral( "mapspec" ) ).toObject()
+    .value( QStringLiteral( "map_frames" ) ).toArray().at( 0 ).toObject();
+  CHECK( frame001.value( QStringLiteral( "layers" ) ).toArray().size() == 1 );
+  const QJsonObject frame009 = mp009.value( QStringLiteral( "payload" ) ).toObject()
+    .value( QStringLiteral( "mapspec" ) ).toObject()
+    .value( QStringLiteral( "map_frames" ) ).toArray().at( 0 ).toObject();
+  CHECK( !frame009.contains( QStringLiteral( "extent" ) ) );
+  CHECK( !frame009.contains( QStringLiteral( "layers" ) ) );
+  CHECK( arrayHasString( mp009.value( QStringLiteral( "expect" ) ).toObject(), QStringLiteral( "expected_codes" ),
+                         QStringLiteral( "MAP_EMPTY_MAP" ) ) );
+
+  const QJsonObject ia002 = taskById( bench, QStringLiteral( "ia-002" ) );
+  const QJsonObject ia003 = taskById( bench, QStringLiteral( "ia-003" ) );
+  CHECK( arrayHasString( ia002.value( QStringLiteral( "expect" ) ).toObject(), QStringLiteral( "schema_keys" ),
+                         QStringLiteral( "target" ) ) );
+  CHECK( arrayHasString( ia003.value( QStringLiteral( "expect" ) ).toObject(), QStringLiteral( "schema_keys" ),
+                         QStringLiteral( "path" ) ) );
+}
+
+TEST_CASE( "w6b01 component defaults use consumed fields and honest descriptions", "[w6b01][components]" )
+{
+  const QJsonObject accuracy = objectAt( readJson( "data/cartography/components/accuracy--report.json" ) );
+  REQUIRE( !accuracy.isEmpty() );
+  CHECK( accuracy.value( QStringLiteral( "defaults" ) ).toObject().contains( QStringLiteral( "text" ) ) );
+  CHECK( !accuracy.value( QStringLiteral( "defaults" ) ).toObject().contains( QStringLiteral( "title" ) ) );
+
+  const QJsonObject grid = objectAt( readJson( "data/cartography/components/grid--graticule.json" ) );
+  REQUIRE( !grid.isEmpty() );
+  CHECK( grid.value( QStringLiteral( "parameters" ) ).toObject().contains( QStringLiteral( "interval" ) ) );
+  CHECK( !grid.value( QStringLiteral( "parameters" ) ).toObject().contains( QStringLiteral( "interval_deg" ) ) );
+  for ( const QJsonValue &variant : arrayValue( grid, QStringLiteral( "variants" ) ) )
+  {
+    const QJsonObject parameters = variant.toObject().value( QStringLiteral( "parameters" ) ).toObject();
+    CHECK( parameters.contains( QStringLiteral( "interval" ) ) );
+    CHECK( !parameters.contains( QStringLiteral( "interval_deg" ) ) );
+  }
+
+  const QJsonObject panel = objectAt( readJson( "data/cartography/components/publication--panel-image.json" ) );
+  CHECK( panel.value( QStringLiteral( "description" ) ).toString().contains( QStringLiteral( "must materialize a picture item" ) ) );
+
+  const QJsonObject disclaimer = objectAt( readJson( "data/cartography/components/text--disclaimer.json" ) );
+  const QJsonObject font = disclaimer.value( QStringLiteral( "defaults" ) ).toObject()
+    .value( QStringLiteral( "font" ) ).toObject();
+  CHECK( font.value( QStringLiteral( "color" ) ).toString() == QStringLiteral( "#595959" ) );
+}
+
+TEST_CASE( "w6b01 owned styles declare applicability and transparent dry water pixels", "[w6b01][styles]" )
+{
+  const QJsonObject ndvi = objectAt( readJson( "data/cartography/styles/style.ndvi.json" ) );
+  REQUIRE( !ndvi.isEmpty() );
+  const QJsonObject ndviApplicability = ndvi.value( QStringLiteral( "applicability" ) ).toObject();
+  CHECK( stringList( ndviApplicability.value( QStringLiteral( "modalities" ) ).toArray() ).contains( QStringLiteral( "optical" ) ) );
+  CHECK( ndviApplicability.value( QStringLiteral( "value_domain" ) ).toObject().value( QStringLiteral( "min" ) ).toDouble() == -1.0 );
+  CHECK( ndviApplicability.value( QStringLiteral( "value_domain" ) ).toObject().value( QStringLiteral( "max" ) ).toDouble() == 1.0 );
+
+  const QJsonObject water = objectAt( readJson( "data/cartography/styles/style.water-extent.json" ) );
+  REQUIRE( !water.isEmpty() );
+  const QJsonObject applicability = water.value( QStringLiteral( "applicability" ) ).toObject();
+  CHECK( stringList( applicability.value( QStringLiteral( "modalities" ) ).toArray() ).contains( QStringLiteral( "sar" ) ) );
+  const QJsonArray classes = water.value( QStringLiteral( "raster" ) ).toObject()
+    .value( QStringLiteral( "classification" ) ).toObject()
+    .value( QStringLiteral( "classes" ) ).toArray();
+  REQUIRE( !classes.isEmpty() );
+  CHECK( classes.at( 0 ).toObject().value( QStringLiteral( "color" ) ).toString() == QStringLiteral( "#00ffffff" ) );
+}
+
+TEST_CASE( "w6b01 owned templates do not recommend duplicate semantic north arrows", "[w6b01][templates][north]" )
+{
+  for ( const char *path : { "data/cartography/templates/accuracy-assessment-a4l.json",
+                             "data/cartography/templates/poster-a0-foundation.json",
+                             "data/cartography/templates/report-multipage-a4l.json" } )
+  {
+    const QJsonObject tmpl = objectAt( readJson( path ) );
+    REQUIRE( !tmpl.isEmpty() );
+    CHECK( !stringList( tmpl.value( QStringLiteral( "recommended_components" ) ).toArray() )
+              .contains( QStringLiteral( "north-arrow/scientific" ) ) );
+  }
+}
+
+TEST_CASE( "w6b01 legend slot content is not double nested", "[w6b01][templates][legend]" )
+{
+  for ( const char *path : { "data/cartography/templates/poster-a0-foundation.json",
+                             "data/cartography/templates/report-multipage-a4l.json" } )
+  {
+    const QJsonObject tmpl = objectAt( readJson( path ) );
+    const QJsonObject legend = slotByRole( tmpl, QStringLiteral( "legend.primary" ) );
+    REQUIRE( !legend.isEmpty() );
+    const QJsonObject content = legend.value( QStringLiteral( "content" ) ).toObject();
+    CHECK( content.contains( QStringLiteral( "title" ) ) );
+    CHECK( !content.contains( QStringLiteral( "content" ) ) );
+  }
+}
+
+TEST_CASE( "w6b01 report templates use governed roles and non-overlapping appendix geometry", "[w6b01][templates][geometry]" )
+{
+  const QJsonObject appendix = objectAt( readJson( "data/cartography/templates/report-atlas-appendix-a4l.json" ) );
+  REQUIRE( !appendix.isEmpty() );
+  CHECK( !slotByRole( appendix, QStringLiteral( "north_arrow.primary" ) ).isEmpty() );
+  const QJsonObject provenance = slotByRole( appendix, QStringLiteral( "source.provenance" ) );
+  REQUIRE( !provenance.isEmpty() );
+  const QJsonArray provenanceRect = provenance.value( QStringLiteral( "rect_mm" ) ).toArray();
+  REQUIRE( provenanceRect.size() == 4 );
+  CHECK( provenanceRect.at( 2 ).toDouble() <= 170.0 );
+  const QJsonArray contextRect = slotByRole( appendix, QStringLiteral( "map.context" ) )
+    .value( QStringLiteral( "rect_mm" ) ).toArray();
+  REQUIRE( contextRect.size() == 4 );
+  CHECK( provenanceRect.at( 0 ).toDouble() + provenanceRect.at( 2 ).toDouble() <= contextRect.at( 0 ).toDouble() );
+
+  const QJsonObject multipage = objectAt( readJson( "data/cartography/templates/report-multipage-a4l.json" ) );
+  REQUIRE( !multipage.isEmpty() );
+  CHECK( !slotByRole( multipage, QStringLiteral( "north_arrow.primary" ) ).isEmpty() );
+  CHECK( !slotByRole( multipage, QStringLiteral( "source.uncertainty" ) ).isEmpty() );
+  CHECK( !slotByRole( multipage, QStringLiteral( "source.provenance" ) ).isEmpty() );
+  CHECK( slotByRole( multipage, QStringLiteral( "north.primary" ) ).isEmpty() );
+  CHECK( slotByRole( multipage, QStringLiteral( "provenance.block" ) ).isEmpty() );
+}
+
+TEST_CASE( "w6b01 A3 SAR template relayouts inherited chart and descriptions match slots", "[w6b01][templates][sar]" )
+{
+  const QJsonObject sar = objectAt( readJson( "data/cartography/templates/sar-backscatter-a3l.json" ) );
+  REQUIRE( !sar.isEmpty() );
+  const QJsonObject chart = slotByRole( sar, QStringLiteral( "chart.distribution" ) );
+  REQUIRE( !chart.isEmpty() );
+  const QJsonArray chartRect = chart.value( QStringLiteral( "rect_mm" ) ).toArray();
+  const QJsonArray mapRect = slotByRole( sar, QStringLiteral( "map.main" ) ).value( QStringLiteral( "rect_mm" ) ).toArray();
+  REQUIRE( chartRect.size() == 4 );
+  REQUIRE( mapRect.size() == 4 );
+  CHECK( chartRect.at( 0 ).toDouble() >= mapRect.at( 0 ).toDouble() + mapRect.at( 2 ).toDouble() );
+  const QJsonObject legend = slotByRole( sar, QStringLiteral( "legend.primary" ) );
+  const QJsonArray legendRect = legend.value( QStringLiteral( "rect_mm" ) ).toArray();
+  REQUIRE( legendRect.size() == 4 );
+  CHECK( legendRect.at( 1 ).toDouble() + legendRect.at( 3 ).toDouble() <= chartRect.at( 1 ).toDouble() );
+  CHECK( sar.value( QStringLiteral( "description" ) ).toString().contains( QStringLiteral( "legend and histogram" ) ) );
+
+  const QJsonObject vegetation = objectAt( readJson( "data/cartography/templates/vegetation-index-a4l.json" ) );
+  REQUIRE( !vegetation.isEmpty() );
+  CHECK( vegetation.value( QStringLiteral( "description" ) ).toString().contains( QStringLiteral( "legend and profile chart" ) ) );
+  CHECK( slotByRole( vegetation, QStringLiteral( "colorbar.profile" ) ).isEmpty() );
+}
+
+TEST_CASE( "w6b01 generated catalog index mirrors owned metadata edits", "[w6b01][index]" )
+{
+  const QJsonObject index = objectAt( readJson( "data/cartography/index.json" ) );
+  REQUIRE( !index.isEmpty() );
+
+  const QJsonObject soil = objectById( index.value( QStringLiteral( "solutions" ) ).toArray(), QStringLiteral( "solution.soil.baresoil-map" ) );
+  REQUIRE( !soil.isEmpty() );
+  CHECK( soil.value( QStringLiteral( "map_template" ) ).toString() == QStringLiteral( "remote-sensing-result-a4l" ) );
+  bool sawQa = false;
+  for ( const QJsonValue &value : arrayValue( soil, QStringLiteral( "inputs" ) ) )
+    sawQa = sawQa || value.toObject().value( QStringLiteral( "name" ) ).toString() == QStringLiteral( "qa" );
+  CHECK( sawQa );
+  const QJsonArray templates = index.value( QStringLiteral( "templates" ) ).toArray();
+  const QJsonObject accuracy = objectById( templates, QStringLiteral( "accuracy-assessment-a4l" ) );
+  CHECK( !accuracy.value( QStringLiteral( "description" ) ).toString().contains( QStringLiteral( "metric cards" ) ) );
+  const QJsonObject appendix = objectById( templates, QStringLiteral( "report-atlas-appendix-a4l" ) );
+  CHECK( stringList( arrayValue( appendix, QStringLiteral( "slot_roles" ) ) ).contains( QStringLiteral( "north_arrow.primary" ) ) );
+  CHECK( stringList( arrayValue( appendix, QStringLiteral( "slot_roles" ) ) ).contains( QStringLiteral( "source.provenance" ) ) );
+  const QJsonObject multipage = objectById( templates, QStringLiteral( "report-multipage-a4l" ) );
+  CHECK( stringList( arrayValue( multipage, QStringLiteral( "slot_roles" ) ) ).contains( QStringLiteral( "source.uncertainty" ) ) );
+  CHECK( stringList( arrayValue( multipage, QStringLiteral( "slot_roles" ) ) ).contains( QStringLiteral( "source.provenance" ) ) );
+  const QJsonObject sar = objectById( templates, QStringLiteral( "sar-backscatter-a3l" ) );
+  CHECK( sar.value( QStringLiteral( "description" ) ).toString().contains( QStringLiteral( "legend and histogram" ) ) );
+  const QStringList sarRoles = stringList( arrayValue( sar, QStringLiteral( "slot_roles" ) ) );
+  REQUIRE( !sarRoles.isEmpty() );
+  CHECK( sarRoles.at( sarRoles.size() - 1 ) == QStringLiteral( "chart.distribution" ) );
+  const QJsonObject vegetation = objectById( templates, QStringLiteral( "vegetation-index-a4l" ) );
+  CHECK( vegetation.value( QStringLiteral( "description" ) ).toString().contains( QStringLiteral( "legend and profile chart" ) ) );
+
+  const QJsonObject panel = objectById( index.value( QStringLiteral( "components" ) ).toArray(), QStringLiteral( "publication/panel-image" ) );
+  CHECK( panel.value( QStringLiteral( "description" ) ).toString().contains( QStringLiteral( "must materialize a picture item" ) ) );
+}

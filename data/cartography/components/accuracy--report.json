@@ -13,7 +13,7 @@
   "show_kappa": true
  },
  "defaults": {
-  "title": "Accuracy"
+  "text": "Accuracy"
  },
  "style_tokens": [
   "typography.styles.caption",

@@ -2,7 +2,7 @@
   "id": "accuracy-assessment-a4l",
   "version": 1,
   "facets": {"tasks": ["accuracy"], "medium": "a4", "purpose": "scientific"},
-  "description": "Accuracy assessment page: map, confusion matrix, metric cards and legend.",
+  "description": "Accuracy assessment page: map, confusion matrix and legend.",
   "page": {
     "width_mm": 297,
     "height_mm": 210
@@ -139,7 +139,6 @@
   ],
   "product_type": "accuracy",
   "recommended_components": [
-    "north-arrow/scientific",
     "grid/graticule",
     {
       "id": "frame/classic",

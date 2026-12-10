@@ -180,15 +180,19 @@ testSpawn("a desynced (unterminated >32MiB) stream is killed, not left as a zomb
 testSpawn("a healthy initialize does not leave the 30s startup deadline armed (F-PI-2)", async () => {
   const counter = makeCounter();
   const bridge = makeBridge(counter);
+  const activeTimerHandles = () => new Set(
+    process
+      ._getActiveHandles()
+      .filter((handle) => ["Timeout", "Immediate"].includes(handle?.constructor?.name)),
+  );
   try {
+    // Compare handle identity across the request instead of census-zeroing the
+    // whole process: a prior test's SIGKILL escalation may legitimately still
+    // be waiting for its child exit when this case starts.
+    const baseline = activeTimerHandles();
     await bridge.request("tools/call", {});
-    // process.getActiveResourcesInfo reports what keeps the event loop
-    // busy; a leaked setTimeout shows up as "Timeout". The request timeout
-    // for the settled call must also be gone — only idle handles remain.
-    const leak = process
-      .getActiveResourcesInfo()
-      .filter((r) => r === "Timeout" || r === "Immediate");
-    assert.equal(leak.length, 0, `timer handles leaked after init: ${leak.length}`);
+    const leaked = [...activeTimerHandles()].filter((handle) => !baseline.has(handle));
+    assert.equal(leaked.length, 0, `timer handles leaked after init: ${leaked.length}`);
   } finally {
     bridge.stop();
   }

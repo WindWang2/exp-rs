@@ -34,13 +34,14 @@
         }}, "expect": {"success": true, "response_bytes_le": 16000, "asserts": [
           {"path": "compilable", "equals": true},
           {"path": "estimates", "exists": true},
-          {"path": "workflow_json", "exists": true}]}}
+          {"path": "workflow_json", "exists": true},
+          {"path": "plan.steps[7].id", "equals": "report"}]}}
       ]
     },
     {
       "case_id": "long-plan/recipe-instantiation-step-count-and-budget",
       "category": "long_plan",
-      "description": "Instantiating a long shipped recipe stays within a bounded response and keeps every step",
+      "description": "Instantiating the shipped three-step BSI recipe stays within a bounded response and keeps every step",
       "fixture": {
         "kind": "raster", "width": 8, "height": 8,
         "bands": ["nir", "red", "green", "blue", "swir"], "nodata": -9999.0,
@@ -53,6 +54,9 @@
                    "output_dir": "$tmp"},
          "expect": {"success": true, "response_bytes_le": 8000, "asserts": [
            {"path": "plan.steps", "exists": true},
+           {"path": "plan.steps[0].id", "equals": "mask"},
+           {"path": "plan.steps[1].id", "equals": "index"},
+           {"path": "plan.steps[2].id", "equals": "classify"},
            {"path": "estimates", "exists": true}]}}
       ]
     }

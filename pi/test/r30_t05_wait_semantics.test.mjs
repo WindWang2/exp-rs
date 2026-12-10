@@ -118,20 +118,23 @@ test("typed get_execution_status errors surface instead of polling to timeout", 
 
 test("timeout_seconds is validated: NaN/Infinity/zero/negative refuse immediately", async () => {
   const pi = fakePi();
-  const dir = await loadShell(pi, { get_execution_status: [] });
+  const logDir = mkdtempSync(join(tmpdir(), "r30t05-never-poll-"));
+  const callLog = join(logDir, "calls.log");
+  const dir = await loadShell(pi, { get_execution_status: [] }, callLog);
   try {
     for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, 0, -5]) {
       await assert.rejects(
         waitCall(pi, { timeout_seconds: bad }),
         (err) => {
           assert.match(err.message, /timeout_seconds/);
-          assert.equal(readCallLog(join(dir, "none")).length, 0); // never polled
+          assert.equal(readCallLog(callLog).length, 0); // never polled
           return true;
         },
       );
     }
   } finally {
     cleanup(dir);
+    rmSync(logDir, { recursive: true, force: true });
   }
 });
 

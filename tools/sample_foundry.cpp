@@ -526,7 +526,11 @@ Outcome writeTrainingShapefile( const std::vector<uint8_t> &cls, const GridSpec 
     return gdalFail( "cannot create " + shp_path );
 
   OGRSpatialReference srs;
-  srs.importFromEPSG( 32648 );
+  if ( srs.importFromEPSG( 32648 ) != OGRERR_NONE )
+  {
+    GDALClose( ds );
+    return gdalFail( "cannot import EPSG:32648 (PROJ database unavailable?)" );
+  }
   // The Shapefile driver derives the layer name from the file base name; the
   // argument below is ignored but kept consistent with it.
   OGRLayer *layer = ds->CreateLayer( "training_samples", &srs, wkbPolygon, nullptr );

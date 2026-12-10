@@ -312,10 +312,6 @@
       "tolerance_note" : "见判分意图 H2"
     },
     {
-      "kind" : "artifact_exists",
-      "target" : "rs:endmember_extraction JSON 结果"
-    },
-    {
       "artifact" : "data/labs/_tmp/out/lab10/sam_labels.tif",
       "claim" : "SAM 纯区精度 ≥ 95%，SID ≥ 90%",
       "kind" : "expected_claim",

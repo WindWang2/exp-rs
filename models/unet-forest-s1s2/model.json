@@ -20,8 +20,7 @@
     ],
     "polarizations": [
       "VV"
-    ],
-    "radiometric_state": "sigma0"
+    ]
   },
   "artifact": {
     "path": "",

@@ -60,6 +60,10 @@
     "id": "rs:endmember_extraction",
     "family": "spectral_transform",
     "extends": "family:spectral_transform",
+    "verification": {
+      "expected_kind": "table",
+      "checks": ["existence", "opens"]
+    },
     "artifacts": { "output": { "kind": "table", "dtype": "float32" } },
     "limitations": ["Extracted endmembers are scene-local spectra, not library signatures"]
   },
@@ -177,6 +181,10 @@
     "id": "rs:endmember_analysis",
     "family": "spectral_transform",
     "extends": "family:spectral_transform",
+    "verification": {
+      "expected_kind": "table",
+      "checks": ["existence", "opens"]
+    },
     "artifacts": { "output": { "kind": "table", "dtype": "float32" } },
     "limitations": [
       "Reduction caps at 512 input rows; angle-matrix embed caps at 64 rows",

@@ -35,17 +35,20 @@ import { fileURLToPath } from "node:url";
 import { dirname } from "node:path";
 const here = dirname(fileURLToPath(import.meta.url));
 
-const bin = process.env.EXP_RS_MCP_BIN ?? "";
+const envBin = process.env.EXP_RS_MCP_BIN ?? "";
+const envBinExists = envBin && existsSync(envBin);
+if (envBin && !envBinExists)
+  console.log(`EXP_RS_MCP_BIN does not exist: ${envBin}`);
 // Local convenience: the dev-default preset builds surface_mcp_host under
-// <repo>/build-dev/tests/; EXP_RS_MCP_BIN still wins when set.
+// <repo>/build-dev/tests/ only when EXP_RS_MCP_BIN is unset. An explicit
+// but stale override must skip honestly rather than fall back or spawn ENOENT.
 const repoRoot = join(here, "..", "..");
-const defaultBin =
-  bin ||
-  [
-    join(repoRoot, "build-dev", "tests", "surface_mcp_host"),
-    join(repoRoot, "build", "tests", "surface_mcp_host"),
-  ].find((c) => existsSync(c)) ||
-  "";
+const defaultBin = envBin
+  ? (envBinExists ? envBin : "")
+  : [
+      join(repoRoot, "build-dev", "tests", "surface_mcp_host"),
+      join(repoRoot, "build", "tests", "surface_mcp_host"),
+    ].find((c) => existsSync(c)) || "";
 const binUsable = !!defaultBin;
 
 async function call(bridge, name, arguments_) {

@@ -103,7 +103,7 @@ function(catch_discover_tests_impl)
           "set_tests_properties([==[${_placeholder}]==] PROPERTIES ENVIRONMENT_MODIFICATION "
           "[==[${_dl_var}=path_list_prepend:${_native}]==])\n")
       endforeach()
-      file(WRITE "${_ctest_file}" ${_placeholder_script})
+      file(WRITE "${_ctest_file}" "${_placeholder_script}")
       return()
     endif()
   endif()

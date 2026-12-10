@@ -5,7 +5,7 @@
   "semantic_roles": [
     "publication.panel"
   ],
-  "description": "Photo/panel image frame for report pages (scene thumbnail, field photo).",
+  "description": "Placeholder metadata for a photo/panel image frame (scene thumbnail, field photo); the composing layer must materialize a picture item.",
   "parameters": {
     "width_mm": 80,
     "height_mm": 60
