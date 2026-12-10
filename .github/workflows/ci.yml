@@ -173,7 +173,15 @@ jobs:
         # the 20min+ (LONG_RUN) session. -j4 uses the 4 cores; ctest still
         # honors the RUN_SERIAL registrations. One case per process (#1414)
         # keeps parallel cases isolated.
-        run: ctest --test-dir build -LE "SLOW|LONG_RUN|tier=platform" -j4 --output-on-failure
+        # --timeout 1800 is the default for cases without their own TIMEOUT
+        # (those keep theirs). A case that never exits has to fail with its
+        # output instead of living until the job is cancelled: RUN_SERIAL
+        # cases only start when nothing else runs, so two hung processes
+        # kept this step busy until the job's six-hour limit, about five
+        # hours after the suite was otherwise done (run 48463203802,
+        # PR #2325). 1800 s leaves room for the slowest FAST cases under the
+        # sanitizers (about 680 s on CI).
+        run: ctest --test-dir build -LE "SLOW|LONG_RUN|tier=platform" -j4 --output-on-failure --timeout 1800
 
       # Run the real dependency cases together: the prepare case initializes
       # the dedicated environment used by subsequent cases in this process.
@@ -320,10 +328,12 @@ jobs:
         # limit (run 45291316010). Use three FAST slots, honor CTest RUN_SERIAL,
         # and leave slow benchmarks the whole runner.
         # LONG_RUN remains the dedicated session documented in TEST_INFRA.md.
+        # --timeout 1800: the default for cases without their own TIMEOUT,
+        # so a hung case fails with its output (see the Tier 1 note).
         run: |
           status=0
-          ctest --test-dir build-sanitizer -LE "SLOW|LONG_RUN|tier=platform" -j3 --output-on-failure || status=1
-          ctest --test-dir build-sanitizer -L SLOW -LE LONG_RUN -j1 --output-on-failure || status=1
+          ctest --test-dir build-sanitizer -LE "SLOW|LONG_RUN|tier=platform" -j3 --output-on-failure --timeout 1800 || status=1
+          ctest --test-dir build-sanitizer -L SLOW -LE LONG_RUN -j1 --output-on-failure --timeout 1800 || status=1
           exit "$status"
 
   # =========================================================================
@@ -540,7 +550,9 @@ jobs:
       - name: Run Windows platform-sensitive tests (#1682)
         shell: pwsh
         run: |
-          ctest --test-dir build-win -C Release -R "test_platform_portability|test_portability_source_contract|cli_batch" --output-on-failure
+          # --timeout 1800: the default for cases without their own TIMEOUT,
+          # so a hung case fails with its output (see the Tier 1 note).
+          ctest --test-dir build-win -C Release -R "test_platform_portability|test_portability_source_contract|cli_batch" --output-on-failure --timeout 1800
           if ($LASTEXITCODE -ne 0) { throw "Windows platform tests failed" }
 
       # #1697: the .cmd twin of the bundle guard, refused at parse time so
@@ -772,7 +784,9 @@ jobs:
           cmake --build build-mac --parallel 2 --target sicnu_geo_rs sicnu_geo_rs_cli sicnu_worker exprs_plugin_host_worker layer_tree_plugin processing_plugin _sicnu_operators test_platform_portability test_portability_source_contract test_cli_batch_manifest
 
       - name: Run macOS platform-sensitive tests (#1682)
-        run: ctest --test-dir build-mac -R "test_platform_portability|test_portability_source_contract|cli_batch" --output-on-failure
+        # --timeout 1800: the default for cases without their own TIMEOUT
+        # (see the Tier 1 note).
+        run: ctest --test-dir build-mac -R "test_platform_portability|test_portability_source_contract|cli_batch" --output-on-failure --timeout 1800
 
       # #1682/#1697: pure-shell guard suite (no compiled test binaries, so it
       # fits the build-seam time budget) — pins the .sh bundle path against
