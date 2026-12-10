@@ -35,11 +35,18 @@ endif()
 # family) leaves nothing behind but ctest's "SEGFAULT" or "Subprocess aborted"
 # (support/teardown_crash_report.h). The reporter needs nothing a light test
 # does not already link, so it rides the link interface of Catch2::Catch2WithMain.
+# The exit drain (support/exit_drain.h) rides the same way and for the same
+# reason: per-file opt-in left binaries out, and one process that never
+# exits can hold the whole ctest queue. It needs Catch2 only — the Task
+# Center is a weak reference, so the light targets stay light.
 # An OBJECT library joined by plain name is dropped from every consumer;
 # $<TARGET_OBJECTS:> is not.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET Catch2::Catch2WithMain)
-  add_library(sicnu_test_crash_report OBJECT support/teardown_crash_report.cpp)
+  add_library(sicnu_test_crash_report OBJECT
+    support/teardown_crash_report.cpp
+    support/exit_drain.cpp)
   target_include_directories(sicnu_test_crash_report PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+  target_link_libraries(sicnu_test_crash_report PRIVATE Catch2::Catch2)
   set_target_properties(sicnu_test_crash_report PROPERTIES
     CXX_STANDARD 20
     CXX_STANDARD_REQUIRED ON
@@ -588,6 +595,21 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
   )
   sicnu_discover_tests(test_teardown_crash_report TEST_PREFIX "test_teardown_crash_report::")
+endif()
+
+# The exit drain (support/exit_drain.h) is in every Linux test binary as well,
+# after the last assertion. Light lane on purpose: with no Task Center library
+# in the binary, the case that expects to find none means what it says.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  add_executable(test_exit_drain test_exit_drain.cpp)
+  target_link_libraries(test_exit_drain PRIVATE Catch2::Catch2WithMain)
+  target_include_directories(test_exit_drain PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+  )
+  set_target_properties(test_exit_drain PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+  )
+  sicnu_discover_tests(test_exit_drain TEST_PREFIX "test_exit_drain::")
 endif()
 
 # R6: the single sidecar write authority (src/platform/durable_sidecar).

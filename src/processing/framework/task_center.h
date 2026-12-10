@@ -115,6 +115,15 @@ enum class TaskPriority {
 /// widens its own retry budget, which stays clamped to 0..3.
 bool isTransientExecutionError( const QString &error );
 
+/// Shuts the Task Center down if it exists and has not been shut down yet,
+/// without constructing it: false when nothing has used the center so far.
+/// Test support reaches this through a weak reference
+/// (tests/support/exit_drain.cpp), so every test binary that links this
+/// library shuts the center down while everything it touches is still
+/// alive — and not from ~TaskCenter() inside exit(), where the workers'
+/// last steps race the static destructors.
+bool shutdownTaskCenterIfConstructed();
+
 struct AlgorithmTaskInfo {
     long taskId = -1;
     long qgsTaskId = -1;
