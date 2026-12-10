@@ -23,8 +23,10 @@ if(WIN32 AND TARGET Catch2WithMain)
   # sicnu_test_main wires the unified-trace env bootstrap (Verification 7.0),
   # which references sicnu_runtime. Link (not just include) here so EVERY
   # Catch2 consumer inherits the dependency via LINK_ONLY — io test targets
-  # and light fuzz targets link only Catch2::Catch2WithMain.
-  target_include_directories(Catch2WithMain PRIVATE ${CMAKE_SOURCE_DIR}/src)
+  # and light fuzz targets link only Catch2::Catch2WithMain. tests/ is on the
+  # include path for support/adopted_thread_watcher.h (the exit wait in main).
+  target_include_directories(Catch2WithMain PRIVATE ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR})
   target_link_libraries(Catch2WithMain PRIVATE sicnu_runtime)
 endif()
 
