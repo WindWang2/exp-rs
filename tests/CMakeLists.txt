@@ -43,7 +43,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET Catch2::Catch2WithMain)
     CXX_STANDARD_REQUIRED ON
     CXX_EXTENSIONS OFF
   )
-  set_property(TARGET Catch2::Catch2WithMain APPEND PROPERTY INTERFACE_LINK_LIBRARIES
+  # Catch2::Catch2WithMain is an ALIAS of Catch2WithMain; set_property cannot
+  # modify an alias target (CMake: "set_property can not be used on an ALIAS
+  # target"). Append the objects on the real target so every consumer that
+  # links the alias still inherits them.
+  set_property(TARGET Catch2WithMain APPEND PROPERTY INTERFACE_LINK_LIBRARIES
     "$<TARGET_OBJECTS:sicnu_test_crash_report>")
 endif()
 
