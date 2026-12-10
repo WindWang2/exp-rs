@@ -815,6 +815,7 @@ void QgsModelDesignerDialog::exportAsPython()
   QFile outFile( filename );
   if ( !outFile.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
   {
+    mMessageBar->pushWarning( QString(), tr( "Could not export model as Python script to %1: %2" ).arg( QDir::toNativeSeparators( filename ), outFile.errorString() ) );
     return;
   }
   QTextStream fout( &outFile );
@@ -1255,10 +1256,16 @@ void QgsModelDesignerDialog::showChildAlgorithmLog( const QString &childId )
 
 void QgsModelDesignerDialog::onItemFocused( QgsModelComponentGraphicItem *item )
 {
+  if ( !mProcessingContextGenerator )
+    return;
+
+  QgsProcessingContext *context = mProcessingContextGenerator->processingContext();
+  if ( !context )
+    return;
+
   QgsProcessingParameterWidgetContext widgetContext = createWidgetContext();
   widgetContext.registerProcessingContextGenerator( mProcessingContextGenerator );
   widgetContext.setModelDesignerDialog( this );
-  QgsProcessingContext *context = mProcessingContextGenerator->processingContext();
 
   if ( !item || !item->component() )
   {

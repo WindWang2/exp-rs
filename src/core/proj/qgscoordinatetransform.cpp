@@ -799,7 +799,7 @@ QgsRectangle QgsCoordinateTransform::transformBoundingBox( const QgsRectangle &r
     transform2D.reset( proj_create_crs_to_crs_from_pj( projContext, srcCrsHorizontal.get(), destCrsHorizontal.get(), nullptr, nullptr ) );
     if ( !transform2D )
     {
-      const QString err = u"proj_create_crs_to_crs_from_pj(horizontalCrs(%1), horizontalCrs(%2)) failed"_s.arg( d->mSourceCRS.authid(), d->mSourceCRS.authid() );
+      const QString err = u"proj_create_crs_to_crs_from_pj(horizontalCrs(%1), horizontalCrs(%2)) failed"_s.arg( d->mSourceCRS.authid(), d->mDestCRS.authid() );
       throw QgsCsException( QObject::tr( "Could not transform bounding box to target CRS: %1" ).arg( err ) );
     }
     transform2D.reset( proj_normalize_for_visualization( projContext, transform2D.get() ) );
@@ -1222,7 +1222,9 @@ const char *finder( const char *name )
 #else
   Q_UNUSED( name )
 #endif
-  return proj.toUtf8();
+  thread_local QByteArray projPath;
+  projPath = proj.toUtf8();
+  return projPath.constData();
 }
 
 bool QgsCoordinateTransform::setFromCache( const QgsCoordinateReferenceSystem &src, const QgsCoordinateReferenceSystem &dest, const QString &coordinateOperationProj, bool allowFallback )
@@ -1358,6 +1360,9 @@ double QgsCoordinateTransform::scaleFactor( const QgsRectangle &ReferenceExtent 
   const QgsPointXY source1( ReferenceExtent.xMinimum(), ReferenceExtent.yMinimum() );
   const QgsPointXY source2( ReferenceExtent.xMaximum(), ReferenceExtent.yMaximum() );
   const double distSourceUnits = std::sqrt( source1.sqrDist( source2 ) );
+  if ( distSourceUnits == 0 )
+    return std::numeric_limits< double >::quiet_NaN();
+
   const QgsPointXY dest1 = transform( source1 );
   const QgsPointXY dest2 = transform( source2 );
   const double distDestUnits = std::sqrt( dest1.sqrDist( dest2 ) );

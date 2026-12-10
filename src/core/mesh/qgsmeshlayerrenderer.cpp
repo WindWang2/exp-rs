@@ -337,8 +337,8 @@ void QgsMeshLayerRenderer::copyVectorDatasetValues( QgsMeshLayer *layer )
     mVectorDatasetValuesMag = cache->mVectorDatasetValuesMag;
     mVectorDatasetMagMinimum = cache->mVectorDatasetMagMinimum;
     mVectorDatasetMagMaximum = cache->mVectorDatasetMagMaximum;
-    mVectorDatasetGroupMagMinimum = cache->mVectorDatasetMagMinimum;
-    mVectorDatasetGroupMagMaximum = cache->mVectorDatasetMagMaximum;
+    mVectorDatasetGroupMagMinimum = cache->mVectorDatasetGroupMagMinimum;
+    mVectorDatasetGroupMagMaximum = cache->mVectorDatasetGroupMagMaximum;
     mVectorActiveFaceFlagValues = cache->mVectorActiveFaceFlagValues;
     mVectorDataType = cache->mVectorDataType;
     return;
@@ -385,8 +385,8 @@ void QgsMeshLayerRenderer::copyVectorDatasetValues( QgsMeshLayer *layer )
   cache->mVectorDatasetValuesMag = mVectorDatasetValuesMag;
   cache->mVectorDatasetMagMinimum = mVectorDatasetMagMinimum;
   cache->mVectorDatasetMagMaximum = mVectorDatasetMagMaximum;
-  cache->mVectorDatasetGroupMagMinimum = mVectorDatasetMagMinimum;
-  cache->mVectorDatasetGroupMagMaximum = mVectorDatasetMagMaximum;
+  cache->mVectorDatasetGroupMagMinimum = mVectorDatasetGroupMagMinimum;
+  cache->mVectorDatasetGroupMagMaximum = mVectorDatasetGroupMagMaximum;
   cache->mVectorActiveFaceFlagValues = mVectorActiveFaceFlagValues;
   cache->mVectorDataType = mVectorDataType;
   cache->mVectorAveragingMethod.reset( mRendererSettings.averagingMethod() ? mRendererSettings.averagingMethod()->clone() : nullptr );
@@ -650,22 +650,6 @@ void QgsMeshLayerRenderer::renderScalarDatasetOnEdges( const QgsMeshRendererScal
       edgePlotter.render( mScalarDatasetValues[startVertexIndex], mScalarDatasetValues[endVertexIndex], startVertex, endVertex, context );
     }
   }
-}
-
-QColor QgsMeshLayerRenderer::colorAt( QgsColorRampShader *shader, double val ) const
-{
-  int r, g, b, a;
-  if ( shader->shade( val, &r, &g, &b, &a ) )
-  {
-    return QColor( r, g, b, a );
-  }
-  return QColor();
-}
-
-QgsPointXY QgsMeshLayerRenderer::fractionPoint( const QgsPointXY &p1, const QgsPointXY &p2, double fraction ) const
-{
-  const QgsPointXY pt( p1.x() + fraction * ( p2.x() - p1.x() ), p1.y() + fraction * ( p2.y() - p1.y() ) );
-  return pt;
 }
 
 void QgsMeshLayerRenderer::renderScalarDatasetOnFaces( const QgsMeshRendererScalarSettings &scalarSettings )

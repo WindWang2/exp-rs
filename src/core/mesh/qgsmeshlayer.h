@@ -1134,10 +1134,10 @@ class CORE_EXPORT QgsMeshLayer : public QgsMapLayer, public QgsAbstractProfileSo
     //! Labeling configuration
     QgsAbstractMeshLayerLabeling *mLabeling = nullptr;
 
-    //! Returns the exact position in map coordinates of the closest vertex in the search area
+    //! Returns the position of the projected point on the closest edge in the search area
     int closestEdge( const QgsPointXY &point, double searchRadius, QgsPointXY &projectedPoint ) const;
 
-    //!Returns the position of the projected point on the closest edge in the search area
+    //! Returns the exact position in map coordinates of the closest vertex in the search area
     int closestVertex( const QgsPointXY &point, double searchRadius, QgsPointXY &projectedPoint ) const;
 
     //!Returns the position of the projected point on the closest edge in the search area

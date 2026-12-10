@@ -648,6 +648,8 @@ void QgsRubberBand::updateRect()
   QgsRectangle r; // in canvas units
   for ( const QgsPolygonXY &poly : std::as_const( mPoints ) )
   {
+    if ( poly.isEmpty() )
+      continue;
     for ( const QgsPointXY &point : poly.at( 0 ) )
     {
       QgsPointXY p( point.x() + mTranslationOffsetX, point.y() + mTranslationOffsetY );

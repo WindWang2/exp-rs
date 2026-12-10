@@ -529,8 +529,6 @@ bool QgsSingleBandPseudoColorRenderer::refresh( const QgsRectangle &extent, cons
     // for example when the style was already loaded from a raster attribute table
     // in that case we need to respect the style from the attribute table and do
     // not perform any reclassification.
-    bool refreshed = false;
-
     if ( !std::isnan( min[0] ) )
     {
       setClassificationMin( min[0] );

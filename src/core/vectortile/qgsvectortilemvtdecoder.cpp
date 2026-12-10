@@ -34,6 +34,30 @@
 
 using namespace Qt::StringLiterals;
 
+namespace
+{
+  quint64 mixVectorTileFeatureIdComponent( quint64 value )
+  {
+    // splitmix64 finalizer: deterministic, platform-independent mixing of all input bits
+    value += 0x9e3779b97f4a7c15ULL;
+    value = ( value ^ ( value >> 30 ) ) * 0xbf58476d1ce4e5b9ULL;
+    value = ( value ^ ( value >> 27 ) ) * 0x94d049bb133111ebULL;
+    return value ^ ( value >> 31 );
+  }
+
+  qint64 vectorTileFeatureId( int featureNum, int layerNum, const QgsTileXYZ &tileID )
+  {
+    // Feature ids should be distinct across all layers and tiles loaded in a vector tile layer.
+    // Mix the complete components instead of concatenating them with overlapping shifts.
+    quint64 id = mixVectorTileFeatureIdComponent( static_cast< quint32 >( featureNum ) );
+    id = mixVectorTileFeatureIdComponent( id ^ static_cast< quint32 >( layerNum ) );
+    id = mixVectorTileFeatureIdComponent( id ^ static_cast< quint32 >( tileID.column() ) );
+    id = mixVectorTileFeatureIdComponent( id ^ static_cast< quint32 >( tileID.row() ) );
+    id = mixVectorTileFeatureIdComponent( id ^ static_cast< quint32 >( tileID.zoomLevel() ) );
+    return static_cast< qint64 >( id & 0x7fffffffffffffffULL );
+  }
+}
+
 QgsVectorTileMVTDecoder::QgsVectorTileMVTDecoder( const QgsVectorTileMatrixSet &structure )
   : mStructure( structure )
 {}
@@ -182,16 +206,10 @@ QgsVectorTileFeatures QgsVectorTileMVTDecoder::layerFeatures( const QMap<QString
       {
         const ::vector_tile::Tile_Feature &feature = layer.features( featureNum );
 
-        QgsFeatureId fid;
-        {
-          // There is no assigned ID, but some parts of QGIS do not work correctly if all IDs are zero
-          // (e.g. labeling will not register two features with the same FID within a single layer),
-          // so let's generate some pseudo-unique FIDs to keep those bits happy
-          fid = featureNum;
-          fid |= ( layerNum & 0xff ) << 24;
-          fid |= ( static_cast<QgsFeatureId>( mTileID.row() ) & 0xff ) << 32;
-          fid |= ( static_cast<QgsFeatureId>( mTileID.column() ) & 0xff ) << 40;
-        }
+        // There is no assigned ID, but some parts of QGIS do not work correctly if all IDs are zero
+        // (e.g. labeling will not register two features with the same FID within a single layer),
+        // so generate deterministic pseudo-unique FIDs from the complete layer, tile, and feature identity.
+        const QgsFeatureId fid = vectorTileFeatureId( featureNum, layerNum, mTileID );
 
         QgsFeature f( layerFields, fid );
 

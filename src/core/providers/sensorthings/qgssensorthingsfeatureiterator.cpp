@@ -125,62 +125,69 @@ bool QgsSensorThingsFeatureIterator::fetchFeature( QgsFeature &f )
   if ( mInterruptionChecker && mInterruptionChecker->isCanceled() )
     return false;
 
-  if ( mDeferredFeaturesInFilterRectCheck || !mCurrentPage.isEmpty() )
-  {
-    const QgsFeatureIds featuresInRect = mSource->sharedData()->getFeatureIdsInExtent( mFilterRect, mInterruptionChecker, mCurrentPage, mNextPage, mAlreadyFetchedIds );
-    mCurrentPage.clear();
+  const auto loadNextPage = [this]() -> bool {
+    while ( mDeferredFeaturesInFilterRectCheck || !mCurrentPage.isEmpty() || ( !mCurrentPageFeatureIdList.empty() && mRemainingFeatureIds.empty() ) )
+    {
+      if ( mDeferredFeaturesInFilterRectCheck || !mCurrentPage.isEmpty() )
+      {
+        const QgsFeatureIds featuresInRect = mSource->sharedData()->getFeatureIdsInExtent( mFilterRect, mInterruptionChecker, mCurrentPage, mNextPage, mAlreadyFetchedIds );
+        mCurrentPage.clear();
 
-    if ( !mRequestFeatureIdList.isEmpty() )
-    {
-      QgsFeatureIds requestIds = qgis::listToSet( mRequestFeatureIdList );
-      requestIds.intersect( featuresInRect );
-      mCurrentPageFeatureIdList = qgis::setToList( requestIds );
-    }
-    else
-    {
-      mCurrentPageFeatureIdList = qgis::setToList( featuresInRect );
-    }
-    if ( mCurrentPageFeatureIdList.empty() )
-    {
-      if ( mNextPage.isEmpty() )
-      {
-        return false;
+        if ( !mRequestFeatureIdList.isEmpty() )
+        {
+          QgsFeatureIds requestIds = qgis::listToSet( mRequestFeatureIdList );
+          requestIds.intersect( featuresInRect );
+          mCurrentPageFeatureIdList = qgis::setToList( requestIds );
+        }
+        else
+        {
+          mCurrentPageFeatureIdList = qgis::setToList( featuresInRect );
+        }
+        if ( mCurrentPageFeatureIdList.empty() )
+        {
+          if ( mNextPage.isEmpty() )
+          {
+            return false;
+          }
+
+          mCurrentPage = mNextPage;
+          continue;
+        }
+
+        std::sort( mCurrentPageFeatureIdList.begin(), mCurrentPageFeatureIdList.end() );
+        mRemainingFeatureIds = mCurrentPageFeatureIdList;
+        if ( !mRemainingFeatureIds.empty() )
+          mFeatureIterator = mRemainingFeatureIds.at( 0 );
+
+        mDeferredFeaturesInFilterRectCheck = false;
+
+        if ( !( mRequest.flags() & Qgis::FeatureRequestFlag::ExactIntersect ) )
+        {
+          // discard the filter rect - we know that the features in mRemainingFeatureIds are guaranteed
+          // to be intersecting the rect, so avoid any extra unnecessary checks
+          mGeometryTestFilterRect = QgsRectangle();
+        }
       }
-      else
+
+      if ( !mCurrentPageFeatureIdList.empty() && mRemainingFeatureIds.empty() )
       {
+        if ( mNextPage.isEmpty() )
+        {
+          return false;
+        }
+
+        // request next page
         mCurrentPage = mNextPage;
-        return fetchFeature( f );
+        continue;
       }
-    }
 
-    std::sort( mCurrentPageFeatureIdList.begin(), mCurrentPageFeatureIdList.end() );
-    mRemainingFeatureIds = mCurrentPageFeatureIdList;
-    if ( !mRemainingFeatureIds.empty() )
-      mFeatureIterator = mRemainingFeatureIds.at( 0 );
-
-    mDeferredFeaturesInFilterRectCheck = false;
-
-    if ( !( mRequest.flags() & Qgis::FeatureRequestFlag::ExactIntersect ) )
-    {
-      // discard the filter rect - we know that the features in mRemainingFeatureIds are guaranteed
-      // to be intersecting the rect, so avoid any extra unnecessary checks
-      mGeometryTestFilterRect = QgsRectangle();
+      break;
     }
-  }
+    return true;
+  };
 
-  if ( !mCurrentPageFeatureIdList.empty() && mRemainingFeatureIds.empty() )
-  {
-    if ( mNextPage.isEmpty() )
-    {
-      return false;
-    }
-    else
-    {
-      // request next page
-      mCurrentPage = mNextPage;
-      return fetchFeature( f );
-    }
-  }
+  if ( !loadNextPage() )
+    return false;
 
   switch ( mRequest.filterType() )
   {
@@ -195,7 +202,7 @@ bool QgsSensorThingsFeatureIterator::fetchFeature( QgsFeature &f )
         return false;
 
       geometryToDestinationCrs( f, mTransform );
-      if ( mDistanceWithinEngine && mDistanceWithinEngine->distance( f.geometry().constGet() ) > mRequest.distanceWithin() )
+      if ( mDistanceWithinEngine && ( !f.hasGeometry() || mDistanceWithinEngine->distance( f.geometry().constGet() ) > mRequest.distanceWithin() ) )
       {
         result = false;
       }
@@ -224,7 +231,9 @@ bool QgsSensorThingsFeatureIterator::fetchFeature( QgsFeature &f )
           {
             // fetch next page
             mCurrentPage = mNextPage;
-            return fetchFeature( f );
+            if ( !loadNextPage() )
+              return false;
+            continue;
           }
         }
 
@@ -270,7 +279,7 @@ bool QgsSensorThingsFeatureIterator::fetchFeature( QgsFeature &f )
         geometryToDestinationCrs( f, mTransform );
 
         bool result = true;
-        if ( mDistanceWithinEngine && mDistanceWithinEngine->distance( f.geometry().constGet() ) > mRequest.distanceWithin() )
+        if ( mDistanceWithinEngine && ( !f.hasGeometry() || mDistanceWithinEngine->distance( f.geometry().constGet() ) > mRequest.distanceWithin() ) )
           result = false;
 
         if ( result )
@@ -289,8 +298,12 @@ bool QgsSensorThingsFeatureIterator::rewind()
     return false;
   mFeatureIterator = 0;
   mCurrentPage.clear();
+  mNextPage.clear();
+  mCurrentPageFeatureIdList.clear();
   mAlreadyFetchedIds.clear();
   mRemainingFeatureIds = mRequestFeatureIdList;
+  mDeferredFeaturesInFilterRectCheck = !mFilterRect.isNull();
+  mGeometryTestFilterRect = mFilterRect;
   if ( !mRemainingFeatureIds.empty() )
     mFeatureIterator = mRemainingFeatureIds.at( 0 );
   return true;

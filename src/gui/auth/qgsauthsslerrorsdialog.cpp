@@ -131,12 +131,6 @@ void QgsAuthSslErrorsDialog::showCertificateChainInfo()
 
 void QgsAuthSslErrorsDialog::showCertificateChainCAsInfo()
 {
-  const QList<QSslCertificate> certificates = mSslConfiguration.caCertificates();
-  for ( const auto &cert : certificates )
-  {
-    qDebug() << cert.subjectInfo( QSslCertificate::SubjectInfo::CommonName );
-  }
-
   QgsAuthTrustedCAsDialog *dlg = new QgsAuthTrustedCAsDialog( this, mSslConfiguration.caCertificates() );
   dlg->setWindowModality( Qt::WindowModal );
   dlg->resize( 675, 500 );

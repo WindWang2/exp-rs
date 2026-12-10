@@ -149,7 +149,7 @@ class CORE_EXPORT QgsAnnotationItemEditOperationMoveNode : public QgsAbstractAnn
     /**
      * Returns the x-axis translation, in pixels.
      *
-     * \since translationYPixels()
+     * \see translationYPixels()
      * \since QGIS 3.40
      */
     double translationXPixels() const { return mTranslatePixelsX; }
@@ -157,7 +157,7 @@ class CORE_EXPORT QgsAnnotationItemEditOperationMoveNode : public QgsAbstractAnn
     /**
      * Returns the y-axis translation, in pixels.
      *
-     * \since translationXPixels()
+     * \see translationXPixels()
      * \since QGIS 3.40
      */
     double translationYPixels() const { return mTranslatePixelsY; }
@@ -254,21 +254,21 @@ class CORE_EXPORT QgsAnnotationItemEditOperationTranslateItem : public QgsAbstra
     /**
      * Returns the x-axis translation, in layer units.
      *
-     * \since translationY()
+     * \see translationY()
      */
     double translationX() const { return mTranslateX; }
 
     /**
      * Returns the y-axis translation, in layer units.
      *
-     * \since translationX()
+     * \see translationX()
      */
     double translationY() const { return mTranslateY; }
 
     /**
      * Returns the x-axis translation, in pixels.
      *
-     * \since translationYPixels()
+     * \see translationYPixels()
      * \since QGIS 3.40
      */
     double translationXPixels() const { return mTranslatePixelsX; }
@@ -276,7 +276,7 @@ class CORE_EXPORT QgsAnnotationItemEditOperationTranslateItem : public QgsAbstra
     /**
      * Returns the y-axis translation, in pixels.
      *
-     * \since translationXPixels()
+     * \see translationXPixels()
      * \since QGIS 3.40
      */
     double translationYPixels() const { return mTranslatePixelsY; }

@@ -698,7 +698,9 @@ QgsColorRamp *QgsLimitedRandomColorRamp::create( const QVariantMap &props )
 
 double QgsLimitedRandomColorRamp::value( int index ) const
 {
-  if ( mColors.empty() )
+  if ( mColors.size() < 2 )
+    // an empty ramp has no positions and a single-color ramp maps its only
+    // color to position 0 — dividing by (size - 1) would be 0/0 or x/0
     return 0;
   return static_cast< double >( index ) / ( mColors.size() - 1 );
 }

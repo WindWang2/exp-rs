@@ -155,144 +155,144 @@ QVariant jsonSafeSchemaValue( const QVariant &value )
 QVariantMap QgsProcessingAlgorithm::toJsonSchema() const
 {
   QVariantMap schema;
-  schema[QStringLiteral("$schema")] = QStringLiteral("http://json-schema.org/draft-07/schema#");
-  schema[QStringLiteral("title")] = id();
-  
+  schema[ QStringLiteral( "$schema" ) ] = QStringLiteral( "http://json-schema.org/draft-07/schema#" );
+  schema[ QStringLiteral( "title" ) ] = id();
+
   QString desc = displayName();
   QString help = shortHelpString();
-  if (!help.isEmpty())
+  if ( !help.isEmpty() )
   {
-    desc += QStringLiteral(" - ") + help;
+    desc += QStringLiteral( " - " ) + help;
   }
-  schema[QStringLiteral("description")] = desc;
-  schema[QStringLiteral("type")] = QStringLiteral("object");
+  schema[ QStringLiteral( "description" ) ] = desc;
+  schema[ QStringLiteral( "type" ) ] = QStringLiteral( "object" );
 
   QVariantMap properties;
   QStringList required;
 
   const QgsProcessingParameterDefinitions params = parameterDefinitions();
-  for (const QgsProcessingParameterDefinition *param : params)
+  for ( const QgsProcessingParameterDefinition *param : params )
   {
-    if (!param)
+    if ( !param )
       continue;
 
     // Hidden parameters are not part of the public contract.
-    if (param->flags().testFlag(Qgis::ProcessingParameterFlag::Hidden))
+    if ( param->flags().testFlag( Qgis::ProcessingParameterFlag::Hidden ) )
       continue;
 
     QVariantMap prop;
-    prop[QStringLiteral("title")] = param->description();
-    
-    QString jsonType = QStringLiteral("string"); // default fallback
+    prop[ QStringLiteral( "title" ) ] = param->description();
+
+    QString jsonType = QStringLiteral( "string" ); // default fallback
     QString paramType = param->type();
 
-    if (paramType == QStringLiteral("boolean"))
+    if ( paramType == QStringLiteral( "boolean" ) )
     {
-      jsonType = QStringLiteral("boolean");
+      jsonType = QStringLiteral( "boolean" );
     }
-    else if (paramType == QStringLiteral("number"))
+    else if ( paramType == QStringLiteral( "number" ) )
     {
-      const QgsProcessingParameterNumber *numParam = dynamic_cast<const QgsProcessingParameterNumber *>(param);
-      if (numParam && numParam->dataType() == Qgis::ProcessingNumberParameterType::Integer)
+      const QgsProcessingParameterNumber *numParam = dynamic_cast< const QgsProcessingParameterNumber * >( param );
+      if ( numParam && numParam->dataType() == Qgis::ProcessingNumberParameterType::Integer )
       {
-        jsonType = QStringLiteral("integer");
+        jsonType = QStringLiteral( "integer" );
       }
       else
       {
-        jsonType = QStringLiteral("number");
+        jsonType = QStringLiteral( "number" );
       }
-      if (numParam)
+      if ( numParam )
       {
-        prop[QStringLiteral("minimum")] = numParam->minimum();
-        prop[QStringLiteral("maximum")] = numParam->maximum();
+        prop[ QStringLiteral( "minimum" ) ] = numParam->minimum();
+        prop[ QStringLiteral( "maximum" ) ] = numParam->maximum();
       }
     }
-    else if (paramType == QStringLiteral("enum"))
+    else if ( paramType == QStringLiteral( "enum" ) )
     {
-      const QgsProcessingParameterEnum *enumParam = dynamic_cast<const QgsProcessingParameterEnum *>(param);
-      if (enumParam)
+      const QgsProcessingParameterEnum *enumParam = dynamic_cast< const QgsProcessingParameterEnum * >( param );
+      if ( enumParam )
       {
-        if (enumParam->allowMultiple())
+        if ( enumParam->allowMultiple() )
         {
-          jsonType = QStringLiteral("array");
+          jsonType = QStringLiteral( "array" );
           QVariantMap items;
-          items[QStringLiteral("type")] = QStringLiteral("string");
-          items[QStringLiteral("enum")] = enumParam->options();
-          prop[QStringLiteral("items")] = items;
+          items[ QStringLiteral( "type" ) ] = QStringLiteral( "string" );
+          items[ QStringLiteral( "enum" ) ] = enumParam->options();
+          prop[ QStringLiteral( "items" ) ] = items;
         }
         else
         {
-          jsonType = QStringLiteral("string");
-          prop[QStringLiteral("enum")] = enumParam->options();
+          jsonType = QStringLiteral( "string" );
+          prop[ QStringLiteral( "enum" ) ] = enumParam->options();
         }
       }
     }
-    else if (paramType == QStringLiteral("raster") || 
-             paramType == QStringLiteral("vector") ||
-             paramType == QStringLiteral("band") ||
-             paramType == QStringLiteral("field") ||
-             paramType == QStringLiteral("extent") ||
-             paramType == QStringLiteral("crs"))
+    else if ( paramType == QStringLiteral( "raster" )
+              || paramType == QStringLiteral( "vector" )
+              || paramType == QStringLiteral( "band" )
+              || paramType == QStringLiteral( "field" )
+              || paramType == QStringLiteral( "extent" )
+              || paramType == QStringLiteral( "crs" ) )
     {
-      jsonType = QStringLiteral("string");
+      jsonType = QStringLiteral( "string" );
     }
 
-    prop[QStringLiteral("type")] = jsonType;
+    prop[ QStringLiteral( "type" ) ] = jsonType;
 
-    if (param->defaultValue().isValid())
+    if ( param->defaultValue().isValid() )
     {
       QVariant defaultValue = param->defaultValue();
-      if (paramType == QStringLiteral("enum"))
+      if ( paramType == QStringLiteral( "enum" ) )
       {
-        const QgsProcessingParameterEnum *enumParam = dynamic_cast<const QgsProcessingParameterEnum *>(param);
-        if (enumParam)
+        const QgsProcessingParameterEnum *enumParam = dynamic_cast< const QgsProcessingParameterEnum * >( param );
+        if ( enumParam )
         {
           const QStringList options = enumParam->options();
           // Enum defaults are stored as option indices; the schema enum
           // contains the option strings.
-          if (enumParam->allowMultiple())
+          if ( enumParam->allowMultiple() )
           {
             QVariantList indices;
             const QVariantList source = defaultValue.toList();
-            for (const QVariant &index : source)
+            for ( const QVariant &index : source )
             {
               bool ok = false;
-              const int idx = index.toInt(&ok);
-              if (ok && idx >= 0 && idx < options.size())
-                indices << options.at(idx);
+              const int idx = index.toInt( &ok );
+              if ( ok && idx >= 0 && idx < options.size() )
+                indices << options.at( idx );
             }
             defaultValue = indices;
           }
           else
           {
             bool ok = false;
-            const int idx = defaultValue.toInt(&ok);
-            if (ok && idx >= 0 && idx < options.size())
-              defaultValue = options.at(idx);
+            const int idx = defaultValue.toInt( &ok );
+            if ( ok && idx >= 0 && idx < options.size() )
+              defaultValue = options.at( idx );
             else
               defaultValue = QVariant();
           }
         }
       }
 
-      const QVariant safeDefault = jsonSafeSchemaValue(defaultValue);
-      if (safeDefault.isValid())
-        prop[QStringLiteral("default")] = safeDefault;
+      const QVariant safeDefault = jsonSafeSchemaValue( defaultValue );
+      if ( safeDefault.isValid() )
+        prop[ QStringLiteral( "default" ) ] = safeDefault;
     }
 
     bool isOptional = param->flags() & Qgis::ProcessingParameterFlag::Optional;
-    if (!isOptional && !param->isDestination())
+    if ( !isOptional && !param->isDestination() )
     {
-      required.append(param->name());
+      required.append( param->name() );
     }
 
-    properties[param->name()] = prop;
+    properties[ param->name() ] = prop;
   }
 
-  schema[QStringLiteral("properties")] = properties;
-  if (!required.isEmpty())
+  schema[ QStringLiteral( "properties" ) ] = properties;
+  if ( !required.isEmpty() )
   {
-    schema[QStringLiteral("required")] = required;
+    schema[ QStringLiteral( "required" ) ] = required;
   }
 
   return schema;
@@ -769,7 +769,8 @@ QVariantMap QgsProcessingAlgorithm::run( const QVariantMap &parameters, QgsProce
     }
 
     QgsMessageLog::logMessage( e.what(), QObject::tr( "Processing" ), Qgis::MessageLevel::Critical );
-    feedback->reportError( e.what() );
+    if ( feedback )
+      feedback->reportError( e.what() );
   }
 
   if ( ok )
@@ -795,7 +796,8 @@ bool QgsProcessingAlgorithm::prepare( const QVariantMap &parameters, QgsProcessi
   catch ( QgsProcessingException &e )
   {
     QgsMessageLog::logMessage( e.what(), QObject::tr( "Processing" ), Qgis::MessageLevel::Critical );
-    feedback->reportError( e.what() );
+    if ( feedback )
+      feedback->reportError( e.what() );
     return false;
   }
 }
@@ -898,7 +900,8 @@ QVariantMap QgsProcessingAlgorithm::postProcess( QgsProcessingContext &context, 
     catch ( QgsProcessingException &e )
     {
       QgsMessageLog::logMessage( e.what(), QObject::tr( "Processing" ), Qgis::MessageLevel::Critical );
-      feedback->reportError( e.what() );
+      if ( feedback )
+        feedback->reportError( e.what() );
       return QVariantMap();
     }
   }

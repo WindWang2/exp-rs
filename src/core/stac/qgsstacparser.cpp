@@ -512,8 +512,8 @@ QgsStacCollectionList *QgsStacParser::collections()
   }
   catch ( nlohmann::json::exception &ex )
   {
-    mError = u"Error parsing ItemCollection"_s;
-    QgsDebugError( u"Error parsing ItemCollection: %1"_s.arg( ex.what() ) );
+    mError = u"Error parsing Collections"_s;
+    QgsDebugError( u"Error parsing Collections: %1"_s.arg( ex.what() ) );
     return nullptr;
   }
 

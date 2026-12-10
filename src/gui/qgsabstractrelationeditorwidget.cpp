@@ -119,7 +119,11 @@ void QgsAbstractRelationEditorWidget::setMultiEditFeatureIds( const QgsFeatureId
 {
   mFeatureList.clear();
 
-  QgsFeatureIterator featureIterator = mRelation.referencedLayer()->getFeatures( QgsFeatureRequest().setFilterFids( fids ) );
+  QgsVectorLayer *referencedLayer = mRelation.referencedLayer();
+  if ( !referencedLayer )
+    return;
+
+  QgsFeatureIterator featureIterator = referencedLayer->getFeatures( QgsFeatureRequest().setFilterFids( fids ) );
   QgsFeature feature;
   while ( featureIterator.nextFeature( feature ) )
     mFeatureList.append( feature );

@@ -84,22 +84,25 @@ using namespace Qt::StringLiterals;
 #include <QString>
 #include <QDir>
 #include <QLibrary>
+#include <QMutex>
 #include <QRegularExpression>
 
-static QgsProviderRegistry *sInstance = nullptr;
+#include <atomic>
+
+static std::atomic<QgsProviderRegistry *> sInstance { nullptr };
 
 QgsProviderRegistry *QgsProviderRegistry::instance( const QString &pluginPath )
 {
-  if ( !sInstance )
+  if ( !sInstance.load( std::memory_order_acquire ) )
   {
     static QMutex sMutex;
     const QMutexLocker locker( &sMutex );
-    if ( !sInstance )
+    if ( !sInstance.load( std::memory_order_relaxed ) )
     {
-      sInstance = new QgsProviderRegistry( pluginPath );
+      sInstance.store( new QgsProviderRegistry( pluginPath ), std::memory_order_release );
     }
   }
-  return sInstance;
+  return sInstance.load( std::memory_order_acquire );
 } // QgsProviderRegistry::instance
 
 
@@ -241,7 +244,8 @@ void QgsProviderRegistry::init()
     mProviders[pc->key()] = pc;
   }
 #endif
-  registerUnusableUriHandler( new PdalUnusableUriHandlerInterface() );
+  if ( mUnusableUriHandlers.isEmpty() )
+    registerUnusableUriHandler( new PdalUnusableUriHandlerInterface() );
 
   {
     const QgsScopedRuntimeProfile profile( QObject::tr( "Create tiled scene providers" ) );
@@ -557,7 +561,7 @@ void QgsProviderRegistry::clean()
 
 bool QgsProviderRegistry::exists()
 {
-  return static_cast< bool >( sInstance );
+  return static_cast< bool >( sInstance.load( std::memory_order_acquire ) );
 }
 
 QgsProviderRegistry::~QgsProviderRegistry()
@@ -565,8 +569,8 @@ QgsProviderRegistry::~QgsProviderRegistry()
   qDeleteAll( mUnusableUriHandlers );
 
   clean();
-  if ( sInstance == this )
-    sInstance = nullptr;
+  if ( sInstance.load( std::memory_order_acquire ) == this )
+    sInstance.store( nullptr, std::memory_order_release );
 }
 
 QString QgsProviderRegistry::library( QString const &providerKey ) const

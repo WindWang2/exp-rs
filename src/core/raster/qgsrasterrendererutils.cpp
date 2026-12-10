@@ -95,7 +95,6 @@ bool QgsRasterRendererUtils::parseColorMapFile( const QString &path, QList<QgsCo
         }
       }
     }
-    lineCounter++;
   }
 
   return res;

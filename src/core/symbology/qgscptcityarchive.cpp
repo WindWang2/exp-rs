@@ -26,7 +26,6 @@
 #include "qgssettings.h"
 #include "qgssymbollayerutils.h"
 
-#include <QApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QDomDocument>
@@ -529,8 +528,6 @@ void QgsCptCityDataItem::populate()
 
   QgsDebugMsgLevel( "mPath = " + mPath, 2 );
 
-  QApplication::setOverrideCursor( Qt::WaitCursor );
-
   const QVector<QgsCptCityDataItem *> children = createChildren();
   const auto constChildren = children;
   for ( QgsCptCityDataItem *child : constChildren )
@@ -540,7 +537,6 @@ void QgsCptCityDataItem::populate()
   }
   mPopulated = true;
 
-  QApplication::restoreOverrideCursor();
 }
 
 int QgsCptCityDataItem::rowCount()
@@ -649,8 +645,6 @@ void QgsCptCityDataItem::refresh()
 {
   QgsDebugMsgLevel( "mPath = " + mPath, 2 );
 
-  QApplication::setOverrideCursor( Qt::WaitCursor );
-
   const QVector<QgsCptCityDataItem *> items = createChildren();
 
   // Remove no more present items
@@ -681,7 +675,6 @@ void QgsCptCityDataItem::refresh()
     addChildItem( item, true );
   }
 
-  QApplication::restoreOverrideCursor();
 }
 
 bool QgsCptCityDataItem::equal( const QgsCptCityDataItem *other )

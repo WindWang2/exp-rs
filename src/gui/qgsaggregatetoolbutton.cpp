@@ -67,7 +67,11 @@ void QgsAggregateToolButton::aboutToShowMenu()
 
 void QgsAggregateToolButton::updateAvailableAggregates()
 {
-  QList<QgsAggregateCalculator::AggregateInfo> aggregates = QgsAggregateCalculator::aggregates();
+  // Repopulate from scratch — appending without clearing duplicated every
+  // menu entry each time the widget type changed.
+  mAvailableAggregates.clear();
+
+  const QList<QgsAggregateCalculator::AggregateInfo> aggregates = QgsAggregateCalculator::aggregates();
 
   for ( const auto &aggregate : aggregates )
   {

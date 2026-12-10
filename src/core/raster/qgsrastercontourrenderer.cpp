@@ -24,6 +24,10 @@
 
 #include <QString>
 
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
 using namespace Qt::StringLiterals;
 
 QgsRasterContourRenderer::QgsRasterContourRenderer( QgsRasterInterface *input )
@@ -155,8 +159,16 @@ QgsRasterBlock *QgsRasterContourRenderer::block( int bandNo, const QgsRectangle 
     return outputBlock.release();
   }
 
-  const int inputWidth = static_cast<int>( round( width / mDownscale ) );
-  const int inputHeight = static_cast<int>( round( height / mDownscale ) );
+  if ( width <= 0 || height <= 0 )
+  {
+    return outputBlock.release();
+  }
+
+  const double downscale = std::isfinite( mDownscale ) && mDownscale > 0 ? mDownscale : 1.0;
+  const double inputWidthEstimate = std::clamp( static_cast<double>( width ) / downscale, 1.0, static_cast<double>( std::numeric_limits<int>::max() ) );
+  const double inputHeightEstimate = std::clamp( static_cast<double>( height ) / downscale, 1.0, static_cast<double>( std::numeric_limits<int>::max() ) );
+  const int inputWidth = static_cast<int>( std::round( inputWidthEstimate ) );
+  const int inputHeight = static_cast<int>( std::round( inputHeightEstimate ) );
 
   std::unique_ptr< QgsRasterBlock > inputBlock( mInput->block( mInputBand, extent, inputWidth, inputHeight, feedback ) );
   if ( !inputBlock || inputBlock->isEmpty() )

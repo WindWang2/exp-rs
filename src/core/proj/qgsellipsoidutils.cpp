@@ -47,7 +47,6 @@ QgsEllipsoidUtils::EllipsoidParameters QgsEllipsoidUtils::ellipsoidParameters( c
 {
   // maps older QGIS ellipsoid acronyms to proj acronyms/names
   static const QMap< QString, QString > sProj6EllipsoidAcronymMap {
-    { "clrk80", "clrk80ign" },
     { "Adrastea2000", "ESRI:107909" },
     { "Amalthea2000", "ESRI:107910" },
     { "Ananke2000", "ESRI:107911" },
@@ -238,6 +237,15 @@ QgsEllipsoidUtils::EllipsoidParameters QgsEllipsoidUtils::ellipsoidParameters( c
     return params;
   }
   params.valid = false;
+  const QList< QgsEllipsoidUtils::EllipsoidDefinition > defs = definitions();
+  for ( const QgsEllipsoidUtils::EllipsoidDefinition &def : defs )
+  {
+    if ( def.acronym == ellipsoid )
+    {
+      params = def.parameters;
+      break;
+    }
+  }
 
   const QgsReadWriteLocker l( *sEllipsoidCacheLock(), QgsReadWriteLocker::Write );
   if ( !sDisableCache )

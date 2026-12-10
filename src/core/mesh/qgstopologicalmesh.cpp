@@ -1470,9 +1470,6 @@ QgsTopologicalMesh::Changes QgsTopologicalMesh::removeVertexFillHole( int vertex
   }
   changes.mAddedFacesFirstIndex = oldFacesCount;
 
-
-  changes.mAddedFacesFirstIndex = oldFacesCount;
-
   return changes;
 }
 
@@ -2431,7 +2428,7 @@ QgsTopologicalMesh::Changes QgsTopologicalMesh::insertVertexInFacesEdge( int fac
 
     const QgsMeshFace &secondFaceSide2 = changes.mFacesToAdd.at( edgeFacesIndexesFace2.at( 1 ) );
     int pos2InFaceSide2 = vertexPositionInFace( addedVertexIndex, secondFaceSide2 );
-    pos2InFaceSide2 = ( pos2InFaceSide2 + secondFaceSide1.size() - 1 ) % secondFaceSide1.size();
+    pos2InFaceSide2 = ( pos2InFaceSide2 + secondFaceSide2.size() - 1 ) % secondFaceSide2.size();
 
     changes.mFacesNeighborhoodToAdd[edgeFacesIndexes.at( 0 )][pos1InFaceSide1] = edgeFacesIndexesFace2.at( 1 ) + changes.mAddedFacesFirstIndex;
     changes.mFacesNeighborhoodToAdd[edgeFacesIndexes.at( 1 )][pos2InFaceSide1] = edgeFacesIndexesFace2.at( 0 ) + changes.mAddedFacesFirstIndex;

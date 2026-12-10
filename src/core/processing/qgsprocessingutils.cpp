@@ -521,9 +521,9 @@ QgsMapLayer *QgsProcessingUtils::mapLayerFromString( const QString &string, QgsP
   QgsMapLayer *layer = nullptr;
   if ( auto *lProject = context.project() )
   {
-    QgsMapLayer *layer = mapLayerFromStore( string, lProject->layerStore(), typeHint );
-    if ( layer )
-      return layer;
+    QgsMapLayer *projectLayer = mapLayerFromStore( string, lProject->layerStore(), typeHint );
+    if ( projectLayer )
+      return projectLayer;
   }
 
   layer = mapLayerFromStore( string, context.temporaryLayerStore(), typeHint );
@@ -1000,7 +1000,7 @@ QgsFeatureSink *QgsProcessingUtils::createFeatureSink(
         // TODO -- support these!
         if ( !field.alias().isEmpty() )
           feedback->pushWarning( QObject::tr( "%1: Aliases are not compatible with scratch layers" ).arg( field.name() ) );
-        if ( !field.alias().isEmpty() )
+        if ( !field.comment().isEmpty() )
           feedback->pushWarning( QObject::tr( "%1: Comments are not compatible with scratch layers" ).arg( field.name() ) );
       }
     }

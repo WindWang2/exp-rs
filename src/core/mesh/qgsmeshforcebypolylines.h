@@ -89,7 +89,6 @@ class CORE_EXPORT QgsMeshEditForceByLine : public QgsMeshAdvancedEditing
     bool mSecondPointChecked = false;
 
     void interpolateZValueOnMesh( QgsPoint &point ) const;
-    void interpolateZValueOnMesh( int faceIndex, QgsPoint &point ) const;
     void interpolateZValue( QgsMeshVertex &point, const QgsPoint &otherPoint1, const QgsPoint &otherPoint2 );
 
 
@@ -100,9 +99,6 @@ class CORE_EXPORT QgsMeshEditForceByLine : public QgsMeshAdvancedEditing
     bool searchIntersectionEdgeFromSnappedVertex(
       int &intersectionFaceIndex, int &previousSnappedVertex, int &currentSnappedVertexIndex, QgsPoint &intersectionPoint, int &edgePosition, QSet<int> &treatedFaces
     );
-
-    // Insert a new vertex and returns its local index (0 is first index in th
-    int insertNewVertex( const QgsMeshVertex &vertex );
 
     bool triangulateHoles( const QList<int> &holeOnLeft, const QList<int> &neighborOnLeft, bool isLeftHole, QList<std::array<int, 2> > &newFacesOnLine, std::array<int, 2> &extremeFaces );
 

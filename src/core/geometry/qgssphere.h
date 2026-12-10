@@ -184,7 +184,7 @@ class CORE_EXPORT QgsSphere
     QString str;
     if ( sipCpp->isNull() )
     {
-      str = u"<QgsSphere: null>"_s.arg( sipCpp->centerX() ).arg( sipCpp->centerY() ).arg( sipCpp->centerZ() ).arg( sipCpp->radius() );
+      str = u"<QgsSphere: null>"_s;
     }
     else
     {

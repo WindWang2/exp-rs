@@ -1,5 +1,5 @@
 /***************************************************************************
-                         qgsrasterminmaxwidget.h
+                         qgsrasterminmaxwidget.cpp
                          ---------------------------------
     begin                : July 2012
     copyright            : (C) 2012 by Radim Blazek
@@ -96,7 +96,7 @@ QgsRectangle QgsRasterMinMaxWidget::extent()
   else if ( mCanvas )
     return mCanvas->extent();
   else
-    return QgsRectangle();
+    return mExtent;
 }
 
 void QgsRasterMinMaxWidget::userHasSetManualMinMaxValues()

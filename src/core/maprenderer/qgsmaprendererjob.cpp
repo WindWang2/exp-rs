@@ -128,7 +128,7 @@ LayerRenderJob::LayerRenderJob( LayerRenderJob &&other )
   , estimatedRenderingTime( other.estimatedRenderingTime )
   , errors( other.errors )
   , layerId( other.layerId )
-  , maskPainter( nullptr ) // should this be other.maskPainter??
+  , maskPainter( std::move( other.maskPainter ) )
   , maskRequiresLayerRasterization( other.maskRequiresLayerRasterization )
   , maskJobs( other.maskJobs )
 {
@@ -739,7 +739,7 @@ std::vector<LayerRenderJob> QgsMapRendererJob::prepareJobs( QPainter *painter, Q
           job.previewRenderImage = new QImage( cachedImage );
           job.previewRenderImageInitialized = true;
           job.context()->setPreviewRenderPainter( new QPainter( job.previewRenderImage ) );
-          job.context()->setPainterFlagsUsingContext( painter );
+          job.context()->setPainterFlagsUsingContext( job.context()->previewRenderPainter() );
         }
       }
       if ( !job.previewRenderImage )

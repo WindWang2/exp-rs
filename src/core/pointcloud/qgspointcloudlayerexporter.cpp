@@ -215,6 +215,7 @@ void QgsPointCloudLayerExporter::prepareExport()
 
 void QgsPointCloudLayerExporter::doExport()
 {
+  delete mTransform;
   mTransform = new QgsCoordinateTransform( mSourceCrs, mTargetCrs, mTransformContext );
   if ( mExtent.isFinite() )
   {

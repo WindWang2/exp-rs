@@ -12,8 +12,8 @@
  *   (at your option) any later version.                                   *
  *                                                                         *
  ***************************************************************************/
-#ifndef QGSFIELDLISTCOMBOBOX_H
-#define QGSFIELDLISTCOMBOBOX_H
+#ifndef QGSFEATURELISTCOMBOBOX_H
+#define QGSFEATURELISTCOMBOBOX_H
 
 #include "qgis_gui.h"
 #include "qgsfeature.h"
@@ -339,4 +339,4 @@ class GUI_EXPORT QgsFeatureListComboBox : public QComboBox
 };
 
 
-#endif // QGSFIELDLISTCOMBOBOX_H
+#endif // QGSFEATURELISTCOMBOBOX_H

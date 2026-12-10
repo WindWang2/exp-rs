@@ -25,14 +25,7 @@ QgsLabelFeature::QgsLabelFeature( QgsFeatureId id, geos::unique_ptr geometry, QS
   , mSize( size )
 {}
 
-QgsLabelFeature::~QgsLabelFeature()
-{
-  if ( mPermissibleZoneGeosPrepared )
-  {
-    mPermissibleZoneGeosPrepared.reset();
-    mPermissibleZoneGeos.reset();
-  }
-}
+QgsLabelFeature::~QgsLabelFeature() = default;
 
 void QgsLabelFeature::setPermissibleZone( const QgsGeometry &geometry )
 {

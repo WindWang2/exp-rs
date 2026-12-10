@@ -154,7 +154,7 @@ void QgsAddAttrDialog::accept()
     }
   }
 
-  if ( mNameEdit->text().isEmpty() )
+  if ( newName.isEmpty() )
   {
     QMessageBox::warning( this, tr( "Add Field" ), tr( "No name specified. Please specify a name to create a new field." ) );
     return;

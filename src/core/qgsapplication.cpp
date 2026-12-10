@@ -335,7 +335,6 @@ void registerMetaTypes()
   qRegisterMetaType<QgsDatumTransform::GridDetails>( "QgsDatumTransform::GridDetails" );
   qRegisterMetaType<QgsDatumTransform::TransformDetails>( "QgsDatumTransform::TransformDetails" );
   qRegisterMetaType<QgsNewsFeedParser::Entry>( "QgsNewsFeedParser::Entry" );
-  qRegisterMetaType<QgsRectangle>( "QgsRectangle" );
   qRegisterMetaType<QgsLocatorResult>( "QgsLocatorResult" );
   qRegisterMetaType<QgsGradientColorRamp>( "QgsGradientColorRamp" );
   qRegisterMetaType<QgsProcessingModelChildParameterSource>( "QgsProcessingModelChildParameterSource" );
@@ -457,7 +456,11 @@ void QgsApplication::init( QString profileFolder )
   }
 
   *sConfigPath() = profileFolder + '/'; // make sure trailing slash is included
-  *sDefaultSvgPaths() << qgisSettingsDirPath() + u"svg/"_s;
+  // init() can run again for a new profile folder; keep the default list
+  // duplicate-free the same way setPkgDataPath() does.
+  const QString settingsSvgPath = qgisSettingsDirPath() + u"svg/"_s;
+  if ( !sDefaultSvgPaths()->contains( settingsSvgPath ) )
+    *sDefaultSvgPaths() << settingsSvgPath;
 
   // Determine the auth DB URI, the first match wins:
   // 1 - get it from QGIS_AUTH_DB_URI environment variable
@@ -1522,7 +1525,8 @@ QString QgsApplication::locale()
 void QgsApplication::setLocale( const QLocale &locale )
 {
   QLocale::setDefault( locale );
-  emit instance() -> localeChanged();
+  if ( auto *lInstance = instance() )
+    emit lInstance->localeChanged();
 }
 
 QString QgsApplication::userThemesFolder()
@@ -1623,9 +1627,20 @@ void QgsApplication::exitQgis()
 
   // don't create to delete
   if ( auto *lInstance = instance() )
+  {
     delete lInstance->mAuthManager;
+    // The instance member and the static fallback can alias the same
+    // singleton; clear both so a stray post-exitQgis authManager() call
+    // re-creates the manager instead of dereferencing freed memory.
+    if ( sAuthManager == lInstance->mAuthManager )
+      sAuthManager = nullptr;
+    lInstance->mAuthManager = nullptr;
+  }
   else
+  {
     delete sAuthManager;
+    sAuthManager = nullptr;
+  }
 
   //Ensure that all remaining deleteLater QObjects are actually deleted before we exit.
   QgsApplication::sendPostedEvents( nullptr, QEvent::DeferredDelete );
@@ -2200,6 +2215,8 @@ void QgsApplication::collectTranslatableObjects( QgsTranslationContext *translat
 QString QgsApplication::nullRepresentation()
 {
   ApplicationMembers *appMembers = members();
+  if ( !appMembers )
+    return settingsNullRepresentation->value();
   if ( appMembers->mNullRepresentation.isNull() )
   {
     appMembers->mNullRepresentation = settingsNullRepresentation->value();

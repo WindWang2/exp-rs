@@ -101,7 +101,7 @@ void QgsStyleGroupSelectionDialog::groupTreeSelectionChanged( const QItemSelecti
 
   for ( const QModelIndex &index : deselectedItems )
   {
-    if ( index.data( Qt::UserRole + 2 ).toString() == "tagssheader"_L1 )
+    if ( index.data( Qt::UserRole + 2 ).toString() == "tagsheader"_L1 )
     {
       // Ignore: it's the group header
     }
@@ -130,7 +130,7 @@ void QgsStyleGroupSelectionDialog::groupTreeSelectionChanged( const QItemSelecti
   const auto constSelectedItems = selectedItems;
   for ( const QModelIndex &index : constSelectedItems )
   {
-    if ( index.data( Qt::UserRole + 2 ).toString() == "tagssheader"_L1 )
+    if ( index.data( Qt::UserRole + 2 ).toString() == "tagsheader"_L1 )
     {
       // Ignore: it's the group header
     }

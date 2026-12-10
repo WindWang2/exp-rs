@@ -75,10 +75,14 @@ QgsCallout *QgsCalloutPanelWidget::callout()
   std::unique_ptr<QgsCallout> callout;
   if ( QgsCalloutWidget *pew = qobject_cast<QgsCalloutWidget *>( mCalloutStackedWidget->currentWidget() ) )
   {
-    callout.reset( pew->callout()->clone() );
+    if ( pew->callout() )
+      callout.reset( pew->callout()->clone() );
   }
   if ( !callout )
     callout.reset( QgsApplication::calloutRegistry()->createCallout( calloutType ) );
+
+  if ( !callout )
+    return nullptr;
 
   callout->setEnabled( true );
   return callout.release();
@@ -112,17 +116,23 @@ void QgsCalloutPanelWidget::calloutTypeChanged()
 
 void QgsCalloutPanelWidget::updateCalloutWidget( const QgsCallout *callout )
 {
+  QWidget *previousWidget = mCalloutStackedWidget->currentWidget();
+  if ( previousWidget != pageDummy )
+  {
+    // stop updating from the original widget
+    if ( QgsCalloutWidget *pew = qobject_cast<QgsCalloutWidget *>( previousWidget ) )
+      disconnect( pew, &QgsCalloutWidget::changed, this, &QgsCalloutPanelWidget::calloutChanged );
+  }
+
   if ( !callout )
   {
     mCalloutStackedWidget->setCurrentWidget( pageDummy );
+    if ( previousWidget && previousWidget != pageDummy )
+    {
+      mCalloutStackedWidget->removeWidget( previousWidget );
+      delete previousWidget;
+    }
     return;
-  }
-
-  if ( mCalloutStackedWidget->currentWidget() != pageDummy )
-  {
-    // stop updating from the original widget
-    if ( QgsCalloutWidget *pew = qobject_cast<QgsCalloutWidget *>( mCalloutStackedWidget->currentWidget() ) )
-      disconnect( pew, &QgsCalloutWidget::changed, this, &QgsCalloutPanelWidget::calloutChanged );
   }
 
   QgsCalloutRegistry *registry = QgsApplication::calloutRegistry();
@@ -141,9 +151,19 @@ void QgsCalloutPanelWidget::updateCalloutWidget( const QgsCallout *callout )
       mCalloutStackedWidget->setCurrentWidget( w );
       // start receiving updates from widget
       connect( w, &QgsCalloutWidget::changed, this, &QgsCalloutPanelWidget::calloutChanged );
+      if ( previousWidget && previousWidget != pageDummy )
+      {
+        mCalloutStackedWidget->removeWidget( previousWidget );
+        delete previousWidget;
+      }
       return;
     }
   }
   // When anything is not right
   mCalloutStackedWidget->setCurrentWidget( pageDummy );
+  if ( previousWidget && previousWidget != pageDummy )
+  {
+    mCalloutStackedWidget->removeWidget( previousWidget );
+    delete previousWidget;
+  }
 }

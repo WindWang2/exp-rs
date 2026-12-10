@@ -50,8 +50,12 @@ void QgsTranslationContext::registerTranslation( const QString &context, const Q
   TranslatableObject translatableObject;
   translatableObject.context = context;
   translatableObject.source = source;
-  if ( !mTranslatableObjects.contains( translatableObject ) )
+  // Prefix the context with its length so concatenated context/source pairs
+  // remain unambiguous while membership stays constant-time on average.
+  const QString key = QString::number( static_cast<qlonglong>( context.size() ) ) + QLatin1Char( ':' ) + context + source;
+  if ( !mTranslatableObjectKeys.contains( key ) )
   {
+    mTranslatableObjectKeys.insert( key );
     mTranslatableObjects.append( translatableObject );
   }
 }

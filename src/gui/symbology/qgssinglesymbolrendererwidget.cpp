@@ -46,8 +46,15 @@ QgsSingleSymbolRendererWidget::QgsSingleSymbolRendererWidget( QgsVectorLayer *la
   {
     QgsSymbol *symbol = QgsSymbol::defaultSymbol( mLayer->geometryType() );
 
-    if ( symbol )
-      mRenderer = std::make_unique<QgsSingleSymbolRenderer>( symbol );
+    if ( !symbol )
+    {
+      // defaultSymbol() returns nullptr for unknown/null geometry types --
+      // fall back to a marker symbol so that the widget never ends up with a
+      // null renderer or a null edited symbol
+      symbol = new QgsMarkerSymbol();
+    }
+
+    mRenderer = std::make_unique<QgsSingleSymbolRenderer>( symbol );
 
     if ( renderer )
       renderer->copyRendererData( mRenderer.get() );

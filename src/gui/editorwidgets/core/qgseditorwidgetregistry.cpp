@@ -27,6 +27,8 @@
 
 #include <QString>
 
+#include <cstring>
+
 #include "moc_qgseditorwidgetregistry.cpp"
 
 using namespace Qt::StringLiterals;
@@ -257,7 +259,7 @@ QString QgsEditorWidgetRegistry::findSuitableWrapper( QWidget *editor, const QSt
     it = mFactoriesByType.constBegin();
     for ( ; it != mFactoriesByType.constEnd(); ++it )
     {
-      if ( QWidget::staticMetaObject.className() == it.key() )
+      if ( std::strcmp( editor->metaObject()->className(), it.key() ) == 0 )
       {
         // if it's a perfect match: return it directly
         return it.value().second;

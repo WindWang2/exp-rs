@@ -360,13 +360,14 @@ void QgsOgrDbSourceSelect::refresh()
 void QgsOgrDbSourceSelect::setConnectionListPosition()
 {
   QString toSelect = QgsOgrDbConnection::selectedConnection( ogrDriverName() );
+  const bool hadSelectedConnection = !toSelect.isNull();
   toSelect += '@' + QgsOgrDbConnection( toSelect, ogrDriverName() ).path();
 
   cmbConnections->setCurrentIndex( cmbConnections->findText( toSelect ) );
 
   if ( cmbConnections->currentIndex() < 0 )
   {
-    if ( toSelect.isNull() )
+    if ( !hadSelectedConnection )
       cmbConnections->setCurrentIndex( 0 );
     else
       cmbConnections->setCurrentIndex( cmbConnections->count() - 1 );
@@ -400,7 +401,7 @@ bool QgsOgrDbSourceSelect::configureFromUri( const QString &uri )
   const QString connectionText { connectionName + tr( "@" ) + filePath };
   int idx { cmbConnections->findText( connectionText ) };
 
-  if ( idx < 0 && QgsOgrProviderUtils::saveConnection( filePath, u"GPKG"_s ) )
+  if ( idx < 0 && QgsOgrProviderUtils::saveConnection( filePath, ogrDriverName() ) )
   {
     populateConnectionList();
     idx = cmbConnections->findText( connectionText );

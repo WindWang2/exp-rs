@@ -26,6 +26,14 @@ QgsLayerMetadataProviderRegistry::QgsLayerMetadataProviderRegistry( QObject *par
 
 void QgsLayerMetadataProviderRegistry::registerLayerMetadataProvider( QgsAbstractLayerMetadataProvider *metadataProvider )
 {
+  auto it = mMetadataProviders.find( metadataProvider->id() );
+  if ( it != mMetadataProviders.end() )
+  {
+    if ( it.value() == metadataProvider )
+      return;
+    delete it.value();
+    mMetadataProviders.erase( it );
+  }
   mMetadataProviders.insert( metadataProvider->id(), metadataProvider );
 }
 
@@ -56,7 +64,7 @@ const QgsLayerMetadataSearchResults QgsLayerMetadataProviderRegistry::search(
       break;
     }
 
-    const QgsLayerMetadataSearchResults providerResults { it.value()->search( searchContext, searchString, geographicExtent ) };
+    const QgsLayerMetadataSearchResults providerResults { it.value()->search( searchContext, searchString, geographicExtent, feedback ) };
     const QList<QgsLayerMetadataProviderResult> constMetadata { providerResults.metadata() };
     for ( const QgsLayerMetadataProviderResult &metadata : std::as_const( constMetadata ) )
     {

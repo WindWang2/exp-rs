@@ -136,7 +136,6 @@ class CORE_EXPORT QgsNetworkContentFetcherTask : public QgsTask
     QString mAuthcfg;
     QgsNetworkContentFetcher *mFetcher = nullptr;
     mutable QMutex mFetcherMutex; //!< guards mFetcher across worker/main threads
-    QString mMode;
     QgsHttpHeaders mHeaders;
 };
 

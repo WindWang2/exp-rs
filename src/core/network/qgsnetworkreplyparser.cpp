@@ -70,8 +70,15 @@ QgsNetworkReplyParser::QgsNetworkReplyParser( QNetworkReply *reply )
 
     // Lines should be terminated by CRLF ("\r\n") but any new line combination may appear
     const QByteArray data = mReply->readAll();
+    const int firstBoundary = data.indexOf( boundary.toLatin1(), 0 );
+    if ( firstBoundary < 0 )
+    {
+      mError = tr( "Cannot find boundary in multipart body" );
+      return;
+    }
+
     int from, to;
-    from = data.indexOf( boundary.toLatin1(), 0 ) + boundary.length() + 1;
+    from = firstBoundary + boundary.length() + 1;
     //QVector<QByteArray> partHeaders;
     //QVector<QByteArray> partBodies;
     while ( true )

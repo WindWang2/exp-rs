@@ -37,6 +37,8 @@ class CORE_EXPORT QgsContrastEnhancementFunction
     QgsContrastEnhancementFunction &operator=( const QgsContrastEnhancementFunction & ) = delete;
     virtual ~QgsContrastEnhancementFunction() = default;
 
+    // ANTIGRAVITY: renderer clones need polymorphic contrast functions; this
+    // local API must remain visible during upstream synchronization.
     /**
      * Returns a deep copy of the enhancement function.
      *

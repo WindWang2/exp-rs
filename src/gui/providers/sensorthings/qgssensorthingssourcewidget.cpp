@@ -128,6 +128,7 @@ QgsSensorThingsSourceWidget::~QgsSensorThingsSourceWidget()
   if ( mPropertiesTask )
   {
     disconnect( mPropertiesTask, &QgsTask::taskCompleted, this, &QgsSensorThingsSourceWidget::connectionPropertiesTaskCompleted );
+    disconnect( mPropertiesTask, &QgsTask::taskTerminated, this, &QgsSensorThingsSourceWidget::connectionPropertiesTaskTerminated );
     mPropertiesTask->cancel();
     mPropertiesTask = nullptr;
   }
@@ -321,12 +322,14 @@ void QgsSensorThingsSourceWidget::retrieveTypes()
   if ( mPropertiesTask )
   {
     disconnect( mPropertiesTask, &QgsTask::taskCompleted, this, &QgsSensorThingsSourceWidget::connectionPropertiesTaskCompleted );
+    disconnect( mPropertiesTask, &QgsTask::taskTerminated, this, &QgsSensorThingsSourceWidget::connectionPropertiesTaskTerminated );
     mPropertiesTask->cancel();
     mPropertiesTask = nullptr;
   }
 
   mPropertiesTask = new QgsSensorThingsConnectionPropertiesTask( mSourceParts.value( u"url"_s ).toString(), mComboEntityType->currentData().value<Qgis::SensorThingsEntity>() );
   connect( mPropertiesTask, &QgsTask::taskCompleted, this, &QgsSensorThingsSourceWidget::connectionPropertiesTaskCompleted );
+  connect( mPropertiesTask, &QgsTask::taskTerminated, this, &QgsSensorThingsSourceWidget::connectionPropertiesTaskTerminated );
   QgsApplication::taskManager()->addTask( mPropertiesTask );
   mRetrieveTypesButton->setEnabled( false );
 }
@@ -354,6 +357,16 @@ void QgsSensorThingsSourceWidget::connectionPropertiesTaskCompleted()
   mComboGeometryType->setCurrentIndex( mComboGeometryType->findData( QVariant::fromValue( currentWkbType ) ) );
   if ( mComboGeometryType->currentIndex() < 0 )
     mComboGeometryType->setCurrentIndex( 0 );
+
+  const Qgis::SensorThingsEntity type = mComboEntityType->currentData().value<Qgis::SensorThingsEntity>();
+  mRetrieveTypesButton->setEnabled( QgsSensorThingsUtils::geometryTypeForEntity( type ) == Qgis::GeometryType::Unknown && !mSourceParts.value( u"url"_s ).toString().isEmpty() );
+}
+
+void QgsSensorThingsSourceWidget::connectionPropertiesTaskTerminated()
+{
+  const Qgis::SensorThingsEntity type = mComboEntityType->currentData().value<Qgis::SensorThingsEntity>();
+  mRetrieveTypesButton->setEnabled( QgsSensorThingsUtils::geometryTypeForEntity( type ) == Qgis::GeometryType::Unknown && !mSourceParts.value( u"url"_s ).toString().isEmpty() );
+  mPropertiesTask = nullptr;
 }
 
 void QgsSensorThingsSourceWidget::setCurrentEntityType( Qgis::SensorThingsEntity type )
@@ -364,6 +377,7 @@ void QgsSensorThingsSourceWidget::setCurrentEntityType( Qgis::SensorThingsEntity
   if ( mPropertiesTask )
   {
     disconnect( mPropertiesTask, &QgsTask::taskCompleted, this, &QgsSensorThingsSourceWidget::connectionPropertiesTaskCompleted );
+    disconnect( mPropertiesTask, &QgsTask::taskTerminated, this, &QgsSensorThingsSourceWidget::connectionPropertiesTaskTerminated );
     mPropertiesTask->cancel();
     mPropertiesTask = nullptr;
   }

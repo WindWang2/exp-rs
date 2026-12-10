@@ -291,6 +291,9 @@ QString QgsGeometryGeneratorSymbolLayer::geometryExpression() const
 
 bool QgsGeometryGeneratorSymbolLayer::setSubSymbol( QgsSymbol *symbol )
 {
+  if ( !symbol )
+    return false;
+
   switch ( symbol->type() )
   {
     case Qgis::SymbolType::Marker:
@@ -306,7 +309,8 @@ bool QgsGeometryGeneratorSymbolLayer::setSubSymbol( QgsSymbol *symbol )
       break;
 
     default:
-      break;
+      delete symbol;
+      return false;
   }
 
   setSymbolType( symbol->type() );

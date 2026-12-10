@@ -1,5 +1,5 @@
 /***************************************************************************
-    qgstexteditconfigdlg.h
+    qgslistconfigdlg.h
      --------------------------------------
     Date                 : 9.2020
     Copyright            : (C) 2020 Stephen Knox

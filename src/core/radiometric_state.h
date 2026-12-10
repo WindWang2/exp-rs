@@ -220,7 +220,7 @@ namespace exp_radiometric
         /// physically lawful.
         static bool canTransition( RadiometricUnit from, RadiometricUnit to ) noexcept;
 
-        /// Converts RadiometricUnit to the canonical uppercase metadata string.
+        /// Converts RadiometricUnit to the canonical production metadata token.
         static QString unitToString( RadiometricUnit unit );
 
         /// Parses a metadata string (case-insensitive) to RadiometricUnit.

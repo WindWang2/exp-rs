@@ -758,9 +758,12 @@ void QgsProjectStyleDatabaseModel::styleDatabaseAboutToBeAdded( const QString & 
 void QgsProjectStyleDatabaseModel::styleDatabaseAboutToBeRemoved( const QString &path )
 {
   QgsStyle *style = mSettings->styleAtPath( path );
-  int row = mSettings->styles().indexOf( style ) + ( mShowDefault ? 1 : 0 ) + ( mProjectStyle ? 1 : 0 );
-  if ( row >= 0 )
-    beginRemoveRows( QModelIndex(), row, row );
+  const int styleRow = mSettings->styles().indexOf( style );
+  if ( styleRow < 0 )
+    return;
+
+  const int row = styleRow + ( mShowDefault ? 1 : 0 ) + ( mProjectStyle ? 1 : 0 );
+  beginRemoveRows( QModelIndex(), row, row );
 }
 
 void QgsProjectStyleDatabaseModel::styleDatabaseAdded( const QString & )

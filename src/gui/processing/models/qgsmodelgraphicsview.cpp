@@ -294,9 +294,7 @@ void QgsModelGraphicsView::mouseMoveEvent( QMouseEvent *event )
     if ( mTool->flags() & QgsModelViewTool::FlagSnaps )
     {
       me->snapPoint();
-    }
-    if ( mTool->flags() & QgsModelViewTool::FlagSnaps )
-    {
+
       //draw snapping point indicator
       if ( me->isSnapped() )
       {
@@ -597,6 +595,9 @@ void QgsModelGraphicsView::copyItems( const QList<QgsModelComponentGraphicItem *
       QVariantMap paramDef;
       paramDef.insert( u"component"_s, component.toVariant() );
       const QgsProcessingParameterDefinition *def = modelScene()->model()->parameterDefinition( component.parameterName() );
+      if ( !def )
+        continue;
+
       paramDef.insert( u"definition"_s, def->toVariantMap() );
 
       paramComponents << paramDef;
@@ -835,7 +836,7 @@ void QgsModelGraphicsView::pasteItems( QgsModelGraphicsView::PasteMode mode )
 
           pastedBounds = pastedBounds.united( QRectF( newOutput.position() - QPointF( newOutput.size().width() / 2.0, newOutput.size().height() / 2.0 ), newOutput.size() ) );
 
-          if ( !alg.comment()->description().isEmpty() )
+          if ( !newOutput.comment()->description().isEmpty() )
             pastedBounds = pastedBounds.united(
               QRectF( newOutput.comment()->position() - QPointF( newOutput.comment()->size().width() / 2.0, newOutput.comment()->size().height() / 2.0 ), newOutput.comment()->size() )
             );

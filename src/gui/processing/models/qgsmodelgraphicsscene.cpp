@@ -297,7 +297,11 @@ void QgsModelGraphicsScene::createItems( QgsProcessingModelAlgorithm *model, Qgs
 
     // offsets from algorithm item needed to correctly place output items
     // which does not have valid position assigned (https://github.com/qgis/QGIS/issues/48132)
-    QgsProcessingModelComponent *algItem = mChildAlgorithmItems[it.value().childId()]->component();
+    QgsModelChildAlgorithmGraphicItem *childItem = mChildAlgorithmItems.value( it.value().childId() );
+    if ( !childItem )
+      continue;
+
+    QgsProcessingModelComponent *algItem = childItem->component();
     const double outputOffsetX = algItem->size().width();
     double outputOffsetY = 1.5 * algItem->size().height();
 
@@ -338,7 +342,7 @@ void QgsModelGraphicsScene::createItems( QgsProcessingModelAlgorithm *model, Qgs
       item->setPos( pos );
       item->component()->setPosition( pos );
       outputItems.insert( outputIt.value().childOutputName(), item );
-      QgsModelArrowItem *arrow = new QgsModelArrowItem( mChildAlgorithmItems[it.value().childId()], Qt::BottomEdge, idx, QgsModelArrowItem::Marker::Circle, item, QgsModelArrowItem::Marker::Circle );
+      QgsModelArrowItem *arrow = new QgsModelArrowItem( childItem, Qt::BottomEdge, idx, QgsModelArrowItem::Marker::Circle, item, QgsModelArrowItem::Marker::Circle );
       addItem( arrow );
 
       if ( QgsModelChildAlgorithmGraphicItem *childItem = mChildAlgorithmItems.value( it.value().childId() ) )
@@ -560,7 +564,7 @@ QList<QgsModelGraphicsScene::LinkSource> QgsModelGraphicsScene::linkSourcesForPa
             QString long_message = tr( "Cannot link output for alg: %1" ).arg( model->childAlgorithm( source.outputChildId() ).algorithm()->name() );
             QString title( tr( "Algorithm link error" ) );
             if ( messageBar() )
-              showWarning( const_cast<QString &>( short_message ), const_cast<QString &>( title ), const_cast<QString &>( long_message ) );
+              showWarning( short_message, title, long_message );
             else
               QgsMessageLog::logMessage( long_message, "QgsModelGraphicsScene", Qgis::MessageLevel::Warning, true );
             break;

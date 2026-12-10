@@ -40,12 +40,6 @@ class GUI_EXPORT QgsAttributeTypeDialog : public QWidget, private Ui::QgsAttribu
     QgsAttributeTypeDialog( QgsVectorLayer *vl, int fieldIdx, QWidget *parent = nullptr );
     ~QgsAttributeTypeDialog() override;
 
-    /**
-     * Setting page which is to be selected
-     * \param index index of page which was selected
-     */
-    void setPage( int index );
-
     const QString editorWidgetType();
 
     const QString editorWidgetText();

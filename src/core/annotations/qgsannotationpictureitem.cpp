@@ -46,6 +46,9 @@ QString QgsAnnotationPictureItem::type() const
 
 void QgsAnnotationPictureItem::renderInBounds( QgsRenderContext &context, const QRectF &painterBounds, QgsFeedback * )
 {
+  if ( painterBounds.isEmpty() )
+    return;
+
   bool lockAspectRatio = mLockAspectRatio;
   bool fitsInCache = false;
   switch ( mFormat )
@@ -53,6 +56,8 @@ void QgsAnnotationPictureItem::renderInBounds( QgsRenderContext &context, const 
     case Qgis::PictureFormat::SVG:
     {
       const QSizeF svgViewbox = QgsApplication::svgCache()->svgViewboxSize( mPath, painterBounds.width(), QColor(), QColor(), 1, context.scaleFactor() );
+      if ( lockAspectRatio && svgViewbox.isEmpty() )
+        return;
       double aspectRatio = painterBounds.height() / painterBounds.width();
       double svgWidth = painterBounds.width();
       if ( lockAspectRatio )

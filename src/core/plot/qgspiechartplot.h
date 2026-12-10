@@ -26,8 +26,6 @@
 
 #include <QString>
 
-using namespace Qt::StringLiterals;
-
 class QgsVectorLayerAbstractPlotDataGatherer;
 
 
@@ -45,7 +43,7 @@ class CORE_EXPORT QgsPieChartPlot : public Qgs2DPlot
     QgsPieChartPlot();
     ~QgsPieChartPlot() override = default;
 
-    QString type() const override { return u"pie"_s; }
+    QString type() const override { return QStringLiteral( "pie" ); }
 
     void renderContent( QgsRenderContext &context, QgsPlotRenderContext &plotContext, const QRectF &plotArea, const QgsPlotData &plotData = QgsPlotData() ) override;
 
@@ -144,4 +142,4 @@ class CORE_EXPORT QgsPieChartPlot : public Qgs2DPlot
     Qgis::PieChartLabelType mLabelType = Qgis::PieChartLabelType::NoLabels;
 };
 
-#endif // QGSLINECHARTPLOT_H
+#endif // QGSPIECHARTPLOT_H

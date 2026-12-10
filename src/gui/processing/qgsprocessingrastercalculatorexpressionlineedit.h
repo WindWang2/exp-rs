@@ -97,7 +97,7 @@ class GUI_EXPORT QgsProcessingRasterCalculatorExpressionLineEdit : public QWidge
 };
 
 /**
- * A dialog for editing point cloud expressions.
+ * A dialog for editing raster calculator expressions.
  * \ingroup gui
  * \warning Not part of stable API and may change in future QGIS releases.
  * \since QGIS 3.32

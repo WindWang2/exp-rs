@@ -123,7 +123,8 @@ void QgsModelViewTool::activate()
   if ( mAction )
     mAction->setChecked( true );
 
-  mView->viewport()->setCursor( mCursor );
+  if ( mView )
+    mView->viewport()->setCursor( mCursor );
   emit activated();
 }
 

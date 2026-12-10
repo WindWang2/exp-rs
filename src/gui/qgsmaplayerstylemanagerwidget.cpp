@@ -178,7 +178,7 @@ void QgsMapLayerStyleManagerWidget::renameStyle( QStandardItem *item )
   const QString oldName = item->data().toString();
   const QString newName = item->text();
   item->setData( newName );
-  whileBlocking( this )->mLayer->styleManager()->renameStyle( oldName, newName );
+  whileBlocking( mLayer->styleManager() )->renameStyle( oldName, newName );
 }
 
 void QgsMapLayerStyleManagerWidget::saveAsDefault()

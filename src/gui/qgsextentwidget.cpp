@@ -431,6 +431,12 @@ void QgsExtentWidget::layerMenuAboutToShow()
 void QgsExtentWidget::layoutMenuAboutToShow()
 {
   mLayoutMenu->clear();
+  // clear() only removes the submenu actions — the submenu objects themselves
+  // were parented to the persistent mMenu (and their actions to mLayoutMenu),
+  // so every reopen leaked a full set of menus. Delete the previous child
+  // submenus explicitly and parent everything under mLayoutMenu instead.
+  const QList<QMenu *> orphanedSubMenus = mLayoutMenu->findChildren<QMenu *>( QString(), Qt::FindDirectChildrenOnly );
+  qDeleteAll( orphanedSubMenus );
 
   if ( QgsLayoutManager *manager = QgsProject::instance()->layoutManager() )
   {
@@ -442,12 +448,12 @@ void QgsExtentWidget::layoutMenuAboutToShow()
       if ( maps.empty() )
         continue;
 
-      QMenu *layoutMenu = new QMenu( layout->name(), mMenu );
+      QMenu *layoutMenu = new QMenu( layout->name(), mLayoutMenu );
       for ( const QgsLayoutItemMap *map : std::as_const( maps ) )
       {
         QgsRectangle extent = map->extent();
         QgsCoordinateReferenceSystem crs = map->crs();
-        QAction *mapExtentAction = new QAction( tr( "%1" ).arg( map->displayName() ), mLayoutMenu );
+        QAction *mapExtentAction = new QAction( tr( "%1" ).arg( map->displayName() ), layoutMenu );
         connect( mapExtentAction, &QAction::triggered, this, [this, extent, crs] { setOutputExtentFromUser( extent, crs ); } );
         layoutMenu->addAction( mapExtentAction );
       }
@@ -612,7 +618,6 @@ void QgsExtentWidget::setMapCanvas( QgsMapCanvas *canvas, bool drawOnCanvasOptio
   {
     mButtonDrawOnCanvas->setVisible( false );
     mCurrentExtentButton->setVisible( false );
-    mUseCanvasExtentAction->setVisible( false );
     mUseCanvasExtentAction->setVisible( false );
 
     mCondensedToolButton->setToolTip( QString() );

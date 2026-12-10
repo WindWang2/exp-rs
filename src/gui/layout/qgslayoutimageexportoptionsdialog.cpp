@@ -177,6 +177,9 @@ void QgsLayoutImageExportOptionsDialog::setQuality( int quality )
 
 void QgsLayoutImageExportOptionsDialog::mWidthSpinBox_valueChanged( int value )
 {
+  if ( mImageSize.width() <= 0 )
+    return;
+
   mHeightSpinBox->blockSignals( true );
   mResolutionSpinBox->blockSignals( true );
   mHeightSpinBox->setValue( mImageSize.height() * value / mImageSize.width() );
@@ -187,6 +190,9 @@ void QgsLayoutImageExportOptionsDialog::mWidthSpinBox_valueChanged( int value )
 
 void QgsLayoutImageExportOptionsDialog::mHeightSpinBox_valueChanged( int value )
 {
+  if ( mImageSize.height() <= 0 )
+    return;
+
   mWidthSpinBox->blockSignals( true );
   mResolutionSpinBox->blockSignals( true );
   mWidthSpinBox->setValue( mImageSize.width() * value / mImageSize.height() );

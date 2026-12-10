@@ -40,8 +40,12 @@ class GUI_EXPORT QgsLayoutViewRubberBand : public QObject
 
 #ifdef SIP_RUN
     SIP_CONVERT_TO_SUBCLASS_CODE
-    if ( dynamic_cast<QgsLayoutViewMouseEvent *>( sipCpp ) )
-      sipType = sipType_QgsLayoutViewMouseEvent;
+    if ( dynamic_cast<QgsLayoutViewRectangularRubberBand *>( sipCpp ) )
+      sipType = sipType_QgsLayoutViewRectangularRubberBand;
+    else if ( dynamic_cast<QgsLayoutViewEllipticalRubberBand *>( sipCpp ) )
+      sipType = sipType_QgsLayoutViewEllipticalRubberBand;
+    else if ( dynamic_cast<QgsLayoutViewTriangleRubberBand *>( sipCpp ) )
+      sipType = sipType_QgsLayoutViewTriangleRubberBand;
     else
       sipType = 0;
   SIP_END

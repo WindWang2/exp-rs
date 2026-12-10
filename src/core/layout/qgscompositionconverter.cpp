@@ -951,7 +951,6 @@ bool QgsCompositionConverter::readMapXml( QgsLayoutItemMap *layoutItem, const QD
   }
 
   layoutItem->mDrawing = false;
-  layoutItem->mNumCachedLayers = 0;
   layoutItem->mCacheInvalidated = true;
 
   //overviews
@@ -1083,7 +1082,6 @@ bool QgsCompositionConverter::readScaleBarXml( QgsLayoutItemScaleBar *layoutItem
   restoreGeneralComposeItemProperties( layoutItem, itemElem );
 
   layoutItem->setHeight( itemElem.attribute( u"height"_s, u"5.0"_s ).toDouble() );
-  layoutItem->setHeight( itemElem.attribute( u"height"_s, u"5.0"_s ).toDouble() );
   layoutItem->setLabelBarSpace( itemElem.attribute( u"labelBarSpace"_s, u"3.0"_s ).toDouble() );
   layoutItem->setBoxContentSpace( itemElem.attribute( u"boxContentSpace"_s, u"1.0"_s ).toDouble() );
   layoutItem->setNumberOfSegments( itemElem.attribute( u"numSegments"_s, u"2"_s ).toInt() );
@@ -1114,10 +1112,10 @@ bool QgsCompositionConverter::readScaleBarXml( QgsLayoutItemScaleBar *layoutItem
     bool redOk, greenOk, blueOk, alphaOk;
     int fillRed, fillGreen, fillBlue, fillAlpha;
 
-    fillRed = fillColorElem.attribute( u"red"_s ).toDouble( &redOk );
-    fillGreen = fillColorElem.attribute( u"green"_s ).toDouble( &greenOk );
-    fillBlue = fillColorElem.attribute( u"blue"_s ).toDouble( &blueOk );
-    fillAlpha = fillColorElem.attribute( u"alpha"_s ).toDouble( &alphaOk );
+    fillRed = fillColorElem.attribute( u"red"_s ).toInt( &redOk );
+    fillGreen = fillColorElem.attribute( u"green"_s ).toInt( &greenOk );
+    fillBlue = fillColorElem.attribute( u"blue"_s ).toInt( &blueOk );
+    fillAlpha = fillColorElem.attribute( u"alpha"_s ).toInt( &alphaOk );
 
     if ( redOk && greenOk && blueOk && alphaOk )
     {
@@ -1575,15 +1573,15 @@ bool QgsCompositionConverter::readTableXml( QgsLayoutItemAttributeTable *layoutI
         }
       }
       layoutItem->mColumns.append( column );
-
-      // sorting columns are now (QGIS 3.14+) handled in a dedicated list
-      // copy the display columns if sortByRank > 0 and then, sort them by rank
-      Q_NOWARN_DEPRECATED_PUSH
-      std::copy_if( layoutItem->mColumns.begin(), layoutItem->mColumns.end(), std::back_inserter( layoutItem->mSortColumns ), []( const QgsLayoutTableColumn &col ) { return col.sortByRank() > 0; } );
-      std::sort( layoutItem->mSortColumns.begin(), layoutItem->mSortColumns.end(), []( const QgsLayoutTableColumn &a, const QgsLayoutTableColumn &b ) { return a.sortByRank() < b.sortByRank(); } );
-      Q_NOWARN_DEPRECATED_POP
     }
   }
+
+  // sorting columns are now (QGIS 3.14+) handled in a dedicated list
+  // copy the display columns if sortByRank > 0 and then, sort them by rank
+  Q_NOWARN_DEPRECATED_PUSH
+  std::copy_if( layoutItem->mColumns.begin(), layoutItem->mColumns.end(), std::back_inserter( layoutItem->mSortColumns ), []( const QgsLayoutTableColumn &col ) { return col.sortByRank() > 0; } );
+  std::sort( layoutItem->mSortColumns.begin(), layoutItem->mSortColumns.end(), []( const QgsLayoutTableColumn &a, const QgsLayoutTableColumn &b ) { return a.sortByRank() < b.sortByRank(); } );
+  Q_NOWARN_DEPRECATED_POP
 
   //restore cell styles
   const QDomNodeList stylesList = itemElem.elementsByTagName( u"cellStyles"_s );

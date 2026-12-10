@@ -1172,7 +1172,7 @@ std::unique_ptr< QgsFeatureRenderer > QgsArcGisRestUtils::convertRenderer( const
         {
           const QVariantMap stopData = stops.at( i ).toMap();
           const double breakpoint = stopData.value( u"value"_s ).toDouble();
-          const double scaledBreakpoint = ( breakpoint - minValue ) / ( maxValue - minValue );
+          const double scaledBreakpoint = maxValue != minValue ? ( breakpoint - minValue ) / ( maxValue - minValue ) : 0.0;
           const QColor fillColor = convertColor( stopData.value( u"color"_s ) );
 
           gradientStops.append( QgsGradientStop( scaledBreakpoint, fillColor ) );

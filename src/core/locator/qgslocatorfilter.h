@@ -435,7 +435,7 @@ class CORE_EXPORT QgsLocatorFilter : public QObject
   private:
     bool mEnabled = true;
     bool mUseWithoutPrefix = true;
-    QString mActivePrefifx = QString();
+    QString mActivePrefix = QString();
     int mFetchResultsDelay = 0;
 };
 

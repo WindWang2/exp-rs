@@ -159,7 +159,15 @@ void QgsCodeEditorExpression::initializeLexer()
 
 void QgsCodeEditorExpression::updateApis()
 {
-  mApis = new QgsSciApisExpression( mSqlLexer );
+  if ( !mApis )
+  {
+    mApis = new QgsSciApisExpression( mSqlLexer );
+    mSqlLexer->setAPIs( mApis );
+  }
+  else
+  {
+    mApis->clear();
+  }
 
   for ( const QString &var : std::as_const( mVariables ) )
   {
@@ -183,7 +191,6 @@ void QgsCodeEditorExpression::updateApis()
 
   mApis->add( QString( "NULL" ) );
   mApis->prepare();
-  mSqlLexer->setAPIs( mApis );
 }
 
 ///@cond PRIVATE

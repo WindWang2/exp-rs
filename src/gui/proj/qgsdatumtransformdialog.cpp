@@ -219,6 +219,7 @@ QgsDatumTransformDialog::TransformInfo QgsDatumTransformDialog::defaultDatumTran
   preferred.sourceTransformId = defaultOp.sourceTransformId;
   preferred.destinationTransformId = defaultOp.destinationTransformId;
   preferred.proj = defaultOp.proj;
+  preferred.allowFallback = defaultOp.allowFallback;
   return preferred;
 }
 

@@ -209,6 +209,11 @@ void QgsLayoutMarkerWidget::mapChanged( QgsLayoutItem *item )
 
 void QgsLayoutMarkerWidget::northOffsetSpinBoxChanged( double d )
 {
+  if ( !mMarker )
+  {
+    return;
+  }
+
   mMarker->beginCommand( tr( "Change Marker North Offset" ), QgsLayoutItem::UndoPictureNorthOffset );
   mMarker->setNorthOffset( d );
   mMarker->endCommand();
@@ -217,6 +222,11 @@ void QgsLayoutMarkerWidget::northOffsetSpinBoxChanged( double d )
 
 void QgsLayoutMarkerWidget::northTypeComboBoxChanged( int index )
 {
+  if ( !mMarker )
+  {
+    return;
+  }
+
   mMarker->beginCommand( tr( "Change Marker North Mode" ) );
   mMarker->setNorthMode( static_cast<QgsLayoutNorthArrowHandler::NorthMode>( mNorthTypeComboBox->itemData( index ).toInt() ) );
   mMarker->endCommand();

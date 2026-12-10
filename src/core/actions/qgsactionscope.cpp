@@ -82,8 +82,8 @@ uint qHash( const QgsActionScope &key, uint seed )
 {
   uint hash = seed;
 
-  hash |= qHash( key.expressionContextScope().variableNames().join( ',' ), seed );
-  hash |= qHash( key.id(), seed );
+  hash ^= qHash( key.expressionContextScope().variableNames().join( ',' ), seed );
+  hash ^= qHash( key.id(), seed );
 
   return hash;
 }

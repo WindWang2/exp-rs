@@ -972,9 +972,12 @@ void QgsRelationReferenceWidget::emitForeignKeysChanged( const QVariantList &for
     return;
 
   mForeignKeys = foreignKeys;
-  Q_NOWARN_DEPRECATED_PUSH
-  emit foreignKeyChanged( foreignKeys.at( 0 ) );
-  Q_NOWARN_DEPRECATED_POP
+  if ( !foreignKeys.isEmpty() )
+  {
+    Q_NOWARN_DEPRECATED_PUSH
+    emit foreignKeyChanged( foreignKeys.at( 0 ) );
+    Q_NOWARN_DEPRECATED_POP
+  }
   emit foreignKeysChanged( foreignKeys );
 }
 

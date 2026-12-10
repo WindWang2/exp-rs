@@ -208,8 +208,17 @@ float QgsColorWidget::hueF() const
 
 void QgsColorWidget::alterColor( QColor &color, const QgsColorWidget::ColorComponent component, const int newValue )
 {
+  const int range = componentRange( component );
+  if ( range <= 0 )
+  {
+    // componentRange() is -1 for ColorComponent::Multiple — clamping with a
+    // negative upper bound (lo > hi) is undefined behavior, and altering a
+    // non-specific component is meaningless anyway.
+    return;
+  }
+
   //clip value to sensible range
-  const float clippedValue = static_cast<float>( std::clamp( newValue, 0, componentRange( component ) ) ) / static_cast<float>( componentRange( component ) );
+  const float clippedValue = static_cast<float>( std::clamp( newValue, 0, range ) ) / static_cast<float>( range );
   alterColorF( color, component, clippedValue );
 }
 
@@ -585,11 +594,19 @@ void QgsColorWheel::resizeEvent( QResizeEvent *event )
   QgsColorWidget::resizeEvent( event );
 #ifdef Q_OS_WIN
   // For some reason the first reported size than that of the parent widget, leading to a cut-off color wheel
-  if ( event->size().width() > parentWidget()->size().width() )
+  // parentWidget() may be null for a parentless wheel — guard before comparing sizes
+  if ( QWidget *parent = parentWidget() )
   {
-    QSize newSize( std::min( event->size().width(), parentWidget()->size().width() - 2 ), std::min( event->size().height(), parentWidget()->size().height() - 2 ) );
-    resize( newSize );
-    createImages( newSize );
+    if ( event->size().width() > parent->size().width() )
+    {
+      QSize newSize( std::min( event->size().width(), parent->size().width() - 2 ), std::min( event->size().height(), parent->size().height() - 2 ) );
+      resize( newSize );
+      createImages( newSize );
+    }
+    else
+    {
+      createImages( event->size() );
+    }
   }
   else
   {
@@ -975,7 +992,10 @@ void QgsColorBox::createBox()
     alterColorF( currentColor, yComponent(), colorComponentValue );
     for ( int x = 0; x < maxValueX; ++x )
     {
-      colorComponentValue = static_cast<float>( x ) / static_cast<float>( maxValueY );
+      // the x position must be normalized by the image width, not the height —
+      // for non-square boxes the wrong divisor squashed or overflowed the
+      // horizontal component range
+      colorComponentValue = static_cast<float>( x ) / static_cast<float>( maxValueX );
       alterColorF( currentColor, xComponent(), colorComponentValue );
       scanLine[x] = currentColor.rgb();
     }
@@ -1341,7 +1361,8 @@ void QgsColorRampWidget::mouseReleaseEvent( QMouseEvent *event )
   }
   else
   {
-    QgsColorWidget::mousePressEvent( event );
+    // was incorrectly forwarded to the base class mousePressEvent()
+    QgsColorWidget::mouseReleaseEvent( event );
   }
 }
 
@@ -1458,7 +1479,10 @@ void QgsColorSliderWidget::setComponent( const QgsColorWidget::ColorComponent co
 {
   QgsColorWidget::setComponent( component );
   mRampWidget->setComponent( component );
-  mSpinBox->setMaximum( convertRealToDisplay( static_cast<float>( componentRange() ) ) );
+  // convertRealToDisplay() expects a normalized 0-1 fraction, so the maximum
+  // is always the conversion of 1 — feeding componentRange() (255/359) in as
+  // a fraction inflated the spin box maximum by two orders of magnitude.
+  mSpinBox->setMaximum( convertRealToDisplay( 1.f ) );
 
   switch ( componentUnit( component ) )
   {

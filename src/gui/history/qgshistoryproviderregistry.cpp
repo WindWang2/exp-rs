@@ -232,7 +232,7 @@ QList<QgsHistoryEntry> QgsHistoryProviderRegistry::queryEntries( const QDateTime
     QStringList whereClauses;
     if ( !providerId.isEmpty() )
     {
-      whereClauses.append( u"provider_id='%1'"_s.arg( providerId ) );
+      whereClauses.append( qgs_sqlite3_mprintf( "provider_id='%q'", providerId.toUtf8().constData() ) );
     }
     if ( start.isValid() )
     {
@@ -279,10 +279,13 @@ bool QgsHistoryProviderRegistry::clearHistory( Qgis::HistoryProviderBackend back
   {
     case Qgis::HistoryProviderBackend::LocalProfile:
     {
+      bool ok = false;
       if ( providerId.isEmpty() )
-        runEmptyQuery( u"DELETE from history;"_s );
+        ok = runEmptyQuery( u"DELETE from history;"_s );
       else
-        runEmptyQuery( u"DELETE from history WHERE provider_id='%1'"_s.arg( providerId ) );
+        ok = runEmptyQuery( qgs_sqlite3_mprintf( "DELETE from history WHERE provider_id='%q';", providerId.toUtf8().constData() ) );
+      if ( !ok )
+        return false;
       break;
     }
   }

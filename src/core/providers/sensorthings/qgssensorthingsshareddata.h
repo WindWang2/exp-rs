@@ -23,6 +23,7 @@
 #include "qgssensorthingsutils.h"
 #include "qgsspatialindex.h"
 
+#include <QMutex>
 #include <QReadWriteLock>
 
 #define SIP_NO_FILE
@@ -97,6 +98,7 @@ class QgsSensorThingsSharedData
 
     QgsCoordinateReferenceSystem mSourceCRS;
 
+    mutable QMutex mFeatureCountMutex;
     mutable long long mFeatureCount = static_cast< long long >( Qgis::FeatureCountState::Uncounted );
     mutable long long mRetrievedBaseFeatureCount = 0;
 

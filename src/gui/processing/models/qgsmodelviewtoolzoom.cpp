@@ -28,7 +28,7 @@
 #include "moc_qgsmodelviewtoolzoom.cpp"
 
 QgsModelViewToolZoom::QgsModelViewToolZoom( QgsModelGraphicsView *view )
-  : QgsModelViewTool( view, tr( "Pan" ) )
+  : QgsModelViewTool( view, tr( "Zoom" ) )
 {
   setCursor( QgsApplication::getThemeCursor( QgsApplication::Cursor::ZoomIn ) );
   mRubberBand = std::make_unique<QgsModelViewRectangularRubberBand>( view );

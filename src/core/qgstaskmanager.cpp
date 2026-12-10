@@ -849,7 +849,6 @@ bool QgsTaskManager::cleanupAndDeleteTask( QgsTask *task )
     if ( runnable && mThreadPool->tryTake( runnable ) )
     {
       delete runnable;
-      mTasks[id].runnable = nullptr;
     }
 
     if ( isParent )

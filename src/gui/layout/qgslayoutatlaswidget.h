@@ -71,7 +71,6 @@ class GUI_EXPORT QgsLayoutAtlasWidget : public QWidget, private Ui::QgsLayoutAtl
     bool mBlockUpdates = false;
 
     void blockAllSignals( bool b );
-    void checkLayerType( QgsVectorLayer *layer );
 };
 
 #endif // QGSLAYOUTATLASWIDGET_H

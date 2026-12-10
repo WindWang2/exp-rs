@@ -54,7 +54,8 @@ QgsLayoutShapeWidget::QgsLayoutShapeWidget( QgsLayoutItemShape *shape )
 
   mShapeStyleButton->setSymbolType( Qgis::SymbolType::Fill );
   mRadiusUnitsComboBox->linkToWidget( mCornerRadiusSpinBox );
-  mRadiusUnitsComboBox->setConverter( &mShape->layout()->renderContext().measurementConverter() );
+  if ( mShape->layout() )
+    mRadiusUnitsComboBox->setConverter( &mShape->layout()->renderContext().measurementConverter() );
 
   setGuiElementValues();
 

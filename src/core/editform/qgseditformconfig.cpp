@@ -410,7 +410,9 @@ void QgsEditFormConfig::readXml( const QDomNode &node, QgsReadWriteContext &cont
   const QDomNode editFormInitCodeSourceNode = node.namedItem( u"editforminitcodesource"_s );
   if ( !editFormInitCodeSourceNode.isNull() && !editFormInitCodeSourceNode.toElement().text().isEmpty() )
   {
-    setInitCodeSource( static_cast< Qgis::AttributeFormPythonInitCodeSource >( editFormInitCodeSourceNode.toElement().text().toInt() ) );
+    const int initCodeSource = editFormInitCodeSourceNode.toElement().text().toInt();
+    if ( initCodeSource >= static_cast< int >( Qgis::AttributeFormPythonInitCodeSource::NoSource ) && initCodeSource <= static_cast< int >( Qgis::AttributeFormPythonInitCodeSource::Environment ) )
+      setInitCodeSource( static_cast< Qgis::AttributeFormPythonInitCodeSource >( initCodeSource ) );
   }
 
   const QDomNode editFormInitCodeNode = node.namedItem( u"editforminitcode"_s );
@@ -446,7 +448,11 @@ void QgsEditFormConfig::readXml( const QDomNode &node, QgsReadWriteContext &cont
   else
   {
     const QDomElement e = fFSuppNode.toElement();
-    d->mSuppressForm = static_cast< Qgis::AttributeFormSuppression >( e.text().toInt() );
+    const int suppressForm = e.text().toInt();
+    if ( suppressForm >= static_cast< int >( Qgis::AttributeFormSuppression::Default ) && suppressForm <= static_cast< int >( Qgis::AttributeFormSuppression::Off ) )
+      d->mSuppressForm = static_cast< Qgis::AttributeFormSuppression >( suppressForm );
+    else
+      d->mSuppressForm = Qgis::AttributeFormSuppression::Default;
   }
 
   // tab display

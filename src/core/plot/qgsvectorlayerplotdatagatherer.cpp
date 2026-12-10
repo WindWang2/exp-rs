@@ -53,6 +53,9 @@ bool QgsVectorLayerXyPlotDataGatherer::run()
   QgsFeature feature;
   while ( mIterator.nextFeature( feature ) )
   {
+    if ( isCanceled() )
+      return false;
+
     mExpressionContext.setFeature( feature );
 
     int seriesIndex = -1;

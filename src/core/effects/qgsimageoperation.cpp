@@ -393,6 +393,9 @@ void QgsImageOperation::distanceTransform( QImage &image, const DistanceTransfor
     return;
   }
 
+  if ( image.width() <= 0 || image.height() <= 0 )
+    return;
+
   //first convert to 1 bit alpha mask array
   std::unique_ptr<double[]> array( new double[static_cast< qgssize >( image.width() ) * image.height()] );
   if ( feedback && feedback->isCanceled() )

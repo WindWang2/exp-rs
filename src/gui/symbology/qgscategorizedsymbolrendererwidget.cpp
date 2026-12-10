@@ -1063,10 +1063,14 @@ QList<int> QgsCategorizedSymbolRendererWidget::selectedCategories()
   QList<int> rows;
   const QModelIndexList selectedRows = viewCategories->selectionModel()->selectedRows();
 
+  // Rows are used to index into mRenderer->categories(). During transient
+  // model states (e.g. mid-reset selections) a row can exceed the category
+  // list bounds, so clamp the results to the valid range.
+  const int categoryCount = mRenderer ? mRenderer->categories().size() : 0;
   const auto constSelectedRows = selectedRows;
   for ( const QModelIndex &r : constSelectedRows )
   {
-    if ( r.isValid() )
+    if ( r.isValid() && r.row() >= 0 && r.row() < categoryCount )
     {
       rows.append( r.row() );
     }

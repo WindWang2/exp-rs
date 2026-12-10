@@ -433,8 +433,8 @@ QVariant QgsAggregateCalculator::calculate(
           typeString = resultType == QMetaType::Type::QString ? QObject::tr( "string" ) : QVariant::typeToName( resultType );
 
         if ( error )
-          *error = expression ? QObject::tr( "Cannot calculate %1 on %3 values" ).arg( displayName( aggregate ), typeString )
-                              : QObject::tr( "Cannot calculate %1 on %3 fields" ).arg( displayName( aggregate ), typeString );
+          *error = expression ? QObject::tr( "Cannot calculate %1 on %2 values" ).arg( displayName( aggregate ), typeString )
+                              : QObject::tr( "Cannot calculate %1 on %2 fields" ).arg( displayName( aggregate ), typeString );
         return QVariant();
       }
 

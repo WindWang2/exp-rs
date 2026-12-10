@@ -117,11 +117,15 @@ QgsRasterRenderer *QgsMultiBandColorRenderer::create( const QDomElement &elem, Q
   const int blueBand = elem.attribute( u"blueBand"_s, u"-1"_s ).toInt();
 
   //contrast enhancements
+  const auto dataTypeForBand = [input]( int band ) {
+    return input && band > 0 ? input->dataType( band ) : Qgis::DataType::UnknownDataType;
+  };
+
   QgsContrastEnhancement *redContrastEnhancement = nullptr;
   const QDomElement redContrastElem = elem.firstChildElement( u"redContrastEnhancement"_s );
   if ( !redContrastElem.isNull() )
   {
-    redContrastEnhancement = new QgsContrastEnhancement( ( Qgis::DataType ) ( input->dataType( redBand ) ) );
+    redContrastEnhancement = new QgsContrastEnhancement( dataTypeForBand( redBand ) );
     redContrastEnhancement->readXml( redContrastElem );
   }
 
@@ -129,7 +133,7 @@ QgsRasterRenderer *QgsMultiBandColorRenderer::create( const QDomElement &elem, Q
   const QDomElement greenContrastElem = elem.firstChildElement( u"greenContrastEnhancement"_s );
   if ( !greenContrastElem.isNull() )
   {
-    greenContrastEnhancement = new QgsContrastEnhancement( ( Qgis::DataType ) ( input->dataType( greenBand ) ) );
+    greenContrastEnhancement = new QgsContrastEnhancement( dataTypeForBand( greenBand ) );
     greenContrastEnhancement->readXml( greenContrastElem );
   }
 
@@ -137,7 +141,7 @@ QgsRasterRenderer *QgsMultiBandColorRenderer::create( const QDomElement &elem, Q
   const QDomElement blueContrastElem = elem.firstChildElement( u"blueContrastEnhancement"_s );
   if ( !blueContrastElem.isNull() )
   {
-    blueContrastEnhancement = new QgsContrastEnhancement( ( Qgis::DataType ) ( input->dataType( blueBand ) ) );
+    blueContrastEnhancement = new QgsContrastEnhancement( dataTypeForBand( blueBand ) );
     blueContrastEnhancement->readXml( blueContrastElem );
   }
 
@@ -234,9 +238,9 @@ QgsRasterBlock *QgsMultiBandColorRenderer::block( int bandNo, QgsRectangle const
 
   if ( !outputBlock->reset( Qgis::DataType::ARGB32_Premultiplied, width, height ) )
   {
-    for ( int i = 0; i < bandBlocks.size(); i++ )
+    for ( auto blockIt = bandBlocks.cbegin(); blockIt != bandBlocks.cend(); ++blockIt )
     {
-      delete bandBlocks.value( i );
+      delete blockIt.value();
     }
     return outputBlock.release();
   }

@@ -114,7 +114,8 @@ Qt::ItemFlags QgsProviderSublayerDialogModel::flags( const QModelIndex &index ) 
 void QgsProviderSublayerDialogModel::setGeometryTypesResolved( bool resolved )
 {
   mGeometryTypesResolved = resolved;
-  emit dataChanged( index( 0, 0 ), index( rowCount( QModelIndex() ), columnCount() ) );
+  if ( rowCount( QModelIndex() ) > 0 && columnCount( QModelIndex() ) > 0 )
+    emit dataChanged( index( 0, 0 ), index( rowCount( QModelIndex() ) - 1, columnCount( QModelIndex() ) - 1 ) );
 }
 
 QgsProviderSublayersDialog::QgsProviderSublayersDialog(

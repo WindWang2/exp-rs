@@ -79,7 +79,7 @@ QgsPointClusterRenderer *QgsPointClusterRenderer::clone() const
 
 void QgsPointClusterRenderer::drawGroup( QPointF centerPoint, QgsRenderContext &context, const ClusteredGroup &group ) const
 {
-  if ( group.size() > 1 )
+  if ( group.size() > 1 && mClusterSymbol )
   {
     mClusterSymbol->renderPoint( centerPoint, &( group.at( 0 ).feature ), context, -1, false );
   }

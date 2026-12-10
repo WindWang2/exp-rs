@@ -211,6 +211,9 @@ double CostCalculator::calculatePolygonRingDistance( LabelPosition *candidate, d
 
 void CostCalculator::finalizeCandidatesCosts( Feats *feat, double bbx[4], double bby[4] )
 {
+  if ( feat->candidates.empty() )
+    return;
+
   // sort candidates list, best label to worst
   std::sort( feat->candidates.begin(), feat->candidates.end(), candidateSortGrow );
 

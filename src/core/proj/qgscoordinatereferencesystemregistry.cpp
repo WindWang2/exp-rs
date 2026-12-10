@@ -158,6 +158,10 @@ long QgsCoordinateReferenceSystemRegistry::addUserCrs( const QgsCoordinateRefere
     QgsMessageLog::logMessage( QObject::tr( "Saved user CRS [%1]" ).arg( crs.toProj() ), QObject::tr( "CRS" ) );
 
     returnId = sqlite3_last_insert_rowid( database.get() );
+    // The API historically updates the passed CRS with the registered user CRS
+    // details. Detach first so any other copies sharing the same private data
+    // are not silently modified too.
+    const_cast< QgsCoordinateReferenceSystem & >( crs ).d.detach();
     crs.d->mSrsId = returnId;
     crs.d->mAuthId = u"USER:%1"_s.arg( returnId );
     crs.d->mDescription = name;
@@ -318,7 +322,7 @@ bool QgsCoordinateReferenceSystemRegistry::insertProjection( const QString &proj
     return false;
   }
   int srsResult = srsDatabase.open( QgsApplication::srsDatabaseFilePath() );
-  if ( result != SQLITE_OK )
+  if ( srsResult != SQLITE_OK )
   {
     QgsDebugError( u"Can't open database %1 [%2]"_s.arg( QgsApplication::srsDatabaseFilePath(), srsDatabase.errorMessage() ) );
     return false;

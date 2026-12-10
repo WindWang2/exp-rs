@@ -307,8 +307,8 @@ QgsLayerMetadata QgsMetadataUtils::convertFromEsri( const QDomDocument &document
       const QDomElement geoBndBox = geoEle.firstChildElement( u"GeoBndBox"_s );
       const double west = geoBndBox.firstChildElement( u"westBL"_s ).text().toDouble();
       const double east = geoBndBox.firstChildElement( u"eastBL"_s ).text().toDouble();
-      const double south = geoBndBox.firstChildElement( u"northBL"_s ).text().toDouble();
-      const double north = geoBndBox.firstChildElement( u"southBL"_s ).text().toDouble();
+      const double south = geoBndBox.firstChildElement( u"southBL"_s ).text().toDouble();
+      const double north = geoBndBox.firstChildElement( u"northBL"_s ).text().toDouble();
 
       QgsLayerMetadata::SpatialExtent spatialExtent;
       spatialExtent.extentCrs = crs.isValid() ? crs : QgsCoordinateReferenceSystem( u"EPSG:4326"_s );
@@ -488,7 +488,6 @@ QgsLayerMetadata QgsMetadataUtils::convertFromEsri( const QDomDocument &document
     contact.organization = org;
     contact.role = QObject::tr( "Point of contact" );
 
-    const QDomElement rpCntInfo = mdContact.firstChildElement( u"rpCntInfo"_s );
     contact.email = cntinfo.firstChildElement( u"cntemail"_s ).text();
     contact.fax = cntinfo.firstChildElement( u"cntfax"_s ).text();
     contact.voice = cntinfo.firstChildElement( u"cntvoice"_s ).text();

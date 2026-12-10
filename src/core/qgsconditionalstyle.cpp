@@ -272,7 +272,15 @@ void QgsConditionalStyle::setSymbol( QgsSymbol *value )
 bool QgsConditionalStyle::matches( const QVariant &value, QgsExpressionContext &context ) const
 {
   QgsExpression exp( mRule );
-  context.lastScope()->addVariable( QgsExpressionContextScope::StaticVariable( u"value"_s, value, true ) );
+  QgsExpressionContextScope *scope = context.lastScope();
+  if ( !scope )
+  {
+    // a context is allowed to carry no scope at all; lastScope() is null
+    // there and the variable has nowhere to live unless one is appended
+    scope = new QgsExpressionContextScope();
+    context.appendScope( scope );
+  }
+  scope->addVariable( QgsExpressionContextScope::StaticVariable( u"value"_s, value, true ) );
   return exp.evaluate( &context ).toBool();
 }
 

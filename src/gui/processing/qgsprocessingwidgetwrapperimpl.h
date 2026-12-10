@@ -30,6 +30,7 @@
 #include "qobjectuniqueptr.h"
 
 #include <QAbstractButton>
+#include <QMetaObject>
 
 #define SIP_NO_FILE
 
@@ -1945,6 +1946,7 @@ class GUI_EXPORT QgsProcessingMultipleLayerPanelWidget : public QWidget
     QgsProcessingModelAlgorithm *mModel = nullptr;
 
     QgsProject *mProject = nullptr;
+    QMetaObject::Connection mLayerRemovedConnection;
 
     friend class TestProcessingGui;
 };
@@ -2034,8 +2036,6 @@ class GUI_EXPORT QgsProcessingFeatureSinkWidgetWrapper : public QgsProcessingOut
   protected:
     QString modelerExpressionFormatString() const override;
 
-  private:
-    QgsProcessingContext mContext;
 };
 
 class GUI_EXPORT QgsProcessingVectorDestinationWidgetWrapper : public QgsProcessingOutputWidgetWrapper

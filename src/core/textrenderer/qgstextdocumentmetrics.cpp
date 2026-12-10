@@ -27,6 +27,8 @@
 
 #include <QFontMetricsF>
 
+#include <cmath>
+
 // to match Qt behavior in QTextLine::draw
 constexpr double SUPERSCRIPT_VERTICAL_BASELINE_ADJUSTMENT_FACTOR = 0.5;
 constexpr double SUBSCRIPT_VERTICAL_BASELINE_ADJUSTMENT_FACTOR = 1.0 / 6.0;
@@ -295,7 +297,7 @@ void QgsTextDocumentMetrics::processFragment(
         }
       }
     }
-    else
+    else if ( std::isfinite( documentMetrics.tabStopDistancePainterUnits ) && documentMetrics.tabStopDistancePainterUnits > 0 )
     {
       nextTabStop = ( std::floor( thisBlockMetrics.blockXMax / documentMetrics.tabStopDistancePainterUnits ) + 1 ) * documentMetrics.tabStopDistancePainterUnits;
     }
@@ -825,25 +827,18 @@ double QgsTextDocumentMetrics::firstLineCapHeight() const
 
 double QgsTextDocumentMetrics::baselineOffset( int blockIndex, Qgis::TextLayoutMode mode ) const
 {
-  double verticalAdjustmentForBlockMargins = 0;
-  for ( int i = 0; i < blockIndex; ++i )
-  {
-    double marginBeforeBlock = 0;
-    verticalAdjustmentForBlockMargins += marginBeforeBlock;
-  }
-
   switch ( mode )
   {
     case Qgis::TextLayoutMode::Rectangle:
-      return mBaselineOffsetsRectMode.value( blockIndex ) + verticalAdjustmentForBlockMargins;
+      return mBaselineOffsetsRectMode.value( blockIndex );
     case Qgis::TextLayoutMode::RectangleCapHeightBased:
-      return mBaselineOffsetsCapHeightMode.value( blockIndex ) + verticalAdjustmentForBlockMargins;
+      return mBaselineOffsetsCapHeightMode.value( blockIndex );
     case Qgis::TextLayoutMode::RectangleAscentBased:
-      return mBaselineOffsetsAscentBased.value( blockIndex ) + verticalAdjustmentForBlockMargins;
+      return mBaselineOffsetsAscentBased.value( blockIndex );
     case Qgis::TextLayoutMode::Point:
-      return mBaselineOffsetsPointMode.value( blockIndex ) + verticalAdjustmentForBlockMargins;
+      return mBaselineOffsetsPointMode.value( blockIndex );
     case Qgis::TextLayoutMode::Labeling:
-      return mBaselineOffsetsLabelMode.value( blockIndex ) + verticalAdjustmentForBlockMargins;
+      return mBaselineOffsetsLabelMode.value( blockIndex );
   }
   BUILTIN_UNREACHABLE
 }

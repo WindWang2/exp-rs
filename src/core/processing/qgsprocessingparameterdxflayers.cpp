@@ -196,8 +196,9 @@ QList<QgsDxfExport::DxfLayer> QgsProcessingParameterDxfLayers::parameterAsLayers
 
   if ( layersVariant.userType() == QMetaType::Type::QString )
   {
-    QgsMapLayer *mapLayer = QgsProcessingUtils::mapLayerFromString( layersVariant.toString(), context );
-    layers << QgsDxfExport::DxfLayer( static_cast<QgsVectorLayer *>( mapLayer ) );
+    QgsVectorLayer *vectorLayer = qobject_cast< QgsVectorLayer * >( QgsProcessingUtils::mapLayerFromString( layersVariant.toString(), context ) );
+    if ( vectorLayer )
+      layers << QgsDxfExport::DxfLayer( vectorLayer );
   }
   else if ( layersVariant.userType() == QMetaType::Type::QVariantList )
   {
@@ -211,8 +212,9 @@ QList<QgsDxfExport::DxfLayer> QgsProcessingParameterDxfLayers::parameterAsLayers
       }
       else if ( layerItem.userType() == QMetaType::Type::QString )
       {
-        QgsMapLayer *mapLayer = QgsProcessingUtils::mapLayerFromString( layerItem.toString(), context );
-        layers << QgsDxfExport::DxfLayer( static_cast<QgsVectorLayer *>( mapLayer ) );
+        QgsVectorLayer *vectorLayer = qobject_cast< QgsVectorLayer * >( QgsProcessingUtils::mapLayerFromString( layerItem.toString(), context ) );
+        if ( vectorLayer )
+          layers << QgsDxfExport::DxfLayer( vectorLayer );
       }
     }
   }
@@ -221,8 +223,9 @@ QList<QgsDxfExport::DxfLayer> QgsProcessingParameterDxfLayers::parameterAsLayers
     const auto layersStringList = layersVariant.toStringList();
     for ( const QString &layerItem : layersStringList )
     {
-      QgsMapLayer *mapLayer = QgsProcessingUtils::mapLayerFromString( layerItem, context );
-      layers << QgsDxfExport::DxfLayer( static_cast<QgsVectorLayer *>( mapLayer ) );
+      QgsVectorLayer *vectorLayer = qobject_cast< QgsVectorLayer * >( QgsProcessingUtils::mapLayerFromString( layerItem, context ) );
+      if ( vectorLayer )
+        layers << QgsDxfExport::DxfLayer( vectorLayer );
     }
   }
 

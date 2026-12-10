@@ -63,12 +63,6 @@ class CORE_EXPORT QgsDataSourceUri
     QgsDataSourceUri( const QString &uri );
 
     /**
-     * Constructor for QgsDataSourceUri which parses an input encoded \a uri).
-     * \note not available in Python bindings
-     */
-    QgsDataSourceUri( const QByteArray &uri ) SIP_SKIP;
-
-    /**
      * Returns the connection part of the URI.
      */
     QString connectionInfo( bool expandAuthConfig = true ) const;

@@ -179,7 +179,8 @@ class CORE_EXPORT QgsDxfExport : public QgsLabelSink
       Success = 0,            //!< Successful export
       InvalidDeviceError,     //!< Invalid device error
       DeviceNotWritableError, //!< Device not writable error
-      EmptyExtentError        //!< Empty extent, no extent given and no extent could be derived from layers
+      EmptyExtentError,       //!< Empty extent, no extent given and no extent could be derived from layers
+      InvalidSymbologyScaleError //!< Invalid symbology scale
     };
 
     /**

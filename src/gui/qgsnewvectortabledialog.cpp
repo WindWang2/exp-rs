@@ -55,7 +55,16 @@ QgsNewVectorTableDialog::QgsNewVectorTableDialog( QgsAbstractDatabaseProviderCon
     return;
   }
 
-  Q_ASSERT( !mFieldModel->nativeTypes().isEmpty() );
+  if ( mFieldModel->nativeTypes().isEmpty() )
+  {
+    QMessageBox::critical(
+      nullptr,
+      tr( "Cannot Create New Tables" ),
+      tr( "The data provider did not report any native field types: creation of new tables is not possible." )
+    );
+    QTimer::singleShot( 0, this, [this] { reject(); } );
+    return;
+  }
 
   QgsGui::enableAutoGeometryRestore( this );
   setWindowTitle( tr( "New Table" ) );
@@ -763,6 +772,8 @@ QgsVectorDataProvider::NativeType QgsNewVectorTableFieldModel::nativeType( const
   }
   // This should never happen!
   QgsDebugError( u"Cannot get field native type for: %1"_s.arg( typeName ) );
+  if ( mNativeTypes.isEmpty() )
+    return QgsVectorDataProvider::NativeType( QString(), QString(), QMetaType::Type::UnknownType );
   return mNativeTypes.first();
 }
 
@@ -774,6 +785,8 @@ QgsVectorDataProvider::NativeType QgsNewVectorTableFieldModel::nativeType( int r
   }
   // This should never happen!
   QgsDebugError( u"Cannot get field for row: %1"_s.arg( row ) );
+  if ( mNativeTypes.isEmpty() )
+    return QgsVectorDataProvider::NativeType( QString(), QString(), QMetaType::Type::UnknownType );
   return mNativeTypes.first();
 }
 

@@ -280,7 +280,7 @@ class CORE_EXPORT QgsMeshCalcUtils
     /**
      * Returns dataset based on (time) index. If group has only 1 dataset, returns first one
      */
-    std::shared_ptr<QgsMeshMemoryDataset> canditateDataset( QgsMeshMemoryDatasetGroup &group, int datasetIndex ) const;
+    std::shared_ptr<QgsMeshMemoryDataset> candidateDataset( QgsMeshMemoryDatasetGroup &group, int datasetIndex ) const;
 
     /**
      * Returns dataset based on on (time) index. If group has only 1 dataset, returns first one

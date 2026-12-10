@@ -740,7 +740,7 @@ void QgsSimpleLineSymbolLayer::applyDataDefinedSymbology( QgsSymbolRenderContext
       //the dash is specified in terms of pen widths, therefore the division
       scaledVector << context.renderContext().convertToPainterUnits( v, mCustomDashPatternUnit, mCustomDashPatternMapUnitScale ) / dashWidthDiv;
     }
-    mPen.setDashPattern( scaledVector );
+    pen.setDashPattern( scaledVector );
   }
 
   // dash pattern offset
@@ -3143,7 +3143,7 @@ void QgsAbstractBrushedLineSymbolLayer::renderLine( const QPolygonF &points, Qgs
   const int imageWidth = static_cast< int >( std::ceil( maxX - minX ) + lineThickness * 2 ) + ANTIALIAS_ALLOWANCE_PIXELS * 2;
   const int imageHeight = static_cast< int >( std::ceil( maxY - minY ) + lineThickness * 2 ) + ANTIALIAS_ALLOWANCE_PIXELS * 2;
 
-  const bool isClosedLine = qgsDoubleNear( points.at( 0 ).x(), points.constLast().x(), 0.01 ) && qgsDoubleNear( points.at( 0 ).y(), points.constLast().y(), 0.01 );
+  const bool isClosedLine = qgsDoubleNear( inputPoints.at( 0 ).x(), inputPoints.constLast().x(), 0.01 ) && qgsDoubleNear( inputPoints.at( 0 ).y(), inputPoints.constLast().y(), 0.01 );
 
   QImage temporaryImage( imageWidth, imageHeight, QImage::Format_ARGB32_Premultiplied );
   if ( temporaryImage.isNull() )
@@ -3525,7 +3525,7 @@ void QgsRasterLineSymbolLayer::startRender( QgsSymbolRenderContext &context )
   bool cached = false;
   mLineImage = QgsApplication::imageCache()->pathAsImage(
     mPath,
-    QSize( static_cast< int >( std::round( originalSize.width() / originalSize.height() * std::max( 1.0, scaledHeight ) ) ), static_cast< int >( std::ceil( scaledHeight ) ) ),
+    QSize( static_cast< int >( std::round( ( originalSize.height() > 0 ? static_cast< double >( originalSize.width() ) / originalSize.height() : 1.0 ) * std::max( 1.0, scaledHeight ) ) ), static_cast< int >( std::ceil( scaledHeight ) ) ),
     true,
     opacity,
     cached,
@@ -3573,13 +3573,16 @@ void QgsRasterLineSymbolLayer::renderPolyline( const QPolygonF &points, QgsSymbo
     bool cached = false;
     sourceImage = QgsApplication::imageCache()->pathAsImage(
       path,
-      QSize( static_cast< int >( std::round( originalSize.width() / originalSize.height() * std::max( 1.0, scaledHeight ) ) ), static_cast< int >( std::ceil( scaledHeight ) ) ),
+      QSize( static_cast< int >( std::round( ( originalSize.height() > 0 ? static_cast< double >( originalSize.width() ) / originalSize.height() : 1.0 ) * std::max( 1.0, scaledHeight ) ) ), static_cast< int >( std::ceil( scaledHeight ) ) ),
       true,
       opacity,
       cached,
       ( context.renderContext().flags() & Qgis::RenderContextFlag::RenderBlocking )
     );
   }
+
+  if ( sourceImage.isNull() || sourceImage.width() <= 0 || sourceImage.height() <= 0 )
+    return;
 
   const bool useSelectedColor = shouldRenderUsingSelectionColor( context );
   if ( useSelectedColor )

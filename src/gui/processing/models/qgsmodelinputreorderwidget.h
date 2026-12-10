@@ -59,7 +59,7 @@ class GUI_EXPORT QgsModelInputReorderWidget : public QWidget, private Ui::QgsMod
     QStringList inputOrder() const;
 
   private:
-    QgsProcessingModelAlgorithm *mModel;
+    QgsProcessingModelAlgorithm *mModel = nullptr;
     QList<QgsProcessingModelParameter> mParameters;
     QStandardItemModel *mItemModel = nullptr;
 };

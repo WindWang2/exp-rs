@@ -20,6 +20,7 @@
 
 #include <deque>
 #include <memory>
+#include <utility>
 
 #include "qgis_core.h"
 #include "qgis_sip.h"
@@ -281,8 +282,25 @@ class CORE_EXPORT QgsProviderSublayerModelGroup : public QgsProviderSublayerMode
      */
     QgsProviderSublayerModelGroup( const QString &title );
 
-    QgsProviderSublayerModelGroup( QgsProviderSublayerModelGroup &&other ) = default;
-    QgsProviderSublayerModelGroup &operator=( QgsProviderSublayerModelGroup && ) = default;
+    QgsProviderSublayerModelGroup( QgsProviderSublayerModelGroup &&other )
+      : mChildren( std::move( other.mChildren ) )
+      , mGroupTitle( std::move( other.mGroupTitle ) )
+    {
+      mParent = other.mParent;
+      reparentChildren();
+    }
+
+    QgsProviderSublayerModelGroup &operator=( QgsProviderSublayerModelGroup &&other )
+    {
+      if ( this != &other )
+      {
+        mParent = other.mParent;
+        mChildren = std::move( other.mChildren );
+        mGroupTitle = std::move( other.mGroupTitle );
+        reparentChildren();
+      }
+      return *this;
+    }
 
     /**
      * Returns the group's name
@@ -332,6 +350,16 @@ class CORE_EXPORT QgsProviderSublayerModelGroup : public QgsProviderSublayerMode
     std::deque< std::unique_ptr< QgsProviderSublayerModelNode > > mChildren;
 
     QString mGroupTitle;
+
+  private:
+    void reparentChildren()
+    {
+      for ( const auto &child : mChildren )
+      {
+        if ( child )
+          child->mParent = this;
+      }
+    }
 };
 
 class CORE_EXPORT QgsProviderSublayerModelSublayerNode : public QgsProviderSublayerModelNode

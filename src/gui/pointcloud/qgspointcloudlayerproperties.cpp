@@ -192,7 +192,7 @@ void QgsPointCloudLayerProperties::syncToLayer()
   mInformationTextBrowser->document()->setDefaultStyleSheet( myStyle );
   mInformationTextBrowser->setHtml( mLayer->htmlMetadata() );
   mInformationTextBrowser->setOpenLinks( false );
-  connect( mInformationTextBrowser, &QTextBrowser::anchorClicked, this, &QgsPointCloudLayerProperties::openUrl );
+  connect( mInformationTextBrowser, &QTextBrowser::anchorClicked, this, &QgsPointCloudLayerProperties::openUrl, Qt::UniqueConnection );
 
   mCrsSelector->setCrs( mLayer->crs() );
 
@@ -414,8 +414,8 @@ QVariant QgsPointCloudClassificationStatisticsModel::data( const QModelIndex &in
 
         case Percent:
         {
-          qint64 pointCount = stats.sampledPointsCount();
-          return ( ( double ) stats.availableClasses( mAttribute ).value( classValue.toInt(), 0 ) ) / pointCount * 100;
+          const qint64 pointCount = stats.sampledPointsCount();
+          return pointCount > 0 ? ( ( double ) stats.availableClasses( mAttribute ).value( classValue.toInt(), 0 ) ) / pointCount * 100 : 0.0;
         }
       }
       return QVariant();
@@ -426,12 +426,12 @@ QVariant QgsPointCloudClassificationStatisticsModel::data( const QModelIndex &in
       switch ( index.column() )
       {
         case Classification:
-          return QVariant( Qt::AlignLeft | Qt::AlignVCenter );
+          return static_cast<Qt::Alignment::Int>( Qt::AlignLeft | Qt::AlignVCenter );
 
         case Value:
         case Count:
         case Percent:
-          return QVariant( Qt::AlignRight | Qt::AlignVCenter );
+          return static_cast<Qt::Alignment::Int>( Qt::AlignRight | Qt::AlignVCenter );
       }
       return QVariant();
     }

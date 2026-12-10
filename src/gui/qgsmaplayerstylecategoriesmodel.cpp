@@ -588,12 +588,12 @@ void QgsCategoryDisplayLabelDelegate::drawDisplay( QPainter *painter, const QSty
 
 QSize QgsCategoryDisplayLabelDelegate::sizeHint( const QStyleOptionViewItem &option, const QModelIndex &index ) const
 {
-  Q_UNUSED( option )
   QLabel label;
   QString display = index.model()->data( index, Qt::DisplayRole ).toString();
   label.setText( display );
   label.setWordWrap( true );
-  label.setFixedWidth( option.widget->size().width() );
+  if ( option.widget )
+    label.setFixedWidth( option.widget->size().width() );
   label.setMargin( 3 );
   return label.sizeHint();
 }

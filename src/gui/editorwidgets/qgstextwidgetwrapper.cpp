@@ -57,7 +57,7 @@ QWidget *QgsTextWidgetWrapper::createWidget( QWidget *parent )
     } );
   }
   QLabel *widget = new QLabel( parent );
-  widget->setWordWrap( widget );
+  widget->setWordWrap( true );
   return widget;
 }
 

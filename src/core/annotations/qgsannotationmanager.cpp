@@ -54,7 +54,8 @@ bool QgsAnnotationManager::addAnnotation( QgsAnnotation *annotation )
 
   mAnnotations << annotation;
   emit annotationAdded( annotation );
-  mProject->setDirty( true );
+  if ( mProject )
+    mProject->setDirty( true );
   return true;
 }
 
@@ -70,7 +71,8 @@ bool QgsAnnotationManager::removeAnnotation( QgsAnnotation *annotation )
   mAnnotations.removeAll( annotation );
   delete annotation;
   emit annotationRemoved();
-  mProject->setDirty( true );
+  if ( mProject )
+    mProject->setDirty( true );
   return true;
 }
 

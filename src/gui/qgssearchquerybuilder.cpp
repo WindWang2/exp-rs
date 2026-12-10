@@ -134,7 +134,9 @@ void QgsSearchQueryBuilder::getFieldValues( int limit )
 
   // determine the field type
   const QString fieldName = mModelFields->data( lstFields->currentIndex() ).toString();
-  const int fieldIndex = mFieldMap[fieldName];
+  const int fieldIndex = mFieldMap.value( fieldName, -1 );
+  if ( fieldIndex < 0 || fieldIndex >= mLayer->fields().count() )
+    return;
   const QgsField field = mLayer->fields().at( fieldIndex ); //provider->fields().at( fieldIndex );
   const bool numeric = ( field.type() == QMetaType::Type::Int || field.type() == QMetaType::Type::Double );
 

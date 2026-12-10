@@ -33,7 +33,7 @@ void QgsApplicationThemeRegistry::addApplicationThemes()
 {
   mThemes.insert( "default"_L1, QString() );
 
-  const QStringList paths = QStringList() << QgsApplication::instance()->userThemesFolder() << QgsApplication::instance()->defaultThemesFolder();
+  const QStringList paths = QStringList() << QgsApplication::userThemesFolder() << QgsApplication::defaultThemesFolder();
   for ( const QString &path : paths )
   {
     QDir folder( path );

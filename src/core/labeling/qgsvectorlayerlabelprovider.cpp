@@ -257,6 +257,9 @@ QgsGeometry QgsVectorLayerLabelProvider::getPointObstacleGeometry( QgsFeature &f
       }
     }
 
+    if ( bounds.isEmpty() )
+      continue;
+
     //convert bounds to a geometry
     QVector< double > bX;
     bX << bounds.left() << bounds.right() << bounds.right() << bounds.left();

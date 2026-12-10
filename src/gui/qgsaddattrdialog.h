@@ -45,8 +45,6 @@ class GUI_EXPORT QgsAddAttrDialog : public QDialog, private Ui::QgsAddAttrDialog
   public:
     //! constructor
     QgsAddAttrDialog( QgsVectorLayer *vlayer, QWidget *parent = nullptr, Qt::WindowFlags fl = QgsGuiUtils::ModalDialogFlags );
-    //! constructor
-    QgsAddAttrDialog( const std::list<QString> &typelist, QWidget *parent = nullptr, Qt::WindowFlags fl = QgsGuiUtils::ModalDialogFlags );
 
     /**
      * Sets a list of field \a names which are considered illegal and

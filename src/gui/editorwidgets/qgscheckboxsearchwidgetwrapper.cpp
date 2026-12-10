@@ -191,7 +191,7 @@ void QgsCheckboxSearchWidgetWrapper::stateChanged( int )
 QWidget *QgsCheckboxSearchWidgetWrapper::createWidget( QWidget *parent )
 {
   QCheckBox *c = new QCheckBox( parent );
-  c->setChecked( Qt::PartiallyChecked );
+  c->setCheckState( Qt::PartiallyChecked );
   return c;
 }
 
@@ -201,7 +201,7 @@ void QgsCheckboxSearchWidgetWrapper::initWidget( QWidget *editor )
 
   if ( mCheckBox )
   {
-    mCheckBox->setChecked( Qt::PartiallyChecked );
+    mCheckBox->setCheckState( Qt::PartiallyChecked );
     connect( mCheckBox, &QCheckBox::stateChanged, this, &QgsCheckboxSearchWidgetWrapper::stateChanged );
   }
 }

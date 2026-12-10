@@ -24,6 +24,7 @@
 #include <QHeaderView>
 #include <QMenu>
 #include <QMouseEvent>
+#include <QPointer>
 
 #include "moc_qgslayoutitemslistview.cpp"
 
@@ -129,7 +130,10 @@ void QgsLayoutItemsListView::keyPressEvent( QKeyEvent *event )
     const auto constSelectedIndexes = selectionModel()->selectedIndexes();
     if ( !constSelectedIndexes.isEmpty() )
     {
-      const bool isFirstItemVisible = mModel->itemFromIndex( constSelectedIndexes[0] )->isVisible();
+      QgsLayoutItem *firstItem = mModel->itemFromIndex( constSelectedIndexes[0] );
+      if ( !firstItem )
+        return;
+      const bool isFirstItemVisible = firstItem->isVisible();
 
       for ( const QModelIndex &index : constSelectedIndexes )
       {
@@ -256,16 +260,26 @@ void QgsLayoutItemsListView::showContextMenu( QPoint point )
 
   QMenu *menu = new QMenu( this );
 
+  QPointer<QgsLayoutItem> itemPtr( item );
   QAction *copyAction = new QAction( tr( "Copy Item" ), menu );
-  connect( copyAction, &QAction::triggered, this, [this, item]() { mDesigner->view()->copyItems( QList<QgsLayoutItem *>() << item, QgsLayoutView::ClipboardCopy ); } );
+  connect( copyAction, &QAction::triggered, this, [this, itemPtr]() {
+    if ( itemPtr )
+      mDesigner->view()->copyItems( QList<QgsLayoutItem *>() << itemPtr.data(), QgsLayoutView::ClipboardCopy );
+  } );
   menu->addAction( copyAction );
   QAction *deleteAction = new QAction( tr( "Delete Item" ), menu );
-  connect( deleteAction, &QAction::triggered, this, [this, item]() { mDesigner->view()->deleteItems( QList<QgsLayoutItem *>() << item ); } );
+  connect( deleteAction, &QAction::triggered, this, [this, itemPtr]() {
+    if ( itemPtr )
+      mDesigner->view()->deleteItems( QList<QgsLayoutItem *>() << itemPtr.data() );
+  } );
   menu->addAction( deleteAction );
   menu->addSeparator();
 
   QAction *itemPropertiesAction = new QAction( tr( "Item Properties…" ), menu );
-  connect( itemPropertiesAction, &QAction::triggered, this, [this, item]() { mDesigner->showItemOptions( item, true ); } );
+  connect( itemPropertiesAction, &QAction::triggered, this, [this, itemPtr]() {
+    if ( itemPtr )
+      mDesigner->showItemOptions( itemPtr.data(), true );
+  } );
   menu->addAction( itemPropertiesAction );
 
   menu->popup( mapToGlobal( point ) );

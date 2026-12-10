@@ -20,6 +20,7 @@
 #include "qgis.h"
 #include "qgsapplication.h"
 #include "qgscopcpointcloudindex.h"
+#include "qgslogger.h"
 #include "qgsproviderregistry.h"
 #include "qgsprovidersublayerdetails.h"
 #include "qgsproviderutils.h"
@@ -126,6 +127,11 @@ void QgsCopcProvider::loadIndex()
     return;
 
   QgsProviderMetadata *metadata = QgsProviderRegistry::instance()->providerMetadata( PROVIDER_KEY );
+  if ( !metadata )
+  {
+    QgsDebugError( u"COPC provider metadata is not available"_s );
+    return;
+  }
   const QVariantMap decodedUri = metadata->decodeUri( dataSourceUri() );
   const QString authcfg = decodedUri.value( u"authcfg"_s ).toString();
   const QString path = decodedUri.value( u"path"_s ).toString();

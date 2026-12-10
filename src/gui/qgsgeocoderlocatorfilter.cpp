@@ -30,7 +30,7 @@ QgsGeocoderLocatorFilter::QgsGeocoderLocatorFilter(
 
 QgsLocatorFilter *QgsGeocoderLocatorFilter::clone() const
 {
-  QgsLocatorFilter *filter = new QgsGeocoderLocatorFilter( name(), displayName(), prefix(), geocoder(), mCanvas );
+  QgsLocatorFilter *filter = new QgsGeocoderLocatorFilter( name(), displayName(), prefix(), geocoder(), mCanvas, const_cast<QgsGeocoderLocatorFilter *>( this )->boundingBox() );
   filter->setFetchResultsDelay( fetchResultsDelay() );
   return filter;
 }

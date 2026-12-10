@@ -253,6 +253,9 @@ void QgsRelationWidgetWrapper::setVisibleButtons( const QgsAttributeEditorRelati
 
 QgsAttributeEditorRelation::Buttons QgsRelationWidgetWrapper::visibleButtons() const
 {
+  if ( !mWidget )
+    return QgsAttributeEditorRelation::AllButtons;
+
   return qgsFlagKeysToValue( mWidget->config().value( u"buttons"_s ).toString(), QgsAttributeEditorRelation::AllButtons );
 }
 

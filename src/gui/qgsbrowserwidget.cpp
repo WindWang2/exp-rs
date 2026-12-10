@@ -259,6 +259,10 @@ void QgsBrowserWidget::showContextMenu( QPoint pt )
     return;
   }
 
+  // popup() is asynchronous and the menu is parented to this widget, so
+  // without WA_DeleteOnClose every context menu accumulated until the whole
+  // browser widget was destroyed.
+  menu->setAttribute( Qt::WA_DeleteOnClose );
   menu->popup( mBrowserView->mapToGlobal( pt ) );
 }
 

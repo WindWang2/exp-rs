@@ -29,6 +29,8 @@
 #include <QString>
 #include <QTime>
 
+#include <memory>
+
 using namespace Qt::StringLiterals;
 
 QgsRasterChecker::QgsRasterChecker()
@@ -47,7 +49,7 @@ bool QgsRasterChecker::runTest( const QString &verifiedKey, QString verifiedUri,
 
   //QgsRasterDataProvider* verifiedProvider = QgsRasterLayer::loadProvider( verifiedKey, verifiedUri );
   const QgsDataProvider::ProviderOptions options;
-  QgsRasterDataProvider *verifiedProvider = qobject_cast< QgsRasterDataProvider * >( QgsProviderRegistry::instance()->createProvider( verifiedKey, verifiedUri, options ) );
+  std::unique_ptr< QgsRasterDataProvider > verifiedProvider( qobject_cast< QgsRasterDataProvider * >( QgsProviderRegistry::instance()->createProvider( verifiedKey, verifiedUri, options ) ) );
   if ( !verifiedProvider || !verifiedProvider->isValid() )
   {
     error( u"Cannot load provider %1 with URI: %2"_s.arg( verifiedKey, verifiedUri ), mReport );
@@ -55,7 +57,7 @@ bool QgsRasterChecker::runTest( const QString &verifiedKey, QString verifiedUri,
   }
 
   //QgsRasterDataProvider* expectedProvider = QgsRasterLayer::loadProvider( expectedKey, expectedUri );
-  QgsRasterDataProvider *expectedProvider = qobject_cast< QgsRasterDataProvider * >( QgsProviderRegistry::instance()->createProvider( expectedKey, expectedUri, options ) );
+  std::unique_ptr< QgsRasterDataProvider > expectedProvider( qobject_cast< QgsRasterDataProvider * >( QgsProviderRegistry::instance()->createProvider( expectedKey, expectedUri, options ) ) );
   if ( !expectedProvider || !expectedProvider->isValid() )
   {
     error( u"Cannot load provider %1 with URI: %2"_s.arg( expectedKey, expectedUri ), mReport );
@@ -185,8 +187,6 @@ bool QgsRasterChecker::runTest( const QString &verifiedKey, QString verifiedUri,
 
     mReport += htmlTable;
   }
-  delete verifiedProvider;
-  delete expectedProvider;
   return allOk;
 }
 

@@ -44,16 +44,6 @@ void QgsMapToolExtent::canvasMoveEvent( QgsMapMouseEvent *e )
     return;
 
 
-  QgsPointXY p = toMapCoordinates( e->pos() );
-  if ( mRatio.width() > 0 && mRatio.height() > 0 )
-  {
-    const double width = std::fabs( p.x() - mStartPoint.x() );
-    double height = width * ( mRatio.width() / mRatio.height() );
-    if ( p.y() - mStartPoint.y() < 0 )
-      height *= -1;
-    p.setY( mStartPoint.y() + height );
-  }
-
   mEndPoint = toMapCoordinates( e->pos() );
   calculateEndPoint( mEndPoint );
   drawExtent();

@@ -17,6 +17,8 @@
 
 #include "qgspointclouddataprovider.h"
 
+#include <atomic>
+#include <memory>
 #include <mutex>
 
 #include "qgis.h"
@@ -220,6 +222,7 @@ struct MapIndexedPointCloudNode
       , mZRange( zRange )
       , mIndex( std::move( index ) )
       , mPointsLimit( pointsLimit )
+      , mPointsCount( std::make_shared<std::atomic<int>>( 0 ) )
     {}
 
     QVector<QVariantMap> operator()( QgsPointCloudNodeId n )
@@ -227,16 +230,22 @@ struct MapIndexedPointCloudNode
       QVector<QVariantMap> acceptedPoints;
       std::unique_ptr<QgsPointCloudBlock> block( mIndex.nodeData( n, mRequest ) );
 
-      if ( !block || pointsCount == mPointsLimit )
+      if ( !block || mPointsCount->load( std::memory_order_relaxed ) >= mPointsLimit )
         return acceptedPoints;
 
       const char *ptr = block->data();
       const QgsPointCloudAttributeCollection blockAttributes = block->attributes();
       const std::size_t recordSize = blockAttributes.pointRecordSize();
       int xOffset = 0, yOffset = 0, zOffset = 0;
-      const QgsPointCloudAttribute::DataType xType = blockAttributes.find( u"X"_s, xOffset )->type();
-      const QgsPointCloudAttribute::DataType yType = blockAttributes.find( u"Y"_s, yOffset )->type();
-      const QgsPointCloudAttribute::DataType zType = blockAttributes.find( u"Z"_s, zOffset )->type();
+      const QgsPointCloudAttribute *xAttribute = blockAttributes.find( u"X"_s, xOffset );
+      const QgsPointCloudAttribute *yAttribute = blockAttributes.find( u"Y"_s, yOffset );
+      const QgsPointCloudAttribute *zAttribute = blockAttributes.find( u"Z"_s, zOffset );
+      if ( !xAttribute || !yAttribute || !zAttribute )
+        return acceptedPoints;
+
+      const QgsPointCloudAttribute::DataType xType = xAttribute->type();
+      const QgsPointCloudAttribute::DataType yType = yAttribute->type();
+      const QgsPointCloudAttribute::DataType zType = zAttribute->type();
       auto extentEngine = std::make_unique< QgsGeos >( mExtentGeometry.constGet() );
       extentEngine->prepareGeometry();
 
@@ -245,13 +254,17 @@ struct MapIndexedPointCloudNode
       if ( extraMetadata.contains( u"CopcGpsTimeFlag"_s ) )
         copcTimeFlag = extraMetadata[u"CopcGpsTimeFlag"_s].toBool();
 
-      for ( int i = 0; i < block->pointCount() && pointsCount < mPointsLimit; ++i )
+      for ( int i = 0; i < block->pointCount() && mPointsCount->load( std::memory_order_relaxed ) < mPointsLimit; ++i )
       {
         double x, y, z;
         QgsPointCloudAttribute::getPointXYZ( ptr, i, recordSize, xOffset, xType, yOffset, yType, zOffset, zType, block->scale(), block->offset(), x, y, z );
 
         if ( mZRange.contains( z ) && extentEngine->contains( x, y ) )
         {
+          const int acceptedPointIndex = mPointsCount->fetch_add( 1, std::memory_order_relaxed );
+          if ( acceptedPointIndex >= mPointsLimit )
+            break;
+
           QVariantMap pointAttr = QgsPointCloudAttribute::getAttributeMap( ptr, i * recordSize, blockAttributes );
           pointAttr[u"X"_s] = x;
           pointAttr[u"Y"_s] = y;
@@ -278,7 +291,6 @@ struct MapIndexedPointCloudNode
               pointAttr[u"GpsTime"_s] = weekTime;
             }
           }
-          pointsCount++;
           acceptedPoints.push_back( pointAttr );
         }
       }
@@ -292,7 +304,7 @@ struct MapIndexedPointCloudNode
     const QgsDoubleRange &mZRange;
     QgsPointCloudIndex mIndex;
     int mPointsLimit;
-    int pointsCount = 0;
+    std::shared_ptr<std::atomic<int>> mPointsCount;
 };
 
 QVector<QVariantMap> QgsPointCloudDataProvider::identify( double maxError, const QgsGeometry &extentGeometry, const QgsDoubleRange &extentZRange, int pointsLimit )

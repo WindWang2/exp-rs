@@ -69,6 +69,9 @@ void QgsAnnotationPolygonItem::render( QgsRenderContext &context, QgsFeedback * 
     }
   };
 
+  if ( !mPolygon || !mPolygon->exteriorRing() )
+    return;
+
   QPolygonF exterior = mPolygon->exteriorRing()->asQPolygonF();
   transformRing( exterior );
   QVector<QPolygonF> rings;
@@ -248,7 +251,6 @@ QgsAnnotationPolygonItem *QgsAnnotationPolygonItem::clone() const
   auto item = std::make_unique< QgsAnnotationPolygonItem >( mPolygon->clone() );
   item->setSymbol( mSymbol->clone() );
   item->copyCommonProperties( this );
-  ;
   return item.release();
 }
 

@@ -36,6 +36,13 @@ using namespace Qt::StringLiterals;
 
 ///@cond PRIVATE
 
+static bool meshVectorMagnitudeFiltered( const QgsMeshRendererVectorSettings &settings, double magnitude )
+{
+  return ( settings.filterMin() >= 0 && magnitude < settings.filterMin() )
+         || ( settings.filterMax() >= 0 && magnitude > settings.filterMax() );
+}
+
+
 #ifndef M_DEG2RAD
 #define M_DEG2RAD 0.0174532925
 #endif
@@ -139,9 +146,7 @@ bool QgsMeshVectorArrowRenderer::calcVectorLineEnd(
     return true;
 
   // do not render if magnitude is outside of the filtered range (if filtering is enabled)
-  if ( mCfg.filterMin() >= 0 && magnitude < mCfg.filterMin() )
-    return true;
-  if ( mCfg.filterMax() >= 0 && magnitude > mCfg.filterMax() )
+  if ( meshVectorMagnitudeFiltered( mCfg, magnitude ) )
     return true;
 
   // Determine the angle of the vector, counter-clockwise, from east
@@ -309,6 +314,8 @@ void QgsMeshVectorArrowRenderer::drawVectorDataOnGrid()
   const QList<int> trianglesInExtent = mTriangularMesh.faceIndexesForRectangle( mBufferedExtent );
   const int cellx = mCfg.userGridCellWidth();
   const int celly = mCfg.userGridCellHeight();
+  if ( cellx <= 0 || celly <= 0 )
+    return;
 
   const QVector<QgsMeshFace> &triangles = mTriangularMesh.triangles();
   const QVector<QgsMeshVertex> &vertices = mTriangularMesh.vertices();
@@ -481,9 +488,7 @@ QgsMeshVectorWindBarbRenderer::~QgsMeshVectorWindBarbRenderer() = default;
 void QgsMeshVectorWindBarbRenderer::drawVector( const QgsPointXY &lineStart, double xVal, double yVal, double magnitude )
 {
   // do not render if magnitude is outside of the filtered range (if filtering is enabled)
-  if ( mCfg.filterMin() >= 0 && magnitude < mCfg.filterMin() )
-    return;
-  if ( mCfg.filterMax() >= 0 && magnitude > mCfg.filterMax() )
+  if ( meshVectorMagnitudeFiltered( mCfg, magnitude ) )
     return;
 
   QPen pen( mContext.painter()->pen() );

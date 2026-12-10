@@ -1080,7 +1080,8 @@ bool QgsVectorLayerProfileGenerator::generateProfileForLines()
         const double distance = featGeomPartGeos.lineLocatePoint( *intersectionPoint, &error );
         std::unique_ptr< QgsPoint > interpolatedPoint( featGeomPart->interpolatePoint( distance ) );
 
-        processIntersectionPoint( interpolatedPoint.get(), feature );
+        if ( interpolatedPoint )
+          processIntersectionPoint( interpolatedPoint.get(), feature );
       }
       else if ( const QgsLineString *intersectionCurve = qgsgeometry_cast< const QgsLineString * >( *it ) )
       {

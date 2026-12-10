@@ -23,6 +23,7 @@
 #include "qgsprocessingwidgetwrapperimpl.h"
 
 #include <QAction>
+#include <QPointer>
 
 #define SIP_NO_FILE
 
@@ -58,10 +59,9 @@ class GUI_EXPORT QgsProcessingMeshDatasetGroupsWidget : public QWidget
     QPointer<QToolButton> mToolButton;
     QPointer<QAction> mActionCurrentActiveDatasetGroups;
     QPointer<QAction> mActionAvailableDatasetGroups;
-    QgsMeshLayer *mMeshLayer = nullptr;
+    QPointer<QgsMeshLayer> mMeshLayer;
     QMap<int, QString> mDatasetGroupsNames; //used to store the dataset groups name if layer is not referenced
 
-    QStringList datasetGroupsNames();
     void updateSummaryText();
 
     friend class TestProcessingGui;
@@ -148,7 +148,7 @@ class GUI_EXPORT QgsProcessingMeshDatasetTimeWidget : public QWidget, private Ui
 
     QLineEdit *mLineEdit = nullptr;
     QToolButton *mToolButton = nullptr;
-    QgsMeshLayer *mMeshLayer = nullptr;
+    QPointer<QgsMeshLayer> mMeshLayer;
     QList<int> mDatasetGroupIndexes;
     QDateTime mReferenceTime;
 
@@ -193,7 +193,6 @@ class GUI_EXPORT QgsProcessingMeshDatasetTimeWidgetWrapper : public QgsAbstractP
 
   private:
     QgsProcessingMeshDatasetTimeWidget *mWidget = nullptr;
-    std::unique_ptr<QgsMeshLayer> mTemporarytMeshLayer;
     friend class TestProcessingGui;
 };
 

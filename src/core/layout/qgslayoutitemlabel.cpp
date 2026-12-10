@@ -495,7 +495,7 @@ bool QgsLayoutItemLabel::readPropertiesFromElement( const QDomElement &itemElem,
       const int alpha = fontColorElem.attribute( u"alpha"_s, u"255"_s ).toInt();
       mFormat.setColor( QColor( red, green, blue, alpha ) );
     }
-    else if ( textFormatNodeList.isEmpty() )
+    else
     {
       mFormat.setColor( QColor( 0, 0, 0 ) );
     }

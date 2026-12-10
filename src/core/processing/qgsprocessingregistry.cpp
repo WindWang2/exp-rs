@@ -129,8 +129,14 @@ bool QgsProcessingRegistry::addProvider( QgsProcessingProvider *provider )
   provider->setParent( this );
   mProviders[provider->id()] = provider;
 
-  mCachedInformation.clear();
-  connect( provider, &QgsProcessingProvider::algorithmsLoaded, this, [this] { mCachedInformation.clear(); } );
+  {
+    QMutexLocker locker( &mCachedInformationMutex );
+    mCachedInformation.clear();
+  }
+  connect( provider, &QgsProcessingProvider::algorithmsLoaded, this, [this] {
+    QMutexLocker locker( &mCachedInformationMutex );
+    mCachedInformation.clear();
+  } );
 
   emit providerAdded( provider->id() );
   return true;
@@ -150,7 +156,10 @@ bool QgsProcessingRegistry::removeProvider( QgsProcessingProvider *provider )
 
   delete mProviders.take( id );
 
-  mCachedInformation.clear();
+  {
+    QMutexLocker locker( &mCachedInformationMutex );
+    mCachedInformation.clear();
+  }
 
   emit providerRemoved( id );
   return true;
@@ -188,9 +197,12 @@ QList< const QgsProcessingAlgorithm * > QgsProcessingRegistry::algorithms() cons
 
 QgsProcessingAlgorithmInformation QgsProcessingRegistry::algorithmInformation( const QString &id ) const
 {
-  const auto it = mCachedInformation.constFind( id );
-  if ( it != mCachedInformation.constEnd() )
-    return *it;
+  {
+    QMutexLocker locker( &mCachedInformationMutex );
+    const auto it = mCachedInformation.constFind( id );
+    if ( it != mCachedInformation.constEnd() )
+      return *it;
+  }
 
   QgsProcessingAlgorithmInformation info;
   if ( const QgsProcessingAlgorithm *algorithm = algorithmById( id ) )
@@ -198,6 +210,8 @@ QgsProcessingAlgorithmInformation QgsProcessingRegistry::algorithmInformation( c
     info.displayName = algorithm->displayName();
     info.icon = algorithm->icon();
   }
+
+  QMutexLocker locker( &mCachedInformationMutex );
   mCachedInformation.insert( id, info );
   return info;
 }

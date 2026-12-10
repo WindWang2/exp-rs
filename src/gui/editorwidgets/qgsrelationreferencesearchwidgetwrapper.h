@@ -88,7 +88,6 @@ class GUI_EXPORT QgsRelationReferenceSearchWidgetWrapper : public QgsSearchWidge
     void onValuesChanged( const QVariantList &values );
 
     QgsRelationReferenceWidget *mWidget = nullptr;
-    QgsVectorLayer *mLayer = nullptr;
     QgsMapCanvas *mCanvas = nullptr;
 
     friend class QgsRelationReferenceWidgetFactory;

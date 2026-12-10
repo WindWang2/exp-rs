@@ -23,6 +23,7 @@
 #include "qgsprocessingprovider.h"
 
 #include <QMap>
+#include <QMutex>
 
 class QgsProcessingParameterType;
 class QgsProcessingAlgorithmConfigurationWidgetFactory;
@@ -241,6 +242,7 @@ class CORE_EXPORT QgsProcessingRegistry : public QObject
 
     QMap< QString, QString > mAlgorithmAliases;
 
+    mutable QMutex mCachedInformationMutex;
     mutable QMap< QString, QgsProcessingAlgorithmInformation > mCachedInformation;
 
 #ifdef SIP_RUN

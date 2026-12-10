@@ -27,6 +27,8 @@ email                : even.rouault at spatialys.com
 #include <QKeyEvent>
 #include <QMessageBox>
 #include <QString>
+#include <QTimer>
+#include <Qsci/qsciapis.h>
 #include <Qsci/qscilexer.h>
 
 #include "moc_qgssqlcomposerdialog.cpp"
@@ -755,17 +757,31 @@ void QgsSQLComposerDialog::addApis( const QStringList &list )
 {
   mApiList += list;
 
-  delete mQueryEdit->lexer()->apis();
-  QsciAPIs *apis = new QsciAPIs( mQueryEdit->lexer() );
+  QsciAPIs *apis = dynamic_cast<QsciAPIs *>( mQueryEdit->lexer()->apis() );
+  if ( !apis )
+  {
+    if ( QsciAbstractAPIs *oldApis = mQueryEdit->lexer()->apis() )
+    {
+      mQueryEdit->lexer()->setAPIs( nullptr );
+      delete oldApis;
+    }
+    apis = new QsciAPIs( mQueryEdit->lexer() );
+    mQueryEdit->lexer()->setAPIs( apis );
+  }
 
-  const auto constMApiList = mApiList;
-  for ( const QString &str : constMApiList )
+  for ( const QString &str : list )
   {
     apis->add( str );
   }
 
-  apis->prepare();
-  mQueryEdit->lexer()->setAPIs( apis );
+  if ( !mApiPreparationScheduled )
+  {
+    mApiPreparationScheduled = true;
+    QTimer::singleShot( 0, apis, [this, apis] {
+      mApiPreparationScheduled = false;
+      apis->prepare();
+    } );
+  }
 }
 
 void QgsSQLComposerDialog::setSupportMultipleTables( bool on, const QString &mainTypename )

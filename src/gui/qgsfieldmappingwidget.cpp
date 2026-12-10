@@ -43,8 +43,9 @@ QgsFieldMappingWidget::QgsFieldMappingWidget(
   verticalLayout->addWidget( mTableView );
   setLayout( verticalLayout );
 
-  mModel = new QgsFieldMappingModel( sourceFields, destinationFields, expressions, this );
+  mModel = new QgsFieldMappingModel( sourceFields, QgsFields(), QMap<QString, QString>(), this );
   mModel->setNativeTypes( nativeTypes );
+  mModel->setDestinationFields( destinationFields, expressions );
 
 #ifdef ENABLE_MODELTEST
   new ModelTest( mModel, this );

@@ -784,6 +784,8 @@ void QgsRichTextEditor::insertImage()
     return;
 
   const QImage image = QImageReader( file ).read();
+  if ( image.isNull() )
+    return;
 
   mTextEdit->dropImage( image, QFileInfo( file ).suffix().toUpper().toLocal8Bit().data() );
 }

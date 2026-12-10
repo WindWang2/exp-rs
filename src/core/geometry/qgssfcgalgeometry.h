@@ -1,5 +1,5 @@
 /***************************************************************************
-                         qgssfcgalGeometry.h
+                         qgssfcgalgeometry.h
                          -------------------
     begin                : May 2025
     copyright            : (C) 2025 by Oslandia
@@ -18,8 +18,8 @@
  ***************************************************************************/
 
 #ifdef WITH_SFCGAL
-#ifndef QGSSGCGAL_GEOMETRY_H
-#define QGSSGCGAL_GEOMETRY_H
+#ifndef QGSSFCGAL_GEOMETRY_H
+#define QGSSFCGAL_GEOMETRY_H
 
 #include "qgis_core.h"
 #include "qgis_sip.h"
@@ -707,5 +707,5 @@ class CORE_EXPORT QgsSfcgalGeometry
 };
 
 
-#endif // QGSSGCGAL_GEOMETRY_H
+#endif // QGSSFCGAL_GEOMETRY_H
 #endif

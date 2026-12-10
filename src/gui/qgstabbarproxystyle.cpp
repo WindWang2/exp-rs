@@ -79,7 +79,7 @@ void QgsTabBar::setTabBarStyle( QgsTabBarProxyStyle *tabStyle )
 
 QSize QgsTabBar::tabSizeHint( int index ) const
 {
-  if ( mTabBarStyle->tabStyles().contains( index ) )
+  if ( mTabBarStyle && mTabBarStyle->tabStyles().contains( index ) )
   {
     const QgsAttributeEditorElement::LabelStyle tabStyle = mTabBarStyle->tabStyles().value( index );
     if ( tabStyle.overrideFont )

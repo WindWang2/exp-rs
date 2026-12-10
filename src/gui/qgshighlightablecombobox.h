@@ -17,7 +17,6 @@
 #define QGSHIGHLIGHTABLECOMBOBOX_H
 
 #include "qgis_gui.h"
-#include "qgscoordinatereferencesystem.h"
 
 #include <QComboBox>
 

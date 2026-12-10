@@ -487,11 +487,6 @@ class QgsStaticExpressionFunction : public QgsExpressionFunction
      */
     void setPrepareFunction( const std::function< bool( const QgsExpressionNodeFunction *, QgsExpression *, const QgsExpressionContext * )> &prepareFunc );
 
-    /**
-     * Returns a list of all registered expression functions.
-     */
-    static const QList<QgsExpressionFunction *> &functions();
-
   private:
     FcnEval mFnc;
     QStringList mAliases;

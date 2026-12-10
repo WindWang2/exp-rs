@@ -478,8 +478,6 @@ bool QgsLayoutItemChart::writePropertiesToElement( QDomElement &element, QDomDoc
   element.setAttribute( u"sortAscending"_s, mSortAscending ? u"1"_s : u"0"_s );
   element.setAttribute( u"sortExpression"_s, mSortExpression );
 
-  element.setAttribute( u"sortExpression"_s, mSortExpression );
-
   element.setAttribute( u"filterOnlyVisibleFeatures"_s, mFilterOnlyVisibleFeatures );
   element.setAttribute( u"filterToAtlasIntersection"_s, mFilterToAtlasIntersection );
 

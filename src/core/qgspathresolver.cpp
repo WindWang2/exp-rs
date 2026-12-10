@@ -22,6 +22,7 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QMutex>
 #include <QString>
 #include <QUrl>
 #include <QUuid>
@@ -35,6 +36,7 @@ using namespace Qt::StringLiterals;
 typedef std::vector< std::pair< QString, std::function< QString( const QString & ) > > > CustomResolvers;
 Q_GLOBAL_STATIC( CustomResolvers, sCustomResolvers )
 Q_GLOBAL_STATIC( CustomResolvers, sCustomWriters )
+Q_GLOBAL_STATIC( QMutex, sCustomResolversMutex )
 
 QgsPathResolver::QgsPathResolver( const QString &baseFileName, const QString &attachmentDir )
   : mBaseFileName( baseFileName )
@@ -46,7 +48,11 @@ QString QgsPathResolver::readPath( const QString &f ) const
 {
   QString filename = f;
 
-  const CustomResolvers customResolvers = *sCustomResolvers();
+  CustomResolvers customResolvers;
+  {
+    const QMutexLocker locker( sCustomResolversMutex() );
+    customResolvers = *sCustomResolvers();
+  }
   for ( const auto &resolver : customResolvers )
     filename = resolver.second( filename );
 
@@ -202,12 +208,14 @@ QString QgsPathResolver::readPath( const QString &f ) const
 QString QgsPathResolver::setPathPreprocessor( const std::function<QString( const QString & )> &processor )
 {
   QString id = QUuid::createUuid().toString();
+  const QMutexLocker locker( sCustomResolversMutex() );
   sCustomResolvers()->emplace_back( std::make_pair( id, processor ) );
   return id;
 }
 
 bool QgsPathResolver::removePathPreprocessor( const QString &id )
 {
+  const QMutexLocker locker( sCustomResolversMutex() );
   const size_t prevCount = sCustomResolvers()->size();
   sCustomResolvers()->erase(
     std::remove_if( sCustomResolvers()->begin(), sCustomResolvers()->end(), [id]( std::pair< QString, std::function< QString( const QString & ) > > &a ) { return a.first == id; } ),
@@ -219,12 +227,14 @@ bool QgsPathResolver::removePathPreprocessor( const QString &id )
 QString QgsPathResolver::setPathWriter( const std::function<QString( const QString & )> &writer )
 {
   QString id = QUuid::createUuid().toString();
+  const QMutexLocker locker( sCustomResolversMutex() );
   sCustomWriters()->emplace_back( std::make_pair( id, writer ) );
   return id;
 }
 
 bool QgsPathResolver::removePathWriter( const QString &id )
 {
+  const QMutexLocker locker( sCustomResolversMutex() );
   const size_t prevCount = sCustomWriters()->size();
   sCustomWriters()->erase(
     std::remove_if( sCustomWriters()->begin(), sCustomWriters()->end(), [id]( std::pair< QString, std::function< QString( const QString & ) > > &a ) { return a.first == id; } ), sCustomWriters()->end()
@@ -244,7 +254,11 @@ QString QgsPathResolver::writePath( const QString &s ) const
   if ( !localizedPath.isEmpty() )
     return u"localized:"_s + localizedPath;
 
-  const CustomResolvers customWriters = *sCustomWriters();
+  CustomResolvers customWriters;
+  {
+    const QMutexLocker locker( sCustomResolversMutex() );
+    customWriters = *sCustomWriters();
+  }
   for ( const auto &writer : customWriters )
     src = writer.second( src );
 
@@ -269,11 +283,6 @@ QString QgsPathResolver::writePath( const QString &s ) const
   const QFileInfo pfi( QFileInfo( mBaseFileName ).path() );
   // readPath does not resolve symlink, so writePath should not either
   QString projPath = pfi.absoluteFilePath();
-
-  // If project directory doesn't exit, fallback to absoluteFilePath : symbolic
-  // links won't be handled correctly, but that's OK as the path is "virtual".
-  if ( projPath.isEmpty() )
-    projPath = pfi.absoluteFilePath();
 
   if ( projPath.isEmpty() )
   {

@@ -267,6 +267,8 @@ void QgsStyleItemsListWidget::setStyle( QgsStyle *style )
 
 void QgsStyleItemsListWidget::setEntityType( QgsStyle::StyleEntity type )
 {
+  if ( !mModel )
+    return;
   mModel->setEntityFilterEnabled( true );
   mModel->setEntityFilter( type );
   const int allGroup = groupsCombo->findData( QVariant( "all" ) );
@@ -322,6 +324,8 @@ void QgsStyleItemsListWidget::setEntityType( QgsStyle::StyleEntity type )
 
 void QgsStyleItemsListWidget::setEntityTypes( const QList<QgsStyle::StyleEntity> &filters )
 {
+  if ( !mModel )
+    return;
   mModel->setEntityFilterEnabled( true );
   mModel->setEntityFilters( filters );
 
@@ -338,12 +342,16 @@ void QgsStyleItemsListWidget::setEntityTypes( const QList<QgsStyle::StyleEntity>
 
 void QgsStyleItemsListWidget::setSymbolType( Qgis::SymbolType type )
 {
+  if ( !mModel )
+    return;
   mModel->setSymbolTypeFilterEnabled( true );
   mModel->setSymbolType( type );
 }
 
 void QgsStyleItemsListWidget::setLayerType( Qgis::GeometryType type )
 {
+  if ( !mModel )
+    return;
   mModel->setLayerType( type );
 }
 

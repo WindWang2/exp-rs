@@ -61,9 +61,12 @@ bool QgsScreenHelper::eventFilter( QObject *watched, QEvent *event )
       updateAvailableGeometryFromScreen();
 
       // keep device pixel ratio up to date on screen or resolution change
+      disconnect( mScreenChangedConnection );
+      disconnect( mScreenDpiChangedConnection );
+      disconnect( mAvailableGeometryChangedConnection );
       if ( QWindow *handle = windowHandle() )
       {
-        connect( handle, &QWindow::screenChanged, this, [this]( QScreen * ) {
+        mScreenChangedConnection = connect( handle, &QWindow::screenChanged, this, [this]( QScreen * ) {
           disconnect( mScreenDpiChangedConnection );
           disconnect( mAvailableGeometryChangedConnection );
 

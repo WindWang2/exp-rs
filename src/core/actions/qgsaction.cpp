@@ -352,7 +352,10 @@ void QgsAction::readXml( const QDomNode &actionNode, const QgsReadWriteContext &
     }
   }
 
-  mType = static_cast< Qgis::AttributeActionType >( actionElement.attributeNode( u"type"_s ).value().toInt() );
+  const int typeValue = actionElement.attributeNode( u"type"_s ).value().toInt();
+  mType = typeValue >= static_cast<int>( Qgis::AttributeActionType::Generic ) && typeValue <= static_cast<int>( Qgis::AttributeActionType::SubmitUrlMultipart )
+          ? static_cast< Qgis::AttributeActionType >( typeValue )
+          : Qgis::AttributeActionType::Generic;
   mDescription = context.projectTranslator()->translate( u"project:layers:%1:actiondescriptions"_s.arg( context.currentLayerId() ), actionElement.attributeNode( u"name"_s ).value() );
   QgsDebugMsgLevel( "context" + u"project:layers:%1:actiondescriptions"_s.arg( context.currentLayerId() ) + " source " + actionElement.attributeNode( u"name"_s ).value(), 3 );
   mCommand = actionElement.attributeNode( u"action"_s ).value();

@@ -207,7 +207,9 @@ void QgsMessageLogViewer::showTab( const QString &tag )
 
 void QgsMessageLogViewer::closeTab( int index )
 {
+  QWidget *page = tabWidget->widget( index );
   tabWidget->removeTab( index );
+  delete page;
   if ( tabWidget->count() == 0 )
   {
     tabWidget->hide();

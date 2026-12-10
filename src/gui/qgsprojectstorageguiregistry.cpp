@@ -71,7 +71,14 @@ void QgsProjectStorageGuiRegistry::initializeFromProviderGuiRegistry( QgsProvide
     // the function is a factory - we keep ownership of the returned providers
     for ( QgsProjectStorageGuiProvider *provider : providerList )
     {
-      mBackends[key] = provider;
+      if ( !provider )
+        continue;
+      if ( mBackends.contains( provider->type() ) )
+      {
+        delete provider;
+        continue;
+      }
+      mBackends.insert( provider->type(), provider );
     }
   }
 }

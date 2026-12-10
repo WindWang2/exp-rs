@@ -537,7 +537,7 @@ Qgis::GeometryOperationResult QgsVectorLayerEditUtils::splitFeatures( const QgsC
         return size( a ) < size( b );
       } );
 
-      if ( size( *largestNewFeature ) > featureGeomSize )
+      if ( largestNewFeature != newGeometries.end() && size( *largestNewFeature ) > featureGeomSize )
       {
         QgsGeometry copy = *largestNewFeature;
         *largestNewFeature = featureGeom;

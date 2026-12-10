@@ -208,7 +208,8 @@ void QgsMeshDatasetGroupTreeModel::setAllGroupsAsEnabled( bool isEnabled )
       child->setIsEnabled( isEnabled );
     }
   }
-  dataChanged( index( 0, 0 ), index( mRootItem->childCount(), 0 ) );
+  if ( mRootItem->childCount() > 0 )
+    dataChanged( index( 0, 0 ), index( mRootItem->childCount() - 1, 0 ) );
 }
 
 void QgsMeshDatasetGroupTreeModel::removeItem( const QModelIndex &index )
@@ -318,8 +319,16 @@ QVariant QgsMeshDatasetGroupProxyModel::data( const QModelIndex &index, int role
 void QgsMeshDatasetGroupProxyModel::syncToLayer( QgsMeshLayer *layer )
 {
   static_cast<QgsMeshDatasetGroupTreeModel *>( sourceModel() )->syncToLayer( layer );
-  mActiveScalarGroupIndex = layer->rendererSettings().activeScalarDatasetGroup();
-  mActiveVectorGroupIndex = layer->rendererSettings().activeVectorDatasetGroup();
+  if ( layer )
+  {
+    mActiveScalarGroupIndex = layer->rendererSettings().activeScalarDatasetGroup();
+    mActiveVectorGroupIndex = layer->rendererSettings().activeVectorDatasetGroup();
+  }
+  else
+  {
+    mActiveScalarGroupIndex = -1;
+    mActiveVectorGroupIndex = -1;
+  }
   invalidate();
 }
 

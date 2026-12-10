@@ -270,7 +270,7 @@ void QgsPointCloudLayerSaveAsDialog::accept()
       }
     }
   }
-  else if ( mActionOnExistingFile == QgsVectorFileWriter::CreateOrOverwriteFile && QFile::exists( filename() ) )
+  if ( mActionOnExistingFile == QgsVectorFileWriter::CreateOrOverwriteFile && QFile::exists( filename() ) )
   {
     const QList<QgsProviderSublayerDetails> sublayers = QgsProviderRegistry::instance()->querySublayers( filename() );
     QStringList layerList;
@@ -479,7 +479,6 @@ void QgsPointCloudLayerSaveAsDialog::setAddToCanvas( bool enabled )
 
 void QgsPointCloudLayerSaveAsDialog::setMapCanvas( QgsMapCanvas *canvas )
 {
-  mMapCanvas = canvas;
   mExtentGroupBox->setCurrentExtent( canvas->mapSettings().visibleExtent(), canvas->mapSettings().destinationCrs() );
 }
 
@@ -548,11 +547,9 @@ void QgsPointCloudLayerSaveAsDialog::mSelectAllAttributes_clicked()
 
 void QgsPointCloudLayerSaveAsDialog::mDeselectAllAttributes_clicked()
 {
+  for ( int i = 0; i < mAttributeTable->rowCount(); i++ )
   {
-    for ( int i = 0; i < mAttributeTable->rowCount(); i++ )
-    {
-      mAttributeTable->item( i, 0 )->setCheckState( Qt::Unchecked );
-    }
+    mAttributeTable->item( i, 0 )->setCheckState( Qt::Unchecked );
   }
 }
 

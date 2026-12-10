@@ -119,7 +119,7 @@ QVariantMap QgsArcGisRestQueryUtils::getObjects(
 )
 {
   QStringList ids;
-  for ( const int id : objectIds )
+  for ( const quint32 id : objectIds )
   {
     ids.append( QString::number( id ) );
   }
@@ -337,7 +337,7 @@ void QgsArcGisRestQueryUtils::adjustBaseUrl( QString &baseUrl, const QString &na
       checkString += QString( '/' );
 
     checkString += part;
-    if ( baseUrl.indexOf( QRegularExpression( checkString.replace( '/', "\\/"_L1 ) + u"\\/?$"_s ) ) > -1 )
+    if ( baseUrl.indexOf( QRegularExpression( QRegularExpression::escape( checkString ) + u"\\/?$"_s ) ) > -1 )
     {
       baseUrl = baseUrl.left( baseUrl.length() - checkString.length() - 1 );
       break;

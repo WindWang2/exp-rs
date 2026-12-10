@@ -39,6 +39,9 @@ QgsRasterNuller *QgsRasterNuller::clone() const
 
 void QgsRasterNuller::setOutputNoDataValue( int bandNo, double noData )
 {
+  if ( bandNo <= 0 )
+    return;
+
   if ( bandNo > mOutputNoData.size() )
   {
     mOutputNoData.resize( bandNo );
@@ -50,6 +53,9 @@ void QgsRasterNuller::setOutputNoDataValue( int bandNo, double noData )
 
 void QgsRasterNuller::setNoData( int bandNo, const QgsRasterRangeList &noData )
 {
+  if ( bandNo <= 0 )
+    return;
+
   if ( bandNo > mNoData.size() )
   {
     mNoData.resize( bandNo );

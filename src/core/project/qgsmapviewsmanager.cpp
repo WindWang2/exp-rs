@@ -32,8 +32,6 @@ bool QgsMapViewsManager::readXml( const QDomElement &element, const QDomDocument
   Q_UNUSED( doc );
   clear();
 
-  QgsReadWriteContext readWriteContext;
-  readWriteContext.setPathResolver( QgsProject::instance()->pathResolver() ); // skip-keyword-check
   QDomElement elem3DMaps = element.firstChildElement( u"mapViewDocks3D"_s );
   if ( !elem3DMaps.isNull() )
   {

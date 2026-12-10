@@ -1201,6 +1201,9 @@ bool QgsLayoutTable::calculateMaxColumnWidths()
     int col = 0;
     for ( ; colIt != rowIt->constEnd(); ++colIt )
     {
+      if ( col >= cols )
+        break;
+
       if ( mColumns.at( col ).width() <= 0 )
       {
         //column width set to automatic, so check content size
@@ -1291,6 +1294,9 @@ bool QgsLayoutTable::calculateMaxRowHeights()
     int i = 0;
     for ( ; colIt != rowIt->constEnd(); ++colIt )
     {
+      if ( i >= cols )
+        break;
+
       QgsTextFormat cellFormat = textFormatForCell( row - 1, i );
       QgsExpressionContextScopePopper popper( context.expressionContext(), scopeForCell( row - 1, i ) );
       cellFormat.updateDataDefinedProperties( context );

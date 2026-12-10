@@ -121,7 +121,7 @@ QMultiMap<Qgis::SqlKeywordCategory, QStringList> QgsAbstractDatabaseProviderConn
     // From: GET https://en.wikipedia.org/wiki/SQL_reserved_words| grep 'style="background: #ececec; color: black; font-weight: bold;'| sed -e 's/.*>//'|sort
     { Qgis::SqlKeywordCategory::Keyword,
       {
-        u"ABORT "_s,
+        u"ABORT"_s,
         u"ABORTSESSION"_s,
         u"ABS"_s,
         u"ABSOLUTE"_s,

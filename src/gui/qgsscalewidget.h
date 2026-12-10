@@ -34,8 +34,8 @@ class GUI_EXPORT QgsScaleWidget : public QWidget
 {
     Q_OBJECT
     Q_PROPERTY( bool showCurrentScaleButton READ showCurrentScaleButton WRITE setShowCurrentScaleButton )
-    Q_PROPERTY( bool scale READ scale WRITE setScale NOTIFY scaleChanged )
-    Q_PROPERTY( bool minScale READ minScale WRITE setMinScale )
+    Q_PROPERTY( double scale READ scale WRITE setScale NOTIFY scaleChanged )
+    Q_PROPERTY( double minScale READ minScale WRITE setMinScale )
 
   public:
     /**

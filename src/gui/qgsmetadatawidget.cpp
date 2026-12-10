@@ -158,23 +158,27 @@ void QgsMetadataWidget::setMode( QgsMetadataWidget::Mode mode )
       typeUpper = tr( "Project" );
       mEncodingFrame->hide();
       mAuthorFrame->show();
-      tabWidget->removeTab( 4 );
-      tabWidget->removeTab( 3 );
-      btnAutoSource->setEnabled( true );
+      if ( !mProjectMetadataTabsRemoved )
+      {
+        tabWidget->removeTab( 4 );
+        tabWidget->removeTab( 3 );
+        mProjectMetadataTabsRemoved = true;
 
-      // these two widgets should be kept in sync
-      connect( mCreationDateTimeEdit, &QDateTimeEdit::dateTimeChanged, this, [this]( const QDateTime &value ) {
-        if ( value.isValid() )
-          mCreationDateTimeEdit2->setDateTime( value );
-        else if ( mCreationDateTimeEdit2->dateTime().isValid() )
-          mCreationDateTimeEdit2->clear();
-      } );
-      connect( mCreationDateTimeEdit2, &QDateTimeEdit::dateTimeChanged, this, [this]( const QDateTime &value ) {
-        if ( value.isValid() )
-          mCreationDateTimeEdit->setDateTime( value );
-        else if ( mCreationDateTimeEdit->dateTime().isValid() )
-          mCreationDateTimeEdit->clear();
-      } );
+        // these two widgets should be kept in sync
+        connect( mCreationDateTimeEdit, &QDateTimeEdit::dateTimeChanged, this, [this]( const QDateTime &value ) {
+          if ( value.isValid() )
+            mCreationDateTimeEdit2->setDateTime( value );
+          else if ( mCreationDateTimeEdit2->dateTime().isValid() )
+            mCreationDateTimeEdit2->clear();
+        } );
+        connect( mCreationDateTimeEdit2, &QDateTimeEdit::dateTimeChanged, this, [this]( const QDateTime &value ) {
+          if ( value.isValid() )
+            mCreationDateTimeEdit->setDateTime( value );
+          else if ( mCreationDateTimeEdit->dateTime().isValid() )
+            mCreationDateTimeEdit->clear();
+        } );
+      }
+      btnAutoSource->setEnabled( true );
 
       break;
   }
@@ -892,6 +896,8 @@ QMap<QString, QString> QgsMetadataWidget::parseLanguages()
   {
     QByteArray line = file.readLine();
     QList<QByteArray> items = line.split( ',' );
+    if ( items.size() < 2 )
+      continue;
     countries.insert( QString( items.at( 0 ).constData() ).trimmed(), QString( items.at( 1 ).constData() ).trimmed() );
   }
   file.close();
@@ -900,7 +906,7 @@ QMap<QString, QString> QgsMetadataWidget::parseLanguages()
   QFile secondFile( path );
   if ( !secondFile.open( QIODevice::ReadOnly ) )
   {
-    QgsDebugError( u"Error while opening the CSV file: %1, %2 "_s.arg( path, file.errorString() ) );
+    QgsDebugError( u"Error while opening the CSV file: %1, %2 "_s.arg( path, secondFile.errorString() ) );
     return countries;
   }
 
@@ -910,6 +916,8 @@ QMap<QString, QString> QgsMetadataWidget::parseLanguages()
   {
     QByteArray line = secondFile.readLine();
     QList<QByteArray> items = line.split( ',' );
+    if ( items.size() < 3 )
+      continue;
     countries.insert( QString( items.at( 2 ).constData() ).trimmed(), QString( items.at( 0 ).constData() ).trimmed() );
   }
   secondFile.close();
@@ -1003,6 +1011,8 @@ QMap<QString, QString> QgsMetadataWidget::parseTypes()
   {
     QByteArray line = file.readLine();
     QList<QByteArray> items = line.split( ';' );
+    if ( items.size() < 2 )
+      continue;
     types.insert( items.at( 0 ).constData(), items.at( 1 ).constData() );
   }
   file.close();

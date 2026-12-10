@@ -280,8 +280,6 @@ class CORE_EXPORT QgsSnappingUtils : public QObject
     LocatorsMap mLocators;
     //! temporary locators (indexing just a part of layers). owned by the instance
     LocatorsMap mTemporaryLocators;
-    //! list of layer IDs that are too large to be indexed (hybrid strategy will use temporary locators for those)
-    QSet<QString> mHybridNonindexableLayers;
     //! list of additional snapping layers
     QSet<QgsVectorLayer *> mExtraSnapLayers;
 

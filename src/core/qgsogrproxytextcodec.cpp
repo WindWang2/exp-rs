@@ -28,20 +28,41 @@ QgsOgrProxyTextCodec::QgsOgrProxyTextCodec( const QByteArray &name )
   : mName( name )
 {}
 
-QString QgsOgrProxyTextCodec::convertToUnicode( const char *chars, int, ConverterState * ) const
+QString QgsOgrProxyTextCodec::convertToUnicode( const char *chars, int length, ConverterState * ) const
 {
   if ( !chars )
     return QString();
 
-  char *res = CPLRecode( chars, mName.constData(), CPL_ENC_UTF8 );
-  if ( !res )
+  const int inputLength = length >= 0 ? length : static_cast<int>( qstrlen( chars ) );
+  QString result;
+  int start = 0;
+  while ( start < inputLength )
   {
-    QgsDebugError( "convertToUnicode failed" );
-    return QString();
-  }
+    int end = start;
+    while ( end < inputLength && chars[end] != '\0' )
+      ++end;
 
-  const QString result = QString::fromUtf8( res );
-  CPLFree( res );
+    if ( end > start )
+    {
+      // CPLRecode accepts NUL-terminated strings only. Feed it exactly the
+      // requested byte range, one NUL-free segment at a time.
+      const QByteArray segment( chars + start, end - start );
+      char *res = CPLRecode( segment.constData(), mName.constData(), CPL_ENC_UTF8 );
+      if ( !res )
+      {
+        QgsDebugError( "convertToUnicode failed" );
+        return QString();
+      }
+      result += QString::fromUtf8( res );
+      CPLFree( res );
+    }
+
+    if ( end == inputLength )
+      break;
+
+    result += QChar( 0 );
+    start = end + 1;
+  }
   return result;
 }
 
@@ -95,7 +116,6 @@ QStringList QgsOgrProxyTextCodec::supportedCodecs()
       codecs << u"CP%1"_s.arg( i );
     for ( int i = 1250; i <= 1258; ++i )
       codecs << u"CP%1"_s.arg( i );
-    codecs << u"CP1251"_s;
   } );
   return codecs;
 }

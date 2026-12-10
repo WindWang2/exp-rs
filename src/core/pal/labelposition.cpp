@@ -423,7 +423,7 @@ void LabelPosition::createOuterBoundsGeom()
   coord = GEOSCoordSeq_copyFromArrays_r( geosctxt, mOuterBoundsX.data(), mOuterBoundsY.data(), nullptr, nullptr, 5 );
 #else
   coord = GEOSCoordSeq_create_r( geosctxt, 5, 2 );
-  for ( int i = 0; i < nbPoints; ++i )
+  for ( int i = 0; i < 5; ++i )
   {
     GEOSCoordSeq_setXY_r( geosctxt, coord, i, mOuterBoundsX[i], mOuterBoundsY[i] );
   }

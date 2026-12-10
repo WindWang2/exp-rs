@@ -136,6 +136,8 @@ void QgsFetchedContent::download( bool redownload )
     connect( mFetchingTask, &QgsNetworkContentFetcherTask::taskCompleted, this, &QgsFetchedContent::taskCompleted );
     connect( mFetchingTask, &QgsNetworkContentFetcherTask::taskTerminated, this, &QgsFetchedContent::taskCompleted );
     connect( mFetchingTask, &QgsNetworkContentFetcherTask::errorOccurred, this, &QgsFetchedContent::errorOccurred );
+    mError = QNetworkReply::NoError;
+    mErrorString.clear();
     QgsApplication::taskManager()->addTask( mFetchingTask );
     mStatus = QgsFetchedContent::Downloading;
   }

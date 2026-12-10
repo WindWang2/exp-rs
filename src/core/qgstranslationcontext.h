@@ -20,6 +20,7 @@
 #include "qgis_sip.h"
 
 #include <QList>
+#include <QSet>
 #include <QString>
 
 class QgsProject;
@@ -89,6 +90,7 @@ class CORE_EXPORT QgsTranslationContext
     QgsProject *mProject = nullptr;
     QString mFileName;
     QList< TranslatableObject > mTranslatableObjects;
+    QSet<QString> mTranslatableObjectKeys;
 };
 
 #endif // QGSTRANSLATIONCONTEXT_H

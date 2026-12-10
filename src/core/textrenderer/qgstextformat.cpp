@@ -273,7 +273,7 @@ void QgsTextFormat::setForcedBold( bool forced )
 {
   d->isValid = true;
   d->textFont.setBold( forced );
-  d->forcedBold = true;
+  d->forcedBold = forced;
 }
 
 bool QgsTextFormat::forcedItalic() const
@@ -285,7 +285,7 @@ void QgsTextFormat::setForcedItalic( bool forced )
 {
   d->isValid = true;
   d->textFont.setItalic( forced );
-  d->forcedItalic = true;
+  d->forcedItalic = forced;
 }
 
 QStringList QgsTextFormat::families() const
@@ -1413,11 +1413,6 @@ QString QgsTextFormat::asCSS( double pointToPixelMultiplier ) const
       break;
   }
   css += u"color: rgba(%1,%2,%3,%4);"_s.arg( color().red() ).arg( color().green() ).arg( color().blue() ).arg( QString::number( color().alphaF(), 'f', 4 ) );
-  QFont f = toQFont();
-  if ( sizeUnit() == Qgis::RenderUnit::Millimeters )
-  {
-    f.setPointSizeF( size() / 0.352778 );
-  }
   css += QgsFontUtils::asCSS( toQFont(), pointToPixelMultiplier );
 
   return css;

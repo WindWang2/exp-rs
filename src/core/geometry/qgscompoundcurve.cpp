@@ -194,25 +194,29 @@ bool QgsCompoundCurve::fromWkb( QgsConstWkbPtr &wkbPtr )
 
   int nCurves;
   wkbPtr >> nCurves;
-  QgsCurve *currentCurve = nullptr;
+  std::unique_ptr< QgsCurve > currentCurve;
   for ( int i = 0; i < nCurves; ++i )
   {
     Qgis::WkbType curveType = wkbPtr.readHeader();
     wkbPtr -= 1 + sizeof( int );
     if ( QgsWkbTypes::flatType( curveType ) == Qgis::WkbType::LineString )
     {
-      currentCurve = new QgsLineString();
+      currentCurve = std::make_unique<QgsLineString>();
     }
     else if ( QgsWkbTypes::flatType( curveType ) == Qgis::WkbType::CircularString )
     {
-      currentCurve = new QgsCircularString();
+      currentCurve = std::make_unique<QgsCircularString>();
     }
     else
     {
       return false;
     }
-    currentCurve->fromWkb( wkbPtr ); // also updates wkbPtr
-    mCurves.append( currentCurve );
+    if ( !currentCurve->fromWkb( wkbPtr ) ) // also updates wkbPtr
+    {
+      clear();
+      return false;
+    }
+    mCurves.append( currentCurve.release() );
   }
   return true;
 }

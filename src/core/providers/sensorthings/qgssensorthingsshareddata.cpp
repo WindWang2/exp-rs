@@ -30,6 +30,8 @@
 #include <QFile>
 #include <QString>
 
+#include <algorithm>
+
 using namespace Qt::StringLiterals;
 
 ///@cond PRIVATE
@@ -49,9 +51,9 @@ QgsSensorThingsSharedData::QgsSensorThingsSharedData( const QString &uri )
       mExpansions.append( expansion );
       expandedEntities.append( expansion.childEntity() );
     }
-
-    mExpandQueryString = QgsSensorThingsUtils::asQueryString( mEntityType, mExpansions );
   }
+
+  mExpandQueryString = QgsSensorThingsUtils::asQueryString( mEntityType, mExpansions );
 
   mFields = QgsSensorThingsUtils::fieldsForExpandedEntityType( mEntityType, expandedEntities );
 
@@ -176,49 +178,72 @@ QgsRectangle QgsSensorThingsSharedData::extent() const
 
 long long QgsSensorThingsSharedData::featureCount( QgsFeedback *feedback ) const
 {
-  QgsReadWriteLocker locker( mReadWriteLock, QgsReadWriteLocker::Read );
-  if ( mFeatureCount >= 0 )
-    return mFeatureCount;
-
-  locker.changeMode( QgsReadWriteLocker::Write );
-  mError.clear();
-
-  // MISSING PART -- how to handle feature count when we are expanding features?
-  // This situation is not handled by the SensorThings standard at all, so we'll just have
-  // to return an unknown count whenever expansion is used
-  if ( !mExpansions.isEmpty() )
   {
-    return static_cast< long long >( Qgis::FeatureCountState::UnknownCount );
+    const QgsReadWriteLocker locker( mReadWriteLock, QgsReadWriteLocker::Read );
+    if ( mFeatureCount >= 0 )
+      return mFeatureCount;
+
+    // MISSING PART -- how to handle feature count when we are expanding features?
+    // This situation is not handled by the SensorThings standard at all, so we'll just have
+    // to return an unknown count whenever expansion is used
+    if ( !mExpansions.isEmpty() )
+      return static_cast< long long >( Qgis::FeatureCountState::UnknownCount );
   }
 
-  // return no features, just the total count
-  QString countUri = u"%1?$top=0&$count=true"_s.arg( mEntityBaseUri );
-  const QString typeFilter = QgsSensorThingsUtils::filterForWkbType( mEntityType, mGeometryType );
-  const QString extentFilter = QgsSensorThingsUtils::filterForExtent( mGeometryField, mFilterExtent );
-  QString filterString = QgsSensorThingsUtils::combineFilters( { typeFilter, extentFilter, mSubsetString } );
-  if ( !filterString.isEmpty() )
-    filterString = u"&$filter="_s + filterString;
-  if ( !filterString.isEmpty() )
-    countUri += filterString;
+  // Serialize concurrent count requests without holding mReadWriteLock across the network operation.
+  const QMutexLocker countLocker( &mFeatureCountMutex );
+
+  QString countUri;
+  QString authcfg;
+  QgsHttpHeaders headers;
+  {
+    const QgsReadWriteLocker locker( mReadWriteLock, QgsReadWriteLocker::Write );
+    if ( mFeatureCount >= 0 )
+      return mFeatureCount;
+    if ( !mExpansions.isEmpty() )
+      return static_cast< long long >( Qgis::FeatureCountState::UnknownCount );
+
+    mError.clear();
+
+    // return no features, just the total count
+    countUri = u"%1?$top=0&$count=true"_s.arg( mEntityBaseUri );
+    const QString typeFilter = QgsSensorThingsUtils::filterForWkbType( mEntityType, mGeometryType );
+    const QString extentFilter = QgsSensorThingsUtils::filterForExtent( mGeometryField, mFilterExtent );
+    QString filterString = QgsSensorThingsUtils::combineFilters( { typeFilter, extentFilter, mSubsetString } );
+    if ( !filterString.isEmpty() )
+      filterString = u"&$filter="_s + filterString;
+    if ( !filterString.isEmpty() )
+      countUri += filterString;
+
+    authcfg = mAuthCfg;
+    headers = mHeaders;
+  }
 
   const QUrl url = parseUrl( QUrl( countUri ) );
 
   QNetworkRequest request( url );
   QgsSetRequestInitiatorClass( request, u"QgsSensorThingsSharedData"_s );
-  mHeaders.updateNetworkRequest( request );
+  headers.updateNetworkRequest( request );
 
   QgsBlockingNetworkRequest networkRequest;
-  networkRequest.setAuthCfg( mAuthCfg );
+  networkRequest.setAuthCfg( authcfg );
   const QgsBlockingNetworkRequest::ErrorCode error = networkRequest.get( request, false, feedback );
 
   if ( feedback && feedback->isCanceled() )
+  {
+    const QgsReadWriteLocker locker( mReadWriteLock, QgsReadWriteLocker::Read );
     return mFeatureCount;
+  }
+
+  QString errorString;
+  long long fetchedFeatureCount = 0;
+  bool hasFetchedFeatureCount = false;
 
   // Handle network errors
   if ( error != QgsBlockingNetworkRequest::NoError )
   {
     QgsDebugError( u"Network error: %1"_s.arg( networkRequest.errorMessage() ) );
-    mError = networkRequest.errorMessage();
+    errorString = networkRequest.errorMessage();
   }
   else
   {
@@ -228,19 +253,26 @@ long long QgsSensorThingsSharedData::featureCount( QgsFeedback *feedback ) const
       auto rootContent = json::parse( content.content().toStdString() );
       if ( !rootContent.contains( "@iot.count" ) )
       {
-        mError = QObject::tr( "No '@iot.count' value in response" );
-        return mFeatureCount;
+        errorString = QObject::tr( "No '@iot.count' value in response" );
       }
-
-      mFeatureCount = rootContent["@iot.count"].get<long long>();
-      if ( mFeatureLimit > 0 && mFeatureCount > mFeatureLimit )
-        mFeatureCount = mFeatureLimit;
+      else
+      {
+        fetchedFeatureCount = rootContent["@iot.count"].get<long long>();
+        if ( mFeatureLimit > 0 && fetchedFeatureCount > mFeatureLimit )
+          fetchedFeatureCount = mFeatureLimit;
+        hasFetchedFeatureCount = true;
+      }
     }
     catch ( const json::parse_error &ex )
     {
-      mError = QObject::tr( "Error parsing response: %1" ).arg( ex.what() );
+      errorString = QObject::tr( "Error parsing response: %1" ).arg( ex.what() );
     }
   }
+
+  const QgsReadWriteLocker locker( mReadWriteLock, QgsReadWriteLocker::Write );
+  mError = errorString;
+  if ( hasFetchedFeatureCount )
+    mFeatureCount = fetchedFeatureCount;
 
   return mFeatureCount;
 }
@@ -279,7 +311,7 @@ bool QgsSensorThingsSharedData::getFeature( QgsFeatureId id, QgsFeature &f, QgsF
 
     int thisPageSize = mMaximumPageSize;
     if ( mFeatureLimit > 0 && ( mCachedFeatures.size() + thisPageSize ) > mFeatureLimit )
-      thisPageSize = mFeatureLimit - mCachedFeatures.size();
+      thisPageSize = static_cast<int>( std::max( static_cast<qsizetype>( 0 ), static_cast<qsizetype>( mFeatureLimit ) - mCachedFeatures.size() ) );
 
     mNextPage = u"%1?$top=%2&$count=false%3"_s.arg( mEntityBaseUri ).arg( thisPageSize ).arg( !mExpandQueryString.isEmpty() ? ( u"&"_s + mExpandQueryString ) : QString() );
     const QString typeFilter = QgsSensorThingsUtils::filterForWkbType( mEntityType, mGeometryType );
@@ -340,7 +372,7 @@ QgsFeatureIds QgsSensorThingsSharedData::getFeatureIdsInExtent( const QgsRectang
     if ( match.hasMatch() )
     {
       if ( mFeatureLimit > 0 && ( mCachedFeatures.size() + thisPageSize ) > mFeatureLimit )
-        thisPageSize = mFeatureLimit - mCachedFeatures.size();
+        thisPageSize = static_cast<int>( std::max( static_cast<qsizetype>( 0 ), static_cast<qsizetype>( mFeatureLimit ) - mCachedFeatures.size() ) );
       queryUrl = queryUrl.left( match.capturedStart( 0 ) ) + u"$top=%1"_s.arg( thisPageSize ) + queryUrl.mid( match.capturedEnd( 0 ) );
     }
   }
@@ -859,9 +891,10 @@ bool QgsSensorThingsSharedData::processFeatureRequest(
               }
             }
           }
+          const qsizetype cachedFeatureCount = mCachedFeatures.size();
           locker.unlock();
 
-          if ( rootContent.contains( "@iot.nextLink" ) && ( mFeatureLimit == 0 || mFeatureLimit > mCachedFeatures.size() ) )
+          if ( rootContent.contains( "@iot.nextLink" ) && ( mFeatureLimit == 0 || static_cast<qsizetype>( mFeatureLimit ) > cachedFeatureCount ) )
           {
             nextPage = QString::fromStdString( rootContent["@iot.nextLink"].get<std::string>() );
           }

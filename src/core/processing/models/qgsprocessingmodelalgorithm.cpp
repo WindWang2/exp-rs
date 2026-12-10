@@ -499,6 +499,13 @@ QVariantMap QgsProcessingModelAlgorithm::processAlgorithm( const QVariantMap &pa
 
       if ( !ok )
       {
+        if ( dynamic_cast< QgsProcessingModelAlgorithm * >( childAlg.get() ) )
+        {
+          childInputs = outerScopeChildInputs;
+          childResults = outerScopePrevChildResults;
+          executed = outerScopeExecuted;
+          contextChildResults = outerScopeContextChildResult;
+        }
         const QString error = ( childAlg->flags() & Qgis::ProcessingAlgorithmFlag::CustomException ) ? QString() : QObject::tr( "Error encountered while running %1" ).arg( child.description() );
         throw QgsProcessingException( error );
       }
@@ -586,7 +593,6 @@ QVariantMap QgsProcessingModelAlgorithm::processAlgorithm( const QVariantMap &pa
           for ( auto displayOutputIt = displayOutputs.constBegin(); displayOutputIt != displayOutputs.constEnd(); ++displayOutputIt )
           {
             formattedOutputs << u"%1: %2"_s.arg( displayOutputIt.key(), QgsProcessingUtils::variantToPythonLiteral( displayOutputIt.value() ) );
-            ;
           }
           feedback->pushInfo( QObject::tr( "Results:" ) );
           feedback->pushCommandInfo( u"{ %1 }"_s.arg( formattedOutputs.join( ", "_L1 ) ) );
@@ -616,7 +622,7 @@ QVariantMap QgsProcessingModelAlgorithm::processAlgorithm( const QVariantMap &pa
           {
             QgsProcessingContext::LayerDetails &details = context.layerToLoadOnCompletionDetails( outputLayer );
             details.groupName = mOutputGroup;
-            if ( outputSortKey > 0 )
+            if ( outputSortKey >= 0 )
               details.layerSortKey = outputSortKey;
           }
         }

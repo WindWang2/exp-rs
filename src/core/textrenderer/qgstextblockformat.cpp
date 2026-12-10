@@ -62,7 +62,7 @@ QgsTextBlockFormat::QgsTextBlockFormat( const QTextBlockFormat &format )
 
 void QgsTextBlockFormat::overrideWith( const QgsTextBlockFormat &other )
 {
-  if ( mHasHorizontalAlignSet && other.hasHorizontalAlignmentSet() )
+  if ( !mHasHorizontalAlignSet && other.hasHorizontalAlignmentSet() )
   {
     mHorizontalAlign = other.mHorizontalAlign;
     mHasHorizontalAlignSet = true;

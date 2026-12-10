@@ -236,7 +236,7 @@ void QgsFeaturePickerWidget::keyPressEvent( QKeyEvent *event )
   {
     mLineEdit->setText( mModel->data( currentModelIndex(), static_cast<int>( QgsFeaturePickerModel::CustomRole::Value ) ).toString() );
   }
-  QWidget::keyReleaseEvent( event );
+  QWidget::keyPressEvent( event );
 }
 
 bool QgsFeaturePickerWidget::allowNull() const

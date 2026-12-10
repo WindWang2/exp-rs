@@ -263,7 +263,7 @@ QgsLabelingEngineRuleMinimumDistanceLabelToLabelWidget::QgsLabelingEngineRuleMin
 {
   setupUi( this );
 
-  setWindowTitle( tr( "Pull Labels toward Features" ) );
+  setWindowTitle( tr( "Minimum Distance between Labels" ) );
   setPanelTitle( tr( "Configure Rule" ) );
 
   mComboLabeledLayer->setFilters( Qgis::LayerFilter::SpatialLayer );

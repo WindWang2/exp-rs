@@ -290,6 +290,9 @@ void QgsEffectStackPropertiesWidget::addEffect()
 void QgsEffectStackPropertiesWidget::removeEffect()
 {
   EffectItem *item = currentEffectItem();
+  if ( !item )
+    return;
+
   const int row = item->row();
   QStandardItem *root = mModel->invisibleRootItem();
 
@@ -299,8 +302,11 @@ void QgsEffectStackPropertiesWidget::removeEffect()
   mModel->invisibleRootItem()->removeRow( row );
 
   const int newSelection = std::min( row, root->rowCount() - 1 );
-  const QModelIndex newIdx = root->child( newSelection )->index();
-  mEffectsList->setCurrentIndex( newIdx );
+  if ( QStandardItem *newSelectionItem = newSelection >= 0 ? root->child( newSelection ) : nullptr )
+  {
+    const QModelIndex newIdx = newSelectionItem->index();
+    mEffectsList->setCurrentIndex( newIdx );
+  }
 
   updateUi();
   updatePreview();
@@ -428,6 +434,7 @@ void QgsEffectStackCompactWidget::setPaintEffect( QgsPaintEffect *effect )
 {
   if ( !effect )
   {
+    mOwnedStack.reset();
     mEnabledCheckBox->setChecked( false );
     mEnabledCheckBox->setEnabled( false );
     mButton->setEnabled( false );
@@ -435,15 +442,20 @@ void QgsEffectStackCompactWidget::setPaintEffect( QgsPaintEffect *effect )
     return;
   }
 
-  //is effect a stack?
+  std::unique_ptr<QgsEffectStack> newOwnedStack;
   QgsEffectStack *stack = dynamic_cast<QgsEffectStack *>( effect );
-  if ( !stack )
+  if ( effect != mStack && !stack )
   {
-    //not already a stack, so promote to stack
-    stack = new QgsEffectStack( *effect );
+    //not already a stack, so promote to an owned stack
+    newOwnedStack = std::make_unique<QgsEffectStack>( *effect );
+    stack = newOwnedStack.get();
   }
 
-  mStack = stack;
+  if ( effect != mStack )
+  {
+    mOwnedStack = std::move( newOwnedStack );
+    mStack = stack;
+  }
   mEnabledCheckBox->setChecked( mStack->enabled() );
   mEnabledCheckBox->setEnabled( true );
   mButton->setEnabled( mStack->enabled() );

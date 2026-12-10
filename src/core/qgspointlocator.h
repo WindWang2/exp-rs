@@ -505,13 +505,13 @@ class CORE_EXPORT QgsPointLocator : public QObject
     std::unique_ptr< SpatialIndex::IStorageManager > mStorage;
 
     QHash<QgsFeatureId, QgsGeometry *> mGeoms;
+    //! R-tree containing spatial index
     std::unique_ptr< SpatialIndex::ISpatialIndex > mRTree;
 
     //! flag whether the layer is currently empty (i.e. mRTree is NULLPTR but it is not necessary to rebuild it)
     bool mIsEmptyLayer = false;
 
 
-    //! R-tree containing spatial index
     QgsCoordinateTransform mTransform;
     QgsVectorLayer *mLayer = nullptr;
     std::unique_ptr< QgsRectangle > mExtent;

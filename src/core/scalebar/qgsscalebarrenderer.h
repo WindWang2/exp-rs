@@ -53,7 +53,7 @@ class CORE_EXPORT QgsScaleBarRenderer
       FlagUsesSegments = 1 << 6,                    //!< Renderer uses the scalebar segments
       FlagUsesLabelBarSpace = 1 << 7,               //!< Renderer uses the QgsScaleBarSettings::labelBarSpace() setting
       FlagUsesLabelVerticalPlacement = 1 << 8,      //!< Renderer uses the QgsScaleBarSettings::labelVerticalPlacement() setting
-      FlagUsesLabelHorizontalPlacement = 1 << 8,    //!< Renderer uses the QgsScaleBarSettings::labelHorizontalPlacement() setting
+      FlagUsesLabelHorizontalPlacement = 1 << 14,   //!< Renderer uses the QgsScaleBarSettings::labelHorizontalPlacement() setting
       FlagUsesAlignment = 1 << 9,                   //!< Renderer uses the QgsScaleBarSettings::alignment() setting
       FlagUsesSubdivisions = 1 << 10,               //!< Renderer uses the scalebar subdivisions (see QgsScaleBarSettings::numberOfSubdivisions() )
       FlagUsesDivisionSymbol = 1 << 11,             //!< Renderer utilizes the scalebar division symbol (see QgsScaleBarSettings::divisionLineSymbol() )

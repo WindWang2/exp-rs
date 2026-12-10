@@ -842,10 +842,7 @@ bool QgsLayoutItemPicture::readPropertiesFromElement( const QDomElement &itemEle
   mSourcePath = imagePath;
 
   //picture rotation
-  if ( !qgsDoubleNear( itemElem.attribute( u"pictureRotation"_s, u"0"_s ).toDouble(), 0.0 ) )
-  {
-    mPictureRotation = itemElem.attribute( u"pictureRotation"_s, u"0"_s ).toDouble();
-  }
+  mPictureRotation = itemElem.attribute( u"pictureRotation"_s, u"0"_s ).toDouble();
 
   //rotation map
   mNorthArrowHandler->setNorthMode( static_cast< QgsLayoutNorthArrowHandler::NorthMode >( itemElem.attribute( u"northMode"_s, u"0"_s ).toInt() ) );

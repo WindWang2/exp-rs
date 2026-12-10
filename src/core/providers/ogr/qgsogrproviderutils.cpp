@@ -2879,7 +2879,13 @@ bool QgsOgrProviderUtils::saveConnection( const QString &path, const QString &og
     if ( ok && !connName.isEmpty() )
     {
       QgsProviderMetadata *providerMetadata = QgsProviderRegistry::instance()->providerMetadata( u"ogr"_s );
+      if ( !providerMetadata )
+        return false;
+
       std::unique_ptr< QgsGeoPackageProviderConnection > providerConnection( qgis::down_cast<QgsGeoPackageProviderConnection *>( providerMetadata->createConnection( connName ) ) );
+      if ( !providerConnection )
+        return false;
+
       providerConnection->setUri( path );
       providerMetadata->saveConnection( providerConnection.get(), connName );
       return true;

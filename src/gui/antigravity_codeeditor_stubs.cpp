@@ -105,9 +105,12 @@ int QgsCodeEditor::qt_metacall( QMetaObject::Call c, int id, void **a )
 {
   return QsciScintilla::qt_metacall( c, id, a );
 }
-bool QgsCodeEditor::event( QEvent * )
+bool QgsCodeEditor::event( QEvent *e )
 {
-  return false;
+  // ANTIGRAVITY: forward to the real base implementation — swallowing every
+  // event here (the previous stub returned false unconditionally) meant input
+  // method, shortcut-override and focus events never reached the editor.
+  return QsciScintilla::event( e );
 }
 Qgis::ScriptLanguage QgsCodeEditor::language() const
 {
@@ -330,6 +333,7 @@ void QgsAttributesFormLayoutView::handleInternalDroppedItem( QModelIndex & ) {}
 
 // --- QgsExpressionLineEdit ---
 #include "qgsexpressionlineedit.h"
+#include "qgsexpression.h"
 #include <QHBoxLayout>
 
 QgsExpressionLineEdit::QgsExpressionLineEdit( QWidget *parent )
@@ -350,9 +354,13 @@ void QgsExpressionLineEdit::setLayer( QgsVectorLayer *layer ) { mLayer = layer; 
 QString QgsExpressionLineEdit::expression() const { return property( "_qgs_expression" ).toString(); }
 bool QgsExpressionLineEdit::isValidExpression( QString *expressionError ) const
 {
-  if ( expressionError )
-    *expressionError = tr( "Expression validation is unavailable in this trimmed build" );
-  return false;
+  // ANTIGRAVITY: the expression engine lives in qgis_core and is fully
+  // available in the trimmed build, so validate for real instead of
+  // returning a constant result (which forced every expression editor
+  // into a permanent error state).
+  QString temp;
+  const QgsExpressionContext context = mExpressionContextGenerator ? mExpressionContextGenerator->createExpressionContext() : mExpressionContext;
+  return QgsExpression::checkExpression( expression(), &context, expressionError ? *expressionError : temp );
 }
 void QgsExpressionLineEdit::registerExpressionContextGenerator( const QgsExpressionContextGenerator *g ) { mExpressionContextGenerator = g; }
 void QgsExpressionLineEdit::setExpression( const QString &expression )
@@ -365,7 +373,15 @@ void QgsExpressionLineEdit::expressionEdited( const QString &expression ) { setE
 void QgsExpressionLineEdit::expressionEdited() {}
 void QgsExpressionLineEdit::editExpression() {}
 void QgsExpressionLineEdit::updateLineEditStyle( const QString & ) {}
-bool QgsExpressionLineEdit::isExpressionValid( const QString & ) { return false; }
+bool QgsExpressionLineEdit::isExpressionValid( const QString &expressionStr )
+{
+  // ANTIGRAVITY: real parser-level validation, mirroring upstream — the
+  // expression engine is part of qgis_core, which the trimmed build keeps.
+  QgsExpression expression( expressionStr );
+  const QgsExpressionContext context = mExpressionContextGenerator ? mExpressionContextGenerator->createExpressionContext() : mExpressionContext;
+  expression.prepare( &context );
+  return !expression.hasParserError();
+}
 
 // --- QgsExpressionBuilderWidget ---
 #include "qgsexpressionbuilderwidget.h"

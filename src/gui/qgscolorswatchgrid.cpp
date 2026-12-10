@@ -80,8 +80,9 @@ void QgsColorSwatchGrid::setBaseColor( const QColor &baseColor )
 
 void QgsColorSwatchGrid::refreshColors()
 {
-  //get colors from scheme
-  mColors = mScheme->fetchColors( mContext, mBaseColor );
+  //get colors from scheme — the constructor and draw() accept a null scheme,
+  //so don't dereference it blindly here either
+  mColors = mScheme ? mScheme->fetchColors( mContext, mBaseColor ) : QgsNamedColorList();
 
   //have to update size of widget in case number of colors has changed
   updateGeometry();
@@ -217,8 +218,12 @@ void QgsColorSwatchGrid::keyPressEvent( QKeyEvent *event )
   }
   else if ( event->key() == Qt::Key_Enter || event->key() == Qt::Key_Space )
   {
-    //color clicked
-    emit colorChanged( mColors.at( mCurrentFocusBox ).first );
+    //color clicked — only when the focus box actually refers to a color;
+    //with an empty (or since-shrunk) color list mColors.at() was out of range
+    if ( mCurrentFocusBox >= 0 && mCurrentFocusBox < mColors.length() )
+    {
+      emit colorChanged( mColors.at( mCurrentFocusBox ).first );
+    }
   }
   else
   {
@@ -264,7 +269,7 @@ void QgsColorSwatchGrid::draw( QPainter &painter )
 
   //draw header text
   painter.setPen( headerTextColor );
-  painter.drawText( QRect( mLabelMargin, 0.25 * mLabelMargin, width() - 2 * mLabelMargin, mLabelHeight ), Qt::AlignLeft | Qt::AlignVCenter, mScheme->schemeName() );
+  painter.drawText( QRect( mLabelMargin, 0.25 * mLabelMargin, width() - 2 * mLabelMargin, mLabelHeight ), Qt::AlignLeft | Qt::AlignVCenter, mScheme ? mScheme->schemeName() : QString() );
 
   //draw color swatches
   QgsNamedColorList::const_iterator colorIt = mColors.constBegin();

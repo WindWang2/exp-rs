@@ -78,10 +78,10 @@ void QgsLayoutMouseHandles::selectionChanged()
 
     if ( item->isSelected() )
     {
-      connect( item, &QgsLayoutItem::sizePositionChanged, this, &QgsLayoutMouseHandles::selectedItemSizeChanged );
-      connect( item, &QgsLayoutItem::rotationChanged, this, &QgsLayoutMouseHandles::selectedItemRotationChanged );
-      connect( item, &QgsLayoutItem::frameChanged, this, &QgsLayoutMouseHandles::selectedItemSizeChanged );
-      connect( item, &QgsLayoutItem::lockChanged, this, &QgsLayoutMouseHandles::selectedItemSizeChanged );
+      connect( item, &QgsLayoutItem::sizePositionChanged, this, &QgsLayoutMouseHandles::selectedItemSizeChanged, Qt::UniqueConnection );
+      connect( item, &QgsLayoutItem::rotationChanged, this, &QgsLayoutMouseHandles::selectedItemRotationChanged, Qt::UniqueConnection );
+      connect( item, &QgsLayoutItem::frameChanged, this, &QgsLayoutMouseHandles::selectedItemSizeChanged, Qt::UniqueConnection );
+      connect( item, &QgsLayoutItem::lockChanged, this, &QgsLayoutMouseHandles::selectedItemSizeChanged, Qt::UniqueConnection );
     }
     else
     {
@@ -238,19 +238,13 @@ void QgsLayoutMouseHandles::expandItemList( const QList<QGraphicsItem *> &items,
 
 void QgsLayoutMouseHandles::expandItemList( const QList<QgsLayoutItem *> &items, QList<QGraphicsItem *> &collected ) const
 {
-  for ( QGraphicsItem *item : items )
+  QList<QGraphicsItem *> graphicsItems;
+  graphicsItems.reserve( items.size() );
+  for ( QgsLayoutItem *item : items )
   {
-    if ( item->type() == QgsLayoutItemRegistry::LayoutGroup )
-    {
-      // if a group is selected, we don't draw the bounds of the group - instead we draw the bounds of the grouped items
-      const QList<QgsLayoutItem *> groupItems = static_cast<QgsLayoutItemGroup *>( item )->items();
-      expandItemList( groupItems, collected );
-    }
-    else
-    {
-      collected << item;
-    }
+    graphicsItems << item;
   }
+  expandItemList( graphicsItems, collected );
 }
 
 void QgsLayoutMouseHandles::moveItem( QGraphicsItem *item, double deltaX, double deltaY )

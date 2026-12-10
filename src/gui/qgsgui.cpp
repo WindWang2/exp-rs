@@ -352,8 +352,7 @@ QgsGui::QgsGui()
   mSensorGuiRegistry->populate();
 
   mHistoryProviderRegistry = new QgsHistoryProviderRegistry();
-  // Skip addDefaultProviders to avoid crash - providers not needed for basic dialogs
-  // mHistoryProviderRegistry->addDefaultProviders();
+  mHistoryProviderRegistry->addDefaultProviders();
 
   mInputControllerManager = new QgsInputControllerManager();
 
@@ -438,7 +437,7 @@ void QgsGui::initCalloutWidgets()
       QgsCalloutMetadata *metadata = dynamic_cast<QgsCalloutMetadata *>( abstractMetadata );
       if ( !metadata )
       {
-        QgsDebugError( u"Failed to cast callout's metadata: "_s.arg( name ) );
+        QgsDebugError( u"Failed to cast callout's metadata: %1"_s.arg( name ) );
       }
       else
       {
@@ -468,7 +467,7 @@ void QgsGui::initPlotWidgets()
       QgsPlotMetadata *metadata = dynamic_cast<QgsPlotMetadata *>( abstractMetadata );
       if ( !metadata )
       {
-        QgsDebugError( u"Failed to cast plot's metadata: "_s.arg( name ) );
+        QgsDebugError( u"Failed to cast plot's metadata: %1"_s.arg( name ) );
       }
       else
       {

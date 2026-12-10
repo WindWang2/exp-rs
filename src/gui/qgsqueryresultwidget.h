@@ -34,8 +34,6 @@
 #include <QThread>
 #include <QWidget>
 
-using namespace Qt::StringLiterals;
-
 class QgsCodeEditorWidget;
 class QgsCodeEditorSQL;
 class QgsQueryResultPanelWidget;
@@ -121,7 +119,7 @@ class GUI_EXPORT QgsQueryResultWidget : public QWidget, private Ui::QgsQueryResu
   public:
 #ifndef SIP_RUN
     ///@cond PRIVATE
-    static inline QgsSettingsTreeNode *sTreeSqlQueries = QgsSettingsTree::sTreeGui->createChildNode( u"sql-queries"_s );
+    static inline QgsSettingsTreeNode *sTreeSqlQueries = QgsSettingsTree::sTreeGui->createChildNode( QStringLiteral( "sql-queries" ) );
     static const QgsSettingsEntryString *settingLastSourceFolder;
 ///@endcond PRIVATE
 #endif

@@ -281,6 +281,9 @@ std::vector< int > GeomFunction::convexHullId( std::vector< int > &id, const std
 
 bool GeomFunction::reorderPolygon( std::vector<double> &x, std::vector<double> &y )
 {
+  if ( x.size() != y.size() || x.size() < 3 )
+    return false;
+
   std::vector< int > pts( x.size() );
   for ( std::size_t i = 0; i < x.size(); i++ )
     pts[i] = static_cast< int >( i );

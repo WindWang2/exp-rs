@@ -236,6 +236,7 @@ void QgsJsonEditWidget::codeEditorJsonDwellEnd( int position, int x, int y )
 void QgsJsonEditWidget::refreshTreeView( const QJsonDocument &jsonDocument )
 {
   mTreeWidget->clear();
+  mEnableUrlHighlighting = true;
 
   if ( jsonDocument.isNull() )
   {
@@ -331,7 +332,13 @@ void QgsJsonEditWidget::refreshTreeViewItem( QTreeWidgetItem *treeWidgetItem, co
 
         mClickableLinkList.append( jsonValueString );
         mCodeEditorJson->SendScintilla( QsciScintillaBase::SCI_SETINDICATORVALUE, static_cast<int>( mClickableLinkList.size() ) );
-        mCodeEditorJson->SendScintilla( QsciScintillaBase::SCI_INDICATORFILLRANGE, mCodeEditorJson->text().indexOf( jsonValueString ), jsonValueString.size() );
+        const QString editorText = mCodeEditorJson->text();
+        int linkPosition = 0;
+        while ( ( linkPosition = editorText.indexOf( jsonValueString, linkPosition ) ) != -1 )
+        {
+          mCodeEditorJson->SendScintilla( QsciScintillaBase::SCI_INDICATORFILLRANGE, linkPosition, jsonValueString.size() );
+          linkPosition += jsonValueString.size();
+        }
       }
     }
     break;

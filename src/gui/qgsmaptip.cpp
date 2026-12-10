@@ -106,7 +106,7 @@ void QgsMapTip::showMapTip( QgsMapLayer *pLayer, QgsPointXY &mapPosition, const 
   }
 
   // Show the maptip on the canvas
-  QString tipText, lastTipText, tipHtml;
+  QString tipText, tipHtml;
 
   if ( !mWebView )
   {
@@ -148,7 +148,7 @@ void QgsMapTip::showMapTip( QgsMapLayer *pLayer, QgsPointXY &mapPosition, const 
     return;
   }
 
-  if ( tipText == lastTipText )
+  if ( tipText == mLastTipText )
   {
     return;
   }
@@ -177,7 +177,7 @@ void QgsMapTip::showMapTip( QgsMapLayer *pLayer, QgsPointXY &mapPosition, const 
   mPosition = pixelPosition;
   mMapCanvas = pMapCanvas;
   mWebView->setHtml( tipHtml );
-  lastTipText = tipText;
+  mLastTipText = tipText;
 
   resizeAndMoveToolTip();
 }
@@ -256,8 +256,9 @@ void QgsMapTip::clear( QgsMapCanvas *, int msDelay )
   mWebView->setHtml( QString() );
   mWebView->hide();
 
-  // Reset the visible flag
+  // Reset the visible flag and duplicate-tip suppression state
   mMapTipVisible = false;
+  mLastTipText.clear();
 }
 
 QString QgsMapTip::fetchFeature( QgsMapLayer *layer, QgsPointXY &mapPosition, QgsMapCanvas *mapCanvas )

@@ -54,6 +54,11 @@
 
 using namespace Qt::StringLiterals;
 
+namespace
+{
+constexpr double QGS_SHAPEBURST_INF = 1E20;
+}
+
 QgsSimpleFillSymbolLayer::QgsSimpleFillSymbolLayer( const QColor &color, Qt::BrushStyle style, const QColor &strokeColor, Qt::PenStyle strokeStyle, double strokeWidth, Qt::PenJoinStyle penJoinStyle )
   : mBrushStyle( style )
   , mStrokeColor( strokeColor )
@@ -1517,8 +1522,8 @@ void QgsShapeburstFillSymbolLayer::distanceTransform1d( double *f, int n, int *v
 {
   int k = 0;
   v[0] = 0;
-  z[0] = -INF;
-  z[1] = +INF;
+  z[0] = -QGS_SHAPEBURST_INF;
+  z[1] = +QGS_SHAPEBURST_INF;
   for ( int q = 1; q <= n - 1; q++ )
   {
     double s = ( ( f[q] + static_cast< double >( q ) * q ) - ( f[v[k]] + ( static_cast< double >( v[k] ) * v[k] ) ) ) / ( 2 * q - 2 * v[k] );
@@ -1530,7 +1535,7 @@ void QgsShapeburstFillSymbolLayer::distanceTransform1d( double *f, int n, int *v
     k++;
     v[k] = q;
     z[k] = s;
-    z[k + 1] = +INF;
+    z[k + 1] = +QGS_SHAPEBURST_INF;
   }
 
   k = 0;
@@ -1619,7 +1624,7 @@ double *QgsShapeburstFillSymbolLayer::distanceTransform( QImage *im, QgsRenderCo
       else
       {
         //white pixel, so initially set distance as infinite
-        dtArray[idx] = INF;
+        dtArray[idx] = QGS_SHAPEBURST_INF;
       }
       idx++;
     }
@@ -3039,7 +3044,7 @@ bool QgsLinePatternFillSymbolLayer::applyPattern( const QgsSymbolRenderContext &
 
   // Add buffer based on bleed but keep precisely the height/width ratio (angle)
   // thus we add integer multiplications of width and height covering the bleed
-  int bufferMulti = static_cast< int >( std::max( std::ceil( outputPixelBleed / width ), std::ceil( outputPixelBleed / width ) ) );
+  int bufferMulti = static_cast< int >( std::max( std::ceil( outputPixelBleed / width ), std::ceil( outputPixelBleed / height ) ) );
 
   // Always buffer at least once so that center of line marker in upper right corner
   // does not fall outside due to representation error
@@ -4944,26 +4949,34 @@ void QgsCentroidFillSymbolLayer::render( QgsRenderContext &context, const QVecto
   geometryParts.reserve( parts.size() );
   QPainterPath globalPath;
 
-  int maxArea = 0;
-  int maxAreaPartIdx = 0;
+  double maxArea = 0;
+  int maxAreaPartIdx = -1;
 
   for ( int i = 0; i < parts.size(); i++ )
   {
     const Part part = parts[i];
     QgsGeometry geom = QgsGeometry::fromQPolygonF( part.exterior );
 
-    if ( !geom.isNull() && !part.rings.empty() )
+    if ( !geom.isNull() )
     {
       QgsPolygon *poly = qgsgeometry_cast< QgsPolygon * >( geom.get() );
-
-      if ( !pointOnAllParts )
+      if ( poly )
       {
-        int area = poly->area();
-
-        if ( area > maxArea )
+        for ( const QPolygonF &ring : part.rings )
         {
-          maxArea = area;
-          maxAreaPartIdx = i;
+          std::unique_ptr< QgsLineString > interiorRing = QgsLineString::fromQPolygonF( ring );
+          poly->addInteriorRing( interiorRing.release() );
+        }
+
+        if ( !pointOnAllParts )
+        {
+          const double area = poly->area();
+
+          if ( maxAreaPartIdx < 0 || area > maxArea )
+          {
+            maxArea = area;
+            maxAreaPartIdx = i;
+          }
         }
       }
     }

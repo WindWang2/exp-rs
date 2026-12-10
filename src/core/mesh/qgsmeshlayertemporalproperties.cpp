@@ -66,7 +66,12 @@ bool QgsMeshLayerTemporalProperties::readXml( const QDomElement &element, const 
     mTimeExtent = QgsDateTimeRange( start, end );
   }
 
-  mMatchingMethod = static_cast<QgsMeshDataProviderTemporalCapabilities::MatchingTemporalDatasetMethod>( temporalElement.attribute( u"matching-method"_s ).toInt() );
+  const int matchingMethod = temporalElement.attribute( u"matching-method"_s ).toInt();
+  if ( matchingMethod >= QgsMeshDataProviderTemporalCapabilities::FindClosestDatasetBeforeStartRangeTime
+       && matchingMethod <= QgsMeshDataProviderTemporalCapabilities::FindClosestDatasetFromStartRangeTime )
+    mMatchingMethod = static_cast<QgsMeshDataProviderTemporalCapabilities::MatchingTemporalDatasetMethod>( matchingMethod );
+  else
+    mMatchingMethod = QgsMeshDataProviderTemporalCapabilities::FindClosestDatasetBeforeStartRangeTime;
 
   mIsValid = true;
   return true;

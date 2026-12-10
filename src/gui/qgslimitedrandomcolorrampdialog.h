@@ -13,8 +13,8 @@
  *                                                                         *
  ***************************************************************************/
 
-#ifndef QGsLIMITEDRANDOMCOLORRAMPDIALOG_H
-#define QGsLIMITEDRANDOMCOLORRAMPDIALOG_H
+#ifndef QGSLIMITEDRANDOMCOLORRAMPDIALOG_H
+#define QGSLIMITEDRANDOMCOLORRAMPDIALOG_H
 
 #include "ui_qgslimitedrandomcolorrampwidgetbase.h"
 

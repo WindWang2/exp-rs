@@ -39,7 +39,7 @@ bool QgsSettingsEntryString::checkValuePrivate( const QString &value ) const
 
   if ( mMaxLength >= 0 && value.length() > mMaxLength )
   {
-    QgsDebugError( u"Can't set value for settings. String length '%1' is longer than maximum length '%2'."_s.arg( value.length() ).arg( mMinLength ) );
+    QgsDebugError( u"Can't set value for settings. String length '%1' is longer than maximum length '%2'."_s.arg( value.length() ).arg( mMaxLength ) );
     return false;
   }
 

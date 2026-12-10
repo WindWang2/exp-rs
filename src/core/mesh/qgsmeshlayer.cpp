@@ -560,7 +560,6 @@ QgsMeshDatasetValue QgsMeshLayer::datasetValue( const QgsMeshDatasetIndex &index
   {
     if ( contains( QgsMesh::ElementType::Edge ) )
     {
-      const QgsRectangle searchRectangle( point.x() - searchRadius, point.y() - searchRadius, point.x() + searchRadius, point.y() + searchRadius );
       return dataset1dValue( index, point, searchRadius );
     }
     const int faceIndex = mesh->faceIndexForPoint_v2( point );
@@ -703,7 +702,7 @@ QgsMeshDatasetIndex QgsMeshLayer::datasetIndexAtTime( const QgsDateTimeRange &ti
   const QDateTime layerReferenceTime = mTemporalProperties->referenceTime();
   QDateTime utcTime = timeRange.begin();
   if ( utcTime.timeSpec() != Qt::UTC )
-    utcTime.setTimeSpec( Qt::UTC );
+    utcTime = utcTime.toUTC();
   const qint64 startTime = layerReferenceTime.msecsTo( utcTime );
 
   return mDatasetGroupStore->datasetIndexAtTime( startTime, datasetGroupIndex, mTemporalProperties->matchingMethod() );
@@ -1396,11 +1395,6 @@ void QgsMeshLayer::updateActiveDatasetGroups()
     settings.setActiveVectorDatasetGroup( -1 );
 
   setRendererSettings( settings );
-
-  if ( oldActiveScalar != settings.activeScalarDatasetGroup() )
-    emit activeScalarDatasetGroupChanged( settings.activeScalarDatasetGroup() );
-  if ( oldActiveVector != settings.activeVectorDatasetGroup() )
-    emit activeVectorDatasetGroupChanged( settings.activeVectorDatasetGroup() );
 }
 
 QgsMeshRendererSettings QgsMeshLayer::accordSymbologyWithGroupName( const QgsMeshRendererSettings &settings, const QMap<QString, int> &nameToIndex )

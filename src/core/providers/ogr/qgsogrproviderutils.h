@@ -390,28 +390,28 @@ class QgsOgrLayer
     //! Return OGRERR_NONE if lmyer is not sqlite OR if layer is sqlite but with spatialite, else returns OGRERR_UNSUPPORTED_OPERATION
     OGRErr isSpatialiteEnabled();
 
-    //! Wrapper of OGR_L_GetLayerCount
+    //! Wrapper of GDALDatasetGetLayerCount
     int GetLayerCount();
 
-    //! Wrapper of OGR_L_GetLayerCount
+    //! Wrapper of OGR_L_GetFIDColumn
     QByteArray GetFIDColumn();
 
-    //! Wrapper of OGR_L_GetLayerCount
+    //! Wrapper of OGR_L_GetSpatialRef
     OGRSpatialReferenceH GetSpatialRef();
 
-    //! Wrapper of OGR_L_GetLayerCount
+    //! Wrapper of OGR_L_ResetReading
     void ResetReading();
 
-    //! Wrapper of OGR_L_GetLayerCount
+    //! Wrapper of OGR_L_GetNextFeature
     OGRFeatureH GetNextFeature();
 
-    //! Wrapper of OGR_L_GetLayerCount
+    //! Wrapper of OGR_L_GetFeature
     OGRFeatureH GetFeature( GIntBig fid );
 
-    //! Wrapper of OGR_L_GetLayerCount
+    //! Returns the cached layer feature definition
     QgsOgrFeatureDefn &GetLayerDefn();
 
-    //! Wrapper of OGR_L_GetLayerCount
+    //! Wrapper of OGR_L_GetFeatureCount
     GIntBig GetFeatureCount( bool force = false );
 
     //! Return an approximate feature count
@@ -429,10 +429,10 @@ class QgsOgrLayer
     //! Combines 3D envelopes for all feature to find the extent. Slow process...
     OGRErr computeExtent3DSlowly( OGREnvelope3D *extent );
 
-    //! Wrapper of OGR_L_GetLayerCount
+    //! Wrapper of OGR_L_CreateFeature
     OGRErr CreateFeature( OGRFeatureH hFeature );
 
-    //! Wrapper of OGR_L_GetLayerCount
+    //! Wrapper of OGR_L_SetFeature
     OGRErr SetFeature( OGRFeatureH hFeature );
 
 #if GDAL_VERSION_NUM >= GDAL_COMPUTE_VERSION( 3, 7, 0 )
@@ -440,37 +440,37 @@ class QgsOgrLayer
     OGRErr UpdateFeature( OGRFeatureH hFeature, int nUpdatedFieldsCount, const int *panUpdatedFieldsIdx, int nUpdatedGeomFieldsCount, const int *panUpdatedGeomFieldsIdx, bool bUpdateStyleString );
 #endif
 
-    //! Wrapper of OGR_L_GetLayerCount
+    //! Wrapper of OGR_L_DeleteFeature
     OGRErr DeleteFeature( GIntBig fid );
 
-    //! Wrapper of OGR_L_GetLayerCount
+    //! Wrapper of OGR_L_CreateField
     OGRErr CreateField( OGRFieldDefnH hFieldDefn, bool bStrict );
 
-    //! Wrapper of OGR_L_GetLayerCount
+    //! Wrapper of OGR_L_DeleteField
     OGRErr DeleteField( int iField );
 
-    //! Wrapper of OGR_L_GetLayerCount
+    //! Wrapper of OGR_L_AlterFieldDefn
     OGRErr AlterFieldDefn( int iField, OGRFieldDefnH hNewFieldDefn, int flags );
 
-    //! Wrapper of OGR_L_GetLayerCount
+    //! Wrapper of OGR_L_TestCapability
     int TestCapability( const char * );
 
-    //! Wrapper of OGR_L_GetLayerCount
+    //! Wrapper of OGR_L_StartTransaction
     OGRErr StartTransaction();
 
-    //! Wrapper of OGR_L_GetLayerCount
+    //! Wrapper of OGR_L_CommitTransaction
     OGRErr CommitTransaction();
 
-    //! Wrapper of OGR_L_GetLayerCount
+    //! Wrapper of OGR_L_RollbackTransaction
     OGRErr RollbackTransaction();
 
-    //! Wrapper of OGR_L_GetLayerCount
+    //! Wrapper of OGR_L_SyncToDisk
     OGRErr SyncToDisk();
 
-    //! Wrapper of OGR_L_GetLayerCount
+    //! Wrapper of OGR_L_GetSpatialFilter
     OGRGeometryH GetSpatialFilter();
 
-    //! Wrapper of OGR_L_GetLayerCount
+    //! Wrapper of OGR_L_SetSpatialFilter
     void SetSpatialFilter( OGRGeometryH );
 
     //! Returns native GDALDatasetH object with the mutex to lock when using it

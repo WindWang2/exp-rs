@@ -65,11 +65,13 @@ QgsHttpHeaders QgsHttpHeaderWidget::httpHeaders() const
   QgsHttpHeaders querypairs;
   for ( int i = 0; i < tblwdgQueryPairs->rowCount(); ++i )
   {
-    if ( tblwdgQueryPairs->item( i, 0 )->text().isEmpty() )
+    const QTableWidgetItem *keyItem = tblwdgQueryPairs->item( i, 0 );
+    const QTableWidgetItem *valueItem = tblwdgQueryPairs->item( i, 1 );
+    if ( !keyItem || keyItem->text().isEmpty() )
     {
       continue;
     }
-    querypairs[tblwdgQueryPairs->item( i, 0 )->text()] = QVariant( tblwdgQueryPairs->item( i, 1 )->text() );
+    querypairs[keyItem->text()] = QVariant( valueItem ? valueItem->text() : QString() );
   }
 
   if ( !mRefererLineEdit->text().isEmpty() )

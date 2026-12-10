@@ -108,6 +108,7 @@ class GUI_EXPORT QgsMapTip : public QWidget
 
     // Flag to indicate if a maptip is currently being displayed
     bool mMapTipVisible;
+    QString mLastTipText;
 
     QgsWebView *mWebView = nullptr;
 

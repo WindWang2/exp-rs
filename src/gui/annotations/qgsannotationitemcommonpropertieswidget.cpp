@@ -99,4 +99,8 @@ void QgsAnnotationItemCommonPropertiesWidget::openCalloutProperties()
   {
     panel->openPanel( widget );
   }
+  else
+  {
+    delete widget;
+  }
 }

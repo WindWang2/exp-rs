@@ -313,4 +313,4 @@ Q_DECLARE_METATYPE( QgsModelGraphicsScene::Flags )
 
 ///@endcond
 
-#endif // QGSMODELCOMPONENTGRAPHICITEM_H
+#endif // QGSMODELGRAPHICSSCENE_H

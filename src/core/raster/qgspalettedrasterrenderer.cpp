@@ -17,6 +17,8 @@
 
 #include "qgspalettedrasterrenderer.h"
 
+#include <cmath>
+#include <limits>
 #include <memory>
 #include <set>
 
@@ -703,7 +705,8 @@ QgsPalettedRasterRenderer::ClassData QgsPalettedRasterRenderer::classDataFromRas
       std::unique_ptr< QgsRasterBlock > rasterBlock;
       QgsRectangle blockExtent;
       bool isNoData = false;
-      while ( iter.readNextRasterPart( bandNumber, iterCols, iterRows, rasterBlock, iterLeft, iterTop, &blockExtent ) )
+      bool maximumClassesExceeded = false;
+      while ( !maximumClassesExceeded && iter.readNextRasterPart( bandNumber, iterCols, iterRows, rasterBlock, iterLeft, iterTop, &blockExtent ) )
       {
         if ( feedback )
           feedback->setProgress( 100 * ( ( iterTop / maxHeight * nbBlocksWidth ) + iterLeft / maxWidth ) / nbBlocks );
@@ -711,7 +714,7 @@ QgsPalettedRasterRenderer::ClassData QgsPalettedRasterRenderer::classDataFromRas
         if ( feedback && feedback->isCanceled() )
           break;
 
-        for ( int row = 0; row < iterRows; row++ )
+        for ( int row = 0; row < iterRows && !maximumClassesExceeded; row++ )
         {
           if ( feedback && feedback->isCanceled() )
             break;
@@ -725,6 +728,7 @@ QgsPalettedRasterRenderer::ClassData QgsPalettedRasterRenderer::classDataFromRas
             if ( numClasses >= MAX_FLOAT_CLASSES )
             {
               QgsMessageLog::logMessage( u"Number of classes exceeded maximum (%1)."_s.arg( MAX_FLOAT_CLASSES ), u"Raster"_s );
+              maximumClassesExceeded = true;
               break;
             }
             if ( !isNoData && values.find( currentValue ) == values.end() )
@@ -749,9 +753,10 @@ QgsPalettedRasterRenderer::ClassData QgsPalettedRasterRenderer::classDataFromRas
       const double min = stats.minimumValue;
       const double max = stats.maximumValue;
       // need count of every individual value
-      const int bins = std::ceil( max - min ) + 1;
-      if ( bins <= 0 )
+      const double binCount = std::ceil( max - min ) + 1;
+      if ( !std::isfinite( binCount ) || binCount < 1 || binCount > std::numeric_limits<int>::max() )
         return ClassData();
+      const int bins = static_cast<int>( binCount );
 
       const QgsRasterHistogram histogram = raster->histogram( bandNumber, bins, min, max, QgsRectangle(), 0, false, feedback );
       if ( feedback && feedback->isCanceled() )

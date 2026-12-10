@@ -19,6 +19,8 @@
 
 #include <QString>
 
+#include <algorithm>
+
 using namespace Qt::StringLiterals;
 
 QgsRasterIterator::QgsRasterIterator( QgsRasterInterface *input, int tileOverlapPixels )
@@ -32,8 +34,8 @@ QgsRasterIterator::QgsRasterIterator( QgsRasterInterface *input, int tileOverlap
     QgsRasterDataProvider *rdp = dynamic_cast<QgsRasterDataProvider *>( ri );
     if ( rdp )
     {
-      mMaximumTileWidth = rdp->stepWidth() - 2 * mTileOverlapPixels;
-      mMaximumTileHeight = rdp->stepHeight() - 2 * mTileOverlapPixels;
+      mMaximumTileWidth = std::max( 1, rdp->stepWidth() - 2 * mTileOverlapPixels );
+      mMaximumTileHeight = std::max( 1, rdp->stepHeight() - 2 * mTileOverlapPixels );
       break;
     }
   }

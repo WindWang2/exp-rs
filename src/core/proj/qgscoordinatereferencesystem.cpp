@@ -963,14 +963,19 @@ bool QgsCoordinateReferenceSystem::createFromWktInternal( const QString &wkt, co
     if ( crsIt != sWktCache()->constEnd() )
     {
       // found a match in the cache
-      *this = crsIt.value();
-
-      if ( !description.isEmpty() && d->mDescription.isEmpty() )
+      if ( !description.isEmpty() && crsIt.value().d->mDescription.isEmpty() )
       {
         // now we have a name for a previously unknown CRS! Update the cached CRS accordingly, so that we use the name from now on...
-        d->mDescription = description;
+        QgsCoordinateReferenceSystem namedCrs = crsIt.value();
+        namedCrs.d.detach();
+        namedCrs.d->mDescription = description;
+        *this = namedCrs;
         locker.changeMode( QgsReadWriteLocker::Write );
-        sWktCache()->insert( wkt, *this );
+        sWktCache()->insert( wkt, namedCrs );
+      }
+      else
+      {
+        *this = crsIt.value();
       }
       return d->mIsValid;
     }
@@ -980,11 +985,6 @@ bool QgsCoordinateReferenceSystem::createFromWktInternal( const QString &wkt, co
   d->mIsValid = false;
   d->mProj4.clear();
   d->mWktPreferred.clear();
-  if ( wkt.isEmpty() )
-  {
-    QgsDebugMsgLevel( u"theWkt is uninitialized, operation failed"_s, 4 );
-    return d->mIsValid;
-  }
 
   // try to match against user crs
   QgsCoordinateReferenceSystem::RecordMap record = getRecord( "select * from tbl_srs where wkt=" + QgsSqliteUtils::quotedString( wkt ) + " order by deprecated" );
@@ -1639,9 +1639,13 @@ QString QgsCoordinateReferenceSystem::toOgcUri() const
     {
       return u"http://www.opengis.net/def/crs/OGC/1.3/%1"_s.arg( parts[1] );
     }
+    else if ( parts[0] == "IAU_2015"_L1 )
+    {
+      return u"http://www.opengis.net/def/crs/IAU/2015/%1"_s.arg( parts[1] );
+    }
     else
     {
-      QgsMessageLog::logMessage( u"Error converting published CRS to URI %1: (not OGC or EPSG)"_s.arg( authid() ), u"CRS"_s, Qgis::MessageLevel::Critical );
+      QgsMessageLog::logMessage( u"Error converting published CRS to URI %1: (not OGC, EPSG or IAU_2015)"_s.arg( authid() ), u"CRS"_s, Qgis::MessageLevel::Critical );
     }
   }
   else
@@ -1662,9 +1666,13 @@ QString QgsCoordinateReferenceSystem::toOgcUrn() const
     {
       return u"urn:ogc:def:crs:OGC:1.3:%1"_s.arg( parts[1] );
     }
+    else if ( parts[0] == "IAU_2015"_L1 )
+    {
+      return u"urn:ogc:def:crs:IAU:2015:%1"_s.arg( parts[1] );
+    }
     else
     {
-      QgsMessageLog::logMessage( u"Error converting published CRS to URN %1: (not OGC or EPSG)"_s.arg( authid() ), u"CRS"_s, Qgis::MessageLevel::Critical );
+      QgsMessageLog::logMessage( u"Error converting published CRS to URN %1: (not OGC, EPSG or IAU_2015)"_s.arg( authid() ), u"CRS"_s, Qgis::MessageLevel::Critical );
     }
   }
   else
@@ -2134,14 +2142,14 @@ bool QgsCoordinateReferenceSystem::readXml( const QDomNode &node )
     bool ok = false;
     long srsid = srsNode.namedItem( u"srsid"_s ).toElement().text().toLong( &ok );
 
-    QDomNode node;
+    QDomNode childNode;
 
     if ( ok && srsid > 0 && srsid < Qgis::USER_CRS_START_ID )
     {
-      node = srsNode.namedItem( u"authid"_s );
-      if ( !node.isNull() )
+      childNode = srsNode.namedItem( u"authid"_s );
+      if ( !childNode.isNull() )
       {
-        createFromOgcWmsCrs( node.toElement().text() );
+        createFromOgcWmsCrs( childNode.toElement().text() );
         if ( isValid() )
         {
           initialized = true;
@@ -2150,10 +2158,10 @@ bool QgsCoordinateReferenceSystem::readXml( const QDomNode &node )
 
       if ( !initialized )
       {
-        node = srsNode.namedItem( u"epsg"_s );
-        if ( !node.isNull() )
+        childNode = srsNode.namedItem( u"epsg"_s );
+        if ( !childNode.isNull() )
         {
-          operator=( QgsCoordinateReferenceSystem::fromEpsgId( node.toElement().text().toLong() ) );
+          operator=( QgsCoordinateReferenceSystem::fromEpsgId( childNode.toElement().text().toLong() ) );
           if ( isValid() )
           {
             initialized = true;
@@ -2177,39 +2185,39 @@ bool QgsCoordinateReferenceSystem::readXml( const QDomNode &node )
 
     if ( !initialized )
     {
-      node = srsNode.namedItem( u"proj4"_s );
-      const QString proj4 = node.toElement().text();
+      childNode = srsNode.namedItem( u"proj4"_s );
+      const QString proj4 = childNode.toElement().text();
       initialized = createFromProj( proj4 );
     }
 
     if ( !initialized )
     {
       // Setting from elements one by one
-      node = srsNode.namedItem( u"proj4"_s );
-      const QString proj4 = node.toElement().text();
+      childNode = srsNode.namedItem( u"proj4"_s );
+      const QString proj4 = childNode.toElement().text();
       if ( !proj4.trimmed().isEmpty() )
-        setProjString( node.toElement().text() );
+        setProjString( childNode.toElement().text() );
 
-      node = srsNode.namedItem( u"srsid"_s );
-      d->mSrsId = node.toElement().text().toLong();
+      childNode = srsNode.namedItem( u"srsid"_s );
+      d->mSrsId = childNode.toElement().text().toLong();
 
-      node = srsNode.namedItem( u"srid"_s );
-      d->mSRID = node.toElement().text().toLong();
+      childNode = srsNode.namedItem( u"srid"_s );
+      d->mSRID = childNode.toElement().text().toLong();
 
-      node = srsNode.namedItem( u"authid"_s );
-      d->mAuthId = node.toElement().text();
+      childNode = srsNode.namedItem( u"authid"_s );
+      d->mAuthId = childNode.toElement().text();
 
-      node = srsNode.namedItem( u"description"_s );
-      d->mDescription = node.toElement().text();
+      childNode = srsNode.namedItem( u"description"_s );
+      d->mDescription = childNode.toElement().text();
 
-      node = srsNode.namedItem( u"projectionacronym"_s );
-      d->mProjectionAcronym = node.toElement().text();
+      childNode = srsNode.namedItem( u"projectionacronym"_s );
+      d->mProjectionAcronym = childNode.toElement().text();
 
-      node = srsNode.namedItem( u"ellipsoidacronym"_s );
-      d->mEllipsoidAcronym = node.toElement().text();
+      childNode = srsNode.namedItem( u"ellipsoidacronym"_s );
+      d->mEllipsoidAcronym = childNode.toElement().text();
 
-      node = srsNode.namedItem( u"geographicflag"_s );
-      d->mIsGeographic = node.toElement().text() == "true"_L1;
+      childNode = srsNode.namedItem( u"geographicflag"_s );
+      d->mIsGeographic = childNode.toElement().text() == "true"_L1;
 
       d->mWktPreferred.clear();
 
@@ -2657,7 +2665,7 @@ static void sync_db_proj_logger( void * /* user_data */, int level, const char *
 
 int QgsCoordinateReferenceSystem::syncDatabase()
 {
-  setlocale( LC_ALL, "C" );
+  const QgsLocaleNumC locale;
   QString dbFilePath = QgsApplication::srsDatabaseFilePath();
 
   int inserted = 0, updated = 0, deleted = 0, errors = 0;
@@ -2860,8 +2868,8 @@ int QgsCoordinateReferenceSystem::syncDatabase()
       const QString translatedOperation = QgsCoordinateReferenceSystemUtils::translateProjection( operation );
       if ( translatedOperation.isEmpty() && !operation.isEmpty() )
       {
-        std::cout << u"Operation needs translation in QgsCoordinateReferenceSystemUtils::translateProjection: %1"_s.arg( operation ).toLocal8Bit().constData() << std::endl;
-        qFatal( "aborted" );
+        QgsDebugError( u"Operation needs translation in QgsCoordinateReferenceSystemUtils::translateProjection: %1"_s.arg( operation ) );
+        errors++;
       }
 
       const bool deprecated = proj_is_deprecated( crs.get() );
@@ -2979,7 +2987,9 @@ int QgsCoordinateReferenceSystem::syncDatabase()
 
     proj_string_list_destroy( codes );
 
-    const QString sql = u"DELETE FROM tbl_srs WHERE auth_name='%1' AND NOT auth_id IN (%2)"_s.arg( authority, allCodes.join( ',' ) );
+    const QString sql = allCodes.isEmpty()
+                        ? u"DELETE FROM tbl_srs WHERE auth_name='%1'"_s.arg( authority )
+                        : u"DELETE FROM tbl_srs WHERE auth_name='%1' AND NOT auth_id IN (%2)"_s.arg( authority, allCodes.join( ',' ) );
     if ( sqlite3_exec( database.get(), sql.toUtf8(), nullptr, nullptr, nullptr ) == SQLITE_OK )
     {
       deleted = sqlite3_changes( database.get() );
@@ -3329,6 +3339,8 @@ void QgsCoordinateReferenceSystem::clearRecentCoordinateReferenceSystems()
 
 void QgsCoordinateReferenceSystem::invalidateCache( bool disableCache )
 {
+  // ANTIGRAVITY: teardown-safe cache invalidation for Q_GLOBAL_STATIC locks
+  // and caches.
   // The cache guards are Q_GLOBAL_STATICs: their accessors return nullptr
   // once destroyed. A teardown path (e.g. an atexit handler calling
   // exitQgis() after the guards were already torn down in LIFO order) then
@@ -3341,7 +3353,8 @@ void QgsCoordinateReferenceSystem::invalidateCache( bool disableCache )
     {
       if ( disableCache )
         sDisableSrIdCache = true;
-      sSrIdCache()->clear();
+      if ( auto *cache = sSrIdCache() )
+        cache->clear();
     }
     sSrIdCacheLockPtr->unlock();
   }
@@ -3353,7 +3366,8 @@ void QgsCoordinateReferenceSystem::invalidateCache( bool disableCache )
     {
       if ( disableCache )
         sDisableOgcCache = true;
-      sOgcCache()->clear();
+      if ( auto *cache = sOgcCache() )
+        cache->clear();
     }
     sOgcLockPtr->unlock();
   }
@@ -3365,7 +3379,8 @@ void QgsCoordinateReferenceSystem::invalidateCache( bool disableCache )
     {
       if ( disableCache )
         sDisableProjCache = true;
-      sProj4Cache()->clear();
+      if ( auto *cache = sProj4Cache() )
+        cache->clear();
     }
     sProj4CacheLockPtr->unlock();
   }
@@ -3377,7 +3392,8 @@ void QgsCoordinateReferenceSystem::invalidateCache( bool disableCache )
     {
       if ( disableCache )
         sDisableWktCache = true;
-      sWktCache()->clear();
+      if ( auto *cache = sWktCache() )
+        cache->clear();
     }
     sCRSWktLockPtr->unlock();
   }
@@ -3389,7 +3405,8 @@ void QgsCoordinateReferenceSystem::invalidateCache( bool disableCache )
     {
       if ( disableCache )
         sDisableSrsIdCache = true;
-      sSrsIdCache()->clear();
+      if ( auto *cache = sSrsIdCache() )
+        cache->clear();
     }
     sCRSSrsIdLockPtr->unlock();
   }
@@ -3401,7 +3418,8 @@ void QgsCoordinateReferenceSystem::invalidateCache( bool disableCache )
     {
       if ( disableCache )
         sDisableStringCache = true;
-      sStringCache()->clear();
+      if ( auto *cache = sStringCache() )
+        cache->clear();
     }
     sCrsStringLockPtr->unlock();
   }

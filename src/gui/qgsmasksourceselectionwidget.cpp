@@ -54,11 +54,6 @@ static void expandAll( QTreeWidgetItem *item )
   item->setExpanded( true );
 }
 
-void printSymbolLayerRef( const QgsSymbolLayerReference &ref )
-{
-  std::cout << ref.layerId().toLocal8Bit().constData() << "/" << ref.symbolLayerIdV2().toLocal8Bit().constData();
-}
-
 QgsMaskSourceSelectionWidget::QgsMaskSourceSelectionWidget( QWidget *parent )
   : QWidget( parent )
 {

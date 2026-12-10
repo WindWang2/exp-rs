@@ -160,7 +160,11 @@ bool QgsCurvePolygon::fromWkb( QgsConstWkbPtr &wkbPtr )
     {
       return false;
     }
-    currentCurve->fromWkb( wkbPtr ); // also updates wkbPtr
+    if ( !currentCurve->fromWkb( wkbPtr ) ) // also updates wkbPtr
+    {
+      clear();
+      return false;
+    }
     if ( i == 0 )
     {
       mExteriorRing = std::move( currentCurve );
@@ -1314,8 +1318,8 @@ double QgsCurvePolygon::vertexAngle( QgsVertexId vertex ) const
 {
   if ( !mExteriorRing || vertex.ring < 0 || vertex.ring >= 1 + mInteriorRings.size() )
   {
-    //makes no sense - conversion of false to double!
-    return false;
+    // undefined angles are reported as 0, consistent with the curve implementations
+    return 0.0;
   }
 
   QgsCurve *ring = vertex.ring == 0 ? mExteriorRing.get() : mInteriorRings[vertex.ring - 1];

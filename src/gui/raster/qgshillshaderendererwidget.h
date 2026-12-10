@@ -113,4 +113,4 @@ class GUI_EXPORT QgsHillshadeRendererWidget : public QgsRasterRendererWidget, pr
     void mLightAzimuthDial_updated( int value );
 };
 
-#endif // QGSSINGLEBANDGRAYRENDERERWIDGET_H
+#endif // QGSHILLSHADERENDERERWIDGET_H

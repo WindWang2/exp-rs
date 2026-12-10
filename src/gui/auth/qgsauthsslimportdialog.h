@@ -104,7 +104,6 @@ class GUI_EXPORT QgsAuthSslImportDialog : public QDialog, private Ui::QgsAuthSsl
     void socketReadyRead();
     void destroySocket();
     void sslErrors( const QList<QSslError> &errors );
-    void showCertificateInfo();
 
     void widgetReadyToSaveChanged( bool cansave );
     void checkCanSave();

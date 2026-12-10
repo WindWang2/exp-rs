@@ -86,7 +86,7 @@ class CORE_EXPORT QgsRasterContourRenderer : public QgsRasterRenderer
      * Sets by how much the renderer will scale down the request to the data provider.
      * \see downscale()
      */
-    void setDownscale( double scale ) { mDownscale = scale; }
+    void setDownscale( double scale ) { mDownscale = scale > 0 ? scale : 1.0; }
 
   private:
 #ifdef SIP_RUN

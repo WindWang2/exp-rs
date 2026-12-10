@@ -166,7 +166,7 @@ bool QgsGdalCredentialOptionsModel::setData( const QModelIndex &index, const QVa
   if ( !index.isValid() )
     return false;
 
-  if ( index.row() > mCredentialOptions.size() || index.row() < 0 )
+  if ( index.row() >= mCredentialOptions.size() || index.row() < 0 )
     return false;
 
   QPair<QString, QString> &option = mCredentialOptions[index.row()];
@@ -363,7 +363,14 @@ void QgsGdalCredentialOptionsDelegate::setEditorData( QWidget *editor, const QMo
     {
       if ( QComboBox *combo = qobject_cast<QComboBox *>( editor ) )
       {
-        combo->setCurrentIndex( combo->findText( index.data( Qt::EditRole ).toString() ) );
+        const QString key = index.data( Qt::EditRole ).toString();
+        int keyIndex = combo->findText( key );
+        if ( keyIndex < 0 && !key.isEmpty() )
+        {
+          combo->addItem( key );
+          keyIndex = combo->count() - 1;
+        }
+        combo->setCurrentIndex( keyIndex );
       }
       return;
     }

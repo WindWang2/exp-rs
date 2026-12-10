@@ -205,6 +205,19 @@ bool QgsMultiCurve::insertGeometry( QgsAbstractGeometry *g, int index )
     return false;
   }
 
+  if ( mGeometries.empty() )
+  {
+    setZMTypeFromSubGeometry( g, Qgis::WkbType::MultiCurve );
+  }
+  if ( is3D() && !g->is3D() )
+    g->addZValue();
+  else if ( !is3D() && g->is3D() )
+    g->dropZValue();
+  if ( isMeasure() && !g->isMeasure() )
+    g->addMValue();
+  else if ( !isMeasure() && g->isMeasure() )
+    g->dropMValue();
+
   return QgsGeometryCollection::insertGeometry( g, index );
 }
 

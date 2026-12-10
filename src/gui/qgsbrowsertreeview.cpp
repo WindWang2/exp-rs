@@ -102,7 +102,9 @@ void QgsBrowserTreeView::restoreState()
     for ( const QString &path : constMExpandPaths )
     {
       const QModelIndex expandIndex = QgsBrowserGuiModel::findPath( model(), path, Qt::MatchStartsWith );
-      if ( expandIndex.isValid() )
+      // browserModel() is null until setBrowserModel() is called, which can
+      // happen after setModel() has already triggered restoreState().
+      if ( expandIndex.isValid() && browserModel() )
       {
         const QModelIndex modelIndex = browserModel()->findPath( path, Qt::MatchExactly );
         if ( modelIndex.isValid() )
@@ -366,7 +368,7 @@ void QgsBrowserTreeView::rowsInserted( const QModelIndex &parentIndex, int start
     const QString escapedChildPath = QRegularExpression::escape( childPath );
 
     QgsDebugMsgLevel( "childPath = " + childPath + " escapedChildPath = " + escapedChildPath, 2 );
-    if ( mExpandPaths.contains( childPath ) || mExpandPaths.indexOf( QRegularExpression( "^" + escapedChildPath + "/.*" ) ) != -1 )
+    if ( browserModel() && ( mExpandPaths.contains( childPath ) || mExpandPaths.indexOf( QRegularExpression( "^" + escapedChildPath + "/.*" ) ) != -1 ) )
     {
       QgsDebugMsgLevel( u"-> expand"_s, 2 );
       const QModelIndex modelIndex = browserModel()->findPath( childPath, Qt::MatchExactly );

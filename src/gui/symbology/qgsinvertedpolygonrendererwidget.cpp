@@ -157,8 +157,9 @@ void QgsInvertedPolygonRendererWidget::mRendererComboBox_currentIndexChanged( in
 
     if ( layout()->count() > 2 )
     {
-      // remove the current renderer widget
-      layout()->takeAt( 2 );
+      // remove the current renderer widget -- takeAt() only detaches the
+      // layout item, so delete it or the item leaks
+      delete layout()->takeAt( 2 );
     }
     layout()->addWidget( mEmbeddedRendererWidget.get() );
   }

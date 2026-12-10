@@ -102,11 +102,11 @@ QgsPointCloudRenderer *QgsPointCloudRgbRendererWidget::renderer()
 void QgsPointCloudRgbRendererWidget::createValidators()
 {
   mRedMinLineEdit->setValidator( new QgsDoubleValidator( mRedMinLineEdit ) );
-  mRedMaxLineEdit->setValidator( new QgsDoubleValidator( mRedMinLineEdit ) );
+  mRedMaxLineEdit->setValidator( new QgsDoubleValidator( mRedMaxLineEdit ) );
   mGreenMinLineEdit->setValidator( new QgsDoubleValidator( mGreenMinLineEdit ) );
-  mGreenMaxLineEdit->setValidator( new QgsDoubleValidator( mGreenMinLineEdit ) );
+  mGreenMaxLineEdit->setValidator( new QgsDoubleValidator( mGreenMaxLineEdit ) );
   mBlueMinLineEdit->setValidator( new QgsDoubleValidator( mBlueMinLineEdit ) );
-  mBlueMaxLineEdit->setValidator( new QgsDoubleValidator( mBlueMinLineEdit ) );
+  mBlueMaxLineEdit->setValidator( new QgsDoubleValidator( mBlueMaxLineEdit ) );
 }
 
 void QgsPointCloudRgbRendererWidget::setCustomMinMaxValues( QgsPointCloudRgbRenderer *r )

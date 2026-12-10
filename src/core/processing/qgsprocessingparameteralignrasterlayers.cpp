@@ -82,7 +82,7 @@ bool QgsProcessingParameterAlignRasterLayers::checkValueIsAcceptable( const QVar
       {
         const QVariantMap layerMap = variantLayer.toMap();
 
-        if ( !layerMap.contains( u"inputFile"_s ) && !layerMap.contains( u"outputFile"_s ) )
+        if ( !layerMap.contains( u"inputFile"_s ) )
           return false;
 
         if ( !context )

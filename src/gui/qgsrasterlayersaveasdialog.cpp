@@ -684,7 +684,7 @@ QgsRasterLayerSaveAsDialog::Mode QgsRasterLayerSaveAsDialog::mode() const
 
 void QgsRasterLayerSaveAsDialog::mRawModeRadioButton_toggled( bool checked )
 {
-  mNoDataGroupBox->setEnabled( checked && mDataProvider->bandCount() == 1 );
+  mNoDataGroupBox->setEnabled( checked && mDataProvider && mDataProvider->bandCount() == 1 );
   mNoDataGroupBox->setCollapsed( !mNoDataGroupBox->isEnabled() );
 }
 
@@ -738,7 +738,7 @@ void QgsRasterLayerSaveAsDialog::addNoDataRow( double min, double max )
     lineEdit->setFrame( false );
     lineEdit->setContentsMargins( 1, 1, 1, 1 );
     QString valueString;
-    switch ( mRasterLayer->dataProvider()->sourceDataType( 1 ) )
+    switch ( mDataProvider ? mDataProvider->sourceDataType( 1 ) : Qgis::DataType::UnknownDataType )
     {
       case Qgis::DataType::Float32:
       case Qgis::DataType::Float64:

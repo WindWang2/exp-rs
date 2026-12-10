@@ -137,7 +137,7 @@ QgsPointCloudRendererPropertiesWidget::QgsPointCloudRendererPropertiesWidget( Qg
   connect( mHorizontalTriangleUnitWidget, &QgsUnitSelectionWidget::changed, this, &QgsPointCloudRendererPropertiesWidget::emitWidgetChanged );
 
   // show virtual point cloud options only when vpc layer is selected
-  if ( !mLayer->dataProvider()->subIndexes().isEmpty() )
+  if ( mLayer && mLayer->dataProvider() && !mLayer->dataProvider()->subIndexes().isEmpty() )
   {
     mLabelOptions->setDialogTitle( tr( "Customize label text" ) );
     mLabelOptions->setText( tr( "Label format" ) );
@@ -205,6 +205,12 @@ void QgsPointCloudRendererPropertiesWidget::syncToLayer( QgsMapLayer *layer )
   mLayer = qobject_cast<QgsPointCloudLayer *>( layer );
 
   mBlockChangedSignal = true;
+  if ( !mLayer )
+  {
+    mBlockChangedSignal = false;
+    return;
+  }
+
   mOpacityWidget->setOpacity( mLayer->opacity() );
   mBlendModeComboBox->setShowClippingModes( QgsProjectUtils::layerIsContainedInGroupLayer( QgsProject::instance(), mLayer ) );
   mBlendModeComboBox->setBlendMode( mLayer->blendMode() );
@@ -243,7 +249,7 @@ void QgsPointCloudRendererPropertiesWidget::syncToLayer( QgsMapLayer *layer )
     mHorizontalTriangleThresholdSpinBox->setValue( mLayer->renderer()->horizontalTriangleFilterThreshold() );
     mHorizontalTriangleUnitWidget->setUnit( mLayer->renderer()->horizontalTriangleFilterUnit() );
 
-    if ( !mLayer->dataProvider()->subIndexes().isEmpty() )
+    if ( mLayer->dataProvider() && !mLayer->dataProvider()->subIndexes().isEmpty() )
     {
       mLabels->setChecked( mLayer->renderer()->showLabels() );
       mLabelOptions->setTextFormat( mLayer->renderer()->labelTextFormat() );
@@ -306,7 +312,8 @@ void QgsPointCloudRendererPropertiesWidget::apply()
   mLayer->renderer()->setLabelTextFormat( mLabelOptions->textFormat() );
   mLayer->renderer()->setZoomOutBehavior( mZoomOutOptions->currentData().value<Qgis::PointCloudZoomOutRenderBehavior>() );
 
-  mLayer->renderer()->setOverviewSwitchingScale( overviewSwitchingScale() );
+  if ( mOverviewSwitchingScale->currentIndex() >= 0 )
+    mLayer->renderer()->setOverviewSwitchingScale( overviewSwitchingScale() );
 }
 
 void QgsPointCloudRendererPropertiesWidget::rendererChanged()

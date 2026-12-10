@@ -128,6 +128,9 @@ QgsLayoutItem::Flags QgsLayoutItemPolygon::itemFlags() const
 QgsGeometry QgsLayoutItemPolygon::clipPath() const
 {
   QPolygonF path = mapToScene( mPolygon );
+  if ( path.isEmpty() )
+    return QgsGeometry();
+
   // ensure polygon is closed
   if ( path.at( 0 ) != path.constLast() )
     path << path.at( 0 );

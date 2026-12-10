@@ -35,6 +35,11 @@ Qgs3DRendererRegistry::~Qgs3DRendererRegistry()
 
 void Qgs3DRendererRegistry::addRenderer( Qgs3DRendererAbstractMetadata *metadata )
 {
+  if ( !metadata )
+    return;
+  Qgs3DRendererAbstractMetadata *previous = mRenderers.value( metadata->type() );
+  if ( previous != metadata )
+    delete previous;
   mRenderers.insert( metadata->type(), metadata );
 }
 

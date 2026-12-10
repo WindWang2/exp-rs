@@ -103,6 +103,9 @@ QgsBarChartPlotWidget::QgsBarChartPlotWidget( QWidget *parent )
 {
   setupUi( this );
 
+  mXAxisNumericFormat.reset( QgsPlotDefaultSettings::axisLabelNumericFormat() );
+  mYAxisNumericFormat.reset( QgsPlotDefaultSettings::axisLabelNumericFormat() );
+
   setPanelTitle( tr( "Bar Chart Plot Properties" ) );
 
   mSymbolsList->setColumnCount( 2 );
@@ -1083,6 +1086,8 @@ QgsPieChartPlotWidget::QgsPieChartPlotWidget( QWidget *parent )
   : QgsPlotWidget( parent )
 {
   setupUi( this );
+
+  mNumericFormat.reset( QgsPlotDefaultSettings::pieChartNumericFormat() );
 
   setPanelTitle( tr( "Pie Chart Plot Properties" ) );
 

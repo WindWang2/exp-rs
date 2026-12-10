@@ -613,7 +613,10 @@ bool QgsColorSchemeModel::removeRows( int row, int count, const QModelIndex &par
     return false;
   }
 
-  if ( row >= mColors.count() )
+  // Full range validation: a negative row, a non-positive count, or a range
+  // extending past the end of the list previously fell through and crashed
+  // in removeAt().
+  if ( row < 0 || count < 1 || row + count > mColors.count() )
   {
     return false;
   }
@@ -634,6 +637,14 @@ bool QgsColorSchemeModel::insertRows( int row, int count, const QModelIndex &par
   Q_UNUSED( parent )
 
   if ( !mScheme || !mScheme->isEditable() )
+  {
+    return false;
+  }
+
+  // Validate the insertion range: negative rows, non-positive counts and
+  // rows past the end of the list previously reached QList::insert()
+  // unchecked, which is undefined behavior for out-of-range positions.
+  if ( row < 0 || count < 1 || row > mColors.count() )
   {
     return false;
   }

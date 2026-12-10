@@ -76,6 +76,7 @@ QgsPointCloudQueryBuilder::QgsPointCloudQueryBuilder( QgsPointCloudLayer *layer,
   pbn->setToolTip( tr( "Load query from QQF file" ) );
   connect( pbn, &QAbstractButton::clicked, this, &QgsPointCloudQueryBuilder::loadQuery );
 
+  mOrigSubsetString = layer->subsetString();
   lblDataUri->setText( tr( "Set provider filter on %1" ).arg( layer->name() ) );
 }
 

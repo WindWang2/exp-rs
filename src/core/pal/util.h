@@ -59,7 +59,6 @@ namespace pal
       Feats() = default;
 
       FeaturePart *feature = nullptr;
-      PointSet *shape = nullptr;
       double priority = 0;
       std::vector< std::unique_ptr< LabelPosition > > candidates;
   };

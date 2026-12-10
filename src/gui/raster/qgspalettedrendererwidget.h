@@ -83,7 +83,6 @@ class QgsPalettedRendererClassGatherer : public QThread
     std::unique_ptr<QgsRasterDataProvider> mProvider;
     int mBandNumber;
     std::unique_ptr<QgsColorRamp> mRamp;
-    QString mSubstring;
     QgsPalettedRasterRenderer::ClassData mClasses;
     QgsRasterBlockFeedback *mFeedback = nullptr;
     QMutex mFeedbackMutex;

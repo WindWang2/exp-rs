@@ -140,6 +140,8 @@ void QgsDualView::init( QgsVectorLayer *layer, QgsMapCanvas *mapCanvas, const Qg
 
   delete mAttributeForm;
   mAttributeForm = nullptr;
+  delete mAttributeEditorScrollArea;
+  mAttributeEditorScrollArea = nullptr;
 
   mLayer = layer;
 
@@ -361,7 +363,7 @@ void QgsDualView::setFilterMode( QgsAttributeTableFilterModel::FilterMode filter
   const QgsAttributeForm emptyForm( mLayer, QgsFeature(), mEditorContext );
   const bool needsGeometry = ( filterMode == QgsAttributeTableFilterModel::ShowVisible ) || emptyForm.needsGeometry() || QgsExpression( mConfig.sortExpression() ).needsGeometry();
 
-  const bool requiresTableReload = ( request.filterType() != Qgis::Qgis::FeatureRequestFilterType::NoFilter
+  const bool requiresTableReload = ( request.filterType() != Qgis::FeatureRequestFilterType::NoFilter
                                      || request.spatialFilterType() != Qgis::SpatialFilterType::NoFilter )        // previous request was subset
                                    || ( needsGeometry && request.flags() & Qgis::FeatureRequestFlag::NoGeometry ) // no geometry for last request
                                    || ( mMasterModel->rowCount() == 0 );                                          // no features

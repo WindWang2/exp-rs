@@ -215,7 +215,7 @@ void QgsQueryBuilder::btnSampleValues_clicked()
   //Clear and fill the mModelValues
   fillValues( mModelFields->data( lstFields->currentIndex(), static_cast<int>( QgsFieldModel::CustomRole::FieldName ) ).toString(), 25 );
 
-  if ( prevSubsetString != mLayer->subsetString() )
+  if ( mIgnoreLayerSubsetStringChangedSignal )
   {
     mLayer->setSubsetString( prevSubsetString );
     mIgnoreLayerSubsetStringChangedSignal = false;
@@ -238,7 +238,7 @@ void QgsQueryBuilder::btnGetAllValues_clicked()
   //Clear and fill the mModelValues
   fillValues( mModelFields->data( lstFields->currentIndex(), static_cast<int>( QgsFieldModel::CustomRole::FieldName ) ).toString(), -1 );
 
-  if ( prevSubsetString != mLayer->subsetString() )
+  if ( mIgnoreLayerSubsetStringChangedSignal )
   {
     mLayer->setSubsetString( prevSubsetString );
     mIgnoreLayerSubsetStringChangedSignal = false;

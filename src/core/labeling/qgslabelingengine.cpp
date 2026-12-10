@@ -46,6 +46,19 @@ static bool _palIsCanceled( void *ctx )
   return ( reinterpret_cast< QgsRenderContext * >( ctx ) )->renderingStopped();
 }
 
+// helper function for ordering label providers by z-index
+static bool _labelProviderZIndexLessThan( const QgsAbstractLabelProvider *a, const QgsAbstractLabelProvider *b )
+{
+  const QgsVectorLayerLabelProvider *providerA = dynamic_cast<const QgsVectorLayerLabelProvider *>( a );
+  const QgsVectorLayerLabelProvider *providerB = dynamic_cast<const QgsVectorLayerLabelProvider *>( b );
+
+  if ( providerA && providerB )
+  {
+    return providerA->settings().zIndex < providerB->settings().zIndex;
+  }
+  return false;
+}
+
 ///@cond PRIVATE
 
 /**
@@ -128,28 +141,10 @@ QList< QgsMapLayer * > QgsLabelingEngine::participatingLayers() const
 
   // try to return layers sorted in the desired z order for rendering
   QList< QgsAbstractLabelProvider * > providersByZ = mProviders;
-  std::sort( providersByZ.begin(), providersByZ.end(), []( const QgsAbstractLabelProvider *a, const QgsAbstractLabelProvider *b ) -> bool {
-    const QgsVectorLayerLabelProvider *providerA = dynamic_cast<const QgsVectorLayerLabelProvider *>( a );
-    const QgsVectorLayerLabelProvider *providerB = dynamic_cast<const QgsVectorLayerLabelProvider *>( b );
-
-    if ( providerA && providerB )
-    {
-      return providerA->settings().zIndex < providerB->settings().zIndex;
-    }
-    return false;
-  } );
+  std::sort( providersByZ.begin(), providersByZ.end(), _labelProviderZIndexLessThan );
 
   QList< QgsAbstractLabelProvider * > subProvidersByZ = mSubProviders;
-  std::sort( subProvidersByZ.begin(), subProvidersByZ.end(), []( const QgsAbstractLabelProvider *a, const QgsAbstractLabelProvider *b ) -> bool {
-    const QgsVectorLayerLabelProvider *providerA = dynamic_cast<const QgsVectorLayerLabelProvider *>( a );
-    const QgsVectorLayerLabelProvider *providerB = dynamic_cast<const QgsVectorLayerLabelProvider *>( b );
-
-    if ( providerA && providerB )
-    {
-      return providerA->settings().zIndex < providerB->settings().zIndex;
-    }
-    return false;
-  } );
+  std::sort( subProvidersByZ.begin(), subProvidersByZ.end(), _labelProviderZIndexLessThan );
 
   for ( QgsAbstractLabelProvider *provider : std::as_const( providersByZ ) )
   {
@@ -170,28 +165,10 @@ QStringList QgsLabelingEngine::participatingLayerIds() const
 
   // try to return layers sorted in the desired z order for rendering
   QList< QgsAbstractLabelProvider * > providersByZ = mProviders;
-  std::sort( providersByZ.begin(), providersByZ.end(), []( const QgsAbstractLabelProvider *a, const QgsAbstractLabelProvider *b ) -> bool {
-    const QgsVectorLayerLabelProvider *providerA = dynamic_cast<const QgsVectorLayerLabelProvider *>( a );
-    const QgsVectorLayerLabelProvider *providerB = dynamic_cast<const QgsVectorLayerLabelProvider *>( b );
-
-    if ( providerA && providerB )
-    {
-      return providerA->settings().zIndex < providerB->settings().zIndex;
-    }
-    return false;
-  } );
+  std::sort( providersByZ.begin(), providersByZ.end(), _labelProviderZIndexLessThan );
 
   QList< QgsAbstractLabelProvider * > subProvidersByZ = mSubProviders;
-  std::sort( subProvidersByZ.begin(), subProvidersByZ.end(), []( const QgsAbstractLabelProvider *a, const QgsAbstractLabelProvider *b ) -> bool {
-    const QgsVectorLayerLabelProvider *providerA = dynamic_cast<const QgsVectorLayerLabelProvider *>( a );
-    const QgsVectorLayerLabelProvider *providerB = dynamic_cast<const QgsVectorLayerLabelProvider *>( b );
-
-    if ( providerA && providerB )
-    {
-      return providerA->settings().zIndex < providerB->settings().zIndex;
-    }
-    return false;
-  } );
+  std::sort( subProvidersByZ.begin(), subProvidersByZ.end(), _labelProviderZIndexLessThan );
 
   for ( QgsAbstractLabelProvider *provider : std::as_const( providersByZ ) )
   {

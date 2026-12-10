@@ -486,7 +486,7 @@ void QgsVectorFileWriter::init(
   }
 
   // disable encoding conversion of OGR Shapefile layer
-  CPLSetConfigOption( "SHAPE_ENCODING", "" );
+  CPLSetThreadLocalConfigOption( "SHAPE_ENCODING", "" );
 
   if ( action == CreateOrOverwriteFile || action == CreateOrOverwriteLayer )
   {
@@ -882,7 +882,7 @@ void QgsVectorFileWriter::init(
 
           if ( i == 10 )
           {
-            mErrorMessage = QObject::tr( "No available replacement for internal fieldname ogc_fid found" ).arg( attrField.name() );
+            mErrorMessage = QObject::tr( "No available replacement for internal fieldname %1 found" ).arg( attrField.name() );
             mError = ErrAttributeCreationFailed;
             return;
           }
@@ -3838,7 +3838,9 @@ QgsVectorFileWriter::WriterError QgsVectorFileWriter::writeAsVectorFormatV2(
         if ( options.feedback )
         {
           //dedicate first 5% of progress bar to this scan
-          int newProgress = static_cast<int>( ( 5.0 * scanned ) / total );
+          int newProgress = lastProgressReport;
+          if ( total > 0 )
+            newProgress = static_cast<int>( ( 5.0 * scanned ) / total );
           if ( newProgress != lastProgressReport )
           {
             lastProgressReport = newProgress;
@@ -3947,7 +3949,9 @@ QgsVectorFileWriter::WriterError QgsVectorFileWriter::writeAsVectorFormatV2(
     if ( options.feedback )
     {
       //avoid spamming progress reports
-      int newProgress = static_cast<int>( initialProgress + ( ( 100.0 - initialProgress ) * saved ) / total );
+      int newProgress = lastProgressReport;
+      if ( total > 0 )
+        newProgress = static_cast<int>( initialProgress + ( ( 100.0 - initialProgress ) * saved ) / total );
       if ( newProgress < 100 && newProgress != lastProgressReport )
       {
         lastProgressReport = newProgress;

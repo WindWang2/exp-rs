@@ -25,7 +25,21 @@
 
 #include <QString>
 
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
 using namespace Qt::StringLiterals;
+
+static void normalizeAxisRange( double &minimum, double &maximum )
+{
+  if ( minimum != maximum || !std::isfinite( minimum ) || !std::isfinite( maximum ) )
+    return;
+
+  const double padding = std::max( 0.5, std::abs( minimum ) * 0.005 );
+  minimum -= padding;
+  maximum += padding;
+}
 
 QgsLineChartPlot::QgsLineChartPlot()
 {
@@ -77,6 +91,8 @@ void QgsLineChartPlot::renderContent( QgsRenderContext &context, QgsPlotRenderCo
   double minorIntervalY = yAxis().gridIntervalMinor();
   double labelIntervalY = yAxis().labelInterval();
   Qgs2DXyPlot::applyDataDefinedProperties( context, minX, maxX, minY, maxY, majorIntervalX, minorIntervalX, labelIntervalX, majorIntervalY, minorIntervalY, labelIntervalY );
+  normalizeAxisRange( minX, maxX );
+  normalizeAxisRange( minY, maxY );
 
   double xScale = 0.0;
   double yScale = 0.0;
@@ -119,60 +135,71 @@ void QgsLineChartPlot::renderContent( QgsRenderContext &context, QgsPlotRenderCo
     if ( const QgsXyPlotSeries *xySeries = dynamic_cast<const QgsXyPlotSeries *>( series ) )
     {
       const QList<std::pair<double, double>> data = xySeries->data();
+      const int pointCount = xAxis().type() == Qgis::PlotAxisType::Interval ? data.size() : categories.size();
       QVector<QPointF> points;
-      points.fill( QPointF(), xAxis().type() == Qgis::PlotAxisType::Interval ? data.size() : categories.size() );
-      int dataIndex = 0;
-      for ( const std::pair<double, double> &pair : data )
-      {
-        if ( !std::isnan( pair.second ) )
-        {
-          double x = 0;
-          switch ( xAxis().type() )
-          {
-            case Qgis::PlotAxisType::Categorical:
-              if ( pair.first < 0 || pair.first >= categories.size() )
-              {
-                continue;
-              }
-              x = ( categoriesWidth * pair.first ) + ( categoriesWidth / 2 );
-              break;
-            case Qgis::PlotAxisType::Interval:
-              x = ( pair.first - minX ) * xScale;
-              break;
-          }
-          double y = ( pair.second - minY ) * yScale;
+      points.fill( QPointF(), pointCount );
+      QVector<bool> hasPoint;
+      hasPoint.fill( false, pointCount );
+      QVector<double> pointValues;
+      pointValues.fill( std::numeric_limits<double>::quiet_NaN(), pointCount );
 
-          QPointF point;
-          if ( flipAxes() )
+      for ( int dataIndex = 0; dataIndex < data.size(); ++dataIndex )
+      {
+        const std::pair<double, double> &pair = data.at( dataIndex );
+        if ( std::isnan( pair.second ) )
+          continue;
+
+        int targetIndex = -1;
+        double x = 0;
+        switch ( xAxis().type() )
+        {
+          case Qgis::PlotAxisType::Categorical:
           {
-            point = QPointF( plotArea.x() + y, plotArea.bottom() - x );
+            if ( pair.first < 0 || pair.first >= categories.size() || std::floor( pair.first ) != pair.first )
+              continue;
+
+            targetIndex = static_cast<int>( pair.first );
+            x = ( categoriesWidth * targetIndex ) + ( categoriesWidth / 2 );
+            chartScope->addVariable( QgsExpressionContextScope::StaticVariable( u"chart_category"_s, categories.at( targetIndex ), true ) );
+            break;
           }
-          else
-          {
-            point = QPointF( plotArea.x() + x, plotArea.y() + plotArea.height() - y );
-          }
-          points.replace( xAxis().type() == Qgis::PlotAxisType::Interval ? dataIndex : pair.first, point );
+
+          case Qgis::PlotAxisType::Interval:
+            targetIndex = dataIndex;
+            x = ( pair.first - minX ) * xScale;
+            break;
         }
-        dataIndex++;
+
+        const double y = ( pair.second - minY ) * yScale;
+
+        QPointF point;
+        if ( flipAxes() )
+        {
+          point = QPointF( plotArea.x() + y, plotArea.bottom() - x );
+        }
+        else
+        {
+          point = QPointF( plotArea.x() + x, plotArea.y() + plotArea.height() - y );
+        }
+        points[targetIndex] = point;
+        hasPoint[targetIndex] = true;
+        pointValues[targetIndex] = pair.second;
       }
 
       if ( lSymbol )
       {
         chartScope->removeVariable( u"chart_value"_s );
         QVector<QPointF> line;
-        for ( const QPointF &point : points )
+        for ( int pointIndex = 0; pointIndex < points.size(); ++pointIndex )
         {
-          if ( !point.isNull() )
+          if ( hasPoint[pointIndex] )
           {
-            line << point;
+            line << points[pointIndex];
           }
-          else
+          else if ( !line.isEmpty() )
           {
-            if ( !line.isEmpty() )
-            {
-              lSymbol->renderPolyline( QPolygonF( line ), nullptr, context );
-              line.clear();
-            }
+            lSymbol->renderPolyline( QPolygonF( line ), nullptr, context );
+            line.clear();
           }
         }
         if ( !line.isEmpty() )
@@ -182,41 +209,18 @@ void QgsLineChartPlot::renderContent( QgsRenderContext &context, QgsPlotRenderCo
       }
       if ( mSymbol )
       {
-        int pointIndex = 0;
-        for ( const QPointF &point : points )
+        for ( int pointIndex = 0; pointIndex < points.size(); ++pointIndex )
         {
-          if ( !point.isNull() )
+          if ( !hasPoint[pointIndex] )
+            continue;
+
+          if ( xAxis().type() == Qgis::PlotAxisType::Categorical )
           {
-            double value = 0;
-            switch ( xAxis().type() )
-            {
-              case Qgis::PlotAxisType::Interval:
-                value = data.at( pointIndex ).second;
-                break;
-
-              case Qgis::PlotAxisType::Categorical:
-                bool found = false;
-                for ( const std::pair<double, double> &pair : data )
-                {
-                  if ( pair.first == pointIndex )
-                  {
-                    found = true;
-                    value = pair.second;
-                    chartScope->addVariable( QgsExpressionContextScope::StaticVariable( u"chart_category"_s, categories[pair.first], true ) );
-                    break;
-                  }
-                }
-                if ( !found )
-                {
-                  continue;
-                }
-                break;
-            }
-
-            chartScope->addVariable( QgsExpressionContextScope::StaticVariable( u"chart_value"_s, value, true ) );
-            mSymbol->renderPoint( point, nullptr, context );
+            chartScope->addVariable( QgsExpressionContextScope::StaticVariable( u"chart_category"_s, categories.at( pointIndex ), true ) );
           }
-          pointIndex++;
+
+          chartScope->addVariable( QgsExpressionContextScope::StaticVariable( u"chart_value"_s, pointValues[pointIndex], true ) );
+          mSymbol->renderPoint( points[pointIndex], nullptr, context );
         }
       }
     }

@@ -15,10 +15,13 @@
 #include "qgsdatabaseschemamodel.h"
 
 #include "qgsabstractdatabaseproviderconnection.h"
+#include "qgslogger.h"
 #include "qgsprovidermetadata.h"
 #include "qgsproviderregistry.h"
 
 #include "moc_qgsdatabaseschemamodel.cpp"
+
+using namespace Qt::StringLiterals;
 
 QgsDatabaseSchemaModel::QgsDatabaseSchemaModel( const QString &provider, const QString &connection, QObject *parent )
   : QAbstractItemModel( parent )
@@ -26,8 +29,21 @@ QgsDatabaseSchemaModel::QgsDatabaseSchemaModel( const QString &provider, const Q
   QgsProviderMetadata *metadata = QgsProviderRegistry::instance()->providerMetadata( provider );
   Q_ASSERT( metadata );
 
+  // an unknown provider (or a non-database connection) must not crash a
+  // release build — Q_ASSERT compiles out there; degrade to an empty model
+  if ( !metadata )
+  {
+    QgsDebugError( u"Provider metadata not found for '%1'"_s.arg( provider ) );
+    return;
+  }
+
   mConnection.reset( dynamic_cast<QgsAbstractDatabaseProviderConnection *>( metadata->createConnection( connection ) ) );
   Q_ASSERT( mConnection );
+  if ( !mConnection )
+  {
+    QgsDebugError( u"Connection '%1' for provider '%2' is not a database connection"_s.arg( connection, provider ) );
+    return;
+  }
   init();
 }
 
@@ -41,6 +57,8 @@ QgsDatabaseSchemaModel::QgsDatabaseSchemaModel( QgsAbstractDatabaseProviderConne
 
 void QgsDatabaseSchemaModel::init()
 {
+  if ( !mConnection )
+    return;
   Q_ASSERT( mConnection->capabilities() & QgsAbstractDatabaseProviderConnection::Capability::Schemas );
   mSchemas = mConnection->schemas();
 }
@@ -128,6 +146,8 @@ void QgsDatabaseSchemaModel::setAllowEmptySchema( bool allowEmpty )
 
 void QgsDatabaseSchemaModel::refresh()
 {
+  if ( !mConnection )
+    return;
   const QStringList newSchemas = mConnection->schemas();
   const QStringList oldSchemas = mSchemas;
 

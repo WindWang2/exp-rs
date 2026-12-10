@@ -314,10 +314,10 @@ bool QgsAbstractMetadataBase::readMetadataXml( const QDomElement &metadataElemen
       for ( int i = 0; i < dateNodeList.size(); i++ )
       {
         const QDomElement dateElement = dateNodeList.at( i ).toElement();
-        const Qgis::MetadataDateType type = static_cast< Qgis::MetadataDateType >( dateEnum.keyToValue( dateElement.attribute( u"type"_s ).toStdString().c_str() ) );
+        const int typeValue = dateEnum.keyToValue( dateElement.attribute( u"type"_s ).toStdString().c_str() );
         const QDateTime value = QDateTime::fromString( dateElement.attribute( u"value"_s ), Qt::ISODate );
-        if ( value.isValid() && !value.isNull() )
-          mDates.insert( type, value );
+        if ( typeValue >= 0 && value.isValid() && !value.isNull() )
+          mDates.insert( static_cast< Qgis::MetadataDateType >( typeValue ), value );
       }
     }
   }

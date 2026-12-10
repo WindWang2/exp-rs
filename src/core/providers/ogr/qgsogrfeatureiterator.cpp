@@ -399,23 +399,23 @@ QgsOgrFeatureIterator::QgsOgrFeatureIterator( QgsOgrFeatureSource *source, bool 
   //       logger to the data provider.
   if ( QgsApplication::databaseQueryLog()->enabled() && mConn )
   {
-    GDALDatasetSetQueryLoggerFunc(
-      mConn->ds,
-      []( const char *pszSQL, const char *pszError, int64_t lNumRecords, int64_t lExecutionTimeMilliseconds, void *pQueryLoggerArg ) {
-        QgsDatabaseQueryLogEntry entry;
-        entry.initiatorClass = u"QgsOgrFeatureIterator"_s;
-        entry.origin = QGS_QUERY_LOG_ORIGIN;
-        entry.provider = u"ogr"_s;
-        entry.uri = *reinterpret_cast<QString *>( pQueryLoggerArg );
-        entry.query = QString( pszSQL );
-        entry.error = QString( pszError );
-        entry.startedTime = QDateTime::currentMSecsSinceEpoch() - lExecutionTimeMilliseconds;
-        entry.fetchedRows = lNumRecords;
-        QgsApplication::databaseQueryLog()->log( entry );
-        QgsApplication::databaseQueryLog()->finished( entry );
-      },
-      reinterpret_cast<void *>( &mConn->path )
-    );
+    mQueryLoggerInstalled = GDALDatasetSetQueryLoggerFunc(
+                              mConn->ds,
+                              []( const char *pszSQL, const char *pszError, int64_t lNumRecords, int64_t lExecutionTimeMilliseconds, void *pQueryLoggerArg ) {
+                                QgsDatabaseQueryLogEntry entry;
+                                entry.initiatorClass = u"QgsOgrFeatureIterator"_s;
+                                entry.origin = QGS_QUERY_LOG_ORIGIN;
+                                entry.provider = u"ogr"_s;
+                                entry.uri = *reinterpret_cast<QString *>( pQueryLoggerArg );
+                                entry.query = QString( pszSQL );
+                                entry.error = QString( pszError );
+                                entry.startedTime = QDateTime::currentMSecsSinceEpoch() - lExecutionTimeMilliseconds;
+                                entry.fetchedRows = lNumRecords;
+                                QgsApplication::databaseQueryLog()->log( entry );
+                                QgsApplication::databaseQueryLog()->finished( entry );
+                              },
+                              reinterpret_cast<void *>( &mConn->path )
+                            );
   }
 #endif
   //start with first feature
@@ -681,6 +681,14 @@ bool QgsOgrFeatureIterator::close()
     mOgrLayer = nullptr;
     mOgrLayerOri = nullptr;
   }
+
+#if GDAL_VERSION_NUM >= GDAL_COMPUTE_VERSION( 3, 7, 0 )
+  if ( mQueryLoggerInstalled )
+  {
+    GDALDatasetSetQueryLoggerFunc( mConn->ds, nullptr, nullptr );
+    mQueryLoggerInstalled = false;
+  }
+#endif
 
   if ( mConn )
   {

@@ -71,6 +71,100 @@ const QString QgsDataItemGuiProviderUtils::uniqueName( const QString &name, cons
   return newConnectionName;
 }
 
+namespace
+{
+
+/**
+ * Shared tail of handleDropUriForConnection() and handleImportVectorLayerForConnection():
+ * wires the export-task outcome callbacks and hands the task to the task manager.
+ * The two public entry points previously duplicated this whole block almost line
+ * for line, so every callback fix had to be applied twice.
+ */
+void startVectorLayerExportTask(
+  QgsDbImportVectorLayerDialog &dialog,
+  std::unique_ptr<QgsVectorLayerExporterTask> exportTask,
+  const QString &connectionUri,
+  const QString &connectionProvider,
+  const QgsDataItemGuiContext &context,
+  const QString &shortTitle,
+  const QString &longTitle,
+  const std::function<void()> &onSuccessfulCompletion,
+  const std::function<void( Qgis::VectorExportResult, const QString & )> &onError,
+  QObject *connectionContext
+)
+{
+  const QString destSchema = dialog.schema();
+  const QString destTableName = dialog.tableName();
+  const QString tableComment = dialog.tableComment();
+
+  auto pushError = [shortTitle, longTitle, context]( const QString &error ) {
+    // the message bar is optional (the dialog above already accounts for a
+    // null one) — pushing to a null bar crashed
+    QgsMessageBar *messageBar = context.messageBar();
+    if ( !messageBar )
+      return;
+
+    QgsMessageBarItem *item = new QgsMessageBarItem( shortTitle, QObject::tr( "Import failed." ), Qgis::MessageLevel::Warning, 0, nullptr );
+    QPushButton *detailsButton = new QPushButton( QObject::tr( "Details…" ) );
+    QObject::connect( detailsButton, &QPushButton::clicked, detailsButton, [longTitle, error] {
+      QgsMessageOutput *output = QgsMessageOutput::createMessageOutput();
+      output->setTitle( longTitle );
+      output->setMessage( error, Qgis::StringFormat::PlainText );
+      output->showMessage();
+    } );
+    item->layout()->addWidget( detailsButton );
+    messageBar->pushWidget( item, Qgis::MessageLevel::Warning );
+  };
+
+  // when export is successful:
+  QObject::
+    connect( exportTask.get(), &QgsVectorLayerExporterTask::exportComplete, connectionContext, [onSuccessfulCompletion, connectionUri, longTitle, pushError, connectionProvider, destSchema, destTableName, tableComment, shortTitle, context]() {
+      if ( !tableComment.isEmpty() )
+      {
+        std::unique_ptr<QgsAbstractDatabaseProviderConnection> connection;
+        try
+        {
+          QgsProviderMetadata *md = QgsProviderRegistry::instance()->providerMetadata( connectionProvider );
+          connection.reset( static_cast<QgsAbstractDatabaseProviderConnection *>( md->createConnection( connectionUri, {} ) ) );
+        }
+        catch ( QgsProviderConnectionException &e )
+        {
+          pushError( QObject::tr( "Could not retrieve connection details:\n\n%1" ).arg( e.what() ) );
+          return;
+        }
+
+        try
+        {
+          connection->setTableComment( destSchema, destTableName, tableComment );
+        }
+        catch ( QgsProviderConnectionException &e )
+        {
+          pushError( QObject::tr( "Failed to set new table comment!\n\n" ) + e.what() );
+          return;
+        }
+      }
+
+      // the message bar is optional, but the caller callback is not
+      if ( context.messageBar() )
+        context.messageBar()->pushSuccess( shortTitle, QObject::tr( "Import was successful." ) );
+      onSuccessfulCompletion();
+    } );
+
+  // when an error occurs:
+  QObject::connect( exportTask.get(), &QgsVectorLayerExporterTask::errorOccurred, connectionContext, [onError, shortTitle, pushError, longTitle]( Qgis::VectorExportResult error, const QString &errorMessage ) {
+    if ( error != Qgis::VectorExportResult::UserCanceled )
+    {
+      pushError( QObject::tr( "Failed to import layer!\n\n" ) + errorMessage );
+    }
+
+    onError( error, errorMessage );
+  } );
+
+  QgsApplication::taskManager()->addTask( exportTask.release() );
+}
+
+} // namespace
+
 bool QgsDataItemGuiProviderUtils::handleDropUriForConnection(
   std::unique_ptr<QgsAbstractDatabaseProviderConnection> connection,
   const QgsMimeDataUtils::Uri &sourceUri,
@@ -101,66 +195,7 @@ bool QgsDataItemGuiProviderUtils::handleDropUriForConnection(
   if ( !exportTask )
     return false;
 
-  const QString destSchema = dialog.schema();
-  const QString destTableName = dialog.tableName();
-  const QString tableComment = dialog.tableComment();
-
-  auto pushError = [shortTitle, longTitle, context]( const QString &error ) {
-    QgsMessageBarItem *item = new QgsMessageBarItem( shortTitle, QObject::tr( "Import failed." ), Qgis::MessageLevel::Warning, 0, nullptr );
-    QPushButton *detailsButton = new QPushButton( QObject::tr( "Details…" ) );
-    QObject::connect( detailsButton, &QPushButton::clicked, detailsButton, [longTitle, error] {
-      QgsMessageOutput *output = QgsMessageOutput::createMessageOutput();
-      output->setTitle( longTitle );
-      output->setMessage( error, Qgis::StringFormat::PlainText );
-      output->showMessage();
-    } );
-    item->layout()->addWidget( detailsButton );
-    context.messageBar()->pushWidget( item, Qgis::MessageLevel::Warning );
-  };
-
-  // when export is successful:
-  QObject::
-    connect( exportTask.get(), &QgsVectorLayerExporterTask::exportComplete, connectionContext, [onSuccessfulCompletion, connectionUri, longTitle, pushError, connectionProvider, destSchema, destTableName, tableComment, shortTitle, context]() {
-      if ( !tableComment.isEmpty() )
-      {
-        std::unique_ptr<QgsAbstractDatabaseProviderConnection> connection;
-        try
-        {
-          QgsProviderMetadata *md = QgsProviderRegistry::instance()->providerMetadata( connectionProvider );
-          connection.reset( static_cast<QgsAbstractDatabaseProviderConnection *>( md->createConnection( connectionUri, {} ) ) );
-        }
-        catch ( QgsProviderConnectionException &e )
-        {
-          pushError( QObject::tr( "Could not retrieve connection details:\n\n%1" ).arg( e.what() ) );
-          return;
-        }
-
-        try
-        {
-          connection->setTableComment( destSchema, destTableName, tableComment );
-        }
-        catch ( QgsProviderConnectionException &e )
-        {
-          pushError( QObject::tr( "Failed to set new table comment!\n\n" ) + e.what() );
-          return;
-        }
-      }
-
-      context.messageBar()->pushSuccess( shortTitle, QObject::tr( "Import was successful." ) );
-      onSuccessfulCompletion();
-    } );
-
-  // when an error occurs:
-  QObject::connect( exportTask.get(), &QgsVectorLayerExporterTask::errorOccurred, connectionContext, [onError, shortTitle, pushError, longTitle]( Qgis::VectorExportResult error, const QString &errorMessage ) {
-    if ( error != Qgis::VectorExportResult::UserCanceled )
-    {
-      pushError( QObject::tr( "Failed to import layer!\n\n" ) + errorMessage );
-    }
-
-    onError( error, errorMessage );
-  } );
-
-  QgsApplication::taskManager()->addTask( exportTask.release() );
+  startVectorLayerExportTask( dialog, std::move( exportTask ), connectionUri, connectionProvider, context, shortTitle, longTitle, onSuccessfulCompletion, onError, connectionContext );
   return true;
 }
 
@@ -172,7 +207,7 @@ void QgsDataItemGuiProviderUtils::handleImportVectorLayerForConnection(
   const QString &longTitle,
   const QVariantMap &destinationProviderOptions,
   const std::function<void()> &onSuccessfulCompletion,
-  const std::function<void( Qgis::VectorExportResult, const QString & )> &onError,
+  const std::function<void( Qgis::VectorExportResult error, const QString &errorMessage )> &onError,
   QObject *connectionContext
 )
 {
@@ -192,66 +227,7 @@ void QgsDataItemGuiProviderUtils::handleImportVectorLayerForConnection(
   if ( !exportTask )
     return;
 
-  const QString destSchema = dialog.schema();
-  const QString destTableName = dialog.tableName();
-  const QString tableComment = dialog.tableComment();
-
-  auto pushError = [shortTitle, longTitle, context]( const QString &error ) {
-    QgsMessageBarItem *item = new QgsMessageBarItem( shortTitle, QObject::tr( "Import failed." ), Qgis::MessageLevel::Warning, 0, nullptr );
-    QPushButton *detailsButton = new QPushButton( QObject::tr( "Details…" ) );
-    QObject::connect( detailsButton, &QPushButton::clicked, detailsButton, [longTitle, error] {
-      QgsMessageOutput *output = QgsMessageOutput::createMessageOutput();
-      output->setTitle( longTitle );
-      output->setMessage( error, Qgis::StringFormat::PlainText );
-      output->showMessage();
-    } );
-    item->layout()->addWidget( detailsButton );
-    context.messageBar()->pushWidget( item, Qgis::MessageLevel::Warning );
-  };
-
-  // when export is successful:
-  QObject::
-    connect( exportTask.get(), &QgsVectorLayerExporterTask::exportComplete, connectionContext, [onSuccessfulCompletion, connectionUri, longTitle, pushError, connectionProvider, destSchema, destTableName, tableComment, shortTitle, context]() {
-      if ( !tableComment.isEmpty() )
-      {
-        std::unique_ptr<QgsAbstractDatabaseProviderConnection> connection;
-        try
-        {
-          QgsProviderMetadata *md = QgsProviderRegistry::instance()->providerMetadata( connectionProvider );
-          connection.reset( static_cast<QgsAbstractDatabaseProviderConnection *>( md->createConnection( connectionUri, {} ) ) );
-        }
-        catch ( QgsProviderConnectionException &e )
-        {
-          pushError( QObject::tr( "Could not retrieve connection details:\n\n%1" ).arg( e.what() ) );
-          return;
-        }
-
-        try
-        {
-          connection->setTableComment( destSchema, destTableName, tableComment );
-        }
-        catch ( QgsProviderConnectionException &e )
-        {
-          pushError( QObject::tr( "Failed to set new table comment!\n\n" ) + e.what() );
-          return;
-        }
-      }
-
-      context.messageBar()->pushSuccess( shortTitle, QObject::tr( "Import was successful." ) );
-      onSuccessfulCompletion();
-    } );
-
-  // when an error occurs:
-  QObject::connect( exportTask.get(), &QgsVectorLayerExporterTask::errorOccurred, connectionContext, [onError, shortTitle, pushError, longTitle]( Qgis::VectorExportResult error, const QString &errorMessage ) {
-    if ( error != Qgis::VectorExportResult::UserCanceled )
-    {
-      pushError( QObject::tr( "Failed to import layer!\n\n" ) + errorMessage );
-    }
-
-    onError( error, errorMessage );
-  } );
-
-  QgsApplication::taskManager()->addTask( exportTask.release() );
+  startVectorLayerExportTask( dialog, std::move( exportTask ), connectionUri, connectionProvider, context, shortTitle, longTitle, onSuccessfulCompletion, onError, connectionContext );
 }
 
 void QgsDataItemGuiProviderUtils::addToSubMenu( QMenu *mainMenu, QAction *actionToAdd, const QString &subMenuName )

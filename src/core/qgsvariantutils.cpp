@@ -208,7 +208,7 @@ bool QgsVariantUtils::isNull( const QVariant &variant, bool silenceNullWarnings 
       {
         if ( !silenceNullWarnings )
         {
-          QgsDebugError( u"NULL QDateTime was stored in a QVariant -- stop it! Always use an invalid QVariant() instead."_s );
+          QgsDebugError( u"NULL QDate was stored in a QVariant -- stop it! Always use an invalid QVariant() instead."_s );
         }
         return true;
       }
@@ -224,11 +224,11 @@ bool QgsVariantUtils::isNull( const QVariant &variant, bool silenceNullWarnings 
       }
       return false;
     case QMetaType::Type::QDateTime:
-      if ( variant.toDate().isNull() )
+      if ( variant.toDateTime().isNull() )
       {
         if ( !silenceNullWarnings )
         {
-          QgsDebugError( u"NULL QDate was stored in a QVariant -- stop it! Always use an invalid QVariant() instead."_s );
+          QgsDebugError( u"NULL QDateTime was stored in a QVariant -- stop it! Always use an invalid QVariant() instead."_s );
         }
         return true;
       }

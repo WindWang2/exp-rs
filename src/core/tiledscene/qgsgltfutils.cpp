@@ -221,7 +221,7 @@ QImage QgsGltfUtils::extractEmbeddedImage( const tinygltf::Model &model, int ind
 {
   const tinygltf::Image &img = model.images[index];
   if ( !img.image.empty() )
-    return QImage( img.image.data(), img.width, img.height, QImage::Format_ARGB32 );
+    return QImage( img.image.data(), img.width, img.height, QImage::Format_ARGB32 ).copy();
   else
     return QImage();
 }
@@ -448,36 +448,6 @@ std::size_t QgsGltfUtils::sourceSceneForModel( const tinygltf::Model &model, boo
 
 
 #ifdef HAVE_DRACO
-
-void dumpDracoModelInfo( draco::Mesh *dracoMesh )
-{
-  std::cout << "Decoded Draco Mesh:" << dracoMesh->num_points() << " points / " << dracoMesh->num_faces() << " faces" << std::endl;
-  draco::GeometryMetadata *geometryMetadata = dracoMesh->metadata();
-
-  std::cout << "Global Geometry Metadata:" << std::endl;
-  for ( const auto &entry : geometryMetadata->entries() )
-  {
-    std::cout << "  Key: " << entry.first << ", Value: " << entry.second.data().size() << std::endl;
-  }
-
-  std::cout << "\nAttribute Metadata:" << std::endl;
-  for ( int32_t i = 0; i < dracoMesh->num_attributes(); ++i )
-  {
-    const draco::PointAttribute *attribute = dracoMesh->attribute( i );
-    if ( !attribute )
-      continue;
-
-    std::cout << "  Attribute ID: " << attribute->unique_id() << " / " << draco::PointAttribute::TypeToString( attribute->attribute_type() ) << std::endl;
-    if ( const draco::AttributeMetadata *attributeMetadata = geometryMetadata->attribute_metadata( attribute->unique_id() ) )
-    {
-      for ( const auto &entry : attributeMetadata->entries() )
-      {
-        std::cout << "    Key: " << entry.first << ", Length: " << entry.second.data().size() << std::endl;
-      }
-    }
-  }
-}
-
 
 bool QgsGltfUtils::loadDracoModel( const QByteArray &data, const I3SNodeContext &context, tinygltf::Model &model, QString *errors )
 {

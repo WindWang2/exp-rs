@@ -370,8 +370,8 @@ bool QgsAnnotationLayer::readXml( const QDomNode &layerNode, QgsReadWriteContext
   }
 
   QString errorMsg;
-  readItems( layerNode, errorMsg, context );
-  readSymbology( layerNode, errorMsg, context );
+  const bool itemsOk = readItems( layerNode, errorMsg, context );
+  const bool symbologyOk = readSymbology( layerNode, errorMsg, context );
 
   {
     const QString layerId = layerNode.toElement().attribute( u"linkedLayer"_s );
@@ -383,7 +383,7 @@ bool QgsAnnotationLayer::readXml( const QDomNode &layerNode, QgsReadWriteContext
 
   triggerRepaint();
 
-  return mValid;
+  return mValid && itemsOk && symbologyOk;
 }
 
 bool QgsAnnotationLayer::writeXml( QDomNode &layer_node, QDomDocument &doc, const QgsReadWriteContext &context ) const
@@ -557,9 +557,9 @@ bool QgsAnnotationLayer::readStyle( const QDomNode &node, QString &errorMessage,
 {
   QGIS_PROTECT_QOBJECT_THREAD_ACCESS
 
-  readItems( node, errorMessage, context, categories );
-
-  return readSymbology( node, errorMessage, context, categories );
+  const bool itemsOk = readItems( node, errorMessage, context, categories );
+  const bool symbologyOk = readSymbology( node, errorMessage, context, categories );
+  return itemsOk && symbologyOk;
 }
 
 bool QgsAnnotationLayer::isEditable() const

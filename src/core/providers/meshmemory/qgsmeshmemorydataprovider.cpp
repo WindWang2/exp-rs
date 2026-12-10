@@ -431,7 +431,7 @@ bool QgsMeshMemoryDataProvider::removeDatasetGroup( int index )
 
     mDatasetGroups.removeAt( index );
 
-    if ( !mExtraDatasetUris.contains( datasetGroupMeta.uri() ) )
+    if ( mExtraDatasetUris.contains( datasetGroupMeta.uri() ) )
       mExtraDatasetUris.removeAll( datasetGroupMeta.uri() );
 
     emit dataChanged();

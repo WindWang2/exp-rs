@@ -86,6 +86,7 @@ email                : sherman at mrcc.com
 #include <QGraphicsView>
 #include <QKeyEvent>
 #include <QMenu>
+// ANTIGRAVITY: primary-screen fallback for headless/null-window DPI setup.
 #include <QGuiApplication>
 #include <QPaintEvent>
 #include <QPainter>
@@ -264,6 +265,8 @@ QgsMapCanvas::QgsMapCanvas( QWidget *parent )
 
 QgsMapCanvas::~QgsMapCanvas()
 {
+  // ANTIGRAVITY: shutdown ordering hardening for external render jobs and
+  // canvas-owned map tools (#1389).
   // Settle app-level external render jobs (map tools, dialogs) FIRST: their
   // owners are children/side objects deleted below, and their finished()
   // handlers must observe a usable canvas while they drop their job pointers.
@@ -1482,6 +1485,8 @@ void QgsMapCanvas::stopRendering()
   stopPreviewJobs();
 }
 
+// ANTIGRAVITY: external render-job registry used to settle application jobs
+// before canvas/layer teardown.
 void QgsMapCanvas::registerExternalRenderJob( QgsMapRendererJob *job )
 {
   if ( !job )
@@ -1523,6 +1528,10 @@ void QgsMapCanvas::settleExternalRenderJobs()
     // own jobs (deleted right after a whileBlocking cancel), an external job
     // stays owned by its registrant, whose finished() handler must run to
     // drop its pointer before the caller destroys layers.
+    // ANTIGRAVITY: construct the lifetime guard before cancel(). A registrant
+    // may synchronously delete the job from its finished() handler, making a
+    // guard created after cancel() already dangling.
+    const QPointer<QgsMapRendererJob> guard( job );
     job->cancel();
     // swarm-review VD-4: cancel() is only *documented* as blocking, and the
     // settle-once guarantee was only verified for QgsMapRendererParallelJob.
@@ -1532,7 +1541,6 @@ void QgsMapCanvas::settleExternalRenderJobs()
     // whose cancel() is not blocking) would otherwise return while its worker
     // still holds raw QgsMapLayer pointers — the #1389 race class. It is a
     // no-op once the job is already idle, so the parallel path is unchanged.
-    const QPointer<QgsMapRendererJob> guard( job );
     if ( guard )
       guard->waitForFinished();
   }
@@ -2408,9 +2416,9 @@ void QgsMapCanvas::flashGeometries( const QList<QgsGeometry> &geometries, const 
     else
     {
       rb->setStrokeColor( c );
-      QColor c = rb->secondaryStrokeColor();
-      c.setAlpha( c.alpha() );
-      rb->setSecondaryStrokeColor( c );
+      QColor secondaryColor = rb->secondaryStrokeColor();
+      secondaryColor.setAlpha( c.alpha() );
+      rb->setSecondaryStrokeColor( secondaryColor );
     }
     rb->update();
   } );
@@ -2713,11 +2721,13 @@ void QgsMapCanvas::mouseReleaseEvent( QMouseEvent *e )
   else if ( e->button() == Qt::BackButton )
   {
     zoomToPreviousExtent();
+    mCanvasProperties->mouseButtonDown = false;
     return;
   }
   else if ( e->button() == Qt::ForwardButton )
   {
     zoomToNextExtent();
+    mCanvasProperties->mouseButtonDown = false;
     return;
   }
   else

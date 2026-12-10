@@ -38,7 +38,7 @@ QList<int> QgsMeshDatasetGroupStore::datasetGroupIndexes() const
 
 QList<int> QgsMeshDatasetGroupStore::enabledDatasetGroupIndexes() const
 {
-  return mDatasetGroupTreeRootItem->enabledDatasetGroupIndexes();
+  return mDatasetGroupTreeRootItem ? mDatasetGroupTreeRootItem->enabledDatasetGroupIndexes() : QList<int>();
 }
 
 int QgsMeshDatasetGroupStore::datasetGroupCount() const
@@ -152,13 +152,16 @@ void QgsMeshDatasetGroupStore::reindexDatasetGroups()
 
   int globalIndex = 0;
 
-  for ( int i = 0; i < mPersistentProvider->datasetGroupCount(); i++ )
+  if ( mPersistentProvider )
   {
-    const QString name = mPersistentProvider->datasetGroupMetadata( i ).name();
-    mRegistry[globalIndex] = DatasetGroup { mPersistentProvider, i };
-    mPersistentExtraDatasetGroupIndexes.append( globalIndex );
-    mGroupNameToGlobalIndex.insert( name, globalIndex );
-    globalIndex++;
+    for ( int i = 0; i < mPersistentProvider->datasetGroupCount(); i++ )
+    {
+      const QString name = mPersistentProvider->datasetGroupMetadata( i ).name();
+      mRegistry[globalIndex] = DatasetGroup { mPersistentProvider, i };
+      mPersistentExtraDatasetGroupIndexes.append( globalIndex );
+      mGroupNameToGlobalIndex.insert( name, globalIndex );
+      globalIndex++;
+    }
   }
 
   for ( int i = 0; i < mExtraDatasets.datasetGroupCount(); i++ )
@@ -444,7 +447,7 @@ bool QgsMeshDatasetGroupStore::saveDatasetGroup( QString filePath, int groupInde
   DatasetGroup group = datasetGroup( groupIndex );
 
   bool fail = true;
-  if ( group.first && group.second >= 0 )
+  if ( group.first && group.second >= 0 && mPersistentProvider )
     fail = mPersistentProvider->persistDatasetGroup( filePath, driver, group.first, group.second );
 
   if ( !fail )

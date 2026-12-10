@@ -478,20 +478,6 @@ void QgsLayoutMapGridWidget::initAnnotationDirectionBox( QComboBox *c, Qgis::Map
   c->setCurrentIndex( c->findData( QVariant::fromValue( dir ) ) );
 }
 
-bool QgsLayoutMapGridWidget::hasPredefinedScales() const
-{
-  // first look at project's scales
-  const QVector<double> scales = QgsProject::instance()->viewSettings()->mapScales();
-  const bool hasProjectScales( QgsProject::instance()->viewSettings()->useProjectScales() );
-  if ( !hasProjectScales || scales.isEmpty() )
-  {
-    // default to global map tool scales
-    const QStringList scales = QgsSettingsRegistryCore::settingsMapScales->value();
-    return !scales.isEmpty() && !scales[0].isEmpty();
-  }
-  return true;
-}
-
 void QgsLayoutMapGridWidget::setGridItems()
 {
   if ( !mMapGrid )
@@ -1064,6 +1050,11 @@ void QgsLayoutMapGridWidget::intervalUnitChanged( int )
 
 void QgsLayoutMapGridWidget::minIntervalChanged( double interval )
 {
+  if ( !mMapGrid || !mMap )
+  {
+    return;
+  }
+
   mMap->beginCommand( tr( "Change Grid Interval Range" ), QgsLayoutItem::UndoMapGridIntervalRange );
   mMapGrid->setMinimumIntervalWidth( interval );
   mMap->endCommand();
@@ -1073,6 +1064,11 @@ void QgsLayoutMapGridWidget::minIntervalChanged( double interval )
 
 void QgsLayoutMapGridWidget::maxIntervalChanged( double interval )
 {
+  if ( !mMapGrid || !mMap )
+  {
+    return;
+  }
+
   mMap->beginCommand( tr( "Change Grid Interval Range" ), QgsLayoutItem::UndoMapGridIntervalRange );
   mMapGrid->setMaximumIntervalWidth( interval );
   mMap->endCommand();
@@ -1213,7 +1209,6 @@ void QgsLayoutMapGridWidget::mGridTypeComboBox_currentIndexChanged( int )
       mGridLineStyleButton->setVisible( true );
       mLineStyleLabel->setVisible( true );
       mGridMarkerStyleButton->setVisible( false );
-      mMarkerStyleFrame->setVisible( false );
       mMarkerStyleFrame->setVisible( false );
       mMarkerStyleLabel->setVisible( false );
       mGridBlendComboBox->setVisible( true );

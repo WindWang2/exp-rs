@@ -228,4 +228,4 @@ class CORE_EXPORT QgsColorEffect : public QgsPaintEffect SIP_NODEFAULTCTORS
     int mColorizeStrength = 100;
 };
 
-#endif // QGSBLUREFFECT_H
+#endif // QGSCOLOREFFECT_H

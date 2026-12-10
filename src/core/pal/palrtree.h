@@ -13,16 +13,15 @@
  *                                                                         *
  ***************************************************************************/
 
+#ifndef QGSPALRTREE_H
+#define QGSPALRTREE_H
+
 #include <array>
 
 #include "RTree.h"
 #include "qgsrectangle.h"
 
 #define SIP_NO_FILE
-
-#ifndef QGSPALRTREE_H
-#define QGSPALRTREE_H
-
 
 /**
  * \ingroup core

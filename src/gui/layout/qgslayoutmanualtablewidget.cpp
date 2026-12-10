@@ -1,5 +1,5 @@
 /***************************************************************************
-                         qgslayoutmanualtablewidget.h
+                         qgslayoutmanualtablewidget.cpp
                          ---------------------------------
     begin                : January 2020
     copyright            : (C) 2020 by Nyall Dawson

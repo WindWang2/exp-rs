@@ -19,6 +19,8 @@ email                : loic dot bartoletti at oslandia dot com
 #include "qgsvector.h"
 #include "qgsvector3d.h"
 
+#include <cmath>
+
 double QgsGeometryUtilsBase::sqrDistToLine( double ptX, double ptY, double x1, double y1, double x2, double y2, double &minDistX, double &minDistY, double epsilon )
 {
   minDistX = x1;
@@ -106,6 +108,14 @@ void QgsGeometryUtilsBase::perpendicularOffsetPointAlongSegment( double x1, doub
   double normalX = -pY;
   double normalY = pX;                                                               //#spellok
   const double normalLength = sqrt( ( normalX * normalX ) + ( normalY * normalY ) ); //#spellok
+  if ( qgsDoubleNear( normalLength, 0.0 ) )
+  {
+    // a zero-length segment has no defined perpendicular direction
+    *x = mX;
+    *y = mY;
+    return;
+  }
+
   normalX /= normalLength;
   normalY /= normalLength; //#spellok
 
@@ -229,6 +239,9 @@ double QgsGeometryUtilsBase::calculateArcLength( double centerX, double centerY,
     return 0.0;
 
   if ( fromVertex < 0 || fromVertex > 2 || toVertex < 0 || toVertex > 2 )
+    return 0.0;
+
+  if ( radius <= 0 || !std::isfinite( radius ) )
     return 0.0;
 
   // Calculate angles for all three points (in degrees)
@@ -1121,10 +1134,6 @@ bool QgsGeometryUtilsBase::createChamfer(
   {
     throw QgsInvalidArgumentException( "Segments do not intersect." );
   }
-
-  // Apply symmetric distance if distance2 is negative
-  if ( distance2 < 0 )
-    distance2 = distance1;
 
   // Calculate distances from intersection to all segment endpoints
   const double dist1ToStart = QgsGeometryUtilsBase::distance2D( intersectionX, intersectionY, segment1StartX, segment1StartY );

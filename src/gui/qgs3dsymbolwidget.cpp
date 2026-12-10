@@ -42,11 +42,16 @@ Qgs3DSymbolDialog::Qgs3DSymbolDialog( const QgsAbstract3DSymbol *symbol, QWidget
 
   QVBoxLayout *vLayout = new QVBoxLayout();
 
-  if ( Qgs3DSymbolAbstractMetadata *metadata = QgsApplication::symbol3DRegistry()->symbolMetadata( symbol->type() ) )
+  // Q_ASSERT( symbol ) above only protects debug builds — in release builds a
+  // nullptr symbol must not be dereferenced through symbol->type().
+  if ( symbol )
   {
-    mWidget = metadata->createSymbolWidget( nullptr );
-    vLayout->addWidget( mWidget );
-    mWidget->setSymbol( symbol, nullptr );
+    if ( Qgs3DSymbolAbstractMetadata *metadata = QgsApplication::symbol3DRegistry()->symbolMetadata( symbol->type() ) )
+    {
+      mWidget = metadata->createSymbolWidget( nullptr );
+      vLayout->addWidget( mWidget );
+      mWidget->setSymbol( symbol, nullptr );
+    }
   }
 
   mButtonBox = new QDialogButtonBox( QDialogButtonBox::Cancel | QDialogButtonBox::Help | QDialogButtonBox::Ok, Qt::Horizontal );

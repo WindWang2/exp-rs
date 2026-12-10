@@ -103,7 +103,8 @@ QList<QgsGeocoderResult> QgsNominatimGeocoder::geocodeString( const QString &str
     return *it;
   }
 
-  while ( QDateTime::currentMSecsSinceEpoch() - sLastRequestTimestamp < 1000 / mRequestsPerSecond )
+  const double minimumRequestInterval = mRequestsPerSecond > 0 ? 1000 / mRequestsPerSecond : 0;
+  while ( QDateTime::currentMSecsSinceEpoch() - sLastRequestTimestamp < minimumRequestInterval )
   {
     QThread::msleep( 50 );
     if ( feedback && feedback->isCanceled() )

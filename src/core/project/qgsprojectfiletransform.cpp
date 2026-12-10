@@ -214,22 +214,22 @@ void transform3000( QgsProjectFileTransform *pft )
 
         // clear existing project CRS nodes
         const QDomNodeList oldProjectProj4Nodes = srsElem.elementsByTagName( u"ProjectCRSProj4String"_s );
-        for ( int i = oldProjectProj4Nodes.count(); i >= 0; --i )
+        for ( int i = oldProjectProj4Nodes.count() - 1; i >= 0; --i )
         {
           srsElem.removeChild( oldProjectProj4Nodes.at( i ) );
         }
         const QDomNodeList oldProjectCrsNodes = srsElem.elementsByTagName( u"ProjectCrs"_s );
-        for ( int i = oldProjectCrsNodes.count(); i >= 0; --i )
+        for ( int i = oldProjectCrsNodes.count() - 1; i >= 0; --i )
         {
           srsElem.removeChild( oldProjectCrsNodes.at( i ) );
         }
         const QDomNodeList oldProjectCrsIdNodes = srsElem.elementsByTagName( u"ProjectCRSID"_s );
-        for ( int i = oldProjectCrsIdNodes.count(); i >= 0; --i )
+        for ( int i = oldProjectCrsIdNodes.count() - 1; i >= 0; --i )
         {
           srsElem.removeChild( oldProjectCrsIdNodes.at( i ) );
         }
         const QDomNodeList projectionsEnabledNodes = srsElem.elementsByTagName( u"ProjectionsEnabled"_s );
-        for ( int i = projectionsEnabledNodes.count(); i >= 0; --i )
+        for ( int i = projectionsEnabledNodes.count() - 1; i >= 0; --i )
         {
           srsElem.removeChild( projectionsEnabledNodes.at( i ) );
         }
@@ -256,7 +256,7 @@ void transform3000( QgsProjectFileTransform *pft )
         srsElem.appendChild( projectionsEnabledElem );
 
         const QDomNodeList srsNodes = propsElem.elementsByTagName( u"SpatialRefSys"_s );
-        for ( int i = srsNodes.count(); i >= 0; --i )
+        for ( int i = srsNodes.count() - 1; i >= 0; --i )
         {
           propsElem.removeChild( srsNodes.at( i ) );
         }

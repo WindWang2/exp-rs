@@ -140,6 +140,9 @@ QgsAttributeEditorElement *QgsAttributeEditorContainer::clone( QgsAttributeEdito
   element->mCollapsedExpression = mCollapsedExpression;
   element->mLabelStyle = mLabelStyle;
   element->mBackgroundColor = mBackgroundColor;
+  element->setShowLabel( showLabel() );
+  element->setHorizontalStretch( horizontalStretch() );
+  element->setVerticalStretch( verticalStretch() );
 
   return element;
 }

@@ -59,7 +59,7 @@ class CORE_EXPORT QgsLineSymbol : public QgsSymbol
 
     /**
      * Returns the estimated width for the whole symbol, which is the maximum width of
-     * all marker symbol layers in the symbol.
+     * all line symbol layers in the symbol.
      *
      * \warning This returned value is inaccurate if the symbol consists of multiple
      * symbol layers with different width units. Use the overload accepting a QgsRenderContext
@@ -71,7 +71,7 @@ class CORE_EXPORT QgsLineSymbol : public QgsSymbol
 
     /**
      * Returns the symbol width, in painter units. This is the maximum width of
-     * all marker symbol layers in the symbol.
+     * all line symbol layers in the symbol.
      *
      * This method returns an accurate width by calculating the actual rendered
      * width of each symbol layer using the provided render \a context.

@@ -151,8 +151,6 @@ class GUI_EXPORT QgsColorRampShaderWidget : public QWidget, private Ui::QgsColor
     void showLegendSettings();
 
   private:
-    void setLineEditValue( QLineEdit *lineEdit, double value );
-    double lineEditValue( const QLineEdit *lineEdit ) const;
     void resetClassifyButton();
 
     QString createLabel( QTreeWidgetItem *item, int row, const QString unit );

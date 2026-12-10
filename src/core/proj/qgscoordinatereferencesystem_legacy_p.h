@@ -1,5 +1,5 @@
 /***************************************************************************
-                          qgscoordinatereferencesystem.cpp
+                          qgscoordinatereferencesystem_legacy_p.h
 
                              -------------------
     begin                : 2019

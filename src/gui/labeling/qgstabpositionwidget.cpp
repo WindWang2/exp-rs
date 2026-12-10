@@ -99,7 +99,7 @@ void QgsTabPositionWidget::mRemoveButton_clicked()
 {
   if ( QTreeWidgetItem *currentItem = mTabPositionTreeWidget->currentItem() )
   {
-    mTabPositionTreeWidget->takeTopLevelItem( mTabPositionTreeWidget->indexOfTopLevelItem( currentItem ) );
+    delete mTabPositionTreeWidget->takeTopLevelItem( mTabPositionTreeWidget->indexOfTopLevelItem( currentItem ) );
   }
   emitPositionsChanged();
 }

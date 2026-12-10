@@ -15,6 +15,7 @@
 
 #include "qgscopcupdate.h"
 
+#include <cstdint>
 #include <fstream>
 #include <iostream>
 
@@ -22,6 +23,7 @@
 #include "lazperf/filestream.hpp"
 #include "lazperf/header.hpp"
 #include "lazperf/readers.hpp"
+#include "lazperf/utils.hpp"
 #include "lazperf/vlr.hpp"
 #include "lazperf/writers.hpp"
 #include "qgslazdecoder.h"
@@ -100,7 +102,7 @@ bool QgsCopcUpdate::write( const QString &outputFilename, const QHash<QgsPointCl
   m_f.write( "XXXXXXXX", 8 ); // placeholder for chunk table offset
 
   uint64_t currentChunkOffset = mHeader.point_offset + 8;
-  mFile.seekg( static_cast<long>( currentChunkOffset ) ); // this is where first chunk starts
+  mFile.seekg( static_cast<std::streamoff>( currentChunkOffset ) ); // this is where first chunk starts
 
   // now, let's write chunks:
   // - iterate through original chunk table, write out chunks
@@ -125,12 +127,13 @@ bool QgsCopcUpdate::write( const QString &outputFilename, const QHash<QgsPointCl
       const UpdatedChunk &updatedChunk = updatedChunks[n];
 
       // use updated one and skip in the original file
-      mFile.seekg( static_cast<long>( mFile.tellg() ) + static_cast<long>( ch.offset ) );
+      mFile.seekg( static_cast<std::streamoff>( mFile.tellg() ) + static_cast<std::streamoff>( ch.offset ) );
 
       m_f.write( updatedChunk.chunkData.constData(), updatedChunk.chunkData.size() );
 
-      // update sizes
-      mChunks[chIndex].offset = updatedChunk.chunkData.size();
+      // update sizes and point counts in the variable-size chunk table
+      mChunks[chIndex].offset = static_cast<uint64_t>( updatedChunk.chunkData.size() );
+      mChunks[chIndex].count = static_cast<uint64_t>( updatedChunk.pointCount );
     }
     else
     {
@@ -161,34 +164,53 @@ bool QgsCopcUpdate::write( const QString &outputFilename, const QHash<QgsPointCl
   // are packed one after another, with no gaps. if that's not the case, things
   // will break apart
 
-  const long hierPositionShift = static_cast<long>( m_f.tellp() ) + 60 - static_cast<long>( mHierarchyOffset );
+  const std::streamoff hierPositionShift = static_cast<std::streamoff>( m_f.tellp() ) + 60 - static_cast<std::streamoff>( mHierarchyOffset );
 
-  HierarchyEntry *oldCopcHierarchyBlobEntries = reinterpret_cast<HierarchyEntry *>( mHierarchyBlob.data() );
   const int nEntries = static_cast<int>( mHierarchyBlob.size() / 32 );
   for ( int i = 0; i < nEntries; ++i )
   {
-    HierarchyEntry &e = oldCopcHierarchyBlobEntries[i];
+    char *entryData = mHierarchyBlob.data() + static_cast<std::size_t>( i ) * 32;
+    lazperf::LeExtractor extractor( entryData, 32 );
+
+    HierarchyEntry e;
+    int d, x, y, z;
+    extractor >> d >> x >> y >> z;
+    extractor >> e.offset >> e.byteSize >> e.pointCount;
+    e.key = QgsPointCloudNodeId( d, x, y, z );
+
     if ( e.pointCount > 0 )
     {
       // update entry to new offset
-      Q_ASSERT( voxelToNewOffset.contains( e.key ) );
-      e.offset = voxelToNewOffset[e.key];
+      const auto newOffsetIt = voxelToNewOffset.constFind( e.key );
+      if ( newOffsetIt != voxelToNewOffset.constEnd() )
+        e.offset = newOffsetIt.value();
 
-      if ( updatedChunks.contains( e.key ) )
+      const auto updatedChunkIt = updatedChunks.constFind( e.key );
+      if ( updatedChunkIt != updatedChunks.constEnd() )
       {
-        uint64_t newByteSize = updatedChunks[e.key].chunkData.size();
-        e.byteSize = static_cast<int>( newByteSize );
+        const uint64_t newByteSize = static_cast<uint64_t>( updatedChunkIt->chunkData.size() );
+        e.byteSize = static_cast<int32_t>( newByteSize );
+        e.pointCount = updatedChunkIt->pointCount;
       }
     }
     else if ( e.pointCount < 0 )
     {
       // move hierarchy pages to new offset
-      e.offset += hierPositionShift;
+      e.offset = static_cast<uint64_t>( static_cast<std::streamoff>( e.offset ) + hierPositionShift );
     }
     else // pointCount == 0
     {
       // nothing to do - byte size and offset should be zero
     }
+
+    char *out = entryData;
+    lazperf::utils::pack( static_cast<int32_t>( d ), out ); out += 4;
+    lazperf::utils::pack( static_cast<int32_t>( x ), out ); out += 4;
+    lazperf::utils::pack( static_cast<int32_t>( y ), out ); out += 4;
+    lazperf::utils::pack( static_cast<int32_t>( z ), out ); out += 4;
+    lazperf::utils::pack( static_cast<uint64_t>( e.offset ), out ); out += 8;
+    lazperf::utils::pack( static_cast<int32_t>( e.byteSize ), out ); out += 4;
+    lazperf::utils::pack( static_cast<int32_t>( e.pointCount ), out );
   }
 
   // write hierarchy eVLR
@@ -283,7 +305,7 @@ void QgsCopcUpdate::readChunkTable()
 
   mFile.seekg( mHeader.point_offset );
   mFile.read( reinterpret_cast<char *>( &chunkTableOffset ), sizeof( chunkTableOffset ) );
-  mFile.seekg( static_cast<long>( chunkTableOffset ) + 4 ); // The first 4 bytes are the version, then the chunk count.
+  mFile.seekg( static_cast<std::streamoff>( chunkTableOffset ) + 4 ); // The first 4 bytes are the version, then the chunk count.
   mFile.read( reinterpret_cast<char *>( &mChunkCount ), sizeof( mChunkCount ) );
 
   //
@@ -299,13 +321,6 @@ void QgsCopcUpdate::readChunkTable()
   lazperf::InFileStream copcInFileStream( copcFileTmp );
 
   mChunks = lazperf::decompress_chunk_table( copcInFileStream.cb(), mChunkCount, variable );
-  std::vector<lazperf::chunk> chunksWithAbsoluteOffsets;
-  uint64_t nextChunkOffset = mHeader.point_offset + 8;
-  for ( lazperf::chunk ch : mChunks )
-  {
-    chunksWithAbsoluteOffsets.push_back( { nextChunkOffset, ch.count } );
-    nextChunkOffset += ch.offset;
-  }
 }
 
 
@@ -338,7 +353,7 @@ void QgsCopcUpdate::readHierarchy()
   }
 
   lazperf::evlr_header evlr1;
-  mFile.seekg( static_cast<long>( mHeader.evlr_offset ) );
+  mFile.seekg( static_cast<std::streamoff>( mHeader.evlr_offset ) );
 
   mHierarchyOffset = 0; // where the hierarchy eVLR payload starts
 

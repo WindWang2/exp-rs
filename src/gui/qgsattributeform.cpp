@@ -115,8 +115,10 @@ void QgsAttributeForm::hideButtonBox()
   mButtonBox->hide();
 
   // Make sure that changes are taken into account if somebody tries to figure out if there have been some
+  // Qt::UniqueConnection: hideButtonBox() is re-run from every init() and
+  // duplicate connections made save() fire once per re-initialization.
   if ( mMode == QgsAttributeEditorContext::SingleEditMode )
-    connect( mLayer, &QgsVectorLayer::beforeModifiedCheck, this, &QgsAttributeForm::save );
+    connect( mLayer, &QgsVectorLayer::beforeModifiedCheck, this, &QgsAttributeForm::save, Qt::UniqueConnection );
 }
 
 void QgsAttributeForm::showButtonBox()
@@ -481,7 +483,7 @@ bool QgsAttributeForm::saveEdits( QString *error )
               if ( !lastUsedValues.contains( idx ) || lastUsedValues[idx] != newValue )
               {
                 lastUsedValues[idx] = newValue;
-                QgsDebugMsgLevel( u"Saving %1 for %2"_s.arg( ( newValue.toString() ).arg( idx ) ), 2 );
+                QgsDebugMsgLevel( u"Saving %1 for %2"_s.arg( newValue.toString() ).arg( idx ), 2 );
               }
             }
           }
@@ -1475,33 +1477,11 @@ bool QgsAttributeForm::currentFormValidHardConstraints( QStringList &invalidFiel
   return valid;
 }
 
-void QgsAttributeForm::onAttributeAdded( int idx )
-{
-  mPreventFeatureRefresh = false;
-  if ( mFeature.isValid() )
-  {
-    QgsAttributes attrs = mFeature.attributes();
-    attrs.insert( idx, QgsVariantUtils::createNullVariant( layer()->fields().at( idx ).type() ) );
-    mFeature.setFields( layer()->fields() );
-    mFeature.setAttributes( attrs );
-  }
-  init();
-  setFeature( mFeature );
-}
-
-void QgsAttributeForm::onAttributeDeleted( int idx )
-{
-  mPreventFeatureRefresh = false;
-  if ( mFeature.isValid() )
-  {
-    QgsAttributes attrs = mFeature.attributes();
-    attrs.remove( idx );
-    mFeature.setFields( layer()->fields() );
-    mFeature.setAttributes( attrs );
-  }
-  init();
-  setFeature( mFeature );
-}
+// (sweep R1-gui-P3-209) the legacy onAttributeAdded/onAttributeDeleted slots
+// were removed: no signal was ever connected to them, and the field-change
+// rebuild they performed is already covered by the updatedFields() ->
+// onUpdatedFields() connection (updateFields() always precedes the
+// attributeAdded/attributeDeleted emissions in QgsVectorLayer).
 
 void QgsAttributeForm::onRelatedFeaturesChanged()
 {
@@ -2448,13 +2428,16 @@ void QgsAttributeForm::init()
   connect( mButtonBox, &QDialogButtonBox::accepted, this, &QgsAttributeForm::save );
   connect( mButtonBox, &QDialogButtonBox::rejected, this, &QgsAttributeForm::resetValues );
 
-  connect( mLayer, &QgsVectorLayer::editingStarted, this, &QgsAttributeForm::synchronizeState );
-  connect( mLayer, &QgsVectorLayer::editingStopped, this, &QgsAttributeForm::synchronizeState );
+  // Qt::UniqueConnection on all four: init() re-runs whenever the layer
+  // fields change, and mLayer outlives the rebuilt form widgets, so plain
+  // connections would stack up once per re-initialization.
+  connect( mLayer, &QgsVectorLayer::editingStarted, this, &QgsAttributeForm::synchronizeState, Qt::UniqueConnection );
+  connect( mLayer, &QgsVectorLayer::editingStopped, this, &QgsAttributeForm::synchronizeState, Qt::UniqueConnection );
 
   // This triggers a refresh of the form widget and gives a chance to re-format the
   // value to those widgets that have a different representation when in edit mode
-  connect( mLayer, &QgsVectorLayer::editingStarted, this, &QgsAttributeForm::resetValues );
-  connect( mLayer, &QgsVectorLayer::editingStopped, this, &QgsAttributeForm::resetValues );
+  connect( mLayer, &QgsVectorLayer::editingStarted, this, &QgsAttributeForm::resetValues, Qt::UniqueConnection );
+  connect( mLayer, &QgsVectorLayer::editingStopped, this, &QgsAttributeForm::resetValues, Qt::UniqueConnection );
 
 
   const auto constMInterfaces = mInterfaces;

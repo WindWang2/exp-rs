@@ -21,6 +21,7 @@
 #include "qgslayout.h"
 #include "qgslayoutreportcontext.h"
 
+#include <QMutex>
 #include <QPainter>
 #include <QString>
 
@@ -32,6 +33,9 @@ QgsPropertiesDefinition QgsLayoutObject::sPropertyDefinitions;
 
 void QgsLayoutObject::initPropertyDefinitions()
 {
+  static QMutex sPropertyDefinitionsMutex;
+  const QMutexLocker locker( &sPropertyDefinitionsMutex );
+
   if ( !sPropertyDefinitions.isEmpty() )
     return;
 

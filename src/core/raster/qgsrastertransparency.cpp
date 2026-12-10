@@ -134,6 +134,8 @@ void QgsRasterTransparency::writeXml( QDomDocument &doc, QDomElement &parentElem
       QDomElement pixelListElement = doc.createElement( u"pixelListEntry"_s );
       pixelListElement.setAttribute( u"min"_s, QgsRasterBlock::printValue( it->min ) );
       pixelListElement.setAttribute( u"max"_s, QgsRasterBlock::printValue( it->max ) );
+      pixelListElement.setAttribute( u"includeMinimum"_s, it->includeMinimum ? "1" : "0" );
+      pixelListElement.setAttribute( u"includeMaximum"_s, it->includeMaximum ? "1" : "0" );
       pixelListElement.setAttribute( u"percentTransparent"_s, QString::number( 100.0 * ( 1 - it->opacity ) ) );
       singleValuePixelListElement.appendChild( pixelListElement );
     }
@@ -194,7 +196,9 @@ void QgsRasterTransparency::readXml( const QDomElement &elem )
         min = currentEntryElem.attribute( u"min"_s ).toDouble();
         max = currentEntryElem.attribute( u"max"_s ).toDouble();
       }
-      mTransparentSingleValuePixelList.append( TransparentSingleValuePixel( min, max, opacity ) );
+      const bool includeMinimum = currentEntryElem.attribute( u"includeMinimum"_s, u"1"_s ).toInt() != 0;
+      const bool includeMaximum = currentEntryElem.attribute( u"includeMaximum"_s, u"1"_s ).toInt() != 0;
+      mTransparentSingleValuePixelList.append( TransparentSingleValuePixel( min, max, opacity, includeMinimum, includeMaximum ) );
     }
   }
   const QDomElement threeValuePixelListElem = elem.firstChildElement( u"threeValuePixelList"_s );

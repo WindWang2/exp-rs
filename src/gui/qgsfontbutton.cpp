@@ -552,10 +552,11 @@ void QgsFontButton::prepareMenu()
   //for the number of colors shown in the grid. Note that we MUST refresh color swatch grids every time this
   //menu is opened, otherwise color schemes like the recent color scheme grid are meaningless
   mMenu->clear();
+  mNullFormatAction = nullptr;
 
   if ( mMode == ModeTextRenderer && mShowNoFormat )
   {
-    mNullFormatAction = new QAction( mNullFormatString, this );
+    mNullFormatAction = new QAction( mNullFormatString, mMenu );
     mMenu->addAction( mNullFormatAction );
     connect( mNullFormatAction, &QAction::triggered, this, &QgsFontButton::setToNullFormat );
     if ( !mFormat.isValid() )
@@ -658,14 +659,14 @@ void QgsFontButton::prepareMenu()
   }
   mMenu->addMenu( recentFontMenu );
 
-  QAction *configureAction = new QAction( tr( "Configure Format…" ), this );
+  QAction *configureAction = new QAction( tr( "Configure Format…" ), mMenu );
   mMenu->addAction( configureAction );
   connect( configureAction, &QAction::triggered, this, &QgsFontButton::showSettingsDialog );
 
-  QAction *copyFormatAction = new QAction( tr( "Copy Format" ), this );
+  QAction *copyFormatAction = new QAction( tr( "Copy Format" ), mMenu );
   mMenu->addAction( copyFormatAction );
   connect( copyFormatAction, &QAction::triggered, this, &QgsFontButton::copyFormat );
-  QAction *pasteFormatAction = new QAction( tr( "Paste Format" ), this );
+  QAction *pasteFormatAction = new QAction( tr( "Paste Format" ), mMenu );
   //enable or disable paste action based on current clipboard contents. We always show the paste
   //action, even if it's disabled, to give hint to the user that pasting colors is possible
   QgsTextFormat tempFormat;

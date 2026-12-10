@@ -4,7 +4,7 @@
 //   SICNU_LOG_INFO("BandMath", "Expression parsed successfully");
 //   SICNU_LOG_WARN("Classification", "KMeans remap failed, using defaults");
 //   SICNU_LOG_ERROR("Georeferencer", "Failed to open source raster");
-//   SICNU_LOG_DEBUG("Segmentation", "Processing tile %1 of %2", i, total);
+//   SICNU_LOG_DEBUG("Segmentation", QString("Processing tile %1 of %2").arg(i).arg(total));
 //
 // All messages go through QgsMessageLog → LogPanel with timestamps.
 #pragma once
@@ -39,7 +39,7 @@ namespace SicnuLogTags {
     constexpr const char* STAC           = "STAC";
 }
 
-// Logging macros — single-line, zero overhead when disabled
+// Logging macros — single-expression messages; SICNU_LOG_DEBUG compiles out in release builds
 #define SICNU_LOG_INFO(tag, ...) \
     QgsMessageLog::logMessage(QString(__VA_ARGS__), tag, Qgis::MessageLevel::Info)
 

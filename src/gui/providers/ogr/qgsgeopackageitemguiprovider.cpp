@@ -210,30 +210,6 @@ bool QgsGeoPackageItemGuiProvider::rename( QgsDataItem *item, const QString &new
     }
     else
     {
-      const QList<QgsMapLayer *> layersList( layerItem->layersInProject() );
-      if ( !layersList.isEmpty() )
-      {
-        if ( QMessageBox::question(
-               nullptr,
-               QObject::tr( "Rename Layer" ),
-               QObject::tr(
-                 "The layer <b>%1</b> exists in the current project <b>%2</b>,"
-                 " do you want to remove it from the project and rename it?"
-               )
-                 .arg( layerItem->name(), layersList.at( 0 )->name() ),
-               QMessageBox::Yes | QMessageBox::No,
-               QMessageBox::No
-             )
-             != QMessageBox::Yes )
-        {
-          return true;
-        }
-      }
-      if ( !layersList.isEmpty() )
-      {
-        QgsProject::instance()->removeMapLayers( layersList );
-      }
-
       // Actually rename
       QgsProviderMetadata *md { QgsProviderRegistry::instance()->providerMetadata( u"ogr"_s ) };
       std::unique_ptr<QgsGeoPackageProviderConnection> conn( static_cast<QgsGeoPackageProviderConnection *>( md->createConnection( layerItem->collection()->path(), QVariantMap() ) ) );

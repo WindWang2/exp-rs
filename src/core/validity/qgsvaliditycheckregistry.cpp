@@ -71,6 +71,7 @@ QList<QgsValidityCheckResult> QgsValidityCheckRegistry::runChecks( int type, con
 
     if ( !check->prepareCheck( context, feedback ) )
     {
+      i++;
       if ( feedback )
       {
         feedback->setProgress( static_cast< double >( i ) / toCheck.size() * 100 );

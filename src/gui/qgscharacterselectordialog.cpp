@@ -49,12 +49,12 @@ QChar QgsCharacterSelectorDialog::selectCharacter( bool *gotChar, const QFont &f
   const int res = exec();
   QApplication::restoreOverrideCursor();
 
-  if ( res == QDialog::Accepted )
+  if ( gotChar )
   {
-    if ( !mChar.isNull() && gotChar )
-    {
-      *gotChar = true;
-    }
+    // Always report the outcome — previously the flag was only written on
+    // success, so callers passing an uninitialized or reused bool read a
+    // stale "true" after the dialog was canceled.
+    *gotChar = ( res == QDialog::Accepted ) && !mChar.isNull();
   }
   return mChar;
 }

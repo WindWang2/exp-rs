@@ -219,7 +219,7 @@ QgsLayoutItemMapItem *QgsLayoutItemMapItemStack::item( const QString &itemId ) c
 
 QgsLayoutItemMapItem *QgsLayoutItemMapItemStack::item( const int index ) const
 {
-  if ( index < mItems.length() )
+  if ( index >= 0 && index < mItems.length() )
   {
     return mItems.at( index );
   }

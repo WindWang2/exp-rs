@@ -761,7 +761,7 @@ void QgsBrowserModel::addFavoriteDirectory( const QString &directory, const QStr
 void QgsBrowserModel::removeFavorite( const QModelIndex &index )
 {
   QgsDirectoryItem *item = qobject_cast<QgsDirectoryItem *>( dataItem( index ) );
-  if ( !item )
+  if ( !item || !mFavorites )
     return;
 
   mFavorites->removeDirectory( item );
@@ -769,7 +769,7 @@ void QgsBrowserModel::removeFavorite( const QModelIndex &index )
 
 void QgsBrowserModel::removeFavorite( QgsFavoriteItem *favorite )
 {
-  if ( !favorite )
+  if ( !favorite || !mFavorites )
     return;
 
   mFavorites->removeDirectory( favorite );
@@ -803,6 +803,8 @@ void QgsBrowserModel::hidePath( QgsDataItem *item )
 void QgsBrowserModel::removeRootItem( QgsDataItem *item )
 {
   int i = mRootItems.indexOf( item );
+  if ( i < 0 )
+    return;
   beginRemoveRows( QModelIndex(), i, i );
   mRootItems.remove( i );
   QgsDirectoryItem *dirItem = qobject_cast< QgsDirectoryItem * >( item );

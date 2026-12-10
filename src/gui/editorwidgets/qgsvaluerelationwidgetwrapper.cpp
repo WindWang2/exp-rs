@@ -659,8 +659,12 @@ void QgsValueRelationWidgetWrapper::populate()
           if ( displayGroupName )
           {
             mComboBox->addItem( element.group.toString() );
-            QStandardItem *item = model->item( mComboBox->count() - 1 );
-            item->setFlags( item->flags() & ~Qt::ItemIsEnabled );
+            if ( model )
+            {
+              QStandardItem *item = model->item( mComboBox->count() - 1 );
+              if ( item )
+                item->setFlags( item->flags() & ~Qt::ItemIsEnabled );
+            }
           }
           currentGroup = element.group;
         }

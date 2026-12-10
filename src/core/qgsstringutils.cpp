@@ -822,7 +822,7 @@ QgsStringReplacement::QgsStringReplacement( const QString &match, const QString 
 {
   if ( mWholeWordOnly )
   {
-    mRx.setPattern( u"\\b%1\\b"_s.arg( mMatch ) );
+    mRx.setPattern( u"\\b%1\\b"_s.arg( QRegularExpression::escape( mMatch ) ) );
     mRx.setPatternOptions( mCaseSensitive ? QRegularExpression::NoPatternOption : QRegularExpression::CaseInsensitiveOption );
   }
 }

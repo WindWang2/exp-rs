@@ -2,7 +2,7 @@
                              qgscoordinatereferencesystemutils.h
                              -------------------
     begin                : April 2022
-    copyright            : (C) 202 by Nyall Dawson
+    copyright            : (C) 2022 by Nyall Dawson
     email                : nyall dot dawson at gmail dot com
 ***************************************************************************/
 
@@ -225,7 +225,7 @@ QString QgsCoordinateReferenceSystemUtils::translateProjection( const QString &p
   if ( projection == "aitoff"_L1 )
     return QObject::tr( "Aitoff" );
   if ( projection == "alsk"_L1 )
-    return QObject::tr( "Modified Stererographics of Alaska" );
+    return QObject::tr( "Modified Stereographic of Alaska" );
   if ( projection == "apian"_L1 )
     return QObject::tr( "Apian Globular I" );
   if ( projection == "august"_L1 )
@@ -297,9 +297,9 @@ QString QgsCoordinateReferenceSystemUtils::translateProjection( const QString &p
   if ( projection == "goode"_L1 )
     return QObject::tr( "Goode Homolosine" );
   if ( projection == "gs48"_L1 )
-    return QObject::tr( "Modified Stererographics of 48 U.S." );
+    return QObject::tr( "Modified Stereographic of 48 U.S." );
   if ( projection == "gs50"_L1 )
-    return QObject::tr( "Modified Stererographics of 50 U.S." );
+    return QObject::tr( "Modified Stereographic of 50 U.S." );
   if ( projection == "hammer"_L1 )
     return QObject::tr( "Hammer & Eckert-Greifendorff" );
   if ( projection == "hatano"_L1 )

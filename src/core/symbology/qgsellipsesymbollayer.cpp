@@ -397,7 +397,6 @@ QgsEllipseSymbolLayer *QgsEllipseSymbolLayer::clone() const
   m->setSymbolHeight( mSymbolHeight );
   m->setStrokeStyle( mStrokeStyle );
   m->setOffset( mOffset );
-  m->setStrokeStyle( mStrokeStyle );
   m->setPenJoinStyle( mPenJoinStyle );
   m->setPenCapStyle( mPenCapStyle );
   m->setStrokeWidth( mStrokeWidth );

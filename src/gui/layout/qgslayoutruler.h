@@ -119,7 +119,7 @@ class GUI_EXPORT QgsLayoutRuler : public QWidget
     int mMinSpacingVerticalLabels;
 
     int mDragGuideTolerance = 0;
-    QgsLayoutGuide *mDraggingGuide = nullptr;
+    QPointer<QgsLayoutGuide> mDraggingGuide;
     double mDraggingGuideOldPosition = 0.0;
     QgsLayoutGuide *mHoverGuide = nullptr;
 

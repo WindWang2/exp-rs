@@ -96,7 +96,6 @@ QgsDbImportVectorLayerDialog::QgsDbImportVectorLayerDialog( QgsAbstractDatabaseP
   const bool supportsSchemas = mConnection->capabilities().testFlag( QgsAbstractDatabaseProviderConnection::Schemas );
   if ( supportsSchemas )
   {
-    std::unique_ptr<QgsAbstractDatabaseProviderConnection> schemeComboConn;
     QgsProviderMetadata *md = QgsProviderRegistry::instance()->providerMetadata( mConnection->providerKey() );
     mSchemaCombo = new QgsDatabaseSchemaComboBox( static_cast<QgsAbstractDatabaseProviderConnection *>( md->createConnection( mConnection->uri(), QVariantMap() ) ) );
     mLayoutSchemeCombo->addWidget( mSchemaCombo );
@@ -345,6 +344,9 @@ std::unique_ptr<QgsVectorLayerExporterTask> QgsDbImportVectorLayerDialog::create
   }
   catch ( QgsProviderConnectionException &e )
   {
+    // silently swallowing the exception left callers with a null task and no
+    // indication anywhere of what actually went wrong
+    QgsDebugError( u"Could not create vector layer exporter destination URI: %1"_s.arg( e.what() ) );
     return nullptr;
   }
 

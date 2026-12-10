@@ -263,10 +263,16 @@ bool QgsCheckableComboBox::eventFilter( QObject *object, QEvent *event )
       const QModelIndex index = view()->indexAt( static_cast<QMouseEvent *>( event )->pos() );
       if ( index.isValid() )
       {
+        // The model is not guaranteed to be a QgsCheckableItemModel — callers
+        // can install any QAbstractItemModel — and even then the index may
+        // not map to an item.
         QgsCheckableItemModel *myModel = qobject_cast<QgsCheckableItemModel *>( model() );
-        QStandardItem *item = myModel->itemFromIndex( index );
-        item->setCheckState( item->checkState() == Qt::Checked ? Qt::Unchecked : Qt::Checked );
-        updateCheckedItems();
+        QStandardItem *item = myModel ? myModel->itemFromIndex( index ) : nullptr;
+        if ( item )
+        {
+          item->setCheckState( item->checkState() == Qt::Checked ? Qt::Unchecked : Qt::Checked );
+          updateCheckedItems();
+        }
       }
       return true;
     }

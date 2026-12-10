@@ -908,6 +908,10 @@ void QgsElevationProfileCanvas::refresh()
 
   cancelJobs();
 
+  const double plotAreaWidth = mPlotItem->plotArea().width();
+  if ( plotAreaWidth <= 0 )
+    return;
+
   QgsProfileRequest request( profileCurve()->clone() );
   request.setCrs( mCrs );
   request.setTolerance( mTolerance );
@@ -926,8 +930,8 @@ void QgsElevationProfileCanvas::refresh()
 
   QgsProfileGenerationContext generationContext;
   generationContext.setDpi( mScreenHelper->screenDpi() );
-  generationContext.setMaximumErrorMapUnits( MAX_ERROR_PIXELS * ( mProfileCurve->length() ) / mPlotItem->plotArea().width() );
-  generationContext.setMapUnitsPerDistancePixel( mProfileCurve->length() / mPlotItem->plotArea().width() );
+  generationContext.setMaximumErrorMapUnits( MAX_ERROR_PIXELS * ( mProfileCurve->length() ) / plotAreaWidth );
+  generationContext.setMapUnitsPerDistancePixel( mProfileCurve->length() / plotAreaWidth );
   mCurrentJob->setContext( generationContext );
 
   if ( mSubsectionsSymbol )
@@ -1077,9 +1081,13 @@ void QgsElevationProfileCanvas::refineResults()
   {
     QgsProfileGenerationContext context;
     context.setDpi( mScreenHelper->screenDpi() );
+    const double plotAreaWidth = mPlotItem->plotArea().width();
+    if ( plotAreaWidth <= 0 )
+      return;
+
     const double plotDistanceRange = ( mPlotItem->xMaximum() - mPlotItem->xMinimum() ) * mPlotItem->mXScaleFactor;
     const double plotElevationRange = mPlotItem->yMaximum() - mPlotItem->yMinimum();
-    const double plotDistanceUnitsPerPixel = plotDistanceRange / mPlotItem->plotArea().width();
+    const double plotDistanceUnitsPerPixel = plotDistanceRange / plotAreaWidth;
 
     // we round the actual desired map error down to just one significant figure, to avoid tiny differences
     // as the plot is panned

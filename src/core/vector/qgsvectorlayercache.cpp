@@ -25,7 +25,17 @@
 
 #include <QElapsedTimer>
 
+#include <limits>
+
 #include "moc_qgsvectorlayercache.cpp"
+
+namespace
+{
+int cacheSizeForFeatureCount( long long featureCount )
+{
+  return featureCount > std::numeric_limits< int >::max() - 100 ? std::numeric_limits< int >::max() : static_cast< int >( featureCount + 100 );
+}
+} // namespace
 
 QgsVectorLayerCache::QgsVectorLayerCache( QgsVectorLayer *layer, int cacheSize, QObject *parent )
   : QObject( parent )
@@ -103,7 +113,7 @@ void QgsVectorLayerCache::setFullCache( bool fullCache )
   if ( mFullCache )
   {
     // Add a little more than necessary...
-    setCacheSize( mLayer->featureCount() + 100 );
+    setCacheSize( cacheSizeForFeatureCount( mLayer->featureCount() ) );
 
     // Initialize the cache...
     QgsFeatureIterator it(
@@ -362,7 +372,7 @@ void QgsVectorLayerCache::onFeatureAdded( QgsFeatureId fid )
   {
     if ( cacheSize() <= mLayer->featureCount() )
     {
-      setCacheSize( mLayer->featureCount() + 100 );
+      setCacheSize( cacheSizeForFeatureCount( mLayer->featureCount() ) );
     }
 
     QgsFeature feat;

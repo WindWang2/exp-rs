@@ -73,8 +73,17 @@ void QgsInstallGridShiftFileDialog::installFromFile()
   const QString destFilePath = baseGridPath + '/' + mGridName;
   const QString destPath = QFileInfo( destFilePath ).absolutePath();
 
-  if ( !QDir( destPath ).exists() )
-    QDir().mkpath( destPath );
+  if ( !QDir( destPath ).exists() && !QDir().mkpath( destPath ) )
+  {
+    QMessageBox::critical( this, tr( "Install Grid File" ), tr( "Could not create the destination folder %1. Please check folder permissions and retry." ).arg( destPath ) );
+    return;
+  }
+
+  if ( QFile::exists( destFilePath ) )
+  {
+    QMessageBox::critical( this, tr( "Install Grid File" ), tr( "The destination file %1 already exists." ).arg( destFilePath ) );
+    return;
+  }
 
   if ( QFile::copy( gridFilePath, destFilePath ) )
   {

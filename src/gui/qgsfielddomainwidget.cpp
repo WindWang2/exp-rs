@@ -317,7 +317,7 @@ QVariant QgsCodedValueTableModel::headerData( int section, Qt::Orientation orien
 
 bool QgsCodedValueTableModel::insertRows( int row, int count, const QModelIndex &parent )
 {
-  if ( parent.isValid() )
+  if ( parent.isValid() || count <= 0 || row < 0 || row > mValues.count() )
     return false;
 
   beginInsertRows( QModelIndex(), row, row + count - 1 );
@@ -331,10 +331,7 @@ bool QgsCodedValueTableModel::insertRows( int row, int count, const QModelIndex 
 
 bool QgsCodedValueTableModel::removeRows( int row, int count, const QModelIndex &parent )
 {
-  if ( row < 0 || row >= mValues.count() )
-    return false;
-
-  if ( parent.isValid() )
+  if ( parent.isValid() || count <= 0 || row < 0 || row + count > mValues.count() )
     return false;
 
   for ( int i = row + count - 1; i >= row; --i )

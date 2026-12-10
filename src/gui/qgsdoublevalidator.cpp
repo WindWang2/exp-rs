@@ -137,16 +137,21 @@ double QgsDoubleValidator::toDouble( const QString &input )
 
 double QgsDoubleValidator::toDouble( const QString &input, bool *ok )
 {
-  double value = QLocale().toDouble( input, ok );
+  // ok is optional for callers — dereferencing a null one crashed in the
+  // fallback branches below
+  bool localOk = false;
+  bool *okPtr = ok ? ok : &localOk;
 
-  if ( !*ok )
+  double value = QLocale().toDouble( input, okPtr );
+
+  if ( !*okPtr )
   {
-    value = QLocale( QLocale::C ).toDouble( input, ok );
+    value = QLocale( QLocale::C ).toDouble( input, okPtr );
   }
   // Still non ok? Try without locale's group separator
-  if ( !*ok && !( QLocale().numberOptions() & QLocale::NumberOption::OmitGroupSeparator ) )
+  if ( !*okPtr && !( QLocale().numberOptions() & QLocale::NumberOption::OmitGroupSeparator ) )
   {
-    value = QLocale().toDouble( QString( input ).replace( QLocale().groupSeparator(), QString() ), ok );
+    value = QLocale().toDouble( QString( input ).replace( QLocale().groupSeparator(), QString() ), okPtr );
   }
   return value;
 }

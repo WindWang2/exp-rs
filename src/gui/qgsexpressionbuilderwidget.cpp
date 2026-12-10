@@ -1243,9 +1243,13 @@ void QgsExpressionBuilderWidget::importUserExpressions_pressed()
   QFile jsonFile( loadFileName );
 
   if ( !jsonFile.open( QFile::ReadOnly ) )
+  {
     QMessageBox::warning( this, tr( "Import User Expressions" ), tr( "Error while reading the expressions file." ) );
+    // without this return the import continued with an unopened file and
+    // raised a second, misleading error about the file contents
+    return;
+  }
 
-  QTextStream jsonStream( &jsonFile );
   QString jsonString = jsonFile.readAll();
   jsonFile.close();
 

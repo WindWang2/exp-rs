@@ -50,7 +50,8 @@ QgsProcessingToolboxModelNode::~QgsProcessingToolboxModelNode()
 
 QgsProcessingToolboxModelNode *QgsProcessingToolboxModelNode::takeChild( QgsProcessingToolboxModelNode *node )
 {
-  return mChildren.takeAt( mChildren.indexOf( node ) );
+  const int index = mChildren.indexOf( node );
+  return index >= 0 ? mChildren.takeAt( index ) : nullptr;
 }
 
 QgsProcessingToolboxModelGroupNode *QgsProcessingToolboxModelNode::getChildGroupNode( const QString &groupId )
@@ -184,11 +185,11 @@ void QgsProcessingToolboxModel::rebuild()
   }
 
 
-  if ( mRegistry && QgsApplication::processingRegistry() )
+  if ( mRegistry )
   {
     auto groupNode = std::make_unique<QgsProcessingToolboxModelParameterGroupNode>();
 
-    QList<QgsProcessingParameterType *> available = QgsApplication::processingRegistry()->parameterTypes();
+    QList<QgsProcessingParameterType *> available = mRegistry->parameterTypes();
 
     std::sort( available.begin(), available.end(), []( const QgsProcessingParameterType *a, const QgsProcessingParameterType *b ) -> bool {
       return QString::localeAwareCompare( a->name(), b->name() ) < 0;

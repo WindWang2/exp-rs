@@ -53,6 +53,11 @@ QList<QgsProjectStorage *> QgsProjectStorageRegistry::projectStorages() const
 
 void QgsProjectStorageRegistry::registerProjectStorage( QgsProjectStorage *storage )
 {
+  QgsProjectStorage *previousStorage = mBackends.value( storage->type(), nullptr );
+  if ( previousStorage == storage )
+    return;
+
+  delete previousStorage;
   mBackends.insert( storage->type(), storage );
 }
 

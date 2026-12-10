@@ -256,7 +256,6 @@ class GUI_EXPORT QgsModelDesignerDialog : public QMainWindow, public Ui::QgsMode
 
     QgsProcessingContextGenerator *mProcessingContextGenerator = nullptr;
 
-    QString mTitle;
 
     int mBlockRepaints = 0;
 

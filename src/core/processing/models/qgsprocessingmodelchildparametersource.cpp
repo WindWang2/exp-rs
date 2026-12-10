@@ -136,7 +136,16 @@ QVariant QgsProcessingModelChildParameterSource::toVariant() const
 
 bool QgsProcessingModelChildParameterSource::loadVariant( const QVariantMap &map )
 {
-  mSource = static_cast< Qgis::ProcessingModelChildParameterSource >( map.value( u"source"_s ).toInt() );
+  const int sourceValue = map.value( u"source"_s ).toInt();
+  if ( sourceValue < static_cast< int >( Qgis::ProcessingModelChildParameterSource::ModelParameter )
+       || sourceValue > static_cast< int >( Qgis::ProcessingModelChildParameterSource::ModelOutput ) )
+  {
+    mSource = Qgis::ProcessingModelChildParameterSource::StaticValue;
+    mStaticValue.clear();
+    return false;
+  }
+
+  mSource = static_cast< Qgis::ProcessingModelChildParameterSource >( sourceValue );
   switch ( mSource )
   {
     case Qgis::ProcessingModelChildParameterSource::ModelParameter:

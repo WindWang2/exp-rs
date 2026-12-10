@@ -1575,4 +1575,3 @@ class CORE_EXPORT QgsGeometryUtils
       double value1, double value2, int segments
     );
 };
-#include "qgsgeometryutils_base.h"

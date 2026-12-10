@@ -1282,13 +1282,13 @@ QHash<Qgis::RasterAttributeTableFieldUsage, QgsRasterAttributeTable::UsageInform
     QgsRasterAttributeTable::sUsageInformation
       .insert( Qgis::RasterAttributeTableFieldUsage::AlphaMin, { tr( "Alpha Color Minimum Value (0-255)" ), true, false, false, true, true, false, QList<QMetaType::Type>() << QMetaType::Type::Int } );
     QgsRasterAttributeTable::sUsageInformation
-      .insert( Qgis::RasterAttributeTableFieldUsage::RedMax, { tr( "Red Color Minimum Value (0-255)" ), true, false, false, true, true, false, QList<QMetaType::Type>() << QMetaType::Type::Int } );
+      .insert( Qgis::RasterAttributeTableFieldUsage::RedMax, { tr( "Red Color Maximum Value (0-255)" ), true, false, false, true, true, false, QList<QMetaType::Type>() << QMetaType::Type::Int } );
     QgsRasterAttributeTable::sUsageInformation
-      .insert( Qgis::RasterAttributeTableFieldUsage::GreenMax, { tr( "Green Color Minimum Value (0-255)" ), true, false, false, true, true, false, QList<QMetaType::Type>() << QMetaType::Type::Int } );
+      .insert( Qgis::RasterAttributeTableFieldUsage::GreenMax, { tr( "Green Color Maximum Value (0-255)" ), true, false, false, true, true, false, QList<QMetaType::Type>() << QMetaType::Type::Int } );
     QgsRasterAttributeTable::sUsageInformation
-      .insert( Qgis::RasterAttributeTableFieldUsage::BlueMax, { tr( "Blue Color Minimum Value (0-255)" ), true, false, false, true, true, false, QList<QMetaType::Type>() << QMetaType::Type::Int } );
+      .insert( Qgis::RasterAttributeTableFieldUsage::BlueMax, { tr( "Blue Color Maximum Value (0-255)" ), true, false, false, true, true, false, QList<QMetaType::Type>() << QMetaType::Type::Int } );
     QgsRasterAttributeTable::sUsageInformation
-      .insert( Qgis::RasterAttributeTableFieldUsage::AlphaMax, { tr( "Alpha Color Minimum Value (0-255)" ), true, false, false, true, true, false, QList<QMetaType::Type>() << QMetaType::Type::Int } );
+      .insert( Qgis::RasterAttributeTableFieldUsage::AlphaMax, { tr( "Alpha Color Maximum Value (0-255)" ), true, false, false, true, true, false, QList<QMetaType::Type>() << QMetaType::Type::Int } );
     // Unsupported!!
     QgsRasterAttributeTable::sUsageInformation
       .insert( Qgis::RasterAttributeTableFieldUsage::MaxCount, { tr( "Maximum GFU value(equals to GFU_AlphaMax+1 currently)" ), true, false, false, true, false, false, QList<QMetaType::Type>() << QMetaType::Type::Int } );
@@ -1522,7 +1522,7 @@ QgsGradientColorRamp QgsRasterAttributeTable::colorRamp( QStringList &labels, co
               stops.append( QgsGradientStop( offset, previousRamp.color2() ) );
 
               const QgsGradientColorRamp currentRamp { orderedRat.ramp( rowIdx ) };
-              // An additional stop is added if the colors are different or offsets are different by 1e-6 (offset varies from 0 to 1).
+              // An additional stop is added if the colors are different and the offsets are less than 1e-6 apart (offset varies from 0 to 1).
               if ( currentRamp.color1() != previousRamp.color2() && qgsDoubleNear( offset, prevOffset, 1e-6 ) )
               {
                 stops.append( QgsGradientStop( offset + std::numeric_limits<double>::epsilon(), currentRamp.color1() ) );

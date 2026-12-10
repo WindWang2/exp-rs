@@ -50,7 +50,7 @@ QgsLayoutElevationProfileWidget::QgsLayoutElevationProfileWidget( QgsLayoutItemE
   : QgsLayoutItemBaseWidget( nullptr, profile )
   , mProfile( profile )
   , mLayerTree( new QgsLayerTree() )
-  , mLayerTreeBridge( new QgsLayerTreeRegistryBridge( mLayerTree.get(), mProfile->layout() ? mProfile->layout()->project() : QgsProject::instance(), this ) )
+  , mLayerTreeBridge( new QgsLayerTreeRegistryBridge( mLayerTree.get(), mProfile && mProfile->layout() ? mProfile->layout()->project() : QgsProject::instance(), this ) )
 {
   Q_ASSERT( mProfile );
 
@@ -293,7 +293,7 @@ QgsLayoutElevationProfileWidget::QgsLayoutElevationProfileWidget( QgsLayoutItemE
     if ( !mProfile || mBlockChanges )
       return;
 
-    mProfile->beginCommand( tr( "Change Profile Chart Distance Minor Gridlines" ), QgsLayoutItem::UndoElevationProfileElevationMinorGridlines );
+    mProfile->beginCommand( tr( "Change Profile Chart Elevation Minor Gridlines" ), QgsLayoutItem::UndoElevationProfileElevationMinorGridlines );
     mProfile->plot()->yAxis().setGridIntervalMinor( value );
     mProfile->invalidateCache();
     mProfile->update();
@@ -666,6 +666,10 @@ void QgsLayoutElevationProfileWidget::copySettingsFromProfileCanvas( QgsElevatio
     mSubsectionsSymbolButton->setSymbol( subSectionsSymbol->clone() );
     mProfile->setSubsectionsSymbol( subSectionsSymbol->clone() );
   }
+  else
+  {
+    mProfile->setSubsectionsSymbol( nullptr );
+  }
 
   QList<QgsMapLayer *> canvasLayers = canvas->layers();
   mProfile->setLayers( canvasLayers );
@@ -846,7 +850,8 @@ void QgsLayoutElevationProfileWidget::updateItemSources()
     if ( QgsLayerTree::isLayer( node ) )
     {
       QgsMapLayer *layer = QgsLayerTree::toLayer( node )->layer();
-      if ( mLayerTree->findLayer( layer )->isVisible() )
+      QgsLayerTreeLayer *layerNode = layer ? mLayerTree->findLayer( layer ) : nullptr;
+      if ( layer && layerNode && layerNode->isVisible() )
       {
         layers << layer;
         sources << layer->profileSource();
@@ -855,7 +860,7 @@ void QgsLayoutElevationProfileWidget::updateItemSources()
     else if ( QgsLayerTree::isCustomNode( node ) && node->customProperty( u"source"_s ) == QgsElevationProfileLayerTreeView::CUSTOM_NODE_ELEVATION_PROFILE_SOURCE )
     {
       QgsLayerTreeCustomNode *customNode = QgsLayerTree::toCustomNode( node );
-      if ( mLayerTree->findCustomNode( customNode->nodeId() )->isVisible() )
+      if ( customNode->isVisible() )
       {
         if ( QgsAbstractProfileSource *customSource = QgsApplication::profileSourceRegistry()->findSourceById( customNode->nodeId() ) )
         {

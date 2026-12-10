@@ -288,6 +288,15 @@ bool QgsFeature::setAttribute( const QString &name, const QVariant &value )
   if ( fieldIdx == -1 )
     return false;
 
+  // the field index comes from the fields definition, which can be wider
+  // than the attribute store (e.g. after initAttributes with a smaller
+  // count) — validate against the store exactly like the int overload does
+  if ( fieldIdx >= d->attributes.size() )
+  {
+    QgsMessageLog::logMessage( QObject::tr( "Attribute index %1 out of bounds [0;%2]" ).arg( fieldIdx ).arg( d->attributes.size() ), QString(), Qgis::MessageLevel::Warning );
+    return false;
+  }
+
   d.detach();
   d->attributes[fieldIdx] = value;
   d->valid = true;
@@ -299,6 +308,13 @@ bool QgsFeature::deleteAttribute( const QString &name )
   int fieldIdx = fieldNameIndex( name );
   if ( fieldIdx == -1 )
     return false;
+
+  // same store-vs-fields mismatch as setAttribute( name, value )
+  if ( fieldIdx >= d->attributes.size() )
+  {
+    QgsMessageLog::logMessage( QObject::tr( "Attribute index %1 out of bounds [0;%2]" ).arg( fieldIdx ).arg( d->attributes.size() ), QString(), Qgis::MessageLevel::Warning );
+    return false;
+  }
 
   d.detach();
   d->attributes[fieldIdx].clear();

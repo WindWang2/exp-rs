@@ -44,8 +44,8 @@ class GUI_EXPORT QgsLoadRasterAttributeTableDialog : public QDialog, private Ui:
 
   public:
     /**
-     * Creates a new QgsCreateRasterAttributeTableDialog.
-     * \param rasterLayer the raster layer, must be suitable for creating a new raster attribute table
+     * Creates a new QgsLoadRasterAttributeTableDialog.
+     * \param rasterLayer the raster layer, must be suitable for loading a raster attribute table
      * \param parent optional parent
      */
     QgsLoadRasterAttributeTableDialog( QgsRasterLayer *rasterLayer, QWidget *parent = nullptr );

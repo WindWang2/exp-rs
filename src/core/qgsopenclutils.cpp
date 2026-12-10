@@ -756,7 +756,7 @@ cl::CommandQueue QgsOpenClUtils::commandQueue()
   // we need to use the legacy calls to C API instead of the 2.0
   // compatible C++ API.
   cl::Context context( QgsOpenClUtils::context() );
-  if ( QgsOpenClUtils::activePlatformVersion().toFloat() >= 200 )
+  if ( QgsOpenClUtils::activePlatformVersion().toFloat() >= 2.0f )
   {
     return cl::CommandQueue( context );
   }

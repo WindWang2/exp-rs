@@ -132,6 +132,11 @@ QgsQueryResultPanelWidget::QgsQueryResultPanelWidget( QWidget *parent, QgsAbstra
       try
       {
         std::unique_ptr<QgsVectorLayer> vlayer { mConnection->createSqlVectorLayer( sqlVectorLayerOptions() ) };
+        if ( !vlayer )
+        {
+          mMessageBar->pushCritical( tr( "Error opening filter dialog" ), tr( "The SQL layer could not be created." ) );
+          return;
+        }
         QgsQueryBuilder builder { vlayer.get() };
         if ( builder.exec() == QDialog::Accepted )
         {
@@ -533,8 +538,10 @@ void QgsQueryResultPanelWidget::copyResults( int fromRow, int toRow, int fromCol
 
   toRow = std::min( toRow, rowCount - 1 );
   toColumn = std::min( toColumn, columnCount - 1 );
+  if ( toRow < fromRow || toColumn < fromColumn )
+    return;
 
-  rowStrings.reserve( toRow - fromRow );
+  rowStrings.reserve( toRow - fromRow + 1 );
 
   // add titles first
   for ( int col = fromColumn; col <= toColumn; col++ )
@@ -558,7 +565,7 @@ void QgsQueryResultPanelWidget::copyResults( int fromRow, int toRow, int fromCol
   {
     const QString text = rowStrings.join( QLatin1Char( '\n' ) );
     QString html = u"<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.0 Transitional//EN\"><html><head><meta http-equiv=\"content-type\" content=\"text/html; charset=utf-8\"/></head><body><table border=\"1\"><tr><td>%1</td></tr></table></body></html>"_s
-                     .arg( text );
+                     .arg( text.toHtmlEscaped() );
     html.replace( "\t"_L1, "</td><td>"_L1 ).replace( "\n"_L1, "</td></tr><tr><td>"_L1 );
 
     QMimeData *mdata = new QMimeData();

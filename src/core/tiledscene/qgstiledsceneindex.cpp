@@ -44,6 +44,9 @@ QByteArray QgsAbstractTiledSceneIndex::retrieveContent( const QString &uri, QgsF
   if ( feedback && feedback->isCanceled() )
     return QByteArray();
 
+  if ( res.isEmpty() )
+    return res;
+
   locker.relock();
   mContentCache.insert( uri, new QByteArray( res ) );
   return res;

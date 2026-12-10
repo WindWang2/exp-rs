@@ -90,9 +90,6 @@ class CORE_EXPORT QgsMeshLayerLabelProvider : public QgsAbstractLabelProvider
   protected:
     //! initialization method - called from constructors
     void init();
-    //! Internal label drawing method
-    void drawLabelPrivate( pal::LabelPosition *label, QgsRenderContext &context, QgsPalLayerSettings &tmpLyr, Qgis::TextComponent drawType, double dpiRatio = 1.0 ) const;
-
   protected:
     //! Layer's labeling configuration
     QgsPalLayerSettings mSettings;

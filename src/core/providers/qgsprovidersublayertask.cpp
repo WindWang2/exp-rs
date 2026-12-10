@@ -29,6 +29,7 @@ QgsProviderSublayerTask::QgsProviderSublayerTask( const QString &uri, bool inclu
   : QgsTask( tr( "Retrieving layers" ), QgsTask::CanCancel | QgsTask::CancelWithoutPrompt | QgsTask::Silent )
   , mUri( uri )
   , mIncludeSystemTables( includeSystemTables )
+  , mFeedback( std::make_unique< QgsFeedback >() )
 {}
 
 QgsProviderSublayerTask::QgsProviderSublayerTask( const QString &uri, const QString &providerKey, bool includeSystemTables )
@@ -36,6 +37,7 @@ QgsProviderSublayerTask::QgsProviderSublayerTask( const QString &uri, const QStr
   , mUri( uri )
   , mProviderKey( providerKey )
   , mIncludeSystemTables( includeSystemTables )
+  , mFeedback( std::make_unique< QgsFeedback >() )
 {}
 
 QList<QgsProviderSublayerDetails> QgsProviderSublayerTask::results() const
@@ -48,8 +50,6 @@ QgsProviderSublayerTask::~QgsProviderSublayerTask() = default;
 
 bool QgsProviderSublayerTask::run()
 {
-  mFeedback = std::make_unique< QgsFeedback >();
-
   Qgis::SublayerQueryFlags flags = Qgis::SublayerQueryFlag::ResolveGeometryType | Qgis::SublayerQueryFlag::CountFeatures | Qgis::SublayerQueryFlag::OpenLayersToResolveDescriptions;
   if ( mIncludeSystemTables )
     flags |= Qgis::SublayerQueryFlag::IncludeSystemTables;

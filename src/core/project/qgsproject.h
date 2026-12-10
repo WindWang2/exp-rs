@@ -2609,6 +2609,9 @@ class CORE_EXPORT QgsProject : public QObject, public QgsExpressionContextGenera
 
     bool mDirty = false; // project has been modified since it has been read or saved
     int mDirtyBlockCount = 0;
+    // ANTIGRAVITY: write() suppresses writeProjectFile()'s compatibility
+    // completion signal while serializing temporary/compressed project stages.
+    bool mWriteProjectFileCompletionSuppressed = false;
 
     QgsPropertyCollection mDataDefinedServerProperties;
 

@@ -259,6 +259,11 @@ bool PluginHost::loadPythonPlugin(const QString &pluginDir)
 
 void PluginHost::unloadAll()
 {
+    // swarm-review W5-01: the pluginUnloaded signal is emitted only AFTER the
+    // iteration completes. Emitting inside the loop let a connected slot
+    // re-enter unloadAll() (or otherwise mutate m_plugins), invalidating the
+    // iterator the loop was still walking.
+    QStringList unloadedNames;
     for (auto it = m_plugins.begin(); it != m_plugins.end(); ++it) {
         if (it.value().loaded) {
             // swarm-review CORE-3: detach the table entry BEFORE the signal and
@@ -269,7 +274,7 @@ void PluginHost::unloadAll()
             // released memory.
             SicnuPluginInterface *instance = it.value().instance;
             QPluginLoader *loader = it.value().loader;
-            const QString &name = it.key();
+            const QString name = it.key();
             it.value().instance = nullptr;
             it.value().loader = nullptr;
             it.value().loaded = false;
@@ -281,7 +286,7 @@ void PluginHost::unloadAll()
                 loader->unload();
                 delete loader;
             }
-            emit pluginUnloaded(name);
+            unloadedNames.append(name);
         }
     }
 #if defined( SICNU_EMBED_PYTHON ) && SICNU_EMBED_PYTHON
@@ -290,6 +295,9 @@ void PluginHost::unloadAll()
     }
 #endif
     m_plugins.clear();
+    for (const QString &name : unloadedNames) {
+        emit pluginUnloaded(name);
+    }
 }
 
 QStringList PluginHost::loadedPlugins() const

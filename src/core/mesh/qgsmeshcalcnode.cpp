@@ -247,7 +247,7 @@ bool QgsMeshCalcNode::calculate( const QgsMeshCalcUtils &dsu, QgsMeshMemoryDatas
     {
       case opIF:
         // Evaluate boolean condition
-        if ( !mCondition->calculate( dsu, condition ) )
+        if ( !mCondition || !mCondition->calculate( dsu, condition ) )
         {
           // invalid boolean condition
           return false;
@@ -359,7 +359,7 @@ bool QgsMeshCalcNode::isNonTemporal() const
   switch ( mOperator )
   {
     case QgsMeshCalcNode::opIF:
-      return ( mLeft && mLeft->isNonTemporal() ) && ( mRight && mRight->isNonTemporal() && mCondition->isNonTemporal() );
+      return ( mLeft && mLeft->isNonTemporal() ) && ( mRight && mRight->isNonTemporal() ) && ( mCondition && mCondition->isNonTemporal() );
       break;
     case QgsMeshCalcNode::opPLUS:
     case QgsMeshCalcNode::opMINUS:

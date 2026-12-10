@@ -79,10 +79,14 @@ QVariantMap QgsFilterAlgorithmConfigurationWidget::configuration() const
 
   for ( int i = 0; i < mOutputExpressionWidget->rowCount(); ++i )
   {
+    const QTableWidgetItem *nameItem = mOutputExpressionWidget->item( i, 0 );
+    const QgsExpressionLineEdit *expressionEdit = qobject_cast<QgsExpressionLineEdit *>( mOutputExpressionWidget->cellWidget( i, 1 ) );
+    const QCheckBox *isModelOutput = qobject_cast<QCheckBox *>( mOutputExpressionWidget->cellWidget( i, 2 ) );
+
     QVariantMap output;
-    output.insert( u"name"_s, mOutputExpressionWidget->item( i, 0 )->text() );
-    output.insert( u"expression"_s, qobject_cast<QgsExpressionLineEdit *>( mOutputExpressionWidget->cellWidget( i, 1 ) )->expression() );
-    output.insert( u"isModelOutput"_s, qobject_cast<QCheckBox *>( mOutputExpressionWidget->cellWidget( i, 2 ) )->isChecked() );
+    output.insert( u"name"_s, nameItem ? nameItem->text() : QString() );
+    output.insert( u"expression"_s, expressionEdit ? expressionEdit->expression() : QString() );
+    output.insert( u"isModelOutput"_s, isModelOutput && isModelOutput->isChecked() );
     outputs.append( output );
   }
 
@@ -213,9 +217,12 @@ QVariantMap QgsConditionalBranchAlgorithmConfigurationWidget::configuration() co
 
   for ( int i = 0; i < mConditionExpressionWidget->rowCount(); ++i )
   {
+    const QTableWidgetItem *nameItem = mConditionExpressionWidget->item( i, 0 );
+    const QgsExpressionLineEdit *expressionEdit = qobject_cast<QgsExpressionLineEdit *>( mConditionExpressionWidget->cellWidget( i, 1 ) );
+
     QVariantMap output;
-    output.insert( u"name"_s, mConditionExpressionWidget->item( i, 0 )->text() );
-    output.insert( u"expression"_s, qobject_cast<QgsExpressionLineEdit *>( mConditionExpressionWidget->cellWidget( i, 1 ) )->expression() );
+    output.insert( u"name"_s, nameItem ? nameItem->text() : QString() );
+    output.insert( u"expression"_s, expressionEdit ? expressionEdit->expression() : QString() );
     outputs.append( output );
   }
 

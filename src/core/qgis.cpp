@@ -512,7 +512,8 @@ int qgsVariantCompare( const QVariant &lhs, const QVariant &rhs, bool strictType
         const QList<QVariant> &lhsl = lhs.toList();
         const QList<QVariant> &rhsl = rhs.toList();
 
-        int i, n = std::min( lhsl.size(), rhsl.size() );
+        qsizetype i = 0;
+        const qsizetype n = std::min( lhsl.size(), rhsl.size() );
         for ( i = 0; i < n && lhsl[i].userType() == rhsl[i].userType() && qgsVariantCompare( lhsl[i], rhsl[i] ) == 0; i++ )
           ;
 
@@ -531,7 +532,8 @@ int qgsVariantCompare( const QVariant &lhs, const QVariant &rhs, bool strictType
         const QStringList &lhsl = lhs.toStringList();
         const QStringList &rhsl = rhs.toStringList();
 
-        int i, n = std::min( lhsl.size(), rhsl.size() );
+        qsizetype i = 0;
+        const qsizetype n = std::min( lhsl.size(), rhsl.size() );
         for ( i = 0; i < n && lhsl[i] == rhsl[i]; i++ )
           ;
 

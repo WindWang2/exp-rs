@@ -408,7 +408,8 @@ void QgsProjectionSelectionTreeWidget::lstCoordinateSystemsSelectionChanged( con
     // Not a CRS
     teProjection->clear();
     lstRecent->clearSelection();
-    emit hasValidSelectionChanged( false );
+    if ( !mBlockSignals )
+      emit hasValidSelectionChanged( false );
   }
 }
 

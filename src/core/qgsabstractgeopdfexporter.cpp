@@ -719,13 +719,6 @@ QString QgsAbstractGeospatialPdfExporter::createCompositionXml( const QList<Comp
     layerTree.appendChild( node->toElement( doc ) );
   }
 
-  // filter out groups which don't have any content
-  layerTreeGroupOrder.erase(
-    std::remove_if( layerTreeGroupOrder.begin(), layerTreeGroupOrder.end(), [&details]( const QString &group ) { return details.customLayerTreeGroups.key( group ).isEmpty(); } ),
-    layerTreeGroupOrder.end()
-  );
-
-
   // then top-level layers
   sortTreeNodeList( rootLayers, details.layerOrder );
 

@@ -116,8 +116,8 @@ QgsOwsConnection::QgsOwsConnection( const QString &service, const QString &connN
   if ( !authcfg.isEmpty() )
   {
     mUri.setAuthConfigId( authcfg );
+    mConnectionInfo.append( ",authcfg=" + authcfg );
   }
-  mConnectionInfo.append( ",authcfg=" + authcfg );
 
   QgsHttpHeaders httpHeaders( settingsHeaders->value( { mService.toLower(), mConnName } ) );
   mUri.setHttpHeaders( httpHeaders );

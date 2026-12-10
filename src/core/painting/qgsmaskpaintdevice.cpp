@@ -53,7 +53,7 @@ void QgsMaskPaintEngine::drawPolygon( const QPointF *points, int numPoints, QPai
   for ( int i = 0; i < numPoints; ++i )
     polygon << points[i];
 
-  const QTransform transform = painter()->transform();
+  const QTransform transform = painter()->combinedTransform();
   mMaskPainterPath.addPolygon( transform.map( polygon ) );
 }
 

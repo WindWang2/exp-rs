@@ -112,7 +112,7 @@ void QgsMapToolCaptureRubberBand::movePoint( const QgsPoint &point )
 
 void QgsMapToolCaptureRubberBand::movePoint( int index, const QgsPoint &point )
 {
-  if ( mPoints.size() > 0 && mPoints.size() > index )
+  if ( index >= 0 && mPoints.size() > index )
     mPoints[index] = point;
 
   updateCurve();
@@ -153,7 +153,7 @@ QgsPoint QgsMapToolCaptureRubberBand::lastPoint() const
 
 QgsPoint QgsMapToolCaptureRubberBand::pointFromEnd( int posFromEnd ) const
 {
-  if ( posFromEnd < mPoints.size() )
+  if ( posFromEnd >= 0 && posFromEnd < mPoints.size() )
     return mPoints.at( mPoints.size() - 1 - posFromEnd );
   else
     return QgsPoint();

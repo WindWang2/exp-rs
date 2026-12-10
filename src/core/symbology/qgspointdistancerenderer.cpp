@@ -334,6 +334,7 @@ void QgsPointDistanceRenderer::startRender( QgsRenderContext &context, const Qgs
   mClusteredGroups.clear();
   mGroupIndex.clear();
   mGroupLocations.clear();
+  delete mSpatialIndex;
   mSpatialIndex = new QgsSpatialIndex;
 
   if ( mLabelAttributeName.isEmpty() )

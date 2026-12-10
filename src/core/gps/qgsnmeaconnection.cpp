@@ -92,7 +92,7 @@ void QgsNmeaConnection::processStringBuffer()
   int endSentenceIndex = 0;
   int dollarIndex;
 
-  while ( ( endSentenceIndex = mStringBuffer.indexOf( "\r\n"_L1 ) ) && endSentenceIndex != -1 )
+  while ( ( endSentenceIndex = mStringBuffer.indexOf( "\r\n"_L1 ) ) != -1 )
   {
     endSentenceIndex = mStringBuffer.indexOf( "\r\n"_L1 );
 

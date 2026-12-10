@@ -658,6 +658,11 @@ bool QgsLayoutModel::reorderItemUp( QgsLayoutItem *item )
     return false;
   }
 
+  if ( mItemsInScene.isEmpty() )
+  {
+    return false;
+  }
+
   if ( mItemsInScene.at( 0 ) == item )
   {
     //item is already topmost item present in scene, nothing to do
@@ -704,6 +709,11 @@ bool QgsLayoutModel::reorderItemUp( QgsLayoutItem *item )
 bool QgsLayoutModel::reorderItemDown( QgsLayoutItem *item )
 {
   if ( !item )
+  {
+    return false;
+  }
+
+  if ( mItemsInScene.isEmpty() )
   {
     return false;
   }

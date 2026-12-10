@@ -15,6 +15,7 @@
 
 #include "qgsinterpolatedlinerenderer.h"
 
+#include <cmath>
 #include <memory>
 
 #include "qgscolorutils.h"
@@ -64,9 +65,12 @@ void QgsInterpolatedLineRenderer::renderInDeviceCoordinates( double valueColor1,
   QgsScopedQPainterState painterState( painter );
   context.setPainterFlagsUsingContext( painter );
 
-  QPointF dir = p2 - p1;
-  double length = sqrt( pow( dir.x(), 2 ) + pow( dir.y(), 2 ) );
-  QPointF diru = dir / length;
+  const QPointF dir = p2 - p1;
+  const double length = sqrt( pow( dir.x(), 2 ) + pow( dir.y(), 2 ) );
+  if ( length <= 0.0 || !std::isfinite( length ) )
+    return;
+
+  const QPointF diru = dir / length;
   QPointF orthu = QPointF( -diru.y(), diru.x() );
 
   QList<double> breakValues;
@@ -97,7 +101,7 @@ void QgsInterpolatedLineRenderer::renderInDeviceCoordinates( double valueColor1,
     double width1 = mStrokeWidth.strokeWidth( valueWidth1 );
     double width2 = mStrokeWidth.strokeWidth( valueWidth2 );
 
-    if ( !std::isnan( width1 ) && !std::isnan( width2 ) ) // the two widths on extremity are not out of range and ignored
+    if ( !std::isnan( width1 ) || !std::isnan( width2 ) ) // at least one width on an extremity is not out of range and ignored
     {
       //Draw line cap
       QBrush brush( Qt::SolidPattern );

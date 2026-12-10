@@ -89,7 +89,7 @@ QgsMessageBar::QgsMessageBar( QWidget *parent )
   connect( mActionCloseAll, &QAction::triggered, this, &QgsMessageBar::clearWidgets );
 
   mCloseBtn = new QToolButton( this );
-  mCloseMenu->setObjectName( u"mCloseMenu"_s );
+  mCloseBtn->setObjectName( u"mCloseBtn"_s );
   mCloseBtn->setToolTip( tr( "Close" ) );
   mCloseBtn->setMinimumWidth( QgsGuiUtils::scaleIconSize( 44 ) );
   mCloseBtn->setStyleSheet(
@@ -368,6 +368,8 @@ void QgsMessageBar::pushMessage( const QString &title, const QString &text, cons
   showMoreButton->setSizePolicy( QSizePolicy::Maximum, QSizePolicy::Preferred );
   showMoreButton->addAction( act );
   showMoreButton->setDefaultAction( act );
+  mv->setParent( showMoreButton );
+  mv->setAttribute( Qt::WA_DeleteOnClose );
   connect( showMoreButton, &QToolButton::triggered, mv, &QDialog::exec );
   connect( showMoreButton, &QToolButton::triggered, showMoreButton, &QObject::deleteLater );
 

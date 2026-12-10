@@ -91,6 +91,7 @@
 #include <QObject>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QScopedValueRollback>
 #include <QStandardPaths>
 #include <QString>
 #include <QTemporaryFile>
@@ -103,10 +104,13 @@
 
 using namespace Qt::StringLiterals;
 
-#ifdef _MSC_VER
+// ANTIGRAVITY: fsync() uses the Windows CRT name on every Windows toolchain,
+// including MinGW; guarding <io.h> with MSVC-only macros left MinGW builds
+// without the declaration.
+#ifdef Q_OS_WIN
 #include <sys/utime.h>
 #include <io.h>
-#include <fcntl.h> // O_RDONLY — the durable-rename fsync path (ADR 0129) uses it on MSVC too
+#include <fcntl.h> // O_RDONLY — the durable-rename fsync path (ADR 0129) uses it on Windows too
 #else
 #include <utime.h>
 #include <unistd.h>
@@ -3024,7 +3028,7 @@ void QgsProject::onMapLayersAdded( const QList<QgsMapLayer *> &layers )
   for ( QgsMapLayer *layer : constLayers )
   {
     if ( !layer->isValid() )
-      return;
+      continue;
 
     if ( QgsVectorLayer *vlayer = qobject_cast<QgsVectorLayer *>( layer ) )
     {
@@ -3206,6 +3210,11 @@ bool QgsProject::write( const QString &filename )
 bool QgsProject::write()
 {
   QGIS_PROTECT_QOBJECT_THREAD_ACCESS
+
+  // ANTIGRAVITY: writeProjectFile() keeps the upstream direct-call contract
+  // (dirty reset + projectSaved), but write() must publish completion only
+  // after zip/storage/auxiliary outputs are durable.
+  const QScopedValueRollback<bool> suppressIntermediateCompletion( mWriteProjectFileCompletionSuppressed, true );
 
   mProjectScope.reset();
   if ( QgsProjectStorage *storage = projectStorage() )
@@ -3624,7 +3633,7 @@ bool QgsProject::writeProjectFile( const QString &filename )
     utime( backupFile.fileName().toUtf8().constData(), &tb );
   }
 
-  // Crash-safe atomic save (Workspace Governance 3.0): the document is written
+  // ANTIGRAVITY: crash-safe atomic save (Workspace Governance 3.0): the document is written
   // to a temporary file in the TARGET's directory, flushed + fsync'd, then
   // atomically renamed over the target. A crash mid-save therefore leaves
   // either the previous file or the complete new file — never a truncated one.
@@ -3646,11 +3655,22 @@ bool QgsProject::writeProjectFile( const QString &filename )
     // Keep the explicit durability gate before publishing the temporary file.
     if ( ok )
     {
+      const int fd = saveFile.handle();
+      if ( fd >= 0 )
+      {
 #ifdef Q_OS_WIN
-      ok = ::_commit( saveFile.handle() ) == 0;
+        ok = ::_commit( fd ) == 0;
 #else
-      ok = ::fsync( saveFile.handle() ) == 0;
+        ok = ::fsync( fd ) == 0;
 #endif
+      }
+      else
+      {
+        // A negative QSaveFile handle means no valid file descriptor exists;
+        // passing it to fsync/_commit is undefined behaviour rather than a
+        // harmless EBADF on every C runtime.
+        ok = false;
+      }
     }
   }
 
@@ -3688,6 +3708,16 @@ bool QgsProject::writeProjectFile( const QString &filename )
     )
                 .arg( projectFile.fileName() ) );
     return false;
+  }
+
+  // ANTIGRAVITY: preserve the upstream writeProjectFile() contract for
+  // direct callers. QgsProject::write() suppresses this intermediate
+  // completion and emits projectSaved only after the final project artifact
+  // and auxiliary outputs have all been written.
+  if ( !mWriteProjectFileCompletionSuppressed )
+  {
+    setDirty( false );
+    emit projectSaved();
   }
 
   return true;

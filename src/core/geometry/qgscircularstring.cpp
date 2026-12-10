@@ -1174,7 +1174,7 @@ void QgsCircularString::transform( const QTransform &t, double zTranslate, doubl
   }
 }
 
-void arcTo( QPainterPath &path, QPointF pt1, QPointF pt2, QPointF pt3 )
+static void arcTo( QPainterPath &path, QPointF pt1, QPointF pt2, QPointF pt3 )
 {
   double centerX, centerY, radius;
   QgsGeometryUtils::circleCenterRadius( QgsPoint( pt1.x(), pt1.y() ), QgsPoint( pt2.x(), pt2.y() ), QgsPoint( pt3.x(), pt3.y() ), radius, centerX, centerY );
@@ -1734,10 +1734,6 @@ double QgsCircularString::distanceBetweenVertices( QgsVertexId fromVertex, QgsVe
         // Calculate arc length from vertex 1 to vertex 2
         return QgsGeometryUtilsBase::calculateArcLength( centerX, centerY, radius, x1, y1, x2, y2, x3, y3, 1, 2 );
       }
-      else if ( fromVertexNumber == i + 1 && toVertexNumber == i + 1 )
-      {
-        return 0.0; // Same point
-      }
     }
 
     // Handle cases where vertices span multiple segments
@@ -1798,6 +1794,7 @@ QgsCircularString *QgsCircularString::reversed() const
   }
 
   copy->mSummedUpArea = -mSummedUpArea;
+  copy->mSummedUpArea3D = -mSummedUpArea3D;
   return copy;
 }
 

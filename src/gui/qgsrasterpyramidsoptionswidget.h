@@ -89,4 +89,4 @@ class GUI_EXPORT QgsRasterPyramidsOptionsWidget : public QWidget, private Ui::Qg
 
 // clazy:excludeall=qstring-allocations
 
-#endif // QGSRASTERLAYERSAVEASDIALOG_H
+#endif // QGSRASTERPYRAMIDSOPTIONSWIDGET_H

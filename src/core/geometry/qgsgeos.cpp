@@ -15,6 +15,7 @@ email                : marco.hugentobler at sourcepole dot com
 
 #include "qgsgeos.h"
 
+#include <cmath>
 #include <cstdio>
 #include <limits>
 #include <memory>
@@ -577,7 +578,7 @@ static bool isZVerticalLine( const QgsAbstractGeometry *geom, double tolerance =
 double QgsGeos::distance( const QgsAbstractGeometry *geom, QString *errorMsg ) const
 {
   double distance = -1.0;
-  if ( !mGeos )
+  if ( !mGeos || !geom )
   {
     return distance;
   }
@@ -685,7 +686,7 @@ bool QgsGeos::distanceWithin( const QgsAbstractGeometry *geom, double maxdist, Q
   // TODO: optimize implementation of this function to early-exit if
   // any part of othergeosGeom is found to be within the given
   // distance
-  double distance;
+  double distance = std::numeric_limits<double>::max();
 
   GEOSContextHandle_t context = QgsGeosContext::get();
   try
@@ -1164,7 +1165,7 @@ bool QgsGeos::topologicalTestPointsSplit( const GEOSGeometry *splitLine, QgsPoin
       }
     }
   }
-  CATCH_GEOS_WITH_ERRMSG( true )
+  CATCH_GEOS_WITH_ERRMSG( false )
 
   return true;
 }
@@ -1208,10 +1209,7 @@ geos::unique_ptr QgsGeos::linePointDifference( GEOSGeometry *GEOSsplitPoint ) co
     else if ( qgsgeometry_cast<QgsPoint *>( splitGeom.get() ) )
     {
       splitPoints = std::make_unique< QgsMultiPoint >();
-      if ( qgsgeometry_cast<QgsPoint *>( splitGeom.get() ) )
-      {
-        splitPoints->addGeometry( qgis::down_cast<QgsPoint *>( splitGeom.release() ) );
-      }
+      splitPoints->addGeometry( qgis::down_cast<QgsPoint *>( splitGeom.release() ) );
     }
   }
 
@@ -1432,7 +1430,8 @@ QgsGeometryEngine::EngineOperationResult QgsGeos::splitPolygonGeometry( const GE
 
   size_t i;
   for ( i = 0; i < testedGeometries.size() && GEOSisValid_r( context, testedGeometries[i].get() ); ++i )
-    ;
+  {
+  }
 
   if ( i < testedGeometries.size() )
   {
@@ -2272,16 +2271,12 @@ Qgis::CoverageValidityResult QgsGeos::validateCoverage( double gapWidth, std::un
   GEOSContextHandle_t context = QgsGeosContext::get();
   try
   {
-    GEOSGeometry *invalidEdgesGeos = nullptr;
-    const int result = GEOSCoverageIsValid_r( context, mGeos.get(), gapWidth, invalidEdges ? &invalidEdgesGeos : nullptr );
+    GEOSGeometry *invalidEdgesGeosRaw = nullptr;
+    const int result = GEOSCoverageIsValid_r( context, mGeos.get(), gapWidth, invalidEdges ? &invalidEdgesGeosRaw : nullptr );
+    geos::unique_ptr invalidEdgesGeos( invalidEdgesGeosRaw );
     if ( invalidEdges && invalidEdgesGeos )
     {
-      *invalidEdges = fromGeos( invalidEdgesGeos );
-    }
-    if ( invalidEdgesGeos )
-    {
-      GEOSGeom_destroy_r( context, invalidEdgesGeos );
-      invalidEdgesGeos = nullptr;
+      *invalidEdges = fromGeos( invalidEdgesGeos.get() );
     }
 
     switch ( result )
@@ -3893,24 +3888,27 @@ int QgsGeos::geomDigits( const GEOSGeometry *geom )
     return -1;
 
   unsigned int nCoords = 0;
-  if ( !GEOSCoordSeq_getSize_r( context, bBoxCoordSeq, &nCoords ) )
+  if ( !GEOSCoordSeq_getSize_r( context, bBoxCoordSeq, &nCoords ) || nCoords < 2 )
     return -1;
 
   int maxDigits = -1;
   for ( unsigned int i = 0; i < nCoords - 1; ++i )
   {
-    double t;
-    GEOSCoordSeq_getX_r( context, bBoxCoordSeq, i, &t );
+    double t = 0.0;
+    int digits = 0;
+    if ( GEOSCoordSeq_getX_r( context, bBoxCoordSeq, i, &t ) && std::isfinite( t ) && t != 0.0 )
+    {
+      digits = std::ceil( std::log10( std::fabs( t ) ) );
+      if ( digits > maxDigits )
+        maxDigits = digits;
+    }
 
-    int digits;
-    digits = std::ceil( std::log10( std::fabs( t ) ) );
-    if ( digits > maxDigits )
-      maxDigits = digits;
-
-    GEOSCoordSeq_getY_r( context, bBoxCoordSeq, i, &t );
-    digits = std::ceil( std::log10( std::fabs( t ) ) );
-    if ( digits > maxDigits )
-      maxDigits = digits;
+    if ( GEOSCoordSeq_getY_r( context, bBoxCoordSeq, i, &t ) && std::isfinite( t ) && t != 0.0 )
+    {
+      digits = std::ceil( std::log10( std::fabs( t ) ) );
+      if ( digits > maxDigits )
+        maxDigits = digits;
+    }
   }
 
   return maxDigits;

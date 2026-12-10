@@ -203,7 +203,7 @@ void QgsHistogramDiagram::renderDiagram( const QgsFeature &feature, QgsRenderCon
 
   QList<double>::const_iterator valIt = values.constBegin();
   QList< QColor >::const_iterator colIt = s.categoryColors.constBegin();
-  for ( ; valIt != values.constEnd(); ++valIt, ++colIt )
+  for ( ; valIt != values.constEnd() && colIt != s.categoryColors.constEnd(); ++valIt, ++colIt )
   {
     double length = sizePainterUnits( *valIt * mScaleFactor, s, c );
 

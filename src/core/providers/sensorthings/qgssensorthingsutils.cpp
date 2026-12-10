@@ -132,6 +132,7 @@ QString QgsSensorThingsExpansionDefinition::toString() const
   if ( !mFilter.trimmed().isEmpty() )
   {
     QString escapedFilter = mFilter;
+    escapedFilter.replace( '\\', "\\backslash"_L1 );
     escapedFilter.replace( ':', "\\colon"_L1 );
     parts.append( u"filter=%1"_s.arg( escapedFilter ) );
   }
@@ -173,6 +174,7 @@ QgsSensorThingsExpansionDefinition QgsSensorThingsExpansionDefinition::fromStrin
     {
       QString filter = filterMatch.captured( 1 );
       filter.replace( "\\colon"_L1, ":"_L1 );
+      filter.replace( "\\backslash"_L1, "\\"_L1 );
       definition.setFilter( filter );
       continue;
     }

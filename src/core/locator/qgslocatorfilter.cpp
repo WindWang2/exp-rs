@@ -88,15 +88,15 @@ QString QgsLocatorFilter::activePrefix() const
   // do not change this to isEmpty!
   // if any issue with an in-built locator filter
   // do not forget to add it in QgsLocator::CORE_FILTERS
-  if ( mActivePrefifx.isNull() )
+  if ( mActivePrefix.isNull() )
     return prefix();
   else
-    return mActivePrefifx;
+    return mActivePrefix;
 }
 
 void QgsLocatorFilter::setActivePrefix( const QString &activePrefix )
 {
-  mActivePrefifx = activePrefix;
+  mActivePrefix = activePrefix;
 }
 
 void QgsLocatorFilter::logMessage( const QString &message, Qgis::MessageLevel level )

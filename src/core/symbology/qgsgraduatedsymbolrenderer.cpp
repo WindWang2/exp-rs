@@ -275,7 +275,7 @@ bool QgsGraduatedSymbolRenderer::updateRangeUpperValue( int rangeIndex, double v
   QgsClassificationMethod::ClassPosition pos = QgsClassificationMethod::Inner;
   if ( rangeIndex == 0 )
     pos = QgsClassificationMethod::LowerBound;
-  else if ( rangeIndex == mRanges.count() )
+  else if ( rangeIndex == mRanges.count() - 1 )
     pos = QgsClassificationMethod::UpperBound;
 
   bool isDefaultLabel = mClassificationMethod->labelForRange( range, pos ) == range.label();
@@ -295,7 +295,7 @@ bool QgsGraduatedSymbolRenderer::updateRangeLowerValue( int rangeIndex, double v
   QgsClassificationMethod::ClassPosition pos = QgsClassificationMethod::Inner;
   if ( rangeIndex == 0 )
     pos = QgsClassificationMethod::LowerBound;
-  else if ( rangeIndex == mRanges.count() )
+  else if ( rangeIndex == mRanges.count() - 1 )
     pos = QgsClassificationMethod::UpperBound;
 
   bool isDefaultLabel = mClassificationMethod->labelForRange( range, pos ) == range.label();
@@ -800,7 +800,9 @@ QgsLegendSymbolList QgsGraduatedSymbolRenderer::legendSymbolItems() const
     QgsProperty ddSize;
     for ( const QgsRendererRange &range : mRanges )
     {
-      const QgsMarkerSymbol *symbol = static_cast<const QgsMarkerSymbol *>( range.symbol() );
+      const QgsMarkerSymbol *symbol = dynamic_cast<const QgsMarkerSymbol *>( range.symbol() );
+      if ( !symbol )
+        return baseLegendSymbolItems();
       if ( ddSize )
       {
         QgsProperty sSize( symbol->dataDefinedSize() );

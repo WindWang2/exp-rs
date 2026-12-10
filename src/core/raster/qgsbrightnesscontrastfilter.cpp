@@ -226,7 +226,7 @@ void QgsBrightnessContrastFilter::readXml( const QDomElement &filterElem )
     return;
   }
 
-  mBrightness = filterElem.attribute( u"brightness"_s, u"0"_s ).toInt();
-  mContrast = filterElem.attribute( u"contrast"_s, u"0"_s ).toInt();
-  mGamma = filterElem.attribute( u"gamma"_s, u"1"_s ).toDouble();
+  setBrightness( filterElem.attribute( u"brightness"_s, u"0"_s ).toInt() );
+  setContrast( filterElem.attribute( u"contrast"_s, u"0"_s ).toInt() );
+  setGamma( filterElem.attribute( u"gamma"_s, u"1"_s ).toDouble() );
 }

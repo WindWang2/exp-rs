@@ -99,7 +99,7 @@ QString QgsValueMapSearchWidgetWrapper::createExpression( QgsSearchWidgetWrapper
     return fieldName + " IS NOT NULL";
 
   //if deselect value, always pass
-  if ( mComboBox->currentIndex() == 0 )
+  if ( !mComboBox || mComboBox->currentIndex() == 0 )
     return QString();
 
   const QString currentKey = mComboBox->currentData().toString();

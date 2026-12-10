@@ -371,12 +371,6 @@ class CORE_EXPORT QgsLayoutItemAttributeTable : public QgsLayoutTable
     };
 
     /**
-     * Returns a list of attribute indices corresponding to displayed fields in the table.
-     * \note kept for compatibility with 2.0 api only
-     */
-    QList<int> fieldsToDisplay() const;
-
-    /**
      * Restores a field alias map from a pre 2.4 format project file format
      * \param map QMap of integers to strings, where the string is the alias to use for the
      * corresponding field, and the integer is the field index from the vector layer

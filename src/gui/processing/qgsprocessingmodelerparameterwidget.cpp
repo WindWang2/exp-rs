@@ -438,7 +438,8 @@ void QgsProcessingModelerParameterWidget::populateSources( const QStringList &co
     switch ( source.source() )
     {
       case Qgis::ProcessingModelChildParameterSource::ModelParameter:
-        mModelInputCombo->addItem( mModel->parameterDefinition( source.parameterName() )->description(), source.parameterName() );
+        if ( const QgsProcessingParameterDefinition *definition = mModel->parameterDefinition( source.parameterName() ) )
+          mModelInputCombo->addItem( definition->description(), source.parameterName() );
         break;
 
       case Qgis::ProcessingModelChildParameterSource::ChildOutput:
@@ -449,10 +450,13 @@ void QgsProcessingModelerParameterWidget::populateSources( const QStringList &co
         const QgsProcessingModelChildAlgorithm &alg = mModel->childAlgorithm( source.outputChildId() );
         if ( !alg.algorithm() )
           continue;
-        const QString outputDescription = alg.algorithm()->outputDefinition( source.outputName() )->description();
-        const QString childDescription = alg.description();
+        if ( const QgsProcessingOutputDefinition *outputDefinition = alg.algorithm()->outputDefinition( source.outputName() ) )
+        {
+          const QString outputDescription = outputDefinition->description();
+          const QString childDescription = alg.description();
 
-        mChildOutputCombo->addItem( tr( "“%1” from algorithm “%2”" ).arg( outputDescription, childDescription ), QStringList() << source.outputChildId() << source.outputName() );
+          mChildOutputCombo->addItem( tr( "“%1” from algorithm “%2”" ).arg( outputDescription, childDescription ), QStringList() << source.outputChildId() << source.outputName() );
+        }
         break;
       }
 

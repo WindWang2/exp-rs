@@ -107,7 +107,9 @@ void QgsSourceFieldsProperties::loadRows()
   mFieldsList->resizeColumnsToContents();
   connect( mFieldsList, &QTableWidget::cellChanged, this, &QgsSourceFieldsProperties::attributesListCellChanged );
 
-  connect( mFieldsList, &QTableWidget::cellPressed, this, &QgsSourceFieldsProperties::attributesListCellPressed );
+  // loadRows() runs repeatedly (init, attribute added/removed, ...) -- without
+  // UniqueConnection each call would stack another cellPressed connection
+  connect( mFieldsList, &QTableWidget::cellPressed, this, &QgsSourceFieldsProperties::attributesListCellPressed, Qt::UniqueConnection );
 
   updateButtons();
   updateFieldRenamingStatus();
@@ -171,7 +173,7 @@ void QgsSourceFieldsProperties::attributeAdded( int idx )
     switch ( mLayer->fields().fieldOrigin( idx ) )
     {
       case Qgis::FieldOrigin::Expression:
-        if ( i == 7 )
+        if ( i == AttrCommentCol )
           continue;
         mFieldsList->item( row, i )->setBackground( expressionColor );
         break;

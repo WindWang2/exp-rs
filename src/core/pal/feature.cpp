@@ -415,7 +415,8 @@ std::size_t FeaturePart::createCandidatesOverPoint( double x, double y, std::vec
 
 std::unique_ptr<LabelPosition> FeaturePart::createCandidatePointOnSurface( PointSet *mapShape )
 {
-  double px, py;
+  double px = 0;
+  double py = 0;
   try
   {
     GEOSContextHandle_t geosctxt = QgsGeosContext::get();
@@ -423,11 +424,14 @@ std::unique_ptr<LabelPosition> FeaturePart::createCandidatePointOnSurface( Point
     if ( pointGeom )
     {
       const GEOSCoordSequence *coordSeq = GEOSGeom_getCoordSeq_r( geosctxt, pointGeom.get() );
-      unsigned int nPoints = 0;
-      GEOSCoordSeq_getSize_r( geosctxt, coordSeq, &nPoints );
-      if ( nPoints == 0 )
+      if ( !coordSeq )
         return nullptr;
-      GEOSCoordSeq_getXY_r( geosctxt, coordSeq, 0, &px, &py );
+
+      unsigned int nPoints = 0;
+      if ( !GEOSCoordSeq_getSize_r( geosctxt, coordSeq, &nPoints ) || nPoints == 0 )
+        return nullptr;
+      if ( !GEOSCoordSeq_getXY_r( geosctxt, coordSeq, 0, &px, &py ) )
+        return nullptr;
     }
     else
     {

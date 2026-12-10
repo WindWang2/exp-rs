@@ -115,7 +115,11 @@ bool QgsTriangulatedSurface::fromWkb( QgsConstWkbPtr &wkbPtr )
     {
       return false;
     }
-    currentTriangle->fromWkb( wkbPtr ); // also updates wkbPtr
+    if ( !currentTriangle->fromWkb( wkbPtr ) ) // also updates wkbPtr
+    {
+      clear();
+      return false;
+    }
     mPatches.append( currentTriangle.release() );
   }
 

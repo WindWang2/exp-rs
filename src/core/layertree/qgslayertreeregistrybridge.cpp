@@ -139,7 +139,10 @@ void QgsLayerTreeRegistryBridge::layersWillBeRemoved( const QStringList &layerId
   {
     QgsLayerTreeLayer *nodeLayer = mRoot->findLayer( layerId );
     if ( nodeLayer )
-      qobject_cast<QgsLayerTreeGroup *>( nodeLayer->parent() )->removeChildNode( nodeLayer );
+    {
+      if ( QgsLayerTreeGroup *parentGroup = qobject_cast<QgsLayerTreeGroup *>( nodeLayer->parent() ) )
+        parentGroup->removeChildNode( nodeLayer );
+    }
   }
 
   mRegistryRemovingLayers = false;

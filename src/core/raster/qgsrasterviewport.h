@@ -46,10 +46,10 @@ struct CORE_EXPORT QgsRasterViewPort
     QgsPointXY mBottomRightPoint;
 
     //! \brief Width, number of columns to be rendered
-    qgssize mWidth;
+    qgssize mWidth = 0;
 
     //! \brief Height, number of rows to be rendered
-    qgssize mHeight;
+    qgssize mHeight = 0;
 
     //! \brief Intersection of current map extent and layer extent, in map (destination) CRS
     QgsRectangle mDrawnExtent;

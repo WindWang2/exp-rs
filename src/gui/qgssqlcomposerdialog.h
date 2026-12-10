@@ -207,6 +207,7 @@ class GUI_EXPORT QgsSQLComposerDialog : public QgsSubsetStringEditorInterface, p
     SQLValidatorCallback *mSQLValidatorCallback = nullptr;
     QObject *mFocusedObject = nullptr;
     bool mAlreadyModifyingFields = false;
+    bool mApiPreparationScheduled = false;
     bool mDistinct = false;
     QString mResetSql;
     QMap<QString, QString> mapTableEntryTextToName;

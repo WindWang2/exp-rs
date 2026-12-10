@@ -68,7 +68,7 @@ class CORE_EXPORT QgsTextMaskSettings
     bool enabled() const;
 
     /**
-     * Returns whether the mask is enabled.
+     * Sets whether the mask is enabled.
      */
     void setEnabled( bool );
 

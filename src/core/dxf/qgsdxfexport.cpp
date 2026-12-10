@@ -59,6 +59,8 @@
 #include <QString>
 #include <QTextCodec>
 
+#include <cmath>
+
 using namespace Qt::StringLiterals;
 
 #ifdef _MSC_VER
@@ -92,6 +94,7 @@ void QgsDxfExport::addLayers( const QList<DxfLayer> &layers )
   mLayerList.clear();
   mLayerNameAttribute.clear();
   mLayerOverriddenName.clear();
+  mLayerDDBlockMaxNumberOfClasses.clear();
 
   mLayerList.reserve( layers.size() );
   for ( const DxfLayer &dxfLayer : layers )
@@ -121,7 +124,7 @@ void QgsDxfExport::writeGroup( int code, int i )
 void QgsDxfExport::writeGroup( int code, long long i )
 {
   writeGroupCode( code );
-  writeInt( i );
+  mTextStream << u"%1\n"_s.arg( i, 6, 10, QChar( ' ' ) );
 }
 
 void QgsDxfExport::writeGroup( int code, double d )
@@ -282,6 +285,11 @@ QgsDxfExport::ExportResult QgsDxfExport::writeToFile( QIODevice *d, const QStrin
     }
   }
   mMapSettings.setLayers( layers );
+
+  if ( mSymbologyScale <= 0 || !std::isfinite( mSymbologyScale ) )
+  {
+    return ExportResult::InvalidSymbologyScaleError;
+  }
 
   int dpi = 96;
   mFactor = 1000 * dpi / mSymbologyScale / 25.4 * QgsUnitTypes::fromUnitToUnitFactor( mapUnits, Qgis::DistanceUnit::Meters );
@@ -873,6 +881,7 @@ void QgsDxfExport::writeEntities()
   mRenderContext.setPainter( &painter );
 
   mRenderContext.labelingEngine()->run( mRenderContext );
+  mRenderContext.setPainter( nullptr );
 
   endSection();
 }

@@ -287,6 +287,9 @@ void QgsFieldCalculator::calculate()
       {
         cursorOverride.release();
         QMessageBox::critical( nullptr, tr( "Evaluation Error" ), exp.evalErrorString() );
+        // the edit command begun above (and the newly added attribute in it)
+        // must not be left dangling on this error path
+        mVectorLayer->destroyEditCommand();
         return;
       }
     }

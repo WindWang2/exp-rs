@@ -2,7 +2,7 @@
    qgslayoutitemcombobox.cpp
     --------------------------------------
    Date                 : October 2017
-   Copyright            : (C) 201\7 Nyall Dawson
+   Copyright            : (C) 2017 Nyall Dawson
    Email                : nyall dot dawson at gmail dot com
 ***************************************************************************
 *                                                                         *

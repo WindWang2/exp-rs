@@ -138,7 +138,6 @@ class GUI_EXPORT QgsDetailedItemData
     QString mTitle;
     QString mDetail;
     QString mCategory;
-    QString mLibraryName;
     QPixmap mPixmap;
     bool mCheckableFlag = false;
     bool mCheckedFlag = false;

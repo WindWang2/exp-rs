@@ -23,6 +23,8 @@
 #include "qgsmaplayerstylecategoriesmodel.h"
 #include "qgssettings.h"
 
+#include <algorithm>
+
 #include <QMessageBox>
 #include <QString>
 #include <QVector>
@@ -205,6 +207,7 @@ QString QgsMapLayerLoadStyleDialog::filePath() const
 void QgsMapLayerLoadStyleDialog::initializeLists( const QStringList &ids, const QStringList &names, const QStringList &descriptions, int sectionLimit )
 {
   // -1 means no ids
+  sectionLimit = static_cast<int>( std::clamp<qsizetype>( sectionLimit, -1, ids.count() ) );
   mSectionLimit = sectionLimit;
   const int relatedTableNOfCols = sectionLimit > 0 ? 2 : 1;
   const int othersTableNOfCols = ( sectionLimit >= 0 && ids.count() - sectionLimit > 0 ) ? 2 : 1;

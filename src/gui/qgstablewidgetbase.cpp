@@ -40,7 +40,8 @@ void QgsTableWidgetBase::addButton_clicked()
     return;
 
   const QItemSelectionModel *select = tableView->selectionModel();
-  const int pos = select->hasSelection() ? select->selectedRows()[0].row() : 0;
+  const QModelIndexList selectedRows = select->selectedRows();
+  const int pos = !selectedRows.isEmpty() ? selectedRows.constFirst().row() : 0;
   QAbstractItemModel *model = tableView->model();
   model->insertRows( pos, 1 );
   const QModelIndex index = model->index( pos, 0 );
@@ -56,9 +57,10 @@ void QgsTableWidgetBase::removeButton_clicked()
 
   const QItemSelectionModel *select = tableView->selectionModel();
   // The UI is configured to have single row selection.
-  if ( select->hasSelection() )
+  const QModelIndexList selectedRows = select->selectedRows();
+  if ( !selectedRows.isEmpty() )
   {
-    tableView->model()->removeRows( select->selectedRows()[0].row(), 1 );
+    tableView->model()->removeRows( selectedRows.constFirst().row(), 1 );
   }
 }
 

@@ -4302,8 +4302,13 @@ QString QgsGdalProvider::validateCreationOptions( const QStringList &creationOpt
   const auto constCreationOptions = creationOptions;
   for ( const QString &option : constCreationOptions )
   {
-    QStringList opt = option.split( '=' );
-    optionsMap[opt[0].toUpper()] = opt[1];
+    const int separatorPos = option.indexOf( '=' );
+    if ( separatorPos < 0 )
+    {
+      QgsDebugError( u"invalid creation option: %1"_s.arg( option ) );
+      continue;
+    }
+    optionsMap[option.left( separatorPos ).toUpper()] = option.mid( separatorPos + 1 );
     QgsDebugMsgLevel( "option: " + option, 2 );
   }
 
@@ -4314,7 +4319,7 @@ QString QgsGdalProvider::validateCreationOptions( const QStringList &creationOpt
     QString value = optionsMap.value( u"PREDICTOR"_s );
     GDALDataType nDataType = ( !mGdalDataType.isEmpty() ) ? ( GDALDataType ) mGdalDataType.at( 0 ) : GDT_Unknown;
     const int nBitsPerSample = nDataType != GDT_Unknown ? GDALGetDataTypeSizeBits( nDataType ) : 0;
-    QgsDebugMsgLevel( u"PREDICTOR: %1 nbits: %2 type: %3"_s.arg( value ).arg( nBitsPerSample ).arg( ( GDALDataType ) mGdalDataType.at( 0 ) ), 2 );
+    QgsDebugMsgLevel( u"PREDICTOR: %1 nbits: %2 type: %3"_s.arg( value ).arg( nBitsPerSample ).arg( nDataType ), 2 );
     // PREDICTOR=2 only valid for 8/16/32 bits per sample
     // TODO check for NBITS option (see geotiff.cpp)
     if ( value == "2"_L1 )

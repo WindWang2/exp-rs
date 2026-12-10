@@ -748,18 +748,21 @@ void QgsLayoutRuler::mouseReleaseEvent( QMouseEvent *event )
 
       // delete guide if it ends outside of page
       QgsLayoutItemPage *page = mDraggingGuide->page();
-      bool deleteGuide = false;
-      switch ( mDraggingGuide->orientation() )
+      bool deleteGuide = !page;
+      if ( page )
       {
-        case Qt::Horizontal:
-          if ( layoutPoint.y() < page->scenePos().y() || layoutPoint.y() > page->scenePos().y() + page->rect().height() )
-            deleteGuide = true;
-          break;
+        switch ( mDraggingGuide->orientation() )
+        {
+          case Qt::Horizontal:
+            if ( layoutPoint.y() < page->scenePos().y() || layoutPoint.y() > page->scenePos().y() + page->rect().height() )
+              deleteGuide = true;
+            break;
 
-        case Qt::Vertical:
-          if ( layoutPoint.x() < page->scenePos().x() || layoutPoint.x() > page->scenePos().x() + page->rect().width() )
-            deleteGuide = true;
-          break;
+          case Qt::Vertical:
+            if ( layoutPoint.x() < page->scenePos().x() || layoutPoint.x() > page->scenePos().x() + page->rect().width() )
+              deleteGuide = true;
+            break;
+        }
       }
 
       if ( deleteGuide )

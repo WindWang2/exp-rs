@@ -69,7 +69,7 @@ void QgsActionMenu::init()
 
 QgsFeature QgsActionMenu::feature()
 {
-  if ( !mFeature.isValid() )
+  if ( !mFeature.isValid() && mLayer )
   {
     mLayer->getFeatures( QgsFeatureRequest( mFeatureId ) ).nextFeature( mFeature );
   }
@@ -111,9 +111,6 @@ void QgsActionMenu::triggerAction()
       QgsMapLayerAction *mapLayerAction = data.actionData.value<QgsMapLayerAction *>();
 
       const QgsMapLayerActionContext context = mContextGenerator ? mContextGenerator->createActionContext() : QgsMapLayerActionContext();
-      Q_NOWARN_DEPRECATED_PUSH
-      mapLayerAction->triggerForFeature( data.mapLayer, mFeature );
-      Q_NOWARN_DEPRECATED_POP
       mapLayerAction->triggerForFeature( data.mapLayer, mFeature, context );
       break;
     }
@@ -163,6 +160,13 @@ void QgsActionMenu::reloadActions()
   clear();
 
   mVisibleActionCount = 0;
+
+  if ( !mLayer )
+  {
+    mActions.clear();
+    emit reinit();
+    return;
+  }
 
   mActions = mLayer->actions()->actions( mActionScope );
 

@@ -148,6 +148,7 @@ QgsUnitSelectionWidget::QgsUnitSelectionWidget( QWidget *parent )
 void QgsUnitSelectionWidget::setUnits( const QStringList &units, int mapUnitIdx )
 {
   blockSignals( true );
+  mUnitCombo->clear();
   mUnitCombo->addItems( units );
   mMapUnitIdx = mapUnitIdx;
   blockSignals( false );

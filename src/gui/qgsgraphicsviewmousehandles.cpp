@@ -23,6 +23,7 @@
 #include "qgslayoututils.h"
 #include "qgsrendercontext.h"
 
+#include <QApplication>
 #include <QGraphicsSceneHoverEvent>
 #include <QGraphicsView>
 #include <QPainter>
@@ -759,11 +760,13 @@ void QgsGraphicsViewMouseHandles::mouseReleaseEvent( QGraphicsSceneMouseEvent *e
     ungrabMouse();
   }
 
-  QPointF mouseMoveStopPoint = event->lastScenePos();
-  double diffX = mouseMoveStopPoint.x() - mMouseMoveStartPos.x();
-  double diffY = mouseMoveStopPoint.y() - mMouseMoveStartPos.y();
+  const QPoint mouseMoveStopPoint = event->screenPos();
+  const QPoint mouseMoveStartPoint = event->buttonDownScreenPos( Qt::LeftButton );
+  const int dragDistance = QApplication::startDragDistance();
+  const int diffX = mouseMoveStopPoint.x() - mouseMoveStartPoint.x();
+  const int diffY = mouseMoveStopPoint.y() - mouseMoveStartPoint.y();
 
-  const bool isClick = std::fabs( diffX ) < std::numeric_limits<double>::min() && std::fabs( diffY ) < std::numeric_limits<double>::min();
+  const bool isClick = std::abs( diffX ) < dragDistance && std::abs( diffY ) < dragDistance;
   if ( isClick )
   {
     mIsDragging = false;
@@ -892,6 +895,9 @@ bool QgsGraphicsViewMouseHandles::selectionRotation( double &rotation ) const
 {
   //check if all selected items have same rotation
   QList<QGraphicsItem *> selectedItems = selectedSceneItems( false );
+  if ( selectedItems.isEmpty() )
+    return false;
+
   auto itemIter = selectedItems.constBegin();
 
   //start with rotation of first selected item
@@ -1393,6 +1399,9 @@ QRectF QgsGraphicsViewMouseHandles::selectionBounds() const
 {
   //calculate bounds of all currently selected items in mouse handle coordinate system
   const QList<QGraphicsItem *> selectedItems = selectedSceneItems( false );
+  if ( selectedItems.isEmpty() )
+    return QRectF();
+
   auto itemIter = selectedItems.constBegin();
 
   //start with handle bounds of first selected item

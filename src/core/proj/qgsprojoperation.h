@@ -86,4 +86,4 @@ class CORE_EXPORT QgsProjOperation
     friend class QgsCoordinateReferenceSystem;
 };
 
-#endif // QGSCELESTIALBODY_H
+#endif // QGSPROJOPERATION_H

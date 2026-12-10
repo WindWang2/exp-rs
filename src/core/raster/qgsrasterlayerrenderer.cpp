@@ -136,8 +136,6 @@ QgsRasterLayerRenderer::QgsRasterLayerRenderer( QgsRasterLayer *layer, QgsRender
     {
       try
       {
-        QgsCoordinateTransform ct = rendererContext.coordinateTransform();
-        ct.setBallparkTransformsAreAppropriate( true );
         viewExtentInMapCrs = rendererContext.mapExtent();
       }
       catch ( QgsCsException &cs )

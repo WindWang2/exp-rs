@@ -57,6 +57,18 @@ using namespace Qt::StringLiterals;
 
 #define STYLE_CURRENT_VERSION "2"
 
+namespace
+{
+QString escapeSqlLikePattern( const QString &pattern )
+{
+  QString escaped = pattern;
+  escaped.replace( u"!"_s, u"!!"_s );
+  escaped.replace( u"%"_s, u"!%"_s );
+  escaped.replace( u"_"_s, u"!_"_s );
+  return escaped;
+}
+}
+
 /**
  * Columns available in the legend patch table.
  */
@@ -137,7 +149,12 @@ bool QgsStyle::addEntity( const QString &name, const QgsStyleEntityInterface *en
       return addLegendPatchShape( name, static_cast< const QgsStyleLegendPatchShapeEntity * >( entity )->shape(), update );
 
     case Symbol3DEntity:
-      return addSymbol3D( name, static_cast< const QgsStyleSymbol3DEntity * >( entity )->symbol()->clone(), update );
+    {
+      const QgsAbstract3DSymbol *symbol = static_cast< const QgsStyleSymbol3DEntity * >( entity )->symbol();
+      if ( !symbol )
+        return false;
+      return addSymbol3D( name, symbol->clone(), update );
+    }
 
     case TagEntity:
     case SmartgroupEntity:
@@ -158,8 +175,8 @@ QgsStyle *QgsStyle::defaultStyle( bool initialize ) // static
     if ( !QFile::exists( sStyleFilename ) )
     {
       sDefaultStyle = new QgsStyle;
-      sDefaultStyle->createDatabase( sStyleFilename );
-      if ( QFile::exists( QgsApplication::defaultStylePath() ) )
+      const bool databaseCreated = sDefaultStyle->createDatabase( sStyleFilename );
+      if ( databaseCreated && QFile::exists( QgsApplication::defaultStylePath() ) )
       {
         if ( sDefaultStyle->importXml( QgsApplication::defaultStylePath() ) )
         {
@@ -226,8 +243,14 @@ void QgsStyle::clear()
 
 bool QgsStyle::addSymbol( const QString &name, QgsSymbol *symbol, bool update )
 {
-  if ( !symbol || name.isEmpty() )
+  if ( !symbol )
     return false;
+
+  if ( name.isEmpty() )
+  {
+    delete symbol;
+    return false;
+  }
 
   // delete previous symbol (if any)
   auto it = mSymbols.constFind( name );
@@ -915,37 +938,33 @@ bool QgsStyle::renameSymbol( const QString &oldName, const QString &newName )
     QgsDebugError( u"Symbol of new name already exists"_s );
     return false;
   }
-
-  QgsSymbol *symbol = mSymbols.take( oldName );
-  if ( !symbol )
+  if ( !mSymbols.contains( oldName ) )
     return false;
-
-  mSymbols.insert( newName, symbol );
 
   if ( !mCurrentDB )
   {
-    QgsDebugError( u"Sorry! Cannot open database to tag."_s );
+    QgsDebugError( u"Sorry! Cannot open database to rename symbol."_s );
     return false;
   }
 
-  int symbolid = symbolId( oldName );
+  const int symbolid = symbolId( oldName );
   if ( !symbolid )
   {
-    QgsDebugError( u"No such symbol for tagging in database: "_s + oldName );
+    QgsDebugError( u"No such symbol for renaming in database: "_s + oldName );
     return false;
   }
 
+  if ( !rename( SymbolEntity, symbolid, newName ) )
+    return false;
+
+  QgsSymbol *symbol = mSymbols.take( oldName );
+  mSymbols.insert( newName, symbol );
   mCachedTags[SymbolEntity].remove( oldName );
   mCachedFavorites[SymbolEntity].remove( oldName );
 
-  const bool result = rename( SymbolEntity, symbolid, newName );
-  if ( result )
-  {
-    emit symbolRenamed( oldName, newName );
-    emit entityRenamed( SymbolEntity, oldName, newName );
-  }
-
-  return result;
+  emit symbolRenamed( oldName, newName );
+  emit entityRenamed( SymbolEntity, oldName, newName );
+  return true;
 }
 
 bool QgsStyle::renameColorRamp( const QString &oldName, const QString &newName )
@@ -955,38 +974,33 @@ bool QgsStyle::renameColorRamp( const QString &oldName, const QString &newName )
     QgsDebugError( u"Color ramp of new name already exists."_s );
     return false;
   }
-
-  QgsColorRamp *ramp = mColorRamps.take( oldName );
-  if ( !ramp )
+  if ( !mColorRamps.contains( oldName ) )
     return false;
 
+  if ( !mCurrentDB )
+  {
+    QgsDebugError( u"Sorry! Cannot open database to rename color ramp."_s );
+    return false;
+  }
+
+  const int rampid = colorrampId( oldName );
+  if ( !rampid )
+  {
+    QgsDebugError( u"No such color ramp for renaming in database: "_s + oldName );
+    return false;
+  }
+
+  if ( !rename( ColorrampEntity, rampid, newName ) )
+    return false;
+
+  QgsColorRamp *ramp = mColorRamps.take( oldName );
   mColorRamps.insert( newName, ramp );
   mCachedTags[ColorrampEntity].remove( oldName );
   mCachedFavorites[ColorrampEntity].remove( oldName );
 
-  if ( !mCurrentDB )
-  {
-    QgsDebugError( u"Sorry! Cannot open database to tag."_s );
-    return false;
-  }
-
-  int rampid = 0;
-  sqlite3_statement_unique_ptr statement;
-  QString query = qgs_sqlite3_mprintf( "SELECT id FROM colorramp WHERE name='%q'", oldName.toUtf8().constData() );
-  int nErr;
-  statement = mCurrentDB.prepare( query, nErr );
-  if ( nErr == SQLITE_OK && sqlite3_step( statement.get() ) == SQLITE_ROW )
-  {
-    rampid = sqlite3_column_int( statement.get(), 0 );
-  }
-  const bool result = rename( ColorrampEntity, rampid, newName );
-  if ( result )
-  {
-    emit rampRenamed( oldName, newName );
-    emit entityRenamed( ColorrampEntity, oldName, newName );
-  }
-
-  return result;
+  emit rampRenamed( oldName, newName );
+  emit entityRenamed( ColorrampEntity, oldName, newName );
+  return true;
 }
 
 bool QgsStyle::saveTextFormat( const QString &name, const QgsTextFormat &format, bool favorite, const QStringList &tags )
@@ -1033,38 +1047,33 @@ bool QgsStyle::renameTextFormat( const QString &oldName, const QString &newName 
     QgsDebugError( u"Text format of new name already exists."_s );
     return false;
   }
-
   if ( !mTextFormats.contains( oldName ) )
     return false;
-  QgsTextFormat format = mTextFormats.take( oldName );
 
+  if ( !mCurrentDB )
+  {
+    QgsDebugError( u"Sorry! Cannot open database to rename text format."_s );
+    return false;
+  }
+
+  const int textFormatid = textFormatId( oldName );
+  if ( !textFormatid )
+  {
+    QgsDebugError( u"No such text format for renaming in database: "_s + oldName );
+    return false;
+  }
+
+  if ( !rename( TextFormatEntity, textFormatid, newName ) )
+    return false;
+
+  QgsTextFormat format = mTextFormats.take( oldName );
   mTextFormats.insert( newName, format );
   mCachedTags[TextFormatEntity].remove( oldName );
   mCachedFavorites[TextFormatEntity].remove( oldName );
 
-  if ( !mCurrentDB )
-  {
-    QgsDebugError( u"Sorry! Cannot open database to tag."_s );
-    return false;
-  }
-
-  int textFormatId = 0;
-  sqlite3_statement_unique_ptr statement;
-  QString query = qgs_sqlite3_mprintf( "SELECT id FROM textformat WHERE name='%q'", oldName.toUtf8().constData() );
-  int nErr;
-  statement = mCurrentDB.prepare( query, nErr );
-  if ( nErr == SQLITE_OK && sqlite3_step( statement.get() ) == SQLITE_ROW )
-  {
-    textFormatId = sqlite3_column_int( statement.get(), 0 );
-  }
-  const bool result = rename( TextFormatEntity, textFormatId, newName );
-  if ( result )
-  {
-    emit textFormatRenamed( oldName, newName );
-    emit entityRenamed( TextFormatEntity, oldName, newName );
-  }
-
-  return result;
+  emit textFormatRenamed( oldName, newName );
+  emit entityRenamed( TextFormatEntity, oldName, newName );
+  return true;
 }
 
 bool QgsStyle::saveLabelSettings( const QString &name, const QgsPalLayerSettings &settings, bool favorite, const QStringList &tags )
@@ -1111,38 +1120,33 @@ bool QgsStyle::renameLabelSettings( const QString &oldName, const QString &newNa
     QgsDebugError( u"Label settings of new name already exists."_s );
     return false;
   }
-
   if ( !mLabelSettings.contains( oldName ) )
     return false;
-  QgsPalLayerSettings settings = mLabelSettings.take( oldName );
 
+  if ( !mCurrentDB )
+  {
+    QgsDebugError( u"Sorry! Cannot open database to rename label settings."_s );
+    return false;
+  }
+
+  const int labelSettingsid = labelSettingsId( oldName );
+  if ( !labelSettingsid )
+  {
+    QgsDebugError( u"No such label settings for renaming in database: "_s + oldName );
+    return false;
+  }
+
+  if ( !rename( LabelSettingsEntity, labelSettingsid, newName ) )
+    return false;
+
+  QgsPalLayerSettings settings = mLabelSettings.take( oldName );
   mLabelSettings.insert( newName, settings );
   mCachedTags[LabelSettingsEntity].remove( oldName );
   mCachedFavorites[LabelSettingsEntity].remove( oldName );
 
-  if ( !mCurrentDB )
-  {
-    QgsDebugError( u"Sorry! Cannot open database to tag."_s );
-    return false;
-  }
-
-  int labelSettingsId = 0;
-  sqlite3_statement_unique_ptr statement;
-  QString query = qgs_sqlite3_mprintf( "SELECT id FROM labelsettings WHERE name='%q'", oldName.toUtf8().constData() );
-  int nErr;
-  statement = mCurrentDB.prepare( query, nErr );
-  if ( nErr == SQLITE_OK && sqlite3_step( statement.get() ) == SQLITE_ROW )
-  {
-    labelSettingsId = sqlite3_column_int( statement.get(), 0 );
-  }
-  const bool result = rename( LabelSettingsEntity, labelSettingsId, newName );
-  if ( result )
-  {
-    emit labelSettingsRenamed( oldName, newName );
-    emit entityRenamed( LabelSettingsEntity, oldName, newName );
-  }
-
-  return result;
+  emit labelSettingsRenamed( oldName, newName );
+  emit entityRenamed( LabelSettingsEntity, oldName, newName );
+  return true;
 }
 
 bool QgsStyle::saveLegendPatchShape( const QString &name, const QgsLegendPatchShape &shape, bool favorite, const QStringList &tags )
@@ -1178,37 +1182,32 @@ bool QgsStyle::renameLegendPatchShape( const QString &oldName, const QString &ne
     QgsDebugError( u"Legend patch shape of new name already exists."_s );
     return false;
   }
-
   if ( !mLegendPatchShapes.contains( oldName ) )
     return false;
-  QgsLegendPatchShape shape = mLegendPatchShapes.take( oldName );
 
+  if ( !mCurrentDB )
+  {
+    QgsDebugError( u"Sorry! Cannot open database to rename legend patch shape."_s );
+    return false;
+  }
+
+  const int shapeid = entityId( LegendPatchShapeEntity, oldName );
+  if ( !shapeid )
+  {
+    QgsDebugError( u"No such legend patch shape for renaming in database: "_s + oldName );
+    return false;
+  }
+
+  if ( !rename( LegendPatchShapeEntity, shapeid, newName ) )
+    return false;
+
+  QgsLegendPatchShape shape = mLegendPatchShapes.take( oldName );
   mLegendPatchShapes.insert( newName, shape );
   mCachedTags[LegendPatchShapeEntity].remove( oldName );
   mCachedFavorites[LegendPatchShapeEntity].remove( oldName );
 
-  if ( !mCurrentDB )
-  {
-    QgsDebugError( u"Sorry! Cannot open database to tag."_s );
-    return false;
-  }
-
-  int labelSettingsId = 0;
-  sqlite3_statement_unique_ptr statement;
-  QString query = qgs_sqlite3_mprintf( "SELECT id FROM legendpatchshapes WHERE name='%q'", oldName.toUtf8().constData() );
-  int nErr;
-  statement = mCurrentDB.prepare( query, nErr );
-  if ( nErr == SQLITE_OK && sqlite3_step( statement.get() ) == SQLITE_ROW )
-  {
-    labelSettingsId = sqlite3_column_int( statement.get(), 0 );
-  }
-  const bool result = rename( LegendPatchShapeEntity, labelSettingsId, newName );
-  if ( result )
-  {
-    emit entityRenamed( LegendPatchShapeEntity, oldName, newName );
-  }
-
-  return result;
+  emit entityRenamed( LegendPatchShapeEntity, oldName, newName );
+  return true;
 }
 
 QgsLegendPatchShape QgsStyle::defaultPatch( Qgis::SymbolType type, QSizeF size ) const
@@ -1323,37 +1322,32 @@ bool QgsStyle::renameSymbol3D( const QString &oldName, const QString &newName )
     QgsDebugError( u"3d symbol of new name already exists."_s );
     return false;
   }
-
   if ( !m3dSymbols.contains( oldName ) )
     return false;
-  QgsAbstract3DSymbol *symbol = m3dSymbols.take( oldName );
 
+  if ( !mCurrentDB )
+  {
+    QgsDebugError( u"Sorry! Cannot open database to rename 3d symbol."_s );
+    return false;
+  }
+
+  const int symbolid = entityId( Symbol3DEntity, oldName );
+  if ( !symbolid )
+  {
+    QgsDebugError( u"No such 3d symbol for renaming in database: "_s + oldName );
+    return false;
+  }
+
+  if ( !rename( Symbol3DEntity, symbolid, newName ) )
+    return false;
+
+  QgsAbstract3DSymbol *symbol = m3dSymbols.take( oldName );
   m3dSymbols.insert( newName, symbol );
   mCachedTags[Symbol3DEntity].remove( oldName );
   mCachedFavorites[Symbol3DEntity].remove( oldName );
 
-  if ( !mCurrentDB )
-  {
-    QgsDebugError( u"Sorry! Cannot open database to tag."_s );
-    return false;
-  }
-
-  int labelSettingsId = 0;
-  sqlite3_statement_unique_ptr statement;
-  QString query = qgs_sqlite3_mprintf( "SELECT id FROM symbol3d WHERE name='%q'", oldName.toUtf8().constData() );
-  int nErr;
-  statement = mCurrentDB.prepare( query, nErr );
-  if ( nErr == SQLITE_OK && sqlite3_step( statement.get() ) == SQLITE_ROW )
-  {
-    labelSettingsId = sqlite3_column_int( statement.get(), 0 );
-  }
-  const bool result = rename( Symbol3DEntity, labelSettingsId, newName );
-  if ( result )
-  {
-    emit entityRenamed( Symbol3DEntity, oldName, newName );
-  }
-
-  return result;
+  emit entityRenamed( Symbol3DEntity, oldName, newName );
+  return true;
 }
 
 QStringList QgsStyle::symbol3DNames() const
@@ -1449,8 +1443,8 @@ int QgsStyle::addTag( const QString &tagname )
   QString query = qgs_sqlite3_mprintf( "INSERT INTO tag VALUES (NULL, '%q')", tagname.toUtf8().constData() );
   int nErr;
   statement = mCurrentDB.prepare( query, nErr );
-  if ( nErr == SQLITE_OK )
-    ( void ) sqlite3_step( statement.get() );
+  if ( nErr != SQLITE_OK || sqlite3_step( statement.get() ) != SQLITE_DONE )
+    return 0;
 
   QgsSettingsRegistryCore::settingsSymbolsListGroupsIndex->setValue( 0 );
 
@@ -1575,60 +1569,34 @@ bool QgsStyle::removeEntityByName( QgsStyle::StyleEntity type, const QString &na
       return false;
 
     case QgsStyle::SymbolEntity:
-    {
-      std::unique_ptr< QgsSymbol > symbol( mSymbols.take( name ) );
-      if ( !symbol )
+      if ( !mSymbols.contains( name ) )
         return false;
-
       break;
-    }
 
     case QgsStyle::Symbol3DEntity:
-    {
-      std::unique_ptr< QgsAbstract3DSymbol > symbol( m3dSymbols.take( name ) );
-      if ( !symbol )
+      if ( !m3dSymbols.contains( name ) )
         return false;
-
       break;
-    }
 
     case QgsStyle::ColorrampEntity:
-    {
-      std::unique_ptr< QgsColorRamp > ramp( mColorRamps.take( name ) );
-      if ( !ramp )
+      if ( !mColorRamps.contains( name ) )
         return false;
       break;
-    }
 
     case QgsStyle::TextFormatEntity:
-    {
-      auto it = mTextFormats.find( name );
-      if ( it == mTextFormats.end() )
+      if ( !mTextFormats.contains( name ) )
         return false;
-
-      mTextFormats.erase( it );
       break;
-    }
 
     case QgsStyle::LabelSettingsEntity:
-    {
-      auto it = mLabelSettings.find( name );
-      if ( it == mLabelSettings.end() )
+      if ( !mLabelSettings.contains( name ) )
         return false;
-
-      mLabelSettings.erase( it );
       break;
-    }
 
     case QgsStyle::LegendPatchShapeEntity:
-    {
-      auto it = mLegendPatchShapes.find( name );
-      if ( it == mLegendPatchShapes.end() )
+      if ( !mLegendPatchShapes.contains( name ) )
         return false;
-
-      mLegendPatchShapes.erase( it );
       break;
-    }
   }
 
   if ( !mCurrentDB )
@@ -1641,39 +1609,88 @@ bool QgsStyle::removeEntityByName( QgsStyle::StyleEntity type, const QString &na
   if ( !id )
   {
     QgsDebugError( "No matching entity for deleting in database: " + name );
+    return false;
   }
 
-  const bool result = remove( type, id );
-  if ( result )
+  if ( !remove( type, id ) )
+    return false;
+
+  switch ( type )
   {
-    mCachedTags[type].remove( name );
-    mCachedFavorites[type].remove( name );
-
-    switch ( type )
+    case QgsStyle::SymbolEntity:
     {
-      case SymbolEntity:
-        emit symbolRemoved( name );
-        break;
-
-      case ColorrampEntity:
-        emit rampRemoved( name );
-        break;
-
-      case TextFormatEntity:
-        emit textFormatRemoved( name );
-        break;
-
-      case LabelSettingsEntity:
-        emit labelSettingsRemoved( name );
-        break;
-
-      default:
-        // these specific signals should be discouraged -- don't add them for new entity types!
-        break;
+      std::unique_ptr< QgsSymbol > symbol( mSymbols.take( name ) );
+      break;
     }
-    emit entityRemoved( type, name );
+
+    case QgsStyle::Symbol3DEntity:
+    {
+      std::unique_ptr< QgsAbstract3DSymbol > symbol( m3dSymbols.take( name ) );
+      break;
+    }
+
+    case QgsStyle::ColorrampEntity:
+    {
+      std::unique_ptr< QgsColorRamp > ramp( mColorRamps.take( name ) );
+      break;
+    }
+
+    case QgsStyle::TextFormatEntity:
+    {
+      auto it = mTextFormats.find( name );
+      if ( it != mTextFormats.end() )
+        mTextFormats.erase( it );
+      break;
+    }
+
+    case QgsStyle::LabelSettingsEntity:
+    {
+      auto it = mLabelSettings.find( name );
+      if ( it != mLabelSettings.end() )
+        mLabelSettings.erase( it );
+      break;
+    }
+
+    case QgsStyle::LegendPatchShapeEntity:
+    {
+      auto it = mLegendPatchShapes.find( name );
+      if ( it != mLegendPatchShapes.end() )
+        mLegendPatchShapes.erase( it );
+      break;
+    }
+
+    case QgsStyle::TagEntity:
+    case QgsStyle::SmartgroupEntity:
+      break;
   }
-  return result;
+
+  mCachedTags[type].remove( name );
+  mCachedFavorites[type].remove( name );
+
+  switch ( type )
+  {
+    case SymbolEntity:
+      emit symbolRemoved( name );
+      break;
+
+    case ColorrampEntity:
+      emit rampRemoved( name );
+      break;
+
+    case TextFormatEntity:
+      emit textFormatRemoved( name );
+      break;
+
+    case LabelSettingsEntity:
+      emit labelSettingsRemoved( name );
+      break;
+
+    default:
+      // these specific signals should be discouraged -- don't add them for new entity types!
+      break;
+  }
+  emit entityRemoved( type, name );
+  return true;
 }
 
 bool QgsStyle::runEmptyQuery( const QString &query )
@@ -1775,7 +1792,8 @@ QStringList QgsStyle::findSymbols( StyleEntity type, const QString &qword )
       break;
   }
 
-  QString query = qgs_sqlite3_mprintf( "SELECT name FROM %q WHERE name LIKE '%%%q%%'", item.toUtf8().constData(), qword.toUtf8().constData() );
+  const QString escapedQword = escapeSqlLikePattern( qword );
+  QString query = qgs_sqlite3_mprintf( "SELECT name FROM %q WHERE name LIKE '%%%q%%' ESCAPE '!'", item.toUtf8().constData(), escapedQword.toUtf8().constData() );
 
   sqlite3_statement_unique_ptr statement;
   int nErr;
@@ -1788,7 +1806,7 @@ QStringList QgsStyle::findSymbols( StyleEntity type, const QString &qword )
   }
 
   // next add symbols with matching tags
-  query = qgs_sqlite3_mprintf( "SELECT id FROM tag WHERE name LIKE '%%%q%%'", qword.toUtf8().constData() );
+  query = qgs_sqlite3_mprintf( "SELECT id FROM tag WHERE name LIKE '%%%q%%' ESCAPE '!'", escapedQword.toUtf8().constData() );
   statement = mCurrentDB.prepare( query, nErr );
 
   QStringList tagids;
@@ -1797,23 +1815,29 @@ QStringList QgsStyle::findSymbols( StyleEntity type, const QString &qword )
     tagids << statement.columnAsText( 0 );
   }
 
-  QString dummy = tagids.join( ", "_L1 );
-  query = qgs_sqlite3_mprintf( u"SELECT %1 FROM %2 WHERE tag_id IN (%q)"_s.arg( tagmapEntityIdFieldName( type ), tagmapTableName( type ) ).toLocal8Bit().data(), dummy.toUtf8().constData() );
-
-  statement = mCurrentDB.prepare( query, nErr );
-
   QStringList symbolids;
-  while ( nErr == SQLITE_OK && sqlite3_step( statement.get() ) == SQLITE_ROW )
+  if ( !tagids.isEmpty() )
   {
-    symbolids << statement.columnAsText( 0 );
+    const QString tagidList = tagids.join( ", "_L1 );
+    query = qgs_sqlite3_mprintf( u"SELECT %1 FROM %2 WHERE tag_id IN (%q)"_s.arg( tagmapEntityIdFieldName( type ), tagmapTableName( type ) ).toLocal8Bit().data(), tagidList.toUtf8().constData() );
+
+    statement = mCurrentDB.prepare( query, nErr );
+
+    while ( nErr == SQLITE_OK && sqlite3_step( statement.get() ) == SQLITE_ROW )
+    {
+      symbolids << statement.columnAsText( 0 );
+    }
   }
 
-  dummy = symbolids.join( ", "_L1 );
-  query = qgs_sqlite3_mprintf( "SELECT name FROM %q  WHERE id IN (%q)", item.toUtf8().constData(), dummy.toUtf8().constData() );
-  statement = mCurrentDB.prepare( query, nErr );
-  while ( nErr == SQLITE_OK && sqlite3_step( statement.get() ) == SQLITE_ROW )
+  if ( !symbolids.isEmpty() )
   {
-    symbols << statement.columnAsText( 0 );
+    const QString symbolidList = symbolids.join( ", "_L1 );
+    query = qgs_sqlite3_mprintf( "SELECT name FROM %q  WHERE id IN (%q)", item.toUtf8().constData(), symbolidList.toUtf8().constData() );
+    statement = mCurrentDB.prepare( query, nErr );
+    while ( nErr == SQLITE_OK && sqlite3_step( statement.get() ) == SQLITE_ROW )
+    {
+      symbols << statement.columnAsText( 0 );
+    }
   }
 
   return QStringList( symbols.constBegin(), symbols.constEnd() );
@@ -2845,8 +2869,7 @@ bool QgsStyle::importXml( const QString &filename, int sinceVersion )
         if ( symbol )
         {
           QgsSymbol *symbolPtr = symbol.get();
-          addSymbol( name, symbol.release() );
-          if ( mCurrentDB )
+          if ( addSymbol( name, symbol.release() ) && mCurrentDB )
           {
             saveSymbol( name, symbolPtr, favorite, tags );
           }

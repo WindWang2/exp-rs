@@ -24,6 +24,7 @@
 #include "qgsprocessingparameters.h"
 
 #include <QDialog>
+#include <QMetaObject>
 
 class QStandardItemModel;
 class QToolButton;
@@ -270,6 +271,7 @@ class GUI_EXPORT QgsProcessingMultipleInputPanelWidget : public QgsProcessingMul
     void populateFromProject( QgsProject *project );
 
     const QgsProcessingParameterMultipleLayers *mParameter = nullptr;
+    QMetaObject::Connection mLayerRemovedConnection;
 };
 
 

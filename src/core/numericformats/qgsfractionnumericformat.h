@@ -16,6 +16,7 @@
 #define QGSFRACTIONNUMERICFORMAT_H
 
 #include <cmath>
+#include <limits>
 
 #include "qgis.h"
 #include "qgis_core.h"
@@ -130,6 +131,9 @@ class CORE_EXPORT QgsFractionNumericFormat : public QgsNumericFormat
      */
     static bool doubleToVulgarFraction( const double value, unsigned long long &numerator SIP_OUT, unsigned long long &denominator SIP_OUT, int &sign SIP_OUT, const double tolerance = 1e-10 )
     {
+      if ( !std::isfinite( value ) )
+        return false;
+
       sign = value < 0 ? -1 : 1;
       double g = std::fabs( value );
       unsigned long long a = 0;
@@ -138,20 +142,36 @@ class CORE_EXPORT QgsFractionNumericFormat : public QgsNumericFormat
       unsigned long long d = 0;
       unsigned long long s;
       unsigned int iteration = 0;
+      constexpr double maxUnsignedLongLongAsDouble = 18446744073709551616.0; // 2^64
+      constexpr unsigned long long maxUnsignedLongLong = std::numeric_limits<unsigned long long>::max();
       do
       {
-        s = std::floor( g );
+        const double floorG = std::floor( g );
+        if ( !std::isfinite( floorG ) || floorG < 0.0 || floorG >= maxUnsignedLongLongAsDouble )
+          return false;
+        s = static_cast<unsigned long long>( floorG );
+
+        if ( ( s != 0 && c > maxUnsignedLongLong / s ) || s * c > maxUnsignedLongLong - a )
+          return false;
         numerator = a + s * c;
+        if ( ( s != 0 && d > maxUnsignedLongLong / s ) || s * d > maxUnsignedLongLong - b )
+          return false;
         denominator = b + s * d;
+
         a = c;
         b = d;
         c = numerator;
         d = denominator;
-        g = 1.0 / ( g - s );
+
         if ( qgsDoubleNear( static_cast< double >( sign ) * static_cast< double >( numerator ) / denominator, value, tolerance ) )
         {
           return true;
         }
+
+        const double fractionalPart = g - floorG;
+        if ( fractionalPart == 0.0 )
+          return false;
+        g = 1.0 / fractionalPart;
       } while ( iteration++ < 100 ); // limit to 100 iterations, should be sufficient for realistic purposes
       return false;
     }

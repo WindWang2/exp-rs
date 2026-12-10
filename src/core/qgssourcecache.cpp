@@ -92,6 +92,7 @@ QString QgsSourceCache::localFilePath( const QString &path, bool blocking )
 QString QgsSourceCache::fetchSource( const QString &path, bool &isBroken, bool blocking ) const
 {
   QString filePath;
+  isBroken = false;
 
   if ( !path.startsWith( "base64:"_L1 ) && QFile::exists( path ) )
   {

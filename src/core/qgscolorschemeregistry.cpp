@@ -29,6 +29,16 @@
 
 using namespace Qt::StringLiterals;
 
+namespace
+{
+// Guards the random-style color state (mRandomStyleColors and the walking
+// index/direction). Historically this was a function-local static inside
+// fetchRandomStyleColor(), so it was already shared across all registry
+// instances; a file-static keeps exactly that scope while letting the write
+// side take the same lock.
+QMutex sRandomStyleColorMutex;
+}
+
 QgsColorSchemeRegistry::~QgsColorSchemeRegistry()
 {
   qDeleteAll( mColorSchemeList );
@@ -118,10 +128,16 @@ QList<QgsColorScheme *> QgsColorSchemeRegistry::schemes( const QgsColorScheme::S
 
 void QgsColorSchemeRegistry::setRandomStyleColorScheme( QgsColorScheme *scheme )
 {
+  // fetchColors() can perform file I/O, so run it before taking the lock
+  QgsNamedColorList fetchedColors;
+  if ( scheme )
+    fetchedColors = scheme->fetchColors();
+
+  const QMutexLocker locker( &sRandomStyleColorMutex );
   mRandomStyleColorScheme = scheme;
   if ( scheme )
   {
-    mRandomStyleColors = scheme->fetchColors();
+    mRandomStyleColors = fetchedColors;
 
     if ( mRandomStyleColors.count() > 0 )
     {
@@ -160,8 +176,7 @@ QColor QgsColorSchemeRegistry::fetchRandomStyleColor() const
   }
   else
   {
-    static QMutex sMutex;
-    const QMutexLocker locker( &sMutex );
+    const QMutexLocker locker( &sRandomStyleColorMutex );
     QColor res = mRandomStyleColors.at( mNextRandomStyleColorIndex ).first;
     mNextRandomStyleColorIndex += mNextRandomStyleColorDirection;
     if ( mNextRandomStyleColorIndex < 0 )
@@ -176,6 +191,7 @@ bool QgsColorSchemeRegistry::removeColorScheme( QgsColorScheme *scheme )
 {
   if ( mRandomStyleColorScheme == scheme )
   {
+    const QMutexLocker locker( &sRandomStyleColorMutex );
     mRandomStyleColorScheme = nullptr;
     mRandomStyleColors.clear();
   }

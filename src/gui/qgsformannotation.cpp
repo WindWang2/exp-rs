@@ -116,8 +116,7 @@ QWidget *QgsFormAnnotation::createDesignerWidget( const QString &filePath )
             QVariantList additionalFieldValues;
             for ( const QString &additionalField : additionalFields )
             {
-              const int index = vectorLayer->fields().indexFromName( additionalField );
-              additionalFieldValues.insert( index, attrs.at( index ) );
+              additionalFieldValues.append( associatedFeature().attribute( additionalField ) );
             }
             eww->setValues( attrs.at( i ), additionalFieldValues );
           }

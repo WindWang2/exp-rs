@@ -997,6 +997,8 @@ void QgsGraduatedSymbolRendererWidget::applyChangeToSymbol()
       if ( idx.isValid() )
       {
         int rangeIdx = idx.row();
+        if ( rangeIdx < 0 || rangeIdx >= mRenderer->ranges().size() )
+          continue;
         QgsSymbol *newRangeSymbol = mGraduatedSymbol->clone();
         if ( selectedIndexes.count() > 1 )
         {
@@ -1210,6 +1212,9 @@ void QgsGraduatedSymbolRendererWidget::changeSelectedSymbols()
 
 void QgsGraduatedSymbolRendererWidget::changeRangeSymbol( int rangeIdx )
 {
+  if ( rangeIdx < 0 || rangeIdx >= mRenderer->ranges().size() )
+    return;
+
   const QgsRendererRange &range = mRenderer->ranges()[rangeIdx];
   std::unique_ptr<QgsSymbol> newSymbol( range.symbol()->clone() );
   QgsPanelWidget *panel = QgsPanelWidget::findParentPanel( this );
@@ -1238,6 +1243,9 @@ void QgsGraduatedSymbolRendererWidget::changeRangeSymbol( int rangeIdx )
 
 void QgsGraduatedSymbolRendererWidget::changeRange( int rangeIdx )
 {
+  if ( rangeIdx < 0 || rangeIdx >= mRenderer->ranges().size() )
+    return;
+
   QgsLUDialog dialog( this );
 
   const QgsRendererRange &range = mRenderer->ranges()[rangeIdx];

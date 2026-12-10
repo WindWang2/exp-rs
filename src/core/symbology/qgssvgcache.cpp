@@ -25,6 +25,10 @@
 #include "qgsnetworkcontentfetchertask.h"
 #include "qgssymbollayerutils.h"
 
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
 #include <QApplication>
 #include <QCoreApplication>
 #include <QCursor>
@@ -84,16 +88,27 @@ bool QgsSvgCacheEntry::isEqual( const QgsAbstractContentCacheEntry *other ) cons
 
 int QgsSvgCacheEntry::dataSize() const
 {
-  int size = svgContent.size();
+  constexpr qint64 maximumSize = std::numeric_limits< int >::max();
+  qint64 size = svgContent.size();
   if ( picture )
   {
-    size += picture->size();
+    size = std::min< qint64 >( maximumSize, size + static_cast< qint64 >( picture->size() ) );
   }
   if ( image )
   {
-    size += ( image->width() * image->height() * 32 );
+    const qint64 width = image->width();
+    const qint64 height = image->height();
+    qint64 imageBytes = 0;
+    if ( width > 0 && height > 0 )
+    {
+      if ( width > maximumSize / 32 / height )
+        imageBytes = maximumSize;
+      else
+        imageBytes = width * height * 32;
+    }
+    size = std::min< qint64 >( maximumSize, size + imageBytes );
   }
-  return size;
+  return static_cast< int >( size );
 }
 
 void QgsSvgCacheEntry::dump() const
@@ -168,9 +183,12 @@ QImage QgsSvgCache::svgAsImage(
         hwRatio = r.viewBoxF().height() / r.viewBoxF().width();
       }
     }
-    long cachedDataSize = 0;
-    cachedDataSize += currentEntry->svgContent.size();
-    cachedDataSize += static_cast< int >( currentEntry->size * currentEntry->size * hwRatio * 32 );
+    qint64 cachedDataSize = currentEntry->svgContent.size();
+    const double estimatedImageBytes = currentEntry->size * currentEntry->size * hwRatio * 32;
+    if ( !std::isfinite( estimatedImageBytes ) || estimatedImageBytes >= static_cast< double >( std::numeric_limits< qint64 >::max() - cachedDataSize ) )
+      cachedDataSize = std::numeric_limits< qint64 >::max();
+    else if ( estimatedImageBytes > 0 )
+      cachedDataSize += static_cast< qint64 >( estimatedImageBytes );
     if ( cachedDataSize > mMaxCacheSize / 2 )
     {
       fitsInCache = false;

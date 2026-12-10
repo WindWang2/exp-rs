@@ -52,10 +52,6 @@ QgsTiledSceneLayer::QgsTiledSceneLayer( const QString &uri, const QString &baseN
     setDataSource( uri, baseName, provider, providerOptions, providerFlags );
   }
 
-  // TODO: temporary, for removal
-  if ( provider == "test_tiled_scene_provider"_L1 )
-    mValid = true;
-
 #if 0
   setLegend( QgsMapLayerLegend::defaultTiledSceneLegend( this ) );
 #endif

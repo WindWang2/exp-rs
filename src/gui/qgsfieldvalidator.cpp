@@ -49,11 +49,11 @@ QgsFieldValidator::QgsFieldValidator( QObject *parent, const QgsField &field, co
       if ( mField.length() > 0 )
       {
         const QString re = u"-?\\d{0,%1}"_s.arg( mField.length() );
-        mValidator = new QRegularExpressionValidator( QRegularExpression( re ), parent );
+        mValidator = new QRegularExpressionValidator( QRegularExpression( re ), this );
       }
       else
       {
-        mValidator = new QIntValidator( parent );
+        mValidator = new QIntValidator( this );
       }
     }
     break;
@@ -72,12 +72,12 @@ QgsFieldValidator::QgsFieldValidator( QObject *parent, const QgsField &field, co
         {
           re = u"-?\\d{0,%1}([\\.,]\\d{0,%2})?"_s.arg( mField.length() - mField.precision() ).arg( mField.precision() );
         }
-        mValidator = new QRegularExpressionValidator( QRegularExpression( re ), parent );
+        mValidator = new QRegularExpressionValidator( QRegularExpression( re ), this );
       }
       else if ( mField.length() > 0 && mField.precision() == 0 )
       {
         const QString re = u"-?\\d{0,%1}"_s.arg( mField.length() );
-        mValidator = new QRegularExpressionValidator( QRegularExpression( re ), parent );
+        mValidator = new QRegularExpressionValidator( QRegularExpression( re ), this );
       }
       else if ( mField.precision() > 0 )
       {
@@ -91,17 +91,17 @@ QgsFieldValidator::QgsFieldValidator( QObject *parent, const QgsField &field, co
         {
           re = u"-?\\d*([\\.]\\d{0,%1})?"_s.arg( mField.precision() );
         }
-        mValidator = new QRegularExpressionValidator( QRegularExpression( re ), parent );
+        mValidator = new QRegularExpressionValidator( QRegularExpression( re ), this );
       }
       else
       {
-        mValidator = new QDoubleValidator( parent );
+        mValidator = new QDoubleValidator( this );
       }
     }
     break;
 
     case QMetaType::Type::LongLong:
-      mValidator = new QgsLongLongValidator( parent );
+      mValidator = new QgsLongLongValidator( this );
       break;
 
     default:
@@ -111,10 +111,7 @@ QgsFieldValidator::QgsFieldValidator( QObject *parent, const QgsField &field, co
   mNullValue = QgsApplication::nullRepresentation();
 }
 
-QgsFieldValidator::~QgsFieldValidator()
-{
-  delete mValidator;
-}
+QgsFieldValidator::~QgsFieldValidator() = default;
 
 QValidator::State QgsFieldValidator::validate( QString &s, int &i ) const
 {

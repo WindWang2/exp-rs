@@ -124,6 +124,7 @@ void QgsPointCloudSourceSelect::addButtonClicked()
       }
 
       QVariantMap parts;
+      QString path = mPath;
       if ( mAuthSettingsProtocol->configurationTabIsSelected() )
       {
         const QString authcfg = mAuthSettingsProtocol->configId();
@@ -135,10 +136,14 @@ void QgsPointCloudSourceSelect::addButtonClicked()
         const QString username = mAuthSettingsProtocol->username();
         const QString password = mAuthSettingsProtocol->password();
         if ( !username.isEmpty() && !password.isEmpty() )
-          mPath.replace( "://"_L1, u"://%1:%2@"_s.arg( username, password ) );
+        {
+          url.setUserName( username );
+          url.setPassword( password );
+          path = url.toString( QUrl::FullyEncoded );
+        }
       }
 
-      parts.insert( u"path"_s, mPath );
+      parts.insert( u"path"_s, path );
       const QString dsUri = preferredProviders.at( 0 ).metadata()->encodeUri( parts );
 
       Q_NOWARN_DEPRECATED_PUSH

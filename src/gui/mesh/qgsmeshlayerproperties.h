@@ -27,7 +27,6 @@ class QgsMapLayer;
 class QgsMapCanvas;
 class QgsRendererMeshPropertiesWidget;
 class QgsMeshLabelingWidget;
-class QgsMeshLayer3DRendererWidget;
 class QgsMeshStaticDatasetWidget;
 class QgsMetadataWidget;
 
@@ -100,9 +99,6 @@ class GUI_EXPORT QgsMeshLayerProperties : public QgsLayerPropertiesDialog, priva
 
     //! Pointer to the mesh layer that this property dialog changes the behavior of.
     QgsMeshLayer *mMeshLayer = nullptr;
-
-    //! Pointer to mesh 3d styling widget
-    QgsMeshLayer3DRendererWidget *mMesh3DWidget = nullptr;
 
     //! Labeling dialog. If apply is pressed, options are applied to mesh layer
     QgsMeshLabelingWidget *mLabelingDialog = nullptr;

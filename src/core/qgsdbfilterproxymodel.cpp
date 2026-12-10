@@ -25,7 +25,7 @@ QgsDatabaseFilterProxyModel::QgsDatabaseFilterProxyModel( QObject *parent )
 
 bool QgsDatabaseFilterProxyModel::filterAcceptsRow( int row, const QModelIndex &source_parent ) const
 {
-  //if parent is valid, we have a toplevel item that should be always shown
+  //if parent is invalid, we have a toplevel item that should be always shown
   if ( !source_parent.isValid() )
   {
     return true;

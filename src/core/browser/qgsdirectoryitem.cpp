@@ -547,13 +547,13 @@ QgsDirectoryParamWidget::QgsDirectoryParamWidget( const QString &path, QWidget *
     QStringList texts;
     texts << name;
     QString size;
-    if ( fi.size() > 1024 )
-    {
-      size = u"%1 KiB"_s.arg( QLocale().toString( fi.size() / 1024.0, 'f', 1 ) );
-    }
-    else if ( fi.size() > 1.048576e6 )
+    if ( fi.size() > 1.048576e6 )
     {
       size = u"%1 MiB"_s.arg( QLocale().toString( fi.size() / 1.048576e6, 'f', 1 ) );
+    }
+    else if ( fi.size() > 1024 )
+    {
+      size = u"%1 KiB"_s.arg( QLocale().toString( fi.size() / 1024.0, 'f', 1 ) );
     }
     else
     {

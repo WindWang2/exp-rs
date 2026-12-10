@@ -64,9 +64,10 @@ bool QgsOgrTransaction::rollbackTransaction( QString &error )
 bool QgsOgrTransaction::executeSql( const QString &sql, QString &errorMsg, bool isDirty, const QString &name )
 {
   QString err;
+  QString savepoint;
   if ( isDirty )
   {
-    createSavepoint( err );
+    savepoint = createSavepoint( err );
   }
 
   QgsDebugMsgLevel( u"Transaction sql: %1"_s.arg( sql ), 2 );
@@ -75,9 +76,9 @@ bool QgsOgrTransaction::executeSql( const QString &sql, QString &errorMsg, bool 
     errorMsg = CPLGetLastErrorMsg();
     QgsDebugError( errorMsg );
 
-    if ( isDirty )
+    if ( isDirty && !savepoint.isEmpty() )
     {
-      rollbackToSavepoint( savePoints().last(), err );
+      rollbackToSavepoint( savepoint, err );
     }
 
     return false;

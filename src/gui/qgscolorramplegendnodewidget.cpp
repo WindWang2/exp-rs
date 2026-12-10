@@ -138,7 +138,6 @@ void QgsColorRampLegendNodeWidget::changeNumberFormat()
     onChanged();
   } );
   openPanel( widget );
-  return;
 }
 
 void QgsColorRampLegendNodeWidget::onOrientationChanged()

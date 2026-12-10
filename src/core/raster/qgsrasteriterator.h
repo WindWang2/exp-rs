@@ -21,6 +21,8 @@
 
 #include <QMap>
 
+#include <algorithm>
+
 class QgsMapToPixel;
 class QgsRasterBlock;
 class QgsRasterBlockFeedback;
@@ -191,7 +193,7 @@ class CORE_EXPORT QgsRasterIterator
      * \see maximumTileWidth()
      * \see setMaximumTileHeight()
      */
-    void setMaximumTileWidth( int w ) { mMaximumTileWidth = w; }
+    void setMaximumTileWidth( int w ) { mMaximumTileWidth = std::max( 1, w ); }
 
     /**
      * Returns the maximum tile width returned during iteration.
@@ -205,7 +207,7 @@ class CORE_EXPORT QgsRasterIterator
      * \see maximumTileHeight()
      * \see setMaximumTileWidth()
      */
-    void setMaximumTileHeight( int h ) { mMaximumTileHeight = h; }
+    void setMaximumTileHeight( int h ) { mMaximumTileHeight = std::max( 1, h ); }
 
     /**
      * Returns the minimum tile width returned during iteration.

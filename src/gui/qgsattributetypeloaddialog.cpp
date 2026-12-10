@@ -72,7 +72,9 @@ void QgsAttributeTypeLoadDialog::createPreview( int fieldIndex, bool full )
 {
   previewTableWidget->clearContents();
 
-  for ( int i = previewTableWidget->rowCount() - 1; i > 0; i-- )
+  // i >= 0: the previous i > 0 never removed row 0, so every preview rebuild
+  // left one stale empty row behind.
+  for ( int i = previewTableWidget->rowCount() - 1; i >= 0; i-- )
   {
     previewTableWidget->removeRow( i );
   }

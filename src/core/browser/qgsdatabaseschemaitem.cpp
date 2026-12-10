@@ -40,6 +40,8 @@ QgsAbstractDatabaseProviderConnection *QgsDatabaseSchemaItem::databaseConnection
   {
     return nullptr;
   }
+  if ( !parent() )
+    return nullptr;
   const QString connectionName { parent()->name() };
   try
   {

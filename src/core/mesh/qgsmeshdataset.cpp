@@ -581,6 +581,7 @@ QgsMeshDatasetGroupTreeItem *QgsMeshDatasetGroupTreeItem::clone() const
   QgsMeshDatasetGroupTreeItem *other = new QgsMeshDatasetGroupTreeItem( mOriginalName, mSourceName, mIsVector, mDatasetGroupIndex );
   *other = *this;
 
+  other->mParent = nullptr;
   other->mChildren.clear();
   other->mDatasetGroupIndexToChild.clear();
   if ( !mChildren.empty() )
@@ -604,7 +605,7 @@ void QgsMeshDatasetGroupTreeItem::removeChild( QgsMeshDatasetGroupTreeItem *item
 
 QgsMeshDatasetGroupTreeItem *QgsMeshDatasetGroupTreeItem::child( int row ) const
 {
-  if ( row < mChildren.count() )
+  if ( row >= 0 && row < mChildren.count() )
     return mChildren.at( row );
   else
     return nullptr;
@@ -1159,10 +1160,12 @@ QgsMeshDataBlock QgsMeshVerticesElevationDataset::datasetValues( bool isScalar, 
     return QgsMeshDataBlock();
 
   QgsMeshDataBlock block( QgsMeshDataBlock::ScalarDouble, count );
-  int effectiveValueCount = std::min( count, ( mMesh->vertexCount() - valueIndex ) );
-  QVector<double> values( effectiveValueCount );
-  for ( int i = valueIndex; i < effectiveValueCount; ++i )
-    values[i] = mMesh->vertex( i - valueIndex ).z();
+  if ( valueIndex < 0 || count < 0 || valueIndex >= mMesh->vertexCount() || count > mMesh->vertexCount() - valueIndex )
+    return block;
+
+  QVector<double> values( count );
+  for ( int i = 0; i < count; ++i )
+    values[i] = mMesh->vertex( valueIndex + i ).z();
   block.setValues( values );
   block.setValid( true );
   return block;

@@ -142,9 +142,12 @@ void QgsPointClusterRendererWidget::mRendererComboBox_currentIndexChanged( int i
   if ( m )
   {
     // unfortunately renderer conversion is only available through the creation of a widget...
-    const std::unique_ptr<QgsFeatureRenderer> oldRenderer( mRenderer->embeddedRenderer()->clone() );
+    // embeddedRenderer() can be nullptr e.g. after loading a project with an
+    // unknown embedded renderer type
+    const std::unique_ptr<QgsFeatureRenderer> oldRenderer( mRenderer->embeddedRenderer() ? mRenderer->embeddedRenderer()->clone() : nullptr );
     QgsRendererWidget *tempRenderWidget = m->createRendererWidget( mLayer, mStyle, oldRenderer.get() );
-    mRenderer->setEmbeddedRenderer( tempRenderWidget->renderer()->clone() );
+    if ( tempRenderWidget->renderer() )
+      mRenderer->setEmbeddedRenderer( tempRenderWidget->renderer()->clone() );
     delete tempRenderWidget;
   }
   emit widgetChanged();

@@ -75,6 +75,11 @@ QgsRasterBlock *QgsMeshLayerInterpolator::block( int, const QgsRectangle &extent
   outputBlock->setIsNoData(); // assume initially that all values are unset
   double *data = reinterpret_cast<double *>( outputBlock->bits() );
 
+  if ( mTriangularMesh.contains( QgsMesh::ElementType::Edge ) )
+  {
+    return outputBlock.release();
+  }
+
   QList<int> spatialIndexTriangles;
   int indexCount;
   if ( mSpatialIndexActive )
@@ -85,11 +90,6 @@ QgsRasterBlock *QgsMeshLayerInterpolator::block( int, const QgsRectangle &extent
   else
   {
     indexCount = mTriangularMesh.triangles().count();
-  }
-
-  if ( mTriangularMesh.contains( QgsMesh::ElementType::Edge ) )
-  {
-    return outputBlock.release();
   }
 
   const QVector<QgsMeshVertex> &vertices = mTriangularMesh.vertices();

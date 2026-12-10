@@ -1,5 +1,5 @@
 /***************************************************************************
-                              qgscheckablecombobox.cpp
+                              qgstooltipcombobox.cpp
                               ------------------------
   begin                : May 25, 2023
   copyright            : (C) 2017 by Mathieu Pellerin
@@ -38,8 +38,8 @@ bool QgsToolTipComboBox::event( QEvent *event )
       QHelpEvent *helpEvent = static_cast<QHelpEvent *>( event );
       QPoint pos = mapToGlobal( helpEvent->pos() );
       QToolTip::showText( pos, description );
+      return true;
     }
-    return true;
   }
   return QComboBox::event( event );
 }

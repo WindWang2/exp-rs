@@ -157,7 +157,9 @@ void QgsStackedDiagramProperties::editSubDiagramRenderer( const QModelIndex &ind
 
   if ( dlg.exec() )
   {
-    const QModelIndex index = mSubDiagramsView->selectionModel()->currentIndex();
+    // note: the sub diagram to update is the one this dialog was opened for
+    // (the index parameter) -- re-reading the view's current index here could
+    // target a different or invalid sub diagram if the selection changed
     if ( dlg.isAllowedToEditDiagramLayerSettings() )
       mModel->updateDiagramLayerSettings( dlg.diagramLayerSettings() );
 
@@ -191,9 +193,14 @@ void QgsStackedDiagramProperties::syncToLayer()
   if ( dr && dr->diagram() )
   {
     const QList<QgsDiagramSettings> settingList = dr->diagramSettings();
-    mStackedDiagramModeComboBox->setCurrentIndex( settingList.at( 0 ).stackedDiagramMode );
-    mStackedDiagramSpacingSpinBox->setValue( settingList.at( 0 ).stackedDiagramSpacing() );
-    mStackedDiagramSpacingUnitComboBox->setUnit( settingList.at( 0 ).stackedDiagramSpacingUnit() );
+    // a corrupt project or unusual renderer can yield no diagram settings at
+    // all -- at( 0 ) on an empty list is undefined behavior
+    if ( !settingList.isEmpty() )
+    {
+      mStackedDiagramModeComboBox->setCurrentIndex( settingList.at( 0 ).stackedDiagramMode );
+      mStackedDiagramSpacingSpinBox->setValue( settingList.at( 0 ).stackedDiagramSpacing() );
+      mStackedDiagramSpacingUnitComboBox->setUnit( settingList.at( 0 ).stackedDiagramSpacingUnit() );
+    }
 
     if ( dr->rendererName() == QgsStackedDiagramRenderer::DIAGRAM_RENDERER_NAME_STACKED )
     {
@@ -655,7 +662,9 @@ bool QgsStackedDiagramPropertiesModel::setData( const QModelIndex &index, const 
 
 bool QgsStackedDiagramPropertiesModel::removeRows( int row, int count, const QModelIndex &parent )
 {
-  if ( row < 0 || row >= mRenderers.size() )
+  // validate the full span -- removeAt( row ) past the end of the list is
+  // undefined behavior
+  if ( count < 1 || row < 0 || row + count > mRenderers.size() )
     return false;
 
   beginRemoveRows( parent, row, row + count - 1 );

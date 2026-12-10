@@ -15,8 +15,8 @@
  *                                                                         *
  ***************************************************************************/
 
-#ifndef QGSUSERINTERFACETHEMEREGISTRY_H
-#define QGSUSERINTERFACETHEMEREGISTRY_H
+#ifndef QGSAPPLICATIONTHEMEREGISTRY_H
+#define QGSAPPLICATIONTHEMEREGISTRY_H
 
 #include "qgis_core.h"
 

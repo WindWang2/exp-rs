@@ -338,7 +338,8 @@ bool QgsMapToolSelectAnnotation::shortcutEvent( QKeyEvent *event )
   if ( keySequence == QKeySequence::Copy || keySequence == QKeySequence::Cut )
   {
     mCopiedItems.clear();
-    mCopiedItemsTopLeft = toMapCoordinates( QPoint( mMouseHandles->sceneBoundingRect().topLeft().x(), mMouseHandles->sceneBoundingRect().topLeft().y() ) );
+    const QPointF copiedItemsTopLeft = mMouseHandles->sceneBoundingRect().topLeft();
+    mCopiedItemsTopLeft = mCanvas->getCoordinateTransform()->toMapCoordinates( copiedItemsTopLeft.x(), copiedItemsTopLeft.y() );
     for ( std::unique_ptr<QgsAnnotationItemRubberBand> &selectedItem : mSelectedItems )
     {
       if ( QgsAnnotationItem *annotationItem = selectedItem->item() )

@@ -349,6 +349,9 @@ void QgsLayoutItemScaleBar::setMethod( Qgis::ScaleCalculationMethod method )
 
 void QgsLayoutItemScaleBar::refreshUnitsPerSegment( const QgsExpressionContext *context )
 {
+  if ( !context )
+    return;
+
   if ( mDataDefinedProperties.isActive( QgsLayoutObject::DataDefinedProperty::ScalebarSegmentWidth ) )
   {
     double unitsPerSegment = mSettings.unitsPerSegment();
@@ -368,6 +371,9 @@ void QgsLayoutItemScaleBar::refreshUnitsPerSegment( const QgsExpressionContext *
 
 void QgsLayoutItemScaleBar::refreshMinimumBarWidth( const QgsExpressionContext *context )
 {
+  if ( !context )
+    return;
+
   if ( mDataDefinedProperties.isActive( QgsLayoutObject::DataDefinedProperty::ScalebarMinimumWidth ) )
   {
     double minimumBarWidth = mSettings.minimumBarWidth();
@@ -388,6 +394,9 @@ void QgsLayoutItemScaleBar::refreshMinimumBarWidth( const QgsExpressionContext *
 
 void QgsLayoutItemScaleBar::refreshMaximumBarWidth( const QgsExpressionContext *context )
 {
+  if ( !context )
+    return;
+
   if ( mDataDefinedProperties.isActive( QgsLayoutObject::DataDefinedProperty::ScalebarMaximumWidth ) )
   {
     double maximumBarWidth = mSettings.maximumBarWidth();
@@ -408,6 +417,9 @@ void QgsLayoutItemScaleBar::refreshMaximumBarWidth( const QgsExpressionContext *
 
 void QgsLayoutItemScaleBar::refreshNumberOfSegmentsLeft( const QgsExpressionContext *context )
 {
+  if ( !context )
+    return;
+
   if ( mDataDefinedProperties.isActive( QgsLayoutObject::DataDefinedProperty::ScalebarLeftSegments ) )
   {
     int leftSegments = mSettings.numberOfSegmentsLeft();
@@ -428,6 +440,9 @@ void QgsLayoutItemScaleBar::refreshNumberOfSegmentsLeft( const QgsExpressionCont
 
 void QgsLayoutItemScaleBar::refreshNumberOfSegmentsRight( const QgsExpressionContext *context )
 {
+  if ( !context )
+    return;
+
   if ( mDataDefinedProperties.isActive( QgsLayoutObject::DataDefinedProperty::ScalebarRightSegments ) )
   {
     int rightSegments = mSettings.numberOfSegments();
@@ -603,11 +618,18 @@ void QgsLayoutItemScaleBar::refreshSegmentMillimeters()
         else
         {
           const double nSegments = ( mSettings.numberOfSegmentsLeft() != 0 ) + mSettings.numberOfSegments();
-          // unitsPerSegments which fit minBarWidth resp. maxBarWidth
-          const double minUnitsPerSeg = ( mSettings.minimumBarWidth() * currentMapWidth ) / ( nSegments * composerItemRect.width() );
-          const double maxUnitsPerSeg = ( mSettings.maximumBarWidth() * currentMapWidth ) / ( nSegments * composerItemRect.width() );
-          mSettings.setUnitsPerSegment( QgsLayoutUtils::calculatePrettySize( minUnitsPerSeg, maxUnitsPerSeg ) );
-          mSegmentMillimeters = composerItemRect.width() / currentMapWidth * mSettings.unitsPerSegment();
+          if ( nSegments <= 0 || qgsDoubleNear( composerItemRect.width(), 0.0 ) )
+          {
+            mSegmentMillimeters = 0;
+          }
+          else
+          {
+            // unitsPerSegments which fit minBarWidth resp. maxBarWidth
+            const double minUnitsPerSeg = ( mSettings.minimumBarWidth() * currentMapWidth ) / ( nSegments * composerItemRect.width() );
+            const double maxUnitsPerSeg = ( mSettings.maximumBarWidth() * currentMapWidth ) / ( nSegments * composerItemRect.width() );
+            mSettings.setUnitsPerSegment( QgsLayoutUtils::calculatePrettySize( minUnitsPerSeg, maxUnitsPerSeg ) );
+            mSegmentMillimeters = composerItemRect.width() / currentMapWidth * mSettings.unitsPerSegment();
+          }
         }
         break;
       }
@@ -868,7 +890,6 @@ void QgsLayoutItemScaleBar::applyDefaultSize( Qgis::DistanceUnit units )
   mSettings.setUnits( units );
   if ( mMap )
   {
-    double upperMagnitudeMultiplier = 1.0;
     const double widthInSelectedUnits = mapWidth();
     if ( !std::isnan( widthInSelectedUnits ) )
     {
@@ -876,11 +897,9 @@ void QgsLayoutItemScaleBar::applyDefaultSize( Qgis::DistanceUnit units )
       mSettings.setUnitsPerSegment( initialUnitsPerSegment );
 
       setUnitLabel( QgsUnitTypes::toAbbreviatedString( units ) );
-      upperMagnitudeMultiplier = 1;
 
-      const double segmentWidth = initialUnitsPerSegment / upperMagnitudeMultiplier;
-      const int segmentMagnitude = std::floor( std::log10( segmentWidth ) );
-      double unitsPerSegment = upperMagnitudeMultiplier * ( std::pow( 10.0, segmentMagnitude ) );
+      const int segmentMagnitude = std::floor( std::log10( initialUnitsPerSegment ) );
+      double unitsPerSegment = std::pow( 10.0, segmentMagnitude );
       const double multiplier = std::floor( ( widthInSelectedUnits / ( unitsPerSegment * 10.0 ) ) / 2.5 ) * 2.5;
 
       if ( multiplier > 0 )
@@ -888,7 +907,7 @@ void QgsLayoutItemScaleBar::applyDefaultSize( Qgis::DistanceUnit units )
         unitsPerSegment = unitsPerSegment * multiplier;
       }
       mSettings.setUnitsPerSegment( unitsPerSegment );
-      mSettings.setMapUnitsPerScaleBarUnit( upperMagnitudeMultiplier );
+      mSettings.setMapUnitsPerScaleBarUnit( 1.0 );
 
       mSettings.setNumberOfSegments( 2 );
       mSettings.setNumberOfSegmentsLeft( 0 );

@@ -15,6 +15,7 @@
 
 #include "qgsvectorlayerutils.h"
 
+#include <cstring>
 #include <memory>
 
 #include "qgsauxiliarystorage.h"
@@ -728,7 +729,8 @@ QgsFeature QgsVectorLayerUtils::duplicateFeature(
   }
 
   QgsFeature newFeature = createFeature( layer, feature.geometry(), attributeMap, &context );
-  layer->addFeature( newFeature );
+  if ( !project || !layer->addFeature( newFeature ) )
+    return QgsFeature();
 
   const QList<QgsRelation> relations = project->relationManager()->referencedRelations( layer );
   referencedLayersBranch << layer;
@@ -1525,17 +1527,12 @@ QString QgsVectorLayerUtils::guessFriendlyIdentifierField( const QgsFields &fiel
 template<typename T, typename ConverterFunc> void populateFieldDataArray( const QVector<QVariant> &values, const QVariant &nullValue, QByteArray &res, ConverterFunc converter )
 {
   res.resize( values.size() * sizeof( T ) );
-  T *data = reinterpret_cast<T *>( res.data() );
+  char *data = res.data();
   for ( const QVariant &val : values )
   {
-    if ( QgsVariantUtils::isNull( val ) )
-    {
-      *data++ = converter( nullValue );
-    }
-    else
-    {
-      *data++ = converter( val );
-    }
+    const T convertedValue = QgsVariantUtils::isNull( val ) ? converter( nullValue ) : converter( val );
+    std::memcpy( data, &convertedValue, sizeof( T ) );
+    data += sizeof( T );
   }
 }
 

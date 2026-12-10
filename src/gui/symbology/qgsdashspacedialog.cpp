@@ -82,7 +82,8 @@ void QgsDashSpaceWidget::mRemoveButton_clicked()
   QTreeWidgetItem *currentItem = mDashSpaceTreeWidget->currentItem();
   if ( currentItem )
   {
-    mDashSpaceTreeWidget->takeTopLevelItem( mDashSpaceTreeWidget->indexOfTopLevelItem( currentItem ) );
+    // takeTopLevelItem() only detaches the item -- delete it or it leaks.
+    delete mDashSpaceTreeWidget->takeTopLevelItem( mDashSpaceTreeWidget->indexOfTopLevelItem( currentItem ) );
   }
   emit widgetChanged();
 }

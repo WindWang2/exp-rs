@@ -111,9 +111,9 @@ bool QgsPointCloudExpressionNodeUnaryOperator::prepareNode( QgsPointCloudExpress
 QString QgsPointCloudExpressionNodeUnaryOperator::dump() const
 {
   if ( dynamic_cast<QgsPointCloudExpressionNodeBinaryOperator *>( mOperand.get() ) )
-    return u"%1 ( %2 )"_s.arg( UNARY_OPERATOR_TEXT[mOp], mOperand->dump() );
+    return u"%1 ( %2 )"_s.arg( UNARY_OPERATOR_TEXT[mOp], mOperand->toPdal() );
   else
-    return u"%1 %2"_s.arg( UNARY_OPERATOR_TEXT[mOp], mOperand->dump() );
+    return u"%1 %2"_s.arg( UNARY_OPERATOR_TEXT[mOp], mOperand->toPdal() );
 }
 
 QSet<QString> QgsPointCloudExpressionNodeUnaryOperator::referencedAttributes() const
@@ -166,9 +166,9 @@ bool QgsPointCloudExpressionNodeUnaryOperator::convert( const QgsExpressionNodeU
 QString QgsPointCloudExpressionNodeUnaryOperator::toPdal() const
 {
   if ( dynamic_cast<QgsPointCloudExpressionNodeBinaryOperator *>( mOperand.get() ) )
-    return UNARY_OPERATOR_TEXT[mOp] == "NOT"_L1 ? u"!(%1)"_s.arg( mOperand->toPdal() ) : u"-(%1)"_s.arg( mOperand->dump() );
+    return UNARY_OPERATOR_TEXT[mOp] == "NOT"_L1 ? u"!(%1)"_s.arg( mOperand->toPdal() ) : u"-(%1)"_s.arg( mOperand->toPdal() );
   else
-    return UNARY_OPERATOR_TEXT[mOp] == "NOT"_L1 ? u"!%1"_s.arg( mOperand->toPdal() ) : u"-%1"_s.arg( mOperand->dump() );
+    return UNARY_OPERATOR_TEXT[mOp] == "NOT"_L1 ? u"!%1"_s.arg( mOperand->toPdal() ) : u"-%1"_s.arg( mOperand->toPdal() );
 }
 
 //

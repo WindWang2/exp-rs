@@ -117,20 +117,18 @@ class GUI_EXPORT QgsExtentBufferDialog : public QDialog
     Qgis::RenderUnit sizeUnit() const;
 
     /**
-     * Returns the extent buffer value currently set in the widget.
-     *
-     * \note returns 0 if widget does not exist
-     *
-     * \returns extent buffer value
-     */
-    QgsProperty dataDefinedProperty() const;
-
-    /**
      * Returns the data defined property currently set in the widget.
      *
      * \note returns empty property if widget does not exist
      *
      * \returns property
+     */
+    QgsProperty dataDefinedProperty() const;
+
+    /**
+     * Returns the extent buffer widget embedded in the dialog.
+     *
+     * \returns widget
     */
     QgsExtentBufferWidget *widget() const;
 

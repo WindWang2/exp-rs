@@ -422,7 +422,6 @@ std::tuple<QMetaType::Type, int> QgsExpressionUtils::determineResultType( const 
   }
   request.setSubsetOfAttributes( attributes );
 
-  QVariant value;
   QgsFeature f;
   QgsFeatureIterator it = layer->getFeatures( request );
   bool hasFeature = it.nextFeature( f );
@@ -438,6 +437,5 @@ std::tuple<QMetaType::Type, int> QgsExpressionUtils::determineResultType( const 
     }
     hasFeature = it.nextFeature( f );
   }
-  value = QVariant();
-  return std::make_tuple( static_cast<QMetaType::Type>( value.userType() ), value.userType() );
+  return std::make_tuple( QMetaType::Type::UnknownType, static_cast<int>( QMetaType::Type::UnknownType ) );
 }

@@ -214,7 +214,10 @@ void QgsProviderGuiRegistry::loadDynamicProviders( const QString &pluginPath )
 
       // check if such providers is already registered
       if ( findMetadata_( mProviders, providerKey ) )
+      {
+        delete meta;
         continue;
+      }
 
       mProviders[providerKey] = meta;
     }

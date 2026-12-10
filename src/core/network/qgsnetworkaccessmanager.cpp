@@ -89,10 +89,6 @@ class QgsNetworkProxyFactory : public QNetworkProxyFactory
       const auto constProxyFactories = nam->proxyFactories();
       for ( QNetworkProxyFactory *f : constProxyFactories )
       {
-        QList<QNetworkProxy> systemproxies = QNetworkProxyFactory::systemProxyForQuery( query );
-        if ( !systemproxies.isEmpty() )
-          return systemproxies;
-
         QList<QNetworkProxy> proxies = f->queryProxy( query );
         if ( !proxies.isEmpty() )
           return proxies;

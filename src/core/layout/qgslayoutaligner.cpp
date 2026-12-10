@@ -95,7 +95,7 @@ void QgsLayoutAligner::alignItems( QgsLayout *layout, const QList<QgsLayoutItem 
 
 void QgsLayoutAligner::distributeItems( QgsLayout *layout, const QList<QgsLayoutItem *> &items, QgsLayoutAligner::Distribution distribution )
 {
-  if ( items.size() < 2 )
+  if ( !layout || items.size() < 2 )
     return;
 
   // equispaced distribution doesn't follow the same approach of the other distribution types
@@ -133,7 +133,7 @@ void QgsLayoutAligner::distributeItems( QgsLayout *layout, const QList<QgsLayout
 
   double minCoord = std::numeric_limits<double>::max();
   double maxCoord = std::numeric_limits<double>::lowest();
-  QMap< double, QgsLayoutItem * > itemCoords;
+  QMultiMap< double, QgsLayoutItem * > itemCoords;
   for ( QgsLayoutItem *item : items )
   {
     const double refCoord = collectReferenceCoord( item );

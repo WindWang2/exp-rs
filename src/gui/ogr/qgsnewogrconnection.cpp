@@ -118,7 +118,7 @@ void QgsNewOgrConnection::testConnection()
   }
   else
   {
-    QMessageBox::information( this, tr( "Test Connection" ), tr( "Connection to %1 was successful." ).arg( uri ) );
+    QMessageBox::information( this, tr( "Test Connection" ), tr( "Connection was successful." ) );
     OGRReleaseDataSource( poDS );
   }
 }

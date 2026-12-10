@@ -249,7 +249,6 @@ class GUI_EXPORT QgsMessageBar : public QFrame
   private:
     void popItem( QgsMessageBarItem *item );
     void showItem( QgsMessageBarItem *item );
-    QgsMessageBarItem *mCurrentItem = nullptr;
     QList<QgsMessageBarItem *> mItems;
     QMenu *mCloseMenu = nullptr;
     QToolButton *mCloseBtn = nullptr;

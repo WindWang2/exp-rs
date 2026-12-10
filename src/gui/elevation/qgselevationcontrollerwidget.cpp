@@ -181,7 +181,8 @@ void QgsElevationControllerWidget::setRangeLimits( const QgsDoubleRange &limits 
   const double limitRange = limits.upper() - limits.lower();
 
   // pick a reasonable slider precision, given that the slider operates in integer values only
-  mSliderPrecision = std::max( 1000, mSlider->height() ) / limitRange;
+  const int sliderResolution = std::max( 1000, mSlider->height() );
+  mSliderPrecision = limitRange > 0 ? sliderResolution / limitRange : sliderResolution;
 
   mBlockSliderChanges = true;
   mSlider->setRangeLimits( static_cast<int>( std::floor( limits.lower() * mSliderPrecision ) ), static_cast<int>( std::ceil( limits.upper() * mSliderPrecision ) ) );

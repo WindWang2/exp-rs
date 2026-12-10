@@ -140,10 +140,11 @@ QByteArray QgsPointCloudLayerEditUtils::updateChunkValues(
   {
     QMutexLocker locker( &copcIndex->mHierarchyMutex );
 
-    Q_ASSERT( copcIndex->mHierarchy.contains( n ) );
-    Q_ASSERT( copcIndex->mHierarchyNodePos.contains( n ) );
+    auto hierarchyIt = copcIndex->mHierarchy.constFind( n );
+    if ( hierarchyIt == copcIndex->mHierarchy.constEnd() )
+      return QByteArray();
 
-    pointCount = copcIndex->mHierarchy[n];
+    pointCount = hierarchyIt.value();
   }
 
   lazperf::header14 header = copcIndex->mLazInfo->header();

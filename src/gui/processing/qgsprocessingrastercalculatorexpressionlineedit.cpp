@@ -165,8 +165,7 @@ void QgsProcessingRasterCalculatorExpressionDialog::populateLayers()
 
   for ( const QVariant &layer : mLayers )
   {
-    QListWidgetItem *item = new QListWidgetItem( layer.toString(), mLayersList );
-    mLayersList->addItem( item );
+    new QListWidgetItem( layer.toString(), mLayersList );
   }
 }
 

@@ -44,6 +44,10 @@ QString QgsValueMapFieldFormatter::representValue( QgsVectorLayer *layer, int fi
   else
     valueInternalText = value.toString();
 
+  const QString displayString = fieldIndex >= 0 && fieldIndex < layer->fields().count()
+                                ? layer->fields().at( fieldIndex ).displayString( value )
+                                : value.toString();
+
   const QVariant v = config.value( u"map"_s );
   const QVariantList list = v.toList();
   if ( !list.empty() )
@@ -58,13 +62,13 @@ QString QgsValueMapFieldFormatter::representValue( QgsVectorLayer *layer, int fi
           return it.key();
       }
     }
-    return u"(%1)"_s.arg( layer->fields().at( fieldIndex ).displayString( value ) );
+    return u"(%1)"_s.arg( displayString );
   }
   else
   {
     // old style config
     const QVariantMap map = v.toMap();
-    return map.key( valueInternalText, QVariant( u"(%1)"_s.arg( layer->fields().at( fieldIndex ).displayString( value ) ) ).toString() );
+    return map.key( valueInternalText, QVariant( u"(%1)"_s.arg( displayString ) ).toString() );
   }
 }
 
@@ -81,7 +85,10 @@ QVariantList QgsValueMapFieldFormatter::availableValues( const QVariantMap &conf
   const QList<QVariant> valueList = config.value( u"map"_s ).toList();
   for ( const QVariant &item : valueList )
   {
-    values.append( item.toMap().constBegin().value() );
+    const QVariantMap itemMap = item.toMap();
+    if ( itemMap.isEmpty() )
+      continue;
+    values.append( itemMap.constBegin().value() );
     if ( values.count() == countLimit )
       break;
   }

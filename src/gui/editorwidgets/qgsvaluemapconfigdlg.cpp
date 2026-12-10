@@ -272,6 +272,8 @@ void QgsValueMapConfigDlg::populateComboBox( QComboBox *comboBox, const QVariant
     for ( const QVariant &value : valueList )
     {
       const QVariantMap valueMap = value.toMap();
+      if ( valueMap.isEmpty() )
+        continue;
 
       if ( skipNull && valueMap.constBegin().value() == QgsValueMapFieldFormatter::NULL_VALUE )
         continue;
