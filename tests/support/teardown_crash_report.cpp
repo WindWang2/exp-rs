@@ -24,7 +24,11 @@ namespace sicnu::test::crashreport
   {
     constexpr char kHexDigits[] = "0123456789abcdef";
     constexpr int kMaxFrames = 64;
-    constexpr int kMaxImages = 32;
+    // A test process linked against Qt, QGIS and GDAL maps a few hundred
+    // files, and maps lists them by address with the libraries last. The
+    // table has to hold all of them, not just the few a backtrace touches:
+    // with 32 entries the frames inside Qt were reported as "(no image)".
+    constexpr int kMaxImages = 4096;
 
     struct Signal
     {
@@ -198,6 +202,8 @@ namespace sicnu::test::crashreport
           close( fd );
         }
 
+        bool exhausted() const { return m_count == kMaxImages; }
+
       private:
         static std::uintptr_t readHex( const char *&cursor )
         {
@@ -285,6 +291,12 @@ namespace sicnu::test::crashreport
         std::uintptr_t m_biases[kMaxImages] = {};
         int m_count = 0;
     };
+
+    // Constant-initialized, so a crash before this file's dynamic
+    // initializers run still finds it empty, and never on the alternate
+    // stack: the table is larger than that stack. The handler runs under
+    // g_reporting, so one table serves every crash.
+    Images g_images;
 
     // addr2line names the frames of one image. vfork + execv get out of a
     // handler without taking a lock or touching the heap: fork() locks every
@@ -436,8 +448,13 @@ namespace sicnu::test::crashreport
     Frame placed[kMaxFrames];
     for ( int i = 0; i < count; ++i )
       placed[i].address = reinterpret_cast<std::uintptr_t>( frames[i] );
-    Images images;
-    images.place( placed, count );
+    g_images.place( placed, count );
+    if ( g_images.exhausted() )
+    {
+      Line line;
+      line.text( "[test-crash] (the image table is full; frames in the files mapped last are unresolved)" );
+      line.emit();
+    }
 
     Line title;
     title.text( "[test-crash] backtrace of thread " ).decimal( threadId() ).text( ":" );

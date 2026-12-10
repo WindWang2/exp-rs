@@ -7,12 +7,16 @@
 
 #if SICNU_TEST_CRASH_REPORT
 
+#include <fcntl.h>
 #include <signal.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 #include <cstdio>
+#include <cstdint>
 #include <string>
 
 namespace
@@ -59,6 +63,75 @@ namespace
   {
     return report.find( "unresolved" ) == std::string::npos;
   }
+
+  // The reporter names a frame by looking its address up among the files the
+  // process maps, and has room for a fixed number of them. A binary linked
+  // against Qt, QGIS and GDAL maps hundreds, with the libraries last. This
+  // one maps a handful, so a case that needs the many-files situation creates
+  // it: small files of its own, mapped one page each below every library,
+  // where /proc lists them ahead of all of them. They are removed again when
+  // the object goes away.
+  class MappedFiles
+  {
+    public:
+      static constexpr int kCount = 40;
+      static constexpr std::uintptr_t kBase = 0x600000000000ULL;
+      static constexpr std::size_t kPage = 4096;
+
+      MappedFiles()
+      {
+        std::snprintf( m_directory, sizeof( m_directory ), "/tmp/sicnu-crash-report-%ld",
+                       static_cast<long>( getpid() ) );
+        m_made = mkdir( m_directory, 0700 ) == 0 || errno == EEXIST;
+        if ( !m_made )
+          return;
+        for ( int i = 0; i < kCount; ++i )
+        {
+          char path[128];
+          std::snprintf( path, sizeof( path ), "%s/%02x", m_directory, i );
+          const int fd = open( path, O_RDWR | O_CREAT | O_TRUNC, 0600 );
+          if ( fd < 0 )
+            break;
+          // A file needs a byte before it can be mapped.
+          const bool written = write( fd, "x", 1 ) == 1;
+          void *page = MAP_FAILED;
+          if ( written )
+            page = mmap( reinterpret_cast<void *>( kBase + i * kPage ), kPage, PROT_READ,
+                         MAP_PRIVATE | MAP_FIXED_NOREPLACE, fd, 0 );
+          close( fd );
+          if ( page == MAP_FAILED )
+            break;
+          m_pages[m_mapped++] = page;
+          ++m_files;
+        }
+      }
+
+      ~MappedFiles()
+      {
+        while ( m_mapped > 0 )
+          munmap( m_pages[--m_mapped], kPage );
+        while ( m_files > 0 )
+        {
+          char path[128];
+          std::snprintf( path, sizeof( path ), "%s/%02x", m_directory, --m_files );
+          unlink( path );
+        }
+        if ( m_made )
+          rmdir( m_directory );
+      }
+
+      MappedFiles( const MappedFiles & ) = delete;
+      MappedFiles &operator=( const MappedFiles & ) = delete;
+
+      int mapped() const { return m_mapped; }
+
+    private:
+      char m_directory[64] = {};
+      void *m_pages[kCount] = {};
+      int m_mapped = 0;
+      int m_files = 0;
+      bool m_made = false;
+  };
 } // namespace
 
 TEST_CASE( "crash report: names the calling thread and its stack", "[support][crash_report]" )
@@ -77,6 +150,27 @@ TEST_CASE( "crash report: names the calling thread and its stack", "[support][cr
   // the addresses.
   if ( symbolsResolved( report ) )
     CHECK( report.find( "CATCH2_INTERNAL_TEST" ) != std::string::npos );
+}
+
+TEST_CASE( "crash report: names frames in libraries mapped after many other files",
+           "[support][crash_report]" )
+{
+  MappedFiles files;
+  REQUIRE( files.mapped() > 32 );  // fewer would not push a library past the old limit
+
+  CapturedStderr capture;
+  // qsort() calls the comparison from inside libc, so the stack the reporter
+  // unwinds has frames there.
+  const auto compare = []( const void *left, const void *right ) -> int {
+    sicnu::test::crashreport::report( SIGSEGV, /*mainThread=*/true, nullptr, /*faulted=*/false, 0 );
+    return *static_cast<const int *>( left ) - *static_cast<const int *>( right );
+  };
+  int values[2] = { 1, 2 };
+  qsort( values, 2, sizeof( int ), compare );
+  const std::string report = capture.text();
+  CHECK( report.find( "[test-crash] SIGSEGV in thread " ) != std::string::npos );
+  // The libraries are named by their path, not left as "(no image)".
+  CHECK( report.find( "libc.so" ) != std::string::npos );
 }
 
 TEST_CASE( "crash report: a fatal signal is reported and still kills the process",
