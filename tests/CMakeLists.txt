@@ -5614,6 +5614,20 @@ target_include_directories(test_image_fusion PRIVATE
 )
 sicnu_discover_tests(test_image_fusion)
 
+# Patch dataset GeoTIFF+Mask / COCO exporter tests
+add_executable(test_patch_dataset_exporter test_patch_dataset_exporter.cpp)
+target_link_libraries(test_patch_dataset_exporter PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Sicnu::dataset
+  sicnu_processing
+)
+target_include_directories(test_patch_dataset_exporter PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_patch_dataset_exporter)
+
 # PCA tests
 add_executable(test_pca test_pca.cpp)
 target_link_libraries(test_pca PRIVATE

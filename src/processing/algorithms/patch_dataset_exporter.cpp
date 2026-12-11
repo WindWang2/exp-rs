@@ -1,0 +1,366 @@
+// patch_dataset_exporter.cpp — GeoTIFF+Mask & MS-COCO exporter for PatchGenerator.
+#include "patch_dataset_exporter.h"
+
+#include "nodata_utils.h"
+#include "processing/gdal/gdal_dataset_wrapper.h"
+
+#include <QDir>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <map>
+#include <queue>
+#include <vector>
+
+namespace sicnu::processing
+{
+
+namespace
+{
+
+struct ComponentBox
+{
+    int classId = 0;
+    int minX = 0;
+    int minY = 0;
+    int maxX = 0;
+    int maxY = 0;
+    int area = 0;
+};
+
+/// 4-connected component extraction on a UInt8/Int32 mask chip for COCO bbox/area.
+std::vector<ComponentBox> extractMaskComponents( const std::vector<int32_t> &mask,
+                                                 int width, int height,
+                                                 int backgroundClassId )
+{
+    std::vector<ComponentBox> boxes;
+    std::vector<uint8_t> visited( static_cast<size_t>( width ) * height, 0 );
+    std::queue<std::pair<int, int>> q;
+    static constexpr int dx[4] = { 1, -1, 0, 0 };
+    static constexpr int dy[4] = { 0, 0, 1, -1 };
+
+    for ( int y = 0; y < height; ++y )
+    {
+        for ( int x = 0; x < width; ++x )
+        {
+            const size_t idx = static_cast<size_t>( y ) * width + x;
+            const int32_t cls = mask[idx];
+            if ( visited[idx] || cls == backgroundClassId || cls < 0 )
+                continue;
+            visited[idx] = 1;
+            ComponentBox box{ cls, x, y, x, y, 0 };
+            q.push( { x, y } );
+            while ( !q.empty() )
+            {
+                const auto [cx, cy] = q.front();
+                q.pop();
+                ++box.area;
+                box.minX = std::min( box.minX, cx );
+                box.minY = std::min( box.minY, cy );
+                box.maxX = std::max( box.maxX, cx );
+                box.maxY = std::max( box.maxY, cy );
+                for ( int d = 0; d < 4; ++d )
+                {
+                    const int nx = cx + dx[d];
+                    const int ny = cy + dy[d];
+                    if ( nx < 0 || nx >= width || ny < 0 || ny >= height )
+                        continue;
+                    const size_t nIdx = static_cast<size_t>( ny ) * width + nx;
+                    if ( !visited[nIdx] && mask[nIdx] == cls )
+                    {
+                        visited[nIdx] = 1;
+                        q.push( { nx, ny } );
+                    }
+                }
+            }
+            boxes.push_back( box );
+        }
+    }
+    return boxes;
+}
+
+bool readWindowFloat( const GdalDatasetWrapper &ds, int band,
+                      int colOff, int rowOff, int winW, int winH,
+                      float padValue, std::vector<float> &out )
+{
+    out.assign( static_cast<size_t>( winW ) * winH, padValue );
+    const int srcW = ds.width();
+    const int srcH = ds.height();
+    const int x0 = std::max( 0, colOff );
+    const int y0 = std::max( 0, rowOff );
+    const int x1 = std::min( srcW, colOff + winW );
+    const int y1 = std::min( srcH, rowOff + winH );
+    if ( x1 <= x0 || y1 <= y0 )
+        return true;
+
+    const int readW = x1 - x0;
+    const int readH = y1 - y0;
+    std::vector<float> sub( static_cast<size_t>( readW ) * readH, padValue );
+    if ( !ds.readBandWindow( band, x0, y0, readW, readH, sub.data() ) )
+        return false;
+
+    const float sentinel = sicnu::rs::bandNoDataSentinel( ds, band );
+    const int dstX0 = x0 - colOff;
+    const int dstY0 = y0 - rowOff;
+    for ( int r = 0; r < readH; ++r )
+    {
+        for ( int c = 0; c < readW; ++c )
+        {
+            const float v = sub[static_cast<size_t>( r ) * readW + c];
+            out[static_cast<size_t>( dstY0 + r ) * winW + ( dstX0 + c )] =
+                sicnu::rs::isNoDataValue( v, sentinel ) ? padValue : v;
+        }
+    }
+    return true;
+}
+
+} // namespace
+
+PatchExportReport PatchDatasetExporter::exportPatches(
+    const QVector<sicnu::dataset::GeneratedPatch> &patches,
+    const PatchExportOptions &options )
+{
+    PatchExportReport report;
+    if ( options.sourceRasterPath.isEmpty() || options.outputDir.isEmpty() )
+    {
+        report.warnings.append( QStringLiteral( "sourceRasterPath and outputDir are required" ) );
+        return report;
+    }
+
+    ensureGdalInit();
+    GdalDatasetWrapper srcDs;
+    if ( !srcDs.open( options.sourceRasterPath ) )
+    {
+        report.warnings.append(
+            QStringLiteral( "cannot open source raster: %1" ).arg( options.sourceRasterPath ) );
+        return report;
+    }
+
+    const bool hasMask = !options.maskRasterPath.isEmpty();
+    GdalDatasetWrapper maskDs;
+    if ( hasMask && !maskDs.open( options.maskRasterPath ) )
+    {
+        report.warnings.append(
+            QStringLiteral( "cannot open mask raster: %1" ).arg( options.maskRasterPath ) );
+        return report;
+    }
+
+    QDir rootDir( options.outputDir );
+    if ( !rootDir.mkpath( QStringLiteral( "images" ) ) ||
+         ( hasMask && options.exportMaskChips && !rootDir.mkpath( QStringLiteral( "masks" ) ) ) ||
+         ( options.exportCocoJson && !rootDir.mkpath( QStringLiteral( "annotations" ) ) ) )
+    {
+        report.warnings.append(
+            QStringLiteral( "cannot create export directories under %1" ).arg( options.outputDir ) );
+        return report;
+    }
+    report.outputDir = rootDir.absolutePath();
+
+    const int bandCount = srcDs.bandCount();
+    const std::array<double, 6> srcGt = srcDs.geoTransform();
+    const QString crsWkt = srcDs.projection();
+
+    QJsonArray cocoImages;
+    QJsonArray cocoAnnotations;
+    std::map<int, QString> discoveredCategories;
+    for ( auto it = options.classNames.constBegin(); it != options.classNames.constEnd(); ++it )
+        discoveredCategories[it.key()] = it.value();
+
+    int nextImageId = 1;
+    int nextAnnotationId = 1;
+
+    for ( const sicnu::dataset::GeneratedPatch &patch : patches )
+    {
+        if ( patch.dropped )
+        {
+            ++report.skippedDropped;
+            continue;
+        }
+        const int colOff = static_cast<int>( patch.window.x );
+        const int rowOff = static_cast<int>( patch.window.y );
+        const int winW = static_cast<int>( patch.window.width );
+        const int winH = static_cast<int>( patch.window.height );
+        if ( winW <= 0 || winH <= 0 )
+        {
+            ++report.skippedDropped;
+            continue;
+        }
+
+        const int imageId = nextImageId++;
+        const QString imgRel = QStringLiteral( "images/patch_%1.tif" ).arg( imageId, 6, 10, QLatin1Char( '0' ) );
+        const QString imgPath = rootDir.filePath( imgRel );
+
+        std::array<double, 6> chipGt = srcGt;
+        chipGt[0] = srcGt[0] + colOff * srcGt[1] + rowOff * srcGt[2];
+        chipGt[3] = srcGt[3] + colOff * srcGt[4] + rowOff * srcGt[5];
+
+        const float padVal = ( patch.borderApplied == sicnu::dataset::BorderPolicy::Pad )
+                                 ? std::numeric_limits<float>::quiet_NaN()
+                                 : 0.0f;
+
+        if ( options.exportGeoTiff )
+        {
+            std::vector<std::vector<float>> bands( static_cast<size_t>( bandCount ) );
+            bool readOk = true;
+            for ( int b = 1; b <= bandCount; ++b )
+            {
+                if ( !readWindowFloat( srcDs, b, colOff, rowOff, winW, winH, padVal, bands[b - 1] ) )
+                {
+                    report.warnings.append(
+                        QStringLiteral( "failed reading band %1 for patch %2" ).arg( b ).arg( imageId ) );
+                    readOk = false;
+                    break;
+                }
+            }
+            if ( !readOk )
+                continue;
+            QString writeErr;
+            if ( !writeGdalOutput( imgPath, winW, winH, bands, chipGt, crsWkt, &writeErr ) )
+            {
+                report.warnings.append(
+                    QStringLiteral( "failed writing %1: %2" ).arg( imgPath, writeErr ) );
+                continue;
+            }
+        }
+        ++report.exportedPatches;
+
+        QJsonObject imgObj;
+        imgObj.insert( QStringLiteral( "id" ), imageId );
+        imgObj.insert( QStringLiteral( "file_name" ), imgRel );
+        imgObj.insert( QStringLiteral( "width" ), winW );
+        imgObj.insert( QStringLiteral( "height" ), winH );
+        if ( !patch.groundFootprintWkt.isEmpty() )
+            imgObj.insert( QStringLiteral( "geo_footprint_wkt" ), patch.groundFootprintWkt );
+        if ( !patch.generatorConfigHash.isEmpty() )
+            imgObj.insert( QStringLiteral( "generator_config_hash" ), patch.generatorConfigHash );
+        cocoImages.append( imgObj );
+
+        if ( hasMask )
+        {
+            std::vector<float> maskFloat;
+            if ( !readWindowFloat( maskDs, 1, colOff, rowOff, winW, winH,
+                                   static_cast<float>( options.backgroundClassId ), maskFloat ) )
+            {
+                report.warnings.append(
+                    QStringLiteral( "failed reading mask window for patch %1" ).arg( imageId ) );
+                continue;
+            }
+            if ( options.exportMaskChips )
+            {
+                const QString maskRel =
+                    QStringLiteral( "masks/patch_%1_mask.tif" ).arg( imageId, 6, 10, QLatin1Char( '0' ) );
+                const QString maskPath = rootDir.filePath( maskRel );
+                std::vector<std::vector<float>> maskBands = { maskFloat };
+                QString writeErr;
+                if ( !writeGdalOutput( maskPath, winW, winH, maskBands, chipGt, crsWkt, &writeErr ) )
+                {
+                    report.warnings.append(
+                        QStringLiteral( "failed writing mask %1: %2" ).arg( maskPath, writeErr ) );
+                }
+                else
+                {
+                    ++report.exportedMasks;
+                }
+            }
+            if ( options.exportCocoJson )
+            {
+                std::vector<int32_t> maskInt( maskFloat.size(), options.backgroundClassId );
+                for ( size_t i = 0; i < maskFloat.size(); ++i )
+                {
+                    maskInt[i] = std::isfinite( maskFloat[i] )
+                                     ? static_cast<int32_t>( std::llround( maskFloat[i] ) )
+                                     : options.backgroundClassId;
+                }
+                const auto boxes =
+                    extractMaskComponents( maskInt, winW, winH, options.backgroundClassId );
+                for ( const ComponentBox &box : boxes )
+                {
+                    if ( discoveredCategories.find( box.classId ) == discoveredCategories.end() )
+                        discoveredCategories[box.classId] =
+                            QStringLiteral( "class_%1" ).arg( box.classId );
+                    const int bw = box.maxX - box.minX + 1;
+                    const int bh = box.maxY - box.minY + 1;
+                    QJsonArray bbox;
+                    bbox.append( box.minX );
+                    bbox.append( box.minY );
+                    bbox.append( bw );
+                    bbox.append( bh );
+
+                    // Rectangular polygon ring for baseline COCO segmentation compatibility.
+                    QJsonArray ring;
+                    ring.append( box.minX );
+                    ring.append( box.minY );
+                    ring.append( box.minX + bw );
+                    ring.append( box.minY );
+                    ring.append( box.minX + bw );
+                    ring.append( box.minY + bh );
+                    ring.append( box.minX );
+                    ring.append( box.minY + bh );
+                    QJsonArray seg;
+                    seg.append( ring );
+
+                    QJsonObject ann;
+                    ann.insert( QStringLiteral( "id" ), nextAnnotationId++ );
+                    ann.insert( QStringLiteral( "image_id" ), imageId );
+                    ann.insert( QStringLiteral( "category_id" ), box.classId );
+                    ann.insert( QStringLiteral( "bbox" ), bbox );
+                    ann.insert( QStringLiteral( "area" ), box.area );
+                    ann.insert( QStringLiteral( "iscrowd" ), 0 );
+                    ann.insert( QStringLiteral( "segmentation" ), seg );
+                    cocoAnnotations.append( ann );
+                    ++report.cocoAnnotations;
+                }
+            }
+        }
+    }
+
+    if ( options.exportCocoJson )
+    {
+        QJsonArray cocoCategories;
+        for ( const auto &[catId, catName] : discoveredCategories )
+        {
+            QJsonObject cat;
+            cat.insert( QStringLiteral( "id" ), catId );
+            cat.insert( QStringLiteral( "name" ), catName );
+            cat.insert( QStringLiteral( "supercategory" ), QStringLiteral( "remote_sensing" ) );
+            cocoCategories.append( cat );
+        }
+        QJsonObject info;
+        info.insert( QStringLiteral( "description" ), options.datasetDescription );
+        info.insert( QStringLiteral( "version" ), QStringLiteral( "1.0" ) );
+
+        QJsonObject coco;
+        coco.insert( QStringLiteral( "info" ), info );
+        coco.insert( QStringLiteral( "licenses" ), QJsonArray() );
+        coco.insert( QStringLiteral( "images" ), cocoImages );
+        coco.insert( QStringLiteral( "annotations" ), cocoAnnotations );
+        coco.insert( QStringLiteral( "categories" ), cocoCategories );
+
+        const QString cocoPath = rootDir.filePath( QStringLiteral( "annotations/instances.json" ) );
+        QFile outFile( cocoPath );
+        if ( !outFile.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
+        {
+            report.warnings.append( QStringLiteral( "cannot write COCO JSON: %1" ).arg( cocoPath ) );
+        }
+        else
+        {
+            const QByteArray payload = QJsonDocument( coco ).toJson( QJsonDocument::Indented );
+            if ( outFile.write( payload ) != payload.size() || !outFile.flush() )
+                report.warnings.append( QStringLiteral( "short write on COCO JSON: %1" ).arg( cocoPath ) );
+            else
+                report.cocoJsonPath = cocoPath;
+        }
+    }
+
+    report.ok = report.warnings.isEmpty();
+    return report;
+}
+
+} // namespace sicnu::processing

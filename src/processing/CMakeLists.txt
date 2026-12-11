@@ -101,6 +101,7 @@ add_library(sicnu_processing SHARED
     algorithms/qa_mask.cpp
     algorithms/math_utils.cpp
     algorithms/nodata_utils.cpp
+    algorithms/patch_dataset_exporter.cpp
     algorithms/mosaic.cpp
     # F15 mosaic-fusion-11 (ADR 0163): quality-mosaic algorithm layer.
     algorithms/mosaic_plan.cpp
