@@ -8,6 +8,7 @@
 #include <QThreadPool>
 
 #include <atomic>
+#include <chrono>
 
 namespace
 {
@@ -27,6 +28,20 @@ QCoreApplication *ensureApp()
 } // namespace
 
 using sicnu::app::RsScanPool;
+
+// Owns an RsScanPool so a test can watch its destruction. The private
+// constructor keeps production code on instance(); the header names this
+// class as a friend.
+namespace sicnu::app
+{
+
+class TestRsScanPool
+{
+  public:
+    static RsScanPool *construct() { return new RsScanPool; }
+};
+
+} // namespace sicnu::app
 
 TEST_CASE( "RsScanPool is bounded and never the global pool", "[scan_pool][ux6]" )
 {
@@ -257,4 +272,68 @@ TEST_CASE( "RsScanPool: a destroyed owner's canceled generation survives cancel-
   }
 
   CHECK( pool.isStale( gen, owner ) );
+}
+
+// ── Exit-time teardown ─────────────────────────────────────────────────────
+// The pool is a function-local static: its destructor runs during exit()
+// while a scan may still be polling isStale() between blocks. Members die in
+// reverse declaration order and m_pool (declared first) joins its threads
+// last, so without a destructor body the generation tables and their mutex
+// were freed while a worker was still reading them — a heap-use-after-free
+// at process exit.
+
+TEST_CASE( "RsScanPool: destruction turns in-flight generations stale and waits "
+           "for their workers",
+           "[scan_pool][behavior][teardown]" )
+{
+  ensureApp();
+
+  RsScanPool *owned = sicnu::app::TestRsScanPool::construct();
+  // The workers keep using the object while it is being destroyed, so they
+  // capture this reference — never the owning pointer.
+  RsScanPool &self = *owned;
+
+  int owner = 0;
+  const quint64 ownerGeneration = self.nextGeneration( &owner );
+  const quint64 globalGeneration = self.nextGeneration();
+  REQUIRE_FALSE( self.isStale( ownerGeneration, &owner ) );
+  REQUIRE_FALSE( self.isStale( globalGeneration ) );
+
+  // One worker per staleness path, polling the way a scan does between
+  // blocks — only much faster. The deadline only bounds a regression: a
+  // pool that never turns stale must fail the checks below instead of
+  // deadlocking inside its own destructor.
+  const auto pollUntilStale = [&self]( quint64 generation, const void *who ) {
+    const auto giveUp = std::chrono::steady_clock::now() + std::chrono::seconds( 10 );
+    while ( !self.isStale( generation, who ) )
+    {
+      if ( std::chrono::steady_clock::now() >= giveUp )
+        return false;
+    }
+    return true;
+  };
+
+  QSemaphore ownerStarted;
+  QSemaphore globalStarted;
+  std::atomic<bool> ownerSawStale{ false };
+  std::atomic<bool> globalSawStale{ false };
+  self.pool().start( [&] {
+    ownerStarted.release();
+    ownerSawStale = pollUntilStale( ownerGeneration, &owner );
+  } );
+  self.pool().start( [&] {
+    globalStarted.release();
+    globalSawStale = pollUntilStale( globalGeneration, nullptr );
+  } );
+  ownerStarted.acquire();
+  globalStarted.acquire();
+
+  // The exit-time race: whoever owns the pool goes away while both paths
+  // are still being polled.
+  delete owned;
+
+  // Before the destructor drained the pool, the owner path read freed map
+  // nodes and the global path never turned stale at all.
+  CHECK( ownerSawStale.load() );
+  CHECK( globalSawStale.load() );
 }
