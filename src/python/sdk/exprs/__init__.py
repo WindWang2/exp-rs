@@ -30,6 +30,7 @@ from .workflow import Workflow, validate_workflow_file
 from .models import list_models
 from .plugin import operator, publish_to_iface, registered_operators
 from .project import open_project
+from . import cloud_mask
 
 __version__ = "3.0.0"
 PLUGIN_API_VERSION = "3.0"
