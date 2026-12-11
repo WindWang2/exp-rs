@@ -191,6 +191,7 @@ add_library(sicnu_geo_rs_shell STATIC EXCLUDE_FROM_ALL
     teaching_admin/teaching_admin_dock.h
     workbench/model_workbench_panel.cpp
     cartography/cartography_dock.cpp
+    cartography/thematic_map_template.cpp
 
     # Workbench 10.0 — Visual Analytics component platform
     visualanalytics/va_source.cpp
