@@ -520,6 +520,9 @@ ReproductionBundleReport ReproductionBundleExporter::exportRun(
     const auto metricRecord = m_experimentStore.metricRecordForRun( run.runId() );
     if ( metricRecord )
         metrics = metricRecord->toJson();
+    else if ( !run.metrics().isEmpty() )
+        metrics.insert( QStringLiteral( "metrics" ),
+                        RunEnvironment::redactSecretKeys( run.metrics() ) );
     if ( !writeJson( QStringLiteral( "metrics.json" ), metrics ) )
         return report;
 
