@@ -10,6 +10,7 @@
  ***************************************************************************/
 #include "rs_change_detection_operator.h"
 
+#include "core/radiometric_state.h"
 #include "data/raster_grid_compat.h"
 #include "operators/framework/rs_json_params.h"
 #include "operators/framework/rs_operator_context.h"
@@ -249,7 +250,8 @@ Json::Value RsChangeDetectionOperator::run(const Json::Value& params,
         SatelliteProducts::readRadiometricState( QString::fromStdString( beforePath ) );
     const QString afterState =
         SatelliteProducts::readRadiometricState( QString::fromStdString( afterPath ) );
-    if ( !beforeState.isEmpty() && !afterState.isEmpty() && beforeState != afterState )
+    if ( !beforeState.isEmpty() && !afterState.isEmpty()
+         && !exp_radiometric::vocabulary::tokensEquivalent( beforeState, afterState ) )
     {
         throw RSOperatorError(
             ErrorCode::InvalidInputData,
