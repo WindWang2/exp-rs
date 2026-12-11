@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -46,11 +47,24 @@ struct ExportOptions
   /// destination's parent). The staging folder is renamed onto the
   /// destination, which is why the destination must not exist yet.
   std::string stagingRoot;
-  /// Cooperative cancellation, checked between files. When it fires, the
-  /// remaining entries are recorded as `"missing"` with a `cancelled` error
-  /// note and the run ends `EXPORT_PARTIAL` — the manifest and the already
-  /// copied files are still delivered honestly.
+  /// Cooperative cancellation, checked between files (and between volumes in
+  /// split mode — a volume is atomic). When it fires, the remaining entries
+  /// are recorded as `"missing"` with a `cancelled` error note and the run
+  /// ends `EXPORT_PARTIAL` — the manifest and the already copied files are
+  /// still delivered honestly.
   std::function<bool()> shouldStop;
+  /// Phase-2 (WP C) split mode: > 0 → every artifact streams into
+  /// `<name>.partNN` volumes of at most splitSizeBytes each, described by a
+  /// `<name>.manifest.json` (schema `sicnu.output-split-manifest/1`: volume
+  /// order, per-volume sha256, total size). 0 = off; negative → the run
+  /// refuses with InvalidDestination ("invalid split size").
+  long long splitSizeBytes = 0;
+  /// Phase-2 (WP C) resume: continue an interrupted split export from the
+  /// deterministic staging directory. Already-written volume bytes are
+  /// validated (size + streamed sha256 prefix against the source); a
+  /// mismatched volume restarts and is recorded as "resume-rejected".
+  /// Only meaningful with splitSizeBytes > 0 (the CLI validates the pair).
+  bool resume = false;
 };
 
 /// One exported (or failed) artifact.
@@ -63,12 +77,19 @@ struct ExportEntry
   /// File name inside the export directory.
   std::string fileName;
   long long bytes = 0;
-  /// Lowercase hex SHA-256 of the copied bytes; empty for failures.
+  /// Lowercase hex SHA-256 of the copied bytes; empty for failures. In split
+  /// mode there is no single-file digest (volumes are hashed individually in
+  /// the volume manifest) — this stays empty and verification walks the
+  /// volume manifest instead.
   std::string sha256;
   bool ok = false;
   /// "ok" or "missing" (source absent / not a regular file / unreadable).
   std::string status;
   std::string error;
+  /// Phase-2 (WP C): volumes written (1 for every non-split entry) and the
+  /// volume manifest file name inside the export directory (split mode only).
+  int volumes = 1;
+  std::string volumeManifest;
 };
 
 struct ExportResult
@@ -82,7 +103,37 @@ struct ExportResult
   long long totalBytes = 0;
   /// Human-readable reason for non-Success outcomes.
   std::string error;
+  /// Phase-2 (WP C): volumes reused/continued from a previous interrupted
+  /// run, and volumes discarded because their bytes no longer validated
+  /// (each discard also appends a "resume-rejected: <file>" note).
+  int resumedParts = 0;
+  int rejectedParts = 0;
+  /// Structured notes ("cancelled: <file>", "resume-rejected: <file>", …).
+  std::vector<std::string> notes;
 };
+
+/// One volume of a split artifact.
+struct SplitManifestPart
+{
+  int index = 0; ///< 1-based volume order
+  std::string file;
+  long long bytes = 0;
+  std::string sha256; ///< lowercase hex of this volume's bytes
+};
+
+/// Parsed `<name>.manifest.json` (schema `sicnu.output-split-manifest/1`).
+struct SplitManifest
+{
+  std::string schema;
+  std::string name;
+  long long totalBytes = 0;
+  long long partSize = 0;
+  std::vector<SplitManifestPart> parts;
+};
+
+/// Parses a split manifest JSON document. Returns std::nullopt on a
+/// malformed document or a foreign schema value.
+std::optional<SplitManifest> parseSplitManifestJson( const std::string &jsonText );
 
 /// Exports `records` into `destDir` as plain files + `manifest.json`
 /// (schema `sicnu.output-manifest/1`). The destination must not exist and

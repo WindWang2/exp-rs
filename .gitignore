@@ -929,3 +929,7 @@ r6_dev.cmd
 !.planning/pi-sdk-1-8-integration/
 .planning/pi-sdk-1-8-integration/*
 !.planning/pi-sdk-1-8-integration/*.md
+# Outputs-management phase-2 track (GOAL 05 二期) planning notes (markdown only).
+!.planning/outputs-management-phase2-202612/
+.planning/outputs-management-phase2-202612/*
+!.planning/outputs-management-phase2-202612/*.md

@@ -2,6 +2,8 @@
 
 #include <optional>
 #include <string>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace sicnu::outputs
@@ -77,6 +79,11 @@ struct OutputPage
   long long total = 0;
   /// Cursor for the next page; 0 when this page is the last one.
   int nextCursor = 0;
+  /// Phase-2 (WP B): true when this answer came from the LINEAR fallback
+  /// because a persisted reverse index was requested but missing, malformed,
+  /// or stale — the catalog rebuilt the index in the same call, so the next
+  /// query answers cleanly. Adapters surface this as `index: stale`.
+  bool indexStale = false;
 };
 
 /// Hard pagination ceiling for every query — callers may pass a smaller
@@ -88,6 +95,13 @@ inline constexpr int kMaxPageSize = 200;
 /// snapshot from the authoritative stores (DataManager provenance +
 /// governance mirror) and hand it here. Filtering, ordering, pagination and
 /// lookup live in this class so every admission surface shares one seam.
+///
+/// Phase-2 (WP B) adds a persistent reverse index (schema
+/// `sicnu.output-index/1`: executionId → assetIds[], builtAtMs epoch ms):
+/// per-execution lookups answer O(1) from a hash bucket instead of scanning
+/// the snapshot, every mutation (replace/add/remove) invalidates the index,
+/// and a missing/stale on-disk index falls back to the linear scan with
+/// OutputPage::indexStale set while rebuilding in the same frame.
 class OutputCatalog
 {
   public:
@@ -100,18 +114,62 @@ class OutputCatalog
     /// (executionId, assetId) already known.
     void addRecords( const std::vector<OutputRecord> &records );
 
+    /// Phase-2 (WP B): removes the given (executionId, assetId) pairs —
+    /// discard/retention invalidation without rebuilding the whole
+    /// snapshot. Unknown pairs are ignored. Invalidates the index.
+    void removeRecords( const std::vector<std::pair<std::string, std::string>> &keys );
+
     const std::vector<OutputRecord> &records() const { return m_records; }
 
     /// Queries a page. `limit` is clamped to [1, kMaxPageSize] (0 → default
     /// page size 100); `cursor` is the previous page's `nextCursor` (0 =
-    /// first page).
+    /// first page). A query constrained ONLY by executionId answers from the
+    /// reverse index (same ordering/pagination contract as the linear path).
     OutputPage query( const OutputQuery &query, int limit, int cursor ) const;
+
+    /// Phase-2 (WP B): O(1) execution lookup — one execution's records with
+    /// the same ordering and pagination contract as query(). When the
+    /// catalog holds no record snapshot but a loaded index mapping, the page
+    /// answers empty with indexStale=true (the index is a directory, not a
+    /// record store — adapters must collect records first).
+    OutputPage queryByExecution( const std::string &executionId, int limit, int cursor ) const;
 
     /// Looks one record up by (executionId, assetId).
     std::optional<OutputRecord> find( const std::string &executionId, const std::string &assetId ) const;
 
+    /// Phase-2 (WP B): persists the reverse index as `sicnu.output-index/1`
+    /// (atomic: temp file + rename). Rebuilds first when invalid.
+    bool saveIndex( const std::string &path ) const;
+
+    /// Loads a persisted index. Returns true when it matches the live
+    /// snapshot (fast path armed). Returns false — with the stale flag armed
+    /// so the next query reports indexStale and rebuilds in the same frame —
+    /// for a missing/malformed/foreign-schema file or a mapping that no
+    /// longer matches the records (assets committed/discarded since).
+    bool loadIndex( const std::string &path );
+
+    /// Assets covered by the current (or last loaded) index.
+    size_t indexRecordCount() const;
+
   private:
+    /// Rebuilds the execution buckets from m_records (O(n)); called lazily
+    /// on the first indexed query after any mutation.
+    void rebuildIndex() const;
+
     std::vector<OutputRecord> m_records;
+    /// Execution Id → slots into m_records. Valid while m_indexValid.
+    mutable std::unordered_map<std::string, std::vector<size_t>> m_executionIndex;
+    mutable bool m_indexValid = false;
+    /// Total assets covered by the last build/load (indexRecordCount when
+    /// the record snapshot is empty).
+    mutable size_t m_indexAssetCount = 0;
+    /// A loadIndex was attempted and could not be trusted — the next query
+    /// answers via the linear fallback marked indexStale and rebuilds.
+    mutable bool m_indexStaleRequested = false;
+    /// A persisted index was loaded at least once (drives the empty-snapshot
+    /// stale page contract).
+    mutable bool m_indexLoaded = false;
+    mutable long long m_indexBuiltAtMs = 0;
 };
 
 } // namespace sicnu::outputs

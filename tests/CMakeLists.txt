@@ -9806,6 +9806,21 @@ set_tests_properties(cli_data_doctor PROPERTIES
   TIMEOUT 600
 )
 sicnu_set_test_env(cli_data_doctor)
+# Outputs management phase-2 (GOAL 05 二期 / WP-C): --split-size / --resume
+# e2e over the REAL CLI binary against the same governed-project fixture
+# (which carries a ~4 MiB committed artifact under task-105).
+add_test(
+  NAME cli_outputs_split
+  COMMAND ${_sicnu_py_cli_outputs}
+          ${CMAKE_CURRENT_SOURCE_DIR}/cli_outputs_split.py
+          $<TARGET_FILE:sicnu_geo_rs_cli>
+          "${CMAKE_BINARY_DIR}/cli-outputs-fixture"
+)
+set_tests_properties(cli_outputs_split PROPERTIES
+  FIXTURES_REQUIRED cli_outputs_fixture
+  TIMEOUT 600
+)
+sicnu_set_test_env(cli_outputs_split)
 
 # Spectral-index asset pipeline tests — first real caller of resolver + committer
 qt_add_executable(test_spectral_index_asset_pipeline
@@ -22510,3 +22525,100 @@ sicnu_add_test(test_processing_swarm_w1_34 TIMEOUT 300)
 target_link_libraries(test_processing_swarm_w1_34 PRIVATE
   GDAL::GDAL
 )
+# Outputs management phase-2 (GOAL 05 二期 / WP-A): resources/subscribe +
+# notifications/resources/* — subscription table/cap/merge-window core and
+# the in-process JSON-RPC adapter. Same in-process mcp_server.cpp pattern as
+# test_surface_protocol.
+add_executable(test_mcp_resources_subscribe test_mcp_resources_subscribe.cpp ../src/agent/mcp_server.cpp ../src/app/shell/processing_job_adapter.cpp)
+target_link_libraries(test_mcp_resources_subscribe PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  qgis_gui
+  sicnu_processing
+  sicnu_task_center
+  sicnu_data
+  sicnu_agent
+  Sicnu::experiment
+  Sicnu::experiment_bridge
+  Sicnu::agent_ops
+  GDAL::GDAL
+)
+if(TARGET sicnu_operators)
+  target_link_libraries(test_mcp_resources_subscribe PRIVATE sicnu_operators)
+endif()
+if(TARGET jsoncpp)
+  target_link_libraries(test_mcp_resources_subscribe PRIVATE jsoncpp)
+endif()
+target_include_directories(test_mcp_resources_subscribe PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_mcp_resources_subscribe TEST_PREFIX "test_mcp_resources_subscribe::")
+
+# Outputs management phase-2 (GOAL 05 二期 / WP-B): persistent reverse index
+# (sicnu.output-index/1) over OutputCatalog — O(1) execution lookup,
+# invalidation on mutation, stale fallback with same-frame rebuild,
+# on-disk round trip. Qt Core for the JSON assertions only (same recipe as
+# test_output_catalog: framework TUs compiled directly).
+add_executable(test_output_catalog_index
+  test_output_catalog_index.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
+)
+target_link_libraries(test_output_catalog_index PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  jsoncpp
+)
+target_include_directories(test_output_catalog_index PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/processing
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_output_catalog_index TEST_PREFIX "test_output_catalog_index::")
+
+# Outputs management phase-2 (GOAL 05 二期 / WP-C): split-volume export
+# (<name>.partNN + <name>.manifest.json) and resume from validated bytes.
+# Same Qt-free recipe as test_output_catalog.
+add_executable(test_output_export_split_resume
+  test_output_export_split_resume.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
+)
+target_link_libraries(test_output_export_split_resume PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  jsoncpp
+)
+target_include_directories(test_output_export_split_resume PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/processing
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_output_export_split_resume TEST_PREFIX "test_output_export_split_resume::")
+
+# Outputs management phase-2 (GOAL 05 二期 / WP-D): Dock outputs panel
+# preview (raster thumbnail + read-only text view), row drag payload and the
+# drop-to-export flow (governed-tree refusal, cooperative cancel, progress
+# list). Offscreen; same recipe as test_results_panel.
+qt_add_executable(test_results_panel_preview_dnd test_results_panel_preview_dnd.cpp)
+target_link_libraries(test_results_panel_preview_dnd PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  sicnu_agent
+  sicnu_data
+  sicnu_processing
+  GDAL::GDAL
+)
+target_include_directories(test_results_panel_preview_dnd PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_results_panel_preview_dnd TEST_PREFIX "test_results_panel_preview_dnd::" TIMEOUT 300)

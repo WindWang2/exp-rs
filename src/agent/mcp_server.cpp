@@ -48,6 +48,8 @@
 #include "agent/spatial_tools/spatial_tool.h"
 #include "agent/data_platform_tools.h"
 
+#include <algorithm>
+#include <cstdio>
 #include <optional>
 #include <iostream>
 #include <cstdlib>
@@ -508,6 +510,18 @@ McpServer::McpServer(QObject *parent)
     // documented invariant, so reading the snapshot here is safe.
     connect(&sicnu::TaskCenter::instance(), &sicnu::TaskCenter::taskUpdated,
             this, &McpServer::onTaskUpdated);
+    // Outputs-management phase-2 (WP A): the coalesced list_changed flush.
+    // Started on demand when an event anchors the merge window (GOAL default
+    // 4); the projector owns the window math, the timer only drives flushes.
+    m_outputListChangedTimer = new QTimer(this);
+    m_outputListChangedTimer->setSingleShot(true);
+    // Precise: the merge window is a protocol boundary, not a UI nicety —
+    // a coarse timer waking early must not race the deadline check (the
+    // flush re-arms for the remainder when it does).
+    m_outputListChangedTimer->setTimerType(Qt::PreciseTimer);
+    m_outputListChangedTimer->setInterval(sicnu::agent::kOutputListChangedMergeMs);
+    connect(m_outputListChangedTimer, &QTimer::timeout,
+            this, &McpServer::flushResourceListChanged);
 }
 
 void McpServer::flushExperimentRecording()
@@ -638,6 +652,10 @@ void McpServer::start(QCoreApplication *app)
     if (mApp)
         connect(mReader, &QThread::finished, mApp, &QCoreApplication::quit);
     mReader->start();
+    // Outputs-management phase-2 (WP A): relay generated-output lifecycle
+    // events into the resource subscriptions (no-op without a DataManager —
+    // subscriptions simply never fire).
+    wireOutputNotifications();
     SICNU_LOG_SUCCESS(SicnuLogTags::MCP, "MCP Server started on stdio");
 }
 
@@ -877,6 +895,45 @@ void McpServer::handleRequest(const QVariantMap &request)
         {
             if ( !isNotification )
                 sendError( id, -32603, QStringLiteral( "resources/templates/list failed" ) );
+        }
+    }
+    else if (method == QStringLiteral("resources/subscribe"))
+    {
+        // Outputs-management phase-2 (WP A). Same guard discipline as
+        // resources/list|read: subscription bookkeeping must degrade to a
+        // JSON-RPC internal error, never escape and terminate the process.
+        try
+        {
+            sendResourceSubscribe(id, params);
+        }
+        catch ( const std::exception &e )
+        {
+            if ( !isNotification )
+                sendError( id, -32603,
+                           QStringLiteral( "resources/subscribe failed: " ) + QString::fromUtf8( e.what() ) );
+        }
+        catch ( ... )
+        {
+            if ( !isNotification )
+                sendError( id, -32603, QStringLiteral( "resources/subscribe failed" ) );
+        }
+    }
+    else if (method == QStringLiteral("resources/unsubscribe"))
+    {
+        try
+        {
+            sendResourceUnsubscribe(id, params);
+        }
+        catch ( const std::exception &e )
+        {
+            if ( !isNotification )
+                sendError( id, -32603,
+                           QStringLiteral( "resources/unsubscribe failed: " ) + QString::fromUtf8( e.what() ) );
+        }
+        catch ( ... )
+        {
+            if ( !isNotification )
+                sendError( id, -32603, QStringLiteral( "resources/unsubscribe failed" ) );
         }
     }
     else if (method == QStringLiteral("prompts/list"))
@@ -1927,6 +1984,200 @@ void McpServer::sendResourceRead(const QVariant &id, const QVariantMap &params)
     QVariantMap result;
     result.insert(QStringLiteral("contents"), contents);
     sendResponse(id, result);
+}
+
+// --- Outputs management phase-2 (WP A): resources/subscribe|unsubscribe ----
+
+namespace
+{
+
+/// The stdio transport has exactly one client session (DECISIONS D-P1-1);
+/// the table keeps a session key so multi-session transports can sit on the
+/// same seam without reshaping it.
+const QString kOutputResourceSession = QStringLiteral("stdio");
+
+/// Builds a lifecycle event for a record snapshot (uri via the canonical
+/// scheme, kind = created|updated|discarded|archived).
+sicnu::agent::OutputResourceEvent outputEventForRecord(
+    const sicnu::outputs::OutputRecord &record, const char *kind)
+{
+    sicnu::agent::OutputResourceEvent event;
+    event.uri = sicnu::agent::outputResourceUriFor(record);
+    event.kind = kind;
+    event.executionId = record.executionId;
+    event.assetId = record.assetId;
+    return event;
+}
+
+/// Locates the record for an asset id in the current snapshot (the commit /
+/// change events arrive after registration, so the snapshot already holds
+/// the record; the newest match wins when several executions mirror one id).
+std::optional<sicnu::outputs::OutputRecord> findRecordByAssetId(
+    const std::vector<sicnu::outputs::OutputRecord> &records, const QString &assetIdText)
+{
+    const std::string assetId = assetIdText.toStdString();
+    const sicnu::outputs::OutputRecord *best = nullptr;
+    for (const sicnu::outputs::OutputRecord &record : records)
+    {
+        if (record.assetId != assetId)
+            continue;
+        if (!best || record.completedAtMs > best->completedAtMs)
+            best = &record;
+    }
+    if (!best)
+        return std::nullopt;
+    return *best;
+}
+
+} // namespace
+
+void McpServer::sendResourceSubscribe(const QVariant &id, const QVariantMap &params)
+{
+    const QString uri = params.value(QStringLiteral("uri")).toString();
+    if (uri.isEmpty())
+    {
+        sendError(id, -32602, QStringLiteral("resources/subscribe: uri is required"));
+        return;
+    }
+    const sicnu::agent::OutputSubscriptionTarget target =
+        sicnu::agent::parseOutputSubscriptionTarget(uri.toStdString());
+    if (!target.valid)
+    {
+        sendError(id, -32602,
+                  QStringLiteral("resources/subscribe: ") + QString::fromStdString(target.error));
+        return;
+    }
+    if (!m_outputSubscriptions.subscribe(kOutputResourceSession.toStdString(), target.uri))
+    {
+        sendError(id, -32602,
+                  QStringLiteral("resources/subscribe: too many subscriptions (max %1 per session)")
+                      .arg(sicnu::agent::kMaxSubscriptionsPerSession));
+        return;
+    }
+    // MCP spec: success answers an empty result.
+    sendResponse(id, QVariantMap());
+}
+
+void McpServer::sendResourceUnsubscribe(const QVariant &id, const QVariantMap &params)
+{
+    const QString uri = params.value(QStringLiteral("uri")).toString();
+    if (uri.isEmpty())
+    {
+        sendError(id, -32602, QStringLiteral("resources/unsubscribe: uri is required"));
+        return;
+    }
+    // Canonicalize like subscribe does, so equivalent spellings address the
+    // same table entry (parse refuses foreign uris; unknown → "not
+    // subscribed" below).
+    const sicnu::agent::OutputSubscriptionTarget target =
+        sicnu::agent::parseOutputSubscriptionTarget(uri.toStdString());
+    const std::string canonicalUri = target.valid ? target.uri : uri.toStdString();
+    if (!m_outputSubscriptions.unsubscribe(kOutputResourceSession.toStdString(), canonicalUri))
+    {
+        sendError(id, -32602,
+                  QStringLiteral("resources/unsubscribe: not subscribed: %1").arg(uri.left(128)));
+        return;
+    }
+    sendResponse(id, QVariantMap());
+}
+
+void McpServer::sendProjectedNotification(const sicnu::agent::OutputResourceNotification &notification)
+{
+    const QByteArray raw = QByteArray::fromStdString(
+        Json::writeString(Json::StreamWriterBuilder(), notification.params));
+    sendNotification(QString::fromStdString(notification.method),
+                     QJsonDocument::fromJson(raw).toVariant().toMap());
+}
+
+void McpServer::notifyOutputEvent(const sicnu::agent::OutputResourceEvent &event)
+{
+    const long long nowMs = QDateTime::currentMSecsSinceEpoch();
+    const std::vector<sicnu::agent::OutputResourceNotification> immediate =
+        m_outputProjector.project(event, nowMs);
+    for (const sicnu::agent::OutputResourceNotification &notification : immediate)
+        sendProjectedNotification(notification);
+    if (m_outputProjector.pendingListChanged() && m_outputListChangedTimer
+        && !m_outputListChangedTimer->isActive())
+        m_outputListChangedTimer->start();
+}
+
+void McpServer::flushResourceListChanged()
+{
+    const long long nowMs = QDateTime::currentMSecsSinceEpoch();
+    const std::vector<sicnu::agent::OutputResourceNotification> due = m_outputProjector.flushDue(nowMs);
+    for (const sicnu::agent::OutputResourceNotification &notification : due)
+        sendProjectedNotification(notification);
+    // A timer that woke before the deadline (coarse-clock early wake) must
+    // re-arm for the remainder instead of dropping the pending notification.
+    if (m_outputProjector.pendingListChanged() && m_outputListChangedTimer)
+    {
+        const long long remainingMs =
+            m_outputProjector.pendingListChangedDueInMs(QDateTime::currentMSecsSinceEpoch());
+        m_outputListChangedTimer->start(static_cast<int>(std::max<long long>(1, remainingMs)));
+    }
+}
+
+void McpServer::handleOutputAssetAdded(sicnu::data::AssetId id)
+{
+    const std::optional<sicnu::outputs::OutputRecord> record =
+        findRecordByAssetId(outputRecordsForResources(), id.toString());
+    if (record)
+        notifyOutputEvent(outputEventForRecord(*record, "created"));
+}
+
+void McpServer::handleOutputAssetChanged(sicnu::data::AssetId id)
+{
+    const std::optional<sicnu::outputs::OutputRecord> record =
+        findRecordByAssetId(outputRecordsForResources(), id.toString());
+    if (record)
+        notifyOutputEvent(outputEventForRecord(*record, "updated"));
+}
+
+void McpServer::handleOutputAssetAboutToUnload(sicnu::data::AssetId id)
+{
+    // Capture the record identity BEFORE the removal so the discarded event
+    // can carry the canonical uri once the record is gone. Bounded like the
+    // other request-tracking maps (#644 discipline).
+    const std::optional<sicnu::outputs::OutputRecord> record =
+        findRecordByAssetId(outputRecordsForResources(), id.toString());
+    if (!record)
+        return;
+    insertBoundedKeepingNewest(
+        m_outputUnloadCapture, id.toString(),
+        qMakePair(QString::fromStdString(sicnu::agent::outputResourceUriFor(*record)),
+                  QString::fromStdString(record->executionId)),
+        kMaxTrackedOutputUnloads);
+}
+
+void McpServer::handleOutputAssetRemoved(sicnu::data::AssetId id)
+{
+    const QString key = id.toString();
+    const auto it = m_outputUnloadCapture.constFind(key);
+    if (it == m_outputUnloadCapture.constEnd())
+        return;
+    const QString uri = it->first;
+    const QString executionId = it->second;
+    m_outputUnloadCapture.remove(key); // one-shot, like the cancelled-request maps
+    sicnu::agent::OutputResourceEvent event;
+    event.uri = uri.toStdString();
+    event.kind = "discarded";
+    event.executionId = executionId.toStdString();
+    event.assetId = key.toStdString();
+    notifyOutputEvent(event);
+}
+
+void McpServer::wireOutputNotifications()
+{
+    if (!m_dataManager)
+        return;
+    connect(m_dataManager, &sicnu::data::DataManager::assetAdded,
+            this, &McpServer::handleOutputAssetAdded, Qt::UniqueConnection);
+    connect(m_dataManager, &sicnu::data::DataManager::assetChanged,
+            this, &McpServer::handleOutputAssetChanged, Qt::UniqueConnection);
+    connect(m_dataManager, &sicnu::data::DataManager::assetAboutToUnload,
+            this, &McpServer::handleOutputAssetAboutToUnload, Qt::UniqueConnection);
+    connect(m_dataManager, &sicnu::data::DataManager::assetRemoved,
+            this, &McpServer::handleOutputAssetRemoved, Qt::UniqueConnection);
 }
 
 // MCP Handlers implementation

@@ -2,7 +2,13 @@
 #include "results_panel_model.h"
 
 #include <QDateTime>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QMimeData>
 #include <QMap>
+#include <QSet>
+#include <QUrl>
 
 #include <algorithm>
 
@@ -173,7 +179,49 @@ QModelIndex ResultsPanelModel::parent( const QModelIndex &child ) const
 Qt::ItemFlags ResultsPanelModel::flags( const QModelIndex &index ) const
 {
     Qt::ItemFlags base = QAbstractItemModel::flags( index );
-    return base | Qt::ItemIsSelectable | Qt::ItemIsEnabled;
+    base |= Qt::ItemIsSelectable | Qt::ItemIsEnabled;
+    // Phase-2 (WP D): artifact rows drag out (run groups do not).
+    if ( recordFor( index ) )
+        base |= Qt::ItemIsDragEnabled;
+    return base;
+}
+
+QStringList ResultsPanelModel::mimeTypes() const
+{
+    return { QString::fromLatin1( kOutputRecordsMimeType ), QStringLiteral( "text/uri-list" ) };
+}
+
+QMimeData *ResultsPanelModel::mimeData( const QModelIndexList &indexes ) const
+{
+    // One record per dragged artifact row (group rows carry no record), and
+    // no duplicates when several columns of a row ride the selection.
+    QJsonArray records;
+    QList<QUrl> urls;
+    QSet<QString> seen;
+    for ( const QModelIndex &index : indexes )
+    {
+        const sicnu::outputs::OutputRecord *record = recordFor( index );
+        if ( !record )
+            continue;
+        const QString identity = QString::fromStdString( record->executionId + "/" + record->assetId );
+        if ( seen.contains( identity ) )
+            continue;
+        seen.insert( identity );
+        QJsonObject entry;
+        entry.insert( QStringLiteral( "executionId" ), QString::fromStdString( record->executionId ) );
+        entry.insert( QStringLiteral( "assetId" ), QString::fromStdString( record->assetId ) );
+        entry.insert( QStringLiteral( "path" ), QString::fromStdString( record->path ) );
+        entry.insert( QStringLiteral( "displayName" ), QString::fromStdString( record->displayName ) );
+        records.append( entry );
+        urls.append( QUrl::fromLocalFile( QString::fromStdString( record->path ) ) );
+    }
+    if ( records.isEmpty() )
+        return nullptr;
+    auto *mime = new QMimeData();
+    mime->setData( QString::fromLatin1( kOutputRecordsMimeType ),
+                   QJsonDocument( records ).toJson( QJsonDocument::Compact ) );
+    mime->setUrls( urls );
+    return mime;
 }
 
 QVariant ResultsPanelModel::data( const QModelIndex &index, int role ) const

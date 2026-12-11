@@ -15,6 +15,13 @@
 namespace sicnu::agent
 {
 
+/// Phase-2 (WP D): drag payload for output rows — JSON array of
+/// {executionId, assetId, path, displayName}. Dragging also exposes
+/// `text/uri-list` with the governed file paths so a desktop file manager
+/// can copy the files natively; the in-app export drop zone consumes the
+/// custom type.
+inline constexpr const char *kOutputRecordsMimeType = "application/x-sicnu-output-records";
+
 class ResultsPanelModel : public QAbstractItemModel
 {
   Q_OBJECT
@@ -58,6 +65,11 @@ class ResultsPanelModel : public QAbstractItemModel
     QModelIndex index( int row, int column, const QModelIndex &parent = QModelIndex() ) const override;
     QModelIndex parent( const QModelIndex &child ) const override;
     Qt::ItemFlags flags( const QModelIndex &index ) const override;
+
+    /// Phase-2 (WP D): drag support — output rows are draggable with the
+    /// kOutputRecordsMimeType payload plus a text/uri-list of their paths.
+    QStringList mimeTypes() const override;
+    QMimeData *mimeData( const QModelIndexList &indexes ) const override;
 
   private:
     struct Group

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -12,6 +13,7 @@
 #include <json/json.h>
 #include <set>
 #include <thread>
+#include <vector>
 
 namespace sicnu::outputs
 {
@@ -375,6 +377,309 @@ std::optional<Manifest> parseManifestJson( const std::string &jsonText )
   return manifest;
 }
 
+// ---------------------------------------------------------------------------
+// Phase-2 (WP C): split volumes + resume
+// ---------------------------------------------------------------------------
+
+namespace
+{
+
+constexpr const char *kSplitManifestSchema = "sicnu.output-split-manifest/1";
+
+/// Lowercase hex SHA-256 of `length` bytes of `path` starting at `offset`
+/// (streamed); empty string when the file cannot be read that far.
+std::string sha256HexSourceRange( const std::string &path, long long offset, long long length )
+{
+  if ( length < 0 || offset < 0 )
+    return {};
+  std::ifstream in( path, std::ios::binary );
+  if ( !in )
+    return {};
+  in.seekg( offset, std::ios::beg );
+  if ( !in )
+    return {};
+  Sha256Context ctx;
+  sha256Init( ctx );
+  std::vector<char> chunk( 64 * 1024 );
+  long long remaining = length;
+  while ( remaining > 0 )
+  {
+    const auto want = static_cast<std::streamsize>( std::min<long long>( remaining, chunk.size() ) );
+    in.read( chunk.data(), want );
+    const std::streamsize got = in.gcount();
+    if ( got <= 0 )
+      return {}; // shorter than requested — refuse rather than hash less
+    sha256Update( ctx, chunk.data(), static_cast<size_t>( got ) );
+    remaining -= got;
+  }
+  return sha256FinalHex( ctx );
+}
+
+/// Streams source bytes [offset, offset+length) into `dest` (truncate or
+/// append). Returns an empty string on success, an I/O description otherwise.
+std::string copySourceRange( const fs::path &source, long long offset, long long length,
+                             const fs::path &dest, bool append )
+{
+  std::ifstream in( source, std::ios::binary );
+  if ( !in )
+    return "cannot open source: " + source.string();
+  in.seekg( offset, std::ios::beg );
+  if ( !in )
+    return "cannot seek source: " + source.string();
+  std::ofstream out( dest, std::ios::binary | ( append ? std::ios::app : std::ios::trunc ) );
+  if ( !out )
+    return "cannot open volume: " + dest.string();
+  std::vector<char> chunk( 1024 * 1024 );
+  long long remaining = length;
+  while ( remaining > 0 )
+  {
+    const auto want = static_cast<std::streamsize>( std::min<long long>( remaining, chunk.size() ) );
+    in.read( chunk.data(), want );
+    const std::streamsize got = in.gcount();
+    if ( got <= 0 )
+      return "source ended early (grew/truncated during export): " + source.string();
+    out.write( chunk.data(), got );
+    if ( !out )
+      return "volume write failed: " + dest.string();
+    remaining -= got;
+  }
+  out.flush();
+  if ( !out )
+    return "volume write failed: " + dest.string();
+  return {};
+}
+
+std::string volumeName( const std::string &fileName, int index )
+{
+  char suffix[32];
+  std::snprintf( suffix, sizeof( suffix ), ".part%02d", index );
+  return fileName + suffix;
+}
+
+struct SplitWriteOutcome
+{
+  bool ok = false;
+  bool cancelled = false;
+  std::string error;
+  std::string volumeManifestName;
+  int volumes = 0;
+  long long bytes = 0;
+  int resumed = 0;
+  int rejected = 0;
+  std::vector<std::string> notes;
+};
+
+/// Writes one artifact as split volumes under `staging`, resume-aware:
+/// complete volumes are validated (size + sha256 of the SAME source prefix)
+/// and reused; a mismatched volume restarts and is reported as
+/// "resume-rejected"; `shouldStop` is honoured between volumes (volumes are
+/// atomic). Writes `<fileName>.manifest.json` on completion.
+SplitWriteOutcome writeSplitArtifact( const fs::path &sourcePath, long long sourceSize,
+                                      const fs::path &staging, const std::string &fileName,
+                                      long long partSize, bool resume,
+                                      const std::function<bool()> &shouldStop )
+{
+  SplitWriteOutcome outcome;
+  outcome.bytes = sourceSize;
+  outcome.volumeManifestName = fileName + ".manifest.json";
+  const long long partCount = std::max( 1LL, ( sourceSize + partSize - 1 ) / partSize );
+  // Volume-index bound: the manifest parser (and every downstream consumer)
+  // reads part.index as int and caps it at 100000 — a pathological split
+  // size would explode the volume count and the ordinal space, so refuse
+  // that artifact honestly instead.
+  if ( partCount > 100000 )
+  {
+    outcome.error = "split size too small: would create more than 100000 volumes";
+    return outcome;
+  }
+
+  Json::Value parts( Json::arrayValue );
+  for ( long long i = 0; i < partCount; ++i )
+  {
+    if ( shouldStop && shouldStop() )
+    {
+      outcome.cancelled = true;
+      outcome.error = "cancelled";
+      return outcome;
+    }
+    const int index = static_cast<int>( i + 1 );
+    const long long offset = i * partSize;
+    const long long expected = std::min( partSize, sourceSize - offset );
+    const std::string name = volumeName( fileName, index );
+    const fs::path partPath = staging / name;
+
+    std::error_code partEc;
+    // NOTE: this toolchain's is_regular_file(path, ec) reports ENOENT
+    // through ec for a MISSING path — existence is checked first and that
+    // specific code cleared, so "not written yet" never reads as failure.
+    const fs::file_status partStatus = fs::symlink_status( partPath, partEc );
+    if ( partEc == std::errc::no_such_file_or_directory )
+      partEc.clear();
+    if ( partEc )
+    {
+      outcome.error = "volume stat failed: " + partEc.message();
+      return outcome;
+    }
+    long long existing = 0;
+    if ( resume && fs::is_regular_file( partStatus ) )
+    {
+      existing = static_cast<long long>( fs::file_size( partPath, partEc ) );
+      if ( partEc )
+      {
+        outcome.error = "volume stat failed: " + partEc.message();
+        return outcome;
+      }
+    }
+
+    bool reused = false;
+    if ( resume && existing > 0 && existing <= expected )
+    {
+      // The written prefix must equal the source prefix byte-for-byte:
+      // compare digests of the SAME source range against the part file.
+      const std::string partDigest = sha256HexFile( partPath.string() );
+      const std::string sourceDigest = sha256HexSourceRange( sourcePath.string(), offset, existing );
+      if ( !sourceDigest.empty() && sourceDigest == partDigest )
+      {
+        if ( existing == expected )
+        {
+          // Whole volume already correct — reuse as-is.
+          Json::Value part( Json::objectValue );
+          part["index"] = index;
+          part["file"] = name;
+          part["bytes"] = static_cast<Json::Int64>( expected );
+          part["sha256"] = partDigest;
+          parts.append( part );
+          outcome.resumed++;
+          reused = true;
+        }
+        else
+        {
+          // Partial volume with a valid prefix: continue appending.
+          const std::string copyError =
+              copySourceRange( sourcePath, offset + existing, expected - existing, partPath, /*append=*/true );
+          if ( !copyError.empty() )
+          {
+            outcome.error = copyError;
+            return outcome;
+          }
+          const std::string digest = sha256HexFile( partPath.string() );
+          Json::Value part( Json::objectValue );
+          part["index"] = index;
+          part["file"] = name;
+          part["bytes"] = static_cast<Json::Int64>( expected );
+          part["sha256"] = digest;
+          parts.append( part );
+          outcome.resumed++;
+          reused = true;
+        }
+      }
+      else
+      {
+        // Mismatch: the retained bytes cannot be trusted — restart this
+        // volume from the source (GOAL default 2: resume-rejected).
+        outcome.rejected++;
+        outcome.notes.push_back( "resume-rejected: " + name );
+        std::error_code rmEc;
+        fs::remove( partPath, rmEc );
+      }
+    }
+    else if ( resume && existing > expected )
+    {
+      outcome.rejected++;
+      outcome.notes.push_back( "resume-rejected: " + name + " (oversized)" );
+      std::error_code rmEc;
+      fs::remove( partPath, rmEc );
+    }
+
+    if ( reused )
+      continue;
+
+    const std::string copyError = copySourceRange( sourcePath, offset, expected, partPath, /*append=*/false );
+    if ( !copyError.empty() )
+    {
+      outcome.error = copyError;
+      return outcome;
+    }
+    const std::string digest = sha256HexFile( partPath.string() );
+    if ( digest.empty() )
+    {
+      outcome.error = "cannot hash volume: " + name;
+      return outcome;
+    }
+    Json::Value part( Json::objectValue );
+    part["index"] = index;
+    part["file"] = name;
+    part["bytes"] = static_cast<Json::Int64>( expected );
+    part["sha256"] = digest;
+    parts.append( part );
+  }
+
+  // Volume manifest (GOAL autonomy default 1: volume order, per-volume
+  // sha256, total size).
+  Json::Value manifest( Json::objectValue );
+  manifest["schema"] = kSplitManifestSchema;
+  manifest["name"] = fileName;
+  manifest["totalBytes"] = static_cast<Json::Int64>( sourceSize );
+  manifest["partSize"] = static_cast<Json::Int64>( partSize );
+  manifest["parts"] = parts;
+  {
+    Json::StreamWriterBuilder builder;
+    builder["indentation"] = "  ";
+    std::ofstream out( staging / outcome.volumeManifestName, std::ios::binary | std::ios::trunc );
+    if ( !out )
+    {
+      outcome.error = "cannot write volume manifest: " + outcome.volumeManifestName;
+      return outcome;
+    }
+    out << Json::writeString( builder, manifest );
+    out.flush();
+    if ( !out )
+    {
+      outcome.error = "volume manifest write failed: " + outcome.volumeManifestName;
+      return outcome;
+    }
+  }
+  outcome.ok = true;
+  outcome.volumes = static_cast<int>( partCount );
+  return outcome;
+}
+
+} // namespace
+
+std::optional<SplitManifest> parseSplitManifestJson( const std::string &jsonText )
+{
+  Json::Value root;
+  Json::Reader reader;
+  if ( !reader.parse( jsonText, root ) || !root.isObject() )
+    return std::nullopt;
+  SplitManifest manifest;
+  if ( !jsonString( root, "schema", manifest.schema ) || manifest.schema != kSplitManifestSchema )
+    return std::nullopt;
+  if ( !jsonString( root, "name", manifest.name ) )
+    return std::nullopt;
+  if ( !jsonInt64( root, "totalBytes", manifest.totalBytes ) ||
+       !jsonInt64( root, "partSize", manifest.partSize ) )
+    return std::nullopt;
+  const Json::Value &parts = root["parts"];
+  if ( !parts.isArray() || parts.empty() )
+    return std::nullopt;
+  for ( const Json::Value &part : parts )
+  {
+    if ( !part.isObject() )
+      return std::nullopt;
+    SplitManifestPart parsed;
+    long long index = 0;
+    if ( !jsonInt64( part, "index", index ) || index < 1 || index > 100000 )
+      return std::nullopt;
+    parsed.index = static_cast<int>( index );
+    if ( !jsonString( part, "file", parsed.file ) || !jsonInt64( part, "bytes", parsed.bytes ) ||
+         !jsonString( part, "sha256", parsed.sha256 ) )
+      return std::nullopt;
+    manifest.parts.push_back( parsed );
+  }
+  return manifest;
+}
+
 std::string verifyExportedTree( const std::string &manifestPath )
 {
   std::ifstream in( manifestPath, std::ios::binary );
@@ -399,6 +704,55 @@ std::string verifyExportedTree( const std::string &manifestPath )
     std::error_code ec;
     if ( !fs::is_regular_file( file, ec ) )
       return "missing exported file: " + entry.file;
+
+    // Phase-2 (WP C): a split entry points at its volume manifest — verify
+    // every volume (size + sha256) and that the volumes sum to the entry's
+    // recorded artifact size.
+    constexpr const char *kSplitSuffix = ".manifest.json";
+    if ( entry.file.size() > std::strlen( kSplitSuffix ) &&
+         entry.file.compare( entry.file.size() - std::strlen( kSplitSuffix ),
+                             std::strlen( kSplitSuffix ), kSplitSuffix ) == 0 )
+    {
+      std::ifstream splitIn( file, std::ios::binary );
+      if ( !splitIn )
+        return "split manifest not readable: " + entry.file;
+      const std::string splitText( ( std::istreambuf_iterator<char>( splitIn ) ),
+                                   std::istreambuf_iterator<char>() );
+      const auto split = parseSplitManifestJson( splitText );
+      if ( !split )
+        return "split manifest malformed or foreign schema: " + entry.file;
+      long long sum = 0;
+      std::set<std::string> seenParts;
+      int expectedIndex = 1;
+      for ( const SplitManifestPart &part : split->parts )
+      {
+        // Strict volume order + uniqueness: a crafted manifest that repeats
+        // entries could otherwise reconcile its own sum.
+        if ( part.index != expectedIndex )
+          return "volume order invalid in " + entry.file;
+        ++expectedIndex;
+        if ( !seenParts.insert( part.file ).second )
+          return "duplicate split volume in " + entry.file;
+        if ( part.file.empty() || part.file == "." || part.file == ".." ||
+             part.file.find( '/' ) != std::string::npos ||
+             part.file.find( '\\' ) != std::string::npos )
+          return "unsafe split volume name: " + part.file;
+        const fs::path partPath = root / part.file;
+        if ( !fs::is_regular_file( partPath, ec ) )
+          return "missing split volume: " + part.file;
+        const long long partSize = static_cast<long long>( fs::file_size( partPath, ec ) );
+        if ( ec || partSize != part.bytes )
+          return "size mismatch for split volume " + part.file;
+        const std::string partDigest = sha256HexFile( partPath.string() );
+        if ( partDigest.empty() || partDigest != part.sha256 )
+          return "sha256 mismatch for split volume " + part.file;
+        sum += part.bytes;
+      }
+      if ( sum != entry.bytes )
+        return "split volumes do not sum to the recorded size: " + entry.file;
+      continue;
+    }
+
     const long long size = static_cast<long long>( fs::file_size( file, ec ) );
     if ( ec )
       return "stat failed: " + entry.file;
@@ -430,6 +784,13 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
     result.error = "destination is empty";
     return result;
   }
+  if ( options.splitSizeBytes < 0 )
+  {
+    result.status = ExportStatus::InvalidDestination;
+    result.error = "invalid split size: must be positive bytes (0 disables split mode)";
+    return result;
+  }
+  const bool splitMode = options.splitSizeBytes > 0;
   const fs::path destDir = sicnu::portable::pathFromUtf8( destDirText );
   std::error_code ec;
   if ( fs::exists( destDir, ec ) )
@@ -522,7 +883,10 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
   }
 
   // Staging directory lives next to the destination so the final rename is
-  // a same-filesystem atomic move.
+  // a same-filesystem atomic move. Split mode uses a DETERMINISTIC name so
+  // an interrupted run's volumes can be found and validated by --resume;
+  // every other mode keeps the unique suffix (concurrent exports never
+  // collide). A fresh (non-resume) split run clears any retained staging.
   const fs::path stagingRoot = options.stagingRoot.empty() ? destDir.parent_path() : sicnu::portable::pathFromUtf8( options.stagingRoot );
   if ( stagingRoot.empty() )
   {
@@ -530,26 +894,61 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
     result.error = "destination has no parent directory";
     return result;
   }
-  // R2-13: create the staging leaf with create_directory (single level,
-  // fails when ANY entry with that name exists — including a symlink planted
-  // at the predictable ".exp-rs-export-*" name, which create_directories
-  // would have followed). Each retry picks a fresh suffix; a same-user
-  // attacker winning 64 races in a row is outside the documented trust
-  // domain, but a single planted symlink must not redirect the export.
+  // Split mode uses a deterministic leaf name; non-split keeps unique suffixes.
+  // Either way the leaf is created with create_directory (single level, fails
+  // when ANY entry with that name exists — including a symlink planted at the
+  // predictable ".exp-rs-export-*" name, which create_directories would have
+  // followed). Non-split retries pick a fresh suffix; a same-user attacker
+  // winning 64 races in a row is outside the documented trust domain, but a
+  // single planted symlink must not redirect the export (R2-13).
   fs::path staging;
   bool stagingCreated = false;
   std::error_code mkEc;
-  for ( int attempt = 0; attempt < 64 && !stagingCreated; ++attempt )
+  if ( splitMode )
   {
-    staging = stagingRoot / ( ".exp-rs-export-" + uniqueSuffix() );
-    mkEc.clear();
-    stagingCreated = fs::create_directory( staging, mkEc );
-    if ( !stagingCreated && attempt == 0 && !fs::exists( stagingRoot ) )
+    staging = stagingRoot / ( ".exp-rs-export-" + sicnu::portable::pathToUtf8( destDir.filename() ) );
+    if ( !options.resume )
     {
-      // The staging root itself is missing (fresh parent): create it once,
-      // then let the next attempt retry leaf creation.
+      std::error_code cleanupEc;
+      fs::remove_all( staging, cleanupEc );
+    }
+    if ( !fs::exists( stagingRoot ) )
+    {
+      // The staging root itself is missing (fresh parent): create it once.
       std::error_code rootEc;
       fs::create_directories( stagingRoot, rootEc );
+    }
+    mkEc.clear();
+    stagingCreated = fs::create_directory( staging, mkEc );
+    if ( !stagingCreated && options.resume )
+    {
+      // Resume reuses the staging tree retained by the interrupted run — but
+      // only when it is a real directory. symlink_status does not follow, so
+      // a planted symlink at the predictable split name fails closed instead
+      // of redirecting volume writes outside the staging root.
+      std::error_code statEc;
+      const fs::file_status stagingStatus = fs::symlink_status( staging, statEc );
+      if ( !statEc && fs::is_directory( stagingStatus ) )
+      {
+        stagingCreated = true;
+        mkEc.clear();
+      }
+    }
+  }
+  else
+  {
+    for ( int attempt = 0; attempt < 64 && !stagingCreated; ++attempt )
+    {
+      staging = stagingRoot / ( ".exp-rs-export-" + uniqueSuffix() );
+      mkEc.clear();
+      stagingCreated = fs::create_directory( staging, mkEc );
+      if ( !stagingCreated && attempt == 0 && !fs::exists( stagingRoot ) )
+      {
+        // The staging root itself is missing (fresh parent): create it once,
+        // then let the next attempt retry leaf creation.
+        std::error_code rootEc;
+        fs::create_directories( stagingRoot, rootEc );
+      }
     }
   }
   if ( !stagingCreated )
@@ -569,9 +968,13 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
   };
 
   std::set<std::string> usedNames;
+  bool cancelledAny = false;
   for ( const OutputRecord &record : records )
   {
-    if ( options.shouldStop && options.shouldStop() )
+    // Split mode checks cancellation at VOLUME boundaries inside
+    // writeSplitArtifact (a volume is atomic); the per-file check below is
+    // the non-split contract.
+    if ( !splitMode && options.shouldStop && options.shouldStop() )
     {
       // Cooperative cancel: everything not yet copied is recorded as a
       // cancelled entry (status "missing" + error note) so the manifest
@@ -616,6 +1019,55 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
       entry.status = "missing";
       entry.error = "stat failed: " + fileEc.message();
       result.missing++;
+      result.entries.push_back( std::move( entry ) );
+      continue;
+    }
+
+    if ( splitMode )
+    {
+      // Phase-2 (WP C): stream the artifact into <name>.partNN volumes with
+      // a per-name volume manifest. Cancellation is honoured between
+      // volumes; on cancel the staging tree is RETAINED (complete volumes
+      // only) so a later --resume continues from validated bytes.
+      const SplitWriteOutcome outcome =
+          writeSplitArtifact( record.path, size, staging, entry.fileName,
+                              options.splitSizeBytes, options.resume, options.shouldStop );
+      result.resumedParts += outcome.resumed;
+      result.rejectedParts += outcome.rejected;
+      result.notes.insert( result.notes.end(), outcome.notes.begin(), outcome.notes.end() );
+      if ( outcome.cancelled )
+      {
+        entry.ok = false;
+        entry.status = "missing";
+        entry.error = "cancelled";
+        result.missing++;
+        result.notes.push_back( "cancelled: " + entry.fileName );
+        cancelledAny = true;
+        result.entries.push_back( std::move( entry ) );
+        continue;
+      }
+      if ( !outcome.ok )
+      {
+        entry.ok = false;
+        entry.status = "missing";
+        entry.error = outcome.error;
+        result.missing++;
+        result.entries.push_back( std::move( entry ) );
+        continue;
+      }
+      entry.bytes = outcome.bytes;
+      entry.volumes = outcome.volumes;
+      entry.volumeManifest = outcome.volumeManifestName;
+      entry.ok = true;
+      entry.status = "ok";
+      result.copied++;
+      result.totalBytes += outcome.bytes;
+      if ( result.totalBytes > byteBudget )
+      {
+        return failOut( ExportStatus::TooLarge,
+                        "combined size " + std::to_string( result.totalBytes ) + " exceeds budget " +
+                            std::to_string( byteBudget ) );
+      }
       result.entries.push_back( std::move( entry ) );
       continue;
     }
@@ -678,11 +1130,22 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
     Json::Value entryJson( Json::objectValue );
     entryJson["assetId"] = entry.assetId;
     entryJson["executionId"] = entry.executionId;
-    entryJson["file"] = entry.fileName;
+    // Split ok entries point at their volume manifest (the verification and
+    // reassembly handle); everything else points at the copied file.
+    const bool splitEntry = splitMode && !entry.volumeManifest.empty();
+    entryJson["file"] = splitEntry ? entry.volumeManifest : entry.fileName;
     entryJson["sourcePath"] = entry.sourcePath;
     entryJson["bytes"] = static_cast<Json::Int64>( entry.bytes );
     entryJson["sha256"] = entry.sha256;
     entryJson["status"] = entry.status;
+    if ( splitMode )
+    {
+      // Split entries verify through their volume manifest (no single-file
+      // digest exists without reassembly — honest empty sha256 above).
+      entryJson["volumes"] = entry.volumes;
+      if ( !entry.volumeManifest.empty() )
+        entryJson["volumeManifest"] = entry.volumeManifest;
+    }
     if ( !entry.error.empty() )
       entryJson["error"] = entry.error;
     entriesJson.append( entryJson );
@@ -708,6 +1171,16 @@ ExportResult exportOutputsToDirectory( const std::vector<OutputRecord> &records,
       return failOut( ExportStatus::IoError, "manifest write failed" );
   }
   result.manifestPath = sicnu::portable::pathToUtf8( staging / "manifest.json" );
+
+  if ( splitMode && cancelledAny )
+  {
+    // Resumable state (WP C): the staging tree — complete volumes plus this
+    // manifest — stays in place for --resume; the destination is NOT
+    // published, so the next run can validate and continue the volumes.
+    result.status = ExportStatus::Partial;
+    result.error = "cancelled";
+    return result;
+  }
 
   fs::rename( staging, destDir, ec );
   if ( !ec )

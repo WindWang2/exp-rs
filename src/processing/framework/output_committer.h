@@ -125,6 +125,15 @@ class SICNU_PROCESSING_EXPORT OutputCommitter : public QObject
     /// Layer; display is never automatic.
     void displayRequested( sicnu::data::AssetId id );
 
+    /// Phase-2 (WP B): emitted after a SUCCESSFUL commit (or a reconcile
+    /// that registered/refreshed the record) so output-index holders can
+    /// invalidate the (executionId → assetIds) bucket. Emitted only on the
+    /// success paths, after registration and provenance attach completed —
+    /// it carries no transaction weight (a slot that ignores it loses
+    /// nothing but index freshness). executionId is the derivation's
+    /// taskReference wire form ("task-<id>").
+    void outputCommitted( const QString &executionId, const QString &assetId );
+
   private:
     /// The real commit path; `commit()` wraps it with the unified-trace
     /// record (Verification Platform 8.0: OutputCommitter link of the
