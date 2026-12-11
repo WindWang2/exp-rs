@@ -241,9 +241,8 @@ PatchExportReport PatchDatasetExporter::exportPatches(
         chipGt[0] = srcGt[0] + colOff * srcGt[1] + rowOff * srcGt[2];
         chipGt[3] = srcGt[3] + colOff * srcGt[4] + rowOff * srcGt[5];
 
-        const float padVal = ( patch.borderApplied == sicnu::dataset::BorderPolicy::Pad )
-                                 ? std::numeric_limits<float>::quiet_NaN()
-                                 : 0.0f;
+        const float srcNoData = sicnu::rs::bandNoDataSentinel( srcDs, 1 );
+        const float imgNoData = std::isfinite( srcNoData ) ? srcNoData : -9999.0f;
 
         if ( options.exportGeoTiff )
         {
@@ -251,7 +250,7 @@ PatchExportReport PatchDatasetExporter::exportPatches(
             bool readOk = true;
             for ( int b = 1; b <= bandCount; ++b )
             {
-                if ( !readWindowFloat( srcDs, b, colOff, rowOff, winW, winH, padVal, bands[b - 1] ) )
+                if ( !readWindowFloat( srcDs, b, colOff, rowOff, winW, winH, imgNoData, bands[b - 1] ) )
                 {
                     report.warnings.append(
                         QStringLiteral( "failed reading band %1 for patch %2" ).arg( b ).arg( imageId ) );
@@ -262,7 +261,8 @@ PatchExportReport PatchDatasetExporter::exportPatches(
             if ( !readOk )
                 continue;
             QString writeErr;
-            if ( !writeGdalOutput( imgPath, winW, winH, bands, chipGt, crsWkt, &writeErr ) )
+            if ( !writeGdalOutput( imgPath, winW, winH, bands, chipGt, crsWkt, &writeErr,
+                                   static_cast<double>( imgNoData ) ) )
             {
                 report.warnings.append(
                     QStringLiteral( "failed writing %1: %2" ).arg( imgPath, writeErr ) );
