@@ -11797,6 +11797,8 @@ sicnu_add_sdk_test(test_plugin_ui_schema)
 # Public SDK install surface: installed-header include closure + the
 # four-site plugin API version parity. Reads the source tree only.
 sicnu_add_sdk_test(test_sdk_public_surface)
+# #2315: bounded JSON reader. Header-only, jsoncpp comes through sicnu_sdk.
+sicnu_add_sdk_test(test_jsonio)
 # CLI 3.0 public command surface: accepted ↔ dispatched ↔ documented parity.
 # Reads src/cli/cli_commands.cpp + docs/headless/README.md (source tree only).
 sicnu_add_sdk_test(test_cli_command_surface)

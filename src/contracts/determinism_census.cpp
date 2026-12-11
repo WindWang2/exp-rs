@@ -15,6 +15,7 @@
 #include "determinism_census.h"
 #include "scientific_contract.h"
 #include "text_scan.h"
+#include "agent/harness/jsonio.h"
 
 #include <algorithm>
 #include <cctype>
@@ -44,10 +45,10 @@ bool readJsonFile( const std::string &path, Json::Value &out )
     const std::string text = readFile( path );
     if ( text.empty() )
         return false;
-    Json::CharReaderBuilder b;
     std::string errs;
-    std::istringstream is( text );
-    return Json::parseFromStream( b, is, &out, &errs );
+    // #2282: census JSON is a repo file, but a wrong type or a depth bomb
+    // must not abort the CLI. parseBounded never throws.
+    return sicnu::jsonio::parseBounded( text, out, &errs, 64, 4 * 1024 * 1024 );
 }
 
 /// text_scan discipline (text_scan.h): a regex match whose START sits inside
@@ -640,13 +641,25 @@ std::map<std::string, ContractExemption> loadContractExemptions(
             error = "contract_exemptions.json exists but cannot be parsed";
         return out; // absent = no exemptions; malformed = loud error
     }
-    if ( doc["schema"].asString() != "exp.contract_exemptions.v1" )
+    if ( !doc.isObject() || !doc["schema"].isString()
+         || doc["schema"].asString() != "exp.contract_exemptions.v1" )
     {
         error = "contract_exemptions.json: schema must be exp.contract_exemptions.v1";
         return out;
     }
+    if ( !doc["exemptions"].isArray() )
+    {
+        error = "contract_exemptions.json: exemptions must be an array";
+        return out;
+    }
     for ( const Json::Value &entry : doc["exemptions"] )
     {
+        if ( !entry.isObject() || !entry["operatorId"].isString()
+             || !entry["reason"].isString() || !entry["evidence"].isString() )
+        {
+            error = "contract_exemptions.json: operatorId/reason/evidence must be strings";
+            return out;
+        }
         ContractExemption e;
         e.operatorId = entry["operatorId"].asString();
         e.reason = entry["reason"].asString();
@@ -711,11 +724,14 @@ DeterminismCensus buildDeterminismCensus( const std::string &sourceRoot )
                                           .string();
         if ( readJsonFile( sidecarPath, sidecar ) )
         {
-            const Json::Value &det = sidecar["capability"]["determinism"];
-            if ( det.isMember( "grade" ) )
-                e.sidecarGrade = det["grade"].asString();
-            if ( det.isMember( "stochastic" ) )
-                e.sidecarStochastic = det["stochastic"].asBool() ? "true" : "false";
+            if ( sidecar.isObject() && sidecar["capability"].isObject() )
+            {
+                const Json::Value &det = sidecar["capability"]["determinism"];
+                if ( det.isObject() && det["grade"].isString() )
+                    e.sidecarGrade = det["grade"].asString();
+                if ( det.isObject() && det["stochastic"].isBool() )
+                    e.sidecarStochastic = det["stochastic"].asBool() ? "true" : "false";
+            }
         }
 
         // Contract membership or exemption.

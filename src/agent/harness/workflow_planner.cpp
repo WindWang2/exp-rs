@@ -8,12 +8,11 @@
 #include "provenance_projection.h"
 #include "recipe_catalog.h"
 #include "workflow_facts.h"
+#include "jsonio.h"
 #include "../spatial_tools/spatial_tool.h"
 
 #include <QFile>
 #include <QFileInfo>
-
-#include <json/reader.h>
 
 #include <algorithm>
 #include <cmath>
@@ -65,9 +64,11 @@ bool collectionUnderstandingForRef( const std::string &ref, Json::Value &underst
   const QByteArray bytes = file.read( 256 * 1024 );
   file.close();
   Json::Value doc;
-  Json::Reader reader;
-  if ( !reader.parse( std::string( bytes.constData(),
-                                   static_cast<size_t>( bytes.size() ) ), doc ) )
+  // #2270: legacy Json::Reader recurses without a depth bound. A 256 KiB
+  // file of only '[' stack-overflows the process.
+  const char *data = bytes.constData();
+  const std::string_view view( data ? data : "", data ? static_cast<size_t>( bytes.size() ) : 0 );
+  if ( !sicnu::jsonio::parseBounded( view, doc, nullptr ) )
     return false;
   const Json::Value dates = wfacts::temporalDatesFromCollectionDescriptor( doc );
   if ( dates.isNull() )
@@ -624,8 +625,9 @@ CompiledWorkflow compileWorkflow( const CompileWorkflowRequest &request, Harness
         // root keys) — facts, checks, repairs and refusals in one auditable
         // block with a stable digest.
         Json::Value workflowDoc;
-        Json::Reader docReader;
-        if ( docReader.parse( workflowJson, workflowDoc ) )
+        // Compiler output is larger than a collection descriptor, still untrusted
+        // once it has been round-tripped through a document (#2270).
+        if ( sicnu::jsonio::parseBounded( workflowJson, workflowDoc, nullptr, 128, 8 * 1024 * 1024 ) )
         {
           Json::Value block = projection::compilerProjection(
             result.ir, result.analysis, result.repairs, result.refusals );
@@ -641,7 +643,7 @@ CompiledWorkflow compileWorkflow( const CompileWorkflowRequest &request, Harness
           // Re-parse the attached engine JSON so plan.raw["compiler"] is the
           // digest-stamped block the wire actually carries.
           Json::Value attached;
-          if ( Json::Reader().parse( result.workflowJson, attached ) &&
+          if ( sicnu::jsonio::parseBounded( result.workflowJson, attached, nullptr, 128, 8 * 1024 * 1024 ) &&
                attached["metadata"].isObject() &&
                attached["metadata"].isMember( projection::kCompilerMetadataKey ) )
             plan.raw[projection::kCompilerMetadataKey] =

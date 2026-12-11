@@ -1,5 +1,6 @@
 // src/agent/harness/recipe_catalog.cpp
 #include "recipe_catalog.h"
+#include "jsonio.h"
 
 #include "agent_plan.h"
 #include "entity_resolver.h"
@@ -149,15 +150,15 @@ int RecipeCatalog::reload()
       continue;
     const QByteArray raw = file.readAll();
     Json::Value parsed;
-    Json::CharReaderBuilder builder;
     std::string errors;
-    std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
-    if ( !reader->parse( raw.constData(), raw.constData() + raw.size(), &parsed, &errors ) )
+    if ( !sicnu::jsonio::parseBounded( sicnu::jsonio::bytesOf( raw.constData(), raw.size() ),
+                                       parsed, &errors, 128, 8 * 1024 * 1024 ) )
     {
       mLoadProblems.push_back( it.fileName().toStdString() + ": " + errors );
       continue;
     }
-    if ( parsed.isObject() && parsed.get( "kind", "" ).asString() == "harness_recipe" &&
+    if ( parsed.isObject() && parsed.get( "kind", "" ).isString() &&
+         parsed.get( "kind", "" ).asString() == "harness_recipe" &&
          parsed.isMember( "recipe_id" ) )
     {
       // Platform 6.0: decisionable-knowledge metadata is optional but

@@ -329,11 +329,16 @@ bool QgsGCPListModel::setData( const QModelIndex &index, const QVariant &value, 
     case Column::SourceMapX:
     case Column::SourceMapY:
     {
+      bool ok = false;
+      const double number = value.toString().toDouble( &ok );
+      // #2292: toDouble() without ok stores a mistype as 0 and refits.
+      if ( !ok )
+        return false;
       QgsPointXY sourcePoint = rowSourcePoint( row );
       if ( column == Column::SourceMapX )
-        sourcePoint.setX( value.toDouble() );
+        sourcePoint.setX( number );
       else
-        sourcePoint.setY( value.toDouble() );
+        sourcePoint.setY( number );
       mSession->setGcpSource( row, sourcePoint );
       emit dataChanged( index, index );
       return true;
@@ -342,11 +347,15 @@ bool QgsGCPListModel::setData( const QModelIndex &index, const QVariant &value, 
     case Column::DestMapX:
     case Column::DestMapY:
     {
+      bool ok = false;
+      const double number = value.toString().toDouble( &ok );
+      if ( !ok )
+        return false;
       QgsPointXY destinationPoint = rowDestinationPoint( row );
       if ( column == Column::DestMapX )
-        destinationPoint.setX( value.toDouble() );
+        destinationPoint.setX( number );
       else
-        destinationPoint.setY( value.toDouble() );
+        destinationPoint.setY( number );
       // rowDestinationPoint() displays the point in mTargetCrs, but the
       // session stores it in the point's own destination CRS. Writing the
       // edited value back unchanged would store target-CRS coordinates under

@@ -2212,6 +2212,14 @@ void QgsGeorefShellWindow::loadPoints()
     QMessageBox::warning( this, tr( "Load GCPs" ), tr( "Failed to load GCP points from %1" ).arg( path ) );
     return;
   }
+  // #2290: a readable file with zero rows used to replace the session and
+  // clearDirty(), dropping unsaved control points with no error.
+  if ( loaded.isEmpty() )
+  {
+    QMessageBox::warning( this, tr( "Load GCPs" ),
+                          tr( "%1 contains no ground control points. Existing points were kept." ).arg( path ) );
+    return;
+  }
 
   // Persistence codec only — the loaded rows become the session's GCP list.
   // Each point keeps its file-stored destination CRS (ADR 0056) with the

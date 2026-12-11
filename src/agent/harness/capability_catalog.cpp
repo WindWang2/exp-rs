@@ -1,5 +1,6 @@
 // src/agent/harness/capability_catalog.cpp
 #include "capability_catalog.h"
+#include "jsonio.h"
 
 #include "processing/framework/algorithm_descriptor.h"
 
@@ -658,10 +659,9 @@ int CapabilityCatalog::reload()
     }
     const QByteArray raw = file.readAll();
     Json::Value parsed;
-    Json::CharReaderBuilder builder;
-    std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
     std::string errors;
-    if ( !reader->parse( raw.constData(), raw.constData() + raw.size(), &parsed, &errors ) )
+    if ( !sicnu::jsonio::parseBounded( sicnu::jsonio::bytesOf( raw.constData(), raw.size() ),
+                                       parsed, &errors, 128, 8 * 1024 * 1024 ) )
     {
       mLoadProblems.push_back( it.fileName().toStdString() + ": " + errors );
       continue;
