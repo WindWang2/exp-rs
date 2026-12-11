@@ -22,6 +22,7 @@ qt_add_library(qgis_app_classify STATIC
     rs_roi_tool_polygon.cpp
     rs_roi_tool_freehand.cpp
     rs_roi_tool_magicwand.cpp
+    rs_roi_tool_sam_prompt.cpp
     rs_spectral_curve_widget.cpp
     rs_jm_matrix_widget.cpp
     # Phase 10A Task 10.8 — ClassifierBar (the QgsTask adapter was deleted

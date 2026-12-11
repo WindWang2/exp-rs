@@ -488,6 +488,17 @@ def _add_bundled_sdk_path():
             sys.path.append(candidate)
 
 
+def _publish_builtin_operators(iface):
+    """Register bundled SDK Python operators (e.g. cloud masks) with the host toolbox."""
+    try:
+        import exprs.cloud_mask as _cm  # noqa: F401
+        from exprs.plugin import publish_to_iface
+
+        publish_to_iface(iface, module="exprs.cloud_mask")
+    except Exception as exc:
+        sys.stderr.write(f"WorkerDaemon: skipped builtin cloud_mask registration: {exc}\n")
+
+
 def main():
     _add_bundled_sdk_path()
     import tempfile
@@ -517,6 +528,25 @@ def main():
     except Exception as e:
         sys.stderr.write(f"WorkerDaemon: Failed to connect to socket {socket_path}: {e}\n")
         sys.exit(1)
+
+    _publish_builtin_operators(SicnuPythonIface(s))
+
+    # Eagerly register as toolbox-capable even when no plugin is ever loaded:
+    # the host only trusts capabilities it receives from the worker, so a worker
+    # that stays silent until load_plugin can otherwise hide the built-in masks.
+    s.sendall(
+        (
+            json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "method": "worker.set_capabilities",
+                    "params": {"capabilities": ["processing"]},
+                    "id": 8001,
+                }
+            )
+            + "\n"
+        ).encode("utf-8")
+    )
 
     buffer = ""
 
