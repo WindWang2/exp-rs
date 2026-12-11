@@ -3136,7 +3136,6 @@ void QgsClassificationMainWindow::applyPreview()
   }
 
   auto cfgPtr = std::make_shared<RsClassificationPipeline::Config>( std::move( cfg ) );
-  const QString outForLog = outPath;
   setClassifyBusy( true );
 
   sicnu::jobs::JobRequest req;
@@ -3144,7 +3143,7 @@ void QgsClassificationMainWindow::applyPreview()
   req.title = QStringLiteral( "Classification preview" ).toStdString();
   req.source = "module";
   req.exclusive = false;
-  req.params["output"] = outForLog.toStdString();
+  req.params["output"] = outPath.toStdString();
 
   m_jobHandle.submitJob(
     req,
@@ -3176,10 +3175,10 @@ void QgsClassificationMainWindow::applyPreview()
     },
     /*cancelCallback=*/nullptr,
     /*autoLoad=*/false,
-    [this, outForLog]( const QString &, const Json::Value &payload ) {
+    [this, outPath]( const QString &, const Json::Value &payload ) {
       setClassifyBusy( false );
       auto *previewLayer = new QgsRasterLayer(
-        outForLog, QStringLiteral( "classify_preview" ),
+        outPath, QStringLiteral( "classify_preview" ),
         QStringLiteral( "gdal" ) );
       if ( previewLayer->isValid() )
       {
@@ -3902,6 +3901,13 @@ void QgsClassificationMainWindow::loadRois()
     tr( "ESRI Shapefile (*.shp)" ) );
   if ( path.isEmpty() )
     return;
+
+  // The modal file dialog above runs a nested event loop, during which the
+  // collection may have been destroyed; restore it before it is used below.
+  if ( !m_rois )
+  {
+    m_rois = new RsRoiCollection( this );
+  }
 
   // Safety-first: warn that existing samples will be replaced before staging.
   if ( m_rois && m_rois->size() > 0 )
