@@ -88,19 +88,28 @@ class JobEngine
      * submit() returns a Cancelled record and never respawns workers
      * (#684). Only shutdownForTests() resets the terminated state.
      *
-     * Bounded (#1767 / RIO-8): the join is a deadline-bounded wait on the
-     * worker-exit counter (setShutdownJoinTimeoutMs). Workers stuck in a
-     * non-cancellable operator (e.g. a GDAL/network read that never polls
-     * its cancel flag) are ABANDONED when the deadline passes: they were
-     * spawned detached against this immortal singleton, keep unwinding on
-     * their own, and can never pick another job (generation/stop gates).
-     * Returns the number of workers still running at deadline (0 = clean).
+     * Bounded (#1767 / RIO-8): shutdown first waits on the worker-loop counter
+     * with a deadline (setShutdownJoinTimeoutMs). Workers stuck in a
+     * non-cancellable operator (e.g. a GDAL/network read that never polls its
+     * cancel flag) are DETACHED and ABANDONED when the deadline passes: they
+     * keep unwinding against this immortal singleton and can never pick another
+     * job (generation/stop gates). Returns the number of workers still running
+     * at the deadline (0 = clean).
+     *
+     * Once the counter is zero, the retained handles are joined, so shutdown
+     * also waits for each worker's lambda return, pthread exit and
+     * thread-local destructors: the counter cannot see that epilogue, and it
+     * used to run while the caller went on to tear the process down. Those
+     * joins are outside the deadline — the epilogue normally takes
+     * microseconds, but a thread-local destructor that blocks holds shutdown()
+     * until it returns.
      */
     std::size_t shutdown();
 
-    /// Deadline for shutdown()'s worker-exit wait, milliseconds (default
-    /// 5000). Values <= 0 mean "return immediately after arming cancels".
-    /// Tests shrink this to keep stuck-worker cases fast.
+    /// Deadline for shutdown()'s worker-loop wait in milliseconds (default
+    /// 5000); the joins that follow a clean wait are not covered by it. Values
+    /// <= 0 mean "return immediately after arming cancels". Tests shrink this
+    /// to keep stuck-worker cases fast.
     void setShutdownJoinTimeoutMs( int ms );
     int shutdownJoinTimeoutMs() const;
 
@@ -287,14 +296,14 @@ class JobEngine
     std::unordered_map<std::string, JobBody> m_jobBodies; // per-job one-shot
     std::vector<std::pair<std::string, JobExecutor>> m_prefixExecutors;
     JobExecutor m_fallbackExecutor; // catch-all, tried after RSOperatorRegistry
-    /// Spawned workers are DETACHED at spawn (#1767): the engine is an
-    /// immortal singleton, so a worker stuck past the shutdown deadline can
-    /// keep unwinding against valid engine state. This vector therefore
-    /// holds thread OBJECTS for capacity accounting only (never joined);
-    /// liveness is tracked by m_liveWorkers.
+    /// Spawned workers are retained as JOINABLE handles against the immortal
+    /// singleton. shutdown() waits on m_liveWorkers with a deadline, then joins
+    /// cleanly exited workers through their pthread/TLS epilogue; a worker
+    /// stuck past the deadline is detached and abandoned.
     std::vector<std::thread> m_workers;
-    /// Live worker count: incremented at spawn, decremented + notified at
-    /// every worker exit — the observable shutdown() waits on (#1767).
+    /// Live worker-loop count: incremented at spawn, decremented + notified at
+    /// every workerLoop() exit. Zero gates the join phase; it does not prove
+    /// that pthread/TLS teardown has finished.
     std::atomic<int> m_liveWorkers{ 0 };
     /// Set when shutdown() ABANDONED at least one stuck worker (R1-5):
     /// their late unwind must not touch process-exit-destroyed trace
