@@ -940,6 +940,8 @@ QJsonObject ExperimentStudioDock::lastMetricCell( int row ) const
 void ExperimentStudioDock::rebuildMatrixTable()
 {
     const auto report = StudyReport::fromJson( m_lastStudyReport );
+    if ( m_exportReportBtn )
+        m_exportReportBtn->setEnabled( report.has_value() );
     if ( !report )
     {
         // R30-T07 R2 (P2-1): clearContents()/setRowCount(0) synchronously
@@ -1920,8 +1922,6 @@ void ExperimentStudioDock::applyLiveStudyResult( const QJsonObject &reportJson, 
     m_lastStudyReport = reportJson;
     m_session.lastStudyReport = reportJson;
     m_session.pendingSubmissionJson = QJsonObject{};
-    if ( m_exportReportBtn )
-        m_exportReportBtn->setEnabled( true );
     if ( delivered.has_value() )
     {
         // The report belongs to the SUBMITTED design, not to whatever the
