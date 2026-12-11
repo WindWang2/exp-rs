@@ -323,8 +323,10 @@ PatchExportReport PatchDatasetExporter::exportPatches(
         chipGt[0] = srcGt[0] + colOff * srcGt[1] + rowOff * srcGt[2];
         chipGt[3] = srcGt[3] + colOff * srcGt[4] + rowOff * srcGt[5];
 
-        const float srcNoData = sicnu::rs::bandNoDataSentinel( srcDs, 1 );
-        const float imgNoData = std::isfinite( srcNoData ) ? srcNoData : -9999.0f;
+        // Use IEEE-754 NaN as the Float32 chip NoData sentinel so per-band
+        // source NoData values are normalized without ever colliding with valid
+        // finite pixels in other bands.
+        const float imgNoData = std::numeric_limits<float>::quiet_NaN();
 
         if ( options.exportGeoTiff )
         {
