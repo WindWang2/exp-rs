@@ -1,5 +1,39 @@
 # Changelog
 
+## [Unreleased] - Platform capabilities phase 2 (zcode/feature-platform-capabilities-phase2-202612)
+
+Second pass over the five phase-1 surfaces:批量体检、报告导出、CLI 面、
+阈值告警、批量校验、prompts 参数 schema。
+
+- **Data Doctor 批量与导出**: concurrent batch kernel `runBatchConcurrent`
+  (≤ 2 workers, input-order results, identical per-file semantics to
+  `runBatch`; per-file budget/cancel checkpoints now also reach inside the
+  per-band / per-layer sections), report export as `sicnu.doctor-report/1`
+  JSON + escaped HTML (`data_doctor_report_render.*`), and a JSON-lines
+  repair audit trail (`sicnu.doctor-audit/1`) written when a repair is
+  submitted through the Task Center seam.
+- **CLI `data-doctor`**: `run <path…> [--timeout]` (concurrency 2, ADR 0211
+  exit codes — data-quality verdicts live in the report, exit 0 on a
+  completed batch) and `report <in> --format html|json --out <path>`;
+  subprocess-tested by `tests/cli_data_doctor.py`
+  (`docs/cli/data-doctor.md`).
+- **可观测导出与告警**: Qt-free `observability_export.*` (CSV / JSON export,
+  most-recent-N with a 10,000-record cap; pure threshold evaluation — pool
+  usage ≥ 90%, fault additions ≥ 5 / 60 s by default, configurable under
+  `preferences/observability/*`) plus panel export buttons, the
+  `observabilityAlertRaised` signal and status-bar notices; the panel's
+  no-write source gate is unchanged.
+- **STAC 批量 COG 校验**: add-only `validateCogBatch` (≤ 4 concurrent,
+  20 s per-asset wall-clock budget → `unreachable` without blocking
+  others), whole-page / whole-item actions in the STAC browser with
+  progress, cooperative cancel and `cog_batch` JSON export.
+- **prompts 参数 schema**: `prompts/list` entries carry per-argument
+  `schema` ({"type":"string"} + `x-sicnu-slot-kind`) and
+  `descriptionLocale {en, zh}` (authored zh with en fallback);
+  `prompts/get` returns the same `arguments[]` projection; the Pi bridge
+  tool descriptions name the schema fields.
+- **Translations**: 25 new zh_CN messages for the three touched dialogs.
+
 ## [Unreleased] - Foundation Hardening (zcode/foundation-hardening-202612, PR #2257)
 
 Swarm P2 burn-down across the agent / processing / operators / app /

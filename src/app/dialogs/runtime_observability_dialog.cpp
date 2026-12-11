@@ -16,22 +16,54 @@
 #include "operators/runtime/nvml_inventory.h"
 #include "runtime/observability/execution_telemetry.h"
 #include "runtime/observability/fault_registry.h"
+#include "runtime/observability/observability_export.h"
 #include "runtime/observability/trace.h"
 
+#include <QDateTime>
+#include <QFileDialog>
+#include <QFileInfo>
 #include <QHeaderView>
 #include <QHideEvent>
+#include <QMainWindow>
 #include <QStringList>
 #include <QLabel>
+#include <QPushButton>
+#include <QSettings>
 #include <QShowEvent>
+#include <QStatusBar>
 #include <QTableWidget>
 #include <QTimer>
 #include <QVBoxLayout>
+
+#include <fstream>
 
 namespace sicnu::app
 {
 namespace
 {
 constexpr int kPollIntervalMs = 1000;
+
+/// QSettings keys (phase-2 WP C): threshold + export preferences live under
+/// preferences/observability/*; absent keys keep the GOAL defaults.
+int observabilityPreference( const char *key, int fallback )
+{
+  const QVariant value =
+    QSettings().value( QStringLiteral( "preferences/observability/%1" ).arg( QLatin1String( key ) ),
+                       fallback );
+  // A corrupted/non-numeric key would read as 0 and silently flip every
+  // threshold into its "disabled" sentinel (review D-1): fall back instead.
+  bool ok = false;
+  const int parsed = value.toInt( &ok );
+  return ok ? parsed : fallback;
+}
+
+/// GOAL budget: one export carries the most recent N records (cap 10,000 in
+/// the kernel); the panel default N is 1000, operator-tunable via the same
+/// preferences key family.
+int metricsExportLimit()
+{
+  return observabilityPreference( "exportLimit", 1000 );
+}
 
 QString modeName( sicnu::runtime::observability::fault::Mode mode )
 {
@@ -114,6 +146,52 @@ RuntimeObservabilityDialog::RuntimeObservabilityDialog( QWidget *parent )
   m_faultSummary->setWordWrap( true );
   layout->addWidget( m_faultSummary, 0 );
 
+  // ── phase-2 WP C: threshold alert summary + metrics export row ──────────
+  layout->addWidget( new QLabel( tr( "Threshold alerts" ), this ), 0 );
+  m_alertSummary = new QLabel( this );
+  m_alertSummary->setWordWrap( true );
+  m_alertSummary->setAccessibleName( tr( "Threshold alerts" ) );
+  m_alertSummary->setText( tr( "All metrics below their configured thresholds." ) );
+  layout->addWidget( m_alertSummary, 0 );
+
+  auto *exportRow = new QHBoxLayout();
+  m_exportCsvButton = new QPushButton( tr( "Export Metrics (CSV)…" ), this );
+  m_exportCsvButton->setObjectName( QStringLiteral( "runtimeExportCsv" ) );
+  m_exportJsonButton = new QPushButton( tr( "Export Metrics (JSON)…" ), this );
+  m_exportJsonButton->setObjectName( QStringLiteral( "runtimeExportJson" ) );
+  connect( m_exportCsvButton, &QPushButton::clicked, this, [this] {
+    const QString file = QFileDialog::getSaveFileName(
+      this, tr( "Export Metrics (CSV)…" ),
+      QSettings()
+        .value( QStringLiteral( "preferences/observability/lastExportDir" ) )
+        .toString() + QStringLiteral( "/metrics.csv" ),
+      tr( "CSV metrics (*.csv)" ) );
+    if ( !file.isEmpty() )
+    {
+      QSettings().setValue( QStringLiteral( "preferences/observability/lastExportDir" ),
+                            QFileInfo( file ).absolutePath() );
+      exportMetrics( file, QStringLiteral( "csv" ), metricsExportLimit() );
+    }
+  } );
+  connect( m_exportJsonButton, &QPushButton::clicked, this, [this] {
+    const QString file = QFileDialog::getSaveFileName(
+      this, tr( "Export Metrics (JSON)…" ),
+      QSettings()
+        .value( QStringLiteral( "preferences/observability/lastExportDir" ) )
+        .toString() + QStringLiteral( "/metrics.json" ),
+      tr( "JSON metrics (*.json)" ) );
+    if ( !file.isEmpty() )
+    {
+      QSettings().setValue( QStringLiteral( "preferences/observability/lastExportDir" ),
+                            QFileInfo( file ).absolutePath() );
+      exportMetrics( file, QStringLiteral( "json" ), metricsExportLimit() );
+    }
+  } );
+  exportRow->addWidget( m_exportCsvButton );
+  exportRow->addWidget( m_exportJsonButton );
+  exportRow->addStretch( 1 );
+  layout->addLayout( exportRow, 0 );
+
   m_pollTimer = new QTimer( this );
   m_pollTimer->setInterval( kPollIntervalMs );
   connect( m_pollTimer, &QTimer::timeout, this, &RuntimeObservabilityDialog::refreshForTests );
@@ -181,6 +259,7 @@ void RuntimeObservabilityDialog::refreshForTests()
   refreshPoolSection();
   refreshMetricsSection();
   refreshFaultSection();
+  evaluateAlerts();
 }
 
 void RuntimeObservabilityDialog::refreshGpuSection()
@@ -226,6 +305,10 @@ void RuntimeObservabilityDialog::refreshPoolSection()
   const sicnu::operators::runtime::ModelRuntimeRegistry &registry =
     sicnu::operators::runtime::ModelRuntimeRegistry::instance();
   const sicnu::operators::runtime::ModelRuntimeRegistry::PoolStats stats = registry.poolStats();
+  // Threshold inputs (phase-2 WP C): remembered between polls; the write is
+  // confined to these two ints — the pool itself stays untouched.
+  m_poolCached = stats.cachedSessions;
+  m_poolMax = stats.maxSessions;
   m_poolSummary->setText(
     tr( "cached %1 / max %2 — loads %3, hits %4, misses %5, evictions %6, coalesced waits %7; idle eviction %8 ms" )
       .arg( stats.cachedSessions )
@@ -312,6 +395,117 @@ void RuntimeObservabilityDialog::refreshFaultSection()
   m_faultSummary->setText(
     tr( "%1 armed fault probe(s). Arming is a test-side operation — this panel never arms." )
       .arg( armed.size() ) );
+
+  // Fault-window bookkeeping (phase-2 WP C): names newly seen since the last
+  // poll join the additions window with this poll's timestamp. Name-keyed, so
+  // a disarm/rearm of the same probe within one poll gap does not double-count.
+  const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+  QStringList currentNames;
+  for ( const ArmedFaultSnapshot &probe : armed )
+    currentNames << QString::fromStdString( probe.name );
+  QStringList newNames;
+  for ( const QString &name : currentNames )
+    if ( !m_knownFaultNames.contains( name ) )
+      newNames << name;
+  m_knownFaultNames = currentNames;
+  if ( !newNames.isEmpty() )
+    m_faultWindow.emplace_back( nowMs, newNames );
+  const int windowSeconds = observabilityPreference( "faultWindowSeconds", 60 );
+  while ( !m_faultWindow.empty() &&
+          m_faultWindow.front().first < nowMs - static_cast<qint64>( windowSeconds ) * 1000 )
+    m_faultWindow.pop_front();
+}
+
+void RuntimeObservabilityDialog::evaluateAlerts()
+{
+  const sicnu::runtime::observability::ObservabilityThresholds thresholds{
+    observabilityPreference( "poolUsagePercent", 90 ),
+    observabilityPreference( "faultWindowSeconds", 60 ),
+    observabilityPreference( "faultMinNewCount", 5 ),
+  };
+  int newFaultsInWindow = 0;
+  for ( const auto &entry : m_faultWindow )
+    newFaultsInWindow += entry.second.size();
+
+  const std::vector<sicnu::runtime::observability::ObservabilityAlert> alerts =
+    sicnu::runtime::observability::evaluateObservabilityThresholds(
+      m_poolCached, m_poolMax, newFaultsInWindow, thresholds );
+
+  QStringList rendered;
+  for ( const sicnu::runtime::observability::ObservabilityAlert &alert : alerts )
+    rendered << QString::fromStdString( alert.code ) + QStringLiteral( ": " ) +
+      QString::fromStdString( alert.message );
+  // Edge detection (review D-2): a steady condition must not re-emit the same
+  // alert every poll tick — notify (signal + status bar) only when the alert
+  // set changed. The summary label always reflects the current set.
+  const QString alertKey = rendered.join( QStringLiteral( "\n" ) );
+  if ( alertKey != m_lastAlertKey )
+  {
+    for ( const sicnu::runtime::observability::ObservabilityAlert &alert : alerts )
+      emit observabilityAlertRaised( QString::fromStdString( alert.code ),
+                                     QString::fromStdString( alert.message ) );
+    // Status-bar notice on the host window when the panel is docked into one
+    // (offscreen tests have no host window — they read activeAlertsForTests).
+    if ( QMainWindow *host = qobject_cast<QMainWindow *>( window() ); host && !rendered.isEmpty() )
+      host->statusBar()->showMessage( rendered.join( QStringLiteral( "; " ) ), 5000 );
+    m_lastAlertKey = alertKey;
+  }
+  m_activeAlerts = rendered;
+  m_alertSummary->setText( rendered.isEmpty()
+                             ? tr( "All metrics below their configured thresholds." )
+                             : tr( "Threshold alerts: %1" ).arg( rendered.join( QStringLiteral( "; " ) ) ) );
+}
+
+QStringList RuntimeObservabilityDialog::activeAlertsForTests() const
+{
+  return m_activeAlerts;
+}
+
+bool RuntimeObservabilityDialog::exportMetrics( const QString &filePath, const QString &format,
+                                                int limit )
+{
+  using namespace sicnu::runtime::observability::trace;
+
+  if ( filePath.isEmpty() )
+    return false;
+  if ( !Trace::enabled() )
+    return false;
+  const std::shared_ptr<ITraceSink> sink = Trace::sink();
+  auto *ring = dynamic_cast<RingTraceSink *>( sink.get() );
+  if ( !ring )
+    return false; // a non-ring sink has no bounded snapshot to project
+
+  std::vector<sicnu::runtime::observability::ObservabilityExportRecord> records;
+  for ( const TraceEvent &event : ring->snapshot() )
+  {
+    if ( event.event != "agent.run.metrics" )
+      continue;
+    sicnu::runtime::observability::ObservabilityExportRecord entry;
+    entry.run = event.run;
+    entry.status = event.status;
+    entry.durationMs = event.durationUs / 1000;
+    entry.tsMs = event.tsMs;
+    entry.detail = event.detail;
+    records.push_back( std::move( entry ) );
+  }
+
+  // Closed format set (review S4 — same discipline as exportReport): an
+  // unknown format refuses honestly instead of falling back to JSON under
+  // the wrong extension.
+  if ( format != QLatin1String( "csv" ) && format != QLatin1String( "json" ) )
+    return false;
+  const std::vector<sicnu::runtime::observability::ObservabilityExportRecord> recent =
+    sicnu::runtime::observability::recentExportRecords( records, limit );
+  std::ofstream out( filePath.toStdString(), std::ios::binary );
+  if ( !out.is_open() )
+    return false;
+  if ( format == QLatin1String( "csv" ) )
+    out << sicnu::runtime::observability::exportMetricsCsv( recent );
+  else
+    out << Json::writeString(
+      Json::StreamWriterBuilder(), sicnu::runtime::observability::exportMetricsJson( recent ) );
+  out.flush();
+  return out.good();
 }
 
 } // namespace sicnu::app

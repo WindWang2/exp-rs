@@ -434,6 +434,10 @@ sicnu_add_dialog_test(test_runtime_observability_dialog
 )
 target_compile_definitions(test_runtime_observability_dialog PRIVATE CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 
+# Phase-2 WP C — Qt-free metrics export + threshold seam (light runtime target).
+sicnu_add_io_test(test_observability_export)
+target_link_libraries(test_observability_export PRIVATE sicnu_runtime)
+
 # Track 02 WP E — toolbox sidecar coverage gate (light C++ mirror of the
 # scripts/algorithm_meta Python gates).
 add_executable(test_algorithm_meta_coverage processing/test_algorithm_meta_coverage.cpp)
@@ -453,6 +457,16 @@ sicnu_add_dialog_test(test_stac_cog_validation
   ${CMAKE_SOURCE_DIR}/src/app/stac_client.cpp
   EXTRA_LIBS sicnu_geospatial
   TEST_PREFIX "test_stac_cog_validation::"
+)
+
+# Phase-2 WP D — whole-item / whole-page batch COG validation + JSON export
+# (same local-loopback fixture discipline; cog_batch rides the geospatial lib).
+sicnu_add_dialog_test(test_stac_cog_batch
+  ${CMAKE_SOURCE_DIR}/tests/support/http_range_server.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/stac_browser_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/stac_client.cpp
+  EXTRA_LIBS sicnu_geospatial
+  TEST_PREFIX "test_stac_cog_batch::"
 )
 
 # RS14-07 Parameter Sensitivity & Uncertainty Studio (light study targets).
@@ -3318,6 +3332,35 @@ target_include_directories(test_mcp_prompts PRIVATE
 )
 set_target_properties(test_mcp_prompts PROPERTIES AUTOMOC ON RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 sicnu_discover_tests(test_mcp_prompts TEST_PREFIX "test_mcp_prompts::")
+
+# Phase-2 WP E — prompts argument schemas + localized descriptions (same
+# in-process compile pattern as test_mcp_prompts).
+add_executable(test_mcp_prompts_schema agent/test_mcp_prompts_schema.cpp ../src/agent/mcp_server.cpp ../src/app/shell/processing_job_adapter.cpp)
+target_link_libraries(test_mcp_prompts_schema PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  qgis_gui
+  sicnu_processing
+  sicnu_task_center
+  sicnu_data
+  sicnu_agent
+  Sicnu::experiment
+  Sicnu::experiment_bridge
+  GDAL::GDAL
+  Sicnu::agent_ops
+  jsoncpp
+)
+target_compile_definitions(test_mcp_prompts_schema PRIVATE CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_include_directories(test_mcp_prompts_schema PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_mcp_prompts_schema PROPERTIES AUTOMOC ON RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+sicnu_discover_tests(test_mcp_prompts_schema TEST_PREFIX "test_mcp_prompts_schema::")
 
 # R14-C: run_workflow / resume_workflow server-side cancellation over the
 # real protocol entry (same compile-in-process pattern as test_mcp_server).
@@ -9745,6 +9788,24 @@ set_tests_properties(cli_outputs PROPERTIES
   TIMEOUT 600
 )
 sicnu_set_test_env(cli_outputs)
+
+# Phase-2 WP B: `data-doctor run|report` driven as a real subprocess against
+# scratch inputs (ADR 0211 exit codes + envelope; no governed-project fixture
+# needed — the doctor reads plain files honestly).
+set(_sicnu_py_cli_data_doctor ${Python_EXECUTABLE})
+if(NOT _sicnu_py_cli_data_doctor)
+  set(_sicnu_py_cli_data_doctor python3)
+endif()
+add_test(
+  NAME cli_data_doctor
+  COMMAND ${_sicnu_py_cli_data_doctor}
+          ${CMAKE_CURRENT_SOURCE_DIR}/cli_data_doctor.py
+          $<TARGET_FILE:sicnu_geo_rs_cli>
+)
+set_tests_properties(cli_data_doctor PROPERTIES
+  TIMEOUT 600
+)
+sicnu_set_test_env(cli_data_doctor)
 
 # Spectral-index asset pipeline tests — first real caller of resolver + committer
 qt_add_executable(test_spectral_index_asset_pipeline

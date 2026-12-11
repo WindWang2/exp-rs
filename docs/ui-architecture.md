@@ -763,6 +763,21 @@ build actually registered (`RSOperatorRegistry::hasOperator`) — the kernel's
 as advice text with the repair button disabled and its reason in the tooltip.
 The dialog is on the thin-client scan list (`test_ui_task_center_contract`).
 
+Phase 2 (feature-platform-capabilities-phase2) extends the same shape: the
+panel runs the batch through the concurrent kernel entry
+`runBatchConcurrent` (bounded at 2 workers, results in input order,
+identical per-file semantics; the sequential `runBatch` remains for
+phase-1 parity — the CLI's `data-doctor run` uses the same concurrent
+entry). Report export writes the panel's landed result as a
+`sicnu.doctor-report/1` document (`inputs[] / findings[] / summary /
+generatedAt` epoch ms) or its escaped HTML rendering — both rendered by the
+Qt-free `data_doctor_report_render.*` so the CLI `data-doctor report`
+subcommand shares one rendering authority; every dynamic string passes the
+same HTML escape, so finding text can never inject markup. Repair
+submissions now append one JSON line each (`sicnu.doctor-audit/1`) to the
+panel's audit trail under AppLocalDataLocation — the audited action is the
+submission, never an outcome, and the kernel contract stays read-only.
+
 ## 36. Runtime observability panel (goal WP C)
 
 `RuntimeObservabilityDialog` (`RuntimeObservabilityDock`) is a strictly
@@ -778,6 +793,16 @@ reason (e.g. tracing disabled, NVML unavailable) instead of inventing data.
 A source-scan gate in `test_runtime_observability_dialog` keeps the dialog
 source free of destructive widget/kernel calls.
 
+Phase 2 adds two still-read-only capabilities: metrics export writes the
+most recent N `agent.run.metrics` records (panel default 1000, kernel cap
+10,000) as CSV or an `observability-metrics/1` JSON document through the
+Qt-free `observability_export.*` kernel; and per-poll threshold evaluation
+(pure function in the same kernel — GOAL defaults: pool usage ≥ 90%, fault
+registry additions ≥ 5 within 60 s, keys under `preferences/observability/*`)
+surfaces alerts through the `observabilityAlertRaised` signal and the host
+window's status bar. The panel still never writes kernel state: the only
+writes are the operator-chosen export file and the status-bar line.
+
 ## 37. STAC browser COG badges (goal WP D)
 
 The STAC browser results table gains a COG badge column driven by the new
@@ -791,3 +816,14 @@ unreachable`. Validation runs per row on the bounded `RsScanPool`
 page or a hidden dialog drops stale landings; items without a COG-like asset
 badge `not-applicable` synchronously with no network work. The existing
 Load flow is unchanged (it already pre-opens off the GUI thread).
+
+Phase 2 adds explicit batch validation over the add-only kernel entry
+`validateCogBatch` (`cog_batch.*`): whole-page (every row's COG asset) or
+whole-item (every COG-like asset of the selected row) at ≤ 4 concurrent
+validations with a per-asset wall-clock budget (20 s, enforced at the
+kernel's phase boundaries — an exhausted budget reports `unreachable` with a
+distinguishing reason and never blocks the remaining assets). Progress and
+cancel are generation-stamped like the per-row path (`Cancel COG Batch` /
+dialog hide both stop the batch at the next boundary); the landing updates
+the same badge column and exports one JSON document (kind `cog_batch`) with
+honest per-asset states and counters.
