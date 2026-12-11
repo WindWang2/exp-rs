@@ -92,6 +92,9 @@ class RsRoiToolSamPrompt : public RsRoiToolBase
 
   signals:
     void samPromptEvaluated( const SamPromptResult &result );
+    /// Emitted when a prompt refinement supersedes a previously accepted geometry
+    /// (e.g. adding a negative point after an initial positive segmentation).
+    void roiRevised( const QgsGeometry &geom, int classId );
 
   private:
     void triggerAsyncSegmentation();
@@ -108,4 +111,5 @@ class RsRoiToolSamPrompt : public RsRoiToolBase
     QgsRubberBand *mBoxRubberBand = nullptr;
     QVector<QgsVertexMarker *> mMarkers;
     quint64 mRequestEpoch = 0;
+    int mEmittedGenerationCount = 0;
 };

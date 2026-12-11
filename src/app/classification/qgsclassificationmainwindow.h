@@ -127,6 +127,12 @@ class QgsClassificationMainWindow : public QMainWindow
     /// Deterministic seam the tests drive directly.
     bool copyPathTo( const QString &srcPath, const QString &dest );
 
+    /// Inserts feature geometry into the training sample layer and optionally
+    /// reports the new feature id / pixel count. Returns false when insertion fails.
+    bool insertSampleGeometry( const QgsFeature &feature,
+                               QgsFeatureId *outId = nullptr,
+                               qint64 *outPixelCount = nullptr );
+
   signals:
     void requestLoadToMainMap( const QString &rasterPath );
 
@@ -240,6 +246,9 @@ class QgsClassificationMainWindow : public QMainWindow
     RsRoiToolMagicWand *m_toolMagicWand = nullptr;
     /// Interactive SAM click/box prompt ROI extraction tool.
     RsRoiToolSamPrompt *m_toolSamPrompt = nullptr;
+    /// Feature id of the active SAM ROI generation; a roiRevised refinement
+    /// replaces this geometry instead of appending a duplicate sample.
+    QgsFeatureId m_activeSamFeatureId = -1;
     QAction *m_toggleEditAction = nullptr;
     QAction *m_addPolygonAction = nullptr;
     QAction *m_deleteSelectedAction = nullptr;
@@ -330,6 +339,7 @@ class QgsClassificationMainWindow : public QMainWindow
   private slots:
     void onSampleDigitized( const QgsFeature &feature );
     void onMagicWandRoi( const QgsGeometry &geom, int classId );
+    void onSamRoiRevised( const QgsGeometry &geom, int classId );
     void onCurrentClassChanged( int classId );
     void onSampleLayerEdited();
     void onToggleEditing( bool on );

@@ -481,6 +481,11 @@ void RsRoiToolSamPrompt::landSamResult( quint64 requestId, const SamPromptResult
     for ( const QVector<QgsPointXY> &r : result.rings )
         poly.append( r );
     const QgsGeometry geom = QgsGeometry::fromPolygonXY( poly );
-    if ( !geom.isEmpty() )
+    if ( geom.isEmpty() )
+        return;
+    ++mEmittedGenerationCount;
+    if ( mEmittedGenerationCount == 1 )
         emit roiDrawn( geom, result.classId );
+    else
+        emit roiRevised( geom, result.classId );
 }

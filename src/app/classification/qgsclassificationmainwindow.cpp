@@ -1403,7 +1403,50 @@ void QgsClassificationMainWindow::onMagicWandRoi( const QgsGeometry &geom, int c
     classId = resolveActiveClassId();
   if ( classId > 0 && m_classTableWidget && m_classTableWidget->currentClassId() != classId )
     m_classTableWidget->setCurrentClassId( classId );
-  onSampleDigitized( f );
+
+  // Track SAM-generated features: a subsequent roiRevised refinement replaces this
+  // feature instead of appending a duplicate sample that still contains the
+  // pixels the user just excluded with a negative prompt.
+  const bool isSamSource =
+    ( m_canvas && m_toolSamPrompt && m_canvas->mapTool() == m_toolSamPrompt );
+  QgsFeatureId insertedId = -1;
+  if ( isSamSource )
+  {
+    if ( insertSampleGeometry( f, &insertedId, nullptr ) )
+      m_activeSamFeatureId = insertedId;
+  }
+  else
+  {
+    insertSampleGeometry( f, nullptr, nullptr );
+  }
+}
+
+void QgsClassificationMainWindow::onSamRoiRevised( const QgsGeometry &geom, int classId )
+{
+  if ( !m_sampleLayer || !geom.isGeosValid() )
+    return;
+  if ( classId <= 0 )
+    classId = resolveActiveClassId();
+
+  bool replaced = false;
+  if ( m_activeSamFeatureId >= 0 && m_sampleLayer->isEditable() )
+  {
+    m_sampleLayer->beginEditCommand( tr( "Refine SAM Sample" ) );
+    replaced = m_sampleLayer->changeGeometry( m_activeSamFeatureId, geom );
+    m_sampleLayer->endEditCommand();
+  }
+  if ( replaced )
+  {
+    statusBar()->showMessage( tr( "Refined SAM sample geometry" ), 3000 );
+    return;
+  }
+
+  // Fallback when the original feature could not be found/edited: insert as a new sample.
+  QgsFeature f;
+  f.setGeometry( geom );
+  QgsFeatureId insertedId = -1;
+  if ( insertSampleGeometry( f, &insertedId, nullptr ) )
+    m_activeSamFeatureId = insertedId;
 }
 
 void QgsClassificationMainWindow::onCurrentClassChanged( int classId )

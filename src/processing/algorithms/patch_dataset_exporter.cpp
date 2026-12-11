@@ -423,7 +423,7 @@ PatchExportReport PatchDatasetExporter::exportPatches(
                     ann.insert( QStringLiteral( "category_id" ), box.classId );
                     ann.insert( QStringLiteral( "bbox" ), bbox );
                     ann.insert( QStringLiteral( "area" ), box.area );
-                    ann.insert( QStringLiteral( "iscrowd" ), 1 );
+                    ann.insert( QStringLiteral( "iscrowd" ), 0 );
                     ann.insert( QStringLiteral( "segmentation" ), rle );
                     cocoAnnotations.append( ann );
                     ++report.cocoAnnotations;
