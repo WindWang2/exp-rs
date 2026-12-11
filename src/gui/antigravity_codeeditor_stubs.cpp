@@ -600,17 +600,33 @@ void QgsSensorThingsSubsetEditor::lstFieldsDoubleClicked( const QModelIndex & ) 
 #include "layout/qgslayoutitemregistry.h"
 
 // ANTIGRAVITY: mirrors upstream qgslayouthtmlwidget.cpp — hand the frame's multiframe
-// to the base widget so QgsLayoutConfigObject is built on the real layout object
-// (upstream's setupUi()/Qsci editor wiring cannot be reproduced in the stub).
+// to the base widget and wire real QgsLayoutItemHtml / QgsLayoutFrame state mutations
+// through the layout UI controls (using QPlainTextEdit-backed Qt widgets without QScintilla).
 QgsLayoutHtmlWidget::QgsLayoutHtmlWidget( QgsLayoutFrame *frame )
   : QgsLayoutItemBaseWidget( nullptr, frame ? qobject_cast<QgsLayoutItemHtml *>( frame->multiFrame() ) : nullptr )
   , mHtml( frame ? qobject_cast<QgsLayoutItemHtml *>( frame->multiFrame() ) : nullptr )
   , mFrame( frame )
 {
-  setLayout( new QVBoxLayout( this ) );
+  setupUi( this );
+  connect( mUrlLineEdit, &QLineEdit::editingFinished, this, &QgsLayoutHtmlWidget::mUrlLineEdit_editingFinished );
+  connect( mEvaluateExpressionsCheckbox, &QCheckBox::toggled, this, &QgsLayoutHtmlWidget::mEvaluateExpressionsCheckbox_toggled );
+  connect( mUseSmartBreaksCheckBox, &QCheckBox::toggled, this, &QgsLayoutHtmlWidget::mUseSmartBreaksCheckBox_toggled );
+  connect( mMaxDistanceSpinBox, qOverload<double>( &QDoubleSpinBox::valueChanged ), this, &QgsLayoutHtmlWidget::mMaxDistanceSpinBox_valueChanged );
+  connect( mUserStylesheetCheckBox, &QCheckBox::toggled, this, &QgsLayoutHtmlWidget::mUserStylesheetCheckBox_toggled );
+  connect( mRadioManualSource, &QRadioButton::clicked, this, &QgsLayoutHtmlWidget::mRadioManualSource_clicked );
+  connect( mRadioUrlSource, &QRadioButton::clicked, this, &QgsLayoutHtmlWidget::mRadioUrlSource_clicked );
+  connect( mReloadPushButton, &QPushButton::clicked, this, &QgsLayoutHtmlWidget::mReloadPushButton_clicked );
+  connect( mEmptyFrameCheckBox, &QCheckBox::toggled, this, &QgsLayoutHtmlWidget::mEmptyFrameCheckBox_toggled );
+  connect( mHideEmptyBgCheckBox, &QCheckBox::toggled, this, &QgsLayoutHtmlWidget::mHideEmptyBgCheckBox_toggled );
+  setGuiElementValues();
 }
 
-void QgsLayoutHtmlWidget::setMasterLayout( QgsMasterLayoutInterface * ) {}
+void QgsLayoutHtmlWidget::setMasterLayout( QgsMasterLayoutInterface *masterLayout )
+{
+  QgsLayoutItemBaseWidget::setMasterLayout( masterLayout );
+  if ( mItemPropertiesWidget )
+    mItemPropertiesWidget->setMasterLayout( masterLayout );
+}
 // ANTIGRAVITY: mirrors the upstream acceptance test (frame -> multiframe -> Html type).
 // Returning true unconditionally made the layout designer accept any item as an HTML
 // item and never report the failure.
@@ -629,27 +645,144 @@ bool QgsLayoutHtmlWidget::setNewItem( QgsLayoutItem *item )
 
   mHtml = qobject_cast<QgsLayoutItemHtml *>( multiFrame );
   mFrame = frame;
+  setGuiElementValues();
   return true;
 }
-void QgsLayoutHtmlWidget::mUrlLineEdit_editingFinished() {}
+void QgsLayoutHtmlWidget::mUrlLineEdit_editingFinished()
+{
+  if ( !mHtml || !mUrlLineEdit )
+    return;
+  mHtml->setUrl( QUrl( mUrlLineEdit->text() ) );
+  mHtml->loadHtml();
+}
 void QgsLayoutHtmlWidget::mFileToolButton_clicked() {}
-void QgsLayoutHtmlWidget::mResizeModeComboBox_currentIndexChanged( int ) {}
-void QgsLayoutHtmlWidget::mEvaluateExpressionsCheckbox_toggled( bool ) {}
-void QgsLayoutHtmlWidget::mUseSmartBreaksCheckBox_toggled( bool ) {}
-void QgsLayoutHtmlWidget::mMaxDistanceSpinBox_valueChanged( double ) {}
-void QgsLayoutHtmlWidget::htmlEditorChanged() {}
+void QgsLayoutHtmlWidget::mResizeModeComboBox_currentIndexChanged( int index )
+{
+  if ( !mHtml || !mResizeModeComboBox )
+    return;
+  const int mode = mResizeModeComboBox->itemData( index ).toInt();
+  mHtml->setResizeMode( static_cast<QgsLayoutMultiFrame::ResizeMode>( mode ) );
+}
+void QgsLayoutHtmlWidget::mEvaluateExpressionsCheckbox_toggled( bool checked )
+{
+  if ( !mHtml )
+    return;
+  mHtml->setEvaluateExpressions( checked );
+  mHtml->loadHtml();
+}
+void QgsLayoutHtmlWidget::mUseSmartBreaksCheckBox_toggled( bool checked )
+{
+  if ( !mHtml )
+    return;
+  mHtml->setUseSmartBreaks( checked );
+  mHtml->loadHtml();
+}
+void QgsLayoutHtmlWidget::mMaxDistanceSpinBox_valueChanged( double val )
+{
+  if ( !mHtml )
+    return;
+  mHtml->setMaxBreakDistance( val );
+  mHtml->loadHtml();
+}
+void QgsLayoutHtmlWidget::htmlEditorChanged()
+{
+  if ( !mHtml || !mHtmlEditor )
+    return;
+  mHtml->setHtml( mHtmlEditor->text() );
+  mHtml->loadHtml();
+}
 void QgsLayoutHtmlWidget::stylesheetEditorChanged() {}
-void QgsLayoutHtmlWidget::mUserStylesheetCheckBox_toggled( bool ) {}
-void QgsLayoutHtmlWidget::mRadioManualSource_clicked( bool ) {}
-void QgsLayoutHtmlWidget::mRadioUrlSource_clicked( bool ) {}
+void QgsLayoutHtmlWidget::mUserStylesheetCheckBox_toggled( bool checked )
+{
+  if ( !mHtml )
+    return;
+  mHtml->setUserStylesheetEnabled( checked );
+  mHtml->loadHtml();
+}
+void QgsLayoutHtmlWidget::mRadioManualSource_clicked( bool checked )
+{
+  if ( !mHtml || !checked )
+    return;
+  mHtml->setContentMode( QgsLayoutItemHtml::ManualHtml );
+  mHtml->loadHtml();
+}
+void QgsLayoutHtmlWidget::mRadioUrlSource_clicked( bool checked )
+{
+  if ( !mHtml || !checked )
+    return;
+  mHtml->setContentMode( QgsLayoutItemHtml::Url );
+  mHtml->loadHtml();
+}
 void QgsLayoutHtmlWidget::mInsertExpressionButton_clicked() {}
-void QgsLayoutHtmlWidget::mReloadPushButton_clicked() {}
-void QgsLayoutHtmlWidget::mAddFramePushButton_clicked() {}
-void QgsLayoutHtmlWidget::mEmptyFrameCheckBox_toggled( bool ) {}
-void QgsLayoutHtmlWidget::mHideEmptyBgCheckBox_toggled( bool ) {}
-void QgsLayoutHtmlWidget::setGuiElementValues() {}
+void QgsLayoutHtmlWidget::mReloadPushButton_clicked()
+{
+  if ( mHtml )
+    mHtml->loadHtml();
+}
+void QgsLayoutHtmlWidget::mAddFramePushButton_clicked()
+{
+  if ( mHtml )
+    mHtml->addFrame( new QgsLayoutFrame( mHtml->layout(), mHtml ) );
+}
+void QgsLayoutHtmlWidget::mEmptyFrameCheckBox_toggled( bool checked )
+{
+  if ( mFrame )
+    mFrame->setHidePageIfEmpty( checked );
+}
+void QgsLayoutHtmlWidget::mHideEmptyBgCheckBox_toggled( bool checked )
+{
+  if ( mFrame )
+    mFrame->setHideBackgroundIfEmpty( checked );
+}
+void QgsLayoutHtmlWidget::setGuiElementValues()
+{
+  if ( !mHtml || !mFrame )
+    return;
+  blockSignals( true );
+  if ( mUrlLineEdit )
+    mUrlLineEdit->setText( mHtml->url().toString() );
+  if ( mEvaluateExpressionsCheckbox )
+    mEvaluateExpressionsCheckbox->setChecked( mHtml->evaluateExpressions() );
+  if ( mUseSmartBreaksCheckBox )
+    mUseSmartBreaksCheckBox->setChecked( mHtml->useSmartBreaks() );
+  if ( mMaxDistanceSpinBox )
+    mMaxDistanceSpinBox->setValue( mHtml->maxBreakDistance() );
+  if ( mUserStylesheetCheckBox )
+    mUserStylesheetCheckBox->setChecked( mHtml->userStylesheetEnabled() );
+  if ( mRadioUrlSource && mRadioManualSource )
+  {
+    const bool isUrl = ( mHtml->contentMode() == QgsLayoutItemHtml::Url );
+    mRadioUrlSource->setChecked( isUrl );
+    mRadioManualSource->setChecked( !isUrl );
+  }
+  if ( mEmptyFrameCheckBox )
+    mEmptyFrameCheckBox->setChecked( mFrame->hidePageIfEmpty() );
+  if ( mHideEmptyBgCheckBox )
+    mHideEmptyBgCheckBox->setChecked( mFrame->hideBackgroundIfEmpty() );
+  blockSignals( false );
+}
 void QgsLayoutHtmlWidget::populateDataDefinedButtons() {}
-void QgsLayoutHtmlWidget::blockSignals( bool ) {}
+void QgsLayoutHtmlWidget::blockSignals( bool block )
+{
+  if ( mUrlLineEdit )
+    mUrlLineEdit->blockSignals( block );
+  if ( mEvaluateExpressionsCheckbox )
+    mEvaluateExpressionsCheckbox->blockSignals( block );
+  if ( mUseSmartBreaksCheckBox )
+    mUseSmartBreaksCheckBox->blockSignals( block );
+  if ( mMaxDistanceSpinBox )
+    mMaxDistanceSpinBox->blockSignals( block );
+  if ( mUserStylesheetCheckBox )
+    mUserStylesheetCheckBox->blockSignals( block );
+  if ( mRadioUrlSource )
+    mRadioUrlSource->blockSignals( block );
+  if ( mRadioManualSource )
+    mRadioManualSource->blockSignals( block );
+  if ( mEmptyFrameCheckBox )
+    mEmptyFrameCheckBox->blockSignals( block );
+  if ( mHideEmptyBgCheckBox )
+    mHideEmptyBgCheckBox->blockSignals( block );
+}
 
 // --- QgsExpressionFinder ---
 #include "qgsexpressionfinder.h"

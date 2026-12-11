@@ -98,9 +98,8 @@ public:
     {
         const int pos = positionFromLineIndex( line, index );
         if ( pos < 0 )
-            m_text += s; // out-of-range target: keep the legacy append fallback
-        else
-            m_text.insert( pos, s );
+            return; // Fail-closed: never corrupt the end of the buffer on out-of-range coordinates.
+        m_text.insert( pos, s );
         emit textChanged();
     }
     virtual void remove(int pos, int length)
