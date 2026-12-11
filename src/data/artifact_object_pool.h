@@ -86,6 +86,12 @@ class ArtifactObjectPool
     /// execution references. Returns false on metadata errors only.
     bool forgetExecution( const QString &fingerprintHex );
 
+    /// Drops EVERY record and every pooled object (cache reset): the metadata
+    /// store and the objects tree are removed and recreated empty. Returns
+    /// false when the reset cannot complete; the pool is then disabled rather
+    /// than left in a state that could serve pre-reset executions.
+    bool clear();
+
     /// Total bytes occupied by pool objects (from the metadata store).
     qint64 totalObjectBytes() const;
 

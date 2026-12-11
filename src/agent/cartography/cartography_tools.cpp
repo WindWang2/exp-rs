@@ -2,6 +2,7 @@
 #include "cartography_tools.h"
 
 #include "../contracts/spatial_contracts.h"
+#include "../harness/recipe_catalog.h"
 #include "../mapspec/mapspec.h"
 #include "../mapspec/mapspec_compiler.h"
 #include "../layout_tools/layout_service.h"
@@ -1538,7 +1539,25 @@ class LintCatalogTool final : public SpatialTool
                                          ? QStringList()
                                          : ComponentRegistry::instance().loadProblems() );
       addCheck( "template_registry", TemplateRegistry::instance().loadProblems() );
-      addCheck( "token_registry", QStringList() );
+      // F-S-agent-cartography-01-03 (#2163): this block used to be a literal
+      // empty list, so a broken token catalog was always reported clean.
+      // Validate every loaded set AND resolve each component's style_tokens
+      // against the effective default set (the Platform 7.0 drift walk).
+      std::vector<std::string> tokenRegistryProblems;
+      for ( const auto &tokenSet : TokenSetRegistry::instance().tokenSets() )
+        for ( const auto &problem : validateTokenSet( tokenSet ) )
+          tokenRegistryProblems.push_back( problem ); // validateTokenSet prefixes the id
+      const Json::Value defaultTokens = resolveTokenSet( Json::Value() );
+      for ( const auto &component : ComponentRegistry::instance().components() )
+      {
+        if ( !component.isMember( "style_tokens" ) || !component["style_tokens"].isArray() )
+          continue;
+        for ( const auto &path : component["style_tokens"] )
+          if ( path.isString() && tokenValue( defaultTokens, path.asString() ).isNull() )
+            tokenRegistryProblems.push_back( component.get( "id", "" ).asString() +
+                                             " -> unknown token path '" + path.asString() + "'" );
+      }
+      addProblems( "token_registry", tokenRegistryProblems );
       addCheck( "style_registry", StyleRegistry::instance().loadProblems() );
       addCheck( "solution_registry", SolutionRegistry::instance().loadProblems() );
 
@@ -1551,14 +1570,11 @@ class LintCatalogTool final : public SpatialTool
       }
       addProblems( "template_structure", templateProblems );
 
-      // Solution reference resolution.
+      // Solution reference resolution. Recipe refs live in the harness
+      // RecipeCatalog; resolve them through the same authoritative catalog the
+      // harness solution tools use — the old no-op lambda left a dangling
+      // analysis_recipe reported as clean.
       std::vector<std::string> solutionProblems;
-      const auto recipes = [&] {
-        // RecipeCatalog lives in the harness layer; reference checking is
-        // wired by harness tools. Here we only check cartography-side refs.
-        return true;
-      }();
-      Q_UNUSED( recipes );
       for ( const auto &solution : SolutionRegistry::instance().solutions() )
       {
         for ( const char *ref : { "map_template" } )
@@ -1569,6 +1585,11 @@ class LintCatalogTool final : public SpatialTool
             solutionProblems.push_back( solution.get( "id", "" ).asString() + ": unknown " + ref +
                                         " '" + id + "'" );
         }
+        const std::string recipeId = solution.get( "analysis_recipe", "" ).asString();
+        if ( !recipeId.empty() &&
+             sicnu::agent::harness::RecipeCatalog::instance().recipe( recipeId ).isNull() )
+          solutionProblems.push_back( solution.get( "id", "" ).asString() +
+                                      ": unknown analysis_recipe '" + recipeId + "'" );
         if ( solution.isMember( "style_spec" ) && solution["style_spec"].isObject() )
         {
           for ( const auto &role : solution["style_spec"].getMemberNames() )
@@ -1766,10 +1787,25 @@ class ExportTool final : public SpatialTool
         request.file_name = input["file_name"].asString();
       if ( input.isMember( "dpi" ) && input["dpi"].isNumeric() )
         request.dpi = input["dpi"].asDouble();
-      if ( input.isMember( "pages" ) && input["pages"].isArray() )
+      // F-S-agent-cartography-01-02 (#2163): a non-integer entry used to be
+      // dropped silently, so {pages: [2, "3"]} exported page 2 only and a
+      // selection of strings alone exported ALL pages (empty pages[] reads as
+      // "no selection"). Refuse the whole request instead.
+      if ( input.isMember( "pages" ) )
+      {
+        if ( !input["pages"].isArray() )
+          return SpatialToolResult::failure( "pages must be an array of page indexes",
+                                             "INVALID_PARAMETER", "validation" );
         for ( const auto &page : input["pages"] )
-          if ( page.isInt() )
-            request.pages.push_back( page.asInt() );
+        {
+          if ( !page.isInt() )
+            return SpatialToolResult::failure(
+              "pages entries must be integers; a non-integer entry would be silently "
+              "dropped and the export would deliver the wrong page set",
+              "INVALID_PARAMETER", "validation" );
+          request.pages.push_back( page.asInt() );
+        }
+      }
 
       const MapExportResult result = exportMapLayout( layout, request );
       if ( !result.ok )

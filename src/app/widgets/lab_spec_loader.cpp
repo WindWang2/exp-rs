@@ -222,7 +222,10 @@ LabSpec loadLabSpecFile( const QString &path, LabSpecError *error )
   // fields feed the docs generator, grading tooling and drift tests, which
   // read the JSON directly. Validation-only keeps every consumer source- and
   // ABI-compatible.
-  if ( contractVersion == 2 )
+  // LabSpec 3 is a strict superset of 2, so every v2 field below keeps the
+  // same contract in a v3 document; only v1 (which rejects these keys above)
+  // skips the block.
+  if ( contractVersion >= 2 )
   {
     if ( root.isMember( "objective_zh" )
          && !isNonEmptyString( root[ "objective_zh" ] ) )
@@ -472,12 +475,21 @@ LabSpec loadLabSpecFile( const QString &path, LabSpecError *error )
       return fail( QStringLiteral( "%1: params must be an object" ).arg( where ), 0, labId );
     if ( hasOperator )
     {
+      // Guard the scalar read: asString() on an array/object raises
+      // Json::LogicError, which would crash instead of failing typed.
+      if ( !stepValue[ "operator_id" ].isString() )
+        return fail( QStringLiteral( "%1: operator_id must be a string" ).arg( where ), 0, labId );
       const QString operatorId = stdToQString( stepValue[ "operator_id" ].asString() );
       if ( !operatorPattern.match( operatorId ).hasMatch() )
         return fail( QStringLiteral( "%1: operator_id '%2' does not match ^(rs|opencv):[a-z0-9_]+$" ).arg( where, operatorId ), 0, labId );
     }
-    if ( hasAction && !actionPattern.match( stdToQString( stepValue[ "action" ].asString() ) ).hasMatch() )
-      return fail( QStringLiteral( "%1: action is not a valid slot name" ).arg( where ), 0, labId );
+    if ( hasAction )
+    {
+      if ( !stepValue[ "action" ].isString() )
+        return fail( QStringLiteral( "%1: action must be a string" ).arg( where ), 0, labId );
+      if ( !actionPattern.match( stdToQString( stepValue[ "action" ].asString() ) ).hasMatch() )
+        return fail( QStringLiteral( "%1: action is not a valid slot name" ).arg( where ), 0, labId );
+    }
 
     LabStep step;
     step.title = stdToQString( stepValue[ "title" ].asString() );

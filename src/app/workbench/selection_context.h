@@ -257,6 +257,10 @@ class SelectionContext : public QObject
 
   private:
     SelectionContextSnapshot computeSnapshot() const;
+    /// #778: record one doomed layer (tombstone + cached-projection purge)
+    /// without re-broadcasting. Returns false for a null layer. The batch
+    /// layersWillBeRemoved path calls this per layer and refreshes ONCE.
+    bool tombstoneLayer( QgsMapLayer *layer );
     /// #778: a layer announced its removal — purge it from every cached
     /// projection immediately and re-broadcast so consumers never observe the
     /// doomed pointer.
@@ -283,6 +287,7 @@ class SelectionContext : public QObject
     {
         QPointer<QgsMapLayer> guard;
         QgsMapLayer *raw = nullptr;
+        QString id; ///< layer id — distinguishes a new layer reusing the address
     };
     QList<DyingLayer> m_dyingLayers;
     mutable bool m_cacheValid = false;

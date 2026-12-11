@@ -14,6 +14,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdlib>
+#include <cstring>
 #include <map>
 #include <thread>
 #include <vector>
@@ -30,6 +31,40 @@ void setDefaultConfig( const char *key, const char *value )
 {
     if ( !CPLGetConfigOption( key, nullptr ) )
         CPLSetConfigOption( key, value );
+}
+
+/// True when @p source identifies a network open. Container VSI handlers
+/// (/vsizip/, /vsitar/, /vsigzip/, /vsirangecache/) are unwrapped first: GDAL
+/// resolves their inner path with the same VSI rules, so
+/// `/vsizip//vsicurl/https://…` is a network source even though its outermost
+/// prefix is local. offline::isRemoteTarget only classifies that outermost
+/// prefix, so the pool's offline/egress gates must not use it alone — an
+/// unwrapped remote spelling would otherwise be handed to GDALOpenEx raw.
+bool isRemoteOpenTarget( const QString &source )
+{
+    static const char *const kWrapperVsi[] = {
+        "/vsizip/", "/vsitar/", "/vsigzip/", "/vsirangecache/",
+    };
+    QString current = source;
+    // Bounded unwrap: nested containers are legal, a cyclic spelling is not.
+    for ( int depth = 0; depth < 8; ++depth )
+    {
+        if ( offline::isRemoteTarget( current ) )
+            return true;
+        bool unwrapped = false;
+        for ( const char *prefix : kWrapperVsi )
+        {
+            if ( current.startsWith( QLatin1String( prefix ), Qt::CaseInsensitive ) )
+            {
+                current = current.mid( static_cast<int>( std::strlen( prefix ) ) );
+                unwrapped = true;
+                break;
+            }
+        }
+        if ( !unwrapped )
+            return false;
+    }
+    return false;
 }
 } // namespace
 
@@ -126,15 +161,17 @@ RemoteDatasetLease RemoteDatasetPool::acquire( const QString &url, unsigned int 
     // Offline gate (goal D7): refuse before GDALOpenEx can touch the network.
     // The caller sees the same empty lease as a failed open; the typed
     // refusal surfaces from the resolve layer's diagnostic.
-    if ( offline::enabled() && offline::isRemoteTarget( url ) )
+    if ( offline::enabled() && isRemoteOpenTarget( url ) )
         return RemoteDatasetLease{};
 
     // Egress gate (#1803 RIO-6 / #1765): a REMOTE url may only reach the
     // network through the guarded range-cache transport — scheme, private
     // network and cache-installation are judged fail-closed by the single
-    // safe-open authority. Local paths keep the direct open.
+    // safe-open authority. Local paths keep the direct open. Composite
+    // container spellings are remote too (see isRemoteOpenTarget): the gate
+    // refuses them instead of handing an unguarded inner URL to GDAL.
     QString openPath = url;
-    if ( offline::isRemoteTarget( url ) )
+    if ( isRemoteOpenTarget( url ) )
     {
         const auto safe = sicnu::geo::remote::safeRemoteRasterPath( url.toStdString() );
         if ( !safe.ok() )
@@ -235,6 +272,15 @@ RemoteDatasetLease RemoteDatasetPool::acquire( const QString &url, unsigned int 
                         ++it;
                         continue;
                     }
+                    // Two-phase eviction: acquire EVERY handle lock first and
+                    // close nothing until all are held. The old single pass
+                    // closed the lockable handles before discovering a busy
+                    // one and then kept the bucket — leaving a
+                    // `dataset == nullptr` handle that acquire() later handed
+                    // out as a truthy lease with get() == nullptr, poisoning
+                    // that URL forever.
+                    std::vector<std::unique_lock<std::mutex>> handleLocks;
+                    handleLocks.reserve( it->second.size() );
                     bool busy = false;
                     for ( auto &h : it->second )
                     {
@@ -244,17 +290,28 @@ RemoteDatasetLease RemoteDatasetPool::acquire( const QString &url, unsigned int 
                             busy = true;
                             break;
                         }
+                        handleLocks.push_back( std::move( hl ) );
+                    }
+                    if ( busy )
+                    {
+                        // handleLocks releases the locks it did take; no
+                        // dataset was closed, so the bucket stays usable.
+                        ++it;
+                        continue;
+                    }
+                    for ( auto &h : it->second )
+                    {
                         if ( h->dataset )
                         {
                             GDALClose( h->dataset );
                             h->dataset = nullptr;
                         }
                     }
-                    if ( busy )
-                    {
-                        ++it;
-                        continue;
-                    }
+                    // Release the handle locks before erasing: the bucket is
+                    // the last owner (a lease would have held its mutex), and
+                    // destroying a locked mutex is undefined behavior. The
+                    // pool mutex still excludes every acquirer meanwhile.
+                    handleLocks.clear();
                     pool.opening.erase( it->first );
                     it = pool.handles.erase( it );
                     evicted = true;

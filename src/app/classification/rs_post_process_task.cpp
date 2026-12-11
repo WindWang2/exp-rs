@@ -185,9 +185,12 @@ bool RsPostProcessTask::run()
   if ( mCfg.runSieve )
   {
     cv::Mat out;
+    // F-S-analysis-04-01 (#1933): pass the input's declared NoData sentinel so
+    // it never votes and its components are never rewritten (#700).
     if ( !RsPostProcess::sieve( labels, out, mCfg.sieveThreshold,
                                 mCfg.connectedness, &err,
-                                [this]() { return cancellationRequested(); } ) )
+                                [this]() { return cancellationRequested(); },
+                                inputNodata ) )
     {
       mResult.errorMessage = err.isEmpty()
                                ? QStringLiteral( "Sieve failed" )
@@ -206,7 +209,8 @@ bool RsPostProcessTask::run()
     cv::Mat out;
     if ( !RsPostProcess::majorityFilter(
            labels, out, mCfg.majorityKernel, &err,
-           [this]() { return cancellationRequested(); } ) )
+           [this]() { return cancellationRequested(); },
+           inputNodata ) )
     {
       mResult.errorMessage = err.isEmpty()
                                ? QStringLiteral( "Majority filter failed" )

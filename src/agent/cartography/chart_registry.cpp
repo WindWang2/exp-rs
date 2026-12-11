@@ -1185,9 +1185,44 @@ std::vector<std::string> validateChartSpec( const Json::Value &chart )
       int dataIndex = 0;
       for ( const auto &entry : binding["data"] )
       {
-        if ( entry.isObject() && entry.isMember( "label" ) && !entry["label"].isString() )
-          problems.push_back( "binding.data[" + std::to_string( dataIndex ) +
-                              "] label must be a string" );
+        const std::string where = "binding.data[" + std::to_string( dataIndex ) + "]";
+        if ( !entry.isObject() )
+        {
+          problems.push_back( where + " must be an object" );
+        }
+        else
+        {
+          if ( entry.isMember( "label" ) && !entry["label"].isString() )
+            problems.push_back( where + " label must be a string" );
+          // F-S-agent-cartography-02-03 (#2163): a missing/non-numeric value
+          // used to be coerced to 0.0 and NaN/Inf reached the painter (pie's
+          // double→int cast is UB). Every point must carry one finite number;
+          // the parts-based bars declare their numbers per part instead.
+          if ( entry.isMember( "value" ) || entry.isMember( "y" ) )
+          {
+            const Json::Value &value = entry.isMember( "value" ) ? entry["value"] : entry["y"];
+            if ( !value.isNumeric() || !std::isfinite( value.asDouble() ) )
+              problems.push_back( where + " value must be a finite number" );
+          }
+          else if ( ( kind == "stacked_bar" || kind == "grouped_bar" ) &&
+                    entry.isMember( "parts" ) && entry["parts"].isArray() &&
+                    !entry["parts"].empty() )
+          {
+            int partIndex = 0;
+            for ( const auto &part : entry["parts"] )
+            {
+              if ( !part.isObject() || !part.isMember( "value" ) ||
+                   !part["value"].isNumeric() || !std::isfinite( part["value"].asDouble() ) )
+                problems.push_back( where + ".parts[" + std::to_string( partIndex ) +
+                                    "] value must be a finite number" );
+              ++partIndex;
+            }
+          }
+          else
+          {
+            problems.push_back( where + " needs a finite numeric value or y" );
+          }
+        }
         ++dataIndex;
       }
     }
@@ -1517,6 +1552,19 @@ bool bindNativeChart( QgsLayoutItemChart *item, const Json::Value &chart, QStrin
   const Json::Value &binding = chart.isMember( "binding" ) && chart["binding"].isObject()
                                  ? chart["binding"]
                                  : kNoBinding;
+  // F-S-agent-cartography-02-04 (#2163): this entry point is documented for
+  // vector_expression bindings, but it used to accept ANY mode/kind — a
+  // table/matrix/metric spec was silently bound as a bar chart. Refuse the
+  // mismatch here; the compiler turns the false into a typed placeholder.
+  const std::string bindingMode =
+    binding.isMember( "mode" ) && binding["mode"].isString() ? binding["mode"].asString()
+                                                            : std::string();
+  if ( bindingMode != "vector_expression" )
+  {
+    if ( error )
+      *error = QStringLiteral( "bindNativeChart needs binding.mode 'vector_expression'" );
+    return false;
+  }
   // All string reads on user JSON are type-guarded (jsoncpp's get() returns
   // the actual member when present — asString() throws on a numeric value
   // and this path runs without validateChartSpec in front of it).
@@ -1547,16 +1595,28 @@ bool bindNativeChart( QgsLayoutItemChart *item, const Json::Value &chart, QStrin
 
   const std::string kind =
     ( chart.isMember( "kind" ) && chart["kind"].isString() ? chart["kind"].asString()
-                                                           : std::string( "bar" ) );
-  Qgs2DPlot *plot = nullptr;
-  if ( kind == "line" || kind == "area" || kind == "scatter" )
-    plot = new QgsLineChartPlot();
-  else if ( kind == "pie" )
+                                                           : std::string() );
+  // Only the kinds the native Qgs2DPlot family can express are bindable; a
+  // missing kind is a mismatch too (it used to default to a bar chart).
+  const bool nativeKind = kind == "bar" || kind == "line" || kind == "area" ||
+                          kind == "scatter" || kind == "histogram";
+  if ( kind == "pie" )
   {
     if ( error )
       *error = QStringLiteral( "pie charts use the inline rendering path" );
     return false;
   }
+  if ( !nativeKind )
+  {
+    if ( error )
+      *error = QStringLiteral( "vector_expression charts support bar|line|area|scatter|histogram "
+                               "(got '%1')" )
+                 .arg( QString::fromStdString( kind ) );
+    return false;
+  }
+  Qgs2DPlot *plot = nullptr;
+  if ( kind == "line" || kind == "area" || kind == "scatter" )
+    plot = new QgsLineChartPlot();
   else
     plot = new QgsBarChartPlot();
   item->setPlot( plot );

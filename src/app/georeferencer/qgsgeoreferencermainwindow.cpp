@@ -2,6 +2,7 @@
 #include "shell/rs_session_map_workspace.h"
 
 #include <QAction>
+#include <QCoreApplication>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QIcon>
@@ -9,6 +10,7 @@
 #include <QJsonObject>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPointer>
 #include <QSplitter>
 #include <QStatusBar>
 #include <QToolBar>
@@ -35,6 +37,7 @@
 
 #include "qgsfeedback.h"
 #include "qgsrasterchangecoords.h"
+#include "qgsrectangle.h"
 
 QgsGeoreferencerMainWindow::QgsGeoreferencerMainWindow( QgisInterface *iface, QWidget *parent )
   : QgsGeorefShellWindow( iface, parent )
@@ -224,9 +227,28 @@ void QgsGeoreferencerMainWindow::runSiftMatch()
   if ( dlg.exec() != QDialog::Accepted )
     return;
 
-  auto *task = new RsSiftTask( mSourceRasterPath,
-                               mRefRaster->source(),
-                               mParamsPanel->destCrs(),
+  // Freeze the image identity and source pixel->map mapping this run refers
+  // to. The completion callback used to read the live SRC path / REF layer,
+  // so switching either image while the task ran mapped the old raster's
+  // pixels through the new image's geotransform and attached the new CRS
+  // (F-S-app-georeferencer-03-01).
+  const QString siftSrcPath = mSourceRasterPath;
+  const QString siftRefPath = mRefRaster->source();
+  const QgsCoordinateReferenceSystem siftPointCrs =
+    ( mRefRaster->isValid() && mRefRaster->crs().isValid() )
+      ? mRefRaster->crs()
+      : ( mParamsPanel ? mParamsPanel->destCrs() : QgsCoordinateReferenceSystem() );
+  QgsRasterChangeCoords siftSrcCoords;
+  siftSrcCoords.loadRaster( siftSrcPath );
+  const bool siftSrcHasGeo = siftSrcCoords.hasExistingGeoreference();
+  const QgsRectangle siftSrcExtent =
+    ( mSrcRaster && mSrcRaster->isValid() ) ? mSrcRaster->extent() : QgsRectangle();
+  const int siftSrcWidth = mSrcRaster ? mSrcRaster->width() : 0;
+  const int siftSrcHeight = mSrcRaster ? mSrcRaster->height() : 0;
+
+  auto *task = new RsSiftTask( siftSrcPath,
+                               siftRefPath,
+                               siftPointCrs,
                                dlg.params() );
 
   sicnu::jobs::JobRequest req;
@@ -274,8 +296,15 @@ void QgsGeoreferencerMainWindow::runSiftMatch()
   }
 
   auto *conn = new QMetaObject::Connection;
-  *conn = connect( &sicnu::TaskCenter::instance(), &sicnu::TaskCenter::taskUpdated, this,
-                   [this, task, taskId, conn]( const sicnu::AlgorithmTaskInfo &info ) {
+  // The window may close while the task runs. The connection's context must
+  // outlive the window, otherwise Qt drops it at window destruction and the
+  // only deletion path for task/conn never runs (R1-app-P2-06). Connect to
+  // the application object and guard the widget through a QPointer.
+  QPointer<QgsGeoreferencerMainWindow> self( this );
+  *conn = connect( &sicnu::TaskCenter::instance(), &sicnu::TaskCenter::taskUpdated,
+                   QCoreApplication::instance(),
+                   [self, task, taskId, conn, siftSrcPath, siftRefPath, siftPointCrs,
+                    siftSrcCoords, siftSrcHasGeo, siftSrcExtent, siftSrcWidth, siftSrcHeight]( const sicnu::AlgorithmTaskInfo &info ) {
                      if ( info.taskId != taskId )
                        return;
                      if ( info.status != sicnu::TaskStatus::Completed
@@ -288,14 +317,25 @@ void QgsGeoreferencerMainWindow::runSiftMatch()
                      const auto r = task->result();
                      task->deleteLater();
 
+                     if ( !self )
+                       return; // window closed: results are moot, resources are freed above
+
+                     if ( self->mSourceRasterPath != siftSrcPath
+                          || !self->mRefRaster || self->mRefRaster->source() != siftRefPath )
+                     {
+                       self->statusBar()->showMessage(
+                         tr( "SIFT results discarded: the source or reference image changed while matching" ), 6000 );
+                       return;
+                     }
+
                      if ( info.status == sicnu::TaskStatus::Canceled )
                      {
-                       statusBar()->showMessage( tr( "SIFT cancelled" ), 3000 );
+                       self->statusBar()->showMessage( tr( "SIFT cancelled" ), 3000 );
                        return;
                      }
                      if ( info.status != sicnu::TaskStatus::Completed || !r.ok() )
                      {
-                       statusBar()->showMessage(
+                       self->statusBar()->showMessage(
                          tr( "SIFT failed: %1" )
                            .arg( r.errorMessage.isEmpty()
                                    ? ( !info.errorMessage.isEmpty() ? info.errorMessage
@@ -309,33 +349,20 @@ void QgsGeoreferencerMainWindow::runSiftMatch()
                                            .arg( r.totalMatches )
                                            .arg( r.inliers.size() )
                                            .arg( int( r.inlierRatio * 100 ) );
-                     if ( QMessageBox::question( this, tr( "SIFT Matching Results" ), msg ) != QMessageBox::Yes )
+                     if ( QMessageBox::question( self.data(), tr( "SIFT Matching Results" ), msg ) != QMessageBox::Yes )
                        return;
                       QVector<QgsGcpPoint> pairs;
                       pairs.reserve( r.inliers.size() );
-                      const QgsCoordinateReferenceSystem pointCrs = ( mRefRaster && mRefRaster->isValid() && mRefRaster->crs().isValid() )
-                                                                      ? mRefRaster->crs()
-                                                                      : mParamsPanel->destCrs();
-                      auto srcPxToMap = [this]( const QgsPointXY &px ) -> QgsPointXY {
-                        if ( !mSourceRasterPath.isEmpty() )
+                      const QgsCoordinateReferenceSystem &pointCrs = siftPointCrs;
+                      auto srcPxToMap = [siftSrcCoords, siftSrcHasGeo, siftSrcExtent, siftSrcWidth, siftSrcHeight]( const QgsPointXY &px ) -> QgsPointXY {
+                        if ( siftSrcHasGeo )
+                          return siftSrcCoords.toXY( px );
+                        if ( siftSrcWidth > 0 && siftSrcHeight > 0 && siftSrcExtent.width() > 0 && siftSrcExtent.height() > 0 )
                         {
-                          QgsRasterChangeCoords coords;
-                          coords.loadRaster( mSourceRasterPath );
-                          if ( coords.hasExistingGeoreference() )
-                            return coords.toXY( px );
-                        }
-                        if ( mSrcRaster && mSrcRaster->isValid() )
-                        {
-                          const auto extent = mSrcRaster->extent();
-                          const int w = mSrcRaster->width();
-                          const int h = mSrcRaster->height();
-                          if ( w > 0 && h > 0 && extent.width() > 0 && extent.height() > 0 )
-                          {
-                            const double resX = extent.width() / w;
-                            const double resY = extent.height() / h;
-                            return QgsPointXY( extent.xMinimum() + px.x() * resX,
-                                               extent.yMaximum() - px.y() * resY );
-                          }
+                          const double resX = siftSrcExtent.width() / siftSrcWidth;
+                          const double resY = siftSrcExtent.height() / siftSrcHeight;
+                          return QgsPointXY( siftSrcExtent.xMinimum() + px.x() * resX,
+                                             siftSrcExtent.yMaximum() - px.y() * resY );
                         }
                         return QgsPointXY( px.x(), -px.y() );
                       };
@@ -344,7 +371,7 @@ void QgsGeoreferencerMainWindow::runSiftMatch()
                         pairs.append( QgsGcpPoint( srcPxToMap( m.srcPx ), m.dstWorld, pointCrs, true ) );
                       }
                       // Accepted matches go straight into the session (sole GCP owner).
-                      georefSession().appendGcps( pairs );
+                      self->georefSession().appendGcps( pairs );
                      QJsonObject o {
                        { QStringLiteral( "event" ),        QStringLiteral( "sift_match" ) },
                        { QStringLiteral( "matches" ),      r.totalMatches },
@@ -447,7 +474,19 @@ void QgsGeoreferencerMainWindow::runTemplateMatch()
   auto seedsCopy = seeds;
   const QString srcPath = mSourceRasterPath;
   const QString refPath = mRefRaster->source();
-  const QgsCoordinateReferenceSystem destCrs = mParamsPanel->destCrs();
+  const QgsCoordinateReferenceSystem destCrs = mParamsPanel ? mParamsPanel->destCrs() : QgsCoordinateReferenceSystem();
+  // Freeze what the finished matches refer to: the SRC pixels were read from
+  // srcPath and dstWorld is in the REF raster's CRS. Reading the live SRC /
+  // REF in the completion callback mapped old pixels through a new
+  // geotransform after an image switch (F-S-app-georeferencer-03-01).
+  const QgsCoordinateReferenceSystem pointCrs =
+    ( mRefRaster->isValid() && mRefRaster->crs().isValid() ) ? mRefRaster->crs() : destCrs;
+  QgsRasterChangeCoords srcCoords;
+  srcCoords.loadRaster( srcPath );
+  const bool srcHasGeo = srcCoords.hasExistingGeoreference();
+  const QgsRectangle srcExtent = ( mSrcRaster && mSrcRaster->isValid() ) ? mSrcRaster->extent() : QgsRectangle();
+  const int srcWidth = mSrcRaster ? mSrcRaster->width() : 0;
+  const int srcHeight = mSrcRaster ? mSrcRaster->height() : 0;
 
   sicnu::jobs::JobRequest req;
   req.algorithmId = "module:georef:template_match";
@@ -495,8 +534,14 @@ void QgsGeoreferencerMainWindow::runTemplateMatch()
   }
 
   auto *conn = new QMetaObject::Connection;
-  *conn = connect( &sicnu::TaskCenter::instance(), &sicnu::TaskCenter::taskUpdated, this,
-                   [this, resultHolder, fb, taskId, conn]( const sicnu::AlgorithmTaskInfo &info ) {
+  // Application-lifetime context + QPointer: closing the window mid-run must
+  // still reach the cleanup below instead of leaking resultHolder/fb
+  // (R1-app-P2-06).
+  QPointer<QgsGeoreferencerMainWindow> self( this );
+  *conn = connect( &sicnu::TaskCenter::instance(), &sicnu::TaskCenter::taskUpdated,
+                   QCoreApplication::instance(),
+                   [self, resultHolder, fb, taskId, conn, srcPath, refPath, pointCrs,
+                    srcCoords, srcHasGeo, srcExtent, srcWidth, srcHeight]( const sicnu::AlgorithmTaskInfo &info ) {
                      if ( info.taskId != taskId )
                        return;
                      if ( info.status != sicnu::TaskStatus::Completed
@@ -510,14 +555,25 @@ void QgsGeoreferencerMainWindow::runTemplateMatch()
                      delete resultHolder;
                      delete fb;
 
+                     if ( !self )
+                       return; // window closed: results are moot, resources are freed above
+
+                     if ( self->mSourceRasterPath != srcPath
+                          || !self->mRefRaster || self->mRefRaster->source() != refPath )
+                     {
+                       self->statusBar()->showMessage(
+                         tr( "Template-matching results discarded: the source or reference image changed while matching" ), 6000 );
+                       return;
+                     }
+
                      if ( info.status == sicnu::TaskStatus::Canceled )
                      {
-                       statusBar()->showMessage( tr( "Template matching cancelled" ), 3000 );
+                       self->statusBar()->showMessage( tr( "Template matching cancelled" ), 3000 );
                        return;
                      }
                      if ( info.status != sicnu::TaskStatus::Completed || !r.ok() )
                      {
-                       statusBar()->showMessage(
+                       self->statusBar()->showMessage(
                          tr( "Template matching failed: %1" )
                            .arg( r.errorMessage.isEmpty()
                                    ? ( !info.errorMessage.isEmpty() ? info.errorMessage
@@ -530,34 +586,20 @@ void QgsGeoreferencerMainWindow::runTemplateMatch()
                      const QString msg = tr( "Tried %1 points, accepted %2 match pairs. Write them into the GCP list?" )
                                            .arg( r.attempted )
                                            .arg( r.accepted );
-                     if ( QMessageBox::question( this, tr( "Template Matching Results" ), msg ) != QMessageBox::Yes )
+                     if ( QMessageBox::question( self.data(), tr( "Template Matching Results" ), msg ) != QMessageBox::Yes )
                        return;
 
                      QVector<QgsGcpPoint> pairs;
                      pairs.reserve( r.matches.size() );
-                     const QgsCoordinateReferenceSystem pointCrs = ( mRefRaster && mRefRaster->isValid() && mRefRaster->crs().isValid() )
-                                                                      ? mRefRaster->crs()
-                                                                      : mParamsPanel->destCrs();
-                     auto srcPxToMap = [this]( const QgsPointXY &px ) -> QgsPointXY {
-                       if ( !mSourceRasterPath.isEmpty() )
+                     auto srcPxToMap = [srcCoords, srcHasGeo, srcExtent, srcWidth, srcHeight]( const QgsPointXY &px ) -> QgsPointXY {
+                       if ( srcHasGeo )
+                         return srcCoords.toXY( px );
+                       if ( srcWidth > 0 && srcHeight > 0 && srcExtent.width() > 0 && srcExtent.height() > 0 )
                        {
-                         QgsRasterChangeCoords coords;
-                         coords.loadRaster( mSourceRasterPath );
-                         if ( coords.hasExistingGeoreference() )
-                           return coords.toXY( px );
-                       }
-                       if ( mSrcRaster && mSrcRaster->isValid() )
-                       {
-                         const auto extent = mSrcRaster->extent();
-                         const int w = mSrcRaster->width();
-                         const int h = mSrcRaster->height();
-                         if ( w > 0 && h > 0 && extent.width() > 0 && extent.height() > 0 )
-                         {
-                           const double resX = extent.width() / w;
-                           const double resY = extent.height() / h;
-                           return QgsPointXY( extent.xMinimum() + px.x() * resX,
-                                              extent.yMaximum() - px.y() * resY );
-                         }
+                         const double resX = srcExtent.width() / srcWidth;
+                         const double resY = srcExtent.height() / srcHeight;
+                         return QgsPointXY( srcExtent.xMinimum() + px.x() * resX,
+                                            srcExtent.yMaximum() - px.y() * resY );
                        }
                        return QgsPointXY( px.x(), -px.y() );
                      };
@@ -566,7 +608,7 @@ void QgsGeoreferencerMainWindow::runTemplateMatch()
                        pairs.append( QgsGcpPoint( srcPxToMap( m.srcPx ), m.dstWorld, pointCrs, true ) );
                      }
                      // Accepted matches go straight into the session (sole GCP owner).
-                     georefSession().appendGcps( pairs );
+                     self->georefSession().appendGcps( pairs );
 
                      QJsonObject o {
                        { QStringLiteral( "event" ),     QStringLiteral( "template_match" ) },
@@ -577,7 +619,7 @@ void QgsGeoreferencerMainWindow::runTemplateMatch()
                        QString::fromUtf8( QJsonDocument( o ).toJson( QJsonDocument::Compact ) ),
                        QStringLiteral( "Georeferencer" ),
                        Qgis::MessageLevel::Info );
-                     statusBar()->showMessage(
+                     self->statusBar()->showMessage(
                        tr( "Added %1 template-matching GCPs" ).arg( r.accepted ), 5000 );
                    } );
 

@@ -591,12 +591,20 @@ ReproductionValidation ReproductionBundleExporter::validateBundle(
         return validation;
     }
     const QString actualFingerprint = version->fingerprint();
-    if ( !expectedFingerprint.isEmpty() && actualFingerprint != expectedFingerprint )
+    // An empty recorded fingerprint is MISSING evidence, not a match
+    // (F-S-experiment-07-04): the bundle used to append "fingerprint match"
+    // unconditionally while comparing nothing, so Exact was reachable with an
+    // unbound content identity. Cap the verdict at BestEffort and name the gap.
+    const bool fingerprintPinned = !expectedFingerprint.isEmpty();
+    if ( fingerprintPinned && actualFingerprint != expectedFingerprint )
     {
         validation.reasons.append( QStringLiteral( "dataset fingerprint mismatch" ) );
         validation.level = dataset::ReproductionLevel::Impossible;
         return validation;
     }
+    if ( !fingerprintPinned )
+        validation.reasons.append(
+            QStringLiteral( "bundle has no dataset fingerprint: content identity is not bound" ) );
     // #1386: the fingerprint binds the manifest BYTES, and a manifest whose
     // source assets carry revision == 0 ("not pinned") can have identical
     // bytes at different upstream revisions — the identity is not bound to
@@ -735,9 +743,9 @@ ReproductionValidation ReproductionBundleExporter::validateBundle(
     // mean the identity is not bound to an upstream point, so byte-identical
     // replay is not actually guaranteed — the honest ceiling is Compatible.
     if ( artifactsOk && artifactsChecked && environmentIdentical && strictRun && modelChecked
-         && provenancePinned )
+         && provenancePinned && fingerprintPinned )
         validation.level = dataset::ReproductionLevel::Exact;
-    else if ( artifactsOk && modelChecked )
+    else if ( artifactsOk && modelChecked && fingerprintPinned )
         validation.level = dataset::ReproductionLevel::Compatible;
     else
         validation.level = dataset::ReproductionLevel::BestEffort;

@@ -9,6 +9,7 @@
 #include "data/data_manager.h"
 #include "processing/framework/output_committer.h"
 #include "processing/framework/output_committer_task_center.h"
+#include "processing/framework/tool_call_dispatcher.h"
 #include "jobs/job_types.h"
 #include "operators/framework/rs_operator_registry.h"
 #include "workflow/builtin_definitions.h"
@@ -922,29 +923,51 @@ void WorkflowSessionController::onTaskUpdated( const sicnu::AlgorithmTaskInfo &i
     m_lastResultStepId = targetStepId; // staleness invalidation anchor
   }
 
-  const std::string sessionId = sessionQ.toStdString();
-  const std::string stepIdStr = targetStepId.toStdString();
-  if ( !sessionId.empty() && !stepIdStr.empty() )
-    applyJobResultToSession( sessionId, stepIdStr, info.resultPayload );
-
-  emit stepStatusChanged( targetStepId, "success" );
-
+  // Commit the output BEFORE reporting success: a refused commit means the
+  // step's artifact was never registered, so the panel must not claim the run
+  // succeeded. Resolve the asset kind from the output path/algorithm instead
+  // of assuming raster — vector and CSV/TSV outputs must be validated and
+  // registered as OGR datasets, not as rasters.
   QString outputPath;
   if ( info.resultPayload.isMember( "output" ) && info.resultPayload["output"].isString() )
     outputPath = QString::fromStdString( info.resultPayload["output"].asString() );
 
   if ( !outputPath.isEmpty() && m_dataManager )
   {
+    const QString kindLabel =
+      sicnu::processing::ToolCallDispatcher::assetKindLabel( outputPath, info.algorithmId );
+    const sicnu::data::AssetKind kind =
+      kindLabel == QLatin1String( "vector" ) ? sicnu::data::AssetKind::Vector
+                                             : sicnu::data::AssetKind::Raster;
     sicnu::OutputCommitter committer( m_dataManager, this );
-    sicnu::commitTaskOutput( &committer,
-                             &sicnu::TaskCenter::instance(),
-                             info.taskId,
-                             sicnu::data::AssetKind::Raster,
-                             outputPath,
-                             sicnu::data::PersistencePolicy::TaskTemporary,
-                             /*autoLoad=*/false,
-                             {} );
+    const sicnu::CommitResult commitResult = sicnu::commitTaskOutput(
+      &committer,
+      &sicnu::TaskCenter::instance(),
+      info.taskId,
+      kind,
+      outputPath,
+      sicnu::data::PersistencePolicy::TaskTemporary,
+      /*autoLoad=*/false,
+      {} );
+    if ( !commitResult )
+    {
+      const QString commitError = commitResult.diagnostics().isEmpty()
+                                    ? tr( "Output commit failed" )
+                                    : commitResult.diagnostics().first().message;
+      emit stepStatusChanged( targetStepId, "failed" );
+      if ( panelShowsThisJob && m_panel )
+        m_panel->setFailed( commitError );
+      emit statusMessage( commitError );
+      return;
+    }
   }
+
+  const std::string sessionId = sessionQ.toStdString();
+  const std::string stepIdStr = targetStepId.toStdString();
+  if ( !sessionId.empty() && !stepIdStr.empty() )
+    applyJobResultToSession( sessionId, stepIdStr, info.resultPayload );
+
+  emit stepStatusChanged( targetStepId, "success" );
 
   bool shouldLoadToMap = m_pendingLoadToMap;
   if ( m_canvas && m_canvas->pipelineScene() )

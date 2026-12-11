@@ -282,6 +282,14 @@ QJsonObject RunEnvironment::redactSecretKeys( const QJsonObject &json )
     QJsonObject out;
     for ( auto it = json.constBegin(); it != json.constEnd(); ++it )
     {
+        // The KEY decides first: a secret-shaped name whose value is an
+        // object/array was recursed into and exported verbatim
+        // (F-S-experiment-06-01).
+        if ( nameLooksSecret( it.key() ) )
+        {
+            out.insert( it.key(), QStringLiteral( "***" ) );
+            continue;
+        }
         const QJsonValue &value = it.value();
         if ( value.isObject() )
         {
@@ -293,7 +301,7 @@ QJsonObject RunEnvironment::redactSecretKeys( const QJsonObject &json )
             out.insert( it.key(), redactValueDeep( value ) );
             continue;
         }
-        out.insert( it.key(), nameLooksSecret( it.key() ) ? QStringLiteral( "***" ) : value );
+        out.insert( it.key(), value );
     }
     return out;
 }

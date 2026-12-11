@@ -789,6 +789,13 @@ Json::Value RecipeCatalog::instantiateRecipe( const std::string &recipeId,
         const Json::Value &value = params[ key ];
         if ( !value.isString() || value.asString().rfind( "$outputs.", 0 ) != 0 )
           continue;
+        // F-S-agent-harness-05-03: only an "output" param emits an
+        // intermediate, matching the load-time convention this wiring
+        // relies on. Registering a plain consumer as producer made a
+        // consumer ordered before its explicit producer gain the producer as
+        // input while the producer gained the consumer — a backwards cycle.
+        if ( loweredKey( key ) != "output" )
+          continue;
         const std::string name = value.asString().substr( 9 );
         if ( emitsOutput.count( name ) )
           continue;

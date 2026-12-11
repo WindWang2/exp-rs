@@ -299,6 +299,23 @@ bool RsMlpBackend::load( const QString &path )
     return false;
   if ( status == LS::LegacyMissing )
     return true;
+  // F-S-analysis-03-03: the sidecar is external data. A short (stale, or
+  // hand-paired) array must not be trusted: predict() indexes mClassLabels
+  // by the network's output column, so a shorter array is an out-of-bounds
+  // read and a permuted one relabels every column. The output layer size is
+  // the authority on how many ids the pair can hold (fit() writes exactly
+  // one id per output column, including the <2-distinct-labels pad).
+  const cv::Mat layerSizes = m_clf->getLayerSizes();
+  const int outputColumns = layerSizes.empty() ? 0 : layerSizes.at<int>( 0, layerSizes.cols - 1 );
+  if ( outputColumns > 0 && outputColumns != static_cast<int>( arr.size() ) )
+  {
+    SICNU_LOG_ERROR( SicnuLogTags::Classification,
+                     QStringLiteral( "MLP::load — labels sidecar holds %1 ids but the network has %2 output columns" )
+                       .arg( arr.size() ).arg( outputColumns ) );
+    mClassLabels.release();
+    m_clf = nullptr; // fail closed: a half-paired model must not report fitted
+    return false;
+  }
   mClassLabels.create( static_cast<int>( arr.size() ), 1, CV_32S );
   for ( int i = 0; i < arr.size(); ++i )
     mClassLabels.at<int>( i, 0 ) = arr[i].toInt();

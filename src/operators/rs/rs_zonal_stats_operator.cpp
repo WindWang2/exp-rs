@@ -421,7 +421,15 @@ Json::Value RsZonalStatsOperator::run( const Json::Value &params, RSOperatorCont
                 ++truncatedZones;
         }
     }
+    // A full disk / IO error truncates the CSV silently unless the stream
+    // state and close() are checked (R1-operators-P2-29).
+    ts.flush();
+    const bool streamOk = ts.status() == QTextStream::Ok;
+    const bool flushOk = out.flush();
     out.close();
+    if ( !streamOk || !flushOk || out.error() != QFileDevice::NoError )
+        throw RSOperatorError( ErrorCode::FileNotWritable,
+                               "Failed to write zonal statistics CSV: " + outputPath );
 
     Json::Value result( Json::objectValue );
     result["output"] = outputPath;

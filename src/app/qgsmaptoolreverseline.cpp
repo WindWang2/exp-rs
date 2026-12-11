@@ -93,8 +93,17 @@ void QgsMapToolReverseLine::canvasReleaseEvent( QgsMapMouseEvent *e )
   {
     if ( f.geometry().isMultipart() )
     {
-      std::unique_ptr<QgsMultiCurve> line_reversed( static_cast<QgsMultiCurve *>( f.geometry().constGet()->clone() ) );
-      std::unique_ptr<QgsCurve> line_part( line_reversed->curveN( mPressedPartNum )->clone() );
+      // The layer is a line layer, but an "any geometry" provider can still
+      // hand out a multipoint/collection feature; the static_cast below is
+      // only valid for a real multi-curve (#1934).
+      const QgsMultiCurve *multiCurve = qgsgeometry_cast<const QgsMultiCurve *>( f.geometry().constGet() );
+      if ( !multiCurve )
+        return;
+      std::unique_ptr<QgsMultiCurve> line_reversed( multiCurve->clone() );
+      const QgsCurve *linePart = line_reversed->curveN( mPressedPartNum );
+      if ( !linePart )
+        return;
+      std::unique_ptr<QgsCurve> line_part( linePart->clone() );
       std::unique_ptr<QgsCurve> line_part_reversed( line_part->reversed() );
       line_reversed->removeGeometry( mPressedPartNum );
       line_reversed->insertGeometry( line_part_reversed.release(), mPressedPartNum );
@@ -103,7 +112,11 @@ void QgsMapToolReverseLine::canvasReleaseEvent( QgsMapMouseEvent *e )
     }
     else
     {
-      geom = QgsGeometry( static_cast<const QgsCurve *>( f.geometry().constGet() )->reversed() );
+      // Same type gate as above: a point feature must not be cast to a curve.
+      const QgsCurve *curve = qgsgeometry_cast<const QgsCurve *>( f.geometry().constGet() );
+      if ( !curve )
+        return;
+      geom = QgsGeometry( curve->reversed() );
     }
 
     if ( !geom.isNull() )
@@ -138,6 +151,10 @@ QgsGeometry QgsMapToolReverseLine::partUnderPoint( QPoint point, QgsFeatureId &f
       int snapVertex = match.vertexIndex();
       vlayer->getFeatures( QgsFeatureRequest().setFilterFid( match.featureId() ) ).nextFeature( f );
       const QgsGeometry g = f.geometry();
+      // A single line layer can still contain point/other features (GPKG
+      // "any geometry" layers); never let those reach the curve cast (#1934).
+      if ( QgsWkbTypes::geometryType( g.wkbType() ) != Qgis::GeometryType::Line )
+        return geomPart;
       if ( !g.isMultipart() )
       {
         fid = match.featureId();

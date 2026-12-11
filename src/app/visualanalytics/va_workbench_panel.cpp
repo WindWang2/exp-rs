@@ -10,6 +10,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
+#include <QStringList>
 #include <QVBoxLayout>
 
 #include <QUuid>
@@ -17,6 +18,7 @@
 #include <algorithm>
 #include <cmath>
 #include <atomic>
+#include <limits>
 
 #include <qgscoordinatereferencesystem.h>
 #include <qgscoordinatetransform.h>
@@ -394,8 +396,9 @@ void VaWorkbenchPanel::requestProfile()
             VaSeries series;
             series.name = QObject::tr( "Per-band means (sampled estimate %1×%2)" ).arg( kThumbSize ).arg( kThumbSize );
             series.xLabel = QObject::tr( "Band" );
-            series.yLabel = QObject::tr( "Mean (estimated)" );
+            series.yLabel = QObject::tr( "Mean (physical, estimated)" );
             // Bands stream one at a time so cancellation polls between them.
+            QStringList bandsWithoutData;
             for ( int band = 1; band <= bandCount; ++band )
             {
                 if ( stale() )
@@ -409,14 +412,33 @@ void VaWorkbenchPanel::requestProfile()
                 qint64 valid = 0;
                 for ( double v : values )
                 {
+                    // NoData is a STORED-domain sentinel; statistics use the
+                    // physical value the cursor probe reports so one pixel has
+                    // one number across the charts and the readout.
                     if ( isNoData( v, bandInfo ) )
                         continue;
-                    sum += v;
+                    sum += sicnu::geo::RasterReader::applyScaleOffset( bandInfo, v );
                     ++valid;
                 }
+                if ( valid == 0 )
+                {
+                    // An all-NoData band has no mean. A fabricated 0.0 made
+                    // "no data" look like a real measurement; keep the band
+                    // slot (the combo/category mapping is index-based) but
+                    // mark the point as a gap the painter must not draw.
+                    bandsWithoutData.append( QString::number( band ) );
+                    series.xs.append( band );
+                    series.ys.append( std::numeric_limits<double>::quiet_NaN() );
+                    continue;
+                }
                 series.xs.append( band );
-                series.ys.append( valid > 0 ? sum / valid : 0.0 );
+                series.ys.append( sum / valid );
             }
+            if ( series.xs.size() == bandsWithoutData.size() )
+                throw std::runtime_error( "no valid pixels in any band (all NoData or empty)" );
+            if ( !bandsWithoutData.isEmpty() )
+                series.name += QObject::tr( " — bands without valid pixels (gaps): %1" )
+                                 .arg( bandsWithoutData.join( QStringLiteral( ", " ) ) );
             VaData data;
             data.kind = VaChartKind::Series;
             data.series = series;
@@ -451,15 +473,18 @@ void VaWorkbenchPanel::requestHistogram()
             double sumSq = 0;
             for ( double v : values )
             {
+                // NoData is a STORED-domain sentinel; the histogram itself is
+                // in the physical domain so it matches the cursor readout.
                 if ( isNoData( v, bandInfo ) )
                 {
                     ++noData;
                     continue;
                 }
-                min = std::min( min, v );
-                max = std::max( max, v );
-                sum += v;
-                sumSq += v * v;
+                const double scaled = sicnu::geo::RasterReader::applyScaleOffset( bandInfo, v );
+                min = std::min( min, scaled );
+                max = std::max( max, scaled );
+                sum += scaled;
+                sumSq += scaled * scaled;
                 ++valid;
             }
             if ( stale() )
@@ -476,7 +501,8 @@ void VaWorkbenchPanel::requestHistogram()
             {
                 if ( isNoData( v, bandInfo ) )
                     continue;
-                int bin = static_cast<int>( ( v - min ) / span * kHistogramBins );
+                const double scaled = sicnu::geo::RasterReader::applyScaleOffset( bandInfo, v );
+                int bin = static_cast<int>( ( scaled - min ) / span * kHistogramBins );
                 bin = std::clamp( bin, 0, kHistogramBins - 1 );
                 histogram.counts[bin] += 1;
             }
@@ -525,8 +551,12 @@ void VaWorkbenchPanel::requestScatter()
             {
                 const double a = values.at( static_cast<size_t>( i ) );
                 const double b = values.at( static_cast<size_t>( total + i ) );
+                // NoData is a STORED-domain sentinel; plot physical values so
+                // the scatter agrees with the cursor readout.
                 if ( isNoData( a, infoA ) || isNoData( b, infoB ) )
                     continue;
+                const double aScaled = sicnu::geo::RasterReader::applyScaleOffset( infoA, a );
+                const double bScaled = sicnu::geo::RasterReader::applyScaleOffset( infoB, b );
                 // Full-resolution pixel geometry for the picked point (11.0):
                 // thumbnail index → nearest full-res pixel. Pure arithmetic;
                 // the map resolution happens on pick via the geotransform.
@@ -534,8 +564,8 @@ void VaWorkbenchPanel::requestScatter()
                 const qint64 ty = i / tw;
                 scatter.cols.append( tx * meta.width / std::max( 1, tw ) );
                 scatter.rows.append( ty * meta.height / std::max( 1, th ) );
-                scatter.xs.append( a );
-                scatter.ys.append( b );
+                scatter.xs.append( aScaled );
+                scatter.ys.append( bScaled );
                 scatter.groups.append( -1 );
             }
             scatter.truncated = total > static_cast<qint64>( kMaxScatterPoints );

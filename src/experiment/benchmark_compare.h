@@ -40,6 +40,17 @@ BenchmarkComparison compareBenchmarkResults( const BenchmarkResult &a, const Ben
 
 struct BenchmarkSeedSummary
 {
+    // The identity of the population being averaged: replicates only share a
+    // summary when the benchmark definition AND its data pins match
+    // (F-S-experiment-01-02). Without these fields two runs of different
+    // benchmark versions/datasets were silently averaged into one "seed"
+    // summary.
+    QString benchmarkId;
+    quint64 benchmarkVersion = 0;
+    QString definitionDigest;
+    QString datasetVersionId;
+    QString splitManifestId;
+
     QString metricName;
     QString scope;
     // swarm-review EXP-3: the bucket key is name+scope+classCode, so the
@@ -55,8 +66,9 @@ struct BenchmarkSeedSummary
     QJsonObject toJson() const;
 };
 
-/// Mean/std across completed replicates that share benchmark id/version and
-/// metric name. Does not claim statistical significance.
+/// Mean/std across completed replicates that share benchmark id/version, the
+/// definition digest and the dataset/split pins, and the metric name/scope/
+/// class. Does not claim statistical significance.
 QVector<BenchmarkSeedSummary> summarizeAcrossSeeds( const QVector<BenchmarkResult> &results,
                                                     const QStringList &metricNames );
 

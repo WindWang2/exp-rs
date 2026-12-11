@@ -8,6 +8,7 @@
 #include <QClipboard>
 #include <QColor>
 #include <QFileInfo>
+#include <QFutureWatcher>
 #include <QGuiApplication>
 #include <QHeaderView>
 #include <QIcon>
@@ -16,6 +17,7 @@
 #include <QMessageBox>
 #include <QPainter>
 #include <QPixmap>
+#include <QProgressDialog>
 #include <QSize>
 #include <QSplitter>
 #include <QStackedWidget>
@@ -35,7 +37,11 @@
 #include <QVBoxLayout>
 
 #include <iterator>
+#include <algorithm>
+#include <memory>
 #include <variant>
+
+#include <QtConcurrent>
 
 #include "data/collection_types.h"
 #include "data/data_asset.h"
@@ -1549,25 +1555,61 @@ void DataManagerPanel::onContextMenu( const QPoint &pos )
         if ( sicnu::temporal::collectionFromDescriptorText( record->descriptor, &parsed, &parseError ) )
         {
           sicnu::temporal::PreflightOptions opts;
-          const auto report = sicnu::temporal::runPreflight( parsed, opts );
-          QStringList errors;
-          QStringList warnings;
-          for ( const auto &issue : report.issues )
+          // runPreflight opens every scene once; on a large time series doing
+          // that on the GUI thread froze the window with no progress and no
+          // cancel (F-S-app-panels-01-02). Run it on the pool and report back
+          // through a watcher owned by the panel.
+          auto *progress = new QProgressDialog(
+            QObject::tr( "Prechecking collection (%1 scenes)..." ).arg( parsed.sceneCount() ),
+            QObject::tr( "Cancel" ), 0, 0, this );
+          progress->setWindowModality( Qt::WindowModal );
+          progress->setMinimumDuration( 0 );
+          progress->show();
+
+          auto *watcher = new QFutureWatcher<sicnu::temporal::TemporalPreflightReport>( this );
+          auto canceled = std::make_shared<bool>( false );
+          connect( watcher, &QFutureWatcher<sicnu::temporal::TemporalPreflightReport>::finished, this,
+                   [this, watcher, progress, canceled]()
           {
-            if ( issue.blocking )
-              errors.append( issue.message );
-            else
-              warnings.append( issue.message );
-          }
-          QString repText = QObject::tr( "Precheck result: %1\nTotal scenes: %2\nValid times: %3\n" )
-                              .arg( report.ok() ? QObject::tr( "Passed" ) : QObject::tr( "Failed" ) )
-                              .arg( report.sceneCount )
-                              .arg( report.scenesWithTime );
-          if ( !errors.isEmpty() )
-            repText += QObject::tr( "\nErrors:\n- " ) + errors.join( QStringLiteral( "\n- " ) );
-          if ( !warnings.isEmpty() )
-            repText += QObject::tr( "\nWarnings:\n- " ) + warnings.join( QStringLiteral( "\n- " ) );
-          QMessageBox::information( this, QObject::tr( "Collection Precheck Report" ), repText );
+            if ( *canceled )
+              return; // the cancel handler already released the UI
+            const auto report = watcher->result();
+            watcher->deleteLater();
+            progress->reset();
+            progress->deleteLater();
+
+            QStringList errors;
+            QStringList warnings;
+            for ( const auto &issue : report.issues )
+            {
+              if ( issue.blocking )
+                errors.append( issue.message );
+              else
+                warnings.append( issue.message );
+            }
+            QString repText = QObject::tr( "Precheck result: %1\nTotal scenes: %2\nValid times: %3\n" )
+                                .arg( report.ok() ? QObject::tr( "Passed" ) : QObject::tr( "Failed" ) )
+                                .arg( report.sceneCount )
+                                .arg( report.scenesWithTime );
+            if ( !errors.isEmpty() )
+              repText += QObject::tr( "\nErrors:\n- " ) + errors.join( QStringLiteral( "\n- " ) );
+            if ( !warnings.isEmpty() )
+              repText += QObject::tr( "\nWarnings:\n- " ) + warnings.join( QStringLiteral( "\n- " ) );
+            QMessageBox::information( this, QObject::tr( "Collection Precheck Report" ), repText );
+          } );
+          connect( progress, &QProgressDialog::canceled, watcher, [watcher, progress, canceled]()
+          {
+            // Preflight has no cooperative cancel hook; stop waiting and let
+            // the worker finish unobserved instead of blocking the caller.
+            *canceled = true;
+            watcher->disconnect();
+            watcher->deleteLater();
+            progress->deleteLater();
+          } );
+          watcher->setFuture( QtConcurrent::run( [parsed, opts]()
+          {
+            return sicnu::temporal::runPreflight( parsed, opts );
+          } ) );
         }
         else
         {
@@ -1898,13 +1940,20 @@ void DataManagerPanel::showMultiSelectionDetails(
     m_detailTitle->setText( QObject::tr( "Multiple selection — %1 items" ).arg( ids.size() ) );
 
   int ready = 0, temporary = 0, raster = 0, vector = 0;
+  // Same inspector stall as the collection list: keep counting the whole
+  // selection but only render a bounded list (F-S-app-panels-01-01).
+  constexpr int kMaxDetailRows = 200;
+  const int total = static_cast<int>( ids.size() );
+  const int listed = std::min( total, kMaxDetailRows );
   QString list;
-  for ( const sicnu::data::AssetId &id : ids )
+  for ( int i = 0; i < total; ++i )
   {
+    const sicnu::data::AssetId &id = ids.at( i );
     const auto snap = m_dataManager ? m_dataManager->asset( id ) : std::nullopt;
     if ( !snap )
     {
-      list += QStringLiteral( "• %1<br/>" ).arg( escapeHtml( id.toString() ) );
+      if ( i < listed )
+        list += QStringLiteral( "• %1<br/>" ).arg( escapeHtml( id.toString() ) );
       continue;
     }
     if ( snap->state() == sicnu::data::AssetState::Ready )
@@ -1917,11 +1966,15 @@ void DataManagerPanel::showMultiSelectionDetails(
     else if ( snap->kind() == sicnu::data::AssetKind::Vector )
       ++vector;
 
-    list += QStringLiteral( "• %1 <span class='muted'>(%2 · %3)</span><br/>" )
-              .arg( escapeHtml( snap->displayName() ),
-                    escapeHtml( kindText( snap->kind() ) ),
-                    escapeHtml( statusText( snap->state() ) ) );
+    if ( i < listed )
+      list += QStringLiteral( "• %1 <span class='muted'>(%2 · %3)</span><br/>" )
+                .arg( escapeHtml( snap->displayName() ),
+                      escapeHtml( kindText( snap->kind() ) ),
+                      escapeHtml( statusText( snap->state() ) ) );
   }
+  if ( total > listed )
+    list += QStringLiteral( "<span class='muted'>%1</span><br/>" )
+              .arg( escapeHtml( QObject::tr( "… and %1 more" ).arg( total - listed ) ) );
 
   QString summary;
   summary += row( QObject::tr( "Selection Count" ), QString::number( ids.size() ) );
@@ -1975,9 +2028,17 @@ void DataManagerPanel::showCollectionDetails(
     product += row( QObject::tr( "Extended Properties" ), attrs.join( QStringLiteral( "\n" ) ) );
   }
 
+  // The tree is lazy and paged, but the inspector is not: snapshotting and
+  // rendering every child re-materialised the whole collection (100k assets
+  // stalled the GUI). Show a bounded window and state how many are omitted
+  // (F-S-app-panels-01-01).
+  constexpr int kMaxDetailChildren = 200;
+  const int childTotal = static_cast<int>( collection.childAssetIds.size() );
+  const int childShown = std::min( childTotal, kMaxDetailChildren );
   QString children;
-  for ( const sicnu::data::AssetId &id : collection.childAssetIds )
+  for ( int i = 0; i < childShown; ++i )
   {
+    const sicnu::data::AssetId &id = collection.childAssetIds.at( i );
     const auto snap = m_dataManager ? m_dataManager->asset( id ) : std::nullopt;
     if ( snap )
       children += QStringLiteral( "• %1 <span class='muted'>(%2)</span><br/>" )
@@ -1986,6 +2047,9 @@ void DataManagerPanel::showCollectionDetails(
     else
       children += QStringLiteral( "• %1<br/>" ).arg( escapeHtml( id.toString() ) );
   }
+  if ( childTotal > childShown )
+    children += QStringLiteral( "<span class='muted'>%1</span><br/>" )
+                  .arg( escapeHtml( QObject::tr( "… and %1 more" ).arg( childTotal - childShown ) ) );
   if ( children.isEmpty() )
     children = escapeHtml( QObject::tr( "(no sub-assets)" ) );
 

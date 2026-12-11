@@ -732,14 +732,24 @@ GDALDatasetH createOutputTiff(const QString &path,
 
     // Check the setters (#634): a failed georeference write silently produced
     // an unpositioned raster that "opened fine".
-    if (GDALSetGeoTransform(ds, const_cast<double *>(geoTransform.data())) != CE_None
-        && errorMessage) {
-        *errorMessage = QStringLiteral("Failed to set geotransform on %1").arg(path);
+    // Check the setters (#634): a failed georeference write silently produced
+    // an unpositioned raster that "opened fine". The dataset and the file it
+    // already created must be dropped, not returned to a caller that only
+    // tests for a null handle (F-S-processing-gdal-01-01 / R1-processing-P2-38).
+    if (GDALSetGeoTransform(ds, const_cast<double *>(geoTransform.data())) != CE_None) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("Failed to set geotransform on %1").arg(path);
+        GDALClose(ds);
+        VSIUnlink(path.toUtf8().constData());
+        return nullptr;
     }
     if (!projection.isEmpty()
-        && GDALSetProjection(ds, projection.toUtf8().constData()) != CE_None
-        && errorMessage) {
-        *errorMessage = QStringLiteral("Failed to set projection on %1").arg(path);
+        && GDALSetProjection(ds, projection.toUtf8().constData()) != CE_None) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("Failed to set projection on %1").arg(path);
+        GDALClose(ds);
+        VSIUnlink(path.toUtf8().constData());
+        return nullptr;
     }
 
     return ds;

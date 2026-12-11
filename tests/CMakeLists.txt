@@ -21928,3 +21928,222 @@ set_target_properties(test_geospatial_swarm_p2_products PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
 )
 sicnu_discover_tests(test_geospatial_swarm_p2_products TEST_PREFIX "test_geospatial_swarm_p2_products::")
+
+# Issue sweep 2026-12-07: analysis-cluster regression cases (cluster W1-07).
+# Registration cloned from test_segment_features (same libraries/includes).
+add_executable(test_analysis_swarm_w1_07 test_analysis_swarm_w1_07.cpp)
+target_link_libraries(test_analysis_swarm_w1_07 PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  qgis_core
+  qgis_analysis
+  GDAL::GDAL
+)
+target_include_directories(test_analysis_swarm_w1_07 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+if(SICNU_HAS_OPENCV)
+  target_link_libraries(test_analysis_swarm_w1_07 PRIVATE ${OpenCV_LIBS})
+  target_include_directories(test_analysis_swarm_w1_07 PRIVATE ${OpenCV_INCLUDE_DIRS})
+endif()
+sicnu_discover_tests(test_analysis_swarm_w1_07)
+
+# Issue sweep 2026-12-07: agent/cartography regression cases (cluster W1-04).
+# Libraries mirror test_mapspec (its cartography fixture) with Catch2WithMain.
+add_executable(test_agent_swarm_w1_04 test_agent_swarm_w1_04.cpp app_swarm_main.cpp)
+set_target_properties(test_agent_swarm_w1_04 PROPERTIES AUTOMOC ON)
+target_compile_definitions(test_agent_swarm_w1_04 PRIVATE
+  SICNU_CARTOGRAPHY_DATA_DIR="${CMAKE_SOURCE_DIR}/data/cartography"
+  CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+target_link_libraries(test_agent_swarm_w1_04 PRIVATE
+  Catch2::Catch2
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  qgis_gui
+  sicnu_data
+  sicnu_agent
+  sicnu_operators
+  sicnu_workflow
+  sicnu_processing
+  sicnu_task_center
+)
+sicnu_link_jsoncpp(test_agent_swarm_w1_04)
+target_include_directories(test_agent_swarm_w1_04 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/agent
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_agent_swarm_w1_04)
+
+# Issue sweep 2026-12-07: app-cluster regression cases (cluster W1-08).
+# Registration cloned from test_app_swarm_p2_georef plus the generated
+# ${CMAKE_BINARY_DIR}/src/ui include that qgsmergeattributesdialog.h needs.
+add_executable(test_app_swarm_w1_08 test_app_swarm_w1_08.cpp app_swarm_main.cpp)
+target_link_libraries(test_app_swarm_w1_08 PRIVATE
+  Catch2::Catch2
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  qgis_gui
+  qgis_analysis
+  sicnu_geo_rs_shell
+)
+target_include_directories(test_app_swarm_w1_08 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_BINARY_DIR}
+  ${CMAKE_BINARY_DIR}/src/ui
+)
+sicnu_link_jsoncpp(test_app_swarm_w1_08)
+sicnu_discover_tests(test_app_swarm_w1_08)
+
+# Issue sweep 2026-12-07: agent-harness regression cases (cluster W1-05).
+# sicnu_add_test already links sicnu_processing / sicnu_workflow_runtime /
+# qgis_core+gui and defines CMAKE_SOURCE_DIR, which the knowledge cases need.
+sicnu_add_test(test_agent_swarm_w1_05)
+sicnu_link_jsoncpp(test_agent_swarm_w1_05)
+
+# Issue sweep 2026-12-07: app/georeferencer regression cases (cluster W1-10).
+# Registration cloned from test_app_swarm_p2_georef.
+add_executable(test_app_swarm_w1_10 test_app_swarm_w1_10.cpp app_swarm_main.cpp)
+target_link_libraries(test_app_swarm_w1_10 PRIVATE
+  Catch2::Catch2
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  qgis_gui
+  qgis_analysis
+  sicnu_geo_rs_shell
+)
+target_include_directories(test_app_swarm_w1_10 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_SOURCE_DIR}/src/app/georeferencer
+  ${CMAKE_SOURCE_DIR}/src/analysis/georeferencing
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_link_jsoncpp(test_app_swarm_w1_10)
+sicnu_discover_tests(test_app_swarm_w1_10)
+
+# Issue sweep 2026-12-07: app/classification+display regression cases (W1-09).
+# Registration cloned from test_r14_D_durable_writes.
+add_executable(test_app_swarm_w1_09 test_app_swarm_w1_09.cpp app_swarm_main.cpp)
+target_link_libraries(test_app_swarm_w1_09 PRIVATE
+  Catch2::Catch2
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  Qt6::Test
+  qgis_core
+  qgis_gui
+  sicnu_geo_rs_shell
+  $<LINK_LIBRARY:WHOLE_ARCHIVE,sicnu_agent_loop>
+  Sicnu::agent_ops
+)
+target_include_directories(test_app_swarm_w1_09 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_link_jsoncpp(test_app_swarm_w1_09)
+sicnu_discover_tests(test_app_swarm_w1_09)
+
+# Issue sweep 2026-12-07: app shell/vertextool/visual-analytics cases (W1-11).
+# Registration cloned from test_app_swarm_w1_08.
+add_executable(test_app_swarm_w1_11 test_app_swarm_w1_11.cpp app_swarm_main.cpp)
+target_link_libraries(test_app_swarm_w1_11 PRIVATE
+  Catch2::Catch2
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  qgis_gui
+  qgis_analysis
+  sicnu_geo_rs_shell
+)
+target_include_directories(test_app_swarm_w1_11 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_BINARY_DIR}
+  ${CMAKE_BINARY_DIR}/src/ui
+)
+sicnu_link_jsoncpp(test_app_swarm_w1_11)
+sicnu_discover_tests(test_app_swarm_w1_11)
+
+# Issue sweep 2026-12-07: app widgets/workbench/workflow cases (cluster W1-12).
+# Registration cloned from test_app_swarm_w1_08 plus GDAL/SQLite (the cases use
+# both directly).
+add_executable(test_app_swarm_w1_12 test_app_swarm_w1_12.cpp app_swarm_main.cpp)
+target_link_libraries(test_app_swarm_w1_12 PRIVATE
+  Catch2::Catch2
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  qgis_gui
+  qgis_analysis
+  sicnu_geo_rs_shell
+  GDAL::GDAL
+  SQLite::SQLite3
+)
+target_include_directories(test_app_swarm_w1_12 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_BINARY_DIR}
+  ${CMAKE_BINARY_DIR}/src/ui
+)
+sicnu_link_jsoncpp(test_app_swarm_w1_12)
+sicnu_discover_tests(test_app_swarm_w1_12)
+
+# Issue sweep 2026-12-07: data-governance/cache cases (cluster W1-14).
+# Registration mirrors test_governance_store/test_execution_fingerprint.
+sicnu_add_test(test_data_swarm_w1_14 TIMEOUT 300)
+target_link_libraries(test_data_swarm_w1_14 PRIVATE
+  SQLite::SQLite3
+  GDAL::GDAL
+)
+
+# Issue sweep 2026-12-07: dataset/foundry/leakage/patch cases (cluster W1-15).
+# Registration mirrors test_split_leakage plus SQLite (DatasetStore cases).
+sicnu_add_test(test_data_swarm_w1_15 TIMEOUT 300)
+target_link_libraries(test_data_swarm_w1_15 PRIVATE
+  Sicnu::dataset
+  SQLite::SQLite3
+  GDAL::GDAL
+)
+
+# Issue sweep 2026-12-07: experiment/explain cases (cluster W1-16).
+# Registration mirrors test_swarm_fix_experiment plus the studio-export lib.
+sicnu_add_test(test_mixed_swarm_w1_16 TIMEOUT 300)
+target_link_libraries(test_mixed_swarm_w1_16 PRIVATE
+  Sicnu::experiment
+  Sicnu::experiment_studio
+  Sicnu::dataset
+  SQLite::SQLite3
+)
+
+# Issue sweep 2026-12-07: faultlab/geospatial cases (cluster W1-17).
+sicnu_add_test(test_mixed_swarm_w1_17 TIMEOUT 300)
+target_link_libraries(test_mixed_swarm_w1_17 PRIVATE
+  Sicnu::faultlab
+  Sicnu::Geospatial
+)
+
+# Issue sweep 2026-12-07: feature-cube sidecar/band-bound cases (cluster W1-32).
+sicnu_add_test(test_processing_swarm_w1_32 TIMEOUT 300)
+target_link_libraries(test_processing_swarm_w1_32 PRIVATE
+  GDAL::GDAL
+)
+
+# Issue sweep 2026-12-07: projected-cell-unit conversion case (cluster W1-34).
+sicnu_add_test(test_processing_swarm_w1_34 TIMEOUT 300)
+target_link_libraries(test_processing_swarm_w1_34 PRIVATE
+  GDAL::GDAL
+)

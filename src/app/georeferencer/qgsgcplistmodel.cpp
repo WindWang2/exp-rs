@@ -14,6 +14,9 @@
 
 #include "rs_georeferencing_session.h"
 
+#include "qgscoordinatetransform.h"
+#include "qgsexception.h"
+
 #include <QBrush>
 #include <QColor>
 #include <QLocale>
@@ -344,6 +347,33 @@ bool QgsGCPListModel::setData( const QModelIndex &index, const QVariant &value, 
         destinationPoint.setX( value.toDouble() );
       else
         destinationPoint.setY( value.toDouble() );
+      // rowDestinationPoint() displays the point in mTargetCrs, but the
+      // session stores it in the point's own destination CRS. Writing the
+      // edited value back unchanged would store target-CRS coordinates under
+      // a different per-point CRS (a loaded .points with a crs column, or a
+      // target-CRS switch after picking) and silently corrupt the fit.
+      const QgsGcpPoint &gcp = mSession->gcps().at( row );
+      const QgsCoordinateReferenceSystem pointCrs = gcp.destinationPointCrs();
+      if ( mTargetCrs.isValid() && pointCrs.isValid() && mTargetCrs != pointCrs )
+      {
+        // Only invert the displayed transform when the forward one actually
+        // ran; a failed forward transform left the raw point-CRS value on
+        // display, which is what the user edited.
+        bool displayedInTargetCrs = false;
+        gcp.transformedDestinationPoint( mTargetCrs, mTransformContext, &displayedInTargetCrs );
+        if ( displayedInTargetCrs )
+        {
+          try
+          {
+            const QgsCoordinateTransform transform( mTargetCrs, pointCrs, mTransformContext );
+            destinationPoint = transform.transform( destinationPoint );
+          }
+          catch ( const QgsCsException & )
+          {
+            return false; // refuse: never store a mislabeled coordinate
+          }
+        }
+      }
       mSession->setGcpDestination( row, destinationPoint );
       emit dataChanged( index, index );
       return true;

@@ -1185,14 +1185,6 @@ void QgsGeorefShellWindow::onPointsChanged()
   if ( mSaveGcpAction )
     mSaveGcpAction->setEnabled( hasSourceReady() && !gcps.isEmpty() );
 
-  // Destination CRS for the view models: REF/Map canvas CRS, else panel CRS
-  // (mirrors commitGcpPair; used only for marker display heuristics).
-  QgsCoordinateReferenceSystem destCrs;
-  if ( mDstCanvas )
-    destCrs = mDstCanvas->mapSettings().destinationCrs();
-  if ( !destCrs.isValid() && mParamsPanel )
-    destCrs = mParamsPanel->destCrs();
-
   // Shrink rows beyond the session list.
   while ( mDataPoints.size() > gcps.size() )
   {
@@ -1208,8 +1200,12 @@ void QgsGeorefShellWindow::onPointsChanged()
   while ( mDataPoints.size() < gcps.size() )
   {
     const QgsGcpPoint &pair = gcps.at( mDataPoints.size() );
+    // Carry the per-point destination CRS, not the panel/current CRS: the
+    // marker transform in QgsGeorefDataPoint is point CRS -> canvas CRS, and
+    // relabeling a loaded point under a different CRS draws it in the wrong
+    // place (F-S-app-georeferencer-02-01).
     auto *pt = new QgsGcpPoint( pair.sourcePoint(), pair.destinationPoint(),
-                                destCrs, pair.isEnabled() );
+                                pair.destinationPointCrs(), pair.isEnabled() );
     pt->setPointType( pair.pointType() );
     auto *dp = new QgsGeorefDataPoint( mSrcCanvas, mDstCanvas, pt );
     dp->setParent( this );
@@ -1223,6 +1219,7 @@ void QgsGeorefShellWindow::onPointsChanged()
     QgsGcpPoint *pt = mGcpViewPoints.at( i );
     pt->setSourcePoint( pair.sourcePoint() );
     pt->setDestinationPoint( pair.destinationPoint() );
+    pt->setDestinationPointCrs( pair.destinationPointCrs() );
     pt->setEnabled( pair.isEnabled() );
     pt->setPointType( pair.pointType() );
     QgsGeorefDataPoint *dp = mDataPoints.at( i );
@@ -1780,8 +1777,8 @@ void QgsGeorefShellWindow::beginPendingSourcePick( const QgsPointXY &sourceMap )
 void QgsGeorefShellWindow::commitGcpPair( const QgsPointXY &sourceMap, const QgsPointXY &destMap )
 {
   // Snapshot before clear — never re-read mPendingSource after clearPending.
-  const QgsPointXY src = sourceMap;
-  const QgsPointXY dst = destMap;
+  const QgsPointXY &src = sourceMap;
+  const QgsPointXY &dst = destMap;
 
   clearPendingGcpPick();
 
@@ -2363,11 +2360,22 @@ void QgsGeorefShellWindow::releasePoint( const QgsPointXY &p )
         {
           const QgsCoordinateReferenceSystem destCrs =
             mParamsPanel ? mParamsPanel->destCrs() : QgsCoordinateReferenceSystem();
+          // The session stores a destination in the point's own CRS; a point
+          // loaded from a .points file may carry a different CRS than the
+          // panel target CRS, and storing target-CRS coordinates under it
+          // would corrupt the fit (F-S-app-georeferencer-01-01). Normalize
+          // the drag into the point's CRS instead.
+          const QVector<QgsGcpPoint> &sessionGcps = mGeorefSession.gcps();
+          const QgsCoordinateReferenceSystem storeCrs =
+            ( row >= 0 && row < sessionGcps.size()
+              && sessionGcps.at( row ).destinationPointCrs().isValid() )
+              ? sessionGcps.at( row ).destinationPointCrs()
+              : destCrs;
           const RsGeorefGcpDestination normalized =
             rsGeorefNormalizeGcpDestination(
               destPick,
               mDstRaster ? mDstRaster->crs() : QgsCoordinateReferenceSystem(),
-              destCrs,
+              storeCrs,
               QgsProject::instance() ? QgsProject::instance()->transformContext()
                                      : QgsCoordinateTransformContext() );
           if ( normalized.refuse )

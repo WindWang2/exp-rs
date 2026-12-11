@@ -76,6 +76,21 @@ void HistogramWidget::closeDataset()
         m_cachedSource.clear();
     }
     m_bandCache.clear();
+    clearBandData();
+}
+
+void HistogramWidget::clearBandData()
+{
+    m_singleBandData = BandData();
+    m_redData = BandData();
+    m_greenData = BandData();
+    m_blueData = BandData();
+    // Cutoffs and piecewise points describe the old band's physical range; the
+    // async scan re-anchors them from the new BandData when it lands.
+    m_blackCutoff = 0.0;
+    m_whiteCutoff = 255.0;
+    m_gamma = 1.0;
+    resetPiecewisePoints();
 }
 
 bool HistogramWidget::isActiveRequest( uint64_t reqId ) const
@@ -93,6 +108,9 @@ void HistogramWidget::setRasterLayer( QgsRasterLayer *layer )
     m_rasterLayerId = layer ? layer->id() : QString();
     m_bandCache.clear();
     m_scanError.clear();
+    // A newly bound layer must never inherit the previous layer's histogram
+    // under its own title; the async scan repopulates BandData when it lands.
+    clearBandData();
     setAccessibleName( QString() );
     if ( m_rasterLayer )
     {
@@ -103,13 +121,6 @@ void HistogramWidget::setRasterLayer( QgsRasterLayer *layer )
             m_blueBand = 3;
         }
         computeHistograms();
-    }
-    else
-    {
-        m_singleBandData.valid = false;
-        m_redData.valid = false;
-        m_greenData.valid = false;
-        m_blueData.valid = false;
     }
     update();
 }
@@ -547,6 +558,17 @@ void HistogramWidget::paintEvent( QPaintEvent * )
     }
 
     drawStats( painter, statsRect );
+
+    if ( !m_scanError.isEmpty() )
+    {
+        // A failed scan must never hide behind data from a previous band that
+        // is still on screen (e.g. setBand() to a band GDAL cannot read).
+        const QRect errRect( chartRect.left() + 4, chartRect.bottom() - 24,
+                             chartRect.width() - 8, 20 );
+        painter.fillRect( errRect, QColor( 28, 28, 30, 230 ) );
+        painter.setPen( QColor( 224, 96, 96 ) );
+        painter.drawText( errRect, Qt::AlignLeft | Qt::AlignVCenter, m_scanError );
+    }
 }
 
 void HistogramWidget::drawChart( QPainter &painter, const QRect &chartRect )

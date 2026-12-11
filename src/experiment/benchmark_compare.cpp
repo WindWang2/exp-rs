@@ -45,6 +45,12 @@ QJsonObject BenchmarkComparison::toJson() const
 QJsonObject BenchmarkSeedSummary::toJson() const
 {
     QJsonObject json;
+    json.insert( QStringLiteral( "benchmark_id" ), benchmarkId );
+    json.insert( QStringLiteral( "benchmark_version" ), qint64( benchmarkVersion ) );
+    if ( !definitionDigest.isEmpty() )
+        json.insert( QStringLiteral( "definition_digest" ), definitionDigest );
+    json.insert( QStringLiteral( "dataset_version_id" ), datasetVersionId );
+    json.insert( QStringLiteral( "split_manifest_id" ), splitManifestId );
     json.insert( QStringLiteral( "metric" ), metricName );
     json.insert( QStringLiteral( "scope" ), scope );
     json.insert( QStringLiteral( "mean" ), mean );
@@ -131,10 +137,24 @@ QVector<BenchmarkSeedSummary> summarizeAcrossSeeds( const QVector<BenchmarkResul
         {
             if ( !metricNames.isEmpty() && !metricNames.contains( metric.name ) )
                 continue;
+            // Bucket by the full population identity: averaging two runs of
+            // different benchmark versions or different dataset/split pins
+            // produced a meaningless "seed summary"
+            // (F-S-experiment-01-02 / header contract).
             const QString key =
-                metric.name + QLatin1Char( '\x1f' ) + metric.scope + QLatin1Char( '\x1f' ) +
-                metric.classCode;
+                result.benchmarkId() + QLatin1Char( '\x1f' )
+                + QString::number( result.benchmarkVersion() ) + QLatin1Char( '\x1f' )
+                + result.definitionDigest() + QLatin1Char( '\x1f' )
+                + result.datasetVersionId() + QLatin1Char( '\x1f' )
+                + result.splitManifestId() + QLatin1Char( '\x1f' ) + metric.name
+                + QLatin1Char( '\x1f' ) + metric.scope + QLatin1Char( '\x1f' )
+                + metric.classCode;
             BenchmarkSeedSummary &summary = buckets[key];
+            summary.benchmarkId = result.benchmarkId();
+            summary.benchmarkVersion = result.benchmarkVersion();
+            summary.definitionDigest = result.definitionDigest();
+            summary.datasetVersionId = result.datasetVersionId();
+            summary.splitManifestId = result.splitManifestId();
             summary.metricName = metric.name;
             summary.scope = metric.scope;
             summary.classCode = metric.classCode;
@@ -177,6 +197,16 @@ QVector<BenchmarkSeedSummary> summarizeAcrossSeeds( const QVector<BenchmarkResul
     // determinism promise this sort exists to make.
     std::sort( out.begin(), out.end(),
                []( const BenchmarkSeedSummary &a, const BenchmarkSeedSummary &b ) {
+                   if ( a.benchmarkId != b.benchmarkId )
+                       return a.benchmarkId < b.benchmarkId;
+                   if ( a.benchmarkVersion != b.benchmarkVersion )
+                       return a.benchmarkVersion < b.benchmarkVersion;
+                   if ( a.definitionDigest != b.definitionDigest )
+                       return a.definitionDigest < b.definitionDigest;
+                   if ( a.datasetVersionId != b.datasetVersionId )
+                       return a.datasetVersionId < b.datasetVersionId;
+                   if ( a.splitManifestId != b.splitManifestId )
+                       return a.splitManifestId < b.splitManifestId;
                    if ( a.metricName != b.metricName )
                        return a.metricName < b.metricName;
                    if ( a.scope != b.scope )

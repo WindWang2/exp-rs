@@ -32,6 +32,10 @@ class RsEditSession;
 struct RsRoiBandStats
 {
     int band = 1;
+    /// Pixels of this band that carried data inside the ROI (0 cannot occur in
+    /// an ok result: such a band fails the preview closed instead of being
+    /// reported as a zero-valued statistic).
+    qlonglong validPixelCount = 0;
     double min = 0.0;
     double max = 0.0;
     double mean = 0.0;

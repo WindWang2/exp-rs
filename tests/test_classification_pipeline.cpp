@@ -1005,21 +1005,26 @@ TEST_CASE(
   "Cross-validation: kFold supports small sample count per class and KMeans cluster remap (#413)",
   "[classify][cv][kmeans]" )
 {
-  cv::Mat X( 9, 3, CV_32F );
-  cv::Mat y( 9, 1, CV_32S );
+  cv::Mat X( 15, 3, CV_32F );
+  cv::Mat y( 15, 1, CV_32S );
 
-  // 3 samples per class for 3 classes (total 9 samples), testing 5-fold CV
-  for ( int i = 0; i < 3; ++i )
+  // 6, 6 and 3 samples for 3 classes (total 15 samples), testing 5-fold CV:
+  // the 3-sample class is below k and therefore train-only (header contract),
+  // while the two larger classes still supply every fold's test half.
+  const int perClass[3] = { 6, 6, 3 };
+  const float region[3][3] = { { 200.0f, 20.0f, 20.0f },
+                               { 20.0f, 200.0f, 20.0f },
+                               { 20.0f, 20.0f, 200.0f } };
+  int row = 0;
+  for ( int ci = 0; ci < 3; ++ci )
   {
-    // Class 10 (distinct region 0)
-    X.at<float>( i, 0 ) = 200.0f; X.at<float>( i, 1 ) = 20.0f; X.at<float>( i, 2 ) = 20.0f;
-    y.at<int>( i, 0 ) = 10;
-    // Class 20 (distinct region 1)
-    X.at<float>( i + 3, 0 ) = 20.0f; X.at<float>( i + 3, 1 ) = 200.0f; X.at<float>( i + 3, 2 ) = 20.0f;
-    y.at<int>( i + 3, 0 ) = 20;
-    // Class 30 (distinct region 2)
-    X.at<float>( i + 6, 0 ) = 20.0f; X.at<float>( i + 6, 1 ) = 20.0f; X.at<float>( i + 6, 2 ) = 200.0f;
-    y.at<int>( i + 6, 0 ) = 30;
+    for ( int i = 0; i < perClass[ci]; ++i, ++row )
+    {
+      X.at<float>( row, 0 ) = region[ci][0];
+      X.at<float>( row, 1 ) = region[ci][1];
+      X.at<float>( row, 2 ) = region[ci][2];
+      y.at<int>( row, 0 ) = 10 * ( ci + 1 );
+    }
   }
 
   // 1. NormalBayes with small samples (< k=5) succeeds without "All folds failed"

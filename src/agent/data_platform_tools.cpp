@@ -1166,16 +1166,16 @@ QVector<SampleCatalogRow> loadCatalogRows( DatasetStore &store, const DatasetVer
             row.modality = prov.value( QStringLiteral( "modality" ) ).toString();
             row.year = prov.value( QStringLiteral( "year" ) ).toInt();
             row.quality = prov.value( QStringLiteral( "quality" ) ).toString();
-            const QVector<AnnotationRecord> tips =
-                store.annotationsOfSample( sample.sampleId(), /*limit=*/1 );
-            if ( !tips.isEmpty() )
+            const std::optional<AnnotationRecord> tip =
+                store.latestAnnotationTip( sample.sampleId() );
+            if ( tip )
             {
-                row.labelSource = tips.first().sourceType();
+                row.labelSource = tip->sourceType();
                 row.hasPseudoLabel =
-                    tips.first().sourceType() == AnnotationSourceType::Pseudo ||
-                    tips.first().sourceType() == AnnotationSourceType::Weak ||
-                    tips.first().sourceType() == AnnotationSourceType::ModelAssisted;
-                row.classCode = tips.first().classCode();
+                    tip->sourceType() == AnnotationSourceType::Pseudo ||
+                    tip->sourceType() == AnnotationSourceType::Weak ||
+                    tip->sourceType() == AnnotationSourceType::ModelAssisted;
+                row.classCode = tip->classCode();
             }
             row.crs = sample.crs();
             if ( digestCoverage )

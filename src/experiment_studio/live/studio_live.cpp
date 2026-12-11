@@ -210,8 +210,11 @@ bool qJsonToJsonCpp( const QJsonValue &value, int depth, Json::Value &out, QStri
         case QJsonValue::Double:
         {
             const double d = value.toDouble();
-            if ( d == std::floor( d ) && d >= 0.0
-                 && d <= static_cast<double>( std::numeric_limits<Json::Value::UInt64>::max() ) )
+            // (double)UINT64_MAX rounds UP to 2^64, so the old <= guard
+            // admitted exactly 2^64 and the cast was UB (R1-_longtail-P2-06).
+            // Compare against the exact power of two exclusively.
+            constexpr double kUInt64ExclusiveBound = 18446744073709551616.0; // 2^64
+            if ( d == std::floor( d ) && d >= 0.0 && d < kUInt64ExclusiveBound )
             {
                 // Integral values become unsigned ints: faultlab scenario
                 // fields (seeds, max_bytes) are validated as unsigned.

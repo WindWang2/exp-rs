@@ -407,7 +407,7 @@ sicnu::data::Result<DatasetStore::SampleCursorPage> DatasetStore::samplesPageCur
         const auto decoded = sicnu::data::QueryCursor::decode( cursor );
         if ( !decoded )
             return Result::failure( decoded.diagnostics() );
-        const QStringList parts = decoded.value();
+        const QStringList &parts = decoded.value();
         if ( parts.size() != 3 || parts.first() != versionId.toString() )
             return Result::failure( storeDiag(
                 QStringLiteral( "dataset.cursor_mismatch" ),
@@ -885,6 +885,41 @@ QVector<AnnotationRecord> DatasetStore::annotationsOfSample( const QString &samp
         return {};
     }
     return tips;
+}
+
+std::optional<AnnotationRecord> DatasetStore::latestAnnotationTip( const QString &sampleId,
+                                                                   QString *scanError ) const
+{
+    QReadLocker lifecycleGuard( &m_lifecycle ); // R15-B (#1449): no close() under a live call
+    if ( !m_impl )
+    {
+        noteScanError( scanError, QStringLiteral( "store is not open" ) );
+        return std::nullopt;
+    }
+    QMutexLocker lock( &m_impl->mutex );
+    // A sample may carry several annotation chains; "the current label" is the
+    // newest tip, not the first row of a revision-ascending scan (#2165).
+    StoreStmt stmt( m_impl->db, QStringLiteral(
+        "SELECT json FROM annotations AS a WHERE target_sample_id=? AND revision ="
+        " (SELECT MAX(revision) FROM annotations AS b WHERE b.annotation_id = a.annotation_id)"
+        " ORDER BY created_ms DESC, annotation_id DESC LIMIT 1" ) );
+    if ( !stmt )
+    {
+        noteScanError( scanError, stmt.error( m_impl->db ) );
+        return std::nullopt;
+    }
+    stmt.bind( 1, sampleId );
+    if ( !stmt.stepRow() )
+    {
+        // A scan that ended on an ERROR is not "no labels".
+        if ( stmt.stepFailed() )
+            noteScanError( scanError, stmt.error( m_impl->db ) );
+        return std::nullopt;
+    }
+    const auto record = AnnotationRecord::fromJson( textToJson( stmt.text( 0 ) ) );
+    if ( !record )
+        return std::nullopt;
+    return record.value();
 }
 
 } // namespace sicnu::dataset

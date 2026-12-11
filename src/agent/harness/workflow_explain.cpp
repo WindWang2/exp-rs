@@ -214,7 +214,11 @@ Json::Value explainDecisionChain( const ExplainRequest &request )
     causesJson.append( cause );
   }
   out["causes"] = causesJson;
-  out["truncated"] = totalCauses > kept || !truncatedKeys.empty();
+  // R1-agent-P2-14: compare against the number actually appended, not the
+  // loop's post-increment `kept` (which counts the cause that was dropped and
+  // hid truncation when total == kMaxCauses + 1).
+  out["truncated"] =
+    totalCauses > static_cast<int>( causesJson.size() ) || !truncatedKeys.empty();
   if ( !truncatedKeys.empty() )
     out["truncated_keys"] = truncatedKeys;
 

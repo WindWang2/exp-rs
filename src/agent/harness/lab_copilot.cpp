@@ -98,7 +98,7 @@ AutonomyPolicy labAutonomyPolicy( const Json::Value &input, const std::string &l
   if ( !labId.empty() )
   {
     const Json::Value spec = LabSpecCatalog::instance().lab( labId );
-    const Json::Value &block = spec.get( "autonomy", Json::Value() );
+    const Json::Value block = spec.get( "autonomy", Json::Value() );
     if ( block.isObject() )
     {
       const AutonomyPolicyParseResult parsed = parseAutonomyPolicy( block );
@@ -106,7 +106,7 @@ AutonomyPolicy labAutonomyPolicy( const Json::Value &input, const std::string &l
         layers.emplace_back( AutonomyPolicyLayer{ policy_sources::kLabspec, parsed.policy } );
     }
   }
-  const Json::Value &session = input.get( "autonomy", Json::Value() );
+  const Json::Value session = input.get( "autonomy", Json::Value() );
   if ( session.isObject() && teacherCredentialValid( input ) )
   {
     const AutonomyPolicyParseResult parsed = parseAutonomyPolicy( session );
@@ -503,11 +503,18 @@ Json::Value labAsk( const Json::Value &input )
   // role:"teacher" without the host-injected credential is stripped to
   // student. Teacher/admin claims require the same credential gate as
   // lab_reference.
-  std::string role = normalizeLabRole( input.get( "role", "" ).asString() );
+  // R1-agent-P2-12: both fields come from model-composed tool arguments;
+  // gate their type so a non-string value reads as absent instead of
+  // throwing Json::LogicError past the tool boundary.
+  const Json::Value roleValue = input.get( "role", Json::Value() );
+  std::string role =
+    normalizeLabRole( roleValue.isString() ? roleValue.asString() : std::string() );
   if ( labRoleMayUseTeacherSurfaces( role ) && !teacherCredentialValid( input ) )
     role = "student";
 
-  const std::string message = input.get( "message", "" ).asString();
+  const Json::Value messageValue = input.get( "message", Json::Value() );
+  const std::string message =
+    messageValue.isString() ? messageValue.asString() : std::string();
 
   const LabIntentClassification classification = classifyLabIntent( message );
   std::string intent = classification.intent;
@@ -570,7 +577,11 @@ Json::Value labAsk( const Json::Value &input )
 
 Json::Value labReference( const Json::Value &input )
 {
-  const std::string role = normalizeLabRole( input.get( "role", "" ).asString() );
+  // R1-agent-P2-12: role is model-supplied; a non-string value reads as
+  // absent (student) instead of throwing out of the tool.
+  const Json::Value roleValue = input.get( "role", Json::Value() );
+  const std::string role =
+    normalizeLabRole( roleValue.isString() ? roleValue.asString() : std::string() );
   const std::string kind = input.get( "kind", "" ).isString() ? input.get( "kind", "" ).asString() : "";
   const std::string labId = input.get( "lab_id", "" ).isString() ? input.get( "lab_id", "" ).asString() : "";
   // Two locks: the session role AND the host-injected credential. Either

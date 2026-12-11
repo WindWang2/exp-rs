@@ -279,6 +279,12 @@ class DatasetStore
     QVector<AnnotationRecord> annotationsOfSample( const QString &sampleId,
                                                    qint64 limit = 1000,
         QString *scanError = nullptr ) const;
+    /// Newest tip annotation among all chains targeting one sample
+    /// (created_ms descending, annotation_id as the deterministic tie-break).
+    /// Callers wanting "the current label" must use this: annotationsOfSample
+    /// is revision-ascending, so limit=1 returns the OLDEST chain tip.
+    std::optional<AnnotationRecord> latestAnnotationTip( const QString &sampleId,
+                                                          QString *scanError = nullptr ) const;
 
     // --- split manifests & leakage reports (goal §18/§19) -----------------------
     /// Persists a split manifest as platform content. split.h's contract —

@@ -62,6 +62,12 @@ sicnu::data::Result<void> PatchGeneratorConfig::validate() const
     if ( ( strategy == PatchStrategy::Random || strategy == PatchStrategy::Stratified ) &&
          randomCount <= 0 )
         return fail( QStringLiteral( "random strategies require randomCount > 0" ) );
+    if ( ( strategy == PatchStrategy::Random || strategy == PatchStrategy::Stratified ) &&
+         randomCount > kDefaultMaxBatchPatches )
+        return fail( QStringLiteral( "random strategies generate %1 patches, exceeding the "
+                                     "memory limit of %2" )
+                         .arg( randomCount )
+                         .arg( kDefaultMaxBatchPatches ) );
     if ( noDataMode == NoDataMode::MinValidFraction || noDataMode == NoDataMode::MaxNoDataFraction )
     {
         // NaN compares false against BOTH bounds, so it slipped through and
@@ -106,7 +112,11 @@ sicnu::data::Result<PatchGeneratorConfig> PatchGeneratorConfig::fromJson( const 
     config.windowHeight = json.value( QStringLiteral( "window_height" ) ).toInteger( 256 );
     config.strideX = json.value( QStringLiteral( "stride_x" ) ).toInteger( 256 );
     config.strideY = json.value( QStringLiteral( "stride_y" ) ).toInteger( 256 );
-    config.randomCount = json.value( QStringLiteral( "random_count" ) ).toInt( 100 );
+    // Same memory bound as the grid strategies (F-S-dataset-04-09, #2165);
+    // validate() refuses anything above it, and the clamp keeps a hostile
+    // document from materialising the vector before that refusal.
+    config.randomCount = qBound( 1, json.value( QStringLiteral( "random_count" ) ).toInt( 100 ),
+                                 int( kDefaultMaxBatchPatches ) );
     config.seed = quint64( qMax<qint64>( 0, json.value( QStringLiteral( "seed" ) ).toInteger() ) );
     const auto border =
         borderPolicyFromString( json.value( QStringLiteral( "border_policy" ) ).toString() );
@@ -186,8 +196,14 @@ bool applyNoData( const PatchGeneratorConfig &config,
     switch ( config.noDataMode )
     {
         case NoDataMode::Drop:
-            patch.validityFlag = true;
-            return true;
+            // Drop means "keep only fully valid patches" (F-S-dataset-04-02,
+            // #2165). The reader is required at generate() entry; the
+            // defensive null check must not resurrect the fail-open branch.
+            if ( !reader )
+                return false;
+            patch.validFraction = reader( patch.window );
+            patch.validityFlag = patch.validFraction >= 1.0;
+            return patch.validityFlag;
         case NoDataMode::KeepWithFlag:
             if ( reader )
                 patch.validFraction = reader( patch.window );
@@ -197,7 +213,7 @@ bool applyNoData( const PatchGeneratorConfig &config,
         case NoDataMode::MinValidFraction:
         {
             if ( !reader )
-                return true; // no reader: cannot evaluate; spec kept, unflagged
+                return false; // entry-refused; never keep an unevaluated patch unflagged
             patch.validFraction = reader( patch.window );
             patch.validityFlag = patch.validFraction >= config.noDataThreshold;
             return patch.validityFlag;
@@ -208,7 +224,7 @@ bool applyNoData( const PatchGeneratorConfig &config,
             // validFraction is the VALID share, so the nodata share is
             // 1 - validFraction.
             if ( !reader )
-                return true;
+                return false;
             patch.validFraction = reader( patch.window );
             patch.validityFlag = ( 1.0 - patch.validFraction ) <= config.noDataThreshold;
             return patch.validityFlag;
@@ -258,6 +274,21 @@ sicnu::data::Result<QVector<GeneratedPatch>> PatchGenerator::generate(
         return Result::failure( Diagnostic{ QStringLiteral( "dataset.patch_config_invalid" ),
                                             QStringLiteral( "anchor strategies require anchors" ),
                                             DiagnosticSeverity::Error } );
+    }
+    // NoData policies that decide per patch are meaningless without the
+    // fraction source: the old code kept every patch and marked it valid
+    // (F-S-dataset-04-01, #2165). Refuse at entry instead of emitting specs
+    // whose nodata fields claim an evaluation that never happened.
+    if ( ( config.noDataMode == NoDataMode::Drop
+           || config.noDataMode == NoDataMode::MinValidFraction
+           || config.noDataMode == NoDataMode::MaxNoDataFraction )
+         && !validFractionReader )
+    {
+        return Result::failure( Diagnostic{
+            QStringLiteral( "dataset.patch_config_invalid" ),
+            QStringLiteral( "NoData mode '%1' requires a valid-fraction reader" )
+                .arg( noDataModeToString( config.noDataMode ) ),
+            DiagnosticSeverity::Error } );
     }
 
     // BorderPolicy::Drop on extents smaller than window produces 0 patches

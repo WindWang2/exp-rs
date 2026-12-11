@@ -346,7 +346,7 @@ export class McpBridge {
     // leaked every secret the host happened to carry (API keys, tokens,
     // credentials) into a process the model drives tool calls through.
     const envAllow =
-      /^(PATH|HOME|USER|LOGNAME|SHELL|LANG|LANGUAGE|LC_[A-Z_]+|TZ|TERM|TMPDIR|TEMP|TMP|XDG_[A-Z_]+|SICNU_[A-Z0-9_]+|QT_[A-Z0-9_]+)$/;
+      /^(PATH|HOME|USER|LOGNAME|SHELL|LANG|LANGUAGE|LC_[A-Z_]+|TZ|TERM|TMPDIR|TEMP|TMP|XDG_[A-Z_]+|SICNU_[A-Z0-9_]+|QT_[A-Z0-9_]+|SYSTEMROOT|SYSTEMDRIVE|WINDIR|COMSPEC|PATHEXT|PROCESSOR_ARCHITECTURE|NUMBER_OF_PROCESSORS|USERPROFILE|APPDATA|LOCALAPPDATA|PROGRAMDATA|PROGRAMFILES|PROGRAMFILES\(X86\)|COMMONPROGRAMFILES|ALLUSERSPROFILE|HOMEDRIVE|HOMEPATH|USERDOMAIN)$/;
     const childEnv: Record<string, string> = {};
     for (const [k, v] of Object.entries(process.env)) {
       if (v !== undefined && envAllow.test(k)) childEnv[k] = v;

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstring>
 
 #include <QCoreApplication>
 #include <QDir>
@@ -163,19 +164,44 @@ QString canonicalSubdatasetSpelling( const SubdatasetSpelling &spelling,
 
 /// Network-backed rasters (HTTP and cloud VSI). Local /vsimem/ and /vsizip/
 /// of files are remote-identity sources but must still GDALOpen locally.
+/// Container handlers (/vsizip/, /vsitar/, /vsigzip/, /vsirangecache/) are
+/// unwrapped first: GDAL resolves their inner path with the same VSI rules,
+/// so `/vsizip//vsicurl/https://…` is a network open even though its
+/// outermost prefix is local — the app-thread deferral and the offline gate
+/// must see it as one.
 bool isNetworkRasterSource( const QString &path )
 {
-  if ( path.startsWith( QLatin1String( "http://" ), Qt::CaseInsensitive ) ||
-       path.startsWith( QLatin1String( "https://" ), Qt::CaseInsensitive ) )
-    return true;
   static const char *const kNetworkVsi[] = {
     "/vsicurl/", "/vsicurl_streaming/", "/vsis3/", "/vsigs/", "/vsiaz/",
     "/vsiadls/", "/vsihdfs/", "/vsioss/", "/vsiswift/",
   };
-  for ( const char *prefix : kNetworkVsi )
+  static const char *const kWrapperVsi[] = {
+    "/vsizip/", "/vsitar/", "/vsigzip/", "/vsirangecache/",
+  };
+  QString current = path;
+  // Bounded unwrap: nested containers are legal, a cyclic spelling is not.
+  for ( int depth = 0; depth < 8; ++depth )
   {
-    if ( path.startsWith( QLatin1String( prefix ), Qt::CaseInsensitive ) )
+    if ( current.startsWith( QLatin1String( "http://" ), Qt::CaseInsensitive ) ||
+         current.startsWith( QLatin1String( "https://" ), Qt::CaseInsensitive ) )
       return true;
+    for ( const char *prefix : kNetworkVsi )
+    {
+      if ( current.startsWith( QLatin1String( prefix ), Qt::CaseInsensitive ) )
+        return true;
+    }
+    bool unwrapped = false;
+    for ( const char *prefix : kWrapperVsi )
+    {
+      if ( current.startsWith( QLatin1String( prefix ), Qt::CaseInsensitive ) )
+      {
+        current = current.mid( static_cast<int>( std::strlen( prefix ) ) );
+        unwrapped = true;
+        break;
+      }
+    }
+    if ( !unwrapped )
+      return false;
   }
   return false;
 }
@@ -324,8 +350,12 @@ Result<internal::ResolvedSource> GdalRasterSourceProvider::resolve(
 
   // Offline gate (goal D7): refuse network sources with a typed diagnostic
   // instead of letting GDAL probe them (the deny config also makes any open
-  // that slips through fail fast — see offline_gate.cpp).
-  if ( remote && offline::enabled() && offline::isRemoteTarget( normalizedPath ) )
+  // that slips through fail fast — see offline_gate.cpp). offline::
+  // isRemoteTarget only classifies the outermost prefix, so a container
+  // spelling (/vsizip//vsicurl/…) must be judged by the unwrapped form too.
+  if ( remote && offline::enabled() &&
+       ( offline::isRemoteTarget( normalizedPath ) ||
+         isNetworkRasterSource( normalizedPath ) ) )
   {
     resolved.state = AssetState::Missing;
     resolved.capabilities = AssetCapability::Relocatable;

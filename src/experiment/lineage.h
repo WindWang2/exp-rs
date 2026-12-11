@@ -57,6 +57,10 @@ struct LineageQueryResult
     QVector<LineageNode> nodes;       // visited nodes, start node excluded
     QVector<LineageEdgeRecord> edges; // traversed edges
     bool budgetExhausted = false;     ///< node budget hit (result is a prefix)
+    /// True when an existence resolver was wired for this traversal. False
+    /// means every dangling flag below is "not checked", not "alive"
+    /// (F-S-experiment-07-05); toJson() states the gap explicitly.
+    bool existenceChecked = true;
     /// The experiment-side edge feed behind the graph was page-truncated
     /// (#1333 item 9): the traversal ran over a PREFIX of the store's
     /// lineage, so "absent" is weaker than usual.

@@ -894,6 +894,13 @@ TEST_CASE( "clean split yields a clean report with checks named",
             i % 2 == 0 ? SplitRole::Train : SplitRole::Test );
         sample.input.minX = i * 1000.0;
         sample.input.maxX = sample.input.minX + 5.0;
+        // Evidence-backed clean report (#2165): unique digests/scenes and
+        // window sizes let the corresponding checks actually run. Without
+        // evidence the audit now declines to claim those checks at all.
+        sample.contentDigest = QStringLiteral( "clean-digest-%1" ).arg( i );
+        sample.sceneId = QStringLiteral( "clean-scene-%1" ).arg( i );
+        sample.windowWidth = 5.0;
+        sample.windowHeight = 5.0;
         samples.append( sample );
     }
     const auto report =

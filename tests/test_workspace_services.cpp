@@ -164,9 +164,19 @@ TEST_CASE( "relinkAsset checks the stored fingerprint only when asked", "[worksp
     QTemporaryDir dir;
     const QString moved = QDir( dir.path() ).filePath( QStringLiteral( "fp-moved.tif" ) );
     REQUIRE( QFile::copy( original, moved ) );
-    // Empty stored fingerprint does not block, even with verification on.
+    // #2165: verification without a stored baseline is fail-closed. It used
+    // to skip the check and relocate anyway, reporting success for a
+    // comparison that never happened.
     QVector<sicnu::data::Diagnostic> emptyDiags;
-    REQUIRE( fx.relink.relinkAsset( assetId, moved, &emptyDiags, true ) );
+    REQUIRE_FALSE( fx.relink.relinkAsset( assetId, moved, &emptyDiags, true ) );
+    bool sawUnavailable = false;
+    for ( const sicnu::data::Diagnostic &d : emptyDiags )
+        sawUnavailable |= d.code == QLatin1String( "relink.fingerprint_unavailable" );
+    REQUIRE( sawUnavailable );
+    REQUIRE( fx.manager.asset( registered.assetId )->source().canonicalSource == original );
+
+    // Verification off still allows the relocation.
+    REQUIRE( fx.relink.relinkAsset( assetId, moved, nullptr, false ) );
 
     const QString stored = WorkspaceService::contentFingerprint( moved );
     REQUIRE( stored.size() == 64 );
@@ -398,6 +408,97 @@ TEST_CASE( "ReproBundleExporter writes manifest with mode-dependent content", "[
                  .value( QLatin1String( "contentFingerprint" ) ).toString().size() == 64 );
 }
 
+TEST_CASE( "ReproBundleExporter re-hashes local bytes instead of trusting a stale mirror "
+           "[F-S-data-05-01]",
+           "[workspace][bundle]" )
+{
+    Fixture fx;
+    QTemporaryDir dir;
+    const QString source = makeRaster( QStringLiteral( "bundle-stale-src.tif" ), true, 7.0f );
+    const QString raster = dir.filePath( QStringLiteral( "bundle-stale.tif" ) );
+    REQUIRE( QFile::copy( source, raster ) );
+
+    const RegisterResult registered = registerFile( fx.manager, raster );
+    REQUIRE( !registered.assetId.isNull() );
+    fx.service.mirrorAllAssets();
+
+    const QString stale = WorkspaceService::contentFingerprint( raster );
+    REQUIRE( stale.size() == 64 );
+    REQUIRE( fx.service.noteAssetVerified( registered.assetId.toString(), stale,
+                                           QFileInfo( raster ).size(),
+                                           QFileInfo( raster ).lastModified().toMSecsSinceEpoch() ) );
+
+    // Rewrite the source out of band: the governance mirror still holds the
+    // pre-rewrite digest, but MetadataOnly promises the LOCAL bytes.
+    {
+        QFile file( raster );
+        REQUIRE( file.open( QIODevice::Append ) );
+        file.write( "rewritten-out-of-band" );
+    }
+    const QString fresh = WorkspaceService::contentFingerprint( raster );
+    REQUIRE( fresh != stale );
+
+    ReproBundleOptions options;
+    options.outputDir = dir.filePath( QStringLiteral( "bundle-stale" ) );
+    options.mode = ReproBundleOptions::Mode::MetadataOnly;
+    const ReproBundleReport report =
+        ReproBundleExporter( fx.manager, fx.service ).exportBundle( options );
+    REQUIRE( report.ok );
+
+    QFile inputs( QDir( options.outputDir ).filePath( QStringLiteral( "inputs.json" ) ) );
+    REQUIRE( inputs.open( QIODevice::ReadOnly ) );
+    const QJsonObject inputsJson = QJsonDocument::fromJson( inputs.readAll() ).object();
+    CHECK( inputsJson.value( QLatin1String( "inputs" ) ).toArray().first().toObject()
+               .value( QLatin1String( "contentFingerprint" ) ).toString() == fresh );
+}
+
+TEST_CASE( "Smart collections reject predicates the query vocabulary cannot express "
+           "[F-S-data-05-02]",
+           "[workspace][smart]" )
+{
+    Fixture fx;
+    for ( int i = 0; i < 3; ++i )
+    {
+        GovernedAsset asset;
+        asset.assetId = sicnu::data::AssetId::generate().toString();
+        asset.canonicalSource = QStringLiteral( "/data/smart-%1.tif" ).arg( i );
+        asset.kind = QStringLiteral( "raster" );
+        asset.state = QStringLiteral( "Ready" );
+        asset.displayName = QStringLiteral( "smart-%1" ).arg( i );
+        asset.sensor = QStringLiteral( "MS" );
+        REQUIRE( fx.service.store().upsertAsset( asset ).operator bool() );
+    }
+
+    SmartPredicate unknownField;
+    unknownField.field = QStringLiteral( "format" );
+    unknownField.op = QStringLiteral( "eq" );
+    unknownField.value = QStringLiteral( "tif" );
+    const SmartCollectionId unknownId =
+        fx.service.createSmartCollection( QStringLiteral( "unknown-field" ), { unknownField } );
+    REQUIRE( !unknownId.isNull() );
+    // Pre-fix the predicate was silently dropped and the whole library came
+    // back as the "match".
+    CHECK( fx.service.evaluateSmartCollection( unknownId.toString() ).total == 0 );
+
+    SmartPredicate unsupportedOp;
+    unsupportedOp.field = QStringLiteral( "sensor" );
+    unsupportedOp.op = QStringLiteral( "contains" );
+    unsupportedOp.value = QStringLiteral( "M" );
+    const SmartCollectionId opId =
+        fx.service.createSmartCollection( QStringLiteral( "unsupported-op" ), { unsupportedOp } );
+    REQUIRE( !opId.isNull() );
+    CHECK( fx.service.evaluateSmartCollection( opId.toString() ).total == 0 );
+
+    SmartPredicate expressible;
+    expressible.field = QStringLiteral( "kind" );
+    expressible.op = QStringLiteral( "eq" );
+    expressible.value = QStringLiteral( "raster" );
+    const SmartCollectionId goodId =
+        fx.service.createSmartCollection( QStringLiteral( "expressible" ), { expressible } );
+    REQUIRE( !goodId.isNull() );
+    CHECK( fx.service.evaluateSmartCollection( goodId.toString() ).total == 3 );
+}
+
 TEST_CASE( "SnapshotService snapshots project metadata and prunes old copies", "[workspace][snapshot]" )
 {
     Fixture fx;
@@ -520,6 +621,79 @@ TEST_CASE( "CleanupService protects referenced rows and removes orphans only", "
     REQUIRE( plan.candidates.first().code == QLatin1String( "cleanup.orphan_row" ) );
     REQUIRE( plan.execute( fx.service ) == 1 );
     REQUIRE_FALSE( fx.service.store().assetById( QStringLiteral( "orphan-1" ) ).has_value() );
+}
+
+TEST_CASE( "CleanupService re-checks the payload before dropping a planned orphan "
+           "[F-S-data-05-03]",
+           "[workspace][cleanup]" )
+{
+    Fixture fx;
+    QTemporaryDir dir;
+    const QString restored = dir.filePath( QStringLiteral( "restored.tif" ) );
+
+    GovernedAsset row;
+    row.assetId = QStringLiteral( "restored-1" );
+    row.canonicalSource = restored;
+    row.kind = QStringLiteral( "raster" );
+    row.state = QStringLiteral( "Ready" );
+    row.displayName = QStringLiteral( "restored" );
+    REQUIRE( fx.service.store().upsertAsset( row ).operator bool() );
+
+    CleanupReport plan = fx.cleanup.plan();
+    REQUIRE( plan.candidates.size() == 1 );
+    REQUIRE( plan.candidates.first().code == QLatin1String( "cleanup.orphan_row" ) );
+
+    // The source comes back between plan() and execute(): the planned row is
+    // no longer an orphan and must survive (plan/execute equivalence).
+    {
+        QFile file( restored );
+        REQUIRE( file.open( QIODevice::WriteOnly ) );
+        file.write( "restored" );
+    }
+    CHECK( plan.execute( fx.service ) == 0 );
+    CHECK( fx.service.store().assetById( QStringLiteral( "restored-1" ) ).has_value() );
+}
+
+TEST_CASE( "WorkspaceValidator fails honest when no fingerprint baseline exists "
+           "[F-S-data-05-06]",
+           "[workspace][validator]" )
+{
+    Fixture fx;
+    const QString raster = makeRaster( QStringLiteral( "validate-nobase.tif" ), true, 7.0f );
+    REQUIRE( !registerFile( fx.manager, raster ).assetId.isNull() );
+    fx.service.mirrorAllAssets();
+
+    ValidationOptions options;
+    options.verifyFingerprints = true;
+    const ValidationReport report = fx.validator.validateProject( options );
+
+    bool sawUnavailable = false;
+    for ( const GovernanceDiagnostic &diagnostic : report.diagnostics )
+        sawUnavailable |= diagnostic.code == QLatin1String( "asset.fingerprint_unavailable" );
+    REQUIRE( sawUnavailable );
+}
+
+TEST_CASE( "CleanupService never plans remote locators as orphan rows [F-S-data-05-04]",
+           "[workspace][cleanup]" )
+{
+    Fixture fx;
+    // importRemote registers s3/gs/az locators that QFileInfo cannot stat;
+    // treating them as vanished local files deleted live catalog rows.
+    for ( const QString &locator : { QStringLiteral( "s3://bucket/img.tif" ),
+                                     QStringLiteral( "gs://bucket/img.tif" ),
+                                     QStringLiteral( "az://container/img.tif" ) } )
+    {
+        GovernedAsset remote;
+        remote.assetId = sicnu::data::AssetId::generate().toString();
+        remote.canonicalSource = locator;
+        remote.kind = QStringLiteral( "raster" );
+        remote.state = QStringLiteral( "Ready" );
+        remote.displayName = locator;
+        REQUIRE( fx.service.store().upsertAsset( remote ).operator bool() );
+    }
+
+    const CleanupReport plan = fx.cleanup.plan();
+    CHECK( plan.candidates.isEmpty() );
 }
 
 TEST_CASE( "Workspace transactions undo and redo governance mutations", "[workspace][transactions]" )

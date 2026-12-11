@@ -31,7 +31,10 @@ struct ValidationReport
 {
     QVector<GovernanceDiagnostic> diagnostics;
     ValidationSummary summary;
-    bool ok() const { return summary.errors == 0; }
+    /// Set when validation stopped at maxDiagnostics: the report is a bounded
+    /// prefix and NOT a complete answer, so ok() must not claim health.
+    bool truncated = false;
+    bool ok() const { return summary.errors == 0 && !truncated; }
     QJsonObject toJson() const;
 };
 

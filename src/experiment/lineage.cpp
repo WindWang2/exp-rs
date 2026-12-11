@@ -66,6 +66,7 @@ LineageQueryResult traverse( const LineageNodeId &start, bool upstream,
                              int maxDepth, qint64 maxNodes )
 {
     LineageQueryResult result;
+    result.existenceChecked = static_cast<bool>( resolver );
     QHash<QString, int> depthOf;
     QVector<LineageNodeId> frontier{ start };
     depthOf.insert( start.key(), 0 );
@@ -228,6 +229,14 @@ QJsonObject LineageQueryResult::toJson() const
     }
     json.insert( QStringLiteral( "edges" ), edgeArray );
     json.insert( QStringLiteral( "budget_exhausted" ), budgetExhausted );
+    if ( !existenceChecked )
+    {
+        // Additive (golden JSON stays stable for checked traversals): make
+        // the "dangling flags are unverified" state impossible to misread.
+        json.insert( QStringLiteral( "existence_checked" ), false );
+        json.insert( QStringLiteral( "existence_note" ),
+                     QStringLiteral( "existence not checked: no resolver wired" ) );
+    }
     json.insert( QStringLiteral( "experiment_source_truncated" ), experimentSourceTruncated );
     if ( datasetSourceIncomplete ) // additive: key only present when true (golden JSON stable)
         json.insert( QStringLiteral( "dataset_source_incomplete" ), true );

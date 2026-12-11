@@ -15,7 +15,7 @@ constexpr const char *kDomains[] = {
 
 constexpr const char *kActions[] = {
   "inspect", "search", "register", "convert", "sample", "statistics",
-  "describe", "run", "preflight", "plan", "resume", "select",
+  "describe", "read", "run", "preflight", "plan", "resume", "select",
   "compose", "render", "repair", "verify", "execute",
   "recipe", "catalog", "mutate", "other",
 };

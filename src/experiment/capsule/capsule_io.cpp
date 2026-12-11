@@ -104,6 +104,17 @@ QJsonObject CapsuleExportReport::toJson() const
 Result<CapsuleExportReport> CapsuleIO::exportCapsule( const CapsuleDocument &doc,
                                                       const QString &path )
 {
+    // The content gate belongs on the EXPORT path, not only on validate():
+    // absolute paths and secret-shaped values used to reach a shareable file
+    // because the builder only portabilizes outputs (F-S-experiment-03-01).
+    const CapsuleValidation content = validate( doc );
+    if ( !content.ok )
+    {
+        QVector<Diagnostic> diagnostics;
+        for ( const auto &issue : content.issues )
+            diagnostics.append( failure( issue.code, issue.message ) );
+        return Result<CapsuleExportReport>::failure( diagnostics );
+    }
     if ( !doc.digestValid() )
     {
         return Result<CapsuleExportReport>::failure( failure(

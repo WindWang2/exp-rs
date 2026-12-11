@@ -7,6 +7,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QUuid>
 
 #include "platform/portable.h"
 
@@ -285,10 +286,18 @@ bool ArtifactObjectPool::recordExecution( const QString &fingerprintHex,
 
     // Every object record carries the execution metadata, so lookup can
     // assemble the set from any record; the declared record is the anchor.
+    // #2165: every claim registers a DISTINCT logical artifact (uuid — the
+    // ArtifactStore scheme for path-free artifacts). Reusing one logical key
+    // across claims made the store bump a version instead: old trash rows and
+    // the new live rows then shared one artifact_id, and evictToBytes' forget()
+    // is artifact-level — reaping the old version deleted the live row's
+    // metadata and shared digest object with it.
+    const QString claimId = QUuid::createUuid().toString( QUuid::WithoutBraces );
     for ( const PoolObject &object : execution.objects )
     {
         ArtifactRegistration reg;
-        reg.logicalKey = QStringLiteral( "cache/%1/%2" ).arg( fingerprintHex, object.originalPath );
+        reg.logicalKey = QStringLiteral( "cache/%1/%2/%3" )
+                             .arg( fingerprintHex, claimId, object.originalPath );
         reg.storagePath = object.poolPath;
         reg.kind = QStringLiteral( "cache_object" );
         reg.producerFingerprint = fingerprintHex;
@@ -404,6 +413,38 @@ bool ArtifactObjectPool::forgetExecution( const QString &fingerprintHex )
     const QVector<ArtifactRecord> records = m_store.byProducerFingerprint( fingerprintHex );
     for ( const ArtifactRecord &record : records )
         m_store.markTrash( record.artifactId );
+    return true;
+}
+
+bool ArtifactObjectPool::clear()
+{
+    if ( !m_enabled )
+        return false;
+    // A reset must not leave any record behind: lookupExecution reads the
+    // store directly, so a surviving row would re-serve a pre-reset
+    // execution. Remove the database (and its WAL sidecars) and the object
+    // tree, then recreate both empty.
+    m_store.close();
+    const QString dbPath = QDir( m_root ).filePath( QStringLiteral( "store.sqlite3" ) );
+    QFile::remove( dbPath + QStringLiteral( "-wal" ) );
+    QFile::remove( dbPath + QStringLiteral( "-shm" ) );
+    if ( QFile::exists( dbPath ) && !QFile::remove( dbPath ) )
+    {
+        m_enabled = false; // cannot prove the old records are gone
+        return false;
+    }
+    if ( !QDir( m_objectsDir ).removeRecursively() || !QDir().mkpath( m_objectsDir ) )
+    {
+        m_enabled = false;
+        return false;
+    }
+    QString error;
+    if ( !m_store.open( dbPath, &error ) )
+    {
+        m_enabled = false;
+        return false;
+    }
+    m_cachedTotalBytes = 0;
     return true;
 }
 

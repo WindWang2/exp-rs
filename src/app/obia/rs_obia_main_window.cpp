@@ -1991,15 +1991,44 @@ void RsObiaMainWindow::runHierarchyConsolidation()
     // Interactive-only map operation (no operator equivalent yet — see ADR
     // 0126 "remaining debt"); operates on session label maps, no raster I/O.
     auto consolidated = RsHierarchyClassConsolidator::consolidate( mHierarchy, levelClasses, mode );
-    if ( consolidated.contains( mClassifyLevel ) )
+
+    // This window stores and displays labels for the classify level only, so
+    // the consolidator's results for other levels have no consumer. The old
+    // code discarded them and still announced "updated across hierarchy
+    // levels", which was false (F-S-app-obia-01-02). Apply the classify-level
+    // map and report what actually changed.
+    const auto classifyIt = consolidated.constFind( mClassifyLevel );
+    const bool classifyChanged = classifyIt != consolidated.constEnd()
+                                 && classifyIt.value() != mSegmentLabels;
+    if ( classifyChanged )
     {
-        mSegmentLabels = consolidated[mClassifyLevel];
+        mSegmentLabels = classifyIt.value();
         updateSegmentTable();
         updateStatusLabel();
+    }
+
+    int otherLevelsWithLabels = 0;
+    for ( auto it = consolidated.constBegin(); it != consolidated.constEnd(); ++it )
+    {
+        if ( it.key() != mClassifyLevel && !it.value().isEmpty() )
+            ++otherLevelsWithLabels;
+    }
+
+    if ( !classifyChanged )
+    {
         QMessageBox::information(
             this, tr( "Hierarchy Consolidation" ),
-            tr( "Consolidation finished successfully. Class labels updated across hierarchy levels." ) );
+            otherLevelsWithLabels > 0
+                ? tr( "No visible change: consolidation produced labels for %1 other hierarchy level(s), but this window stores and displays labels for the classify level (L%2) only." )
+                      .arg( otherLevelsWithLabels )
+                      .arg( mClassifyLevel )
+                : tr( "No visible change: consolidation produced no new labels. Classify the active level first or choose another strategy." ) );
+        return;
     }
+
+    QMessageBox::information(
+        this, tr( "Hierarchy Consolidation" ),
+        tr( "Class labels updated at the classify level (L%1)." ).arg( mClassifyLevel ) );
 }
 
 void RsObiaMainWindow::onUncertaintySegmentDoubleClicked( int row, int )

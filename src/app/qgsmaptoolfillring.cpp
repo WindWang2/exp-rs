@@ -17,6 +17,7 @@
 #include "qgsmaptoolfillring.h"
 
 #include <limits>
+#include <memory>
 
 #include <QApplication>
 
@@ -169,7 +170,10 @@ void QgsMapToolFillRing::createFeature( const QgsGeometry &geometry, QgsFeatureI
       // don't set cadDockwidget in context because we don't want to be able to create geometries from this dialog
       // there is one modified and one created feature, so it's a mess of we start to digitize a relation feature geometry
       context.setVectorLayerTools( QgisApp::instance()->vectorLayerTools() );
-      QgsAttributeDialog *dialog = new QgsAttributeDialog( vlayer, &ft, false, nullptr, true, context );
+      // Owned locally: the dialog used to be parentless with no delete after
+      // exec(), leaking one dialog (and its child widgets) per fill (#1934).
+      std::unique_ptr<QgsAttributeDialog> dialog(
+        new QgsAttributeDialog( vlayer, &ft, false, nullptr, true, context ) );
       dialog->setMode( QgsAttributeEditorContext::AddFeatureMode );
       res = dialog->exec(); // will also add the feature
     }
@@ -243,7 +247,8 @@ void QgsMapToolFillRing::fillRingUnderPoint( const QgsPointXY &p )
   if ( FID_IS_NULL( fid ) )
   {
     emit messageEmitted( tr( "No ring found to fill." ), Qgis::MessageLevel::Critical );
-    vlayer->destroyEditCommand();
+    // No edit command was begun: destroyEditCommand() here ended and undid
+    // the last COMPLETED command instead (#2164).
     return;
   }
 

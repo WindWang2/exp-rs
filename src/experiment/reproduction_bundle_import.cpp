@@ -340,6 +340,21 @@ ReproductionBundleImportReport ReproductionBundleImporter::importRun(
         }
         run.setSeed( static_cast<quint64>( seedDouble ) );
     }
+    if ( runConfig->contains( QStringLiteral( "determinism" ) ) )
+    {
+        // Restoring only the note left every imported run at the default
+        // Strict grade (F-S-experiment-07-01): the recorded grade is evidence
+        // and must round-trip, or the import is refused.
+        const auto grade = dataset::determinismGradeFromString(
+            runConfig->value( QStringLiteral( "determinism" ) ).toString() );
+        if ( !grade )
+        {
+            report.warnings.append(
+                QStringLiteral( "run_config.json determinism grade is unknown — import refused" ) );
+            return report;
+        }
+        run.setDeterminism( *grade );
+    }
     if ( runConfig->contains( QStringLiteral( "determinism_note" ) ) )
         run.setDeterminismNote(
             runConfig->value( QStringLiteral( "determinism_note" ) ).toString() );
@@ -434,7 +449,7 @@ ReproductionBundleImportReport ReproductionBundleImporter::importRun(
     // 6. Duplicate-ingest guard: a run with this execution fingerprint may
     // already carry this bundle (idempotent re-import).
     const auto twinsLookup =
-        m_experimentStore->runIdsByExecutionFingerprint( computedFingerprint, 1 );
+        m_experimentStore->runIdsByExecutionFingerprint( computedFingerprint, 10 );
     if ( !twinsLookup )
     {
         report.warnings.append(
@@ -447,15 +462,79 @@ ReproductionBundleImportReport ReproductionBundleImporter::importRun(
     const QStringList &twins = twinsLookup.value();
     if ( !twins.isEmpty() )
     {
-        report.ok = true;
-        report.alreadyPresent = true;
-        report.runId = twins.first();
-        // R2 review (P3): echo the requested mode so a dry-run of an
-        // already-imported bundle does not report dryRun=false.
-        report.dryRun = options.dryRun;
-        report.warnings.append(
-            QStringLiteral( "bundle already imported as run %1" ).arg( twins.first() ) );
-        return report;
+        // Execution identity alone is not result identity
+        // (F-S-experiment-07-03): a rerun bundle shares the execution
+        // fingerprint but carries different metrics. Mark alreadyPresent only
+        // when a twin's recorded result fingerprint equals the bundle's;
+        // otherwise this is a genuinely different result and must install.
+        QString alreadyPresentRunId;
+        if ( report.resultFingerprint.isEmpty() )
+        {
+            report.warnings.append( QStringLiteral(
+                "run_config.json states no result_fingerprint; duplicate-ingest"
+                " identity cannot be compared, treating the bundle as idempotent" ) );
+            alreadyPresentRunId = twins.first();
+        }
+        else
+        {
+            // The bundle's restorable metrics are the comparison surface an
+            // imported twin actually carries: artifacts are not part of the
+            // bundle schema, so a twin's derived resultFingerprint() can
+            // legitimately differ from the bundle's full one
+            // (F-S-experiment-07-02/-03). Re-importing the SAME bundle must
+            // still be idempotent.
+            std::optional<MetricRecord> bundleMetric;
+            {
+                QStringList probeWarnings;
+                const auto metricsDoc =
+                    loadJson( dir, QStringLiteral( "metrics.json" ), &probeWarnings,
+                              verifiedDigests );
+                if ( metricsDoc && !metricsDoc->isEmpty() )
+                {
+                    QJsonObject probe = *metricsDoc;
+                    probe.insert( QStringLiteral( "run_id" ), QStringLiteral( "identity-probe" ) );
+                    const auto parsed = MetricRecord::fromJson( probe );
+                    if ( parsed )
+                        bundleMetric = parsed.value();
+                }
+            }
+            for ( const QString &twinId : twins )
+            {
+                const auto twin = m_experimentStore->runById( twinId );
+                if ( !twin )
+                    continue;
+                bool sameResult = twin->resultFingerprint() == report.resultFingerprint;
+                if ( !sameResult && bundleMetric )
+                {
+                    const auto twinMetric = m_experimentStore->metricRecordForRun( twinId );
+                    sameResult = twinMetric
+                                 && twinMetric->metrics == bundleMetric->metrics
+                                 && twinMetric->metricsSchemaVersion
+                                        == bundleMetric->metricsSchemaVersion;
+                }
+                if ( sameResult )
+                {
+                    alreadyPresentRunId = twinId;
+                    break;
+                }
+            }
+        }
+        if ( !alreadyPresentRunId.isEmpty() )
+        {
+            report.ok = true;
+            report.alreadyPresent = true;
+            report.runId = alreadyPresentRunId;
+            // R2 review (P3): echo the requested mode so a dry-run of an
+            // already-imported bundle does not report dryRun=false.
+            report.dryRun = options.dryRun;
+            report.warnings.append(
+                QStringLiteral( "bundle already imported as run %1" ).arg( alreadyPresentRunId ) );
+            return report;
+        }
+        report.warnings.append( QStringLiteral(
+            "same execution fingerprint as run(s) %1 but a different result"
+            " fingerprint; importing as a new run" )
+                                    .arg( twins.join( QStringLiteral( ", " ) ) ) );
     }
 
     // The empty target-experiment-id refusal lives at step 5 (before any
@@ -553,6 +632,22 @@ ReproductionBundleImportReport ReproductionBundleImporter::importRun(
         return report;
     }
     warnings.clear();
+
+    // The metrics row is installed beside the run; mirror it onto the run
+    // record too, or resultFingerprint() sees an empty result and every
+    // rerun looks identical (F-S-experiment-07-02). Artifact evidence is not
+    // in the bundle schema, so a residual fingerprint difference is declared
+    // here instead of silently pretending the result was fully restored.
+    if ( metricToInstall.has_value() )
+        run.setMetrics( metricToInstall->metrics );
+    if ( !report.resultFingerprint.isEmpty()
+         && run.resultFingerprint() != report.resultFingerprint )
+    {
+        report.warnings.append( QStringLiteral(
+            "bundle result_fingerprint does not match the restorable evidence"
+            " (artifact digests are not part of the bundle schema); the run"
+            " record carries the metrics-only fingerprint" ) );
+    }
 
     if ( options.dryRun )
     {

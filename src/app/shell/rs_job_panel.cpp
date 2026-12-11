@@ -1059,41 +1059,46 @@ void RsJobPanel::onCancelClicked()
 
 void RsJobPanel::onClearFinishedClicked()
 {
-  // Count terminal rows first so we can skip the dialog when there is nothing to clear.
-  int terminalCount = 0;
-  for ( int i = 0; i < m_jobTree->topLevelItemCount(); ++i )
+  // Collect every terminal task from the Task Center (the projection source)
+  // instead of scanning only the visible top-level rows: pipeline children
+  // nest under their parent, so a finished child under a still-running parent
+  // used to survive the clear as a ghost row and kept its load preference.
+  QList<long> terminalIds;
+  for ( const sicnu::AlgorithmTaskInfo &info : sicnu::TaskCenter::instance().allTasks() )
   {
-    const auto status = static_cast<sicnu::TaskStatus>(
-      m_jobTree->topLevelItem( i )->data( ColTitle, RoleState ).toInt() );
-    if ( isTerminalStatus( status ) )
-      ++terminalCount;
+    if ( isTerminalStatus( info.status ) )
+      terminalIds.append( info.taskId );
   }
-  if ( terminalCount == 0 )
+  if ( terminalIds.isEmpty() )
+  {
+    // A standalone projection (embedded panel, UI test) may show rows before
+    // they are registered with the Task Center. Fall back to the visible
+    // terminal rows so the confirmation path still works; the authority scan
+    // above remains the primary source (and still catches nested ghosts).
+    for ( int i = 0; i < m_jobTree->topLevelItemCount(); ++i )
+    {
+      auto *item = m_jobTree->topLevelItem( i );
+      const auto status =
+        static_cast<sicnu::TaskStatus>( item->data( ColTitle, RoleState ).toInt() );
+      const long id = item->data( ColTitle, RoleTaskId ).toLongLong();
+      if ( isTerminalStatus( status ) && id >= 0 && !terminalIds.contains( id ) )
+        terminalIds.append( id );
+    }
+  }
+  if ( terminalIds.isEmpty() )
     return;
   if ( !confirmDangerous( tr( "Clear Finished" ),
                           tr( "Clear %1 finished/failed/cancelled tasks from the list?\n(Output files on disk are not deleted.)" )
-                            .arg( terminalCount ) ) )
+                            .arg( terminalIds.size() ) ) )
     return;
 
   sicnu::TaskCenter::instance().clearCompletedTasks();
-  for ( int i = m_jobTree->topLevelItemCount() - 1; i >= 0; --i )
-  {
-    QTreeWidgetItem *item = m_jobTree->topLevelItem( i );
-    const auto status = static_cast<sicnu::TaskStatus>(
-      item->data( ColTitle, RoleState ).toInt() );
-    if ( !isTerminalStatus( status ) )
-      continue;
-    const long id = item->data( ColTitle, RoleTaskId ).toLongLong();
-    delete item;
+  for ( long id : terminalIds )
     m_loadToMain.remove( id );
-    if ( m_selectedId == id )
-    {
-      m_selectedId = -1;
-      m_detailView->clear();
-      m_logView->clear();
-    }
-  }
-  updateActionEnabled();
+  // Rebuild from the Task Center so cleared rows — including terminal
+  // children of active parents — disappear and active children of a cleared
+  // parent are re-rooted correctly.
+  refreshAll();
 }
 
 void RsJobPanel::onFilterChanged()

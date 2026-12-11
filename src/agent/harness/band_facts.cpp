@@ -50,12 +50,19 @@ BandFacts bandFacts( const Json::Value &understanding )
   const bool hasBandArray =
     ( understanding.isMember( "bands" ) && understanding["bands"].isArray() ) ||
     ( understanding.isMember( "band_roles" ) && understanding["band_roles"].isArray() );
-  facts.bandCount = hasBandArray ? 0 : understanding.get( "band_count", 0 ).asInt();
+  // R1-agent-P2-07: understanding is caller-supplied JSON. asInt()/asString()
+  // throw Json::LogicError on array/object values, so every read is type-gated
+  // and a mistyped field reads as absent.
+  const Json::Value bandCount = understanding.get( "band_count", Json::Value() );
+  facts.bandCount =
+    hasBandArray ? 0 : ( bandCount.isNumeric() ? bandCount.asInt() : 0 );
   auto window = []( const Json::Value &band, double &wavelengthNm ) {
     if ( band.isMember( "wavelength" ) && band["wavelength"].isNumeric() )
     {
       wavelengthNm = band["wavelength"].asDouble();
-      const std::string units = lowered( band.get( "wavelengthUnits", "nm" ).asString() );
+      const Json::Value &unitsValue = band["wavelengthUnits"];
+      const std::string units =
+        lowered( unitsValue.isString() ? unitsValue.asString() : "nm" );
       if ( units == "µm" || units == "um" )
         wavelengthNm *= 1000.0;
     }
@@ -68,7 +75,11 @@ BandFacts bandFacts( const Json::Value &understanding )
     for ( const auto &band : understanding["bands"] )
     {
       ++facts.bandCount;
-      const std::string role = lowered( band.get( "role", "" ).asString() );
+      if ( !band.isObject() )
+        continue;
+      const Json::Value &roleValue = band["role"];
+      const std::string role =
+        roleValue.isString() ? lowered( roleValue.asString() ) : std::string();
       if ( !role.empty() )
         facts.roles.push_back( role );
       double wavelengthNm = -1;
@@ -101,6 +112,8 @@ BandFacts bandFacts( const Json::Value &understanding )
     for ( const auto &role : understanding["band_roles"] )
     {
       ++facts.bandCount;
+      if ( !role.isString() )
+        continue;
       const std::string r = lowered( role.asString() );
       if ( !r.empty() )
       {
@@ -129,7 +142,10 @@ std::string crsOf( const Json::Value &understanding )
   if ( crs.isString() )
     return crs.asString();
   if ( crs.isObject() )
-    return crs.get( "authid", "" ).asString();
+  {
+    const Json::Value authid = crs.get( "authid", Json::Value() );
+    return authid.isString() ? authid.asString() : std::string();
+  }
   return "";
 }
 
@@ -201,12 +217,14 @@ GridFacts gridFacts( const Json::Value &understanding )
 
 std::string radiometricState( const Json::Value &understanding )
 {
-  return lowered( understanding.get( "radiometric_state", "" ).asString() );
+  const Json::Value state = understanding.get( "radiometric_state", Json::Value() );
+  return lowered( state.isString() ? state.asString() : std::string() );
 }
 
 std::string modalityOf( const Json::Value &understanding )
 {
-  return lowered( understanding.get( "modality", "" ).asString() );
+  const Json::Value modality = understanding.get( "modality", Json::Value() );
+  return lowered( modality.isString() ? modality.asString() : std::string() );
 }
 
 SarFacts sarFacts( const Json::Value &understanding )

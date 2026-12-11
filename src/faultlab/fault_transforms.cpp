@@ -163,6 +163,14 @@ FaultOutcome applyWrongScaleOffset( FaultGrid &grid, const Json::Value &params,
                              "wrong_scale_offset needs a finite numeric offset" );
     }
     const double offset = params.isMember( "offset" ) ? params["offset"].asDouble() : 0.0;
+    // Identity is not a fault: gain 1 / offset 0 would report ok while
+    // changing nothing, and the runner would record faultApplied=true
+    // (F-S-faultlab-01-01). Same doctrine as grid_shift's (0,0) refusal.
+    if ( gain == 1.0 && offset == 0.0 )
+    {
+        return errorOutcome( "faultlab.fault_unsupported_params",
+                             "wrong_scale_offset gain=1 offset=0 is the identity transform" );
+    }
     if ( params.isMember( "metadata" ) && !params["metadata"].isBool() )
     {
         return errorOutcome( "faultlab.fault_unsupported_params",
@@ -226,6 +234,13 @@ FaultOutcome applyNoDataAsData( FaultGrid &grid, const Json::Value &params,
                 ++mutations;
             }
         }
+    }
+    if ( mutations == 0 )
+    {
+        // No NaN sample means the fixture has nothing to convert; reporting
+        // success let the runner log a fault that never happened.
+        return errorOutcome( "faultlab.fault_unsafe_target",
+                             "nodata_as_data: fixture has no NaN samples to convert" );
     }
     return okOutcome( mutations );
 }

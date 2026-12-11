@@ -86,7 +86,7 @@ QByteArray canonicalForm( const QString &algorithmId,
   out.append( framingLiteral( algorithmVersion ) );
 
   // Normalize parameters: serialize via QJsonDocument with sorted keys.
-  QJsonObject sortedParams = parameters;
+  const QJsonObject &sortedParams = parameters;
   out.append( "\nparams=" );
   out.append( QJsonDocument( sortedParams ).toJson( QJsonDocument::Compact ) );
 
@@ -535,6 +535,12 @@ void ExecutionResultCache::invalidate( const ExecutionFingerprint &fp )
     }
     m_executions.erase( execIt );
   }
+  // #2165: the persistent tier outlives the in-memory maps and is consulted
+  // on every miss, so an in-memory-only removal would let the next lookup
+  // re-serve the pre-invalidation execution from the pool.
+  ensurePersistentTierLocked();
+  if ( m_persistent )
+    m_persistent->forgetExecution( fp.toHex() );
 }
 
 namespace
@@ -861,6 +867,17 @@ void ExecutionResultCache::clear()
   // forever.
   m_executions.clear();
   m_pathOwners.clear();
+  // #2165: same reset for the persistent tier — it is consulted on every
+  // in-memory miss, so clearing only the maps would resurrect every pre-clear
+  // execution from the content-addressed pool.
+  ensurePersistentTierLocked();
+  if ( m_persistent && !m_persistent->clear() )
+  {
+    // The on-disk tier could not be wiped: drop it for the rest of the
+    // process instead of risking a pre-clear serve. m_persistentInitTried
+    // stays true so a lookup cannot silently re-open the stale store.
+    m_persistent.reset();
+  }
 }
 
 int ExecutionResultCache::size() const

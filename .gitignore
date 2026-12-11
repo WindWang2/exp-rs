@@ -907,7 +907,7 @@ r6_dev.cmd
 !.planning/pi-sdk-1-7-integration/
 .planning/pi-sdk-1-7-integration/*
 !.planning/pi-sdk-1-7-integration/*.md
-# Issue-sweep 2026-12-06 disposition ledger (markdown only).
+# Issue-sweep 2026-12-06/07 disposition ledger + resumable workspace.
 !.planning/issues-sweep-20261206/
 .planning/issues-sweep-20261206/*
 !.planning/issues-sweep-20261206/*.md
@@ -915,3 +915,9 @@ r6_dev.cmd
 !.planning/foundation-ci-green-and-new-code-review-202612/
 .planning/foundation-ci-green-and-new-code-review-202612/*
 !.planning/foundation-ci-green-and-new-code-review-202612/*.md
+!.planning/issues-sweep-20261206/*.json
+!.planning/issues-sweep-20261206/ledgers/
+!.planning/issues-sweep-20261206/ledgers/*.jsonl
+!.planning/issues-sweep-20261206/ledgers/*.done
+!.planning/issues-sweep-20261206/tools/
+!.planning/issues-sweep-20261206/tools/*

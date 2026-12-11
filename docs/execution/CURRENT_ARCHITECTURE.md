@@ -75,6 +75,7 @@ R3 波次合并（#1325/#1326/#1331/#1332 及 STAC/光谱剖面/任务中心 wat
 - `agent/widgets/results_panel_widget.cpp`：产物面板导出/下载工作线程（QtConcurrent::run + QFutureWatcher，协作取消）——IO/辅助线程，不做 job 调度决策（第 3 类）。
 - `app/experiment_studio/study_thread_registry.{cpp,h}`：studio worker 有界收尾的进程 reaper 线程（#2233；生命周期=dock teardown，join 纪律）——第 3 类。
 - `processing/framework/output_export.cpp`：仅 `std::thread::id` 线程身份用于导出诊断，不创建线程（注释级/类型级命中）——第 3 类。
+- `app/panels/data_manager_panel.cpp`（W1-08，2026-12-07）：temporal collection precheck 通过 `QtConcurrent::run + QFutureWatcher` 在 Qt 池上执行一次阻塞式 `runPreflight`，避免 GUI 线程冻结；结果回到面板线程，不做 job 调度决策——第 3 类 IO/辅助线程。
 
 ## 5. 已知重复/残留（记录，不扩权）
 

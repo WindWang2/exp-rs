@@ -25,6 +25,20 @@ bool checkpointStore( GovernanceStore &store )
     return store.checkpointForBackup();
 }
 
+/// Remote locator spellings (same vocabulary as RelinkService/Validator).
+/// The cleanup plan must never call QFileInfo::exists() on them: a remote
+/// asset imported via importRemote used to look like a vanished local file
+/// and was planned as an orphan row (F-S-data-05-04, #2165).
+bool isRemoteLocator( const QString &path )
+{
+    return path.startsWith( QLatin1String( "/vsi" ) )
+           || path.startsWith( QLatin1String( "http://" ) )
+           || path.startsWith( QLatin1String( "https://" ) )
+           || path.startsWith( QLatin1String( "s3://" ) )
+           || path.startsWith( QLatin1String( "gs://" ) )
+           || path.startsWith( QLatin1String( "az://" ) );
+}
+
 void pruneSnapshots( const QString &snapshotDir, const QString &base, int keep, int *pruned )
 {
     // keep < 0 makes (size - keep) larger than the list (and can itself
@@ -150,8 +164,7 @@ CleanupReport CleanupService::plan( const CleanupOptions &options ) const
         if ( cutoff && row.updatedAtMs > cutoff )
             continue;
         const bool localMissing = ( row.sizeBytes >= 0 || !row.canonicalSource.isEmpty() )
-                                  && !row.canonicalSource.startsWith( QLatin1String( "/vsi" ) )
-                                  && !row.canonicalSource.startsWith( QLatin1String( "http" ) )
+                                  && !isRemoteLocator( row.canonicalSource )
                                   && !QFileInfo::exists( row.canonicalSource );
         // Protection direction (12.0, single source of truth): a row is
         // referenced when ANY relationship row still points at it — dataset
@@ -230,6 +243,15 @@ int CleanupReport::execute( WorkspaceService &service )
             continue;
         if ( candidate.entityKind == QLatin1String( "asset" ) )
         {
+            // Payload re-check (plan/execute equivalence): a source restored
+            // between plan() and execute() is no longer an orphan row — its
+            // catalog record must survive, not be dropped as "payload gone"
+            // (#2165). The reference guard above is not a substitute: it says
+            // nothing about the file.
+            const std::optional<GovernedAsset> row =
+                service.store().assetById( candidate.entityId );
+            if ( row && QFileInfo::exists( row->canonicalSource ) )
+                continue;
             if ( service.store().removeAsset( candidate.entityId ) )
             {
                 ++removed;

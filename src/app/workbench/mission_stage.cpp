@@ -43,7 +43,7 @@ QStringList stringListFromJson( const QJsonValue &value )
         return out;
     const QJsonArray arr = value.toArray();
     out.reserve( arr.size() );
-    for ( const QJsonValue &v : arr )
+    for ( const auto &v : arr )
     {
         if ( v.isString() )
             out.push_back( v.toString() );
@@ -592,7 +592,7 @@ bool MissionTimeline::fromJson( const QJsonObject &obj, QString *error )
         return fail( QStringLiteral( "tasks_not_array" ) );
 
     QSet<QString> seenIds;
-    for ( const QJsonValue &tv : tasksValue.toArray() )
+    for ( const auto &tv : tasksValue.toArray() )
     {
         if ( !tv.isObject() )
             return fail( QStringLiteral( "task_not_object" ) );
@@ -632,6 +632,12 @@ bool MissionTimeline::fromJson( const QJsonObject &obj, QString *error )
         const QJsonObject runObj = to.value( QStringLiteral( "run" ) ).toObject();
         t.run.kind = runObj.value( QStringLiteral( "kind" ) ).toString();
         t.run.id = runObj.value( QStringLiteral( "id" ) ).toString();
+        // Same fail-closed invariant as addTask()/transition(): a decoded
+        // timeline may not claim Running without a run authority. A tampered
+        // or legacy document must not make the MCP/Pi surfaces report a fake
+        // in-flight execution.
+        if ( t.status == MissionTaskStatus::Running && t.run.isNull() )
+            return fail( QLatin1String( kMissionErrStaleRun ) );
 
         decoded.mTaskIndex.insert( t.id, decoded.mTasks.size() );
         decoded.mTasks.push_back( std::move( t ) );
@@ -642,7 +648,7 @@ bool MissionTimeline::fromJson( const QJsonObject &obj, QString *error )
         return fail( QStringLiteral( "events_not_array" ) );
 
     quint64 previousEventSeq = 0;
-    for ( const QJsonValue &ev : eventsValue.toArray() )
+    for ( const auto &ev : eventsValue.toArray() )
     {
         if ( !ev.isObject() )
             return fail( QStringLiteral( "event_not_object" ) );

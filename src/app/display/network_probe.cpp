@@ -38,9 +38,13 @@ QString getCapabilitiesUrl( const QString &baseUrl, data::RemoteMapService servi
 
 /// Substitutes the {z}/{x}/{y} placeholders in a tile template with a known
 /// center triplet at the declared minimum zoom (or 0 if none). Used to probe a
-/// single representative tile for reachability.
+/// single representative tile for reachability. TMS addresses rows from the
+/// bottom, so its row is mirrored; both the explicit `{-y}` spelling and the
+/// plain `{y}` templates (which buildRemoteMapUri flips for QGIS) are
+/// substituted.
 QString substitutedTileUrl( const QString &templateUrl,
-                            const QMap<QString, QString> &options )
+                            const QMap<QString, QString> &options,
+                            data::RemoteMapService service )
 {
   // Probe at the minimum declared zoom (or 0); a center tile at low zoom is
   // the most likely to exist on any reasonable service.
@@ -55,10 +59,20 @@ QString substitutedTileUrl( const QString &templateUrl,
   const int span = z > 0 ? ( 1 << z ) : 1;
   const int x = span / 2;
   const int y = span / 2;
+  // TMS row indices count from the bottom edge; QGIS's `{-y}` spelling and
+  // the TMS scheme both mean "this row, mirrored".
+  const int tmsY = span - 1 - y;
+  const bool isTms = service == data::RemoteMapService::Tms;
   QString url = templateUrl;
   url.replace( QStringLiteral( "{z}" ), QString::number( z ) );
   url.replace( QStringLiteral( "{x}" ), QString::number( x ) );
-  url.replace( QStringLiteral( "{y}" ), QString::number( y ) );
+  // Substitute {-y} before {y}; an unsubstituted {-y} would be requested
+  // literally (404 on a valid TMS service). The {-y} placeholder itself means
+  // "mirrored row" (QGIS's inverted-Y spelling), and for TMS a plain {y}
+  // template is mirrored exactly as buildRemoteMapUri mirrors it for display.
+  url.replace( QStringLiteral( "{-y}" ), QString::number( tmsY ) );
+  url.replace( QStringLiteral( "{y}" ),
+               QString::number( isTms ? tmsY : y ) );
   return url;
 }
 
@@ -136,7 +150,7 @@ QgisNetworkProbe::probe( data::RemoteMapService service,
 
   // XYZ / TMS: probe a single substituted tile for reachability.
   const std::optional<CapabilitiesResponse> response =
-      m_fetcher->fetch( substitutedTileUrl( url, options ), authConfigId );
+      m_fetcher->fetch( substitutedTileUrl( url, options, service ), authConfigId );
   if ( !response )
   {
     outcome.state = data::AssetState::Offline;

@@ -482,6 +482,12 @@ sicnu::data::Result<QString> SamplePromoter::promotePair( const DatasetVersionId
     if ( !m_store )
         return failAs<QString>( QStringLiteral( "dataset.store_closed" ),
                                 QStringLiteral( "store closed" ) );
+    // Same source guard as promoteClassification/promoteSegmentation: an
+    // empty assetId used to reach the sample row, producing a record whose
+    // source reference cannot be parsed back by fromJson (#2165).
+    if ( !source.isValid() )
+        return failAs<QString>( QStringLiteral( "dataset.promotion_invalid_source" ),
+                                QStringLiteral( "promotion source asset is invalid" ) );
     if ( eventGroup.isEmpty() )
         return failAs<QString>( QStringLiteral( "dataset.promotion_pair_without_event" ),
                                 QStringLiteral( "pairs require a shared event group (leakage"

@@ -250,16 +250,14 @@ void RsClassTableWidget::onCellDoubleClicked( int row, int column )
     const int classId = colorItem->data( Qt::UserRole ).toInt();
     const QColor oldColor = colorItem->background().color();
     const QString nameBefore = nameItem->text();
+    // QColorDialog runs a nested event loop, during which an unrelated
+    // signal (e.g. an async magic-wand ROI landing) can call rebuild() and
+    // delete every item. The pointers captured above are therefore stale
+    // after the call: apply the colour through the model and let
+    // setClassDef's classDefChanged → rebuild() recreate the row.
     const QColor newColor = QColorDialog::getColor( oldColor, this, tr( "Choose Class Color" ) );
     if ( newColor.isValid() && newColor != oldColor )
     {
-      mBlockItemChanged = true;
-      colorItem->setBackground( newColor );
-      mBlockItemChanged = false;
-
-      // setClassDef emits classDefChanged, which rebuild() answers by
-      // clearing the table — destroying nameItem. Copy the text first and
-      // never touch the item after the model update.
       if ( mRois )
       {
         mRois->setClassDef( RsClassDef( classId, nameBefore, newColor ) );
@@ -271,7 +269,7 @@ void RsClassTableWidget::onCellDoubleClicked( int row, int column )
 
 void RsClassTableWidget::onItemChanged( QTableWidgetItem *item )
 {
-  if ( mBlockItemChanged || !item || item->column() != 1 )
+  if ( !item || item->column() != 1 )
     return;
 
   const int row = item->row();

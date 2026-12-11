@@ -100,10 +100,16 @@ AuditSample spacedSample( const QString &id, SplitRole role, double minX, double
 /// either check is armed.
 QVector<AuditSample> nearPair()
 {
-    return { spacedSample( QStringLiteral( "near-a" ), SplitRole::Train, 100.0, 100.0,
-                           110.0, 110.0 ),
-             spacedSample( QStringLiteral( "near-b" ), SplitRole::Test, 105.0, 100.0,
-                           115.0, 110.0 ) };
+    AuditSample a = spacedSample( QStringLiteral( "near-a" ), SplitRole::Train, 100.0,
+                                  100.0, 110.0, 110.0 );
+    AuditSample b = spacedSample( QStringLiteral( "near-b" ), SplitRole::Test, 105.0,
+                                  100.0, 115.0, 110.0 );
+    // Distinct content digests: exact_duplicate is evidence-supported and
+    // therefore claimed by the default config (the evidence gates drop it
+    // only when no sample carries a digest).
+    a.contentDigest = QStringLiteral( "digest-near-a" );
+    b.contentDigest = QStringLiteral( "digest-near-b" );
+    return { a, b };
 }
 
 SampleRecord validPatchRecord( const QString &versionId )
@@ -222,7 +228,11 @@ TEST_CASE( "DAT-1: fold audits under the default config make the same honest cla
     const auto manifest = SplitEngine::generate( config, QStringLiteral( "version-x" ), inputs );
     REQUIRE( manifest.has_value() );
 
-    const auto summary = FoldAuditor::auditFolds( manifest.value(), inputs );
+    QHash<QString, QString> digests;
+    for ( const SplitInput &input : inputs )
+        digests.insert( input.sampleId, QStringLiteral( "digest-%1" ).arg( input.sampleId ) );
+    const auto summary = FoldAuditor::auditFolds( manifest.value(), inputs,
+                                                  LeakageAuditConfig(), digests );
     REQUIRE( summary.has_value() );
     REQUIRE( summary.value().folds.size() == 3 );
     for ( const FoldAuditItem &fold : summary.value().folds )

@@ -145,9 +145,15 @@ class LayoutCreateTool final : public SpatialTool
       if ( err.empty() == false )
         return SpatialToolResult::failure( err, "INVALID_PARAMETER", "validation" );
 
+      // R1-agent-P2-18: model-composed arguments may carry non-string scalars;
+      // a mistyped optional field reads as absent instead of throwing
+      // Json::LogicError out of execute().
       const QString pageSize =
-          input.isMember( "page_size" ) ? QString::fromStdString( input["page_size"].asString() ) : "A4";
+          input.isMember( "page_size" ) && input["page_size"].isString()
+              ? QString::fromStdString( input["page_size"].asString() )
+              : "A4";
       const bool landscape = input.isMember( "orientation" ) &&
+                             input["orientation"].isString() &&
                              input["orientation"].asString() == "landscape";
 
       QString error;
@@ -629,14 +635,22 @@ class LayoutAlignDistributeTool final : public SpatialTool
       if ( !err.empty() )
         return SpatialToolResult::failure( err, "INVALID_PARAMETER", "validation" );
 
+      // R1-agent-P2-18: items elements are model-supplied; element types are
+      // not covered by the top-level schema gate, and asString() throws on
+      // array/object elements. Validate into ids BEFORE touching the layout.
+      QStringList ids;
+      for ( const Json::Value &v : input["items"] )
+      {
+        if ( !v.isString() )
+          return SpatialToolResult::failure( "items entries must be strings",
+                                             "INVALID_PARAMETER", "validation" );
+        ids << QString::fromStdString( v.asString() );
+      }
+
       QgsPrintLayout *layout = LayoutService::instance().findLayout( layoutName );
       if ( !layout )
         return SpatialToolResult::failure( "No layout named '" + layoutName.toStdString() + "'",
                                            "NOT_FOUND", "validation" );
-
-      QStringList ids;
-      for ( const Json::Value &v : input["items"] )
-        ids << QString::fromStdString( v.asString() );
 
       QString error;
       const bool ok = mAlign ? LayoutService::instance().alignItems( layout, ids, mode, &error )
@@ -826,7 +840,8 @@ class LayoutExportTool final : public SpatialTool
         return SpatialToolResult::failure( "No layout named '" + layoutName.toStdString() + "'",
                                            "NOT_FOUND", "validation" );
 
-      const QString format = input.isMember( "format" )
+      // R1-agent-P2-18: a non-string format reads as absent (suffix/default).
+      const QString format = input.isMember( "format" ) && input["format"].isString()
                                  ? QString::fromStdString( input["format"].asString() ).toLower()
                                  : QFileInfo( path ).suffix().toLower();
       const double dpi = input.isMember( "dpi" ) && input["dpi"].isNumeric() ? input["dpi"].asDouble()
@@ -933,7 +948,8 @@ class LayoutPreflightTool final : public SpatialTool
         return SpatialToolResult::failure( "No layout named '" + layoutName.toStdString() + "'",
                                            "NOT_FOUND", "validation" );
 
-      const QString format = input.isMember( "format" )
+      // R1-agent-P2-18: a non-string format reads as absent (default png).
+      const QString format = input.isMember( "format" ) && input["format"].isString()
                                  ? QString::fromStdString( input["format"].asString() ).toLower()
                                  : QStringLiteral( "png" );
       const double dpi = input.isMember( "dpi" ) && input["dpi"].isNumeric() ? input["dpi"].asDouble()
@@ -1198,7 +1214,9 @@ class LayoutAutoArrangeTool final : public SpatialTool
         return SpatialToolResult::failure( "No layout named '" + layoutName.toStdString() + "'",
                                            "NOT_FOUND", "validation" );
 
-      const bool apply = !input.isMember( "apply" ) || input["apply"].asBool();
+      // R1-agent-P2-18: a non-boolean apply reads as absent (default true).
+      const bool apply = !input.isMember( "apply" ) || !input["apply"].isBool() ||
+                         input["apply"].asBool();
       QString error;
       Json::Value out = LayoutService::instance().autoArrange( layout, apply, &error );
       if ( !error.isEmpty() )

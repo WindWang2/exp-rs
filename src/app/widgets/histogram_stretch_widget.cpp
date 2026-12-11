@@ -4,8 +4,6 @@
 #include "display/qgs_display_stretch.h"
 
 #include <qgsrasterlayer.h>
-#include <qgsrasterdataprovider.h>
-#include <qgis.h>
 
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -72,7 +70,7 @@ void HistogramStretchWidget::setupUi()
     connect( m_histogram, &HistogramWidget::piecewisePointsChanged,
              this, &HistogramStretchWidget::onPiecewisePointsChanged );
     // The first histogram scan is async: updateMinMaxFromLayer() ran before it
-    // landed and anchored the spinboxes to the placeholder/provider range.
+    // landed and anchored the spinboxes to the 0..255 placeholder range.
     // Re-anchor when real BandData arrives, unless the user has already
     // adjusted the cutoffs manually.
     connect( m_histogram, &HistogramWidget::bandDataReady,
@@ -387,23 +385,15 @@ void HistogramStretchWidget::updateMinMaxFromLayer()
     if ( !hasValidRasterLayer() )
         return;
 
-    QgsRasterDataProvider *provider = m_rasterLayer->dataProvider();
-    if ( !provider )
-        return;
-
     m_updating = true;
 
     m_dataMin = m_histogram->realDataMin();
     m_dataMax = m_histogram->realDataMax();
 
-    if ( !( m_dataMax > m_dataMin ) )
-    {
-        const QgsRasterBandStats stats = provider->bandStatistics(
-            m_band, Qgis::RasterBandStatistic::Min | Qgis::RasterBandStatistic::Max );
-        m_dataMin = stats.minimumValue;
-        m_dataMax = stats.maximumValue;
-    }
-
+    // Never fall back to a synchronous provider->bandStatistics() scan here:
+    // this runs on the GUI thread, and a full-band scan would freeze the UI
+    // exactly as #1790/#797 removed elsewhere. The async histogram scan always
+    // lands min/max and emits bandDataReady(), which re-enters this function.
     if ( !( m_dataMax > m_dataMin ) )
     {
         m_dataMin = 0.0;

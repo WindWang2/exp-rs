@@ -427,13 +427,13 @@ QString ComponentRegistry::directory() const
   return mDirectory;
 }
 
-bool loadCartographyDirectory( const QString &dir, Json::Value &out, QString *error )
+bool loadCartographyDirectory( const QString &dir, Json::Value &out, QStringList *problems )
 {
   QDir componentsDir( dir );
   if ( !componentsDir.exists() )
   {
-    if ( error )
-      *error = QStringLiteral( "directory does not exist: %1" ).arg( dir );
+    if ( problems )
+      *problems << QStringLiteral( "directory does not exist: %1" ).arg( dir );
     return false;
   }
   const QFileInfoList entries =
@@ -444,12 +444,21 @@ bool loadCartographyDirectory( const QString &dir, Json::Value &out, QString *er
     QString parseError;
     if ( !parseJsonFile( entry.absoluteFilePath(), &descriptor, &parseError ) )
     {
-      if ( error )
-        *error = parseError;
+      // F-S-agent-cartography-05-02 (#2163): a broken file used to be
+      // dropped silently, so lint_catalog reported a corrupt template
+      // directory as clean. Report per file, like the component loader.
+      if ( problems )
+        *problems << QStringLiteral( "%1: %2" ).arg( entry.fileName(), parseError );
       continue;
     }
-    if ( descriptor.isObject() && descriptor.isMember( "id" ) )
-      out[descriptor["id"].asString()] = descriptor;
+    if ( !descriptor.isObject() || !descriptor.isMember( "id" ) ||
+         !descriptor["id"].isString() || descriptor["id"].asString().empty() )
+    {
+      if ( problems )
+        *problems << QStringLiteral( "%1: missing string id" ).arg( entry.fileName() );
+      continue;
+    }
+    out[descriptor["id"].asString()] = descriptor;
   }
   return true;
 }
@@ -612,7 +621,7 @@ void TemplateRegistry::ensureLoadedLocked() const
   const QString templatesPath =
     dir.exists( QStringLiteral( "templates" ) ) ? dir.filePath( QStringLiteral( "templates" ) ) : base;
   Json::Value loaded( Json::objectValue );
-  loadCartographyDirectory( templatesPath, loaded, nullptr );
+  loadCartographyDirectory( templatesPath, loaded, &mLoadProblems );
   if ( loaded.empty() )
   {
     for ( const auto &tmpl : embeddedTemplates() )

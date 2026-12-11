@@ -53,5 +53,4 @@ class RsClassTableWidget : public QWidget
     QTableWidget *mTable = nullptr;
     RsRoiCollection *mRois = nullptr;
     int mStickyClassId = 0; ///< Survives rebuild when the table temporarily clears selection.
-    bool mBlockItemChanged = false;
 };

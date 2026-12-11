@@ -173,7 +173,17 @@ void QgsMapToolOffsetCurve::applyOffset( double offset, Qt::KeyboardModifiers mo
       {
         if ( partIndex == mModifiedPart )
         {
-          newMultiLine.append( mModifiedGeometry.asPolyline() );
+          if ( mModifiedGeometry.isMultipart() )
+          {
+            // The offset of one part can split into several lines; appending
+            // asPolyline() (empty for a multi geometry) silently erased the
+            // part (#2164). Same contract as the polygon branch below.
+            newMultiLine += mModifiedGeometry.asMultiPolyline();
+          }
+          else
+          {
+            newMultiLine.append( mModifiedGeometry.asPolyline() );
+          }
         }
         else
         {
@@ -524,12 +534,21 @@ void QgsMapToolOffsetCurve::prepareGeometry( const QgsPointLocator::Match &match
     }
     else
     {
+      // A centroid/area match carries no vertex number (vertexIndex() is -1):
+      // vertexIdFromVertexNr(-1) fails and left part at -1, so
+      // multiLine.at(-1) read out of bounds (#2164). A multipart line has no
+      // containing "part" for an area match, so leave the geometry untouched.
+      if ( !match.hasVertex() && !match.hasEdge() )
+        return;
       const int vertex = match.vertexIndex();
       QgsVertexId vertexId;
-      geom.vertexIdFromVertexNr( vertex, vertexId );
+      if ( !geom.vertexIdFromVertexNr( vertex, vertexId ) )
+        return;
       mModifiedPart = vertexId.part;
 
       const QgsMultiPolylineXY multiLine = geom.asMultiPolyline();
+      if ( mModifiedPart < 0 || mModifiedPart >= multiLine.size() )
+        return;
       mManipulatedGeometry = QgsGeometry::fromPolylineXY( multiLine.at( mModifiedPart ) );
     }
   }

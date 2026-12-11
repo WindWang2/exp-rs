@@ -4671,7 +4671,25 @@ long TaskCenter::submitPipeline( const sicnu::workflow::WorkflowDefinition &def,
                     upstream.declaredOutputPath = outIt.value();
                     return upstream;
                 };
-                if ( auto pending = prepareSubmissionFingerprintLocked( taskId, resolver ) )
+                // The fused head's cache identity must cover every stage it
+                // executes (tail params included), not just its own map.
+                QJsonObject extraHashedParams;
+                if ( fusedPlan.stepIds.size() >= 2 && stepId == fusedPlan.headStepId )
+                {
+                    Json::StreamWriterBuilder writer;
+                    QJsonArray stageParams;
+                    for ( const Json::Value &stageParam : fusedPlan.stageParams )
+                        stageParams.append( QString::fromStdString(
+                            Json::writeString( writer, stageParam ) ) );
+                    QJsonArray stageIds;
+                    for ( const std::string &memberStepId : fusedPlan.stepIds )
+                        stageIds.append( QString::fromStdString( memberStepId ) );
+                    extraHashedParams.insert( QStringLiteral( "__fused_stage_params" ),
+                                              stageParams );
+                    extraHashedParams.insert( QStringLiteral( "__fused_step_ids" ), stageIds );
+                }
+                if ( auto pending = prepareSubmissionFingerprintLocked( taskId, resolver,
+                                                                        extraHashedParams ) )
                     pendingFingerprints.push_back( std::move( *pending ) );
             }
 
@@ -4905,7 +4923,8 @@ void TaskCenter::setCatalog( sicnu::data::DataManager *catalog )
 
 std::optional<TaskCenter::PendingSubmissionFingerprint>
 TaskCenter::prepareSubmissionFingerprintLocked( long taskId,
-                                                const UpstreamResolver &resolver )
+                                                const UpstreamResolver &resolver,
+                                                const QJsonObject &extraHashedParams )
 {
     // Disabled cache ⇒ no fingerprint at all (also skips the operator
     // lookup/hash work for every submission in default configurations).
@@ -4974,6 +4993,12 @@ TaskCenter::prepareSubmissionFingerprintLocked( long taskId,
     for ( auto cIt = pending.chainedProducers.constBegin();
           cIt != pending.chainedProducers.constEnd(); ++cIt )
         pending.chainedKeys.append( cIt.key() );
+    // A fused-chain head executes the WHOLE chain, but its own parameter map
+    // only carries the head stage. Fold the tail stages' identity into the
+    // cache key, or a changed tail threshold would serve the old artifact
+    // (F-S-processing-framework-04b-07).
+    for ( auto eIt = extraHashedParams.constBegin(); eIt != extraHashedParams.constEnd(); ++eIt )
+        pending.hashedParams.insert( eIt.key(), eIt.value() );
     return pending;
 }
 

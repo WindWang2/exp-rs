@@ -1012,40 +1012,9 @@ IrAnalysis analyzeWorkflowIr( WorkflowIr &ir, const IrAnalysisInput &input )
         builder.skip( "modality", "facts or contract missing" );
       }
 
-      // c6: band roles.
-      bool bandRolesChecked = false;
-      if ( entry.isMember( "band_roles" ) && entry["band_roles"].isObject() &&
-           !entry["band_roles"].empty() )
-      {
-        const facts::BandFacts inputBands = bandFacts( edgeFacts );
-        bandRolesChecked = true;
-        for ( const std::string &role : entry["band_roles"].getMemberNames() )
-        {
-          const int minimum = CapabilityKnowledge::bandRoleMinimum( entry, role );
-          if ( minimum <= 0 )
-            continue;
-          const int present = countRole( edgeFacts, role ) > 0
-                                ? countRole( edgeFacts, role )
-                                : ( roleSatisfiedByWavelength( edgeFacts, role ) ? 1 : 0 );
-          if ( present < minimum )
-          {
-            Json::Value details = emptyObject();
-            details["role"] = role;
-            details["minimum"] = minimum;
-            details["present"] = present;
-            details["band_count"] = inputBands.bandCount;
-            builder.fail( "band_roles", error_codes::kBandRoleUnresolved, node.id, edge.as,
-                          "Input lacks " + std::to_string( minimum - present ) + " band(s) of role '" +
-                            role + "' required by " + node.operatorId,
-                          // A missing physical band cannot be synthesized by any
-                          // deterministic repair — the dataset choice is the fix.
-                          false, details );
-          }
-        }
-        builder.pass( "band_roles" );
-      }
-      if ( !bandRolesChecked )
-        builder.skip( "band_roles", "no band-role demands in the capability entry" );
+      // c6 (band roles) is node-level: see the union check with the c8/c9
+      // block below — band_roles demands may be distributed across the
+      // node's input ports (multi-input operators).
 
       // c7: declared role vs wavelength window.
       {
@@ -1312,6 +1281,80 @@ IrAnalysis analyzeWorkflowIr( WorkflowIr &ir, const IrAnalysisInput &input )
           if ( slotFacts != env.slotFacts.end() )
             siblingFacts.push_back( slotFacts->second );
         }
+      }
+
+      // c6 (node level, F-S-agent-harness-07-01): band_roles is a union demand
+      // for the operator's raster inputs, not a per-edge requirement. A
+      // pan-sharpening node feeds multispectral (red/green/blue) and
+      // panchromatic ports; judging the pan edge alone by the full union
+      // failed legitimate fusion plans as BAND_ROLE_UNRESOLVED. Count the
+      // role across every sibling input, mirroring the numeric_domain_chain
+      // aggregation.
+      {
+        bool bandRolesChecked = false;
+        // Only a node whose every input has real facts can be judged on the
+        // union — an unresolved edge must keep the check skipped, never fail
+        // it (fact-status discipline).
+        int knownInputFacts = 0;
+        for ( const Json::Value &sibling : siblingFacts )
+          if ( !sibling.empty() )
+            ++knownInputFacts;
+        const bool allInputFactsKnown =
+          !node.inputs.empty() && knownInputFacts == node.inputs.size();
+        if ( entry.isMember( "band_roles" ) && entry["band_roles"].isObject() &&
+             !entry["band_roles"].empty() && allInputFactsKnown )
+        {
+          bandRolesChecked = true;
+          std::map<std::string, int> presentByRole;
+          int bandCount = 0;
+          for ( const Json::Value &sibling : siblingFacts )
+          {
+            bandCount += bandFacts( sibling ).bandCount;
+            for ( const std::string &role : entry["band_roles"].getMemberNames() )
+              presentByRole[ role ] += countRole( sibling, role );
+          }
+          for ( const std::string &role : entry["band_roles"].getMemberNames() )
+          {
+            const int minimum = CapabilityKnowledge::bandRoleMinimum( entry, role );
+            if ( minimum <= 0 )
+              continue;
+            int present = presentByRole[ role ];
+            if ( present == 0 )
+            {
+              for ( const Json::Value &sibling : siblingFacts )
+              {
+                if ( roleSatisfiedByWavelength( sibling, role ) )
+                {
+                  present = 1;
+                  break;
+                }
+              }
+            }
+            if ( present < minimum )
+            {
+              Json::Value details = emptyObject();
+              details["role"] = role;
+              details["minimum"] = minimum;
+              details["present"] = present;
+              details["band_count"] = bandCount;
+              builder.fail( "band_roles", error_codes::kBandRoleUnresolved, node.id, "",
+                            "Inputs lack " + std::to_string( minimum - present ) +
+                              " band(s) of role '" + role + "' required by " +
+                              node.operatorId,
+                            // A missing physical band cannot be synthesized by
+                            // any deterministic repair — the dataset choice is
+                            // the fix.
+                            false, details );
+            }
+          }
+          builder.pass( "band_roles" );
+        }
+        if ( !bandRolesChecked )
+          builder.skip( "band_roles",
+                        entry.isMember( "band_roles" ) && entry["band_roles"].isObject() &&
+                            !entry["band_roles"].empty()
+                          ? "some input facts unknown"
+                          : "no band-role demands in the capability entry" );
       }
 
       // Shared CRS normalizer (review A-7): both fact keys, case-folded —

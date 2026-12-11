@@ -620,8 +620,12 @@ void QgsMergeAttributesDialog::setAllAttributesFromFeature( QgsFeatureId feature
     if ( !currentComboBox )
       continue;
 
-    if ( !mVectorLayer->dataProvider()->pkAttributeIndexes().contains( mVectorLayer->fields().fieldOriginIndex( i ) )
-         && mVectorLayer->fields().at( i ).constraints().constraints() & QgsFieldConstraints::ConstraintUnique )
+    // i is the table column; the field index comes from the header (they
+    // differ after an Immutable field was skipped). Using the column as a
+    // field index checked the wrong field's unique constraint (#2164).
+    const int fieldIdx = mTableWidget->horizontalHeaderItem( i )->data( FieldIndex ).toInt();
+    if ( !mVectorLayer->dataProvider()->pkAttributeIndexes().contains( mVectorLayer->fields().fieldOriginIndex( fieldIdx ) )
+         && mVectorLayer->fields().at( fieldIdx ).constraints().constraints() & QgsFieldConstraints::ConstraintUnique )
     {
       currentComboBox->setCurrentIndex( currentComboBox->findData( u"skip"_s ) );
     }
@@ -634,8 +638,17 @@ void QgsMergeAttributesDialog::setAllAttributesFromFeature( QgsFeatureId feature
   mTargetFeatureId = featureId;
 }
 
-QVariant QgsMergeAttributesDialog::calcStatistic( int col, Qgis::Statistic stat )
+QVariant QgsMergeAttributesDialog::calcStatistic( int fieldIdx, Qgis::Statistic stat )
 {
+  // fieldIdx is a FIELD index, while the table columns shift whenever an
+  // Immutable field was skipped in createTableWidgetContents. Resolve the
+  // actual column by name: passing the field index as a column silently
+  // computed statistics from the next attribute (and read past the last
+  // column for a trailing immutable field) (#2164).
+  const int col = mFieldToColumnMap.value( mVectorLayer->fields().at( fieldIdx ).name(), -1 );
+  if ( col < 0 )
+    return QgsVariantUtils::createNullVariant( mVectorLayer->fields().at( fieldIdx ).type() );
+
   QgsStatisticalSummary summary( stat );
 
   bool conversion = false;
@@ -643,6 +656,8 @@ QVariant QgsMergeAttributesDialog::calcStatistic( int col, Qgis::Statistic stat 
   for ( int i = 0; i < mFeatureList.size(); ++i )
   {
     QTableWidgetItem *currentItem = mTableWidget->item( i + 1, col );
+    if ( !currentItem )
+      continue;
     const QVariant currentData = currentItem->data( Qt::UserRole );
     const double currentValue = currentData.toDouble( &conversion );
     if ( conversion )
@@ -653,7 +668,7 @@ QVariant QgsMergeAttributesDialog::calcStatistic( int col, Qgis::Statistic stat 
 
   if ( values.isEmpty() )
   {
-    return QgsVariantUtils::createNullVariant( mVectorLayer->fields().at( col ).type() );
+    return QgsVariantUtils::createNullVariant( mVectorLayer->fields().at( fieldIdx ).type() );
   }
 
   summary.calculate( values );

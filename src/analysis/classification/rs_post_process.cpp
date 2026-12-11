@@ -215,9 +215,21 @@ bool labelSameValueComponents( const cv::Mat &labels,
 // Majority among values that border the component (outside pixels).
 // R30-T01 (WP09): bbox passed explicitly — the caller holds a ComponentRecord
 // (no per-class OpenCV stats matrix anymore).
+// F-S-analysis-04-01: the input raster's declared NoData sentinel is admitted
+// the same way as rs_majority_filter_operator's #700 rule — finite and in int
+// range only; NaN/out-of-range values fall back to the label-0 convention.
+int declaredNodataLabel( double nodataValue, bool &excludeDeclared )
+{
+  excludeDeclared = std::isfinite( nodataValue )
+                    && nodataValue >= static_cast<double>( std::numeric_limits<int>::min() )
+                    && nodataValue <= static_cast<double>( std::numeric_limits<int>::max() );
+  return excludeDeclared ? static_cast<int>( nodataValue ) : 0;
+}
+
 int borderNeighborMajority( const cv::Mat &labels, const cv::Mat &cc, int compId,
                             int top, int left, int height, int width,
-                            int connectedness, int fallbackVal = 0 )
+                            int connectedness, int fallbackVal,
+                            bool excludeNodata, int nodataLabel )
 {
   static constexpr int dr8[8] = { -1, -1, -1, 0, 0, 1, 1, 1 };
   static constexpr int dc8[8] = { -1, 0, 1, -1, 1, -1, 0, 1 };
@@ -251,9 +263,10 @@ int borderNeighborMajority( const cv::Mat &labels, const cv::Mat &cc, int compId
           continue;
         // Label 0 is the segmenters' NoData and does not vote (modeOfWindow
         // discipline, #612/#700): letting it participate lets NoData eat
-        // valid isolated patches surrounded mostly by background.
+        // valid isolated patches surrounded mostly by background. The same
+        // holds for the raster's declared NoData sentinel (#700).
         const int vote = pixelAt( labels, nr, nc );
-        if ( vote == 0 )
+        if ( vote == 0 || ( excludeNodata && vote == nodataLabel ) )
           continue;
         ++freq[vote];
       }
@@ -276,7 +289,8 @@ int borderNeighborMajority( const cv::Mat &labels, const cv::Mat &cc, int compId
   return bestVal;
 }
 
-int modeOfWindow( const cv::Mat &labels, int r, int c, int k )
+int modeOfWindow( const cv::Mat &labels, int r, int c, int k,
+                  bool excludeNodata, int nodataLabel )
 {
   const int H = labels.rows;
   const int W = labels.cols;
@@ -307,7 +321,7 @@ int modeOfWindow( const cv::Mat &labels, int r, int c, int k )
     for ( int cc = c0; cc <= c1; ++cc )
     {
       const int v = row[cc];
-      if ( v == 0 )
+      if ( v == 0 || ( excludeNodata && v == nodataLabel ) )
         continue;
       bool found = false;
       for ( FreqEntry &e : freq )
@@ -329,12 +343,13 @@ int modeOfWindow( const cv::Mat &labels, int r, int c, int k )
   if ( freq.empty() )
     return pixelAt( labels, r, c );  // only NoData around: keep the center
 
-  // A NoData (label 0) CENTER stays NoData (#700): the filter must not grow
-  // classes into NoData areas, it only relabels valid centers. Label 0 also
-  // does not vote (see above), so this only leaves untouched pixels 0.
+  // A NoData (label 0, or the declared sentinel) CENTER stays NoData
+  // (#700): the filter must not grow classes into NoData areas, it only
+  // relabels valid centers. Label 0 also does not vote (see above), so this
+  // only leaves untouched pixels 0.
   const int center = pixelAt( labels, r, c );
-  if ( center == 0 )
-    return 0;
+  if ( center == 0 || ( excludeNodata && center == nodataLabel ) )
+    return center;
 
   int bestVal = center;
   int bestCnt = -1;
@@ -353,8 +368,11 @@ int modeOfWindow( const cv::Mat &labels, int r, int c, int k )
 
 bool RsPostProcess::sieve( const cv::Mat &src, cv::Mat &dst, int threshold,
                            int connectedness, QString *err,
-                           const std::function<bool()> &isCanceled )
+                           const std::function<bool()> &isCanceled,
+                           double nodataValue )
 {
+  bool excludeNodata = false;
+  const int nodataLabel = declaredNodataLabel( nodataValue, excludeNodata );
   // Component-id admission BEFORE the type conversion (clump parity; a
   // huge CV_8U input must refuse typed, not die inside convertTo).
   if ( !componentIdsAdmissible( src, err, "sieve" ) )
@@ -427,10 +445,15 @@ bool RsPostProcess::sieve( const cv::Mat &src, cv::Mat &dst, int threshold,
     const ComponentRecord &record = records[static_cast<size_t>( recordIndex )];
     if ( record.area >= threshold )
       continue;
+    // The declared NoData sentinel marks invalid pixels, not a class: never
+    // rewrite its components (the label-0 convention keeps its historical
+    // rewrite behaviour — only a declared sentinel adds this rule, #700).
+    if ( excludeNodata && record.label == nodataLabel )
+      continue;
     const int compId = recordIndex + 1; // global ids are 1-based in seed order
     const int replacement = borderNeighborMajority(
       work, cc, compId, record.top, record.left, record.height, record.width,
-      connectedness, record.label );
+      connectedness, record.label, excludeNodata, nodataLabel );
     for ( int r = record.top; r < record.top + record.height; ++r )
     {
       const int *ccRow = cc.ptr<int>( r );
@@ -449,8 +472,11 @@ bool RsPostProcess::sieve( const cv::Mat &src, cv::Mat &dst, int threshold,
 
 bool RsPostProcess::majorityFilter( const cv::Mat &src, cv::Mat &dst, int kernelOdd,
                                     QString *err,
-                                    const std::function<bool()> &isCanceled )
+                                    const std::function<bool()> &isCanceled,
+                                    double nodataValue )
 {
+  bool excludeNodata = false;
+  const int nodataLabel = declaredNodataLabel( nodataValue, excludeNodata );
   cv::Mat labels;
   if ( !toLabels32S( src, labels, err ) )
     return false;
@@ -471,7 +497,7 @@ bool RsPostProcess::majorityFilter( const cv::Mat &src, cv::Mat &dst, int kernel
     }
     int *outRow = out.ptr<int>( r );
     for ( int c = 0; c < labels.cols; ++c )
-      outRow[c] = modeOfWindow( labels, r, c, kernelOdd );
+      outRow[c] = modeOfWindow( labels, r, c, kernelOdd, excludeNodata, nodataLabel );
   }
   dst = out;
   return true;

@@ -856,25 +856,57 @@ WorkspacePage WorkspaceService::evaluateSmartCollection( const QString &collecti
     for ( const SmartPredicate &p : record->predicates )
     {
         const QString field = p.field;
-        // sensor/modality/crs/kind/state/tag/text are equality filters only.
-        // An empty op is eq; any other op is ignored (no query field is set).
+        // An empty op means eq. The query vocabulary below is equality-only:
+        // an operator it cannot express is a MALFORMED predicate, and the
+        // header contract says a malformed predicate set yields an empty page
+        // — dropping the predicate and returning the whole library was a
+        // silent wrong answer (#2165 / R1-data-P2-02).
         const bool equality = p.op.isEmpty() || p.op == QLatin1String( "eq" );
-        if ( field == QLatin1String( "sensor" ) && equality ) q.sensor = p.value;
-        else if ( field == QLatin1String( "modality" ) && equality ) q.modality = p.value;
-        else if ( field == QLatin1String( "crs" ) && equality ) q.crs = p.value;
-        else if ( field == QLatin1String( "kind" ) && equality ) q.kind = p.value;
-        else if ( field == QLatin1String( "state" ) && equality ) q.state = p.value;
-        else if ( field == QLatin1String( "tag" ) && equality ) q.tag = p.value;
-        else if ( field == QLatin1String( "text" ) && equality ) q.text = p.value;
+        if ( field == QLatin1String( "sensor" ) )
+        {
+            if ( !equality ) return {};
+            q.sensor = p.value;
+        }
+        else if ( field == QLatin1String( "modality" ) )
+        {
+            if ( !equality ) return {};
+            q.modality = p.value;
+        }
+        else if ( field == QLatin1String( "crs" ) )
+        {
+            if ( !equality ) return {};
+            q.crs = p.value;
+        }
+        else if ( field == QLatin1String( "kind" ) )
+        {
+            if ( !equality ) return {};
+            q.kind = p.value;
+        }
+        else if ( field == QLatin1String( "state" ) )
+        {
+            if ( !equality ) return {};
+            q.state = p.value;
+        }
+        else if ( field == QLatin1String( "tag" ) )
+        {
+            if ( !equality ) return {};
+            q.tag = p.value;
+        }
+        else if ( field == QLatin1String( "text" ) )
+        {
+            if ( !equality ) return {};
+            q.text = p.value;
+        }
         else if ( field == QLatin1String( "year" ) )
         {
             bool ok = false;
             const int year = p.value.toInt( &ok );
-            if ( !ok )
-                continue;
-            QDateTime start = QDateTime( QDate( year, 1, 1 ), QTime( 0, 0 ), Qt::UTC );
-            QDateTime end = start.addYears( 1 );
-            if ( p.op == QLatin1String( "eq" ) )
+            const QDate startDate( year, 1, 1 );
+            if ( !ok || !startDate.isValid() )
+                return {}; // malformed year value
+            const QDateTime start( startDate, QTime( 0, 0 ), Qt::UTC );
+            const QDateTime end = start.addYears( 1 );
+            if ( equality )
             {
                 q.acquiredFromMs = start.toMSecsSinceEpoch();
                 q.acquiredToMs = end.toMSecsSinceEpoch() - 1;
@@ -887,8 +919,11 @@ WorkspacePage WorkspaceService::evaluateSmartCollection( const QString &collecti
             {
                 q.acquiredToMs = end.toMSecsSinceEpoch() - 1;
             }
+            else
+                return {}; // unsupported operator for year
         }
-        // Unsupported field/op combos are ignored (never fail the query).
+        else
+            return {}; // unknown field: the query cannot express this predicate
     }
     return m_store.query( q );
 }

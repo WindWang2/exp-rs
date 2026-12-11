@@ -206,6 +206,49 @@ class StmtView
     mutable int m_lastRc = SQLITE_OK;
 };
 
+// Mirrors an entity's header tags into the relational `tags` projection inside
+// an open write transaction. The entity reads keep serving their tags_json
+// blob, while query()'s tag filter and allTags() read the tags table; without
+// this sync an entity upsert left the two views disagreeing (#2165: querying
+// a result/run tag always returned an empty page because the rows were never
+// written).
+bool syncEntityTags( sqlite3 *db, const QString &entityKind, const QString &entityId,
+                     const QStringList &tags, QString *errorOut )
+{
+    Stmt del( db, "DELETE FROM tags WHERE entity_kind=? AND entity_id=?" );
+    Stmt ins( db, "INSERT OR IGNORE INTO tags(entity_kind, entity_id, tag) VALUES(?,?,?)" );
+    if ( !del || !ins )
+    {
+        if ( errorOut )
+            *errorOut = del ? ins.error() : del.error();
+        return false;
+    }
+    del.bind( 1, entityKind );
+    del.bind( 2, entityId );
+    if ( !del.step() )
+    {
+        if ( errorOut )
+            *errorOut = del.error();
+        return false;
+    }
+    for ( const QString &tag : tags )
+    {
+        if ( tag.isEmpty() )
+            continue;
+        ins.reset();
+        ins.bind( 1, entityKind );
+        ins.bind( 2, entityId );
+        ins.bind( 3, tag );
+        if ( !ins.step() )
+        {
+            if ( errorOut )
+                *errorOut = ins.error();
+            return false;
+        }
+    }
+    return true;
+}
+
 QString likeContains( const QString &raw )
 {
     return ( QString( raw )
@@ -1441,6 +1484,25 @@ GovernanceStore::EntityCounts GovernanceStore::entityCounts() const
         counts.exports = s.i64( 6 );
         counts.orphanResults = s.i64( 7 );
     }
+    // #2165: mirror orphanResults()' run-less branch — a result that declares
+    // no run is an orphan unless its producer carries an operator anchor. The
+    // producer JSON is parsed here because SQLite JSON1 support is not
+    // guaranteed across builds.
+    {
+        Stmt r( m_impl->db, "SELECT producer_json FROM results WHERE run_id=''" );
+        if ( r )
+        {
+            while ( r.stepRow() )
+            {
+                if ( textToJson( r.text( 0 ) )
+                         .value( QLatin1String( "operatorId" ) )
+                         .toString()
+                         .isEmpty() )
+                    ++counts.orphanResults;
+            }
+            m_impl->noteScan( r, "entityCounts.orphan" );
+        }
+    }
     return counts;
 }
 
@@ -1671,6 +1733,16 @@ Result<void> GovernanceStore::upsertDataset( const DatasetRecord &dataset )
                                                        QStringLiteral( "dataset member %1 insert failed" ).arg( member ) ) );
             }
         }
+        // Dataset tags have no tags_json column: the relational table IS the
+        // only tags store, and query()'s dataset tag filter reads it (#2165).
+        if ( !syncEntityTags( m_impl->db, QStringLiteral( "dataset" ), idText,
+                              dataset.header.tags, &m_impl->lastError ) )
+        {
+            m_impl->exec( "ROLLBACK" );
+            return Result<void>::failure( govDiag( QStringLiteral( "store.upsert_dataset" ),
+                                                   QStringLiteral( "dataset tag sync failed: %1" )
+                                                       .arg( m_impl->lastError ) ) );
+        }
     }
     if ( !m_impl->commit() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.commit" ),
@@ -1690,7 +1762,10 @@ Result<void> GovernanceStore::removeDataset( const QString &datasetId )
     {
         Stmt d( m_impl->db, "DELETE FROM datasets WHERE dataset_id=?" );
         Stmt m( m_impl->db, "DELETE FROM dataset_members WHERE dataset_id=?" );
-        if ( !d || !m )
+        // The upsert mirrors header tags into the relational table (#2165);
+        // a removed entity must not leave queryable tag rows behind.
+        Stmt t( m_impl->db, "DELETE FROM tags WHERE entity_kind='dataset' AND entity_id=?" );
+        if ( !d || !m || !t )
         {
             m_impl->exec( "ROLLBACK" );
             return Result<void>::failure( govDiag( QStringLiteral( "store.prepare" ), QStringLiteral( "dataset remove prepare failed" ) ) );
@@ -1703,6 +1778,13 @@ Result<void> GovernanceStore::removeDataset( const QString &datasetId )
                                                    QStringLiteral( "dataset delete failed for %1" ).arg( datasetId ) ) );
         }
         const bool removed = sqlite3_changes( m_impl->db ) > 0;
+        t.bind( 1, datasetId );
+        if ( !t.step() )
+        {
+            m_impl->exec( "ROLLBACK" );
+            return Result<void>::failure( govDiag( QStringLiteral( "store.remove_dataset" ),
+                                                   QStringLiteral( "dataset tag delete failed for %1" ).arg( datasetId ) ) );
+        }
         m.bind( 1, datasetId );
         if ( !m.step() )
         {
@@ -1863,6 +1945,14 @@ Result<void> GovernanceStore::upsertResult( const ResultRecord &result )
                                                        QStringLiteral( "result artifact %1 insert failed" ).arg( art.path ) ) );
             }
         }
+        if ( !syncEntityTags( m_impl->db, QStringLiteral( "result" ), idText,
+                              result.header.tags, &m_impl->lastError ) )
+        {
+            m_impl->exec( "ROLLBACK" );
+            return Result<void>::failure( govDiag( QStringLiteral( "store.upsert_result" ),
+                                                   QStringLiteral( "result tag sync failed: %1" )
+                                                       .arg( m_impl->lastError ) ) );
+        }
     }
     if ( !m_impl->commit() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.commit" ),
@@ -1883,7 +1973,10 @@ Result<void> GovernanceStore::removeResult( const QString &resultId )
         Stmt r( m_impl->db, "DELETE FROM results WHERE result_id=?" );
         Stmt i( m_impl->db, "DELETE FROM result_inputs WHERE result_id=?" );
         Stmt a( m_impl->db, "DELETE FROM result_artifacts WHERE result_id=?" );
-        if ( !r || !i || !a )
+        // The upsert mirrors header tags into the relational table (#2165);
+        // a removed entity must not leave queryable tag rows behind.
+        Stmt t( m_impl->db, "DELETE FROM tags WHERE entity_kind='result' AND entity_id=?" );
+        if ( !r || !i || !a || !t )
         {
             m_impl->exec( "ROLLBACK" );
             return Result<void>::failure( govDiag( QStringLiteral( "store.prepare" ), QStringLiteral( "result remove prepare failed" ) ) );
@@ -1896,6 +1989,13 @@ Result<void> GovernanceStore::removeResult( const QString &resultId )
                                                    QStringLiteral( "result delete failed for %1" ).arg( resultId ) ) );
         }
         const bool removed = sqlite3_changes( m_impl->db ) > 0;
+        t.bind( 1, resultId );
+        if ( !t.step() )
+        {
+            m_impl->exec( "ROLLBACK" );
+            return Result<void>::failure( govDiag( QStringLiteral( "store.remove_result" ),
+                                                   QStringLiteral( "result tag delete failed for %1" ).arg( resultId ) ) );
+        }
         i.bind( 1, resultId );
         if ( !i.step() )
         {
@@ -2056,13 +2156,26 @@ QVector<ResultRecord> GovernanceStore::orphanResults() const
             " r.run_id, r.metrics_json, r.quality_json, r.metadata_json, r.tags_json, r.superseded_by,"
             " r.validation_notes, r.created_ms, r.updated_ms FROM results r"
             " LEFT JOIN runs ru ON ru.run_id=r.run_id"
-            " WHERE r.run_id<>'' AND (ru.run_id IS NULL OR ru.state IN"
-            " (" GOV_ORPHAN_RUN_STATES "))"
+            " WHERE (r.run_id<>'' AND (ru.run_id IS NULL OR ru.state IN"
+            " (" GOV_ORPHAN_RUN_STATES ")))"
+            // A run-less result has no JOIN anchor to fail; it is an orphan
+            // unless its producer names an operator (checked below, since
+            // SQLite JSON1 support is not guaranteed). #2165: the previous
+            // r.run_id<>'' filter excluded these rows entirely, so health
+            // reported zero orphans while dangling provenance existed.
+            " OR r.run_id=''"
             " ORDER BY r.updated_ms DESC" );
     if ( !s )
         return out;
     while ( s.stepRow() )
-        out.append( m_impl->readResult( s ) );
+    {
+        const QString storedRunId = s.text( 6 );
+        const ResultRecord result = m_impl->readResult( s );
+        if ( storedRunId.isEmpty()
+             && !result.producer.value( QLatin1String( "operatorId" ) ).toString().isEmpty() )
+            continue; // producer anchor present: not an orphan
+        out.append( result );
+    }
     m_impl->noteScan( s, "orphanResults" ); // R15-B (B07 tail)
     return out;
 }
@@ -2107,6 +2220,14 @@ Result<void> GovernanceStore::upsertRun( const RunRecord &run )
         {
             m_impl->exec( "ROLLBACK" );
             return Result<void>::failure( govDiag( QStringLiteral( "store.upsert_run" ), QStringLiteral( "run upsert failed" ) ) );
+        }
+        if ( !syncEntityTags( m_impl->db, QStringLiteral( "run" ), run.id,
+                              run.header.tags, &m_impl->lastError ) )
+        {
+            m_impl->exec( "ROLLBACK" );
+            return Result<void>::failure( govDiag( QStringLiteral( "store.upsert_run" ),
+                                                   QStringLiteral( "run tag sync failed: %1" )
+                                                       .arg( m_impl->lastError ) ) );
         }
     }
     if ( !m_impl->commit() )
@@ -2304,6 +2425,14 @@ Result<void> GovernanceStore::upsertExperiment( const ExperimentRecord &experime
                                                        QStringLiteral( "run %1 link failed: %2" ).arg( runId, m_impl->lastError ) ) );
             }
         }
+        if ( !syncEntityTags( m_impl->db, QStringLiteral( "experiment" ), idText,
+                              experiment.header.tags, &m_impl->lastError ) )
+        {
+            m_impl->exec( "ROLLBACK" );
+            return Result<void>::failure( govDiag( QStringLiteral( "store.upsert_experiment" ),
+                                                   QStringLiteral( "experiment tag sync failed: %1" )
+                                                       .arg( m_impl->lastError ) ) );
+        }
     }
     if ( !m_impl->commit() )
         return Result<void>::failure( govDiag( QStringLiteral( "store.commit" ),
@@ -2324,7 +2453,10 @@ Result<void> GovernanceStore::removeExperiment( const QString &experimentId )
         Stmt e( m_impl->db, "DELETE FROM experiments WHERE experiment_id=?" );
         Stmt v( m_impl->db, "DELETE FROM experiment_variants WHERE experiment_id=?" );
         Stmt r( m_impl->db, "DELETE FROM experiment_runs WHERE experiment_id=?" );
-        if ( !e || !v || !r )
+        // The upsert mirrors header tags into the relational table (#2165);
+        // a removed entity must not leave queryable tag rows behind.
+        Stmt t( m_impl->db, "DELETE FROM tags WHERE entity_kind='experiment' AND entity_id=?" );
+        if ( !e || !v || !r || !t )
         {
             m_impl->exec( "ROLLBACK" );
             return Result<void>::failure( govDiag( QStringLiteral( "store.prepare" ), QStringLiteral( "experiment remove prepare failed" ) ) );
@@ -2337,6 +2469,13 @@ Result<void> GovernanceStore::removeExperiment( const QString &experimentId )
                                                    QStringLiteral( "experiment delete failed for %1: %2" ).arg( experimentId, m_impl->lastError ) ) );
         }
         const bool removed = sqlite3_changes( m_impl->db ) > 0;
+        t.bind( 1, experimentId );
+        if ( !t.step() )
+        {
+            m_impl->exec( "ROLLBACK" );
+            return Result<void>::failure( govDiag( QStringLiteral( "store.remove_experiment" ),
+                                                   QStringLiteral( "tag delete failed for %1: %2" ).arg( experimentId, m_impl->lastError ) ) );
+        }
         v.bind( 1, experimentId );
         if ( !v.step() )
         {
@@ -2856,6 +2995,11 @@ WorkspacePage GovernanceStore::query( const WorkspaceQuery &query, const QString
         }
         if ( !query.state.isEmpty() ) { where << QStringLiteral( "ru.state=?" ); textBinds << query.state; }
         if ( !query.runId.isEmpty() ) { where << QStringLiteral( "ru.run_id=?" ); textBinds << query.runId; }
+        if ( !query.tag.isEmpty() )
+        {
+            where << QStringLiteral( "ru.run_id IN (SELECT entity_id FROM tags WHERE entity_kind='run' AND tag=?)" );
+            textBinds << query.tag;
+        }
     }
     else // Datasets
     {
@@ -2866,6 +3010,11 @@ WorkspacePage GovernanceStore::query( const WorkspaceQuery &query, const QString
         }
         if ( !query.kind.isEmpty() ) { where << QStringLiteral( "d.kind=?" ); textBinds << query.kind; }
         if ( !query.datasetId.isEmpty() ) { where << QStringLiteral( "d.dataset_id=?" ); textBinds << query.datasetId; }
+        if ( !query.tag.isEmpty() )
+        {
+            where << QStringLiteral( "d.dataset_id IN (SELECT entity_id FROM tags WHERE entity_kind='dataset' AND tag=?)" );
+            textBinds << query.tag;
+        }
     }
 
     const QString whereSql = where.isEmpty() ? QString() : QStringLiteral( " WHERE " ) + where.join( QStringLiteral( " AND " ) );

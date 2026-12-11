@@ -606,7 +606,14 @@ struct FoldFixture
 TEST_CASE( "fold audit covers every fold with balance and replay", "[fold][audit]" )
 {
     FoldFixture fx;
-    const auto summary = FoldAuditor::auditFolds( fx.manifest, fx.inputs );
+    // exact_duplicate needs content evidence; without digests the audit now
+    // declines to claim the check (F-S-dataset-03-03) instead of reporting it
+    // clean on an empty surface.
+    QHash<QString, QString> digests;
+    for ( const SplitInput &input : fx.inputs )
+        digests.insert( input.sampleId, QStringLiteral( "digest-%1" ).arg( input.sampleId ) );
+    const auto summary = FoldAuditor::auditFolds( fx.manifest, fx.inputs,
+                                                  LeakageAuditConfig{}, digests );
     REQUIRE( summary.has_value() );
     CHECK( summary.value().foldCount == 3 );
     REQUIRE( summary.value().folds.size() == 3 );

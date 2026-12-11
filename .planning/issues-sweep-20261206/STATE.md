@@ -1,0 +1,110 @@
+# Issue sweep 2026-12-06/07 — handoff state (switch-machine ready)
+
+Goal: dispose every finding in the 34 open swarm-review umbrellas
+(#1930–#1954, #2159–#2172) plus #1682 / #1751 / #1800.
+
+## Where things stand
+
+- **Phase 1 (merged)**: PR #2261 merged into master as `2ce21996` — 76
+  dispositions, plus repairs of three pre-existing master reds (surface
+  snapshot, D8 capability sidecar, cli_outputs partial export) and the
+  i18n translations.
+- **Phase 2 (branch `track/issues-all-20261207`)**: 10 clusters complete and
+  committed — W1-04, W1-05, W1-07, W1-08, W1-09, W1-10, W1-11, W1-12
+  (127 findings) plus W1-14 (data, 17) and W1-15 (dataset, 14) resumed from
+  the WIP handoff and re-verified (158 findings dispositioned; every cluster
+  has a ledger in `ledgers/` with a `.done` marker).
+- **W1-14/15 handoff resolved**: the interrupted edits were re-read against
+  the regenerated briefs, the missing findings were implemented (relink
+  fail-closed, remote-locator cleanup, annotation tip, leakage pair dedupe/
+  budget, patch NoData modes + random cap, promotePair source guard), and
+  regression suites `tests/test_data_swarm_w1_14.cpp` /
+  `tests/test_data_swarm_w1_15.cpp` were added (plus cases in
+  `test_workspace_services`, `test_virtual_raster_preflight`,
+  `test_split_leakage`).
+- **Continuation (stacked branch `track/issues-w1-16-20261207`)**: W1-16
+  (experiment/explain, 18 findings) complete — 15 fixed (seed-summary
+  population grouping, strict evaluation-protocol types, secret redaction
+  before recursion, lineage existence marker, missing-fingerprint honesty,
+  determinism/metrics/result identity on import, capsule export content
+  gate, divergence rule-id guard, CSV formula/CR guard, 2^64 seed bounds,
+  never-throws directory scans) and 3 already fixed upstream (#2007 /
+  #R33-T04). New suite: `tests/test_mixed_swarm_w1_16.cpp`.
+- **W1-17 complete on the same branch**: 3/3 fixed — fault transforms refuse
+  identity/zero-mutation no-ops, GdalDatasetGuard::reset() reports close
+  failures and the translate/warp/makeCog publish paths treat them as write
+  failures, and checkResamplingPolicy is wired into translate/warp/overviews.
+  New suite: `tests/test_mixed_swarm_w1_17.cpp`.
+- **W1-34 complete**: fused-chain head fingerprints include every stage's
+  params, the worker-frame soft-timeout latch resets per call, projected cell
+  sizes convert linear units to metres, and a failed georeference setter drops
+  the dataset/file instead of returning a half-built output.
+- **W1-32 complete**: the feature-cube sidecar locator is constrained to an
+  adjacent conventional name and a 4 MiB read bound, and FeatureBand::band is
+  validated against the raster band count (not the feature-list length).
+- **W1-25 complete**: solar cadence is bounded before track generation, the
+  DEM halo reads the real 1-pixel neighbourhood (no seams at internal tile
+  boundaries), and zonal CSV failures are detected via the text-stream/QFile
+  status instead of publishing a truncated file.
+- **W1-01/W1-02 complete**: the census coverage line counts only truly
+  covered rows (a missing family now moves the number), and the Pi MCP
+  bridge forwards the non-secret Windows system variables (SYSTEMROOT,
+  WINDIR, COMSPEC, PATHEXT, …).
+
+## Resuming on another machine
+
+1. Fetch `WindWang2/exp-rs`, check out the PR branch (see the open PR).
+2. Recreate the sweep workspace (raw data is not committed; it is
+   reproducible):
+   - R2 (2026-11-23) gists: `gh api gists/<id> --jq '.files[].content'` for the
+     14 gist ids listed in issue #2222 (index).
+   - R1 (2026-11-11) module tables: the 20 open umbrellas' gists
+     (#1930–#1954) or a local `review/swarm-full-2026-11-10/p23_modules/`.
+   - `python -I tools/normalize.py <r23_dir> <r1_modules_dir> findings.jsonl`
+   - `python -I tools/triage.py findings.jsonl <worktree> triage.jsonl R1=88ad45bf R2=d9920efafe`
+   - `python -I tools/summarize.py triage.jsonl <BASELINE.md> prior.json`
+   - `python -I tools/cluster.py triage.jsonl prior.json clusters <wave specs>`
+     (wave specs: W1:self:P1/P2:18 W2:qgis:P2:22 W2b:build-ci/vendored:P1/P2:22
+     W3:tests:P2:20 W4:self:P3:45 W5:qgis:P3:50 W6:tests:P3:50
+     W6b:build-ci/vendored:P3:40)
+3. Fix agents: `tools/AGENT_RULES.md` is the contract; one agent per cluster
+   brief, one ledger per cluster. Concurrency ceiling observed: 2–3 agents.
+4. Build/test locally: configure with
+   `-DCMAKE_TOOLCHAIN_FILE=C:\deps\vcpkg\scripts\buildsystems\vcpkg.cmake`
+   (Windows) and run the new `test_*_swarm_w1_*` binaries with the project's
+   runtime env (Qt bin, vcpkg debug bin, PROJ_DATA/GDAL_DATA, offscreen).
+
+## Remaining queue
+
+- W1 (P2 self-developed): 18–20, 22–24, 26–28, 30–31, 33, 35, 37–42
+  (01–17, 21, 25, 29, 32, 34, 36 have complete ledgers and `.done` markers).
+- W2: vendored QGIS core/gui P2 (23 clusters).
+- W3: tests P2 (24 clusters).
+- W4–W6b: all P3 waves (self / QGIS / tests / build-ci).
+- 34 umbrella issues stay open with per-issue remaining counts; #1682 and
+  #1800 are closed; #1751 is at 128 sleep-then-assert sites.
+
+## Verification already done in phase 2
+
+- `test_agent_swarm_w1_04`, `test_agent_swarm_w1_05`,
+  `test_analysis_swarm_w1_07` build and pass locally (MSVC debug build).
+- The phase-1 batch has full local runtime evidence in `LEDGER.md`.
+- Local Linux GCC debug verification of this branch: the 10 in-scope binaries
+  (`test_agent_swarm_w1_04/05`, `test_analysis_swarm_w1_07`,
+  `test_app_swarm_w1_08/09/10/11/12`, `test_data_swarm_w1_14/15`) all pass,
+  along with the affected existing suites (`test_dataset_version_migration`,
+  `test_workspace_services`, `test_virtual_raster_preflight`,
+  `test_split_leakage`, `test_leakage_audit_coverage`, `test_governance_store`,
+  `test_sample_label_annotation`, `test_platform7_library`,
+  `test_r33_t03_patch_budget`, `test_execution_fingerprint`,
+  `test_harness9_contracts`). W1-16 additionally passes
+  `test_mixed_swarm_w1_16`, `test_experiment_evaluation`,
+  `test_experiment_capsule`, `test_experiment_studio_core`,
+  `test_explain_guidance_store`, `test_explain_guidance_coverage`,
+  `test_swarm_fix_experiment`, `test_d19_benchmark`, `test_r15_B_stores`,
+  `test_r24_b_lineage_reattach`, `test_r27_t05_experiment_integrity` and
+  `test_r33_t04_experiment_admission`. This pass also repaired four latent test defects
+  (W1-04 no QgsApplication harness, W1-05 ports/IR, W1-09 accuracy panel had
+  zero columns, W1-12 ROI feature insert) and one production defect the tests
+  exposed (per-class accuracy table column count). CI remains the
+  cross-platform authority.

@@ -517,7 +517,11 @@ Result<FirstDivergenceReport> analyzeImpl(
                 const bool accepted = profile->paramsEquivalent(
                     refStep.operatorId, refStep.parameters, studentStep->parameters,
                     &differingKeys, &acceptedRuleId );
-                if ( accepted )
+                // An "accepted" verdict with no rule id means the parameter
+                // documents compared equal after array/null keys were dropped
+                // — not that a declared rule accepted the change
+                // (F-S-experiment-03-02). Fall through to a real divergence.
+                if ( accepted && !acceptedRuleId.isEmpty() )
                 {
                     // Accepted by a declared rule — recorded, never silent.
                     DivergenceFinding finding;

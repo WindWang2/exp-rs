@@ -123,6 +123,27 @@ TEST_CASE( "rs:terrain_solar derives latitude from a geographic CRS",
     CHECK( run.json["latitude"].asDouble() == Catch::Approx( -33.0 ).epsilon( 0.001 ) );
 }
 
+TEST_CASE( "rs:terrain_solar rejects a cadence that would explode the sample count",
+           "[terrain][solar][operator][w1_25]" )
+{
+    QTemporaryDir dir;
+    REQUIRE( dir.isValid() );
+    const QString demPath = writeGeographicDem( dir, 40.0 );
+    REQUIRE( !demPath.isEmpty() );
+
+    Json::Value params( Json::objectValue );
+    params["input"] = demPath.toStdString();
+    params["output"] = dir.filePath( "explode.tif" ).toStdString();
+    params["product"] = "shadow_duration";
+    params["day_of_year"] = 355;
+    params["start_hour"] = 6.0;
+    params["end_hour"] = 18.0;
+    params["step_hours"] = 1e-5; // ~1.2M samples before the pre-loop bound
+    const RunResult run = runOperator( "rs:terrain_solar", params );
+    CHECK_FALSE( run.ok );
+    CHECK( run.error.code() == ErrorCode::InvalidParameter );
+}
+
 TEST_CASE( "rs:terrain_solar derives latitude from a projected CRS via WGS84",
            "[terrain][solar][r25a][operator][e2e]" )
 {

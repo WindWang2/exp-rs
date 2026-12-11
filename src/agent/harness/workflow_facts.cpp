@@ -508,39 +508,38 @@ Json::Value temporalDatesFromCollectionDescriptor( const Json::Value &descriptor
        !descriptor["scenes"].isArray() )
     return Json::Value();
   Json::Value dates( Json::arrayValue );
-  int seen = 0;
-  for ( const Json::Value &scene : descriptor["scenes"] )
+  // R1-agent-P2-15: `times` is a PARALLEL array by scene position, not a
+  // compact list of the scenes that declared a time. Filling declared-only
+  // slots by dates index shifted every date after a scene without one and
+  // overwrote the declared value; align by scene index and only fill scenes
+  // that declared nothing.
+  const Json::Value times = descriptor.get( "times", Json::Value( Json::arrayValue ) );
+  const int sceneCount =
+    std::min( static_cast<int>( descriptor["scenes"].size() ), FactsLimits::kMaxScenes );
+  for ( int index = 0; index < sceneCount; ++index )
   {
-    if ( seen >= FactsLimits::kMaxScenes )
-      break;
-    ++seen;
+    const Json::Value &scene = descriptor["scenes"][ index ];
+    std::string date;
     if ( scene.isObject() )
     {
-      Json::Value time = scene.get( "acquisition_time",
-                                    scene.get( "time", scene.get( "date", Json::Value() ) ) );
+      const Json::Value time = scene.get( "acquisition_time",
+                                          scene.get( "time",
+                                                     scene.get( "date", Json::Value() ) ) );
       if ( time.isString() && !time.asString().empty() )
-        dates.append( time.asString() );
+        date = time.asString();
     }
-    else if ( scene.isString() )
+    if ( date.empty() && times.isArray()
+         && index < static_cast<int>( times.size() ) )
     {
-      // Path-only entries carry no time — honest skip (times array is the
-      // parallel channel some descriptors use).
+      const Json::Value &parallel = times[ index ];
+      if ( parallel.isString() && !parallel.asString().empty() )
+        date = parallel.asString();
+    }
+    if ( date.empty() )
       continue;
-    }
-  }
-  // Parallel `times` array (temporal:create_collection input shape) — only
-  // fills slots the scene objects did not declare, positionally.
-  if ( descriptor.isMember( "times" ) && descriptor["times"].isArray() )
-  {
-    int index = 0;
-    for ( const Json::Value &time : descriptor["times"] )
-    {
-      if ( index >= static_cast<int>( dates.size() ) )
-        break;
-      if ( time.isString() && !time.asString().empty() )
-        dates[index] = time.asString();
-      ++index;
-    }
+    if ( static_cast<int>( dates.size() ) >= FactsLimits::kMaxDates )
+      break;
+    dates.append( date );
   }
   return dates;
 }

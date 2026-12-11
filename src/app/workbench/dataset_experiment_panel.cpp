@@ -478,11 +478,14 @@ void DatasetExperimentPanel::rebuildVersions()
     const auto id = sicnu::dataset::DatasetId::fromString( datasetId );
     if ( !id )
         return;
-    m_versions = m_datasetStore.versionsOfDataset( *id );
+    QString versionScanError;
+    m_versions = m_datasetStore.versionsOfDataset( *id, &versionScanError );
     for ( const sicnu::dataset::DatasetVersionRecord &version : m_versions )
         m_versionList->addItem(
             tr( "%1 — %2" ).arg( version.versionId(), statusText( version.status() ) ) );
-    if ( m_versions.isEmpty() )
+    if ( !versionScanError.isEmpty() )
+        m_versionDetail->setText( tr( "Read failed: %1" ).arg( versionScanError ) );
+    else if ( m_versions.isEmpty() )
         m_versionDetail->setText( tr( "This dataset has no versions yet." ) );
 }
 
@@ -511,7 +514,8 @@ void DatasetExperimentPanel::onVersionSelected( int row )
     }
 
     // Bounded, truthful facts only: counts + manifest refs, no derived stats.
-    m_sampleTotal = m_datasetStore.sampleCount( *versionId );
+    QString sampleScanError;
+    m_sampleTotal = m_datasetStore.sampleCount( *versionId, &sampleScanError );
     QStringList lines;
     lines << tr( "Version %1 (%2, quality: %3)" )
                  .arg( version.versionId(), statusText( version.status() ),
@@ -524,7 +528,10 @@ void DatasetExperimentPanel::onVersionSelected( int row )
                  .arg( version.fingerprint().isEmpty() ? tr( "Not computed" ) : version.fingerprint() );
     if ( !version.note().isEmpty() )
         lines << tr( "Description: %1" ).arg( version.note() );
-    lines << tr( "Samples: %1" ).arg( m_sampleTotal );
+    if ( sampleScanError.isEmpty() )
+        lines << tr( "Samples: %1" ).arg( m_sampleTotal );
+    else
+        lines << tr( "Samples: read failed — %1" ).arg( sampleScanError );
 
     // Label schema + splits live in the manifest document — project the
     // document's OWN references (label_schema.schema_id, split_manifests)
@@ -567,7 +574,10 @@ void DatasetExperimentPanel::onVersionSelected( int row )
                                     .arg( m_sampleTotal == 0 ? 1 : m_sampleOffset / kSamplePageSize + 1 )
                                     .arg( pageCount ) );
     m_samplePrevPage->setEnabled( m_sampleOffset > 0 );
-    m_sampleNextPage->setEnabled( samples.has_value()
+    // A failed count is not "0 samples": disable paging rather than claiming
+    // the version is empty and letting the pager act on a bogus total.
+    m_sampleNextPage->setEnabled( sampleScanError.isEmpty()
+                                  && samples.has_value()
                                   && m_sampleOffset + samples->second.size() < m_sampleTotal );
     if ( samples.has_value() )
     {
