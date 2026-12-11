@@ -79,6 +79,8 @@ std::unique_ptr<QgsHighlight> QgsMapToolAddFeature::createHighlight( QgsVectorLa
 
 bool QgsMapToolAddFeature::addFeature( QgsVectorLayer *vlayer, const QgsFeature &f, bool showModal )
 {
+  if ( !vlayer )
+    return false;
   QgsFeature feat( f );
   std::unique_ptr<QgsExpressionContextScope> scope( QgsExpressionContextUtils::mapToolCaptureScope( snappingMatches() ) );
   QgsFeatureAction *action = new QgsFeatureAction( tr( "add feature" ), feat, vlayer, QUuid(), -1, this );
@@ -116,7 +118,12 @@ bool QgsMapToolAddFeature::addFeature( QgsVectorLayer *vlayer, const QgsFeature 
 
 void QgsMapToolAddFeature::featureDigitized( const QgsFeature &feature )
 {
-  QgsVectorLayer *vlayer = currentVectorLayer();
+  QgsVectorLayer *vlayer = digitizingVectorLayer();
+  if ( !vlayer )
+  {
+    emit messageEmitted( tr( "No vector layer to receive the feature." ), Qgis::MessageLevel::Warning );
+    return;
+  }
   const bool res = addFeature( vlayer, feature, false );
 
   if ( res )

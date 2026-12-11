@@ -302,7 +302,9 @@ void BatchProcessingDialog::setupUi()
 
   auto *closeBtn = buttonBox->addButton( tr( "Close" ), QDialogButtonBox::RejectRole );
   SicnuUi::markSecondary( closeBtn );
-  connect( closeBtn, &QPushButton::clicked, this, &QDialog::accept );
+  // #2296: Accept destroyed the stack dialog while a batch was running and
+  // skipped reject()'s m_isRunning guard.
+  connect( closeBtn, &QPushButton::clicked, this, &BatchProcessingDialog::reject );
 
   m_runButton = buttonBox->addButton( tr( "Run Batch" ), QDialogButtonBox::AcceptRole );
   SicnuUi::markPrimary( m_runButton );

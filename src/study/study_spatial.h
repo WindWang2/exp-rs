@@ -35,7 +35,9 @@ inline constexpr int kSpatialSummarySchemaVersion = 1;
 /// vectors = 8 bytes/pixel ≈ 2 GiB at the cap). Beyond it the module refuses
 /// with study.spatial_too_large instead of throwing bad_alloc past the
 /// Result model; larger mosaics are a tiling task, not a bigger buffer.
-inline constexpr qint64 kMaxSpatialComparePixels = 1LL << 28;
+// Two float buffers. 1<<28 pixels is about 2 GiB and was allocated on the
+// GUI thread (#2288). 8 Mi pixels is 64 MiB for the pair.
+inline constexpr qint64 kMaxSpatialComparePixels = 8 * 1024 * 1024;
 
 struct SpatialDifferenceSummary
 {

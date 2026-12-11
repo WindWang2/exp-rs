@@ -551,7 +551,7 @@ class APP_EXPORT QgsVertexTool : public QgsMapToolAdvancedDigitizing
     struct GeometryValidation
     {
         QgsVertexTool *tool = nullptr;             //!< Pointer to the parent vertex tool (for connections / canvas)
-        QgsVectorLayer *layer = nullptr;           //!< Pointer to the layer of the validated geometry (for reporojection)
+        QPointer<QgsVectorLayer> layer;            //!< Layer of the validated geometry. Null after the layer is removed.
         QgsGeometryValidator *validator = nullptr; //!< Object that does validation. Non-null if active
         QList<QgsVertexMarker *> errorMarkers;     //!< Markers created by validation
         QString errors;                            //!< Full error text from validation

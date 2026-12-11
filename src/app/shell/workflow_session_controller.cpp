@@ -810,7 +810,11 @@ void WorkflowSessionController::cancelActiveRun()
   if ( m_pendingTaskId >= 0 )
     sicnu::TaskCenter::instance().cancelTask( m_pendingTaskId );
 
-  m_runInFlight = false;
+  // #2295: clearing the in-flight flag here let a second run start and
+  // write the same output while the cancelled worker was still finishing.
+  // The terminal handler below clears the flag.
+  if ( !hadTrackedWork )
+    m_runInFlight = false;
   m_cancelRequested = hadTrackedWork;
   if ( m_panel )
     m_panel->setRunning( false );

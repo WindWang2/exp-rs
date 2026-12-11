@@ -138,7 +138,17 @@ RsGeorefParamsPanel::RsGeorefParamsPanel( QWidget *parent )
     mTransformCombo->setView( new QListView( mTransformCombo ) );
 
     connect( mTransformCombo, QOverload<int>::of( &QComboBox::currentIndexChanged ),
-             this, [this]( int ) { emit transformMethodChanged(); } );
+             this, [this]( int ) {
+               // #2293: hiding the RPC row does not stop wheel or arrow keys
+               // from selecting it. Refuse the pair and snap back.
+               if ( mProfile == Profile::ImageToImage
+                    && transformMethod() == QgsGcpTransformerInterface::TransformMethod::RpcPhysical )
+               {
+                 applyProfileToMethodCombo();
+                 return;
+               }
+               emit transformMethodChanged();
+             } );
 
     setHelp( mTransformCombo, tr(
       "Transform method (geometric model):\n"

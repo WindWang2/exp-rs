@@ -3357,6 +3357,10 @@ void QgsVertexTool::GeometryValidation::start( QgsGeometry &geom, QgsVertexTool 
 
 void QgsVertexTool::GeometryValidation::addError( QgsGeometry::Error e )
 {
+  // #2287: validation outlives the layer. layerToMapCoordinates on a
+  // destroyed layer is a use-after-free.
+  if ( !layer || !tool )
+    return;
   if ( !errors.isEmpty() )
     errors += '\n';
   errors += e.what();

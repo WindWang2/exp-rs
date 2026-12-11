@@ -1122,6 +1122,31 @@ void SchemaFormBuilder::removeArrayItem( Field &field, int index )
     delete item;
   }
   field.arrayItems.remove( index );
+  // #2294: titles were renumbered but the stored paths kept the old
+  // indexes, so the next append reused an index still held by a survivor.
+  const auto retarget = []( auto &self, Field &f, const QString &from, const QString &to ) -> void {
+    if ( f.path == from || f.path.startsWith( from + QLatin1Char( '.' ) ) )
+      f.path.replace( 0, from.size(), to );
+    for ( Field &child : f.children )
+      self( self, child, from, to );
+  };
+  for ( int i = 0; i < field.arrayItems.size(); ++i )
+  {
+    if ( field.arrayItems[i].isEmpty() )
+      continue;
+    const QString parentPrefix = field.path + QLatin1Char( '.' );
+    const QString current = field.arrayItems[i][0].path;
+    if ( !current.startsWith( parentPrefix ) )
+      continue;
+    const QString rest = current.mid( parentPrefix.size() );
+    const int dot = rest.indexOf( QLatin1Char( '.' ) );
+    const QString oldPrefix = parentPrefix + ( dot < 0 ? rest : rest.left( dot ) );
+    const QString want = parentPrefix + QString::number( i );
+    if ( oldPrefix == want )
+      continue;
+    for ( Field &child : field.arrayItems[i] )
+      retarget( retarget, child, oldPrefix, want );
+  }
   // Renumber the visible titles so they keep matching the row positions.
   for ( int i = 0; i < field.arrayItems.size(); ++i )
   {

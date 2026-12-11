@@ -2032,9 +2032,10 @@ void DataManagerPanel::showCollectionDetails(
   // rendering every child re-materialised the whole collection (100k assets
   // stalled the GUI). Show a bounded window and state how many are omitted
   // (F-S-app-panels-01-01).
-  constexpr int kMaxDetailChildren = 200;
+  // #2306: the tree promises m_collectionPageSize rows per page. The
+  // detail pane used a separate 200-row cap.
   const int childTotal = static_cast<int>( collection.childAssetIds.size() );
-  const int childShown = std::min( childTotal, kMaxDetailChildren );
+  const int childShown = std::min( childTotal, qMax( 1, m_collectionPageSize ) );
   QString children;
   for ( int i = 0; i < childShown; ++i )
   {
