@@ -42,6 +42,7 @@
 #include "rs_roi_io.h"
 #include "rs_roi_tool_base.h"
 #include "rs_roi_tool_magicwand.h"
+#include "rs_roi_tool_sam_prompt.h"
 #include "rs_spectral_curve_widget.h"
 #include "rs_feature_scaler.h"
 #include "qgsadvanceddigitizingdockwidget.h"
@@ -623,6 +624,11 @@ void QgsClassificationMainWindow::setupToolbars()
   toolMagic->setCheckable( true );
   toolMagic->setToolTip( tr( "Optional: write the tolerance-grown result into the sample vector layer (non-standard QGIS editing)" ) );
 
+  auto *toolSam = roiBar->addAction( tr( "SAM Click/Box" ) );
+  toolSam->setObjectName( QStringLiteral( "rsToolRoiSamPrompt" ) );
+  toolSam->setCheckable( true );
+  toolSam->setToolTip( tr( "Interactive SAM extraction: left-click positive point, Shift/right-click negative point, or drag box" ) );
+
   roiBar->addSeparator();
   m_trainRoleAction = roiBar->addAction( tr( "Training Samples" ) );
   m_trainRoleAction->setObjectName( QStringLiteral( "rsToolTrainRole" ) );
@@ -810,6 +816,11 @@ void QgsClassificationMainWindow::setupSampleVectorEditing()
         5000 );
   } );
 
+  m_toolSamPrompt = new RsRoiToolSamPrompt( m_canvas );
+  m_toolSamPrompt->setSourceData( m_sourceRasterPath );
+  connect( m_toolSamPrompt, &RsRoiToolBase::roiDrawn,
+           this, &QgsClassificationMainWindow::onMagicWandRoi );
+
   auto *group = new QActionGroup( this );
   group->setExclusive( true );
 
@@ -832,6 +843,7 @@ void QgsClassificationMainWindow::setupSampleVectorEditing()
   bindTool( QStringLiteral( "rsToolSampleSelect" ), m_toolSelect );
   bindTool( QStringLiteral( "rsToolSampleAddPolygon" ), m_toolAddPolygon );
   bindTool( QStringLiteral( "rsToolRoiMagicWand" ), m_toolMagicWand );
+  bindTool( QStringLiteral( "rsToolRoiSamPrompt" ), m_toolSamPrompt );
 
   if ( m_toggleEditAction )
   {
@@ -1400,6 +1412,8 @@ void QgsClassificationMainWindow::onCurrentClassChanged( int classId )
     return;
   if ( m_toolMagicWand )
     m_toolMagicWand->setCurrentClassId( classId );
+  if ( m_toolSamPrompt )
+    m_toolSamPrompt->setCurrentClassId( classId );
   if ( m_classTableWidget && m_classTableWidget->currentClassId() != classId )
     m_classTableWidget->setCurrentClassId( classId );
   if ( m_classQuickListWidget && m_classQuickListWidget->currentClassId() != classId )
@@ -2450,6 +2464,8 @@ bool QgsClassificationMainWindow::openSourceRaster( const QString &path )
 
   if ( m_toolMagicWand )
     m_toolMagicWand->setSourceData( m_sourceRasterPath );
+  if ( m_toolSamPrompt )
+    m_toolSamPrompt->setSourceData( m_sourceRasterPath );
   if ( m_classifierBar )
     m_classifierBar->setSourceBands( m_sourceBandCount );
 

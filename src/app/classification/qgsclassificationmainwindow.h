@@ -50,6 +50,7 @@ class RsClassQuickList;
 class RsSpectralCurveWidget;
 class RsJmMatrixWidget;
 class RsRoiToolMagicWand;
+class RsRoiToolSamPrompt;
 class RsAccuracyPanel;
 class RsClassifierSetupBar;
 class RsClassifyStepperBar;
@@ -237,6 +238,8 @@ class QgsClassificationMainWindow : public QMainWindow
     QgsMapToolDigitizeFeature *m_toolAddPolygon = nullptr;
     /// Optional flood-fill helper that still writes into m_sampleLayer.
     RsRoiToolMagicWand *m_toolMagicWand = nullptr;
+    /// Interactive SAM click/box prompt ROI extraction tool.
+    RsRoiToolSamPrompt *m_toolSamPrompt = nullptr;
     QAction *m_toggleEditAction = nullptr;
     QAction *m_addPolygonAction = nullptr;
     QAction *m_deleteSelectedAction = nullptr;
