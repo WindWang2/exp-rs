@@ -511,6 +511,7 @@ Json::Value preflightAdapter( const AtomicAlgorithmAdapter &adapter, const Json:
     return false;
   };
 
+  Json::Value radiometricWarnings( Json::arrayValue );
   const bool quantitativeOp = isQuantitativeRadiometricOp( desc.id );
   for ( const auto &port : desc.inputs )
   {
@@ -543,10 +544,11 @@ Json::Value preflightAdapter( const AtomicAlgorithmAdapter &adapter, const Json:
           allowedList += allowed.asString();
         }
       }
-      addIssue( compatIssues, "radiometric_state_missing",
+      addIssue( radiometricWarnings, "radiometric_state_missing",
                 "Input '" + port.name + "' carries no SICNU_RADIOMETRIC_STATE metadata; "
-                "this algorithm requires one of [" + allowedList
-                + "] (fail-closed). Run radiometric calibration or stamp the physical unit first." );
+                "this algorithm expects one of [" + allowedList
+                + "]. Run radiometric calibration or stamp the physical unit to guarantee "
+                  "physical comparability." );
       continue;
     }
 
@@ -741,6 +743,8 @@ Json::Value preflightAdapter( const AtomicAlgorithmAdapter &adapter, const Json:
   Json::Value warnings( Json::arrayValue );
   for ( const auto &w : validation.warnings )
     warnings.append( w.toJson() );
+  for ( const auto &rw : radiometricWarnings )
+    warnings.append( rw );
 
   // Cancellation advisory: full-scene operators cannot be cancelled mid-run.
   if ( !am.largeRasterSafe )

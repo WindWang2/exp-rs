@@ -689,7 +689,7 @@ TEST_CASE( "preflight fail-closed on missing or NonRadiometricVisual radiometric
     stampRadiometricState( surfaceRefl, "surface_reflectance" );
 
     // 1. Contracted port requiring boa_reflectance:
-    //    - missing metadata -> fail-closed (radiometric_state_missing)
+    //    - missing metadata -> strong warning (radiometric_state_missing)
     //    - non_radiometric_visual -> fail-closed (radiometric_state_mismatch)
     //    - surface_reflectance -> accepted via vocabulary equivalence
     AlgorithmDescriptor contracted;
@@ -708,12 +708,19 @@ TEST_CASE( "preflight fail-closed on missing or NonRadiometricVisual radiometric
     }
     ContractStubAdapter boaAdapter( contracted.id, contracted );
 
+    auto warningHasCode = []( const Json::Value &res, const std::string &code ) {
+        for ( const auto &w : res["warnings"] )
+            if ( w["code"].asString() == code )
+                return true;
+        return false;
+    };
+
     {
         Json::Value params( Json::objectValue );
         params["input"] = unlabeled.toStdString();
         const Json::Value res = preflightAdapter( boaAdapter, params );
-        REQUIRE( res["valid"].asBool() == false );
-        REQUIRE( compatHasIssue( res, "radiometric_state_missing" ) );
+        REQUIRE( res["valid"].asBool() == true );
+        REQUIRE( warningHasCode( res, "radiometric_state_missing" ) );
     }
     {
         Json::Value params( Json::objectValue );
