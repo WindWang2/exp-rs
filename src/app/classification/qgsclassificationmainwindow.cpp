@@ -1563,7 +1563,15 @@ void QgsClassificationMainWindow::onCurrentClassChanged( int classId )
   if ( m_toolMagicWand )
     m_toolMagicWand->setCurrentClassId( classId );
   if ( m_toolSamPrompt )
+  {
+    if ( m_toolSamPrompt->currentClassId() != classId )
+    {
+      m_toolSamPrompt->clearPrompts();
+      m_activeSamFeatureId = -1;
+      m_activeSamFeatureIds.clear();
+    }
     m_toolSamPrompt->setCurrentClassId( classId );
+  }
   if ( m_classTableWidget && m_classTableWidget->currentClassId() != classId )
     m_classTableWidget->setCurrentClassId( classId );
   if ( m_classQuickListWidget && m_classQuickListWidget->currentClassId() != classId )
