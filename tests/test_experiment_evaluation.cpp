@@ -782,6 +782,7 @@ TEST_CASE( "portable bundle export refuses typed instead of stamping mode=portab
 
     ExperimentRun run = makeRun( QStringLiteral( "run-portable" ),
                                  QStringLiteral( "exp-portable" ) );
+    run.setDatasetVersionId( QString() );
     run.setStatus( RunStatus::Completed );
     run.setFinishedAtUtc( QDateTime::currentDateTimeUtc() );
     run.artifacts().append( { artifactPath, QStringLiteral( "primary" ), QString(), 256 } );
