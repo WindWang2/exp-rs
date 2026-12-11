@@ -17,6 +17,8 @@ qt_add_library(sicnu_study STATIC
   study_spatial.h
   study_export.cpp
   study_export.h
+  study_report_export.cpp
+  study_report_export.h
 )
 
 add_library(Sicnu::study ALIAS sicnu_study)

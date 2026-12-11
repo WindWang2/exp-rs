@@ -76,6 +76,9 @@ class ExperimentStudioDock : public QgsDockWidget
     void openLiveStore();
     void runLiveStudy();
     void importReproductionBundleDialog();
+    /// P2 scientific delivery: export the current study report as
+    /// Markdown / LaTeX / PDF academic report in one click.
+    void exportAcademicReport();
     /// R30-T07 WP03: apply / round-trip a FULL ParameterStudySpec document.
     void applyAdvancedSpec();
     void loadAdvancedSpecFromFields();
@@ -186,6 +189,7 @@ class ExperimentStudioDock : public QgsDockWidget
     QPushButton *m_runLiveBtn = nullptr;
     QPushButton *m_openStoreBtn = nullptr;
     QPushButton *m_importBundleBtn = nullptr;
+    QPushButton *m_exportReportBtn = nullptr;
 
     // A Designer
     QLineEdit *m_algorithmEdit = nullptr;
