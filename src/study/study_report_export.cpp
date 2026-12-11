@@ -8,6 +8,7 @@
 #include <QIODevice>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QSaveFile>
 #include <QTextStream>
 
 #include <cmath>
@@ -105,6 +106,35 @@ QStringList collectTextLines( const StudyReport &report )
         }
     }
     return lines;
+}
+
+bool writeAtomicBytes( const QString &outputPath, const QByteArray &bytes, QString *errorMessage )
+{
+    QSaveFile file( outputPath );
+    if ( !file.open( QIODevice::WriteOnly ) )
+    {
+        if ( errorMessage )
+            *errorMessage = QStringLiteral( "Cannot open %1 for writing: %2" )
+                                .arg( outputPath, file.errorString() );
+        return false;
+    }
+    const qint64 written = file.write( bytes );
+    if ( written != bytes.size() )
+    {
+        file.cancelWriting();
+        if ( errorMessage )
+            *errorMessage = QStringLiteral( "Failed to write %1: %2" )
+                                .arg( outputPath, file.errorString() );
+        return false;
+    }
+    if ( !file.commit() )
+    {
+        if ( errorMessage )
+            *errorMessage = QStringLiteral( "Failed to commit %1: %2" )
+                                .arg( outputPath, file.errorString() );
+        return false;
+    }
+    return true;
 }
 
 } // namespace
@@ -269,14 +299,6 @@ bool writeStudyReportPdf( const StudyReport &report, const QString &outputPath,
 {
     // Minimal single-font PDF generator for the academic report.
     // Uses standard PDF 1.4 syntax with Helvetica.
-    QFile file( outputPath );
-    if ( !file.open( QIODevice::WriteOnly ) )
-    {
-        if ( errorMessage )
-            *errorMessage = QStringLiteral( "Cannot open %1 for writing" ).arg( outputPath );
-        return false;
-    }
-
     QString contentStream;
     QTextStream ts( &contentStream );
     ts << "BT\n/F1 18 Tf\n50 780 Td\n";
@@ -341,9 +363,7 @@ bool writeStudyReportPdf( const StudyReport &report, const QString &outputPath,
     pdf.append( QByteArray::number( xrefPos ) );
     pdf.append( "\n%%EOF\n" );
 
-    file.write( pdf );
-    file.close();
-    return true;
+    return writeAtomicBytes( outputPath, pdf, errorMessage );
 }
 
 QString exportStudyReport( const StudyReport &report, const QString &outputPath,
@@ -357,20 +377,16 @@ QString exportStudyReport( const StudyReport &report, const QString &outputPath,
 
     if ( fmt == QLatin1String( "markdown" ) )
     {
-        QFile file( outputPath );
-        if ( !file.open( QIODevice::WriteOnly | QIODevice::Text ) )
-            return QStringLiteral( "Cannot open %1 for writing" ).arg( outputPath );
-        file.write( renderStudyReportMarkdown( report ).toUtf8() );
-        file.close();
+        QString err;
+        if ( !writeAtomicBytes( outputPath, renderStudyReportMarkdown( report ).toUtf8(), &err ) )
+            return err;
         return QString();
     }
     else if ( fmt == QLatin1String( "latex" ) )
     {
-        QFile file( outputPath );
-        if ( !file.open( QIODevice::WriteOnly | QIODevice::Text ) )
-            return QStringLiteral( "Cannot open %1 for writing" ).arg( outputPath );
-        file.write( renderStudyReportLatex( report ).toUtf8() );
-        file.close();
+        QString err;
+        if ( !writeAtomicBytes( outputPath, renderStudyReportLatex( report ).toUtf8(), &err ) )
+            return err;
         return QString();
     }
     else if ( fmt == QLatin1String( "pdf" ) )
