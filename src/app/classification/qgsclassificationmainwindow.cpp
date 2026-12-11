@@ -2508,7 +2508,11 @@ bool QgsClassificationMainWindow::openSourceRaster( const QString &path )
   if ( m_toolMagicWand )
     m_toolMagicWand->setSourceData( m_sourceRasterPath );
   if ( m_toolSamPrompt )
+  {
     m_toolSamPrompt->setSourceData( m_sourceRasterPath );
+    m_toolSamPrompt->clearPrompts();
+  }
+  m_activeSamFeatureId = -1;
   if ( m_classifierBar )
     m_classifierBar->setSourceBands( m_sourceBandCount );
 

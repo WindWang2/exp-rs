@@ -531,6 +531,23 @@ def main():
 
     _publish_builtin_operators(SicnuPythonIface(s))
 
+    # Eagerly register as toolbox-capable even when no plugin is ever loaded:
+    # the host only trusts capabilities it receives from the worker, so a worker
+    # that stays silent until load_plugin can otherwise hide the built-in masks.
+    s.sendall(
+        (
+            json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "method": "worker.set_capabilities",
+                    "params": {"capabilities": ["processing"]},
+                    "id": 8001,
+                }
+            )
+            + "\n"
+        ).encode("utf-8")
+    )
+
     buffer = ""
 
     buffer_bytes = b""

@@ -371,6 +371,7 @@ void RsRoiToolSamPrompt::clearPrompts()
     mPointPrompts.clear();
     mBoxPrompt = SamBoxPrompt{};
     mDraggingBox = false;
+    mEmittedGenerationCount = 0;
     clearMarkers();
     if ( mBoxRubberBand )
         mBoxRubberBand->reset( Qgis::GeometryType::Polygon );
