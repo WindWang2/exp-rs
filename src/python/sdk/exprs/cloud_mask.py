@@ -53,9 +53,18 @@ def _binary_dilate(mask: np.ndarray, radius: int) -> np.ndarray:
     return out
 
 
-def _normalize_reflectance(arr: np.ndarray) -> np.ndarray:
-    """Scale reflectance to [0, 1] when input appears to be 0..10000 scaled TOA/BOA."""
-    finite = arr[np.isfinite(arr)]
+def _normalize_reflectance(
+    arr: np.ndarray, valid_mask: Optional[np.ndarray] = None
+) -> np.ndarray:
+    """Scale reflectance to [0, 1] when valid pixels appear to be 0..10000 scaled."""
+    if valid_mask is not None:
+        if arr.ndim == 3:
+            sample = arr[:, valid_mask]
+        else:
+            sample = arr[valid_mask]
+        finite = sample[np.isfinite(sample)]
+    else:
+        finite = arr[np.isfinite(arr)]
     if finite.size == 0:
         return arr.astype(np.float32, copy=True)
     p98 = float(np.percentile(finite, 98))
@@ -105,7 +114,7 @@ def compute_s2cloudless_mask(
     if nodata is not None and math.isfinite(nodata):
         invalid |= np.any(arr == np.float32(nodata), axis=0)
 
-    refl = _normalize_reflectance(arr)
+    refl = _normalize_reflectance(arr, valid_mask=~invalid)
     refl = np.where(np.isfinite(refl), refl, 0.0)
 
     # Attempt real s2cloudless detector when installed and 10-band input is supplied.
@@ -188,7 +197,7 @@ def compute_fmask_mask(
     if nodata is not None and math.isfinite(nodata):
         invalid |= np.any(arr == np.float32(nodata), axis=0)
 
-    refl = _normalize_reflectance(arr)
+    refl = _normalize_reflectance(arr, valid_mask=~invalid)
     refl = np.where(np.isfinite(refl), refl, 0.0)
 
     blue, green, red, nir = refl[0], refl[1], refl[2], refl[3]

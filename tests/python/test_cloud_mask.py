@@ -67,6 +67,17 @@ class TestCloudMaskOperators(unittest.TestCase):
         self.assertTrue(np.all(mask[6:9, 2:6] == cloud_mask.CLASS_SHADOW))
         self.assertTrue(np.all(mask[10:15, 10:15] == cloud_mask.CLASS_CLEAR))
 
+    def test_finite_high_nodata_sentinel_does_not_rescale_valid_reflectance(self) -> None:
+        scene = self._synthetic_scene()
+        # Fill half of the scene with a high finite NoData sentinel (65535.0)
+        scene[:, 10:, :] = 65535.0
+        s2_mask, _, _ = cloud_mask.compute_s2cloudless_mask(scene, dilation_size=0, nodata=65535.0)
+        fm_mask, _ = cloud_mask.compute_fmask_mask(scene, shadow_dilation=2, nodata=65535.0)
+        self.assertTrue(np.all(s2_mask[2:6, 2:6] == cloud_mask.CLASS_CLOUD))
+        self.assertTrue(np.all(s2_mask[10:, :] == cloud_mask.CLASS_NODATA))
+        self.assertTrue(np.all(fm_mask[2:6, 2:6] == cloud_mask.CLASS_CLOUD))
+        self.assertTrue(np.all(fm_mask[10:, :] == cloud_mask.CLASS_NODATA))
+
 
 if __name__ == "__main__":
     unittest.main()
