@@ -78,6 +78,11 @@ struct ReproductionBundleOptions
     /// "reference", and records a warning so manifest.json never misrepresents
     /// bundled bytes.
     qint64 portableMaxBytes = 20LL * 1024 * 1024 * 1024;
+    /// Optional path boundary predicate for Mode::Portable payload copies.
+    /// When set, any candidate file whose canonical path is rejected is
+    /// skipped (and a warning is recorded) so sandboxed callers such as MCP
+    /// cannot copy files outside their workspace boundary.
+    std::function<bool( const QString & )> payloadPathAllowed;
     /// Software revision of the EXPORTING build (stamped into software.json).
     QString currentSoftwareRevision;
 };

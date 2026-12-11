@@ -584,6 +584,13 @@ ReproductionBundleReport ReproductionBundleExporter::exportRun(
             const QString canon = fi.canonicalFilePath();
             if ( canon.isEmpty() || seenPaths.contains( canon ) )
                 return;
+            if ( options.payloadPathAllowed && !options.payloadPathAllowed( canon ) )
+            {
+                report.warnings.append(
+                    QStringLiteral( "portable payload outside allowed boundary skipped (%1)" )
+                        .arg( role ) );
+                return;
+            }
             seenPaths.insert( canon );
             candidates.append( { role, canon } );
         };
