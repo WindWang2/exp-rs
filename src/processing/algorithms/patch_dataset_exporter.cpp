@@ -163,6 +163,86 @@ bool readWindowFloat( const GdalDatasetWrapper &ds, int band,
     return true;
 }
 
+bool writeIntegerMaskGeoTiff( const QString &outputPath, int width, int height,
+                              const std::vector<int32_t> &maskInt,
+                              const std::array<double, 6> &geoTransform,
+                              const QString &projection,
+                              QString *errorMessage )
+{
+    GDALDriver *driver = GetGDALDriverManager()->GetDriverByName( "GTiff" );
+    if ( !driver )
+    {
+        if ( errorMessage )
+            *errorMessage = QStringLiteral( "GTiff driver unavailable" );
+        return false;
+    }
+
+    int32_t minVal = 0;
+    int32_t maxVal = 0;
+    for ( int32_t v : maskInt )
+    {
+        minVal = std::min( minVal, v );
+        maxVal = std::max( maxVal, v );
+    }
+
+    GDALDataType dtype = GDT_Int32;
+    if ( minVal >= 0 && maxVal <= 254 )
+        dtype = GDT_Byte;
+    else if ( minVal >= 0 && maxVal <= 65534 )
+        dtype = GDT_UInt16;
+
+    const QByteArray pathUtf8 = outputPath.toUtf8();
+    GDALDataset *ds = driver->Create( pathUtf8.constData(), width, height, 1, dtype, nullptr );
+    if ( !ds )
+    {
+        if ( errorMessage )
+            *errorMessage = QStringLiteral( "GDAL Create failed for %1" ).arg( outputPath );
+        return false;
+    }
+
+    double gt[6] = { geoTransform[0], geoTransform[1], geoTransform[2],
+                     geoTransform[3], geoTransform[4], geoTransform[5] };
+    ds->SetGeoTransform( gt );
+    if ( !projection.isEmpty() )
+    {
+        const QByteArray wkt = projection.toUtf8();
+        ds->SetProjection( wkt.constData() );
+    }
+
+    GDALRasterBand *band = ds->GetRasterBand( 1 );
+    CPLErr err = CE_Failure;
+    if ( dtype == GDT_Byte )
+    {
+        std::vector<uint8_t> buf( maskInt.size() );
+        for ( size_t i = 0; i < maskInt.size(); ++i )
+            buf[i] = static_cast<uint8_t>( maskInt[i] );
+        band->SetNoDataValue( 255.0 );
+        err = band->RasterIO( GF_Write, 0, 0, width, height, buf.data(), width, height, GDT_Byte, 0, 0 );
+    }
+    else if ( dtype == GDT_UInt16 )
+    {
+        std::vector<uint16_t> buf( maskInt.size() );
+        for ( size_t i = 0; i < maskInt.size(); ++i )
+            buf[i] = static_cast<uint16_t>( maskInt[i] );
+        band->SetNoDataValue( 65535.0 );
+        err = band->RasterIO( GF_Write, 0, 0, width, height, buf.data(), width, height, GDT_UInt16, 0, 0 );
+    }
+    else
+    {
+        err = band->RasterIO( GF_Write, 0, 0, width, height,
+                              const_cast<int32_t *>( maskInt.data() ), width, height, GDT_Int32, 0, 0 );
+    }
+
+    GDALClose( ds );
+    if ( err != CE_None )
+    {
+        if ( errorMessage )
+            *errorMessage = QStringLiteral( "GDAL RasterIO write failed for %1" ).arg( outputPath );
+        return false;
+    }
+    return true;
+}
+
 } // namespace
 
 PatchExportReport PatchDatasetExporter::exportPatches(
@@ -294,14 +374,20 @@ PatchExportReport PatchDatasetExporter::exportPatches(
                     QStringLiteral( "failed reading mask window for patch %1" ).arg( imageId ) );
                 continue;
             }
+            std::vector<int32_t> maskInt( maskFloat.size(), options.backgroundClassId );
+            for ( size_t i = 0; i < maskFloat.size(); ++i )
+            {
+                maskInt[i] = std::isfinite( maskFloat[i] )
+                                 ? static_cast<int32_t>( std::llround( maskFloat[i] ) )
+                                 : options.backgroundClassId;
+            }
             if ( options.exportMaskChips )
             {
                 const QString maskRel =
                     QStringLiteral( "masks/patch_%1_mask.tif" ).arg( imageId, 6, 10, QLatin1Char( '0' ) );
                 const QString maskPath = rootDir.filePath( maskRel );
-                std::vector<std::vector<float>> maskBands = { maskFloat };
                 QString writeErr;
-                if ( !writeGdalOutput( maskPath, winW, winH, maskBands, chipGt, crsWkt, &writeErr ) )
+                if ( !writeIntegerMaskGeoTiff( maskPath, winW, winH, maskInt, chipGt, crsWkt, &writeErr ) )
                 {
                     report.warnings.append(
                         QStringLiteral( "failed writing mask %1: %2" ).arg( maskPath, writeErr ) );
@@ -313,13 +399,6 @@ PatchExportReport PatchDatasetExporter::exportPatches(
             }
             if ( options.exportCocoJson )
             {
-                std::vector<int32_t> maskInt( maskFloat.size(), options.backgroundClassId );
-                for ( size_t i = 0; i < maskFloat.size(); ++i )
-                {
-                    maskInt[i] = std::isfinite( maskFloat[i] )
-                                     ? static_cast<int32_t>( std::llround( maskFloat[i] ) )
-                                     : options.backgroundClassId;
-                }
                 std::vector<int32_t> componentMap;
                 const auto boxes =
                     extractMaskComponents( maskInt, winW, winH, options.backgroundClassId, componentMap );
