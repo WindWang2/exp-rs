@@ -597,7 +597,8 @@ ReproductionBundleReport ReproductionBundleExporter::exportRun(
         for ( const ExperimentRun::Artifact &art : run.artifacts() )
             addCandidate( QStringLiteral( "artifact:%1" ).arg( art.role.isEmpty() ? QStringLiteral( "primary" ) : art.role ),
                           art.path );
-        for ( auto it = run.parameters().constBegin(); it != run.parameters().constEnd(); ++it )
+        const QJsonObject sanitizedParams = RunEnvironment::redactSecretKeys( run.parameters() );
+        for ( auto it = sanitizedParams.constBegin(); it != sanitizedParams.constEnd(); ++it )
         {
             if ( it.value().isString() )
                 addCandidate( QStringLiteral( "param:%1" ).arg( it.key() ), it.value().toString() );
