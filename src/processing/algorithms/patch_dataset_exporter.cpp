@@ -33,18 +33,21 @@ struct ComponentBox
     int maxX = 0;
     int maxY = 0;
     int area = 0;
+    int componentLabel = 0;
 };
 
-/// 4-connected component extraction on a UInt8/Int32 mask chip for COCO bbox/area.
+/// 4-connected component extraction on a UInt8/Int32 mask chip for COCO bbox/area/RLE.
 std::vector<ComponentBox> extractMaskComponents( const std::vector<int32_t> &mask,
                                                  int width, int height,
-                                                 int backgroundClassId )
+                                                 int backgroundClassId,
+                                                 std::vector<int32_t> &componentMap )
 {
     std::vector<ComponentBox> boxes;
-    std::vector<uint8_t> visited( static_cast<size_t>( width ) * height, 0 );
+    componentMap.assign( static_cast<size_t>( width ) * height, 0 );
     std::queue<std::pair<int, int>> q;
     static constexpr int dx[4] = { 1, -1, 0, 0 };
     static constexpr int dy[4] = { 0, 0, 1, -1 };
+    int nextLabel = 1;
 
     for ( int y = 0; y < height; ++y )
     {
@@ -52,10 +55,11 @@ std::vector<ComponentBox> extractMaskComponents( const std::vector<int32_t> &mas
         {
             const size_t idx = static_cast<size_t>( y ) * width + x;
             const int32_t cls = mask[idx];
-            if ( visited[idx] || cls == backgroundClassId || cls < 0 )
+            if ( componentMap[idx] != 0 || cls == backgroundClassId || cls < 0 )
                 continue;
-            visited[idx] = 1;
-            ComponentBox box{ cls, x, y, x, y, 0 };
+            const int label = nextLabel++;
+            componentMap[idx] = label;
+            ComponentBox box{ cls, x, y, x, y, 0, label };
             q.push( { x, y } );
             while ( !q.empty() )
             {
@@ -73,9 +77,9 @@ std::vector<ComponentBox> extractMaskComponents( const std::vector<int32_t> &mas
                     if ( nx < 0 || nx >= width || ny < 0 || ny >= height )
                         continue;
                     const size_t nIdx = static_cast<size_t>( ny ) * width + nx;
-                    if ( !visited[nIdx] && mask[nIdx] == cls )
+                    if ( componentMap[nIdx] == 0 && mask[nIdx] == cls )
                     {
-                        visited[nIdx] = 1;
+                        componentMap[nIdx] = label;
                         q.push( { nx, ny } );
                     }
                 }
@@ -84,6 +88,42 @@ std::vector<ComponentBox> extractMaskComponents( const std::vector<int32_t> &mas
         }
     }
     return boxes;
+}
+
+/// Encodes one connected component into standard MS-COCO uncompressed column-major RLE.
+QJsonObject encodeCocoRle( const std::vector<int32_t> &componentMap,
+                           int width, int height, int targetLabel )
+{
+    QJsonArray counts;
+    int run = 0;
+    bool cur = false; // COCO RLE always starts with a background (0) run
+    for ( int x = 0; x < width; ++x )
+    {
+        for ( int y = 0; y < height; ++y )
+        {
+            const bool fg = ( componentMap[static_cast<size_t>( y ) * width + x] == targetLabel );
+            if ( fg == cur )
+            {
+                ++run;
+            }
+            else
+            {
+                counts.append( run );
+                run = 1;
+                cur = fg;
+            }
+        }
+    }
+    counts.append( run );
+
+    QJsonArray size;
+    size.append( height );
+    size.append( width );
+
+    QJsonObject rle;
+    rle.insert( QStringLiteral( "counts" ), counts );
+    rle.insert( QStringLiteral( "size" ), size );
+    return rle;
 }
 
 bool readWindowFloat( const GdalDatasetWrapper &ds, int band,
@@ -278,8 +318,9 @@ PatchExportReport PatchDatasetExporter::exportPatches(
                                      ? static_cast<int32_t>( std::llround( maskFloat[i] ) )
                                      : options.backgroundClassId;
                 }
+                std::vector<int32_t> componentMap;
                 const auto boxes =
-                    extractMaskComponents( maskInt, winW, winH, options.backgroundClassId );
+                    extractMaskComponents( maskInt, winW, winH, options.backgroundClassId, componentMap );
                 for ( const ComponentBox &box : boxes )
                 {
                     if ( discoveredCategories.find( box.classId ) == discoveredCategories.end() )
@@ -293,18 +334,7 @@ PatchExportReport PatchDatasetExporter::exportPatches(
                     bbox.append( bw );
                     bbox.append( bh );
 
-                    // Rectangular polygon ring for baseline COCO segmentation compatibility.
-                    QJsonArray ring;
-                    ring.append( box.minX );
-                    ring.append( box.minY );
-                    ring.append( box.minX + bw );
-                    ring.append( box.minY );
-                    ring.append( box.minX + bw );
-                    ring.append( box.minY + bh );
-                    ring.append( box.minX );
-                    ring.append( box.minY + bh );
-                    QJsonArray seg;
-                    seg.append( ring );
+                    const QJsonObject rle = encodeCocoRle( componentMap, winW, winH, box.componentLabel );
 
                     QJsonObject ann;
                     ann.insert( QStringLiteral( "id" ), nextAnnotationId++ );
@@ -312,8 +342,8 @@ PatchExportReport PatchDatasetExporter::exportPatches(
                     ann.insert( QStringLiteral( "category_id" ), box.classId );
                     ann.insert( QStringLiteral( "bbox" ), bbox );
                     ann.insert( QStringLiteral( "area" ), box.area );
-                    ann.insert( QStringLiteral( "iscrowd" ), 0 );
-                    ann.insert( QStringLiteral( "segmentation" ), seg );
+                    ann.insert( QStringLiteral( "iscrowd" ), 1 );
+                    ann.insert( QStringLiteral( "segmentation" ), rle );
                     cocoAnnotations.append( ann );
                     ++report.cocoAnnotations;
                 }
