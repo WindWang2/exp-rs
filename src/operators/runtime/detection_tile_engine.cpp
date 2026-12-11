@@ -431,6 +431,13 @@ DetectionTileStats DetectionTileEngine::run( const std::string &inputPath,
   }
 
   std::vector<DetectionBox> detections;
+  // Raw (pre-NMS) accumulation ceiling: a head that emits k jittered
+  // near-duplicates per object lands several times above the published count,
+  // so the raw ceiling carries 8x headroom. Enforced PER BATCH below, not only
+  // after the whole raster walk — the contract is bounded memory, and the
+  // post-loop check alone let the vector grow O(raster) (#2159).
+  const long long rawAccumulationCeiling =
+    std::max<long long>( 8LL * det.maxDetections, 100000LL );
   const std::array<double, 6> geoTransform = ds.geoTransform();
 
   const int maxWin = static_cast<int>( checkedWindowSide( tileSize, halo ) );
@@ -565,6 +572,12 @@ DetectionTileStats DetectionTileEngine::run( const std::string &inputPath,
           detections.erase( detections.begin() + static_cast<std::ptrdiff_t>( k ) );
       }
     }
+    if ( static_cast<long long>( detections.size() ) > rawAccumulationCeiling )
+      throw RSOperatorError(
+        ErrorCode::InvalidInputData,
+        "detection accumulated " + std::to_string( detections.size() )
+          + " raw candidates (post-NMS product cap is max_detections="
+          + std::to_string( det.maxDetections ) + ") — raise the cap or lower the conf_threshold" );
     stats.tilesProcessed += B;
     batchMats.clear();
     batchWindows.clear();
@@ -731,9 +744,7 @@ DetectionTileStats DetectionTileEngine::run( const std::string &inputPath,
   // the published count, so the raw ceiling carries headroom (8x) — the
   // PRODUCT cap on what actually gets published is enforced post-dedup
   // below, which is the count max_detections means for consumers.
-  const long long rawAccumulationCeiling =
-    std::max<long long>( 8LL * det.maxDetections, 100000LL );
-  if ( stats.rawDetections > rawAccumulationCeiling )
+  if ( static_cast<long long>( detections.size() ) > rawAccumulationCeiling )
     throw RSOperatorError(
       ErrorCode::InvalidInputData,
       "detection accumulated " + std::to_string( stats.rawDetections )

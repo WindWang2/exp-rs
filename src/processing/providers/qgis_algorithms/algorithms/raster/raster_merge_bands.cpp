@@ -18,6 +18,7 @@
 #include <gdal.h>
 #include <QScopeGuard>
 
+#include "../toolbox_raster_preflight.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
 #include "processing/gdal/staged_raster_output.h"
 
@@ -65,6 +66,13 @@ QVariantMap RasterMergeBandsAlgorithm::processAlgorithm( const QVariantMap &para
                 QObject::tr( "Raster layer %1 dimensions (%2x%3) do not match reference (%4x%5)" )
                     .arg( rl->name() ).arg( rl->width() ).arg( rl->height() ).arg( nCols ).arg( nRows ) );
         }
+        // Same dimensions are not the same grid: a different CRS or origin
+        // silently produced a misaligned stack.
+        if ( rl->crs() != crs )
+            throw QgsProcessingException(
+                QObject::tr( "Raster layer %1 CRS (%2) does not match the reference CRS (%3)" )
+                    .arg( rl->name(), rl->crs().authid(), crs.authid() ) );
+        sicnu::processing::toolbox::requireCompatibleRasterGrid( refLayer, rl, rl->name() );
     }
 
     // Calculate total band count across all input layers

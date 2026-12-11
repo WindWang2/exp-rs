@@ -138,10 +138,13 @@ void QgsQmlWidgetWrapper::setQmlContext()
 
   expressionContext.setFeature( mFeature );
 
-  QmlExpression *qmlExpression = new QmlExpression();
-  qmlExpression->setExpressionContext( expressionContext );
-
-  mWidget->rootContext()->setContextProperty( "expression", qmlExpression );
+  if ( !mExpression )
+  {
+    mExpression = new QmlExpression();
+    mExpression->setParent( this );
+    mWidget->rootContext()->setContextProperty( "expression", mExpression );
+  }
+  mExpression->setExpressionContext( expressionContext );
 }
 
 void QgsQmlWidgetWrapper::setFeature( const QgsFeature &feature )

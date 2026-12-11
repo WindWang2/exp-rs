@@ -76,14 +76,28 @@ bool unmix( const float *pixels, size_t count, int bands,
     double gramTrace = 0.0;
     for ( int e = 0; e < nEndmembers; ++e )
         gramTrace += gram[static_cast<size_t>( e ) * nEndmembers + e];
-    const double kRidge = std::max( 1e-9, ( gramTrace / nEndmembers ) * 1e-7 );
+    // Scale-relative ridge AND scaling: an absolute 1e-9 ridge floor is ~1e6x
+    // the diagonal of a small-magnitude endmember set (radiance in 1e-7
+    // units), so the ridge dominated the normal equations and renormalization
+    // biased every abundance. Worse, the shared dense inverse refuses pivots
+    // below an absolute 1e-12, so a small-scale Gram could not be inverted at
+    // all. Normalize both sides by the mean Gram diagonal: G' = G/s,
+    // rhs' = rhs/s keeps the solved abundances unchanged (the scale cancels)
+    // and puts the matrix on an O(1) working scale. A zero Gram keeps s=1
+    // and falls through to the existing all-zero/NaN convention.
+    const double meanDiagonal = gramTrace / nEndmembers;
+    const double gramScale =
+        meanDiagonal > 0.0 && std::isfinite( meanDiagonal ) ? meanDiagonal : 1.0;
+    constexpr double kRidgeRelative = 1e-7;
 
-    // Precompute (G + ridge I)^-1 once: the per-pixel hot loop then solves the
-    // normal equations with a single matrix-vector product (O(E^2) per pixel
-    // instead of a full Gaussian elimination, O(E^3) per pixel).
+    // Precompute (G' + ridge I)^-1 once: the per-pixel hot loop then solves
+    // the normal equations with a single matrix-vector product (O(E^2) per
+    // pixel instead of a full Gaussian elimination, O(E^3) per pixel).
     std::vector<double> invGram = gram;
+    for ( double &value : invGram )
+        value /= gramScale;
     for ( int e = 0; e < nEndmembers; ++e )
-        invGram[static_cast<size_t>( e ) * nEndmembers + e] += kRidge;
+        invGram[static_cast<size_t>( e ) * nEndmembers + e] += kRidgeRelative;
     const bool invertible = sicnu::primitives::invertDenseMatrixInPlace( invGram, nEndmembers );
 
     std::vector<double> rhs( nEndmembers, 0.0 );
@@ -108,14 +122,15 @@ bool unmix( const float *pixels, size_t count, int bands,
             continue;
         }
 
-        // Right-hand side: E^T x.
+        // Right-hand side: E^T x, divided by the same Gram scale used for
+        // the matrix (the normal-equation solution is unchanged).
         for ( int e = 0; e < nEndmembers; ++e )
         {
             const float *emRow = &endmembers[static_cast<size_t>( e ) * bands];
             double sum = 0.0;
             for ( int b = 0; b < bands; ++b )
                 sum += static_cast<double>( emRow[b] ) * x[b];
-            rhs[static_cast<size_t>( e )] = sum;
+            rhs[static_cast<size_t>( e )] = sum / gramScale;
         }
 
         // Solve (G + ridge I) a = rhs via a = (G + ridge I)^-1 rhs.
@@ -645,6 +660,28 @@ namespace exp_spectral
     // the cube's intrinsic scale, anchoring the degeneracy gate below.
     double anchorNorm2 = 0.0;
 
+    // Reused projection buffer: the per-pixel scan used to construct (and
+    // move out) a fresh std::vector<double>(B) for every pixel of every
+    // endmember iteration.
+    std::vector<double> direction( B, 0.0 );
+    const auto projectDirection = [&]( size_t pixelIndex, bool useMeanPick,
+                                       const float *referencePixel ) {
+      for ( size_t b = 0; b < B; ++b )
+      {
+        const double refValue =
+          useMeanPick ? mean[b] : static_cast<double>( referencePixel[b] );
+        direction[b] = pixels[pixelIndex * B + b] - refValue;
+      }
+      for ( const std::vector<double> &q : basis )
+      {
+        double dot = 0.0;
+        for ( size_t b = 0; b < B; ++b )
+          dot += direction[b] * q[b];
+        for ( size_t b = 0; b < B; ++b )
+          direction[b] -= dot * q[b];
+      }
+    };
+
     for ( int k = 0; k < endmemberCount; ++k )
     {
       double bestNorm = -1.0;
@@ -662,30 +699,23 @@ namespace exp_spectral
         if ( std::find( chosen.begin(), chosen.end(), p ) != chosen.end() )
           continue;
         // Project (x - reference) onto the orthogonal complement of span(Q).
-        std::vector<double> dir( B );
-        for ( size_t b = 0; b < B; ++b )
-        {
-          const double refValue = useMean ? mean[b] : static_cast<double>( referencePixel[b] );
-          dir[b] = pixels[p * B + b] - refValue;
-        }
-        for ( const std::vector<double> &q : basis )
-        {
-          double dot = 0.0;
-          for ( size_t b = 0; b < B; ++b )
-            dot += dir[b] * q[b];
-          for ( size_t b = 0; b < B; ++b )
-            dir[b] -= dot * q[b];
-        }
+        projectDirection( p, useMean, referencePixel );
         double norm2 = 0.0;
         for ( size_t b = 0; b < B; ++b )
-          norm2 += dir[b] * dir[b];
+          norm2 += direction[b] * direction[b];
         if ( norm2 > bestNorm )
         {
           bestNorm = norm2;
           bestPixel = p;
-          bestDir = std::move( dir );
           haveCandidate = true;
         }
+      }
+      // Recompute the winning direction once per endmember instead of
+      // copying it on every improvement inside the scan.
+      if ( haveCandidate )
+      {
+        projectDirection( bestPixel, useMean, referencePixel );
+        bestDir = direction;
       }
       // Degeneracy gate, scale-free: the first pick anchors the cube's
       // intrinsic scale; later picks are degenerate only RELATIVE to that

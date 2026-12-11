@@ -290,6 +290,19 @@ class PythonWorkerSession final : public IModelRuntime
           }
           if ( attempt == 0 && m_process->state() != QProcess::Running )
             continue; // worker EXITED (crash) → restart + replay
+          // A crash on the REPLAY attempt exhausts the restart budget: the
+          // session is permanently dead (health must not report it usable and
+          // the registry must be able to recycle it), never a plain "exited
+          // unexpectedly" that leaves a zombie session advertised (#2159).
+          if ( m_process->state() != QProcess::Running )
+          {
+            recordFailure( "python worker crashed during the replay (restart budget "
+                           "exhausted); stderr: " + drainStderr() );
+            m_permanentlyDead.store( true, std::memory_order_release );
+            stopWorker();
+            throw std::runtime_error( "python worker crashed during the replay "
+                                      "(restart budget exhausted)" );
+          }
           // Failed with the worker still RUNNING is the DEADLINE, not a
           // crash: classifyInferenceError keys on the message, and
           // "exited unexpectedly" reads ProviderCrash — the live-but-slow

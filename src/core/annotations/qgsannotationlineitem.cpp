@@ -210,7 +210,12 @@ bool QgsAnnotationLineItem::readXml( const QDomElement &element, const QgsReadWr
 
   const QDomElement symbolElem = element.firstChildElement( u"symbol"_s );
   if ( !symbolElem.isNull() )
-    setSymbol( QgsSymbolLayerUtils::loadSymbol< QgsLineSymbol >( symbolElem, context ).release() );
+  {
+    // A failed load returns null; installing it would leave mSymbol null and
+    // crash the next render()/clone(). Keep the default symbol instead.
+    if ( std::unique_ptr< QgsLineSymbol > symbol = QgsSymbolLayerUtils::loadSymbol< QgsLineSymbol >( symbolElem, context ) )
+      setSymbol( symbol.release() );
+  }
 
   readCommonProperties( element, context );
 

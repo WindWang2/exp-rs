@@ -10,11 +10,13 @@
 #include "processing/algorithms/spectral_sparse_unmixing.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
 #include "rs_spectral_reference_input.h"
+#include "rs_partial_output_guard.h"
 
 #include <gdal.h>
 
 #include <QFile>
 #include <QString>
+#include <QStringList>
 
 #include <cmath>
 #include <vector>
@@ -170,7 +172,20 @@ Json::Value RsSparseUnmixingOperator::run(const Json::Value& params,
     const int tileWidth = 512;
     const int tileHeight = 512;
 
+    const std::string errorPath = getString(params, "errorOut", "");
     GdalDatasetWrapper outDataset;
+    GdalDatasetWrapper errorDataset;
+    // Atomicity from the FIRST create: a failed errorOut create or a failed
+    // final close used to leave a zero-valued abundance raster (or a partial
+    // pair) behind while the run reported failure (#2159).
+    QStringList guardedPaths{ QString::fromStdString(outputPath) };
+    if (!errorPath.empty())
+        guardedPaths.append(QString::fromStdString(errorPath));
+    PartialOutputGuard partialGuard(guardedPaths);
+    partialGuard.setCloseFirst([&outDataset, &errorDataset] {
+        outDataset.closeWithError(nullptr);
+        errorDataset.closeWithError(nullptr);
+    });
     if (!outDataset.create(QString::fromStdString(outputPath), width, height, nEndmembers,
                            GDT_Float32, ds.geoTransform(), ds.projection()))
         throw RSOperatorError(ErrorCode::FileNotWritable,
@@ -178,8 +193,6 @@ Json::Value RsSparseUnmixingOperator::run(const Json::Value& params,
     for (int e = 0; e < nEndmembers; ++e)
         outDataset.setBandNoDataValue(e + 1, std::numeric_limits<float>::quiet_NaN());
 
-    const std::string errorPath = getString(params, "errorOut", "");
-    GdalDatasetWrapper errorDataset;
     if (!errorPath.empty()) {
         if (!errorDataset.create(QString::fromStdString(errorPath), width, height, 1, GDT_Float32,
                                  ds.geoTransform(), ds.projection()))
@@ -302,6 +315,7 @@ Json::Value RsSparseUnmixingOperator::run(const Json::Value& params,
                                       ? "Failed to finalize reconstruction-error raster"
                                       : errorCloseError.toStdString());
     }
+    partialGuard.disarm();
 
     context.reportProgress(1.0, "Sparse unmixing complete");
 

@@ -114,7 +114,7 @@ void QgsSettingsRegistry::removeSubRegistry( const QgsSettingsRegistry *settings
     return;
   }
 
-  if ( mSettingsRegistryChildList.contains( settingsRegistry ) )
+  if ( !mSettingsRegistryChildList.contains( settingsRegistry ) )
   {
     QgsDebugError( u"Child register is not registered."_s );
     return;

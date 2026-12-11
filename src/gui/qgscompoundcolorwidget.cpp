@@ -114,9 +114,11 @@ QgsCompoundColorWidget::QgsCompoundColorWidget( QWidget *parent, const QColor &c
 
   //choose a reasonable starting scheme
   int activeScheme = settings.value( u"Windows/ColorDialog/activeScheme"_s, 0 ).toInt();
-  activeScheme = activeScheme >= mSchemeComboBox->count() ? 0 : activeScheme;
+  if ( activeScheme < 0 || activeScheme >= schemeList.size() )
+    activeScheme = 0;
 
-  mSchemeList->setScheme( schemeList.at( activeScheme ) );
+  if ( !schemeList.isEmpty() )
+    mSchemeList->setScheme( schemeList.at( activeScheme ) );
 
   mSchemeComboBox->setCurrentIndex( activeScheme );
   updateActionsForCurrentScheme();

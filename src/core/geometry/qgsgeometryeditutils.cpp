@@ -341,6 +341,15 @@ bool QgsGeometryEditUtils::deleteRing( QgsAbstractGeometry *geom, int ringNum, i
   {
     g = c->geometryN( partNum );
   }
+  else if ( QgsPolyhedralSurface *polySurface = qgsgeometry_cast<QgsPolyhedralSurface *>( geom ) )
+  {
+    // PolyhedralSurface/TIN are not collections but still have per-patch
+    // rings; editing them was previously one-way (addPatch only).
+    if ( partNum >= polySurface->numPatches() )
+      return false;
+    QgsPolygon *patch = polySurface->patchN( partNum );
+    return patch && patch->removeInteriorRing( ringNum - 1 );
+  }
   else if ( partNum > 0 )
   {
     //part num specified, but not a multi part geometry type
@@ -366,6 +375,10 @@ bool QgsGeometryEditUtils::deletePart( QgsAbstractGeometry *geom, int partNum )
   QgsGeometryCollection *c = qgsgeometry_cast<QgsGeometryCollection *>( geom );
   if ( !c )
   {
+    // PolyhedralSurface/TIN expose patches, not collection parts; deleting a
+    // part must remove the corresponding patch (TIN is a PolyhedralSurface).
+    if ( QgsPolyhedralSurface *polySurface = qgsgeometry_cast<QgsPolyhedralSurface *>( geom ) )
+      return polySurface->removePatch( partNum );
     return false;
   }
 

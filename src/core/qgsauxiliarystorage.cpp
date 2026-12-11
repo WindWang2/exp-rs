@@ -710,10 +710,13 @@ bool QgsAuxiliaryStorage::deleteTable( const QgsDataSourceUri &ogrUri )
     if ( database )
     {
       QString sql = u"DROP TABLE %1"_s.arg( uri.table() );
-      rc = exec( sql, database.get() );
+      // Keep the DROP result: VACUUM used to overwrite rc, so a failed drop
+      // was reported as success whenever the vacuum itself succeeded.
+      const bool dropped = exec( sql, database.get() );
 
       sql = u"VACUUM"_s;
-      rc = exec( sql, database.get() );
+      const bool vacuumed = exec( sql, database.get() );
+      rc = dropped && vacuumed;
     }
   }
 
@@ -939,7 +942,10 @@ QgsDataSourceUri QgsAuxiliaryStorage::parseOgrUri( const QgsDataSourceUri &uri )
   if ( uriParts.count() < 2 )
     return newUri;
 
-  const QString databasePath = uriParts[0].replace( ' ', QString() );
+  // Trim only the padding around the path; the old replace(' ',"") also
+  // deleted spaces INSIDE the path, so "C:/My Data/a.gpkg" could not be
+  // opened on Windows (or anywhere else with a spaced directory).
+  const QString databasePath = uriParts[0].trimmed();
 
   const QString table = uriParts[1];
   QStringList tableParts = table.split( ' ' );

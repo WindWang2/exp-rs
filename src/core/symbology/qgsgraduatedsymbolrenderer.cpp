@@ -597,6 +597,12 @@ QgsFeatureRenderer *QgsGraduatedSymbolRenderer::create( QDomElement &element, co
       methodId = u"Pretty"_s;
 
     method = QgsApplication::classificationMethodRegistry()->method( methodId );
+    if ( !method )
+    {
+      // Unknown/empty classification method id: fall back to the default.
+      QgsDebugError( u"Unknown classification method '%1', using equal intervals"_s.arg( methodId ) );
+      method = std::make_unique<QgsClassificationEqualInterval>();
+    }
 
     // symmetric mode
     QDomElement symmetricModeElem = element.firstChildElement( u"symmetricMode"_s );
@@ -906,11 +912,14 @@ double QgsGraduatedSymbolRenderer::minSymbolSize() const
   double min = std::numeric_limits<double>::max();
   for ( int i = 0; i < mRanges.count(); i++ )
   {
+    const QgsSymbol *symbol = mRanges[i].symbol();
+    if ( !symbol )
+      continue;
     double sz = 0;
-    if ( mRanges[i].symbol()->type() == Qgis::SymbolType::Marker )
-      sz = static_cast< QgsMarkerSymbol * >( mRanges[i].symbol() )->size();
-    else if ( mRanges[i].symbol()->type() == Qgis::SymbolType::Line )
-      sz = static_cast< QgsLineSymbol * >( mRanges[i].symbol() )->width();
+    if ( symbol->type() == Qgis::SymbolType::Marker )
+      sz = static_cast< const QgsMarkerSymbol * >( symbol )->size();
+    else if ( symbol->type() == Qgis::SymbolType::Line )
+      sz = static_cast< const QgsLineSymbol * >( symbol )->width();
     min = std::min( sz, min );
   }
   return min;
@@ -918,14 +927,17 @@ double QgsGraduatedSymbolRenderer::minSymbolSize() const
 
 double QgsGraduatedSymbolRenderer::maxSymbolSize() const
 {
-  double max = std::numeric_limits<double>::min();
+  double max = 0.0; // symbol sizes are non-negative
   for ( int i = 0; i < mRanges.count(); i++ )
   {
+    const QgsSymbol *symbol = mRanges[i].symbol();
+    if ( !symbol )
+      continue;
     double sz = 0;
-    if ( mRanges[i].symbol()->type() == Qgis::SymbolType::Marker )
-      sz = static_cast< QgsMarkerSymbol * >( mRanges[i].symbol() )->size();
-    else if ( mRanges[i].symbol()->type() == Qgis::SymbolType::Line )
-      sz = static_cast< QgsLineSymbol * >( mRanges[i].symbol() )->width();
+    if ( symbol->type() == Qgis::SymbolType::Marker )
+      sz = static_cast< const QgsMarkerSymbol * >( symbol )->size();
+    else if ( symbol->type() == Qgis::SymbolType::Line )
+      sz = static_cast< const QgsLineSymbol * >( symbol )->width();
     max = std::max( sz, max );
   }
   return max;
@@ -1062,6 +1074,8 @@ void QgsGraduatedSymbolRenderer::setLegendSymbolItem( const QString &key, QgsSym
 
 void QgsGraduatedSymbolRenderer::addClass( QgsSymbol *symbol )
 {
+  if ( !symbol )
+    return;
   QgsSymbol *newSymbol = symbol->clone();
   QString label = u"0.0 - 0.0"_s;
   mRanges.insert( 0, QgsRendererRange( 0.0, 0.0, newSymbol, label ) );
@@ -1069,8 +1083,11 @@ void QgsGraduatedSymbolRenderer::addClass( QgsSymbol *symbol )
 
 void QgsGraduatedSymbolRenderer::addClass( double lower, double upper )
 {
+  if ( !mSourceSymbol )
+    return;
   QgsSymbol *newSymbol = mSourceSymbol->clone();
-  QString label = mClassificationMethod->labelForRange( lower, upper );
+  const QString label = mClassificationMethod ? mClassificationMethod->labelForRange( lower, upper )
+                        : QStringLiteral( "%1 - %2" ).arg( lower ).arg( upper );
   mRanges.append( QgsRendererRange( lower, upper, newSymbol, label ) );
 }
 
@@ -1200,7 +1217,9 @@ bool valueLessThan( const QgsRendererRange &r1, const QgsRendererRange &r2 )
 
 bool valueGreaterThan( const QgsRendererRange &r1, const QgsRendererRange &r2 )
 {
-  return !valueLessThan( r1, r2 );
+  // Strict weak ordering: equal elements must compare false in both
+  // directions (!less returned true for equals).
+  return valueLessThan( r2, r1 );
 }
 
 void QgsGraduatedSymbolRenderer::sortByValue( Qt::SortOrder order )

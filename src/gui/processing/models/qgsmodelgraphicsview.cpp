@@ -26,6 +26,7 @@
 #include "qgsprocessingmodelchildalgorithm.h"
 #include "qgsprocessingmodelcomponent.h"
 #include "qgsprocessingmodelparameter.h"
+#include "qgslogger.h"
 #include "qgssettings.h"
 #include "qgssettingsregistrygui.h"
 #include "qgsxmlutils.h"
@@ -737,6 +738,11 @@ void QgsModelGraphicsView::pasteItems( QgsModelGraphicsView::PasteMode mode )
         QVariantMap paramDef = param.value( u"definition"_s ).toMap();
 
         std::unique_ptr<QgsProcessingParameterDefinition> paramDefinition( QgsProcessingParameters::parameterFromVariantMap( paramDef ) );
+        if ( !paramDefinition )
+        {
+          QgsDebugError( u"Skipping pasted parameter of unknown type: %1"_s.arg( paramDef.value( u"type"_s ).toString() ) );
+          continue;
+        }
 
         QgsProcessingModelParameter p;
         p.loadVariant( componentDef );

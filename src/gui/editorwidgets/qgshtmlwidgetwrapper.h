@@ -21,6 +21,8 @@
 #include "qgswebview.h"
 #include "qgswidgetwrapper.h"
 
+class HtmlExpression;
+
 /**
  * \ingroup gui
  * \brief Wraps a QQuickWidget to display HTML code.
@@ -75,6 +77,8 @@ class GUI_EXPORT QgsHtmlWidgetWrapper : public QgsWidgetWrapper
     bool mNeedsGeometry = false;
     QgsFeature mFormFeature;
     bool mRequiresFormScope = false;
+    //! Expression bridge reused across setFeature() calls (owned as a child)
+    HtmlExpression *mExpression = nullptr;
 
     friend class TestQgsHtmlWidgetWrapper;
 };

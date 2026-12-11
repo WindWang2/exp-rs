@@ -135,7 +135,8 @@ QgsDateTimeRange QgsMeshDataProviderTemporalCapabilities::timeExtent( const QDat
     if ( !end.isValid() || groupReference.addMSecs( durationSinceLast ) > end )
       end = groupReference.addMSecs( durationSinceLast );
 
-    if ( !begin.isValid() || groupReference.addMSecs( durationSinceFirst ) > begin )
+    // The overall begin is the EARLIEST start among groups.
+    if ( !begin.isValid() || groupReference.addMSecs( durationSinceFirst ) < begin )
       begin = groupReference.addMSecs( durationSinceFirst );
   }
 

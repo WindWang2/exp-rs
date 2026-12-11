@@ -8,6 +8,7 @@
 
 #include "geospatial/stac/stac_mapper.h"
 
+#include "geospatial/crs/crs_policy.h"
 #include "geospatial/util/time_normalization.h"
 
 #include <algorithm>
@@ -415,27 +416,39 @@ Json::Value canonicalToStacItem( const RasterMetadata &metadata, const std::stri
   if ( metadata.crs.valid && metadata.crs.authid.rfind( "EPSG:", 0 ) == 0 )
     item.epsg = metadata.crs.authid;
 
-  // bbox + geometry from the canonical extent (traditional GIS order).
+  // bbox + geometry from the canonical extent (traditional GIS order). STAC
+  // requires WGS84 (RFC 7946): a projected dataset's metre extents must be
+  // reprojected, never written verbatim (#2162). A missing declared CRS keeps
+  // the historical pass-through; a declared non-4326 CRS that cannot be
+  // transformed is a typed refusal.
   if ( metadata.hasExtent )
   {
-    item.bbox = { metadata.minX, metadata.minY, metadata.maxX, metadata.maxY };
+    CrsBoundingBox bounds{ metadata.minX, metadata.minY, metadata.maxX, metadata.maxY };
+    if ( metadata.crs.valid && metadata.crs.authid != "EPSG:4326" )
+    {
+      const Crs source = Crs::fromDatasetInfo( metadata.crs );
+      const Crs target = Crs::fromAuthid( "EPSG:4326" );
+      const CrsTransform transform = CrsTransform::create( source, target );
+      bounds = transform.forwardBounds( bounds );
+    }
+    item.bbox = { bounds.minX, bounds.minY, bounds.maxX, bounds.maxY };
     Json::Value coordinates( Json::arrayValue );
     Json::Value ring( Json::arrayValue );
     ring.append( Json::Value( Json::arrayValue ) );
-    ring[0].append( metadata.minX );
-    ring[0].append( metadata.minY );
+    ring[0].append( bounds.minX );
+    ring[0].append( bounds.minY );
     ring.append( Json::Value( Json::arrayValue ) );
-    ring[1].append( metadata.minX );
-    ring[1].append( metadata.maxY );
+    ring[1].append( bounds.minX );
+    ring[1].append( bounds.maxY );
     ring.append( Json::Value( Json::arrayValue ) );
-    ring[2].append( metadata.maxX );
-    ring[2].append( metadata.maxY );
+    ring[2].append( bounds.maxX );
+    ring[2].append( bounds.maxY );
     ring.append( Json::Value( Json::arrayValue ) );
-    ring[3].append( metadata.maxX );
-    ring[3].append( metadata.minY );
+    ring[3].append( bounds.maxX );
+    ring[3].append( bounds.minY );
     ring.append( Json::Value( Json::arrayValue ) );
-    ring[4].append( metadata.minX );
-    ring[4].append( metadata.minY );
+    ring[4].append( bounds.minX );
+    ring[4].append( bounds.minY );
     coordinates.append( ring );
     item.geometry["type"] = "Polygon";
     item.geometry["coordinates"] = coordinates;

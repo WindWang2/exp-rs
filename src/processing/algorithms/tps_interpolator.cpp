@@ -78,6 +78,12 @@ bool TpsInterpolator::fit(const std::vector<std::pair<double, double>>& sourcePt
 
     if (sourcePts.size() != targetPts.size() || sourcePts.size() < 3)
         return false;
+    // Bounded working set: the augmented system is (n+3)² doubles and the
+    // dedupe scan is O(n²). 2048 knots ≈ 34 MB per matrix copy — a caller
+    // with more control points must subsample or tile the correction.
+    constexpr std::size_t kMaxControlPoints = 2048;
+    if (sourcePts.size() > kMaxControlPoints)
+        return false;
     for (const auto& p : sourcePts)
         if (!std::isfinite(p.first) || !std::isfinite(p.second))
             return false;
@@ -204,7 +210,12 @@ double TpsInterpolator::computeBendingEnergy() const
             energyY += mWeightsY[i] * mKernel[i * n + j] * mWeightsY[j];
         }
     }
-    return (energyX + energyY) / (16.0 * std::numbers::pi);
+    // U(r) = r²·ln r has Δ²U = 8πδ₀, so the thin-plate functional
+    // J = ∫(Δf)² = ∫ f·Δ²f = 8π·WᵀKW (the affine part drops out through
+    // the side conditions). The previous ÷16π understated the energy by a
+    // constant 128π² — relative comparisons survived, the reported physical
+    // value did not.
+    return 8.0 * std::numbers::pi * ( energyX + energyY );
 }
 
 size_t TpsInterpolator::knotCount() const noexcept

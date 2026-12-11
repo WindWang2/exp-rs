@@ -72,7 +72,7 @@ namespace pal
         * \param lf a pointer for a feature which contains the spatial entities
         * \param geom a pointer to a GEOS geometry
         */
-      FeaturePart( QgsLabelFeature *lf, const GEOSGeometry *geom );
+      FeaturePart( QgsLabelFeature *lf, const GEOSGeometry *geom, bool ownsGeom = false );
 
       FeaturePart( const FeaturePart &other );
 

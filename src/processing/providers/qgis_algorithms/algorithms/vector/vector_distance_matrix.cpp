@@ -60,6 +60,16 @@ QVariantMap VectorDistanceMatrixAlgorithm::processAlgorithm( const QVariantMap &
 
     QString inputFieldName = parameterAsString( parameters, INPUT_FIELD, context );
     QString targetFieldName = parameterAsString( parameters, TARGET_FIELD, context );
+    // Resolve the ID fields ONCE: a mistyped name used to leave every ID
+    // column empty while the run reported success.
+    const int inputFieldIndex = source->fields().lookupField( inputFieldName );
+    if ( inputFieldIndex < 0 )
+        throw QgsProcessingException(
+            QObject::tr( "Input field '%1' does not exist in the input layer" ).arg( inputFieldName ) );
+    const int targetFieldIndex = targetSource->fields().lookupField( targetFieldName );
+    if ( targetFieldIndex < 0 )
+        throw QgsProcessingException(
+            QObject::tr( "Target field '%1' does not exist in the target layer" ).arg( targetFieldName ) );
     int outputType = parameterAsEnum( parameters, OUTPUT_TYPE, context );
     bool nearestOnly = parameterAsBool( parameters, NEAREST_ONLY, context );
 
@@ -68,6 +78,11 @@ QVariantMap VectorDistanceMatrixAlgorithm::processAlgorithm( const QVariantMap &
     std::map<QgsFeatureId, QgsFeature> targetFeatures;
     QgsFeatureIterator targetIt = targetSource->getFeatures();
     QgsFeature targetFeat;
+    // One-sided CRS: the transform would silently be skipped and distances
+    // measured between mixed coordinate systems.
+    if ( targetSource->sourceCrs().isValid() != source->sourceCrs().isValid() )
+        throw QgsProcessingException(
+            QObject::tr( "Cannot reproject: one layer has no CRS (assign one first)" ) );
     const bool needsTransform = targetSource->sourceCrs().isValid() && source->sourceCrs().isValid() &&
                                 targetSource->sourceCrs() != source->sourceCrs();
     QgsCoordinateTransform ct;
@@ -116,7 +131,7 @@ QVariantMap VectorDistanceMatrixAlgorithm::processAlgorithm( const QVariantMap &
         usedFieldNames.insert( QStringLiteral( "InputID" ) );
         for ( const auto &pair : targetFeatures )
         {
-            QString tid = pair.second.attribute( targetFieldName ).toString();
+            QString tid = pair.second.attribute( targetFieldIndex ).toString();
             if ( tid.isEmpty() )
                 tid = QStringLiteral( "target_%1" ).arg( pair.first );
             QString colName = tid;
@@ -165,7 +180,7 @@ QVariantMap VectorDistanceMatrixAlgorithm::processAlgorithm( const QVariantMap &
         if ( !feat.hasGeometry() )
             continue;
 
-        QString inputId = feat.attribute( inputFieldName ).toString();
+        QString inputId = feat.attribute( inputFieldIndex ).toString();
         QgsPointXY sourcePoint = feat.geometry().centroid().asPoint();
 
         if ( nearestOnly )
@@ -183,7 +198,7 @@ QVariantMap VectorDistanceMatrixAlgorithm::processAlgorithm( const QVariantMap &
                 QgsFeature outputFeat;
                 outputFeat.setFields( outputFields, /*initAttributes=*/true );
                 outputFeat.setAttribute( QStringLiteral( "InputID" ), inputId );
-                outputFeat.setAttribute( QStringLiteral( "TargetID" ), nearest.attribute( targetFieldName ).toString() );
+                outputFeat.setAttribute( QStringLiteral( "TargetID" ), nearest.attribute( targetFieldIndex ).toString() );
                 outputFeat.setAttribute( QStringLiteral( "Distance" ), dist );
                 if ( !sink->addFeature( outputFeat, QgsFeatureSink::FastInsert ) )
                     throw QgsProcessingException( writeFeatureError( sink.get(), parameters, QString() ) );
@@ -225,7 +240,7 @@ QVariantMap VectorDistanceMatrixAlgorithm::processAlgorithm( const QVariantMap &
                 double dx = sourcePoint.x() - targetPoint.x();
                 double dy = sourcePoint.y() - targetPoint.y();
                 double dist = std::sqrt( dx * dx + dy * dy );
-                distances.push_back( {pair.second.attribute( targetFieldName ).toString(), dist} );
+                distances.push_back( {pair.second.attribute( targetFieldIndex ).toString(), dist} );
             }
 
             // Sort by distance for ranking

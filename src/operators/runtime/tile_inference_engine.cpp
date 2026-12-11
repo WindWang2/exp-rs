@@ -149,8 +149,12 @@ bool readBipWindow( const GdalDatasetWrapper &ds, const std::vector<int> &bands,
              std::numeric_limits<float>::quiet_NaN() );
   const int ix0 = std::max( 0, winX );
   const int iy0 = std::max( 0, winY );
-  const int ix1 = std::min( ds.width(), winX + winW );
-  const int iy1 = std::min( ds.height(), winY + winH );
+  // winX + winW overflows int on a near-INT_MAX sparse grid: narrow after a
+  // 64-bit clamp, never before.
+  const int ix1 = static_cast<int>(
+    std::min<std::int64_t>( ds.width(), static_cast<std::int64_t>( winX ) + winW ) );
+  const int iy1 = static_cast<int>(
+    std::min<std::int64_t>( ds.height(), static_cast<std::int64_t>( winY ) + winH ) );
   const int iw = ix1 - ix0;
   const int ih = iy1 - iy0;
   if ( iw <= 0 || ih <= 0 )
@@ -236,6 +240,17 @@ void applyMorphologyPass( const QString &stagePath, const std::string &morpholog
     throw RSOperatorError( ErrorCode::GdalError,
                            "morphology pass could not reopen the staged product: "
                              + stagePath.toStdString() );
+  // RAII: every early throw (bad band, allocation failure, cancellation) must
+  // not leak the reopened product. The destructor is the only closer of src.
+  struct SrcGuard
+  {
+    GDALDatasetH handle;
+    ~SrcGuard()
+    {
+      if ( handle )
+        GDALClose( handle );
+    }
+  } srcGuard{ src };
   GDALRasterBandH band = GDALGetRasterBand( src, 1 );
   const int width = GDALGetRasterBandXSize( band );
   const int height = GDALGetRasterBandYSize( band );
@@ -262,7 +277,6 @@ void applyMorphologyPass( const QString &stagePath, const std::string &morpholog
                                  dtype, const_cast<char **>( createOptions ) );
   if ( !dst )
   {
-    GDALClose( src );
     throw RSOperatorError( ErrorCode::FileNotWritable,
                            "morphology pass could not stage the output: "
                              + morphStage.toStdString() );
@@ -272,11 +286,14 @@ void applyMorphologyPass( const QString &stagePath, const std::string &morpholog
   // happened, so the caller's own failure cleanup still governs its stage.
   auto failMorphology = [ & ]( ErrorCode code, const std::string &what ) {
     GDALClose( dst );
-    GDALClose( src );
+    dst = nullptr;
     QFile::remove( morphStage );
     throw RSOperatorError( code, what );
   };
   GDALRasterBandH dstBand = GDALGetRasterBand( dst, 1 );
+  if ( !dstBand )
+    failMorphology( ErrorCode::FileNotWritable,
+                    "morphology pass staged product carries no writable band" );
   if ( hasNoData )
     GDALSetRasterNoDataValue( dstBand, noData );
   double gt[6] = { 0, 1, 0, 0, 0, 1 };
@@ -387,8 +404,18 @@ void applyMorphologyPass( const QString &stagePath, const std::string &morpholog
         }
       }
   }
-  GDALClose( dst );
-  GDALClose( src );
+  // A delayed flush failure must never rename a truncated product into the
+  // published path (GDALClose returns the flush verdict).
+  if ( GDALClose( dst ) != CE_None )
+  {
+    dst = nullptr;
+    QFile::remove( morphStage );
+    throw RSOperatorError( ErrorCode::FileNotWritable,
+                           "morphology pass could not finalize its staged product" );
+  }
+  dst = nullptr;
+  // src is closed by SrcGuard (read-only; its close verdict cannot truncate
+  // the published product).
   QFile::remove( stagePath );
   if ( !QFile::rename( morphStage, stagePath ) )
   {
@@ -671,7 +698,21 @@ std::string TileInferenceEngine::outputTypeMismatch( int outputCvType, const std
 std::string TileInferenceEngine::classesChannelMismatch( const ModelInfo &model, int outputChannels,
                                                          const std::string &tensorName )
 {
-  const std::size_t declared = model.output.classes.size();
+  // Heterogeneous multi-head manifests declare classes PER HEAD: validating
+  // every head against the flat output.classes (heads[0]'s mirror) rejected
+  // legitimate heads. Resolve the head by tensor name first, then fall back
+  // to the flat legacy schema.
+  std::size_t declared = model.output.classes.size();
+  for ( const ModelHeadContract &head : model.output.heads )
+  {
+    if ( !head.classes.empty()
+         && ( head.name == tensorName
+              || ( tensorName.empty() && &head == &model.output.heads.front() ) ) )
+    {
+      declared = head.classes.size();
+      break;
+    }
+  }
   if ( declared == 0 || outputChannels == static_cast<int>( declared ) )
     return {};
   return "model output tensor '" + ( tensorName.empty() ? std::string( "<default>" ) : tensorName )
@@ -794,6 +835,22 @@ class FeatherAccumulator
           m_mode( mode ), m_maskThreshold( maskThreshold ), m_classMapping( classMapping ),
           m_writeNoData( writeNoData )
     {
+      // The accumulator keeps slots×span×rasterW×2 float ledgers resident;
+      // an N-class head over a wide raster could demand gigabytes with no
+      // declared bound. Refuse above a 2 GiB working set.
+      constexpr std::uint64_t kMaxFeatherBytes = 2ULL * 1024ULL * 1024ULL * 1024ULL;
+      const std::uint64_t bytes =
+        ( static_cast<std::uint64_t>( m_slots ) * 2ULL + 1ULL ) *
+        static_cast<std::uint64_t>( m_span ) *
+        static_cast<std::uint64_t>( m_rasterW ) * sizeof( float );
+      if ( bytes > kMaxFeatherBytes )
+        throw RSOperatorError(
+          ErrorCode::InvalidParameter,
+          "feather accumulator needs " +
+            std::to_string( bytes / ( 1024ULL * 1024ULL ) ) +
+            " MiB for " + std::to_string( m_slots ) + " slots over " +
+            std::to_string( m_rasterW ) + "x" + std::to_string( m_rasterH ) +
+            " (budget 2048 MiB); use blend=none or a smaller class head" );
       resetWindow( 0 );
     }
 
@@ -1327,6 +1384,16 @@ TileInferenceStats TileInferenceEngine::run( const std::string &inputPath,
   // the unified contract resolver above; options.blend (Unset) defers to the
   // manifest's tiling.blend (default none = the historical hard-edge stitch).
   const TileBlend blend = contract.blend;
+  // A per-tile binary threshold followed by feather averaging publishes
+  // fractional values from a Probability product (mask semantics destroyed).
+  // Refuse the combination instead of silently averaging binarized planes.
+  if ( blend == TileBlend::Feather && mode == RasterOutputMode::Probability
+       && m_model.postprocess.maskThreshold >= 0.0 )
+    throw RSOperatorError(
+      ErrorCode::InvalidParameter,
+      "mask_threshold with feather blending is undefined: per-tile binary masks "
+      "would be averaged into fractional probabilities; threshold the blended "
+      "product downstream or set blend=none" );
 
   // Core tile grid over the raster extent.
   // R30-T02 (WP08): the grid count is checked (see checkedTileCount) and the
@@ -1364,6 +1431,12 @@ TileInferenceStats TileInferenceEngine::run( const std::string &inputPath,
     grid.crsVerified = !grid.crs.empty();
     grid.width = rasterW;
     grid.height = rasterH;
+    // options.computeFeedFingerprints was ignored on the single-input lane:
+    // the sidecar then lacked the identity digest every multi-input feed
+    // records. feedFingerprint() is the same authority the multi lane uses.
+    if ( options.computeFeedFingerprints )
+      grid.fingerprint = feedFingerprint( inputPath, bandList,
+                                          options.fingerprintContentMaxBytes );
     stats.inputGrids.push_back( std::move( grid ) );
   }
 
@@ -2138,7 +2211,11 @@ TileInferenceStats TileInferenceEngine::run( const std::string &inputPath,
           // Platform 9.0 (M5): uncertainty is computed per pixel over this
           // tile's planes — window-size planes under blending, so the band
           // blends exactly like every other output band.
-          cv::Mat unc = headUncertainty( headPlanes, uncertainty );
+          const std::string headConfidence =
+            h < m_model.output.heads.size() ? m_model.output.heads[h].confidence
+                                            : std::string();
+          cv::Mat unc = headUncertainty( headPlanes, uncertainty,
+                                         headConfidence != "logit" );
           // R20-02: NoData pixels fed all-NaN planes, and entropy/margin
           // fold that to 0.0 = MAXIMUM confidence on the pixels the model
           // knows the least about — the class bands get the sentinel
@@ -2401,8 +2478,13 @@ TileInferenceStats TileInferenceEngine::run( const std::string &inputPath,
           {
             if ( meanArr )
               v -= meanArr[c];
-            if ( stdArr && stdArr[c] > 0.0 )
-              v /= stdArr[c];
+            if ( stdArr )
+              {
+                if ( !( stdArr[c] > 0.0 ) || !std::isfinite( stdArr[c] ) )
+                  throw RSOperatorError( ErrorCode::InvalidParameter,
+                                         "preprocess.std must be finite and > 0 for every fed channel" );
+                v /= stdArr[c];
+              }
           }
           v = v * scale + offset;
           data[i] = static_cast<float>( v );
@@ -2767,6 +2849,13 @@ SceneClassificationResult TileInferenceEngine::classifyScene( const std::string 
     else
       ++validSamples;
   }
+  // Zero evidence must not be classified: forwarding an all-zero window
+  // publishes a confident-looking label from pixels the input never had.
+  if ( validSamples == 0 )
+    throw RSOperatorError(
+      ErrorCode::InvalidInputData,
+      "scene classification input window contains no valid samples (every fed "
+      "band value is NoData/NaN); refusing to classify from zero evidence" );
   if ( meanStd || ( pre.normalize == "linear" && ( pre.scale != 1.0 || pre.offset != 0.0 ) ) )
   {
     const double *meanArr = meanStd && !pre.mean.empty() ? pre.mean.data() : nullptr;
@@ -2779,8 +2868,13 @@ SceneClassificationResult TileInferenceEngine::classifyScene( const std::string 
       {
         if ( meanArr )
           v -= meanArr[c];
-        if ( stdArr && stdArr[c] > 0.0 )
-          v /= stdArr[c];
+        if ( stdArr )
+          {
+            if ( !( stdArr[c] > 0.0 ) || !std::isfinite( stdArr[c] ) )
+              throw RSOperatorError( ErrorCode::InvalidParameter,
+                                     "preprocess.std must be finite and > 0 for every fed channel" );
+            v /= stdArr[c];
+          }
       }
       v = v * pre.scale + pre.offset; // Platform 10.0: additive offset, after scale
       sceneBuffer[i] = static_cast<float>( v );
@@ -2804,12 +2898,28 @@ SceneClassificationResult TileInferenceEngine::classifyScene( const std::string 
     cv::merge( channels, sceneMat );
   }
 
+  // The runtime contract is 4-D NCHW; sceneMat is an HWC (multi-channel 2-D)
+  // image. Pack band-major planes before the forward — handing the 2-D HWC
+  // Mat to infer() made every default-backend rs:classify fail.
+  cv::Mat nchw;
+  {
+    const int inputH = sceneMat.rows;
+    const int inputW = sceneMat.cols;
+    const int dims[4] = { 1, bandCount, inputH, inputW };
+    nchw.create( 4, dims, CV_32F );
+    std::vector<cv::Mat> planes;
+    cv::split( sceneMat, planes );
+    const int planeDims[2] = { inputH, inputW };
+    for ( int c = 0; c < bandCount; ++c )
+      planes[static_cast<std::size_t>( c )].copyTo(
+        cv::Mat( 2, planeDims, CV_32F, nchw.ptr<float>( 0, c ) ) );
+  }
   context.reportProgress( 0.4, "Scene classification: single forward pass" );
   cv::Mat out;
   try
   {
-    out = headName.empty() ? m_runtime->infer( sceneMat.clone() )
-                           : m_runtime->infer( sceneMat.clone(), headName );
+    out = headName.empty() ? m_runtime->infer( nchw )
+                           : m_runtime->infer( nchw, headName );
   }
   catch ( ... )
   {
@@ -2838,7 +2948,12 @@ SceneClassificationResult TileInferenceEngine::classifyScene( const std::string 
       for ( int n = 0; n < N; ++n )
         for ( int y = 0; y < H; ++y )
           for ( int x = 0; x < W; ++x )
-            sum += out.ptr<float>( n, c )[y * W + x];
+          {
+            // ptr(i0,i1) is documented for 2-D mats; the explicit N-D index
+            // form is unambiguous for the 4-D output batch.
+            const int index[4] = { n, c, y, 0 };
+            sum += out.ptr<float>( index )[x];
+          }
       scores[static_cast<std::size_t>( c )] = sum / static_cast<double>( N * H * W );
     }
     reduced = true;
@@ -3077,6 +3192,12 @@ TileInferenceStats TileInferenceEngine::runMultiInput( const std::vector<NamedRa
   const ResolvedExecutionContract contract = enforceExecutionContract(
     m_model, InferenceLane::MultiInputRaster, options.outputMode, options.blend );
   const TileBlend blend = contract.blend;
+  if ( blend == TileBlend::Feather && m_model.postprocess.maskThreshold >= 0.0 )
+    throw RSOperatorError(
+      ErrorCode::InvalidParameter,
+      "mask_threshold with feather blending is undefined: per-tile binary masks "
+      "would be averaged into fractional probabilities; threshold the blended "
+      "product downstream or set blend=none" );
   // R30-T02 (WP05): per-invocation forward cancellation (see run()).
   const ForwardCancelBridge cancelBridge( m_runtime, context );
 
@@ -3234,6 +3355,8 @@ TileInferenceStats TileInferenceEngine::runMultiInput( const std::vector<NamedRa
     FeedReader &reader = readers[f];
     reader.contract = &m_model.inputs[feedContract[f]];
     const ModelInputContract &contract = *reader.contract;
+    // Contract dtype of this feed; checked against EVERY temporal frame below.
+    int expectedFrameDtype = GDT_Unknown;
 
     // Platform 9.0 (M3): effective preprocessing for THIS feed — the per-input
     // override when declared, else the global contract (identical values for
@@ -3420,6 +3543,7 @@ TileInferenceStats TileInferenceEngine::runMultiInput( const std::vector<NamedRa
           throw RSOperatorError( ErrorCode::InvalidInputData,
                                  "feed '" + feeds[f].name + "': manifest declares unsupported "
                                    "input dtype '" + contract.dtype + "'" );
+        expectedFrameDtype = accepted->second;
         for ( int band : bandList )
         {
           if ( probe.bandDataType( band ) != accepted->second )
@@ -3454,6 +3578,15 @@ TileInferenceStats TileInferenceEngine::runMultiInput( const std::vector<NamedRa
                                  + std::to_string( feedPre.stdv.size() )
                                  + " channels but " + std::to_string( bandList.size() )
                                  + " bands are fed" );
+      // The multi-feed window geometry has ONE pad; a per-input pad would be
+      // recorded in provenance but never applied.
+      if ( feedPre.pad != pre.pad )
+        throw RSOperatorError(
+          ErrorCode::InvalidParameter,
+          "feed '" + feeds[f].name + "': inputs[].preprocess.pad (" +
+            std::to_string( feedPre.pad ) + ") differs from the global pad (" +
+            std::to_string( pre.pad ) +
+            "); the multi-feed window geometry supports one declared pad" );
     }
     reader.bands = bandList;
     // #1044 (defense in depth): bands × declaredFrames feeds `channels` —
@@ -3493,6 +3626,18 @@ TileInferenceStats TileInferenceEngine::runMultiInput( const std::vector<NamedRa
       if ( !frame->open( QString::fromStdString( feeds[f].paths[t] ) ) )
         throw RSOperatorError( ErrorCode::GdalError,
                                "failed to open input raster: " + feeds[f].paths[t] );
+      // The dtype probe ran against the FIRST path only; every later frame
+      // must carry the same band types or it is silently fed as valid data.
+      if ( expectedFrameDtype != GDT_Unknown )
+        for ( int band : bandList )
+          if ( frame->bandDataType( band ) != expectedFrameDtype )
+            throw RSOperatorError(
+              ErrorCode::InvalidInputData,
+              "feed '" + feeds[f].name + "': temporal frame '" + feeds[f].paths[t] +
+                "' band " + std::to_string( band ) + " has GDAL type " +
+                std::to_string( frame->bandDataType( band ) ) +
+                " but the feed contract requires " +
+                std::to_string( expectedFrameDtype ) );
       // EVERY frame must sit on the primary grid — a mismatched later frame
       // would silently feed shifted/NaN windows instead of failing loudly.
       if ( frame->width() != rasterW || frame->height() != rasterH
@@ -3520,8 +3665,6 @@ TileInferenceStats TileInferenceEngine::runMultiInput( const std::vector<NamedRa
         throw RSOperatorError( ErrorCode::InvalidInputData, crs );
       reader.frames[t] = std::move( frame );
     }
-    // Missing frames stay null → zero-filled below (missing_timestep=zero).
-
     // Platform 8.0 WP-D: open quality masks and verify each against the
     // primary grid (a mask that does not sit on the fed grid would silently
     // invalidate the wrong pixels — worse than no mask).
@@ -3539,6 +3682,19 @@ TileInferenceStats TileInferenceEngine::runMultiInput( const std::vector<NamedRa
                                  + std::to_string( mask->height() ) + " but the primary grid is "
                                  + std::to_string( rasterW ) + "x" + std::to_string( rasterH )
                                  + " — align the mask through the geospatial seam first" );
+      // Dimensions alone do not prove the mask sits on the fed pixels: a
+      // shifted geotransform silently masks the wrong cells.
+      if ( mask->hasGeoTransform() )
+      {
+        const auto maskGt = mask->geoTransform();
+        for ( std::size_t g = 0; g < maskGt.size(); ++g )
+          if ( std::abs( maskGt[g] - primaryGt[g] ) > 1e-6 )
+            throw RSOperatorError(
+              ErrorCode::InvalidInputData,
+              "quality mask '" + feeds[f].qualityMasks[t] +
+                "' geotransform differs from the primary grid — align the mask "
+                "through the geospatial seam first" );
+      }
       if ( const std::string crs =
              crsMismatch( feeds[0].paths[0], primaryCrsRaw, feeds[f].qualityMasks[t],
                           mask->projection().toStdString(), strictAlignment );
@@ -3565,6 +3721,27 @@ TileInferenceStats TileInferenceEngine::runMultiInput( const std::vector<NamedRa
           reader.sentinel[i] = static_cast<float>( nd );
           reader.hasSentinel[i] = true;
         }
+      }
+    }
+    // Sentinels were read from frame 0 only: a later frame declaring a
+    // different (or absent) NoData value would be treated as real data.
+    for ( std::size_t t = 1; t < reader.frames.size(); ++t )
+    {
+      if ( !reader.frames[t] )
+        continue;
+      for ( std::size_t i = 0; i < bandList.size(); ++i )
+      {
+        bool has = false;
+        const double nd = reader.frames[t]->bandNoDataValue( bandList[i], &has );
+        const bool finite = has && std::isfinite( nd );
+        if ( finite != reader.hasSentinel[i]
+             || ( finite && static_cast<float>( nd ) != reader.sentinel[i] ) )
+          throw RSOperatorError(
+            ErrorCode::InvalidInputData,
+            "feed '" + feeds[f].name + "': temporal frame '" + feeds[f].paths[t] +
+              "' declares an inconsistent NoData sentinel for band " +
+              std::to_string( bandList[i] ) +
+              " (frames must share one sentinel per fed band)" );
       }
     }
 
@@ -3722,8 +3899,13 @@ TileInferenceStats TileInferenceEngine::runMultiInput( const std::vector<NamedRa
         {
           if ( meanArr )
             v -= meanArr[c];
-          if ( stdArr && stdArr[c] > 0.0 )
-            v /= stdArr[c];
+          if ( stdArr )
+            {
+              if ( !( stdArr[c] > 0.0 ) || !std::isfinite( stdArr[c] ) )
+                throw RSOperatorError( ErrorCode::InvalidParameter,
+                                       "preprocess.std must be finite and > 0 for every fed channel" );
+              v /= stdArr[c];
+            }
         }
         v = v * pre.scale + pre.offset; // Platform 10.0: additive offset, after scale
         if ( hasClamp )
@@ -4182,7 +4364,17 @@ TileInferenceStats TileInferenceEngine::runMultiInput( const std::vector<NamedRa
           // Uncertainty is computed per pixel over this tile's planes —
           // window-size planes under blending, so the band blends exactly
           // like every other output band (the single-input contract).
-          cv::Mat unc = headUncertainty( headPlanes, uncertainty );
+          std::string headConfidence;
+          for ( const ModelHeadContract &contractHead : m_model.output.heads )
+            if ( contractHead.name == resolvedHeadNames[h] )
+            {
+              headConfidence = contractHead.confidence;
+              break;
+            }
+          if ( headConfidence.empty() && h < m_model.output.heads.size() )
+            headConfidence = m_model.output.heads[h].confidence;
+          cv::Mat unc = headUncertainty( headPlanes, uncertainty,
+                                         headConfidence != "logit" );
           // R20-02: same NoData restore as the class planes — entropy/margin
           // fold all-NaN planes to 0.0 = MAXIMUM confidence otherwise,
           // contradicting the NaN the class bands carry for those pixels.
@@ -4684,7 +4876,8 @@ RasterOutputMode TileInferenceEngine::rasterOutputMode( const ModelInfo &model )
 }
 
 cv::Mat TileInferenceEngine::headUncertainty( const std::vector<cv::Mat> &classPlanes,
-                                              const std::string &method )
+                                              const std::string &method,
+                                              bool inputsAreProbabilities )
 {
   const int channels = static_cast<int>( classPlanes.size() );
   if ( channels < 2 || classPlanes.front().empty() )
@@ -4709,12 +4902,16 @@ cv::Mat TileInferenceEngine::headUncertainty( const std::vector<cv::Mat> &classP
         double top2 = 0.0;
         for ( const cv::Mat &plane : classPlanes )
         {
-          const double p = std::exp( static_cast<double>( plane.at<float>( r, c ) ) - maxLogit );
+          const double p = inputsAreProbabilities
+                             ? static_cast<double>( plane.at<float>( r, c ) )
+                             : std::exp( static_cast<double>( plane.at<float>( r, c ) ) - maxLogit );
           sum += p;
         }
         for ( const cv::Mat &plane : classPlanes )
         {
-          const double p = std::exp( static_cast<double>( plane.at<float>( r, c ) ) - maxLogit ) / sum;
+          const double p = inputsAreProbabilities
+                             ? static_cast<double>( plane.at<float>( r, c ) )
+                             : std::exp( static_cast<double>( plane.at<float>( r, c ) ) - maxLogit ) / sum;
           if ( p > top1 )
           {
             top2 = top1;
@@ -4731,7 +4928,9 @@ cv::Mat TileInferenceEngine::headUncertainty( const std::vector<cv::Mat> &classP
     return result;
   }
 
-  // Default: softmax entropy in [0, ln C].
+  // Default: entropy in [0, ln C] — softmax over logits, direct normalized
+  // probabilities when the head already emits probabilities (a second
+  // softmax distorted every entropy/margin value).
   const double logC = std::log( static_cast<double>( channels ) );
   for ( int r = 0; r < rows; ++r )
   {
@@ -4743,11 +4942,15 @@ cv::Mat TileInferenceEngine::headUncertainty( const std::vector<cv::Mat> &classP
         maxLogit = std::max( maxLogit, plane.at<float>( r, c ) );
       double sum = 0.0;
       for ( const cv::Mat &plane : classPlanes )
-        sum += std::exp( static_cast<double>( plane.at<float>( r, c ) ) - maxLogit );
+        sum += inputsAreProbabilities
+                 ? static_cast<double>( plane.at<float>( r, c ) )
+                 : std::exp( static_cast<double>( plane.at<float>( r, c ) ) - maxLogit );
       double entropy = 0.0;
       for ( const cv::Mat &plane : classPlanes )
       {
-        const double p = std::exp( static_cast<double>( plane.at<float>( r, c ) ) - maxLogit ) / sum;
+        const double p = inputsAreProbabilities
+                           ? static_cast<double>( plane.at<float>( r, c ) )
+                           : std::exp( static_cast<double>( plane.at<float>( r, c ) ) - maxLogit ) / sum;
         if ( p > 0.0 )
           entropy -= p * std::log( p );
       }

@@ -159,7 +159,7 @@ bool QgsProjUtils::isDynamic( const PJ *crs )
 
   // prefer horizontal crs if possible
   proj_pj_unique_ptr candidate = crsToHorizontalCrs( crs );
-  if ( !crs )
+  if ( !candidate )
     candidate = unboundCrs( crs );
 
   proj_pj_unique_ptr datum( candidate ? proj_crs_get_datum( context, candidate.get() ) : nullptr );

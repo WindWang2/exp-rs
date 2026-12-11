@@ -123,7 +123,7 @@ int QgsSettingsEntryInteger::maxValue() const
 
 int QgsSettingsEntryInteger::minValue() const
 {
-  return mMaxValue;
+  return mMinValue;
 }
 
 bool QgsSettingsEntryInteger64::checkValuePrivate( const qlonglong &value ) const
@@ -160,7 +160,7 @@ qlonglong QgsSettingsEntryInteger64::maxValue() const
 
 qlonglong QgsSettingsEntryInteger64::minValue() const
 {
-  return mMaxValue;
+  return mMinValue;
 }
 
 

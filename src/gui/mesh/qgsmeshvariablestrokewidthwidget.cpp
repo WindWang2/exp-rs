@@ -124,24 +124,24 @@ void QgsMeshVariableStrokeWidthButton::openWidget()
   else
   {
     // Show the dialog version if not in a panel
-    QDialog *dlg = new QDialog( this );
+    QDialog dlg( this );
     const QString key = u"/UI/paneldialog/%1"_s.arg( widget->panelTitle() );
     QgsSettings settings;
-    dlg->restoreGeometry( settings.value( key ).toByteArray() );
-    dlg->setWindowTitle( widget->panelTitle() );
-    dlg->setLayout( new QVBoxLayout() );
-    dlg->layout()->addWidget( widget );
+    dlg.restoreGeometry( settings.value( key ).toByteArray() );
+    dlg.setWindowTitle( widget->panelTitle() );
+    dlg.setLayout( new QVBoxLayout() );
+    dlg.layout()->addWidget( widget );
     QDialogButtonBox *buttonBox = new QDialogButtonBox( QDialogButtonBox::Cancel | QDialogButtonBox::Ok );
-    connect( buttonBox, &QDialogButtonBox::accepted, dlg, &QDialog::accept );
-    connect( buttonBox, &QDialogButtonBox::rejected, dlg, &QDialog::reject );
-    dlg->layout()->addWidget( buttonBox );
+    connect( buttonBox, &QDialogButtonBox::accepted, &dlg, &QDialog::accept );
+    connect( buttonBox, &QDialogButtonBox::rejected, &dlg, &QDialog::reject );
+    dlg.layout()->addWidget( buttonBox );
 
-    if ( dlg->exec() == QDialog::Accepted )
+    if ( dlg.exec() == QDialog::Accepted )
     {
       this->setVariableStrokeWidth( widget->variableStrokeWidth() );
       emit widgetChanged();
     }
-    settings.setValue( key, dlg->saveGeometry() );
+    settings.setValue( key, dlg.saveGeometry() );
   }
 }
 

@@ -32,7 +32,7 @@ QgsProcessingMatrixModelerWidget::QgsProcessingMatrixModelerWidget( QWidget *par
   setupUi( this );
 
   mModel = new QStandardItemModel( this );
-  mModel->appendColumn( QList<QStandardItem *>() << new QStandardItem( '0' ) );
+  mModel->appendColumn( QList<QStandardItem *>() << new QStandardItem( QStringLiteral( "0" ) ) );
   mTableView->setModel( mModel );
 
   connect( mButtonAddColumn, &QToolButton::clicked, this, &QgsProcessingMatrixModelerWidget::addColumn );
@@ -47,7 +47,7 @@ void QgsProcessingMatrixModelerWidget::addColumn()
 {
   QList<QStandardItem *> items;
   for ( int i = 0; i < mModel->rowCount(); ++i )
-    items << new QStandardItem( '0' );
+    items << new QStandardItem( QStringLiteral( "0" ) );
 
   mModel->appendColumn( items );
 
@@ -72,7 +72,7 @@ void QgsProcessingMatrixModelerWidget::addRow()
 {
   QList<QStandardItem *> items;
   for ( int i = 0; i < mModel->columnCount(); ++i )
-    items << new QStandardItem( '0' );
+    items << new QStandardItem( QStringLiteral( "0" ) );
 
   mModel->appendRow( items );
 
@@ -146,6 +146,11 @@ void QgsProcessingMatrixModelerWidget::setValue( const QStringList &headers, con
   QVariantList contents = defaultValue.toList();
 
   const int cols = headers.count();
+  if ( cols <= 0 )
+  {
+    mModel->clear();
+    return;
+  }
   const int rows = contents.count() / cols;
 
   mModel->setRowCount( rows );

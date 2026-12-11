@@ -86,6 +86,7 @@ email                : sherman at mrcc.com
 #include <QGraphicsView>
 #include <QKeyEvent>
 #include <QMenu>
+#include <QGuiApplication>
 #include <QPaintEvent>
 #include <QPainter>
 #include <QPixmap>
@@ -1370,8 +1371,16 @@ void QgsMapCanvas::updateDevicePixelFromScreen()
   else
   {
     // Fallback: compatibility with QGIS <= 3.20; always assume low dpi screens
-    mSettings.setOutputDpi( window()->windowHandle()->screen()->logicalDotsPerInch() );
-    mSettings.setDpiTarget( window()->windowHandle()->screen()->logicalDotsPerInch() );
+    if ( window() && window()->windowHandle() && window()->windowHandle()->screen() )
+    {
+      mSettings.setOutputDpi( window()->windowHandle()->screen()->logicalDotsPerInch() );
+      mSettings.setDpiTarget( window()->windowHandle()->screen()->logicalDotsPerInch() );
+    }
+    else if ( QScreen *screen = QGuiApplication::primaryScreen() )
+    {
+      mSettings.setOutputDpi( screen->logicalDotsPerInch() );
+      mSettings.setDpiTarget( screen->logicalDotsPerInch() );
+    }
   }
   refresh();
 }
@@ -1626,7 +1635,14 @@ void QgsMapCanvas::saveAsImage( const QString &fileName, QPixmap *theQPixmap, co
 
   // build the world file name
   QString outputSuffix = myInfo.suffix();
-  QString myWorldFileName = myInfo.absolutePath() + '/' + myInfo.completeBaseName() + '.' + outputSuffix.at( 0 ) + outputSuffix.at( myInfo.suffix().size() - 1 ) + 'w';
+  if ( outputSuffix.isEmpty() )
+    outputSuffix = format;
+  if ( outputSuffix.isEmpty() )
+  {
+    QgsDebugError( u"Cannot derive a world file name for '%1' without a suffix"_s.arg( fileName ) );
+    return;
+  }
+  QString myWorldFileName = myInfo.absolutePath() + '/' + myInfo.completeBaseName() + '.' + outputSuffix.at( 0 ) + outputSuffix.at( outputSuffix.size() - 1 ) + 'w';
   QFile myWorldFile( myWorldFileName );
   if ( !myWorldFile.open( QIODevice::WriteOnly | QIODevice::Truncate ) ) //don't use QIODevice::Text
   {

@@ -42,6 +42,9 @@ void QgsRasterDataProvider::setUseSourceNoDataValue( int bandNo, bool use )
 {
   QGIS_PROTECT_QOBJECT_THREAD_ACCESS
 
+  if ( bandNo <= 0 )
+    return; // bands are 1-based; bandNo-1 used to index -1
+
   if ( mUseSrcNoDataValue.size() < bandNo )
   {
     for ( qsizetype i = mUseSrcNoDataValue.size(); i < bandNo; i++ )
@@ -406,6 +409,9 @@ bool QgsRasterDataProvider::hasPyramids()
 void QgsRasterDataProvider::setUserNoDataValue( int bandNo, const QgsRasterRangeList &noData )
 {
   QGIS_PROTECT_QOBJECT_THREAD_ACCESS
+
+  if ( bandNo <= 0 )
+    return; // bands are 1-based
 
   if ( bandNo >= mUserNoDataValue.size() )
   {

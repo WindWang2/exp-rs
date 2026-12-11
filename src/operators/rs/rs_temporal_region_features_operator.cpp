@@ -572,30 +572,36 @@ Json::Value RsTemporalRegionFeaturesOperator::run( const Json::Value &params, RS
     // Change features (joint harmonic+trend segmentation on the mean series).
     if ( changeHarmonics > 0 )
     {
-      if ( validCount >= 4 )
+      // The joint model has 1 trend + 2·H harmonic degrees of freedom; the
+      // old fixed >= 4 admitted series the fit cannot identify, whose
+      // break_count then read as a confident 0 (#2159).
+      const int minBreakSamples = 2 + 2 * changeHarmonics;
+      if ( validCount >= minBreakSamples )
       {
         const temporal::SeasonalTrendBreaksResult fit = temporal::fitSeasonalTrendBreaks(
             series, tDays, changeHarmonics, 2, 3, 0.1, false );
-        row[fi++] = static_cast<double>( fit.breaks.size() );
-        row[fi++] = fit.breaks.empty()
-                      ? std::numeric_limits<double>::quiet_NaN()
-                      : fit.breaks.front().breakDays;
-        double maxMag = std::numeric_limits<double>::quiet_NaN();
-        for ( const auto &ev : fit.breaks )
-          if ( std::isfinite( ev.magnitude ) )
-            maxMag = std::isfinite( maxMag ) ? std::max( maxMag, ev.magnitude )
-                                             : ev.magnitude;
+        const bool usable = std::isfinite( fit.rmse );
+        const double nan = std::numeric_limits<double>::quiet_NaN();
+        row[fi++] = usable ? static_cast<double>( fit.breaks.size() ) : nan;
+        row[fi++] = ( usable && !fit.breaks.empty() )
+                      ? fit.breaks.front().breakDays
+                      : nan;
+        double maxMag = nan;
+        if ( usable )
+          for ( const auto &ev : fit.breaks )
+            if ( std::isfinite( ev.magnitude ) )
+              maxMag = std::isfinite( maxMag ) ? std::max( maxMag, ev.magnitude )
+                                               : ev.magnitude;
         row[fi++] = maxMag;
         if ( decrease || increase )
         {
           double recoveryDays = 0.0;
-          const double onset = temporal::disturbanceOnset(
-              fit.fitted, tDays, fit.breaks, decrease, 0.0, &recoveryDays, 0.0 );
-          row[fi++] = onset >= 0.0 ? onset
-                                   : std::numeric_limits<double>::quiet_NaN();
-          row[fi++] = std::isfinite( recoveryDays )
-                        ? recoveryDays
-                        : std::numeric_limits<double>::quiet_NaN();
+          const double onset = usable
+              ? temporal::disturbanceOnset(
+                    fit.fitted, tDays, fit.breaks, decrease, 0.0, &recoveryDays, 0.0 )
+              : -1.0;
+          row[fi++] = onset >= 0.0 ? onset : nan;
+          row[fi++] = ( usable && std::isfinite( recoveryDays ) ) ? recoveryDays : nan;
         }
       }
       else
@@ -642,7 +648,19 @@ Json::Value RsTemporalRegionFeaturesOperator::run( const Json::Value &params, RS
       row[fi++] = static_cast<double>( yearsCovered );
     }
 
-    ts << regions[r].id;
+    // RFC-4180 field: user-supplied region ids may contain commas, quotes or
+    // newlines, which used to corrupt the CSV row/column structure.
+    const auto csvField = []( const QString &value ) {
+      if ( !value.contains( QLatin1Char( ',' ) ) &&
+           !value.contains( QLatin1Char( '"' ) ) &&
+           !value.contains( QLatin1Char( '\n' ) ) &&
+           !value.contains( QLatin1Char( '\r' ) ) )
+        return value;
+      QString escaped = value;
+      escaped.replace( QStringLiteral( "\"" ), QStringLiteral( "\"\"" ) );
+      return QStringLiteral( "\"" ) + escaped + QStringLiteral( "\"" );
+    };
+    ts << csvField( regions[r].id );
     for ( const double v : row )
       writeValue( v );
     ts << '\n';

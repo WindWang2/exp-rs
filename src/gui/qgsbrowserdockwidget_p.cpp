@@ -356,7 +356,7 @@ QgsBrowserDirectoryProperties::QgsBrowserDirectoryProperties( QWidget *parent )
 void QgsBrowserDirectoryProperties::setItem( QgsDataItem *item )
 {
   QgsDirectoryItem *directoryItem = qobject_cast<QgsDirectoryItem *>( item );
-  if ( !item )
+  if ( !directoryItem )
     return;
 
   mPathLabel->setText( QDir::toNativeSeparators( directoryItem->dirPath() ) );

@@ -144,6 +144,25 @@ bool meanSpectrum( const QString &rasterPath, const QPolygonF &polygon,
 
     const int windowW = col1 - col0;
     const int windowH = row1 - row0;
+    // The window buffers are O(windowW*windowH) bytes/floats; an unbounded ROI
+    // (huge polygon or huge raster) used to bad_alloc inside a QtConcurrent
+    // worker and terminate the process. 40M pixels (40 MB mask + <=160 MB
+    // per-band stripe) is the documented working-set ceiling.
+    constexpr double kMaxRoiWindowPixels = 4.0e7;
+    if ( static_cast<double>( windowW ) * static_cast<double>( windowH )
+         > kMaxRoiWindowPixels )
+    {
+        GDALClose( ds );
+        if ( errorMessage )
+            *errorMessage = QStringLiteral( "ROI window is %1x%2 = %3 pixels; the profile "
+                                            "ceiling is %4 pixels — clip the polygon or "
+                                            "resample the raster first" )
+                                .arg( windowW )
+                                .arg( windowH )
+                                .arg( static_cast<double>( windowW ) * windowH )
+                                .arg( kMaxRoiWindowPixels );
+        return false;
+    }
     std::vector<uint8_t> inside( static_cast<size_t>( windowW ) * windowH, 0 );
 
     // #704: per-polygon containment is O(vertices) per pixel (a 5,000-vertex
@@ -216,11 +235,12 @@ bool meanSpectrum( const QString &rasterPath, const QPolygonF &polygon,
                     xs[k] - 0.5, static_cast<double>( col0 ), static_cast<double>( col1 ) ) ) );
                 const int cEnd = static_cast<int>( std::ceil( std::clamp(
                     xs[k + 1] - 0.5, static_cast<double>( col0 ), static_cast<double>( col1 ) ) ) );
+                // A SELF-INTERSECTING polygon can yield overlapping spans on
+                // one scanline; the mask bit is idempotent, and the count is
+                // derived from the mask once below instead of counting every
+                // span cell (which inflated pixelCount).
                 for ( int col = cStart; col < cEnd; ++col )
-                {
                     inside[rowBase + static_cast<size_t>( col - col0 )] = 1;
-                    ++pixels;
-                }
             }
         }
         rasterized = true;
@@ -237,13 +257,14 @@ bool meanSpectrum( const QString &rasterPath, const QPolygonF &polygon,
                 const double mapX = gt[0] + cCenter * gt[1] + rCenter * gt[2];
                 const double mapY = gt[3] + cCenter * gt[4] + rCenter * gt[5];
                 if ( polygon.containsPoint( QPointF( mapX, mapY ), Qt::OddEvenFill ) )
-                {
                     inside[static_cast<size_t>( row - row0 ) * windowW + ( col - col0 )] = 1;
-                    ++pixels;
-                }
             }
         }
     }
+    // Union semantics: every window pixel counted at most once, regardless
+    // of how many scanline spans or containment tests covered it.
+    pixels = static_cast<size_t>(
+        std::count( inside.begin(), inside.end(), static_cast<uint8_t>( 1 ) ) );
 
     // Per-band NoData values
     std::vector<double> bandNodata( bandCount, 0.0 );

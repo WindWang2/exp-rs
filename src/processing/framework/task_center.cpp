@@ -2116,6 +2116,12 @@ void TaskCenter::onJobRecord( const sicnu::jobs::JobRecord &record )
     long taskId = -1;
     {
         QMutexLocker locker( &m_mutex );
+        // A job retired by an auto-retry must never resurface: its late
+        // Failed/terminal record would otherwise be recovered through the
+        // clientTag path while the resurrected task's jobId is still empty,
+        // re-delivering the old failure (double retry / duplicate dispatch).
+        if ( m_retiredJobIds.contains( QString::fromStdString( record.id ) ) )
+            return;
         auto it = m_taskByJobId.find( record.id );
         if ( it != m_taskByJobId.end() )
         {
@@ -2983,18 +2989,17 @@ void TaskCenter::processNextQueuedTasks()
                 // a lingering serial kept the aging sweep re-examining a
                 // terminal task every pass until unregister.
                 m_readySerial.remove( entry.taskId );
-                setTaskStatusLocked( task, TaskStatus::Failed );
-                task.errorMessage = QStringLiteral(
-                                        "Unresolved workflow placeholder %1 in task parameters "
-                                        "(the referenced step/port did not produce a value)" )
-                                        .arg( unresolved );
-                task.endTime = taskTimestampUtc();
-                appendTaskLogLocked( task.logBuffer,
-                                     QStringLiteral( "[%1] %2" )
-                                         .arg( task.endTime.toString( QStringLiteral( "hh:mm:ss" ) ),
-                                               task.errorMessage ) );
-                updatePipelineForTaskLocked( entry.taskId );
-                queueTaskUpdatedLocked( entry.taskId );
+                // This pass runs UNDER m_mutex and markTaskFailed re-locks
+                // (non-recursive): defer the terminal transition to
+                // flushPendingLaunches(), which performs the full failure
+                // path — descendant cascade, engine-job cancel, fingerprint
+                // cleanup and completion callbacks. The old inline transition
+                // skipped all of those (P1: descendants never terminated).
+                m_deferredTaskFailures.append(
+                    { entry.taskId,
+                      QStringLiteral( "Unresolved workflow placeholder %1 in task parameters "
+                                      "(the referenced step/port did not produce a value)" )
+                        .arg( unresolved ) } );
                 traceTaskEvent( "admission", "unresolved_placeholder", entry.taskId,
                                 task.algorithmId );
                 ++scanned;
@@ -3042,14 +3047,31 @@ void TaskCenter::processNextQueuedTasks()
         // must re-install the caller's cancel hook (a moved-out hook would
         // leave the retry without its cancellation mechanism).
         launch.onCancel = task.jobCancelHook;
-        if ( task.hasJobRequest && task.jobExecutor )
+        if ( task.hasJobRequest )
         {
-            launch.executor = task.jobExecutor;
-            launch.hasExecutor = true;
+            // Caller-supplied request: only the fields this scheduler owns
+            // (params snapshot, priority, client tag) may be overwritten.
+            // Rebuilding it from algorithm/title used to drop exclusive,
+            // timeoutMs and any other caller field whenever the request had
+            // no executor attached.
             launch.request = task.jobRequest;
             launch.request.clientTag = "task:" + std::to_string( entry.taskId );
             launch.request.params = variantMapToJsonParams( task.parameterMap );
             launch.request.priority = static_cast<int>( task.priority );
+            if ( task.jobExecutor )
+            {
+                launch.executor = task.jobExecutor;
+                launch.hasExecutor = true;
+            }
+            else if ( isolateRoute )
+            {
+                launch.executor = processing::makeIsolatedWorkerExecutor( task.algorithmId );
+                launch.hasExecutor = true;
+                launch.isolated = true;
+                appendTaskLogLocked( task.logBuffer,
+                    QStringLiteral( "[%1] Routed to an isolated worker process." )
+                        .arg( QDateTime::currentDateTimeUtc().toString( QStringLiteral( "hh:mm:ss" ) ) ) );
+            }
         }
         else
         {
@@ -3164,6 +3186,18 @@ void TaskCenter::processNextQueuedTasks()
 
 void TaskCenter::flushPendingLaunches()
 {
+    // Deferred terminal failures (placeholder refusals collected by
+    // processNextQueuedTasks under m_mutex) run the FULL failure path here,
+    // outside the scheduler lock. Swap first so nested flushes triggered by
+    // markTaskFailed() cannot re-process the same entries.
+    QList<QPair<long, QString>> deferredFailures;
+    {
+        QMutexLocker locker( &m_mutex );
+        deferredFailures.swap( m_deferredTaskFailures );
+    }
+    for ( const auto &failure : deferredFailures )
+        markTaskFailed( failure.first, failure.second );
+
     QList<PendingLaunch> launches;
     {
         QMutexLocker locker( &m_mutex );
@@ -3676,6 +3710,7 @@ void TaskCenter::dispatchPendingCancels( const QList<QPointer<QgsTask>> &handles
         }
     }
 
+    bool finalizedAny = false;
     for ( const auto &[jobId, targetId] : jobCancelTargets )
     {
         if ( sicnu::jobs::JobEngine::instance().cancel( jobId ) )
@@ -3713,7 +3748,21 @@ void TaskCenter::dispatchPendingCancels( const QList<QPointer<QgsTask>> &handles
         {
             flushPendingSignals();
             fireTaskCompletionCallbacks( targetId );
+            finalizedAny = true;
         }
+    }
+    // A stranded-cancel finalization frees scheduler capacity: rerun
+    // admission here, or the freed slot waits for an unrelated task event
+    // (the queue can stay blocked indefinitely when this was the only
+    // transition).
+    if ( finalizedAny )
+    {
+        {
+            QMutexLocker locker( &m_mutex );
+            processNextQueuedTasks();
+        }
+        flushPendingLaunches();
+        flushPendingSignals();
     }
 }
 
@@ -3825,6 +3874,14 @@ void TaskCenter::enforceCancelDeadlines()
     flushPendingSignals();
     for ( long id : firedIds )
         fireTaskCompletionCallbacks( id );
+    // Watchdog finalizations free slots/leases: rerun admission now so the
+    // queue cannot stall until some unrelated transition happens.
+    {
+        QMutexLocker locker( &m_mutex );
+        processNextQueuedTasks();
+    }
+    flushPendingLaunches();
+    flushPendingSignals();
 }
 
 const char *taskCancelReasonName( TaskCancelReason reason )
@@ -3933,7 +3990,22 @@ void TaskCenter::markTaskFailed( long taskId, const QString &error )
             // telemetry measures this retry, not wall time since first attempt.
             info.runStartStamp = {};
             if ( !deadJobId.empty() )
+            {
                 m_taskByJobId.remove( deadJobId );
+                // Retire the id: a late record for the failed attempt must be
+                // discarded, not mapped back onto this resurrected task.
+                m_retiredJobIds.insert( QString::fromStdString( deadJobId ) );
+            }
+            // Drop any staged launch still carrying the dead attempt so the
+            // retry dispatches exactly once.
+            for ( auto launchIt = m_pendingLaunches.begin();
+                  launchIt != m_pendingLaunches.end(); )
+            {
+                if ( launchIt->taskId == taskId )
+                    launchIt = m_pendingLaunches.erase( launchIt );
+                else
+                    ++launchIt;
+            }
             // #702 symmetry with the permanent-failure path below: the dead
             // attempt's engine job must be cancelled, or an externally-driven
             // transient report (markTaskFailed is public — GUI async runner)
@@ -4497,6 +4569,12 @@ long TaskCenter::submitPipeline( const sicnu::workflow::WorkflowDefinition &def,
     std::vector<PendingSubmissionFingerprint> pendingFingerprints;
     {
         QMutexLocker locker( &m_mutex );
+        // Re-check under the lock: shutdown() may have begun after the
+        // entry check, and inserting a pipeline now would leave every step
+        // permanently Queued with no callbacks (shutdown only cancels
+        // already-registered tasks).
+        if ( m_isShuttingDown.load() )
+            return -1;
         // 12.0 D3: refuse the pipeline ATOMICALLY (before creating any step)
         // when its dispatchable steps would exceed the pending bound — a
         // half-created pipeline would strand DAG children on parents that
@@ -4971,7 +5049,9 @@ TaskCenter::prepareSubmissionFingerprintLocked( long taskId,
             if ( upstream.producerTaskId > 0 && !upstream.declaredOutputPath.isEmpty() )
             {
                 if ( !currentParamKey.isEmpty() )
-                    pending.chainedProducers.insert( currentParamKey, upstream.producerTaskId );
+                    pending.chainedProducers.append(
+                        { currentParamKey, upstream.producerTaskId,
+                          upstream.declaredOutputPath } );
                 return upstream.declaredOutputPath.toStdString();
             }
         }
@@ -4990,9 +5070,15 @@ TaskCenter::prepareSubmissionFingerprintLocked( long taskId,
     // appended by the commit phase, not the file's registration revision);
     // a literal key that merely carries the same path stays scanned and
     // revision-stamped.
-    for ( auto cIt = pending.chainedProducers.constBegin();
-          cIt != pending.chainedProducers.constEnd(); ++cIt )
-        pending.chainedKeys.append( cIt.key() );
+    {
+        QSet<QString> seenKeys;
+        for ( const auto &producer : pending.chainedProducers )
+            if ( !seenKeys.contains( producer.paramKey ) )
+            {
+                seenKeys.insert( producer.paramKey );
+                pending.chainedKeys.append( producer.paramKey );
+            }
+    }
     // A fused-chain head executes the WHOLE chain, but its own parameter map
     // only carries the head stage. Fold the tail stages' identity into the
     // cache key, or a changed tail threshold would serve the old artifact
@@ -5090,15 +5176,14 @@ void TaskCenter::commitSubmissionFingerprint( PendingSubmissionFingerprint pendi
     // makes "same producer fingerprint" ⇒ "same output bytes", so the chained
     // identity is as strong as a revision stamp. An upstream step without a
     // valid fingerprint fails this step closed.
-    for ( auto cIt = pending.chainedProducers.constBegin();
-          cIt != pending.chainedProducers.constEnd(); ++cIt )
+    for ( const auto &producer : pending.chainedProducers )
     {
-        const auto producerFp = m_taskFingerprints.constFind( cIt.value() );
+        const auto producerFp = m_taskFingerprints.constFind( producer.producerTaskId );
         if ( producerFp == m_taskFingerprints.constEnd() || !producerFp->isValid() )
             return;
         sicnu::data::TaggedDerivationInput input;
         input.revision = sicnu::data::AssetRevision::initial();
-        input.toPort = cIt.key();
+        input.toPort = producer.paramKey;
         input.valueDomain = QStringLiteral( "pipeline_output" );
         input.producerFingerprint = producerFp->toHex();
         inputs.append( input );
@@ -5115,19 +5200,15 @@ void TaskCenter::commitSubmissionFingerprint( PendingSubmissionFingerprint pendi
         m_taskRegisteredInputStats[pending.taskId] =
             qMakePair( registeredInputSizes, registeredInputMsecs );
         QVector<ChainedEdge> edges;
-        for ( auto cIt = pending.chainedProducers.constBegin();
-              cIt != pending.chainedProducers.constEnd(); ++cIt )
+        for ( const auto &producer : pending.chainedProducers )
         {
-            const auto producerFp = m_taskFingerprints.constFind( cIt.value() );
+            const auto producerFp = m_taskFingerprints.constFind( producer.producerTaskId );
             if ( producerFp == m_taskFingerprints.constEnd() || !producerFp->isValid() )
                 continue;
-            const QVariant value = pending.resolvedAll.value( cIt.key() );
-            if ( value.typeId() != QMetaType::QString )
-                continue;
             ChainedEdge edge;
-            edge.paramKey = cIt.key();
-            edge.producerPath = value.toString();
-            edge.producerTaskId = cIt.value();
+            edge.paramKey = producer.paramKey;
+            edge.producerPath = producer.declaredOutputPath;
+            edge.producerTaskId = producer.producerTaskId;
             edge.producerFingerprintHex = producerFp->toHex();
             edges.append( edge );
         }

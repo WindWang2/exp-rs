@@ -231,6 +231,17 @@ Json::Value RsTemporalSarFusionOperator::run( const Json::Value &params, RSOpera
     bool hasSrcNodata = false;
     const double srcNodata = src.bandNoDataValue( srcBand, &hasSrcNodata );
     const bool remapSentinel = hasSrcNodata && std::isfinite( srcNodata );
+    // A fusion product is physical data: apply the band's declared
+    // scale/offset instead of copying scanner DN (readBandWindow is the raw
+    // float path and applies neither) (#1944).
+    int hasScale = 0;
+    int hasOffset = 0;
+    const double bandScale = GDALGetRasterScale(
+        GDALGetRasterBand( static_cast<GDALDatasetH>( src.dataset() ), srcBand ), &hasScale );
+    const double bandOffset = GDALGetRasterOffset(
+        GDALGetRasterBand( static_cast<GDALDatasetH>( src.dataset() ), srcBand ), &hasOffset );
+    const bool applyScale = hasScale != 0 && std::isfinite( bandScale );
+    const bool applyOffset = hasOffset != 0 && std::isfinite( bandOffset );
     for ( int ty = 0; ty < tilesY; ++ty )
       for ( int tx = 0; tx < tilesX; ++tx )
       {
@@ -242,12 +253,24 @@ Json::Value RsTemporalSarFusionOperator::run( const Json::Value &params, RSOpera
         if ( !src.readBandWindow( srcBand, x, y, w, h, tile.data() ) )
           throw RSOperatorError( ErrorCode::GdalError,
                                  "failed reading fusion input band" );
-        if ( remapSentinel )
+        const size_t n = static_cast<size_t>( w ) * static_cast<size_t>( h );
+        for ( size_t i = 0; i < n; ++i )
         {
-          const size_t n = static_cast<size_t>( w ) * static_cast<size_t>( h );
-          for ( size_t i = 0; i < n; ++i )
-            if ( tile[i] == static_cast<float>( srcNodata ) )
-              tile[i] = kNan;
+          // Sentinel FIRST: scale/offset would move it away from its
+          // declaration.
+          if ( remapSentinel && tile[i] == static_cast<float>( srcNodata ) )
+          {
+            tile[i] = kNan;
+            continue;
+          }
+          if ( !std::isfinite( tile[i] ) )
+            continue;
+          double value = tile[i];
+          if ( applyScale )
+            value *= bandScale;
+          if ( applyOffset )
+            value += bandOffset;
+          tile[i] = static_cast<float>( value );
         }
         if ( !out.writeBandWindow( dstBand, x, y, w, h, tile.data() ) )
           throw RSOperatorError( ErrorCode::GdalError,

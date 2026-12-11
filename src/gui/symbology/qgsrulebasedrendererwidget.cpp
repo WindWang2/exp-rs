@@ -685,14 +685,16 @@ void QgsRuleBasedRendererWidget::countFeatures()
       {
         p.setMaximum( 0 );
       }
-      p.setValue( static_cast<double>( featuresCounted ) / nFeatures * 100.0 );
+      // An unknown/empty feature count would divide by zero.
+      if ( nFeatures > 0 )
+        p.setValue( static_cast<double>( featuresCounted ) / nFeatures * 100.0 );
       if ( p.wasCanceled() )
       {
         return;
       }
     }
   }
-  p.setValue( nFeatures );
+  p.setValue( nFeatures > 0 ? 100 : 0 );
 
   mRenderer->stopRender( renderContext );
 
@@ -751,7 +753,8 @@ QgsRendererRulePropsWidget::QgsRendererRulePropsWidget( QgsRuleBasedRenderer::Ru
     mSymbol = QgsSymbol::defaultSymbol( mLayer->geometryType() );
   }
 
-  mSymbolSelector = new QgsSymbolSelectorWidget( mSymbol, style, mLayer, this );
+  mSymbolSelector = QgsSymbolSelectorWidget::createWidgetWithSymbolOwnership( std::unique_ptr<QgsSymbol>( mSymbol ), style, mLayer, this );
+  mSymbol = mSymbolSelector->symbol(); // owned by the selector from here on
   mSymbolSelector->setContext( mContext );
   connect( mSymbolSelector, &QgsPanelWidget::widgetChanged, this, &QgsPanelWidget::widgetChanged );
   connect( mSymbolSelector, &QgsPanelWidget::showPanel, this, &QgsPanelWidget::openPanel );

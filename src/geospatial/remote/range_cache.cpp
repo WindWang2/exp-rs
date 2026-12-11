@@ -496,12 +496,39 @@ class CacheStore
       return getOrCreateResource( resourceKey( requestUrl ), requestUrl, identity );
     }
 
+    /// Refreshes a probed identity, dropping cached blocks when the origin's
+    /// proof changed: a 200 with a new strong ETag/size means the stored
+    /// blocks describe the PREVIOUS object and must never serve the new one.
+    void refreshIdentityLocked( const std::shared_ptr<ResourceEntry> &entry,
+                                const RemoteSourceIdentity &identity, bool hadEntry )
+    {
+      if ( hadEntry )
+      {
+        const bool identityChanged =
+          entry->identity.validator.etag != identity.validator.etag ||
+          entry->identity.validator.lastModified != identity.validator.lastModified ||
+          entry->identity.hasSize != identity.hasSize ||
+          entry->identity.sizeBytes != identity.sizeBytes;
+        if ( identityChanged )
+        {
+          releaseBlocks( entry );
+          entry->generation += 1;
+          invalidations.fetch_add( 1 );
+        }
+      }
+      entry->identity = identity;
+      entry->hasSize = identity.hasSize;
+      entry->sizeBytes = identity.sizeBytes;
+      entry->provenAtMs.store( steadyNowMs() );
+    }
+
     std::shared_ptr<ResourceEntry> getOrCreateResource( const std::string &key,
                                                         const std::string &requestUrl,
                                                         const RemoteSourceIdentity &identity )
     {
       std::lock_guard<std::mutex> lock( mMutex );
       auto &entry = mResources[key];
+      const bool hadEntry = static_cast<bool>( entry );
       if ( !entry )
       {
         entry = std::make_shared<ResourceEntry>();
@@ -509,13 +536,9 @@ class CacheStore
         // A veto recorded before the first open survives creation.
         entry->fetchCancelled.store( mCancelledFetches.count( key ) > 0 );
       }
-      // A fresh probe describes the CURRENT origin state: always refresh the
-      // stored identity (an invalidated entry keeps its old validators
-      // otherwise, and every future revalidation sees a phantom mismatch).
-      entry->identity = identity;
-      entry->hasSize = identity.hasSize;
-      entry->sizeBytes = identity.sizeBytes;
-      entry->provenAtMs.store( steadyNowMs() );
+      // A fresh probe describes the CURRENT origin state: refresh the stored
+      // identity, invalidating blocks whose proof no longer matches (#2162).
+      refreshIdentityLocked( entry, identity, hadEntry );
       return entry;
     }
 
@@ -528,6 +551,7 @@ class CacheStore
     {
       std::lock_guard<std::mutex> lock( mMutex );
       auto &entry = mResources[key];
+      const bool hadEntry = static_cast<bool>( entry );
       if ( !entry )
       {
         entry = std::make_shared<ResourceEntry>();
@@ -537,10 +561,7 @@ class CacheStore
         entry->credentialContext = credentialContext;
         entry->fetchCancelled.store( mCancelledFetches.count( key ) > 0 );
       }
-      entry->identity = identity;
-      entry->hasSize = identity.hasSize;
-      entry->sizeBytes = identity.sizeBytes;
-      entry->provenAtMs.store( steadyNowMs() );
+      refreshIdentityLocked( entry, identity, hadEntry );
       return entry;
     }
 

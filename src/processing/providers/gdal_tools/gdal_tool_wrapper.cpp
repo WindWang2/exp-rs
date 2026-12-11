@@ -212,17 +212,18 @@ QVariantMap GdalToolWrapper::processAlgorithm(const QVariantMap &parameters,
              || type == QgsProcessingParameterFolderDestination::typeName() )
         {
             const QString outPath = resolvedParameters.value( param->name() ).toString();
-            if ( !outPath.isEmpty() && !QFileInfo::exists( outPath ) )
+            if ( !outPath.isEmpty() && type == QgsProcessingParameterFileDestination::typeName() )
             {
-                if ( type == QgsProcessingParameterFileDestination::typeName() && !capturedStdout.isEmpty() )
+                if ( !capturedStdout.isEmpty() )
                 {
-                    // A short write or failed close (disk full) must not pass
-                    // the existence check below as a "produced" output: drop
-                    // the partial file and let the missing-output check fail
-                    // the run (#1043 contract).
+                    // ALWAYS (re)write: the old exists-guard skipped the write
+                    // when the target already existed, so gdalinfo/ogrinfo
+                    // "succeeded" while the caller read the PREVIOUS result.
+                    // A short write or failed close drops the partial file and
+                    // fails the missing-output check below (#1043 contract).
                     QFile file( outPath );
                     bool written = false;
-                    if ( file.open( QIODevice::WriteOnly | QIODevice::Text ) )
+                    if ( file.open( QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate ) )
                     {
                         QTextStream stream( &file );
                         stream << QString::fromUtf8( capturedStdout );
@@ -233,6 +234,12 @@ QVariantMap GdalToolWrapper::processAlgorithm(const QVariantMap &parameters,
                     }
                     if ( !written && QFileInfo::exists( outPath ) )
                         QFile::remove( outPath );
+                }
+                else if ( QFileInfo::exists( outPath ) )
+                {
+                    // No stdout this run: an existing file is a stale result,
+                    // not this run's output.
+                    QFile::remove( outPath );
                 }
             }
 

@@ -85,10 +85,9 @@ QgsSymbolLayerReferenceList stringToSymbolLayerReferenceList( const QString &str
   else
   {
     const QStringList elems = str.split( ';' );
-    for ( int i = 0; i < elems.size(); )
+    for ( int i = 0; i + 1 < elems.size(); i += 2 )
     {
       lst << QgsSymbolLayerReference( elems[i], elems[i + 1] );
-      i += 2;
     }
   }
 

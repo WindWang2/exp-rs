@@ -325,15 +325,31 @@ Json::Value RsPostClassificationChangeOperator::run(const Json::Value& params,
     // CRS rasters use the scene-centre arc approximation (single owner:
     // gdal_util::cellSizesMetres — same #612 rule as every metre-denominated
     // product), with the basis named so consumers can qualify it.
+    bool areaKnown = false;
     double cellAreaM2 = 0.0;
     {
-        double csx = 0.0, csy = 0.0;
-        sicnu::processing::gdal_util::cellSizesMetres(beforeDs, &csx, &csy);
-        cellAreaM2 = csx * csy;
+        const std::array<double, 6> gt = beforeDs.geoTransform();
+        const bool hasGrid =
+            beforeDs.hasGeoTransform() && !beforeDs.projection().isEmpty() &&
+            std::abs( gt[1] ) > 1e-7 && std::abs( gt[5] ) > 1e-7;
+        if ( hasGrid )
+        {
+            double csx = 0.0, csy = 0.0;
+            sicnu::processing::gdal_util::cellSizesMetres(beforeDs, &csx, &csy);
+            cellAreaM2 = csx * csy;
+            // cellSizesMetres substitutes a 30 m default for a missing pixel
+            // size; the pre-check above keeps that heuristic out of a
+            // reported AREA. No CRS/no GT means "unknown", never 900 m².
+            areaKnown = cellAreaM2 > 0.0;
+        }
     }
+    if ( !areaKnown )
+        context.logWarning(
+            "Input carries no usable georeferencing (CRS/geotransform); cell-area "
+            "derived areas are reported as 0 (basis unknown)");
     const bool geographic =
         sicnu::processing::gdal_util::isGeographicCrs(beforeDs.projection());
-    const double km2PerCell = cellAreaM2 / 1.0e6;
+    const double km2PerCell = areaKnown ? cellAreaM2 / 1.0e6 : 0.0;
 
     // ---- Pass 2: write the change-type map (UInt16 code = from*C + to).
     context.throwIfCancelled();
@@ -452,7 +468,9 @@ Json::Value RsPostClassificationChangeOperator::run(const Json::Value& params,
         ? 0.0
         : 100.0 * static_cast<double>(changed) / static_cast<double>(validPixels);
     result["cellAreaM2"] = cellAreaM2;
-    result["cellAreaBasis"] = geographic ? "geographic_scene_centre" : "projected_grid";
+    result["cellAreaBasis"] =
+        !areaKnown ? "unknown"
+                   : ( geographic ? "geographic_scene_centre" : "projected_grid" );
     Json::Value fromAreas(Json::arrayValue);
     Json::Value toAreas(Json::arrayValue);
     for (int c = 0; c < classCount; ++c) {

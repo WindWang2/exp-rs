@@ -2283,7 +2283,13 @@ void QgsStyleManagerDialog::exportSelectedItemsImages( const QString &dir, const
     if ( details.entityType != QgsStyle::SymbolEntity )
       continue;
 
-    QString path = dir + '/' + details.name + '.' + format;
+    // The entity name is user-controlled (e.g. imported XML), so never use it
+    // as a raw path component.
+    const QString safeName = QFileInfo( details.name ).fileName();
+    if ( safeName.isEmpty() || safeName == "."_L1 || safeName == ".."_L1 )
+      continue;
+
+    QString path = dir + '/' + safeName + '.' + format;
     std::unique_ptr<QgsSymbol> sym( mStyle->symbol( details.name ) );
     if ( sym )
       sym->exportImage( path, format, size );

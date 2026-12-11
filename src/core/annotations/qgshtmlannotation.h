@@ -38,6 +38,7 @@ class CORE_EXPORT QgsHtmlAnnotation : public QgsAnnotation
      * Constructor for QgsHtmlAnnotation.
      */
     QgsHtmlAnnotation( QObject *parent SIP_TRANSFERTHIS = nullptr );
+    ~QgsHtmlAnnotation() override;
 
     QgsHtmlAnnotation *clone() const override SIP_FACTORY;
 

@@ -2456,6 +2456,10 @@ bool QgsApplication::createDatabase( QString *errorMessage )
     if ( sqlite3_exec( database.get(), "DROP VIEW vw_srs", nullptr, nullptr, &errmsg ) != SQLITE_OK )
     {
       QgsDebugError( u"vw_srs didn't exists in private qgis.db: %1"_s.arg( errmsg ) );
+      // DROP VIEW is advisory (the view may not exist yet), but the error
+      // message sqlite allocated must still be released before errmsg is
+      // reused by the CREATE VIEW call below.
+      sqlite3_free( errmsg );
     }
 
     if ( sqlite3_exec(

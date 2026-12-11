@@ -234,7 +234,9 @@ QgsDoubleRange QgsMeshLayerElevationProperties::calculateZRange( QgsMapLayer * )
     case Qgis::MeshElevationMode::FixedRangePerGroup:
     {
       double lower = std::numeric_limits< double >::max();
-      double upper = std::numeric_limits< double >::min();
+      // numeric_limits::min() is the smallest POSITIVE value; a range of all
+      // negative elevations needs -max() as the initial upper bound.
+      double upper = -std::numeric_limits< double >::max();
       bool includeLower = true;
       bool includeUpper = true;
       for ( auto it = mRangePerGroup.constBegin(); it != mRangePerGroup.constEnd(); ++it )

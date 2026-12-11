@@ -2,7 +2,6 @@
 #include "workflow/workflow_dag_analyzer.h"
 
 #include <QHash>
-#include <QSet>
 
 #include <algorithm>
 #include <functional>
@@ -46,56 +45,62 @@ bool WorkflowDagAnalyzer::detectCycleDFS( const WorkflowDocument &def, QVector<Q
     for ( auto it = successors.cbegin(); it != successors.cend(); ++it )
         color.insert( it.key(), Color::White );
 
-    // Iterative DFS with an explicit ancestor chain (recursion depth on
-    // hostile graphs is a caller problem, not a stack-overflow one).
-    QVector<QString> stack;
+    // Iterative DFS with one-child-at-a-time frames (recursion depth on
+    // hostile graphs is a caller problem, not a stack-overflow one). The old
+    // form pushed ALL white children at once and then skipped children that
+    // were already "on stack", so sibling edges (a->b, a->c, b<->c) were
+    // never explored and a real cycle was reported as acyclic.
+    struct Frame
+    {
+        QString node;
+        int nextChild = 0;
+    };
+    QVector<Frame> stack;
 
     for ( const NodeFact &node : def.nodes )
     {
         if ( color[node.nodeId] != Color::White )
             continue;
-        stack = { node.nodeId };
-        QSet<QString> onStack{ node.nodeId };
+        color[node.nodeId] = Color::Gray;
+        stack.append( Frame{ node.nodeId, 0 } );
 
         while ( !stack.isEmpty() )
         {
-            const QString current = stack.back();
-            if ( color[current] == Color::White )
+            Frame &frame = stack.last();
+            const QVector<QString> &next = successors[frame.node];
+            if ( frame.nextChild < next.size() )
             {
-                color[current] = Color::Gray;
-                for ( const QString &next : successors[current] )
+                const QString child = next[frame.nextChild++];
+                if ( color[child] == Color::Gray )
                 {
-                    if ( color[next] == Color::Gray )
-                    {
-                        // Back edge current -> next: extract the ancestor
-                        // chain next..current from the explicit stack, then
-                        // close the loop.
-                        const int start = stack.indexOf( next );
-                        outCyclePath.clear();
-                        for ( int i = start; i < stack.size(); ++i )
-                            outCyclePath.append( stack[i] );
-                        outCyclePath.append( next );
-                        return false;
-                    }
-                    if ( color[next] == Color::White && !onStack.contains( next ) )
-                    {
-                        // Skip on-stack duplicates: a node pushed twice would
-                        // break the ancestor-chain invariant and could yield
-                        // a cycle path that is not a walk of the graph.
-                        stack.append( next );
-                        onStack.insert( next );
-                    }
+                    // Back edge: the child is an ancestor still on the frame
+                    // stack. Extract the ancestor chain child..current.
+                    outCyclePath.clear();
+                    int start = -1;
+                    for ( int i = 0; i < stack.size(); ++i )
+                        if ( stack[i].node == child )
+                        {
+                            start = i;
+                            break;
+                        }
+                    if ( start < 0 )
+                        start = 0;
+                    for ( int i = start; i < stack.size(); ++i )
+                        outCyclePath.append( stack[i].node );
+                    outCyclePath.append( child );
+                    return false;
+                }
+                if ( color[child] == Color::White )
+                {
+                    color[child] = Color::Gray;
+                    stack.append( Frame{ child, 0 } );
                 }
             }
             else
             {
-                // All children pushed; finished this branch.
-                color[current] = Color::Black;
+                color[frame.node] = Color::Black;
                 stack.removeLast();
-                onStack.remove( current );
             }
-            // A Gray node whose children were all Black stays Gray on the
-            // stack until the pass above blackens it — loop continues.
         }
     }
     return true;

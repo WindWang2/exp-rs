@@ -142,7 +142,10 @@ void QgsCoordinateTransformContext::removeSourceDestinationDatumTransform( const
 
 void QgsCoordinateTransformContext::removeCoordinateOperation( const QgsCoordinateReferenceSystem &sourceCrs, const QgsCoordinateReferenceSystem &destinationCrs )
 {
+  d.detach();
+  d->mLock.lockForWrite();
   d->mSourceDestDatumTransforms.remove( qMakePair( sourceCrs, destinationCrs ) );
+  d->mLock.unlock();
 }
 
 bool QgsCoordinateTransformContext::hasTransform( const QgsCoordinateReferenceSystem &source, const QgsCoordinateReferenceSystem &destination ) const
@@ -381,6 +384,10 @@ void QgsCoordinateTransformContext::writeSettings()
     }
   }
 
+  // addCoordinateOperation may rewrite the map from another thread; hold the
+  // read lock for the whole iteration so the container cannot be mutated
+  // under the iterator.
+  d->mLock.lockForRead();
   for ( auto transformIt = d->mSourceDestDatumTransforms.constBegin(); transformIt != d->mSourceDestDatumTransforms.constEnd(); ++transformIt )
   {
     const QString srcAuthId = transformIt.key().first.authid();
@@ -394,6 +401,7 @@ void QgsCoordinateTransformContext::writeSettings()
     settings.setValue( srcAuthId + "//" + destAuthId + "_coordinateOp", proj );
     settings.setValue( srcAuthId + "//" + destAuthId + "_allowFallback", allowFallback );
   }
+  d->mLock.unlock();
 
   settings.endGroup();
 }

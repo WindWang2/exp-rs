@@ -602,6 +602,9 @@ bool QgsSfcgalEngine::isValid( const sfcgal::geometry *geom, QString *errorMsg, 
   char *reason;
   sfcgal::geometry *location;
   result = sfcgal_geometry_is_valid_detail( geom, &reason, &location );
+  // The error location is caller-owned; without errorLoc it used to leak on
+  // every invalid geometry.
+  sfcgal::shared_geom locationOwner = sfcgal::make_shared_geom( location );
 
   CHECK_SUCCESS( errorMsg, false );
 
@@ -611,9 +614,9 @@ bool QgsSfcgalEngine::isValid( const sfcgal::geometry *geom, QString *errorMsg, 
     free( reason );
   }
 
-  if ( location && errorLoc )
+  if ( locationOwner && errorLoc )
   {
-    std::unique_ptr<QgsAbstractGeometry> locationGeom = toAbstractGeometry( location, errorMsg );
+    std::unique_ptr<QgsAbstractGeometry> locationGeom = toAbstractGeometry( locationOwner.get(), errorMsg );
     CHECK_SUCCESS( errorMsg, false );
     errorLoc->addPartV2( locationGeom.release() );
   }
@@ -661,16 +664,20 @@ QgsPoint QgsSfcgalEngine::centroid( const sfcgal::geometry *geom, QString *error
   sfcgal::errorHandler()->clearText( errorMsg );
   CHECK_NOT_NULL( geom, QgsPoint() );
 
-  const sfcgal::geometry *result = nullptr;
+  sfcgal::geometry *result = nullptr;
   if ( sfcgal_geometry_is_3d( geom ) )
     result = sfcgal_geometry_centroid_3d( geom );
   else
     result = sfcgal_geometry_centroid( geom );
 
-  CHECK_SUCCESS( errorMsg, QgsPoint() );
-  CHECK_NOT_NULL( result, QgsPoint() );
+  // The centroid geometry is caller-owned; the old code only used it to
+  // serialise WKB and never deleted it.
+  sfcgal::shared_geom ownedResult = sfcgal::make_shared_geom( result );
 
-  QByteArray wkbArray = QgsSfcgalEngine::toWkb( result, errorMsg );
+  CHECK_SUCCESS( errorMsg, QgsPoint() );
+  CHECK_NOT_NULL( ownedResult, QgsPoint() );
+
+  QByteArray wkbArray = QgsSfcgalEngine::toWkb( ownedResult.get(), errorMsg );
   QgsConstWkbPtr wkbPtr( wkbArray );
   QgsPoint out;
   out.fromWkb( wkbPtr );
@@ -1164,13 +1171,15 @@ void sfcgal::from_json( const json &j, sfcgal::PrimitiveParameterDesc &p )
     {
       std::vector<double> vect;
       vect = value.get<std::vector<double>>();
-      QgsPoint point(
+      if ( vect.size() < 2 )
+        throw json::type_error::create( 306, u"Invalid vector3 value."_s.toStdString(), nullptr );
+      // PrimitiveParameterDesc stores a QgsVector3D for vector3; building a
+      // QgsPoint here made the variant type disagree with every consumer.
+      p.value = QgsVector3D(
         vect[0],
-        vect[1],                                                                  //
-        ( vect.size() > 2 ? vect[2] : std::numeric_limits<double>::quiet_NaN() ), //
-        ( vect.size() > 3 ? vect[3] : std::numeric_limits<double>::quiet_NaN() )
+        vect[1],
+        ( vect.size() > 2 ? vect[2] : std::numeric_limits<double>::quiet_NaN() )
       );
-      p.value = point;
     }
     else
       throw json::type_error::create( 306, u"Unknown type '%1'."_s.arg( p.type.c_str() ).toStdString(), nullptr );

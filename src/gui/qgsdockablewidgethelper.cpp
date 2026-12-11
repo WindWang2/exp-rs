@@ -152,7 +152,7 @@ void QgsDockableWidgetHelper::readXml( const QDomElement &viewDom )
 
   {
     int x = viewDom.attribute( u"d_x"_s, u"0"_s ).toInt();
-    int y = viewDom.attribute( u"d_x"_s, u"0"_s ).toInt();
+    int y = viewDom.attribute( u"d_y"_s, u"0"_s ).toInt();
     int w = viewDom.attribute( u"d_width"_s, u"200"_s ).toInt();
     int h = viewDom.attribute( u"d_height"_s, u"200"_s ).toInt();
     mDialogGeometry = QRect( x, y, w, h );

@@ -13,6 +13,13 @@ void OtbHaralickTextureAlgorithm::initAlgorithm(const QVariantMap &configuration
     // the wrapper never declared it — GUI users could not configure the band.
     addParameter(new QgsProcessingParameterNumber("CHANNEL", "Selected channel",
                                                   Qgis::ProcessingNumberParameterType::Integer, 1, false, 1));
+    // OTB requires -texture: without it HaralickTextureExtraction refuses the
+    // command line. simple = 8 classical features on the raw image.
+    addParameter(new QgsProcessingParameterEnum(
+      "TEXTURE", "Texture set", QStringList{ QStringLiteral( "simple" ),
+                                            QStringLiteral( "advanced" ),
+                                            QStringLiteral( "standard" ) },
+      false, 0));
     addParameter(new QgsProcessingParameterRasterDestination("OUTPUT", "Output raster (textures)"));
 }
 
@@ -29,6 +36,10 @@ QStringList OtbHaralickTextureAlgorithm::buildArgs(const QVariantMap &parameters
     args << "-parameters.xrad" << QString::number(radius);
     args << "-parameters.yrad" << QString::number(radius);
     args << "-channel" << QString::number(parameters.value("CHANNEL", 1).toInt());
+    static const QStringList textures{ QStringLiteral( "simple" ), QStringLiteral( "advanced" ),
+                                       QStringLiteral( "standard" ) };
+    const int textureIndex = parameters.value("TEXTURE", 0).toInt();
+    args << "-texture" << textures.value(textureIndex, QStringLiteral( "simple" ));
     args << "-out" << parameters.value("OUTPUT").toString();
 
     return args;

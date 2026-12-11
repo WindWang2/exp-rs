@@ -96,25 +96,33 @@ TEST_CASE("quality: clustered configuration cannot yield high per-point confiden
     REQUIRE(rep2.medianConfidence > rep.medianConfidence);
 }
 
-TEST_CASE("quality: residual vector field carries signed per-cell means", "[f13][quality]")
+TEST_CASE("quality: residual vector field carries signed post-fit means", "[f13][quality]")
 {
-    // Offsets (2,0), (1,0), (0,0) across three cells: the robust median shift
-    // is 1, so the field reports the deviation FROM the median: +1, 0, -1.
+    // 25 points exactly on dst = src + (1,0) plus one point displaced by
+    // (+5,0) from that model. The field reports SIGNED residuals against the
+    // fitted homography (H·src − dst): the displaced point reads −5 in its
+    // cell, every exact point reads 0. The old median-shift proxy reported
+    // the translation trend itself as the vector field.
     std::vector<RegistrationPoint> pts;
-    pts.push_back(pt(10.0, 10.0, 12.0, 10.0, 1.0, true));   // lower-left: dx=+2
-    pts.push_back(pt(70.0, 70.0, 71.0, 70.0, 1.0, true));   // center: dx=+1
-    pts.push_back(pt(150.0, 150.0, 150.0, 150.0, 0.0, true)); // upper right: dx=0
+    for (int j = 0; j < 5; ++j)
+        for (int i = 0; i < 5; ++i)
+        {
+            const double x = 10.0 + 30.0 * i;
+            const double y = 10.0 + 30.0 * j;
+            pts.push_back(pt(x, y, x + 1.0, y, 1.0, true));
+        }
+    pts[0].dstX += 5.0; // lower-left point is 5 px off the consensus model
+
     const auto field = RegistrationQuality::residualField(pts, 160.0, 160.0, 4);
     REQUIRE(field.grid == 4);
     REQUIRE(field.cells.size() == 16);
     const auto& cell00 = field.cells[0];
     REQUIRE(cell00.count == 1);
-    REQUIRE(cell00.meanDx == Catch::Approx(1.0).margin(1e-12));
-    REQUIRE(cell00.meanDy == Catch::Approx(0.0).margin(1e-12));
+    REQUIRE(cell00.meanDx == Catch::Approx(-5.0).margin(1e-6));
+    REQUIRE(cell00.meanDy == Catch::Approx(0.0).margin(1e-6));
     const auto& cell33 = field.cells[3 * 4 + 3];
     REQUIRE(cell33.count == 1);
-    REQUIRE(cell33.meanDx == Catch::Approx(-1.0).margin(1e-12));
-    REQUIRE(field.cells[12].count == 0); // empty cell (0,3)
+    REQUIRE(cell33.meanDx == Catch::Approx(0.0).margin(1e-6));
 }
 
 TEST_CASE("quality: JSON schema + atomic sidecar write", "[f13][quality]")

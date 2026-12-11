@@ -22,7 +22,6 @@
           "role": "blue",
           "wavelength_nm": 485.0,
           "center_wavelength_nm": 485.0,
-          "fwhm_nm": 70.0,
           "spectral_range_um": "0.45-0.52",
           "gsd_m": 8.0,
           "note": "multispectral 8 m"
@@ -32,7 +31,6 @@
           "role": "green",
           "wavelength_nm": 565.0,
           "center_wavelength_nm": 565.0,
-          "fwhm_nm": 70.0,
           "spectral_range_um": "0.52-0.59",
           "gsd_m": 8.0
         },
@@ -41,7 +39,6 @@
           "role": "red",
           "wavelength_nm": 660.0,
           "center_wavelength_nm": 660.0,
-          "fwhm_nm": 60.0,
           "spectral_range_um": "0.63-0.69",
           "gsd_m": 8.0
         },
@@ -50,7 +47,6 @@
           "role": "nir",
           "wavelength_nm": 830.0,
           "center_wavelength_nm": 830.0,
-          "fwhm_nm": 120.0,
           "spectral_range_um": "0.77-0.89",
           "gsd_m": 8.0
         }
@@ -145,7 +141,6 @@
           "role": "blue",
           "wavelength_nm": 485.0,
           "center_wavelength_nm": 485.0,
-          "fwhm_nm": 70.0,
           "spectral_range_um": "0.45-0.52",
           "gsd_m": 4.0,
           "note": "multispectral 4 m class"
@@ -155,7 +150,6 @@
           "role": "green",
           "wavelength_nm": 565.0,
           "center_wavelength_nm": 565.0,
-          "fwhm_nm": 70.0,
           "spectral_range_um": "0.52-0.59",
           "gsd_m": 4.0
         },
@@ -164,7 +158,6 @@
           "role": "red",
           "wavelength_nm": 660.0,
           "center_wavelength_nm": 660.0,
-          "fwhm_nm": 60.0,
           "spectral_range_um": "0.63-0.69",
           "gsd_m": 4.0
         },
@@ -173,7 +166,6 @@
           "role": "nir",
           "wavelength_nm": 830.0,
           "center_wavelength_nm": 830.0,
-          "fwhm_nm": 120.0,
           "spectral_range_um": "0.77-0.89",
           "gsd_m": 4.0
         }

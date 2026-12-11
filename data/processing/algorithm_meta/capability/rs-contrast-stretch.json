@@ -90,7 +90,7 @@
         },
         {
           "array" : true,
-          "item_type" : "string",
+          "item_type" : "numeric",
           "name" : "piecewisePoints",
           "required" : false,
           "type" : "string"

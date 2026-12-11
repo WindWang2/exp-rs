@@ -33,8 +33,8 @@
     [
       {
         "code" : "INVALID_PARAMETER",
-        "remedy" : "\u68c0\u67e5\u9608\u503c\u4e0a\u4e0b\u9650\u53c2\u6570",
-        "when" : "\u9608\u503c\u533a\u95f4\u914d\u7f6e\u9519\u8bef\uff08min>max\uff09"
+        "remedy" : "thresholdMethod 从 manual/otsu/percentile/statistical 中选择",
+        "when" : "未知的 thresholdMethod 值"
       }
     ],
     "family" : "raster_spatial",
@@ -160,7 +160,7 @@
       "Input must be a single-band raster (e.g. a change magnitude from rs:change_difference / rs:change_cva)."
     ],
     "schema_version" : 2,
-    "summary" : "\u6805\u683c\u9608\u503c\u5206\u5272\uff1a\u6309\u5355/\u53cc\u9608\u503c\u628a\u8fde\u7eed\u6805\u683c\u4e8c\u503c\u5316\u6216\u5206\u7ea7\uff0c\u662f\u6307\u6570\u56fe\u5230\u7c7b\u522b\u56fe\u7684\u6700\u77ed\u8def\u5f84\u3002",
+    "summary" : "\u5355\u4e00\u9608\u503c\u4e8c\u503c\u5316\uff1a\u652f\u6301 manual/Otsu/percentile/statistical \u9608\u503c\uff0c\u53ef\u505a\u5f62\u6001\u5b66\u6e05\u7406\u4e0e\u6700\u5c0f\u56fe\u6591\u8fc7\u6ee4\uff0c\u8f93\u51fa\u4e8c\u503c\u63a9\u819c\u3002",
     "teaching_use" : 
     {
       "concepts" : 

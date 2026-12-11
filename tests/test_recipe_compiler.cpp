@@ -350,5 +350,8 @@ TEST_CASE("modality matches whole tokens rather than substrings (#1948)", "[comp
     CHECK(compileLabToRecipe(sar, makeOps()).recipe["goal_pattern"]["modality"].asString() == "sar");
     LabDocument dem;
     dem.id = "lab01_dem";
-    CHECK(compileLabToRecipe(dem, makeOps()).recipe["goal_pattern"]["modality"].asString() == "terrain");
+    // "terrain" is a workflow theme, not an asset modality: emitting it made
+    // the recipe unreachable for every request with a known modality, so the
+    // compiler now leaves the constraint empty (validator/router vocabulary).
+    CHECK(compileLabToRecipe(dem, makeOps()).recipe["goal_pattern"]["modality"].asString().empty());
 }

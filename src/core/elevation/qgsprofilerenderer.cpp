@@ -504,12 +504,21 @@ void QgsProfilePlotRenderer::onGeneratingFinished()
 
 void QgsProfilePlotRenderer::generateProfileStatic( std::unique_ptr< ProfileJob > &job )
 {
+  job->mutex.lock();
   if ( job->results )
+  {
+    job->mutex.unlock();
     return;
+  }
+  // setContext()/invalidateAllRefinableSources() rewrite job->context under
+  // this mutex while the worker runs; copy it out instead of reading the
+  // member during generateProfile().
+  const QgsProfileGenerationContext context = job->context;
+  job->mutex.unlock();
 
   Q_ASSERT( job->generator );
 
-  job->generator->generateProfile( job->context );
+  job->generator->generateProfile( context );
   job->mutex.lock();
   job->results.reset( job->generator->takeResults() );
   job->complete = true;

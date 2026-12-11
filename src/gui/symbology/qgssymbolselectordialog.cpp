@@ -537,7 +537,7 @@ SymbolLayerItem *QgsSymbolSelectorWidget::currentLayerItem()
     return nullptr;
 
   SymbolLayerItem *item = static_cast<SymbolLayerItem *>( mSymbolLayersModel->itemFromIndex( idx ) );
-  if ( !item->isLayer() )
+  if ( !item || !item->isLayer() )
     return nullptr;
 
   return item;

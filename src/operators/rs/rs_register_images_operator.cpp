@@ -194,6 +194,21 @@ Json::Value RsRegisterImagesOperator::run(const Json::Value& p, RSOperatorContex
         || !ref->GetRasterBand(1))
         throw RSOperatorError(ErrorCode::InvalidInputData,
                               "Source and reference must each expose a raster band");
+    // The reference DEFINES the output grid: without georeferencing the
+    // output would carry a fabricated unit geotransform and no projection
+    // (an un-locatable product). Refuse like rs:rasterize does.
+    double refGtCheck[6] = {0, 1, 0, 0, 0, 1};
+    if (ref->GetGeoTransform(refGtCheck) != CE_None)
+        throw RSOperatorError(ErrorCode::InvalidInputData,
+                              "Reference raster carries no geotransform; cannot define the "
+                              "registered output grid");
+    {
+        const char* refProjCheck = ref->GetProjectionRef();
+        if (!refProjCheck || *refProjCheck == '\0')
+            throw RSOperatorError(ErrorCode::InvalidInputData,
+                                  "Reference raster carries no CRS; cannot define the "
+                                  "registered output grid");
+    }
 
     int srcW = 0, srcH = 0, refW = 0, refH = 0;
     double refGt[6] = {0, 1, 0, 0, 0, 1};
@@ -286,8 +301,14 @@ Json::Value RsRegisterImagesOperator::run(const Json::Value& p, RSOperatorContex
             + " (processing cap, not a delivery-resolution choice) — pass a "
               "larger maxDim for full-resolution output" );
     }
-    double refGtBuf[6] = {refGt[0], refGt[1] * static_cast<double>(rawRefW) / refW, refGt[2],
-                          refGt[3], refGt[4], refGt[5] * static_cast<double>(rawRefH) / refH};
+    // Decimation rescales BOTH affine axes: gt[2] is the x-contribution of
+    // one ROW step (scaled by the row decimation), gt[4] the y-contribution
+    // of one COLUMN step. Only scaling gt[1]/gt[5] mis-placed rotated
+    // references.
+    const double sx = static_cast<double>(rawRefW) / refW;
+    const double sy = static_cast<double>(rawRefH) / refH;
+    double refGtBuf[6] = {refGt[0], refGt[1] * sx, refGt[2] * sy,
+                          refGt[3], refGt[4] * sx, refGt[5] * sy};
     const double identityGt[6] = {0.0, 1.0, 0.0, 0.0, 0.0, 1.0};
 
     std::vector<float> outData(static_cast<std::size_t>(refW) * refH, 0.0f);

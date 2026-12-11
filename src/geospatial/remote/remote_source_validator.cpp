@@ -540,15 +540,19 @@ RevalidationResult RemoteSourceValidator::revalidate( const RemoteValidatorOptio
   if ( entityHeaders )
     applyCaptured( mIdentity, captured, true );
 
-  // 200-shaped answer: compare validators, strongest evidence first.
-  if ( !priorEtag.empty() && !mIdentity.validator.etag.empty() )
+  // 200-shaped answer: compare the LIVE validators captured from THIS answer,
+  // strongest evidence first. The previous code compared mIdentity.validator
+  // after applyCaptured, so an answer carrying NO entity headers compared the
+  // stored ETag with itself and claimed etag_strong_equal Unchanged (#2162).
+  if ( !priorEtag.empty() && !captured.etag.empty() )
   {
-    if ( priorEtag == mIdentity.validator.etag )
+    if ( priorEtag == captured.etag )
     {
       result.outcome = RevalidationOutcome::Unchanged;
-      result.decidedBy = mIdentity.validator.hasStrongEtag() ? "etag_strong_equal" : "etag_weak_equal";
+      result.decidedBy = captured.etag.rfind( "W/", 0 ) == 0 ? "etag_weak_equal"
+                                                             : "etag_strong_equal";
     }
-    else if ( RemoteValidatorSet::etagWeakMatches( priorEtag, mIdentity.validator.etag ) )
+    else if ( RemoteValidatorSet::etagWeakMatches( priorEtag, captured.etag ) )
     {
       result.outcome = RevalidationOutcome::Unchanged;
       result.decidedBy = "etag_weak_equal";
@@ -559,11 +563,14 @@ RevalidationResult RemoteSourceValidator::revalidate( const RemoteValidatorOptio
       result.decidedBy = "etag_mismatch";
     }
   }
-  else if ( !priorLastModified.empty() && !mIdentity.validator.lastModified.empty() )
+  else if ( !priorLastModified.empty() && !captured.lastModified.empty() )
   {
-    if ( priorLastModified == mIdentity.validator.lastModified )
+    if ( priorLastModified == captured.lastModified )
     {
-      if ( hadSize && mIdentity.hasSize && priorSize != mIdentity.sizeBytes )
+      const bool hasCurrentSize = captured.hasContentLength || mIdentity.hasSize;
+      const std::uintmax_t currentSize =
+        captured.hasContentLength ? captured.contentLength : mIdentity.sizeBytes;
+      if ( hadSize && hasCurrentSize && priorSize != currentSize )
       {
         result.outcome = RevalidationOutcome::Changed;
         result.decidedBy = "size_mismatch";

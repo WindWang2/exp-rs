@@ -625,7 +625,6 @@ bool QgsMapBoxGlStyleConverter::parseLineLayer( const QVariantMap &jsonLayer, Qg
         break;
 
       case QMetaType::Type::QVariantMap:
-        lineWidth = -1;
         ddProperties.setProperty( QgsSymbolLayer::Property::Offset, parseInterpolateByZoom( jsonLineOffset.toMap(), context, context.pixelSizeConversionFactor() * -1, &lineOffset ) );
         break;
 
@@ -2905,7 +2904,7 @@ QString QgsMapBoxGlStyleConverter::parseLabelStops( const QVariantList &stops, Q
       return QString();
     }
 
-    QString fieldPart = processLabelField( stops.constLast().toList().value( 1 ).toString(), isExpression );
+    QString fieldPart = processLabelField( stops.value( i ).toList().value( 1 ).toString(), isExpression );
     if ( fieldPart.isEmpty() )
       fieldPart = u"''"_s;
     else if ( !isExpression )
@@ -3035,7 +3034,8 @@ QgsProperty QgsMapBoxGlStyleConverter::parseMatchList(
 
       case PropertyType::Point:
       {
-        valueString = u"array(%1,%2)"_s.arg( value.toList().value( 0 ).toDouble() * multiplier, value.toList().value( 0 ).toDouble() * multiplier );
+        const QVariantList point = value.toList();
+        valueString = u"array(%1,%2)"_s.arg( point.value( 0 ).toDouble() * multiplier, point.value( 1 ).toDouble() * multiplier );
         break;
       }
 
@@ -3228,7 +3228,8 @@ QgsProperty QgsMapBoxGlStyleConverter::parseStepList(
 
         case PropertyType::Point:
         {
-          valueString = u"array(%1,%2)"_s.arg( stepValue.toList().value( 0 ).toDouble() * multiplier ).arg( stepValue.toList().value( 0 ).toDouble() * multiplier );
+          const QVariantList stepPoint = stepValue.toList();
+          valueString = u"array(%1,%2)"_s.arg( stepPoint.value( 0 ).toDouble() * multiplier ).arg( stepPoint.value( 1 ).toDouble() * multiplier );
           break;
         }
 
@@ -3877,7 +3878,7 @@ QString QgsMapBoxGlStyleConverter::retrieveSpriteAsBase64WithProperties(
       for ( int i = 0; i < stops.size() - 1; ++i )
       {
         ;
-        sprite = retrieveSprite( stops.value( 0 ).toList().value( 1 ).toString(), context, size );
+        sprite = retrieveSprite( stops.value( i ).toList().value( 1 ).toString(), context, size );
         path = prepareBase64( sprite );
 
         spriteProperty += QStringLiteral(
@@ -4424,9 +4425,9 @@ QgsRasterLayer *QgsMapBoxGlStyleRasterSource::toRasterLayer() const
   parts.insert( u"url"_s, mTiles.value( 0 ) );
 
   if ( mTileSize == 256 )
-    parts.insert( u"tilePixelRation"_s, u"1"_s );
+    parts.insert( u"tilePixelRatio"_s, u"1"_s );
   else if ( mTileSize == 512 )
-    parts.insert( u"tilePixelRation"_s, u"2"_s );
+    parts.insert( u"tilePixelRatio"_s, u"2"_s );
 
   parts.insert( u"zmax"_s, QString::number( mMaxZoom ) );
   parts.insert( u"zmin"_s, QString::number( mMinZoom ) );

@@ -366,6 +366,12 @@ void QgsPointCloudLayerExporter::ExporterBase::run()
   for ( QgsPointCloudNodeId node : nodes )
   {
     block = mParent->mIndex.nodeData( node, request );
+    if ( !block )
+    {
+      // A node whose fetch failed contributes no points; continuing used to
+      // dereference the null block.
+      continue;
+    }
     const QgsPointCloudAttributeCollection attributesCollection = block->attributes();
     const char *ptr = block->data();
     int count = block->pointCount();

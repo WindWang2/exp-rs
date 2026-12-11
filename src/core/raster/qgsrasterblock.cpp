@@ -470,7 +470,7 @@ bool QgsRasterBlock::setIsNoDataExcept( QRect exceptRect )
       // middle left
       if ( left > 0 )
       {
-        memcpy( reinterpret_cast< void * >( mImage->bits() + rgbSize * i ), nodataRow, rgbSize * static_cast< qgssize >( left - 1 ) );
+        memcpy( reinterpret_cast< void * >( mImage->bits() + rgbSize * i ), nodataRow, rgbSize * static_cast< qgssize >( left ) );
       }
       // middle right
       i += right + 1;
@@ -974,12 +974,28 @@ bool QgsRasterBlock::minimum( double &minimum, int &row, int &column ) const
     return false;
   }
 
+  const std::size_t count = static_cast<std::size_t>( mWidth ) * static_cast< std::size_t >( mHeight );
   const std::size_t offset
-    = qgis_gdal::min_element( mData, static_cast<std::size_t>( mWidth ) * static_cast< std::size_t>( mHeight ), QgsGdalUtils::gdalDataTypeFromQgisDataType( mDataType ), mHasNoDataValue, mNoDataValue );
+    = qgis_gdal::min_element( mData, count, QgsGdalUtils::gdalDataTypeFromQgisDataType( mDataType ), mHasNoDataValue, mNoDataValue );
+
+  // min_element returns count when every value is NoData.
+  if ( offset >= count )
+  {
+    minimum = std::numeric_limits<double>::quiet_NaN();
+    return false;
+  }
 
   row = static_cast< int >( offset / mWidth );
   column = static_cast< int >( offset % mWidth );
-  minimum = value( offset );
+  const double candidate = value( offset );
+  // GDAL's helper may return the first slot even when every value is NoData;
+  // reject a candidate that is itself the declared sentinel.
+  if ( mHasNoDataValue && ( std::isnan( mNoDataValue ) ? std::isnan( candidate ) : candidate == mNoDataValue ) )
+  {
+    minimum = std::numeric_limits<double>::quiet_NaN();
+    return false;
+  }
+  minimum = candidate;
 
   return true;
 }
@@ -991,12 +1007,25 @@ bool QgsRasterBlock::maximum( double &maximum SIP_OUT, int &row SIP_OUT, int &co
     maximum = std::numeric_limits<double>::quiet_NaN();
     return false;
   }
+  const std::size_t count = static_cast<std::size_t>( mWidth ) * static_cast< std::size_t >( mHeight );
   const std::size_t offset
-    = qgis_gdal::max_element( mData, static_cast<std::size_t>( mWidth ) * static_cast< std::size_t>( mHeight ), QgsGdalUtils::gdalDataTypeFromQgisDataType( mDataType ), mHasNoDataValue, mNoDataValue );
+    = qgis_gdal::max_element( mData, count, QgsGdalUtils::gdalDataTypeFromQgisDataType( mDataType ), mHasNoDataValue, mNoDataValue );
+
+  if ( offset >= count )
+  {
+    maximum = std::numeric_limits<double>::quiet_NaN();
+    return false;
+  }
 
   row = static_cast< int >( offset / mWidth );
   column = static_cast< int >( offset % mWidth );
-  maximum = value( offset );
+  const double candidate = value( offset );
+  if ( mHasNoDataValue && ( std::isnan( mNoDataValue ) ? std::isnan( candidate ) : candidate == mNoDataValue ) )
+  {
+    maximum = std::numeric_limits<double>::quiet_NaN();
+    return false;
+  }
+  maximum = candidate;
 
   return true;
 }
@@ -1010,8 +1039,16 @@ bool QgsRasterBlock::minimumMaximum( double &minimum, int &minimumRow, int &mini
     return false;
   }
 
+  const std::size_t count = static_cast<std::size_t>( mWidth ) * static_cast< std::size_t >( mHeight );
   const auto [minOffset, maxOffset]
-    = qgis_gdal::minmax_element( mData, static_cast<std::size_t>( mWidth ) * static_cast< std::size_t>( mHeight ), QgsGdalUtils::gdalDataTypeFromQgisDataType( mDataType ), mHasNoDataValue, mNoDataValue );
+    = qgis_gdal::minmax_element( mData, count, QgsGdalUtils::gdalDataTypeFromQgisDataType( mDataType ), mHasNoDataValue, mNoDataValue );
+
+  if ( minOffset >= count || maxOffset >= count )
+  {
+    minimum = std::numeric_limits<double>::quiet_NaN();
+    maximum = std::numeric_limits<double>::quiet_NaN();
+    return false;
+  }
 
   minimumRow = static_cast< int >( minOffset / mWidth );
   minimumColumn = static_cast< int >( minOffset % mWidth );
@@ -1020,6 +1057,15 @@ bool QgsRasterBlock::minimumMaximum( double &minimum, int &minimumRow, int &mini
   maximumRow = static_cast< int >( maxOffset / mWidth );
   maximumColumn = static_cast< int >( maxOffset % mWidth );
   maximum = value( maxOffset );
+
+  if ( mHasNoDataValue
+       && ( ( std::isnan( mNoDataValue ) ? std::isnan( minimum ) : minimum == mNoDataValue )
+            || ( std::isnan( mNoDataValue ) ? std::isnan( maximum ) : maximum == mNoDataValue ) ) )
+  {
+    minimum = std::numeric_limits<double>::quiet_NaN();
+    maximum = std::numeric_limits<double>::quiet_NaN();
+    return false;
+  }
 
   return true;
 }

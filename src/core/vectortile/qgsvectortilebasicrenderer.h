@@ -189,7 +189,12 @@ class CORE_EXPORT QgsVectorTileBasicRenderer : public QgsVectorTileRenderer
     //! Returns list of styles of the renderer
     QList<QgsVectorTileBasicRendererStyle> styles() const;
     //! Updates style definition at the paricular index of the list (the index must be in interval [0,N-1] otherwise this function does nothing)
-    void setStyle( int index, const QgsVectorTileBasicRendererStyle &style ) { mStyles[index] = style; }
+    void setStyle( int index, const QgsVectorTileBasicRendererStyle &style )
+    {
+      if ( index < 0 || index >= mStyles.size() )
+        return;
+      mStyles[index] = style;
+    }
     //! Returns style definition at the particular index
     QgsVectorTileBasicRendererStyle style( int index ) const { return mStyles[index]; }
 

@@ -103,7 +103,10 @@ void QgsColorUtils::writeXml( const QColor &color, const QString &identifier, QD
         float y = 1;
         float k = 1;
 
-        color.getCmykF( &c, &y, &m, &k );
+        // QColor::getCmykF takes the channels in (c, m, y, k) order; the old
+        // call passed (&c,&y,&m,&k), silently swapping magenta and yellow in
+        // both the XML attributes and every round trip.
+        color.getCmykF( &c, &m, &y, &k );
         colorElement.setAttribute( u"c"_s, qgsDoubleToString( c ) );
         colorElement.setAttribute( u"m"_s, qgsDoubleToString( m ) );
         colorElement.setAttribute( u"y"_s, qgsDoubleToString( y ) );

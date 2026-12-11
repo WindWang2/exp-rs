@@ -163,7 +163,17 @@ bool QgsMapTool::isActive() const
 
 void QgsMapTool::setButton( QAbstractButton *button )
 {
+  if ( mButton )
+    disconnect( mButton, &QObject::destroyed, this, &QgsMapTool::buttonDestroyed );
   mButton = button;
+  if ( mButton )
+    connect( mButton, &QObject::destroyed, this, &QgsMapTool::buttonDestroyed );
+}
+
+void QgsMapTool::buttonDestroyed()
+{
+  if ( mButton == sender() )
+    mButton = nullptr;
 }
 
 QAbstractButton *QgsMapTool::button()

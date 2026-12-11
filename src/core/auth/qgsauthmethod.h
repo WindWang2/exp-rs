@@ -56,7 +56,7 @@ class CORE_EXPORT QgsAuthMethod : public QObject
       NetworkReply = 0x2,
       DataSourceUri = 0x4,
       GenericDataSourceUri = 0x8,
-      NetworkProxy = 0x16,
+      NetworkProxy = 0x10,
       All = NetworkRequest | NetworkReply | DataSourceUri | GenericDataSourceUri | NetworkProxy
     };
     Q_DECLARE_FLAGS( Expansions, Expansion )

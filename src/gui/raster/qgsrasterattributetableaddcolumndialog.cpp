@@ -185,7 +185,8 @@ void QgsRasterAttributeTableAddColumnDialog::updateDialog()
   {
     mColumn->addItem( field.name );
   }
-  mColumn->setCurrentIndex( std::clamp( currentIndex, 0, static_cast<int>( fields.count() - 1 ) ) );
+  if ( !fields.isEmpty() )
+    mColumn->setCurrentIndex( std::clamp( currentIndex, 0, static_cast<int>( fields.count() - 1 ) ) );
 
   if ( !isValid )
   {

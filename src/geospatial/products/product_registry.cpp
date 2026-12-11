@@ -506,9 +506,11 @@ class Sentinel2Adapter final : public ProductAdapter
       if ( !isDirectoryLocal( root ) )
       {
         // MTD/granule-file input: climb to the .SAFE root (manifest lives
-        // there), bounded — never a fixed two-parent jump.
+        // there), bounded — never a fixed parent jump. An L2A band file
+        // sits five levels below the SAFE root (IMG_DATA/R10m/file), so the
+        // old four-hop ceiling misclassified complete products.
         std::string candidate = parentOf( path );
-        for ( int hops = 0; hops < 4 && !candidate.empty(); ++hops )
+        for ( int hops = 0; hops < 8 && !candidate.empty(); ++hops )
         {
           if ( upperOf( baseNameOf( candidate ) ).find( ".SAFE" ) != std::string::npos ||
                isDirectoryLocal( joinPath( candidate, "GRANULE" ) ) )
@@ -524,7 +526,10 @@ class Sentinel2Adapter final : public ProductAdapter
       const bool hasManifest = existsLocal( joinPath( root, "manifest.safe" ) );
       const bool hasGranules = isDirectoryLocal( granuleRoot );
 
-      // Product-level metadata (declared values only).
+      // Product-level metadata (declared values only). An UNPARSEABLE core
+      // MTD is a degraded product, not a note: the adapter must not report
+      // Complete while the metadata it claims to have read is broken.
+      bool metadataUnparseable = false;
       try
       {
         result.metadata = readProductMetadata( path, ProductKind::Sentinel2Safe );
@@ -532,6 +537,7 @@ class Sentinel2Adapter final : public ProductAdapter
       catch ( const GeoError &error )
       {
         result.notes["metadata"] = error.what();
+        metadataUnparseable = true;
       }
       result.productId = baseNameOf( root );
 
@@ -606,7 +612,7 @@ class Sentinel2Adapter final : public ProductAdapter
         }
       }
 
-      if ( !hasManifest || measurementCount == 0 || !hasMtd )
+      if ( !hasManifest || measurementCount == 0 || !hasMtd || metadataUnparseable )
       {
         result.completeness = measurementCount == 0 && !hasManifest
                                 ? ProductCompleteness::Invalid
@@ -615,6 +621,8 @@ class Sentinel2Adapter final : public ProductAdapter
           result.missingConstituents.push_back( "manifest.safe" );
         if ( !hasMtd )
           result.missingConstituents.push_back( "MTD_MSIL1C/2A.xml" );
+        if ( metadataUnparseable )
+          result.missingConstituents.push_back( "readable product metadata (MTD)" );
         if ( measurementCount == 0 )
         {
           result.missingConstituents.push_back( "GRANULE/*/IMG_DATA measurements" );
@@ -711,7 +719,23 @@ class Sentinel1Adapter final : public ProductAdapter
 
       std::string root = path;
       if ( !isDirectoryLocal( root ) )
-        root = parentOf( parentOf( root ) );
+      {
+        // A file input (manifest.safe, annotation XML, measurement) may sit
+        // at any depth inside the .SAFE: climb until a directory that holds
+        // manifest.safe, bounded. The fixed two-parent jump rejected
+        // complete products whose manifest sat elsewhere (#2162).
+        std::string candidate = parentOf( path );
+        for ( int hops = 0; hops < 6 && !candidate.empty(); ++hops )
+        {
+          if ( existsLocal( joinPath( candidate, "manifest.safe" ) ) ||
+               upperOf( baseNameOf( candidate ) ).find( ".SAFE" ) != std::string::npos )
+          {
+            root = candidate;
+            break;
+          }
+          candidate = parentOf( candidate );
+        }
+      }
 
       const std::string manifest = joinPath( root, "manifest.safe" );
       if ( !existsLocal( manifest ) )

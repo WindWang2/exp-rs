@@ -535,6 +535,14 @@ bool QgsGeoPackageItemGuiProvider::handleDropGeopackage( QgsGeoPackageCollection
 
       if ( srcLayer->isValid() )
       {
+        if ( !isVector && owner )
+        {
+          // The raster writer works from dropUri and does not take the opened
+          // source layer; release the owned source now.
+          delete srcLayer;
+          srcLayer = nullptr;
+        }
+
         uri = item->path().remove( u"gpkg:/"_s );
         QgsDebugMsgLevel( "URI " + uri, 3 );
 
@@ -621,6 +629,8 @@ bool QgsGeoPackageItemGuiProvider::handleDropGeopackage( QgsGeoPackageCollection
       }
       else
       {
+        if ( owner )
+          delete srcLayer;
         importResults.append( tr( "%1: Not a valid layer!" ).arg( dropUri.name ) );
         hasError = true;
       }

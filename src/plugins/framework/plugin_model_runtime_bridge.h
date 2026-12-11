@@ -23,7 +23,11 @@ bool registerPluginModelRuntime( const std::string &framework, const std::string
 #endif
 
 /// Executor-side storage shared with PluginRuntimeHost::registerModelRuntime.
-void storePluginModelRuntimeFactory( const std::string &framework, const std::string &pluginId,
+/// First registration wins for a framework: a later plugin may not replace
+/// another plugin's execution code. Returns false when the framework is
+/// already owned by a DIFFERENT plugin (the stored factory is unchanged);
+/// a plugin re-registering its own framework replaces its previous factory.
+bool storePluginModelRuntimeFactory( const std::string &framework, const std::string &pluginId,
                                      exprs::PluginModelRuntimeFactoryV1 factory );
 void clearPluginModelRuntimeFactory( const std::string &framework );
 

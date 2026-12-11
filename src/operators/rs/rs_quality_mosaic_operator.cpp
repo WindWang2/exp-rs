@@ -920,6 +920,11 @@ Json::Value RsQualityMosaicOperator::run(const Json::Value& params, RSOperatorCo
                                                std::to_string( sceneIdx + 1 ) );
 
                 const ::rs::mosaic::SceneBalance &balance = balances[static_cast<size_t>( sceneIdx )];
+                // Per-pixel scratch hoisted out of the r/c loops: the old
+                // declaration constructed (and value-initialized) a vector
+                // for EVERY pixel of EVERY scene (#1944).
+                std::vector<float> applied( static_cast<size_t>( bandCount ),
+                                            std::numeric_limits<float>::quiet_NaN() );
 
                 for ( int r = 0; r < rh; ++r )
                 {
@@ -964,8 +969,8 @@ Json::Value RsQualityMosaicOperator::run(const Json::Value& params, RSOperatorCo
                             continue;
 
                         // Apply & validate the incoming values first.
-                        std::vector<float> applied( static_cast<size_t>( bandCount ),
-                                                    std::numeric_limits<float>::quiet_NaN() );
+                        std::fill( applied.begin(), applied.end(),
+                                   std::numeric_limits<float>::quiet_NaN() );
                         bool anyValid = false;
                         for ( int b = 0; b < bandCount; ++b )
                         {
@@ -1079,7 +1084,16 @@ Json::Value RsQualityMosaicOperator::run(const Json::Value& params, RSOperatorCo
                 "Overview build failed (non-fatal); the mosaic remains valid without pyramids" );
     }
 
-    GDALClose( outDs );
+    if ( GDALClose( outDs ) != CE_None )
+    {
+        // A failed flush must never be renamed into the final product: the
+        // .part file is removed by the armed guard and the run fails typed.
+        outDs = nullptr;
+        QFile::remove( partPath );
+        throw RSOperatorError( ErrorCode::GdalError,
+                               "Failed to finalize mosaic output (flush/close failed): " +
+                                   outputPath );
+    }
     outDs = nullptr;
     outputGuard.armed = false;
 

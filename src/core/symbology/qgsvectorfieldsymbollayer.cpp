@@ -129,11 +129,14 @@ QgsSymbolLayer *QgsVectorFieldSymbolLayer::create( const QVariantMap &properties
 
 bool QgsVectorFieldSymbolLayer::setSubSymbol( QgsSymbol *symbol )
 {
-  if ( symbol->type() == Qgis::SymbolType::Line )
+  if ( symbol && symbol->type() == Qgis::SymbolType::Line )
   {
     mLineSymbol.reset( static_cast<QgsLineSymbol *>( symbol ) );
     return true;
   }
+  // The contract transfers ownership: a refused symbol must be released by
+  // the callee, not leaked.
+  delete symbol;
   return false;
 }
 

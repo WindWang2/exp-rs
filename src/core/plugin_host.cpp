@@ -164,6 +164,7 @@ bool PluginHost::loadPlugin(const QString &pluginPath)
     QObject *plugin = loader->instance();
     if (!plugin) {
         reportPluginFailure(pluginPath, loader->errorString());
+        loader->unload();
         delete loader;
         return false;
     }
@@ -171,6 +172,10 @@ bool PluginHost::loadPlugin(const QString &pluginPath)
     SicnuPluginInterface *interface = qobject_cast<SicnuPluginInterface*>(plugin);
     if (!interface) {
         reportPluginFailure(pluginPath, QStringLiteral("Plugin does not implement SicnuPluginInterface"));
+        // The root component keeps the library referenced; delete it before
+        // unload(), which otherwise returns false and leaves the .so mapped.
+        delete plugin;
+        loader->unload();
         delete loader;
         return false;
     }
@@ -181,6 +186,7 @@ bool PluginHost::loadPlugin(const QString &pluginPath)
     // instance so its library is not left mapped.
     if (isPluginLoaded(interface->name())) {
         qDebug() << "PluginHost: Plugin name already loaded, skipping:" << interface->name();
+        delete plugin;
         loader->unload();
         delete loader;
         return true;
@@ -188,6 +194,11 @@ bool PluginHost::loadPlugin(const QString &pluginPath)
 
     if (!interface->initialize(m_appInterface)) {
         reportPluginFailure(interface->name(), QStringLiteral("Plugin initialization failed"));
+        // Deleting a QPluginLoader does NOT unload the library: the failed
+        // plugin's shared object would stay mapped for the whole process.
+        // unload() only succeeds once the root component is gone.
+        delete plugin;
+        loader->unload();
         delete loader;
         return false;
     }

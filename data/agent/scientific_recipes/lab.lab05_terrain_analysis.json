@@ -13,7 +13,7 @@
     "intent" : "terrain_analysis",
     "keywords_en" : [ "analysis", "terrain" ],
     "keywords_zh" : [ "地形分析" ],
-    "modality" : "terrain"
+    "modality" : ""
   },
   "preflight" : 
   {

@@ -9,7 +9,9 @@
 #include <QTemporaryDir>
 
 #include <cmath>
+#include <exception>
 #include <limits>
+#include <new>
 
 namespace sicnu::sar
 {
@@ -62,9 +64,11 @@ bool isValidProviderName( const QString &name )
     return true;
 }
 
-UnwrapProviderStatus runExternalUnwrapProvider( const UnwrapProviderRequest &request,
-                                                UnwrapProviderResult *result,
-                                                QString *error )
+namespace
+{
+UnwrapProviderStatus runExternalUnwrapProviderImpl( const UnwrapProviderRequest &request,
+                                                   UnwrapProviderResult *result,
+                                                   QString *error )
 {
     const auto fail = [error]( UnwrapProviderStatus status, const QString &code,
                                const QString &message ) {
@@ -255,6 +259,42 @@ UnwrapProviderStatus runExternalUnwrapProvider( const UnwrapProviderRequest &req
     }
     result->validCount = valid;
     return UnwrapProviderStatus::Ok;
+}
+} // namespace
+
+UnwrapProviderStatus runExternalUnwrapProvider( const UnwrapProviderRequest &request,
+                                                UnwrapProviderResult *result,
+                                                QString *error )
+{
+    // The header contract is "never throws": the body allocates request-sized
+    // buffers (bad_alloc), decodes child output and touches the filesystem —
+    // every failure must leave through a status + message, not an exception
+    // crossing an operator seam that has no catch for it.
+    try
+    {
+        return runExternalUnwrapProviderImpl( request, result, error );
+    }
+    catch ( const std::bad_alloc & )
+    {
+        if ( error )
+            *error = QStringLiteral( "UNWRAP_PROVIDER_FAILED: out of memory staging the "
+                                     "provider planes" );
+        return UnwrapProviderStatus::Failed;
+    }
+    catch ( const std::exception &exception )
+    {
+        if ( error )
+            *error = QStringLiteral( "UNWRAP_PROVIDER_FAILED: provider orchestration threw: " )
+                     + QString::fromUtf8( exception.what() );
+        return UnwrapProviderStatus::Failed;
+    }
+    catch ( ... )
+    {
+        if ( error )
+            *error = QStringLiteral( "UNWRAP_PROVIDER_FAILED: provider orchestration threw an "
+                                     "unknown exception" );
+        return UnwrapProviderStatus::Failed;
+    }
 }
 
 } // namespace sicnu::sar

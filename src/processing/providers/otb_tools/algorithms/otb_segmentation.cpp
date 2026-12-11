@@ -6,6 +6,7 @@
 #include "otb_segmentation.h"
 
 #include <processing/qgsprocessingparameters.h>
+#include <qgsexception.h>
 #include <qgsrasterlayer.h>
 
 void OtbSegmentationAlgorithm::initAlgorithm(const QVariantMap &configuration)
@@ -73,6 +74,16 @@ QStringList OtbSegmentationAlgorithm::buildArgs(const QVariantMap &parameters,
 {
     Q_UNUSED(context);
     Q_UNUSED(feedback);
+
+    // OTB segmentation is single-mode: -mode vector and -mode raster are
+    // mutually exclusive, so a request for BOTH outputs silently never wrote
+    // the raster (the run only failed after the segmentation finished).
+    const QString requestedVector = parameters.value("OUTPUT").toString();
+    const QString requestedLabels = parameters.value("OUTPUT_RASTER").toString();
+    if (!requestedVector.isEmpty() && !requestedLabels.isEmpty())
+        throw QgsProcessingException(
+          QStringLiteral("OTB segmentation cannot produce vector AND raster outputs in one "
+                         "run; fill one output (or run the algorithm twice)"));
 
     QStringList args;
 

@@ -244,7 +244,7 @@ void QgsFeatureListComboBox::keyPressEvent( QKeyEvent *event )
   {
     mLineEdit->setText( mModel->data( currentModelIndex(), static_cast<int>( QgsFeatureFilterModel::CustomRole::Value ) ).toString() );
   }
-  QComboBox::keyReleaseEvent( event );
+  QComboBox::keyPressEvent( event );
 }
 
 bool QgsFeatureListComboBox::allowNull() const

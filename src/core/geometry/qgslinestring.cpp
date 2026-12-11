@@ -478,6 +478,13 @@ bool QgsLineString::boundingBoxIntersects( const QgsRectangle &rectangle ) const
 
   // at this stage we now know the overall bounding box of the linestring, so let's cache
   // it so we don't ever have to calculate this again. We've done all the hard work anyway!
+  if ( !z )
+  {
+    // A 2D line has no Z extent; -DBL_MAX would leak into later 3D queries
+    // as a (huge) real value. NaN is the documented "no Z" marker.
+    zmin = std::numeric_limits<double>::quiet_NaN();
+    zmax = zmin;
+  }
   mBoundingBox = QgsBox3D( xmin, ymin, zmin, xmax, ymax, zmax, false );
 
   if ( foundPointInRectangle )
@@ -567,6 +574,13 @@ bool QgsLineString::boundingBoxIntersects( const QgsBox3D &box3d ) const
 
   // at this stage we now know the overall bounding box of the linestring, so let's cache
   // it so we don't ever have to calculate this again. We've done all the hard work anyway!
+  if ( !z )
+  {
+    // A 2D line has no Z extent; -DBL_MAX would leak into later 3D queries
+    // as a (huge) real value. NaN is the documented "no Z" marker.
+    zmin = std::numeric_limits<double>::quiet_NaN();
+    zmax = zmin;
+  }
   mBoundingBox = QgsBox3D( xmin, ymin, zmin, xmax, ymax, zmax, false );
 
   if ( foundPointInBox )

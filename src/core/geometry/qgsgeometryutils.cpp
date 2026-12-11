@@ -132,7 +132,7 @@ QgsPoint QgsGeometryUtils::closestPoint( const QgsAbstractGeometry &geometry, co
       {
         if ( QgsWkbTypes::hasZ( geometry.wkbType() ) && length )
           closestPoint.addZValue( pointBefore.z() + ( pointAfter.z() - pointBefore.z() ) * distance / length );
-        if ( QgsWkbTypes::hasM( geometry.wkbType() ) )
+        if ( QgsWkbTypes::hasM( geometry.wkbType() ) && length )
           closestPoint.addMValue( pointBefore.m() + ( pointAfter.m() - pointBefore.m() ) * distance / length );
       }
     }
@@ -215,6 +215,11 @@ double QgsGeometryUtils::distToInfiniteLine( const QgsPoint &point, const QgsPoi
   const double area = std::abs( ( linePoint1.x() - linePoint2.x() ) * ( point.y() - linePoint2.y() ) - ( linePoint1.y() - linePoint2.y() ) * ( point.x() - linePoint2.x() ) );
 
   const double length = std::sqrt( std::pow( linePoint1.x() - linePoint2.x(), 2 ) + std::pow( linePoint1.y() - linePoint2.y(), 2 ) );
+
+  // Coincident line points: the "infinite line" degenerates to a single
+  // point, so the distance is the distance to that point (avoids 0/0).
+  if ( qgsDoubleNear( length, 0.0 ) )
+    return point.distance( linePoint1 );
 
   const double distance = area / length;
   return qgsDoubleNear( distance, 0.0, epsilon ) ? 0.0 : distance;

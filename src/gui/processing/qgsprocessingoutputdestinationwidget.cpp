@@ -627,7 +627,12 @@ void QgsProcessingLayerOutputDestinationWidget::appendToLayer()
 
 void QgsProcessingLayerOutputDestinationWidget::setAppendDestination( const QString &uri, const QgsFields &destFields )
 {
+  if ( !mParameter || !mContext )
+    return;
   const QgsProcessingAlgorithm *alg = mParameter->algorithm();
+  if ( !alg )
+    return;
+
   QVariantMap props;
   if ( mParametersGenerator )
     props = mParametersGenerator->createProcessingParameters();

@@ -603,6 +603,9 @@ void QgsProcessingMeshDatasetTimeWidget::populateTimeSteps()
     return;
   }
 
+  // Rebuild the list from scratch; this path used to append duplicates.
+  whileBlocking( comboBoxDatasetTimeStep )->clear();
+
   QMap<quint64, QgsMeshDatasetIndex> timeStep;
   for ( int groupIndex : mDatasetGroupIndexes )
   {

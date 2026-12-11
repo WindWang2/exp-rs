@@ -378,6 +378,18 @@ Json::Value RsObiaClassifyOperator::run(const Json::Value& params, RSOperatorCon
     quint32 maxLabel = 0;
     for (quint32 sid : segLabels)
         maxLabel = (std::max)(maxLabel, sid);
+    // Dense arrays indexed by the max label id: an externally-supplied map
+    // with a sparse UInt32 id (e.g. 4294967295) would make nSeg truncate to
+    // -1 while the pixel loop still indexed sum[sid] — a heap out-of-bounds
+    // write (P1). A segment id cannot exceed the pixel count, and int
+    // indexing must stay representable.
+    const quint64 pixelCount = static_cast<quint64>(width) * static_cast<quint64>(height);
+    if (static_cast<quint64>(maxLabel) > pixelCount ||
+        static_cast<quint64>(maxLabel) > static_cast<quint64>(std::numeric_limits<int>::max()))
+        throw RSOperatorError(
+            ErrorCode::InvalidInputData,
+            "segment label id " + std::to_string(maxLabel) +
+                " exceeds the pixel count / int range — refusing a dense per-segment allocation");
     const int nSeg = static_cast<int>(maxLabel);
     QSet<quint32> knownSegIds;
     for (quint32 sid : segLabels)
@@ -495,6 +507,12 @@ Json::Value RsObiaClassifyOperator::run(const Json::Value& params, RSOperatorCon
         for (auto it = segmentClasses.begin(); it != segmentClasses.end(); ++it) {
             const quint32 segId = static_cast<quint32>(
                 intKey(it.key().asString(), "segmentClasses"));
+            // API misuse: asInt() on a string/number-with-fraction throws
+            // Json::LogicError out of the operator. Refuse the malformed
+            // mapping with a typed parameter error instead (#1944).
+            if (!it->isInt())
+                throw RSOperatorError(ErrorCode::InvalidParameter,
+                                      "segmentClasses values must be integer class ids");
             const int classId = it->asInt();
             if (classId <= 0)
                 continue;

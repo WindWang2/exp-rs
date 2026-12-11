@@ -190,6 +190,7 @@ bool QgsMapRendererCache::hasCacheImage( const QString &cacheKey ) const
 
 bool QgsMapRendererCache::hasAnyCacheImage( const QString &cacheKey, double minimumScaleThreshold, double maximumScaleThreshold ) const
 {
+  QMutexLocker lock( &mMutex );
   auto it = mCachedImages.constFind( cacheKey );
   if ( it != mCachedImages.constEnd() )
   {
@@ -268,6 +269,7 @@ QImage QgsMapRendererCache::transformedCacheImage( const QString &cacheKey, cons
 
 QList< QgsMapLayer * > QgsMapRendererCache::dependentLayers( const QString &cacheKey ) const
 {
+  QMutexLocker lock( &mMutex );
   auto it = mCachedImages.constFind( cacheKey );
   if ( it != mCachedImages.constEnd() )
   {

@@ -280,8 +280,24 @@ Json::Value RsSarRemoveTopographicPhaseOperator::run( const Json::Value &params,
                                "grid first (no hidden reprojection is performed)" );
     }
     OSRSetWellKnownGeogCS( hWgs84, "WGS84" );
+    // RAII: the transform is used across dozens of tiles and every failure
+    // path used to repeat a manual OCTDestroy; one missed throw leaked a
+    // PROJ transform. The guard owns the handle now.
+    struct TransformGuard
+    {
+        TransformGuard() = default;
+        OGRCoordinateTransformationH handle = nullptr;
+        ~TransformGuard()
+        {
+            if ( handle != nullptr )
+                OCTDestroyCoordinateTransformation( handle );
+        }
+        TransformGuard( const TransformGuard & ) = delete;
+        TransformGuard &operator=( const TransformGuard & ) = delete;
+    } toGeodeticGuard;
     OGRCoordinateTransformationH toGeodetic =
         OCTNewCoordinateTransformation( hIfg, hWgs84 );
+    toGeodeticGuard.handle = toGeodetic;
     OSRDestroySpatialReference( hIfg );
     OSRDestroySpatialReference( hDem );
     OSRDestroySpatialReference( hWgs84 );
@@ -305,7 +321,6 @@ Json::Value RsSarRemoveTopographicPhaseOperator::run( const Json::Value &params,
     const double demMaxY = dgt[3];
     if ( ifgMinX < demMinX || ifgMaxX > demMaxX || ifgMinY < demMinY || ifgMaxY > demMaxY )
     {
-        OCTDestroyCoordinateTransformation( toGeodetic );
         throw RSOperatorError( ErrorCode::InvalidInputData,
                                "DEM_EXTENT_INSUFFICIENT: the DEM does not fully cover "
                                "the interferogram extent (interferogram x[" +
@@ -324,7 +339,6 @@ Json::Value RsSarRemoveTopographicPhaseOperator::run( const Json::Value &params,
                              GDT_CFloat32, gt, ifg.projection() );
     if ( !out.isOpen() )
     {
-        OCTDestroyCoordinateTransformation( toGeodetic );
         throw RSOperatorError( ErrorCode::FileNotWritable,
                                "Failed to create output raster: " + outputPath );
     }
@@ -344,7 +358,6 @@ Json::Value RsSarRemoveTopographicPhaseOperator::run( const Json::Value &params,
         if ( !topoOut->isOpen() )
         {
             out.abandon();
-            OCTDestroyCoordinateTransformation( toGeodetic );
             throw RSOperatorError( ErrorCode::FileNotWritable,
                                    "Failed to create topographic-phase raster: "
                                        + topoPath );
@@ -477,7 +490,6 @@ Json::Value RsSarRemoveTopographicPhaseOperator::run( const Json::Value &params,
                 out.abandon();
                 if ( !topoPath.empty() )
                     topoOut->abandon();
-                OCTDestroyCoordinateTransformation( toGeodetic );
                 throw RSOperatorError( ErrorCode::GdalError,
                                        "Failed to read the DEM window at tile (" +
                                            std::to_string( tx ) + ", "
@@ -547,7 +559,6 @@ Json::Value RsSarRemoveTopographicPhaseOperator::run( const Json::Value &params,
                 out.abandon();
                 if ( !topoPath.empty() )
                     topoOut->abandon();
-                OCTDestroyCoordinateTransformation( toGeodetic );
                 throw RSOperatorError( ErrorCode::GdalError,
                                        "Failed to read the interferogram tile at (" +
                                            std::to_string( tx ) + ", "
@@ -575,7 +586,6 @@ Json::Value RsSarRemoveTopographicPhaseOperator::run( const Json::Value &params,
                 out.abandon();
                 if ( !topoPath.empty() )
                     topoOut->abandon();
-                OCTDestroyCoordinateTransformation( toGeodetic );
                 throw RSOperatorError( ErrorCode::GdalError,
                                        "Failed to write the residual tile at (" +
                                            std::to_string( tx ) + ", "
@@ -587,7 +597,6 @@ Json::Value RsSarRemoveTopographicPhaseOperator::run( const Json::Value &params,
             {
                 out.abandon();
                 topoOut->abandon();
-                OCTDestroyCoordinateTransformation( toGeodetic );
                 throw RSOperatorError( ErrorCode::GdalError,
                                        "Failed to write the topographic-phase tile at (" +
                                            std::to_string( tx ) + ", "
@@ -602,7 +611,6 @@ Json::Value RsSarRemoveTopographicPhaseOperator::run( const Json::Value &params,
         }
     }
 
-    OCTDestroyCoordinateTransformation( toGeodetic );
 
     if ( topoValid == 0 )
     {

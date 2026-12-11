@@ -348,7 +348,10 @@
   {
     "id": "gdal:orthorectification",
     "family": "preprocess",
-    "extends": "family:io",
+    "extends": "family:preprocess",
+    "modality": [
+      "optical"
+    ],
     "intents": [
       "preprocess"
     ],

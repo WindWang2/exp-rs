@@ -140,10 +140,14 @@ void QgsHtmlWidgetWrapper::setHtmlContext()
 
   expressionContext.setFeature( mFeature );
 
-  HtmlExpression *htmlExpression = new HtmlExpression();
-  htmlExpression->setExpressionContext( expressionContext );
-  auto frame = mWidget->page()->mainFrame();
-  connect( frame, &QWebFrame::javaScriptWindowObjectCleared, frame, [frame, htmlExpression] { frame->addToJavaScriptWindowObject( u"expression"_s, htmlExpression ); } );
+  if ( !mExpression )
+  {
+    mExpression = new HtmlExpression();
+    mExpression->setParent( this );
+    auto frame = mWidget->page()->mainFrame();
+    connect( frame, &QWebFrame::javaScriptWindowObjectCleared, frame, [frame, expression = mExpression] { frame->addToJavaScriptWindowObject( u"expression"_s, expression ); } );
+  }
+  mExpression->setExpressionContext( expressionContext );
 
   mWidget->setHtml( mHtmlCode );
 }

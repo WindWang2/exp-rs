@@ -285,9 +285,11 @@ void QgsPolymorphicRelation::updateRelationStatus()
   {
     d->mReferencedLayersMap.insert( referencedLayerId, qobject_cast<QgsVectorLayer *>( mapLayers[referencedLayerId] ) );
 
-    if ( !d->mReferencedLayersMap[referencedLayerId] || !d->mReferencedLayersMap[referencedLayerId]->isValid() )
+    QgsVectorLayer *referencedLayer = d->mReferencedLayersMap.value( referencedLayerId );
+    if ( !referencedLayer || !referencedLayer->isValid() )
     {
-      QgsDebugMsgLevel( u"Invalid relation: referenced layer does not exist. ID: %1"_s.arg( d->mReferencedLayersMap[referencedLayerId]->id() ), 4 );
+      // The debug message must not dereference the null cast result.
+      QgsDebugMsgLevel( u"Invalid relation: referenced layer does not exist. ID: %1"_s.arg( referencedLayerId ), 4 );
       d->mValid = false;
       return;
     }

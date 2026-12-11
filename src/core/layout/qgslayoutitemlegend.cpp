@@ -1474,7 +1474,10 @@ void QgsLayoutItemLegend::doUpdateFilterByMap()
 
     if ( mInAtlas )
     {
-      if ( !filterGeometry.isEmpty() )
+      // Intersect with the atlas geometry, or seed with it when nothing has
+      // been accumulated yet. The branches were swapped, so the filter was
+      // either thrown away or intersected with itself.
+      if ( filterGeometry.isEmpty() )
         filterGeometry = mLayout->reportContext().currentGeometry( mapSettings.destinationCrs() );
       else
         filterGeometry = filterGeometry.intersection( mLayout->reportContext().currentGeometry( mapSettings.destinationCrs() ) );

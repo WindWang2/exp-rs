@@ -314,7 +314,7 @@ bool QgsEptPointCloudIndex::loadSchema( const QByteArray &dataJson )
       stats.maximum = schemaObj.value( "maximum"_L1 ).toDouble();
       foundStats = true;
     }
-    if ( schemaObj.contains( "count"_L1 ) )
+    if ( schemaObj.contains( "mean"_L1 ) )
     {
       stats.mean = schemaObj.value( "mean"_L1 ).toDouble();
       foundStats = true;

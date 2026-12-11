@@ -94,6 +94,12 @@ const QgsConstWkbPtr &QgsConstWkbPtr::operator>>( QPolygonF &points ) const
   unsigned int nPoints;
   read( nPoints );
 
+  // A malicious/corrupt WKB can declare a huge count; resizing before
+  // checking the remaining buffer allows a tiny file to exhaust memory.
+  const qint64 bytesNeeded = static_cast<qint64>( nPoints ) * ( 2 * static_cast<qint64>( sizeof( double ) ) + skipZM );
+  if ( nPoints > static_cast<unsigned int>( std::numeric_limits<int>::max() ) || bytesNeeded > remaining() )
+    throw QgsWkbException( QStringLiteral( "WKB error: invalid point count" ) );
+
   points.resize( nPoints );
   QPointF *ptr = points.data();
 

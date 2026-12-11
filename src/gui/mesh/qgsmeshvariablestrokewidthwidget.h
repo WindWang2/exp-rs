@@ -56,8 +56,8 @@ class QgsMeshVariableStrokeWidthButton : public QPushButton
     void updateText();
 
     QgsInterpolatedLineWidth mVariableStrokeWidth;
-    double mMinimumDefaultValue;
-    double mMaximumDefaultValue;
+    double mMinimumDefaultValue = 0.0;
+    double mMaximumDefaultValue = 0.0;
 };
 
 /**

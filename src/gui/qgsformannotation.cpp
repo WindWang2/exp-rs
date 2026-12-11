@@ -89,6 +89,11 @@ QWidget *QgsFormAnnotation::createDesignerWidget( const QString &filePath )
   loader.setWorkingDirectory( fi.dir() );
   QWidget *widget = loader.load( &file, nullptr );
   file.close();
+  if ( !widget )
+  {
+    QgsDebugError( u"Could not load form annotation widget from %1"_s.arg( filePath ) );
+    return nullptr;
+  }
 
   //get feature and set attribute information
   const QgsAttributeEditorContext context;

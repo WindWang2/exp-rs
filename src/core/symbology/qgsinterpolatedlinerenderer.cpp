@@ -615,6 +615,13 @@ void QgsInterpolatedLineColor::graduatedColorsExact( double value1, double value
   if ( index < 0 || !qgsDoubleNear( value1, itemList.at( index ).value ) )
     index++;
 
+  // value1 past the last ramp entry: the incremented index is count().
+  if ( index < 0 || index >= itemList.count() )
+  {
+    breakColors.append( itemList.last().color );
+    return;
+  }
+
   if ( qgsDoubleNear( value1, value2 ) && qgsDoubleNear( value1, itemList.at( index ).value ) )
   {
     //the two value are the same and are equal to the value in the item list --> render only one color

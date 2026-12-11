@@ -323,7 +323,10 @@ QString QgsDataSourceUri::removePassword( const QString &aUri, bool hide )
   else if ( aUri.contains( "SDE:"_L1 ) )
   {
     QStringList strlist = aUri.split( ',' );
-    safeName = strlist[0] + ',' + strlist[1] + ',' + strlist[2] + ',' + strlist[3];
+    // Only the first four comma-separated components are kept; a short or
+    // malformed SDE URI used to index past the list end.
+    if ( strlist.size() >= 4 )
+      safeName = strlist[0] + ',' + strlist[1] + ',' + strlist[2] + ',' + strlist[3];
   }
   return safeName;
 }

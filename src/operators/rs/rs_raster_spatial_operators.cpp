@@ -329,9 +329,12 @@ Json::Value runMaskOp( const std::string &opName, const Json::Value &params,
         if ( !out.isOpen() )
             throw RSOperatorError( ErrorCode::FileNotWritable, "Failed to create output raster: " + outputPath );
         out.setNoDataValue( std::numeric_limits<double>::quiet_NaN() );
-        for ( float &d : distances )
-            if ( std::isinf( d ) )
-                d = kNaNF; // unreachable → NoData, never an infinite value
+        // 255 is toByteMask's NoData marker: those cells must stay NoData,
+        // never receive a finite "distance to the nearest foreground" value
+        // (#2159). Unreachable background cells become NoData as before.
+        for ( size_t i = 0; i < distances.size(); ++i )
+            if ( mask[i] == 255 || std::isinf( distances[i] ) )
+                distances[i] = kNaNF;
         writeFrame( out, distances, in.width, in.height, in.ds );
         context.reportProgress( 1.0, "Proximity complete" );
         return finishResult( opName, outputPath, in.width, in.height, extra );

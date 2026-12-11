@@ -69,6 +69,10 @@ private:
   struct PendingPlan {
     PlanCompletionCallback callback;
     QPointer<QObject> context;
+    /// True when the caller supplied a context. A context that has since been
+    /// destroyed must drop the result: invoking the callback directly would
+    /// run caller code whose captured GUI objects are already gone.
+    bool contextExpected = false;
     int totalSteps = 0;
   };
 

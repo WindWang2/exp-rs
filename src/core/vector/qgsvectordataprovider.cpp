@@ -577,7 +577,10 @@ QStringList QgsVectorDataProvider::uniqueStringsMatching( int index, const QStri
   request.setSubsetOfAttributes( keys );
   request.setFlags( Qgis::FeatureRequestFlag::NoGeometry );
   const QString fieldName = fields().at( index ).name();
-  request.setFilterExpression( u"\"%1\" ILIKE '%%2%'"_s.arg( fieldName, substring ) );
+  // The user-entered substring is spliced into a string literal; a quote in
+  // it must be doubled or the expression breaks (and could be injected).
+  const QString escapedSubstring = QString( substring ).replace( '\'', QLatin1String( "''" ) );
+  request.setFilterExpression( u"\"%1\" ILIKE '%%2%'"_s.arg( fieldName, escapedSubstring ) );
   QgsFeatureIterator fi = getFeatures( request );
 
   QSet<QString> set;

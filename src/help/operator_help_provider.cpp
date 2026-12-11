@@ -66,6 +66,26 @@ QString jsonToDisplayText( const Json::Value &value )
     return QString();
 }
 
+/// Plugin-provided schemas are untrusted input: a foreign-typed member must
+/// degrade to its absence, never throw a Json::LogicError out of help
+/// composition (which would take the whole operator catalog down).
+std::string jsonStringOr( const Json::Value &object, const char *key,
+                          const std::string &fallback = std::string() )
+{
+    if ( !object.isObject() || !object.isMember( key ) )
+        return fallback;
+    const Json::Value &value = object[key];
+    return value.isString() ? value.asString() : fallback;
+}
+
+bool jsonBoolOr( const Json::Value &object, const char *key, bool fallback = false )
+{
+    if ( !object.isObject() || !object.isMember( key ) )
+        return fallback;
+    const Json::Value &value = object[key];
+    return value.isBool() ? value.asBool() : fallback;
+}
+
 } // namespace
 
 QVector<ParameterFact> OperatorHelpProvider::parameterFacts( const OperatorFact &fact )
@@ -91,15 +111,16 @@ QVector<ParameterFact> OperatorHelpProvider::parameterFacts( const OperatorFact 
         ParameterFact pf;
         pf.name = paramName;
         pf.helpId = HelpId::parameterId( fact.id, paramName );
-        pf.description = QString::fromStdString( prop.get( "description", "" ).asString() );
-        pf.required = requiredNames.contains( paramName ) || prop.get( "required", false ).asBool();
+        pf.description = QString::fromStdString( jsonStringOr( prop, "description" ) );
+        pf.required = requiredNames.contains( paramName ) || jsonBoolOr( prop, "required" );
 
-        QString type = QString::fromStdString( prop.get( "type", "" ).asString() );
-        const QString format = QString::fromStdString( prop.get( "format", "" ).asString() );
+        QString type = QString::fromStdString( jsonStringOr( prop, "type" ) );
+        const QString format = QString::fromStdString( jsonStringOr( prop, "format" ) );
         if ( prop.isMember( "enum" ) ) {
             pf.type = QStringLiteral( "enum" );
             for ( const Json::Value &value : prop["enum"] )
-                pf.enumValues << QString::fromStdString( value.asString() );
+                if ( value.isString() )
+                    pf.enumValues << QString::fromStdString( value.asString() );
         } else if ( !format.isEmpty() ) {
             pf.type = format; // raster | vector | tif | ...
         } else {
@@ -107,13 +128,13 @@ QVector<ParameterFact> OperatorHelpProvider::parameterFacts( const OperatorFact 
         }
         if ( prop.isMember( "items" ) )
             pf.type = QStringLiteral( "array<%1>" ).arg(
-                QString::fromStdString( prop["items"].get( "type", "" ).asString() ) );
+                QString::fromStdString( jsonStringOr( prop["items"], "type" ) ) );
 
         if ( prop.isMember( "default" ) && !prop["default"].isNull() ) {
             pf.hasDefault = true;
             pf.defaultText = jsonToDisplayText( prop["default"] );
         }
-        if ( prop.isMember( "minimum" ) && prop.isMember( "maximum" ) ) {
+        if ( prop["minimum"].isNumeric() && prop["maximum"].isNumeric() ) {
             pf.hasRange = true;
             pf.minimum = prop["minimum"].asDouble();
             pf.maximum = prop["maximum"].asDouble();

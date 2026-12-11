@@ -12,9 +12,12 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <charconv>
 #include <functional>
 #include <map>
 #include <optional>
+#include <set>
+#include <string_view>
 
 namespace sicnu::state
 {
@@ -45,9 +48,14 @@ bool parseDouble( const std::string &raw, double &out )
     const std::string trimmed = trimAscii( raw );
     if ( trimmed.empty() )
         return false;
-    char *endPtr = nullptr;
-    const double value = std::strtod( trimmed.c_str(), &endPtr );
-    if ( endPtr != trimmed.c_str() + trimmed.size() )
+    // Locale-independent: strtod honours LC_NUMERIC, so under a comma-decimal
+    // locale every metadata value with a '.' parsed as unparseable (NoData,
+    // scales, wavelengths, cloud cover all became "unknown").
+    double value = 0.0;
+    const char *begin = trimmed.data();
+    const char *end = begin + trimmed.size();
+    const std::from_chars_result parsed = std::from_chars( begin, end, value );
+    if ( parsed.ec != std::errc() || parsed.ptr != end )
         return false;
     if ( !std::isfinite( value ) )
         return false;
@@ -861,6 +869,34 @@ void resolveAcquisition( RemoteSensingAssetState &state, const StateResolutionIn
     {
         observations.push_back(
             { input.catalog->acquisitionTimeIso, "catalog:AssetSnapshot" } );
+    }
+
+    // Precision-aware merge: a date-only observation (catalog day precision)
+    // and a same-day timestamp describe the SAME acquisition. Confronting
+    // their canonical strings verbatim marked the asset conflicted and
+    // blocked planning, so collapse the finer observations to the date form
+    // when a date-only source covers that day.
+    {
+        std::set<std::string> dateOnlySources;
+        std::vector<std::string> canonicals( observations.size() );
+        for ( std::size_t i = 0; i < observations.size(); ++i )
+        {
+            std::string failCode;
+            const auto canonical = NormalizeTimestamp{}( observations[i], failCode );
+            if ( !canonical )
+                continue;
+            canonicals[i] = *canonical;
+            if ( canonical->size() == 10 )
+                dateOnlySources.insert( *canonical );
+        }
+        for ( std::size_t i = 0; i < observations.size(); ++i )
+        {
+            if ( canonicals[i].size() <= 10 )
+                continue;
+            const std::string day = canonicals[i].substr( 0, 10 );
+            if ( dateOnlySources.count( day ) )
+                observations[i].value = day;
+        }
     }
 
     const MergedValue merged =

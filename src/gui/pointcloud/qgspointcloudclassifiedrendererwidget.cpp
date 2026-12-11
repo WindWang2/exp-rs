@@ -755,6 +755,9 @@ int QgsPointCloudClassifiedRendererWidget::currentCategoryRow()
 
 void QgsPointCloudClassifiedRendererWidget::updateCategoriesPercentages()
 {
+  if ( !mLayer )
+    return;
+
   QMap<int, float> percentages;
 
   const QgsPointCloudStatistics stats = mLayer->statistics();

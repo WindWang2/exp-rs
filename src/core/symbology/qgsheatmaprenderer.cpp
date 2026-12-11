@@ -322,7 +322,7 @@ QgsFeatureRenderer *QgsHeatmapRenderer::create( QDomElement &element, const QgsR
   r->setRadiusUnit( static_cast< Qgis::RenderUnit >( element.attribute( u"radius_unit"_s, u"0"_s ).toInt() ) );
   r->setRadiusMapUnitScale( QgsSymbolLayerUtils::decodeMapUnitScale( element.attribute( u"radius_map_unit_scale"_s, QString() ) ) );
   r->setMaximumValue( element.attribute( u"max_value"_s, u"0.0"_s ).toFloat() );
-  r->setRenderQuality( element.attribute( u"quality"_s, u"0"_s ).toInt() );
+  r->setRenderQuality( element.attribute( u"quality"_s, u"1"_s ).toInt() );
   r->setWeightExpression( element.attribute( u"weight_expression"_s ) );
 
   QDomElement sourceColorRampElem = element.firstChildElement( u"colorramp"_s );
@@ -416,6 +416,8 @@ bool QgsHeatmapRenderer::accept( QgsStyleEntityVisitorInterface *visitor ) const
 
 QList<QgsLayerTreeModelLegendNode *> QgsHeatmapRenderer::createLegendNodes( QgsLayerTreeLayer *nodeLayer ) const
 {
+  if ( !mGradientRamp )
+    return {};
   return { new QgsColorRampLegendNode( nodeLayer, mGradientRamp->clone(), mLegendSettings, 0, 1 ) };
 }
 

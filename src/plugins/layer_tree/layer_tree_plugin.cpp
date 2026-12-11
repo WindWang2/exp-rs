@@ -62,6 +62,14 @@ bool LayerTreePlugin::initialize(SicnuAppInterface *iface)
     // proxy) — an explicit setModel() on top would build a second proxy and
     // duplicate the signal wiring (#634).
     layerTree->setLayerTreeModel(m_model);
+    // A previous unload installed an empty placeholder; the view now points
+    // at m_model, so the placeholder pair can be retired.
+    if (m_detachedModel) {
+        delete m_detachedModel;
+        delete m_detachedRoot;
+        m_detachedModel = nullptr;
+        m_detachedRoot = nullptr;
+    }
     layerTree->expandAll();
     m_layerTreeView = layerTree;
 
@@ -73,10 +81,23 @@ void LayerTreePlugin::unload()
 {
     // DATAPY-12: detach view model before library unload to avoid dangling
     // view holding a model whose vtable is in the unmapped .so.
+    // setLayerTreeModel(nullptr) is NOT usable: QgsLayerTreeViewBase
+    // dereferences the argument unconditionally (deterministic crash at
+    // unload). Install a valid empty tree instead — through the public
+    // setModel() overload so the view's item model and proxy are also
+    // replaced — then delete this plugin's model.
     if ( m_layerTreeView )
     {
-        m_layerTreeView->setModel( nullptr );
-        m_layerTreeView->setLayerTreeModel( nullptr );
+        QgsLayerTree *emptyRoot = new QgsLayerTree();
+        auto *emptyModel = new QgsLayerTreeModel( emptyRoot, m_layerTreeView );
+        m_layerTreeView->setModel( emptyModel );
+        if ( m_detachedModel )
+        {
+            delete m_detachedModel;
+            delete m_detachedRoot;
+        }
+        m_detachedModel = emptyModel;
+        m_detachedRoot = emptyRoot;
         m_layerTreeView = nullptr;
     }
     if ( m_model )

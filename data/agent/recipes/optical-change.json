@@ -25,8 +25,8 @@
       "operator_id": "gdal:reproject",
       "when_param": "align",
       "params": {
-        "INPUT": "$before.path",
-        "OUTPUT": "$outputs.before_aligned"
+        "input": "$before.path",
+        "output": "$outputs.before_aligned"
       },
       "verification": "raster"
     },
@@ -35,8 +35,8 @@
       "operator_id": "gdal:reproject",
       "when_param": "align",
       "params": {
-        "INPUT": "$after.path",
-        "OUTPUT": "$outputs.after_aligned"
+        "input": "$after.path",
+        "output": "$outputs.after_aligned"
       },
       "verification": "raster",
       "inputs": []

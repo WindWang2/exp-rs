@@ -135,6 +135,14 @@ Json::Value RsSarUnwrapOperator::run( const Json::Value &params, RSOperatorConte
         // is never silently substituted and every failure is typed.
         const std::string providerBin = getString( params, "providerBin", std::string() );
         const double timeoutSec = getDouble( params, "providerTimeoutSec", 600.0 );
+        // User-controlled double reaches an external-process timeout: NaN
+        // compares false everywhere and a huge/negative value is UB or an
+        // unbounded wait. Refuse before the adapter sees it.
+        if ( !std::isfinite( timeoutSec ) || timeoutSec <= 0.0 || timeoutSec > 86400.0 )
+            throw RSOperatorError(
+                ErrorCode::InvalidParameter,
+                "providerTimeoutSec must be a finite value in (0, 86400] seconds, got " +
+                    std::to_string( timeoutSec ) );
         if ( !params.isMember( "providerArgs" ) || !params["providerArgs"].isArray()
              || params["providerArgs"].empty() )
             throw RSOperatorError(

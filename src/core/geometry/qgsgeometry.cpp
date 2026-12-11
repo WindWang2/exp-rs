@@ -2378,12 +2378,15 @@ QgsMultiPolygonXY QgsGeometry::asMultiPolygon() const
   for ( int i = 0; i < nPolygons; ++i )
   {
     const QgsPolygon *polygon = qgsgeometry_cast<const QgsPolygon *>( geomCollection->geometryN( i ) );
+    std::unique_ptr< QgsPolygon > ownedPolygon;
     if ( !polygon )
     {
       const QgsCurvePolygon *cPolygon = qgsgeometry_cast<const QgsCurvePolygon *>( geomCollection->geometryN( i ) );
       if ( cPolygon )
       {
-        polygon = cPolygon->toPolygon();
+        // toPolygon() is a factory: the caller owns the returned polygon.
+        ownedPolygon.reset( cPolygon->toPolygon() );
+        polygon = ownedPolygon.get();
       }
       else
       {
@@ -3912,6 +3915,10 @@ static bool vertexIndexInfo( const QgsAbstractGeometry *g, int vertexIndex, int 
   else if ( const QgsCurvePolygon *curvePolygon = qgsgeometry_cast<const QgsCurvePolygon *>( g ) )
   {
     const QgsCurve *ring = curvePolygon->exteriorRing();
+    // An empty curve polygon has no exterior ring; indexing through it was a
+    // null dereference.
+    if ( !ring )
+      return false;
     if ( vertexIndex < ring->numPoints() )
     {
       partIndex = 0;

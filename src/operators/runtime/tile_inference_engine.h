@@ -357,8 +357,13 @@ class TileInferenceEngine
     /// core tile, logits or probabilities — softmax is applied here for
     /// entropy). "entropy" → softmax entropy in [0, ln C]; "margin" →
     /// top1 − top2 probability gap. Returns an empty Mat for C < 2.
+    /// Entropy/margin over a head's class planes. `inputsAreProbabilities`
+    /// selects the estimator: probability planes are used directly (with a
+    /// per-pixel normalization), logit planes go through softmax first —
+    /// applying softmax twice systematically distorted probability heads.
     static cv::Mat headUncertainty( const std::vector<cv::Mat> &classPlanes,
-                                    const std::string &method );
+                                    const std::string &method,
+                                    bool inputsAreProbabilities = false );
 
     // --- Manifest contract validators (#690 / #705) ---------------------------
     // Pure functions shared by run() and the unit tests: they return an empty

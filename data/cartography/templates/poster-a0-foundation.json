@@ -107,7 +107,6 @@
  ],
  "recommended_components": [
   "north-arrow/scientific",
-  "chart/summary-table",
   "grid/graticule"
  ]
 }

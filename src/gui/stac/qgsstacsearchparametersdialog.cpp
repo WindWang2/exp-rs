@@ -132,7 +132,8 @@ void QgsStacSearchParametersDialog::setCollectionsUrl( const QString &url )
 
 bool QgsStacSearchParametersDialog::hasTemporalFilter() const
 {
-  return mTemporalFilterEnabled && !( mFromDateTimeEdit->dateTime().isNull() || mToDateTimeEdit->dateTime().isNull() );
+  // Open-ended ranges are valid: only one of the two edits needs a value.
+  return mTemporalFilterEnabled && !( mFromDateTimeEdit->dateTime().isNull() && mToDateTimeEdit->dateTime().isNull() );
 }
 
 bool QgsStacSearchParametersDialog::hasSpatialFilter() const

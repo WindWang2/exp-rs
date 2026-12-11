@@ -529,6 +529,10 @@ bool QgsMemoryProvider::addFeatures( QgsFeatureList &flist, Flags flags )
     for ( const QgsFeatureId &addedFid : addedFids )
     {
       mFeatures.remove( addedFid );
+      // Keep the spatial index consistent with the rolled-back feature map;
+      // otherwise ghost fids stayed queryable and were treated as valid.
+      if ( mSpatialIndex )
+        mSpatialIndex->deleteFeature( addedFid );
     }
     mExtent = oldExtent;
     mNextFeatureId = oldNextFeatureId;

@@ -88,7 +88,7 @@ void QgsBarChartPlot::renderContent( QgsRenderContext &context, QgsPlotRenderCon
     xScale = plotArea.height() / ( maxX - minX );
     yScale = plotArea.width() / ( maxY - minY );
     categoriesWidth = plotArea.height() / static_cast<double>( categories.size() );
-    valuesWidth = plotArea.height() * ( minorIntervalX / ( maxX - minY ) );
+    valuesWidth = plotArea.height() * ( minorIntervalX / ( maxX - minX ) );
     barsWidth = xAxis().type() == Qgis::PlotAxisType::Categorical ? categoriesWidth / 2 : valuesWidth / 2;
     barWidth = barsWidth / seriesList.size();
   }

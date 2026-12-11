@@ -261,7 +261,7 @@ void QgsVectorLayerLegendWidget::labelsFromExpression()
   QgsFeature f;
   QgsFeatureRequest request;
   request.setSubsetOfAttributes( r->usedAttributes( context ), mLayer->fields() );
-  QgsFeatureIterator fi = mLayer->getFeatures();
+  QgsFeatureIterator fi = mLayer->getFeatures( request );
 
   r->startRender( context, mLayer->fields() );
   while ( fi.nextFeature( f ) )

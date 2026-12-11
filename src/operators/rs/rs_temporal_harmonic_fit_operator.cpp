@@ -330,8 +330,13 @@ Json::Value RsTemporalHarmonicFitOperator::run( const Json::Value &params, RSOpe
       static_cast<size_t>( std::min( tileSize, width ) ) *
       static_cast<size_t>( std::min( tileSize, height ) );
   constexpr size_t kMaxSeriesBytes = 2ULL * 1024ULL * 1024ULL * 1024ULL;
-  if ( static_cast<size_t>( sceneCount ) * maxTilePixels * sizeof( float ) >
-       kMaxSeriesBytes )
+  // Real peak: series + fitted (2× scenes), the coefficient/CI band buffers,
+  // and the tile/rmse/r2 scratch. The single-series count understated the
+  // working set by ~2x at the boundary (#1944).
+  const size_t buffers =
+      2 * static_cast<size_t>( sceneCount ) + static_cast<size_t>( coefBands ) +
+      static_cast<size_t>( ciBands ) + 4;
+  if ( buffers * maxTilePixels * sizeof( float ) > kMaxSeriesBytes )
     throw RSOperatorError(
         ErrorCode::InvalidParameter,
         "tile_size " + std::to_string( tileSize ) + " x " +

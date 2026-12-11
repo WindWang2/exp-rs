@@ -25,6 +25,9 @@
 
 #include "moc_qgslayoutguidewidget.cpp"
 
+#include <algorithm>
+#include <functional>
+
 QgsLayoutGuideWidget::QgsLayoutGuideWidget( QWidget *parent, QgsLayout *layout, QgsLayoutView *layoutView )
   : QgsPanelWidget( parent )
   , mLayout( layout )
@@ -81,26 +84,36 @@ void QgsLayoutGuideWidget::addVerticalGuide()
 void QgsLayoutGuideWidget::deleteHorizontalGuide()
 {
   mLayout->undoStack()->beginMacro( tr( "Remove Horizontal Guides" ) );
+  QList<int> rows;
   const auto constSelectedIndexes = mHozGuidesTableView->selectionModel()->selectedIndexes();
   for ( const QModelIndex &index : constSelectedIndexes )
   {
     mHozGuidesTableView->closePersistentEditor( index );
     if ( index.column() == 0 )
-      mHozProxyModel->removeRow( index.row() );
+      rows << index.row();
   }
+  // Remove from the bottom up: each removal shifts the rows below it.
+  std::sort( rows.begin(), rows.end(), std::greater<int>() );
+  for ( const int row : rows )
+    mHozProxyModel->removeRow( row );
   mLayout->undoStack()->endMacro();
 }
 
 void QgsLayoutGuideWidget::deleteVerticalGuide()
 {
   mLayout->undoStack()->beginMacro( tr( "Remove Vertical Guides" ) );
+  QList<int> rows;
   const auto constSelectedIndexes = mVertGuidesTableView->selectionModel()->selectedIndexes();
   for ( const QModelIndex &index : constSelectedIndexes )
   {
     mVertGuidesTableView->closePersistentEditor( index );
     if ( index.column() == 0 )
-      mVertProxyModel->removeRow( index.row() );
+      rows << index.row();
   }
+  // Remove from the bottom up: each removal shifts the rows below it.
+  std::sort( rows.begin(), rows.end(), std::greater<int>() );
+  for ( const int row : rows )
+    mVertProxyModel->removeRow( row );
   mLayout->undoStack()->endMacro();
 }
 

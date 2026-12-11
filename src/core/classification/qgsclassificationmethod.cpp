@@ -260,6 +260,10 @@ QList<QgsClassificationRange> QgsClassificationMethod::classesV2( const QgsVecto
 
 QList<QgsClassificationRange> QgsClassificationMethod::classes( const QList<double> &values, int nclasses )
 {
+  // minmax_element on an empty range returns end() for both iterators.
+  if ( values.isEmpty() )
+    return QList<QgsClassificationRange>();
+
   auto result = std::minmax_element( values.begin(), values.end() );
   double minimum = *result.first;
   double maximum = *result.second;

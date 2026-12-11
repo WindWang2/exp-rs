@@ -1110,25 +1110,23 @@ bool QgsOgcUtils::readGMLPositions( QgsPolyline &coords, const QDomElement &elem
 
   const QStringList pos = elem.text().split( ' ', Qt::SkipEmptyParts );
   double x, y, z;
-  bool conversionSuccess;
+  bool conversionSuccess = true;
   const int posSize = pos.size();
 
   int srsDimension = 2;
   if ( elem.hasAttribute( u"srsDimension"_s ) )
   {
     srsDimension = elem.attribute( u"srsDimension"_s ).toInt( &conversionSuccess );
-    if ( !conversionSuccess )
-    {
-      srsDimension = 2;
-    }
   }
   else if ( elem.hasAttribute( u"dimension"_s ) )
   {
     srsDimension = elem.attribute( u"dimension"_s ).toInt( &conversionSuccess );
-    if ( !conversionSuccess )
-    {
-      srsDimension = 2;
-    }
+  }
+  // A non-numeric, zero or negative dimension would divide by zero (or index
+  // a negative stride); the position grammar always carries x and y.
+  if ( !conversionSuccess || srsDimension < 2 )
+  {
+    srsDimension = 2;
   }
 
   for ( int i = 0; i < posSize / srsDimension; i++ )
@@ -3607,6 +3605,13 @@ QgsExpressionNodeBinaryOperator *QgsOgcUtilsExpressionFromFilter::nodeBinaryOper
         escape = element.attribute( u"escapeChar"_s );
       }
       // replace
+      // PropertyIsLike requires literal operands; a dynamic expression on
+      // the right used to be reinterpret_cast to a literal (UB).
+      if ( opRight->nodeType() != QgsExpressionNode::ntLiteral )
+      {
+        mErrorMessage = QObject::tr( "invalid right operand for '%1' binary operator" ).arg( element.tagName() );
+        return nullptr;
+      }
       QString oprValue = static_cast<const QgsExpressionNodeLiteral *>( opRight.get() )->value().toString();
       if ( !wildCard.isEmpty() && wildCard != "%"_L1 )
       {

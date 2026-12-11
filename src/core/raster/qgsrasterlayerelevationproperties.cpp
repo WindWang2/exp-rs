@@ -289,7 +289,9 @@ QgsDoubleRange QgsRasterLayerElevationProperties::calculateZRange( QgsMapLayer *
     case Qgis::RasterElevationMode::FixedRangePerBand:
     {
       double lower = std::numeric_limits< double >::max();
-      double upper = std::numeric_limits< double >::min();
+      // min() is the smallest POSITIVE double; -max() is needed so an
+      // all-negative per-band range keeps its real upper bound.
+      double upper = -std::numeric_limits< double >::max();
       bool includeLower = true;
       bool includeUpper = true;
       for ( auto it = mRangePerBand.constBegin(); it != mRangePerBand.constEnd(); ++it )
@@ -753,8 +755,8 @@ bool QgsRasterLayerElevationProperties::layerLooksLikeDem( QgsRasterLayer *layer
   static const QStringList sWordCandidates { u"aster"_s };
   for ( const QString &candidate : sWordCandidates )
   {
-    const thread_local QRegularExpression re( u"\\b%1\\b"_s.arg( candidate ) );
-    if ( re.match( layerName, Qt::CaseInsensitive ).hasMatch() )
+    const thread_local QRegularExpression re( u"\\b%1\\b"_s.arg( candidate ), QRegularExpression::CaseInsensitiveOption );
+    if ( re.match( layerName ).hasMatch() )
       return true;
   }
 

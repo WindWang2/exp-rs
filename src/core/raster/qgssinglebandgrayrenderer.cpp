@@ -417,7 +417,10 @@ bool QgsSingleBandGrayRenderer::toSld( QDomDocument &doc, QDomElement &element, 
   // set type of ColorMap ramp [ramp, intervals, values]
   // basing on interpolation algorithm of the raster shader
   QList< QPair< QString, QColor > > colorMapping( classes );
-  switch ( contrastEnhancement()->contrastEnhancementAlgorithm() )
+  // Contrast enhancement is optional; only 358 checks it before this point.
+  const QgsContrastEnhancement::ContrastEnhancementAlgorithm contrastAlgorithm =
+    contrastEnhancement() ? contrastEnhancement()->contrastEnhancementAlgorithm() : QgsContrastEnhancement::NoEnhancement;
+  switch ( contrastAlgorithm )
   {
     case ( QgsContrastEnhancement::StretchAndClipToMinimumMaximum ):
     case ( QgsContrastEnhancement::ClipToMinimumMaximum ):

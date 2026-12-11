@@ -36,7 +36,7 @@ const repoRoot = join(here, "..", "..");
 const pick = (...candidates) => candidates.find((c) => existsSync(c)) || "";
 const surfaceHost = process.env.EXP_RS_MCP_BIN && existsSync(process.env.EXP_RS_MCP_BIN)
   ? process.env.EXP_RS_MCP_BIN
-  : pick(join(repoRoot, "build-dev", "tests", "surface_mcp_host"));
+  : pick(join(repoRoot, "build-dev", "tests", "surface_mcp_host"), join(repoRoot, "build", "tests", "surface_mcp_host"));
 const productionBin = pick(
   join(repoRoot, "build-dev", "sicnu_geo_rs"),
   join(repoRoot, "build", "sicnu_geo_rs"),

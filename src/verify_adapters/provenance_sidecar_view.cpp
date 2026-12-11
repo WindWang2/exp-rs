@@ -3,6 +3,8 @@
 
 #include "bounded_io.h"
 
+#include <cctype>
+
 namespace sicnu::verify_adapters
 {
 
@@ -86,6 +88,24 @@ ProvenanceReadResult readRunProvenance( const std::string &runId,
 {
     ProvenanceReadResult result; // Missing when no candidate file exists anywhere
     result.detail = "provenance_<runId>.json not found in any run directory";
+    // The run id is a FILE NAME component, never a path: an unchecked id like
+    // "../../secret" escaped the run directory and read arbitrary files.
+    const auto validRunId = []( const std::string &id ) {
+        if ( id.empty() || id == "." || id == ".." )
+            return false;
+        for ( const unsigned char c : id )
+        {
+            if ( std::isalnum( c ) || c == '-' || c == '_' || c == '.' )
+                continue;
+            return false;
+        }
+        return true;
+    };
+    if ( !validRunId( runId ) )
+    {
+        result.detail = "invalid runId '" + runId + "' (must be a plain file-name component)";
+        return result;
+    }
     for ( const std::string &dir : runDirectories )
     {
         // workflow_provenance writes provenance_<runId>.json beside the run.

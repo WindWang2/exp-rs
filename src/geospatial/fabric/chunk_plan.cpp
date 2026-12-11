@@ -221,8 +221,16 @@ CubeChunkPlan CubeChunkPlan::forVirtualCube( const VirtualCube &cube, const Cube
       throw GeoError( ErrorCode::InvalidArgument, "slice spatial bounds do not map onto the grid" );
     x0 = static_cast<std::int64_t>( std::max( 0.0, px0 ) );
     y0 = static_cast<std::int64_t>( std::max( 0.0, py0 ) );
+    // A slice entirely right/below the grid used to make the clamp upper
+    // bound negative — a std::clamp precondition violation (UB) — or a
+    // silent zero-chunk plan. The EO twin refuses like the multidim path.
+    if ( x0 >= static_cast<std::int64_t>( grid.width() ) ||
+         y0 >= static_cast<std::int64_t>( grid.height() ) )
+      throw GeoError( ErrorCode::InvalidArgument, "spatial slice misses the cube grid" );
     xSize = static_cast<std::int64_t>( std::clamp( px1 - x0, 0.0, width - static_cast<double>( x0 ) ) );
     ySize = static_cast<std::int64_t>( std::clamp( py1 - y0, 0.0, height - static_cast<double>( y0 ) ) );
+    if ( xSize <= 0 || ySize <= 0 )
+      throw GeoError( ErrorCode::InvalidArgument, "spatial slice misses the cube grid" );
   }
 
   // Band dim: role/index selection narrows; the cube exposes one band per
@@ -407,14 +415,28 @@ CubeChunkPlan CubeChunkPlan::forMultidimDescriptor( const MultidimCubeDescriptor
       throw GeoError( ErrorCode::Unsupported,
                       "spatial slice needs a declared geotransform on the descriptor" );
     const std::vector<double> &gt = descriptor.geotransform;
+    // A zero/denormal/non-finite axis scale (rotation or a degenerate GT)
+    // turns the division into inf/NaN and the cast into UB. Refuse before
+    // dividing; the EO twin carries the same guard.
+    if ( !std::isfinite( gt[1] ) || gt[1] == 0.0 || !std::isfinite( gt[5] ) ||
+         gt[5] == 0.0 )
+      throw GeoError( ErrorCode::Unsupported,
+                      "spatial slice needs finite, non-zero geotransform scales" );
     const double srcX0 = ( slice.minX - gt[0] ) / gt[1];
     const double srcX1 = ( slice.maxX - gt[0] ) / gt[1];
     const double srcY0 = ( slice.maxY - gt[3] ) / gt[5];
     const double srcY1 = ( slice.minY - gt[3] ) / gt[5];
-    std::int64_t sx0 = static_cast<std::int64_t>( std::floor( std::min( srcX0, srcX1 ) ) );
-    std::int64_t sy0 = static_cast<std::int64_t>( std::floor( std::min( srcY0, srcY1 ) ) );
-    std::int64_t sx1 = static_cast<std::int64_t>( std::ceil( std::max( srcX0, srcX1 ) ) );
-    std::int64_t sy1 = static_cast<std::int64_t>( std::ceil( std::max( srcY0, srcY1 ) ) );
+    const double fx0 = std::floor( std::min( srcX0, srcX1 ) );
+    const double fy0 = std::floor( std::min( srcY0, srcY1 ) );
+    const double fx1 = std::ceil( std::max( srcX0, srcX1 ) );
+    const double fy1 = std::ceil( std::max( srcY0, srcY1 ) );
+    if ( !fitsInt64( fx0 ) || !fitsInt64( fy0 ) || !fitsInt64( fx1 ) || !fitsInt64( fy1 ) )
+      throw GeoError( ErrorCode::InvalidArgument,
+                      "spatial slice does not map onto the descriptor's raster extent" );
+    std::int64_t sx0 = static_cast<std::int64_t>( fx0 );
+    std::int64_t sy0 = static_cast<std::int64_t>( fy0 );
+    std::int64_t sx1 = static_cast<std::int64_t>( fx1 );
+    std::int64_t sy1 = static_cast<std::int64_t>( fy1 );
     sx0 = std::max<std::int64_t>( sx0, 0 );
     sy0 = std::max<std::int64_t>( sy0, 0 );
     sx1 = std::min<std::int64_t>( sx1, xSize );

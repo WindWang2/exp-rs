@@ -23,7 +23,9 @@ void QwtPlotRenderer::renderPlot(QwtPlot *plot, QPainter *painter, const QRectF 
 
     // Find data bounds
     double xMin = 1e30, xMax = -1e30;
-    double yMin = 0, yMax = -1e30;
+    // yMin starts at the sentinel, not 0: an all-negative dataset used to
+    // produce an empty/degenerate Y interval and nothing was drawn.
+    double yMin = 1e30, yMax = -1e30;
 
     // Look for histogram items
     const auto children = plot->findChildren<QwtPlotHistogram *>();
@@ -33,6 +35,7 @@ void QwtPlotRenderer::renderPlot(QwtPlot *plot, QPainter *painter, const QRectF 
         for (const auto &sample : samples) {
             xMin = qMin(xMin, sample.interval.minValue());
             xMax = qMax(xMax, sample.interval.maxValue());
+            yMin = qMin(yMin, sample.value);
             yMax = qMax(yMax, sample.value);
         }
     }
@@ -47,6 +50,7 @@ void QwtPlotRenderer::renderPlot(QwtPlot *plot, QPainter *painter, const QRectF 
             xMin = qMin(xMin, xData[i]);
             xMax = qMax(xMax, xData[i]);
             if (i < yData.size()) {
+                yMin = qMin(yMin, yData[i]);
                 yMax = qMax(yMax, yData[i]);
             }
         }

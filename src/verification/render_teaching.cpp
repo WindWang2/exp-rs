@@ -501,6 +501,27 @@ TeachingView renderTeaching( const VerificationReport &report )
                                     "no node outcomes, so there is no evidence for or against the "
                                     "result." );
         }
+        else if ( status != CheckStatus::Pass )
+        {
+            // A non-passing report with no structural reason: say WHY. The
+            // budget-exceeded roll-up (Indeterminate) used to claim every
+            // expectation was met, contradicting its own verdict.
+            if ( report.budgetUsage.exceeded )
+            {
+                view.reasons.push_back(
+                    "The run exceeded its declared budget, so " +
+                    countText( undecided ) +
+                    " checks were never evaluated; the result is undecided, not a pass." );
+            }
+            else
+            {
+                view.reasons.push_back(
+                    std::string( "The result is " ) + verdictFor( status ) + ": " +
+                    countText( undecided ) + " of " + countText( report.results.size() ) +
+                    " checks could not be decided and " + countText( violated ) +
+                    " failed; no per-check explanation was recorded." );
+            }
+        }
         else
         {
             view.reasons.push_back( "Every declared expectation was met: " +

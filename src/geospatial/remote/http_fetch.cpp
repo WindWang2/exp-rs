@@ -82,9 +82,10 @@ void recordHeader( std::map<std::string, std::string> &headers, const char *head
   while ( !value.empty() && ( value.back() == ' ' || value.back() == '\t' || value.back() == '\r' ) )
     value.pop_back();
   const std::string lower = toLower( name );
-  // First occurrence wins: with duplicate headers the first carries the
-  // origin's declared value in practice, and stability beats cleverness.
-  headers.emplace( lower, value );
+  // LAST occurrence wins: CPLHTTPFetch appends every response's headers (the
+  // redirect hops included) in wire order, so first-wins would report a 3xx
+  // hop's Content-Type/Length instead of the final answer's (#2162).
+  headers.insert_or_assign( lower, value );
 }
 
 bool declaredContentTypeIsJson( const HttpFetchResult &result )
@@ -616,7 +617,8 @@ HttpFetchResult guardedFetchImpl( const std::string &url, const HttpFetchOptions
   for ( int hop = 0;; ++hop )
   {
     if ( offline::enabled() )
-      throw GeoError( ErrorCode::NetworkError, offline::refusalMessage( current ) );
+      throw GeoError( ErrorCode::NetworkError,
+                      offline::refusalMessage( ResourceUri::parse( current ).display() ) );
 
     // Policy sees EVERY hop — including the first, so the predicate is the
     // single source of truth (the caller's own first-hop check, when it has
@@ -629,7 +631,7 @@ HttpFetchResult guardedFetchImpl( const std::string &url, const HttpFetchOptions
       details["hop"] = hop;
       Json::Value chain( Json::arrayValue );
       for ( const std::string &hopUrl : hopChain )
-        chain.append( hopUrl );
+        chain.append( ResourceUri::parse( hopUrl ).display() );
       details["hop_chain"] = chain;
       std::ostringstream message;
       message << "httpFetch: egress policy refused the request";

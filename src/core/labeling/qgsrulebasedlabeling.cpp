@@ -430,7 +430,7 @@ std::tuple< QgsRuleBasedLabeling::Rule::RegisterResult, QList< QgsLabelFeature *
     {
       RegisterResult res;
       QList< QgsLabelFeature * > added;
-      std::tie( res, added ) = rule->registerFeature( feature, context, subProviders, obstacleGeometry );
+      std::tie( res, added ) = rule->registerFeature( feature, context, subProviders, obstacleGeometry, symbol );
       labels.append( added );
       // consider inactive items as "matched" so the else rule will ignore them
       matchedAChild |= ( res == Registered || res == Inactive );

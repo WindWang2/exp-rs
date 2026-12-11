@@ -107,6 +107,12 @@ void PluginExecutionBarrier::close( const std::string &pluginId )
     State &state = mStates[pluginId];
     state.draining = true;
     state.closed = true;
+    // A SUCCESSFUL unload ends this generation's drain: the beginDrain count
+    // must not survive into the next load, or a later unload timeout's
+    // cancelDrain sees a stale drainer and leaves the plugin draining (all
+    // leases refused) forever. A timed-out drain goes through cancelDrain
+    // instead, which decrements its own count.
+    state.drainers = 0;
 }
 
 void PluginExecutionBarrier::open( const std::string &pluginId )
@@ -115,8 +121,15 @@ void PluginExecutionBarrier::open( const std::string &pluginId )
         return;
     std::lock_guard<std::mutex> lock( mMutex );
     State &state = mStates[pluginId];
+    // A reload that races a still-active drain must not clear the refusal:
+    // the old generation's leases may still be executing plugin code. The
+    // successful-unload path zeroes drainers in close(), so a normal reload
+    // is never blocked here.
+    if ( state.drainers > 0 && ( state.draining || state.closed ) )
+        return;
     state.draining = false;
     state.closed = false;
+    state.drainers = 0;
     ++state.generation;
 }
 

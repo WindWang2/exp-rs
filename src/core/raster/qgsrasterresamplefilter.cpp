@@ -224,7 +224,7 @@ QgsRasterBlock *QgsRasterResampleFilter::block( int bandNo, QgsRectangle const &
     {
       // old inefficient interface
       Q_NOWARN_DEPRECATED_PUSH
-      QImage dstImg = QImage( resampleWidth, resampleHeight, QImage::Format_ARGB32_Premultiplied );
+      dstImg = QImage( resampleWidth, resampleHeight, QImage::Format_ARGB32_Premultiplied );
       mZoomedInResampler->resample( img, dstImg );
       Q_NOWARN_DEPRECATED_POP
     }
@@ -241,7 +241,7 @@ QgsRasterBlock *QgsRasterResampleFilter::block( int bandNo, QgsRectangle const &
     {
       // old inefficient interface
       Q_NOWARN_DEPRECATED_PUSH
-      QImage dstImg = QImage( resampleWidth, resampleHeight, QImage::Format_ARGB32_Premultiplied );
+      dstImg = QImage( resampleWidth, resampleHeight, QImage::Format_ARGB32_Premultiplied );
       mZoomedOutResampler->resample( img, dstImg );
       Q_NOWARN_DEPRECATED_POP
     }

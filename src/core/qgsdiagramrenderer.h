@@ -719,14 +719,14 @@ class CORE_EXPORT QgsDiagramInterpolationSettings
   public:
     QSizeF lowerSize;
     QSizeF upperSize;
-    double lowerValue;
-    double upperValue;
+    double lowerValue = 0.0;
+    double upperValue = 0.0;
 
     //! Name of the field for classification
     QString classificationField;
 
     QString classificationAttributeExpression;
-    bool classificationAttributeIsExpression;
+    bool classificationAttributeIsExpression = false;
 };
 
 

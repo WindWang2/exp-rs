@@ -153,6 +153,11 @@ QgsQuantizedMeshTile::QgsQuantizedMeshTile( const QByteArray &data )
     uint8_t extensionId = *reinterpret_cast<const uint8_t *>( stream.read( sizeof( char ) ) );
     uint32_t length = *reinterpret_cast<const uint32_t *>( stream.read( sizeof( uint32_t ) ) );
 
+    // The declared extension length must fit in the remaining payload; a
+    // corrupt length otherwise requests a multi-GB allocation.
+    if ( length > stream.remaining() )
+      break;
+
     if ( extensionId == normalsExtensionId )
     {
       mNormalCoords.reserve( mHeader.vertexCount * 3 );
@@ -174,7 +179,7 @@ QgsQuantizedMeshTile::QgsQuantizedMeshTile( const QByteArray &data )
 void QgsQuantizedMeshTile::removeDegenerateTriangles()
 {
   std::vector<uint32_t> newTriangleIndices;
-  for ( size_t i = 0; i < mTriangleIndices.size(); i += 3 )
+  for ( size_t i = 0; i + 2 < mTriangleIndices.size(); i += 3 )
   {
     uint32_t a = mTriangleIndices[i];
     uint32_t b = mTriangleIndices[i + 1];
@@ -198,9 +203,15 @@ void QgsQuantizedMeshTile::generateNormals()
   mNormalCoords.resize( mVertexCoords.size(), 0.0 );
 
   // Sum up contributing normals from all triangles
-  for ( size_t i = 0; i < mTriangleIndices.size(); i += 3 )
+  for ( size_t i = 0; i + 2 < mTriangleIndices.size(); i += 3 )
   {
     std::array<size_t, 3> vtxIdxs { mTriangleIndices[i], mTriangleIndices[i + 1], mTriangleIndices[i + 2] };
+    // Decoded indices are external data: reject any triangle that points
+    // outside the vertex array instead of writing past mNormalCoords.
+    if ( vtxIdxs[0] * 3 + 2 >= mVertexCoords.size()
+         || vtxIdxs[1] * 3 + 2 >= mVertexCoords.size()
+         || vtxIdxs[2] * 3 + 2 >= mVertexCoords.size() )
+      continue;
     auto a = vertexAsVector( vtxIdxs[0] );
     auto b = vertexAsVector( vtxIdxs[1] );
     auto c = vertexAsVector( vtxIdxs[2] );
@@ -537,7 +548,7 @@ QgsMesh QgsQuantizedMeshTile::toMesh( QgsRectangle tileBounds )
   }
 
   mesh.faces.reserve( mTriangleIndices.size() / 3 );
-  for ( size_t i = 0; i < mTriangleIndices.size(); i += 3 )
+  for ( size_t i = 0; i + 2 < mTriangleIndices.size(); i += 3 )
   {
     mesh.faces.push_back( {
       static_cast<int>( mTriangleIndices[i] ),

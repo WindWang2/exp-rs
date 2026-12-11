@@ -43,6 +43,12 @@ void QgsRunnableProviderCreator::run()
   // should use thread-local profiler
   QgsScopedRuntimeProfile profile( "Create data providers/" + mLayerId, u"projectload"_s );
   mDataProvider.reset( QgsProviderRegistry::instance()->createProvider( mProviderKey, mDataSource, mOptions, mFlags ) );
+  if ( !mDataProvider )
+  {
+    // Background thread: never dereference a null provider.
+    emit providerCreated( false, mLayerId );
+    return;
+  }
   mDataProvider->moveToThread( QObject::thread() );
   emit providerCreated( mDataProvider->isValid(), mLayerId );
 }

@@ -57,6 +57,30 @@ QgsNurbsCurve::QgsNurbsCurve( const QVector<QgsPoint> &controlPoints, int degree
 {
   mWkbType = Qgis::WkbType::NurbsCurve;
 
+  // Callers may omit knots/weights (default arguments). A clamped uniform
+  // knot vector plus unit weights is the standard representation; without it
+  // isValid() fails and evaluate() returns an empty (NaN) point forever.
+  const int controlCount = mControlPoints.size();
+  if ( controlCount > 0 && mDegree >= 1 && mDegree < controlCount )
+  {
+    if ( mKnots.isEmpty() )
+    {
+      const int knotCount = controlCount + mDegree + 1;
+      mKnots.resize( knotCount );
+      for ( int i = 0; i < knotCount; ++i )
+      {
+        if ( i <= mDegree )
+          mKnots[i] = 0.0;
+        else if ( i >= controlCount )
+          mKnots[i] = 1.0;
+        else
+          mKnots[i] = static_cast<double>( i - mDegree ) / static_cast<double>( controlCount - mDegree );
+      }
+    }
+    if ( mWeights.isEmpty() )
+      mWeights.fill( 1.0, controlCount );
+  }
+
   // Update WKB type based on coordinate dimensions
   if ( !mControlPoints.isEmpty() )
   {
@@ -356,7 +380,11 @@ QgsLineString *QgsNurbsCurve::curveToLine( double tolerance, SegmentationToleran
 
   // Determine number of segments based on tolerance (angular approximation)
   // For NURBS curves, we use uniform parameterization as a first approximation
-  const int steps = std::max( 2, static_cast<int>( 2 * M_PI / tolerance ) );
+  // A non-positive tolerance would divide by zero and convert inf to int.
+  if ( !( tolerance > 0.0 ) )
+    tolerance = 0.001;
+  const double rawSteps = 2 * M_PI / tolerance;
+  const int steps = std::max( 2, static_cast<int>( std::min( rawSteps, 100000.0 ) ) );
 
   auto line = new QgsLineString();
   for ( int i = 0; i <= steps; ++i )
@@ -498,9 +526,14 @@ void QgsNurbsCurve::scroll( int firstVertexIndex )
     return;
   }
 
-  // Rotate control points and weights
+  // Rotate control points and weights. The weight vector must cover the
+  // control points; a short/empty list (invalid curve) would form an
+  // out-of-range iterator in std::rotate.
   std::rotate( mControlPoints.begin(), mControlPoints.begin() + firstVertexIndex, mControlPoints.end() );
-  std::rotate( mWeights.begin(), mWeights.begin() + firstVertexIndex, mWeights.end() );
+  if ( mWeights.size() == mControlPoints.size() )
+  {
+    std::rotate( mWeights.begin(), mWeights.begin() + firstVertexIndex, mWeights.end() );
+  }
 
   // Rotate knot vector and adjust values to preserve parameter domain
   if ( !mKnots.isEmpty() && firstVertexIndex < mKnots.size() )

@@ -2984,7 +2984,8 @@ double QgsUnitTypes::fromUnitToUnitFactor( Qgis::AngleUnit fromUnit, Qgis::Angle
         case Qgis::AngleUnit::SecondsOfArc:
           return 3600.0 * 180 / 3200;
         case Qgis::AngleUnit::Turn:
-          return 1.0 / ( 2 * 32000 );
+          // 3200 mils = 180 degrees, so one full turn is 6400 mils.
+          return 1.0 / ( 2 * 3200 );
         case Qgis::AngleUnit::MilliradiansSI:
           return 1000.0 * M_PI / 3200.0;
         case Qgis::AngleUnit::MilNATO:

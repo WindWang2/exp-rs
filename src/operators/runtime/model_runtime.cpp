@@ -1297,11 +1297,18 @@ ModelRuntimePtr ModelRuntimeRegistry::acquire( const ModelInfo &model, const Req
     ModelRuntimeRegistry *registry;
     std::string key;
     std::shared_ptr<InFlightLoad> flight;
+    std::unique_lock<std::mutex> *lock;
     ~FlightGuard()
     {
+      // finishInFlight takes m_mutex. The loader's unique_lock (declared
+      // before this guard, so destroyed AFTER it) may still own the mutex
+      // when an exception unwinds through this destructor — locking again
+      // there self-deadlocks and every same-key waiter hangs forever (#1944).
+      if ( lock != nullptr && lock->owns_lock() )
+        lock->unlock();
       registry->finishInFlight( key, flight, nullptr, "model session load aborted" );
     }
-  } flightGuard{ this, key, flight };
+  } flightGuard{ this, key, flight, &lock };
 
   // Re-resolve the corpse AFTER the wait loop: `cached` was taken before the
   // cv.wait, which releases m_mutex — a concurrent LRU eviction or release()

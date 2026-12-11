@@ -475,20 +475,22 @@ void QgsOgrSourceSelect::computeDataSources( bool interactive )
       return;
     }
 
-    //process path if it is grass
+    //process path if it is grass, without mutating the stored path: a second
+    //call must not append /head again
+    QString vectorPath = mVectorPath;
     if ( cmbDirectoryTypes->currentText() == "Grass Vector"_L1 )
     {
 #ifdef Q_OS_WIN
       //replace backslashes with forward slashes
-      mVectorPath.replace( '\\', '/' );
+      vectorPath.replace( '\\', '/' );
 #endif
-      mVectorPath = mVectorPath + "/head";
+      vectorPath = vectorPath + "/head"_L1;
     }
 
     QVariantMap parts;
     if ( !openOptions.isEmpty() )
       parts.insert( u"openOptions"_s, openOptions );
-    parts.insert( u"path"_s, mVectorPath );
+    parts.insert( u"path"_s, vectorPath );
     mDataSources << QgsProviderRegistry::instance()->encodeUri( u"ogr"_s, parts );
   }
 }

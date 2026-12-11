@@ -138,47 +138,55 @@ bool QgsZipUtils::unzip( const QString &zipFilename, const QString &dir, QString
           return false;
         }
         const std::unique_ptr< char[] > buf( new char[len] );
-        if ( zip_fread( file, buf.get(), len ) != -1 )
+        // zip_fread returns the number of bytes read; a short read leaves the
+        // rest of the buffer uninitialised. Treat anything but the declared
+        // length as a corrupt entry instead of writing heap garbage.
+        const zip_int64_t bytesRead = zip_fread( file, buf.get(), len );
+        if ( bytesRead != static_cast<zip_int64_t>( len ) )
         {
-          const QString fileName( stat.name );
-          if ( fileName.endsWith( "/" ) )
-          {
-            continue;
-          }
-
-          const QFileInfo newFile( QDir( dir ), fileName );
-
-          if ( !QString( QDir::cleanPath( newFile.absolutePath() ) + u"/"_s ).startsWith( QDir( dir ).absolutePath() + u"/"_s ) )
-          {
-            QgsMessageLog::logMessage( QObject::tr( "Skipped file %1 outside of the directory %2" ).arg( newFile.absoluteFilePath(), QDir( dir ).absolutePath() ) );
-            continue;
-          }
-
-          // Create path for a new file if it does not exist.
-          if ( !newFile.absoluteDir().exists() )
-          {
-            if ( !QDir( dir ).mkpath( newFile.absolutePath() ) )
-              QgsMessageLog::logMessage( QObject::tr( "Failed to create a subdirectory %1/%2" ).arg( dir ).arg( fileName ) );
-          }
-
-          QFile outFile( newFile.absoluteFilePath() );
-          if ( !outFile.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
-          {
-            QgsMessageLog::logMessage( QObject::tr( "Could not write to %1" ).arg( newFile.absoluteFilePath() ) );
-          }
-          else
-          {
-            outFile.write( buf.get(), len );
-          }
           zip_fclose( file );
-          files.append( newFile.absoluteFilePath() );
+          QgsMessageLog::logMessage( QObject::tr( "Error reading file: '%1' (expected %2 bytes, got %3)" )
+                                     .arg( zip_strerror( z ) )
+                                     .arg( static_cast<qulonglong>( len ) )
+                                     .arg( bytesRead ) );
+          return false;
+        }
+
+        const QString fileName( stat.name );
+        if ( fileName.endsWith( "/" ) )
+        {
+          // Directory entry: no content written, but its handle must close.
+          zip_fclose( file );
+          continue;
+        }
+
+        const QFileInfo newFile( QDir( dir ), fileName );
+
+        if ( !QString( QDir::cleanPath( newFile.absolutePath() ) + u"/"_s ).startsWith( QDir( dir ).absolutePath() + u"/"_s ) )
+        {
+          QgsMessageLog::logMessage( QObject::tr( "Skipped file %1 outside of the directory %2" ).arg( newFile.absoluteFilePath(), QDir( dir ).absolutePath() ) );
+          zip_fclose( file );
+          continue;
+        }
+
+        // Create path for a new file if it does not exist.
+        if ( !newFile.absoluteDir().exists() )
+        {
+          if ( !QDir( dir ).mkpath( newFile.absolutePath() ) )
+            QgsMessageLog::logMessage( QObject::tr( "Failed to create a subdirectory %1/%2" ).arg( dir ).arg( fileName ) );
+        }
+
+        QFile outFile( newFile.absoluteFilePath() );
+        if ( !outFile.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
+        {
+          QgsMessageLog::logMessage( QObject::tr( "Could not write to %1" ).arg( newFile.absoluteFilePath() ) );
         }
         else
         {
-          zip_fclose( file );
-          QgsMessageLog::logMessage( QObject::tr( "Error reading file: '%1'" ).arg( zip_strerror( z ) ) );
-          return false;
+          outFile.write( buf.get(), len );
         }
+        zip_fclose( file );
+        files.append( newFile.absoluteFilePath() );
       }
     }
     else
@@ -383,7 +391,14 @@ const QStringList QgsZipUtils::files( const QString &zip )
 
       for ( int i = 0; i < count; i++ )
       {
-        zip_stat_index( z, i, 0, &stat );
+        // zip_stat_index does not initialise the struct on failure; reading
+        // stat.name afterwards would read stack garbage.
+        zip_stat_init( &stat );
+        if ( zip_stat_index( z, i, 0, &stat ) != 0 || !stat.name )
+        {
+          QgsMessageLog::logMessage( QObject::tr( "Error reading zip entry %1: '%2'" ).arg( i ).arg( zip_strerror( z ) ) );
+          continue;
+        }
         files << QString( stat.name );
       }
     }

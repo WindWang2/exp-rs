@@ -21,6 +21,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -321,6 +322,41 @@ Json::Value RsApplyMaskOperator::run(const Json::Value& params,
         dtype = GDT_UInt32;
     else if (hasFloat32)
         dtype = GDT_Float32;
+    // A declared NoData value the output dtype cannot represent exactly is a
+    // silent mask failure: GDAL clamps the masked pixel (Byte 0, Int16
+    // -32768) and the declared value never matches. Promote to Float64 — the
+    // one common carrier that represents every integer band exactly — instead
+    // of publishing a product whose NoData declaration is a lie.
+    const auto noDataFitsDtype = []( double value, int dt ) {
+        switch ( dt ) {
+        case GDT_Byte:
+            return std::isfinite( value ) && value >= 0.0 && value <= 255.0
+                   && std::floor( value ) == value;
+        case GDT_UInt16:
+            return std::isfinite( value ) && value >= 0.0 && value <= 65535.0
+                   && std::floor( value ) == value;
+        case GDT_Int16:
+            return std::isfinite( value ) && value >= -32768.0 && value <= 32767.0
+                   && std::floor( value ) == value;
+        case GDT_UInt32:
+            return std::isfinite( value ) && value >= 0.0
+                   && value <= static_cast<double>( std::numeric_limits<uint32_t>::max() )
+                   && std::floor( value ) == value;
+        case GDT_Int32:
+            return std::isfinite( value )
+                   && value >= static_cast<double>( std::numeric_limits<int32_t>::min() )
+                   && value <= static_cast<double>( std::numeric_limits<int32_t>::max() )
+                   && std::floor( value ) == value;
+        default:
+            return true; // float carriers represent these values
+        }
+    };
+    for ( const double nd : outputNoData ) {
+        if ( !noDataFitsDtype( nd, dtype ) ) {
+            dtype = GDT_Float64;
+            break;
+        }
+    }
     const bool nativeDtypePath = (dtype == GDT_Float64 || dtype == GDT_Int32 || dtype == GDT_UInt32);
     std::vector<double> dblBuf;
     std::vector<int32_t> i32Buf;

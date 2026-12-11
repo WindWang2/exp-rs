@@ -154,7 +154,8 @@ void QgsProcessingGuiUtils::addResultLayers( const QVector<ResultLayerDetails> &
     {
       project->addMapLayer( layerDetails.layer );
       QgsLayerTreeLayer *layerTreeLayer = project->layerTreeRoot()->findLayer( layerDetails.layer );
-      configureResultLayerTreeLayer( layerTreeLayer );
+      if ( layerTreeLayer )
+        configureResultLayerTreeLayer( layerTreeLayer );
     }
 
     if ( !haveSetActiveLayer && view )

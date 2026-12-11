@@ -104,6 +104,7 @@ QgsProjectTrustDialog::QgsProjectTrustDialog( QgsProject *project, QWidget *pare
       }
       else
       {
+        mProjectAbsoluteFilePath = project->fileName();
         mProjectAbsolutePath = project->fileName();
         mProjectIsFile = false;
       }

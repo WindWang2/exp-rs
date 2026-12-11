@@ -224,10 +224,16 @@ void QgsDataSourceManagerDialog::removeProviderDialog( const QString &providerNa
   const int pageIdx = mPageProviderNames.indexOf( providerName );
   if ( pageIdx != -1 )
   {
-    ui->mOptionsStackedWidget->removeWidget( ui->mOptionsStackedWidget->widget( pageIdx ) );
+    QWidget *page = ui->mOptionsStackedWidget->widget( pageIdx );
+    ui->mOptionsStackedWidget->removeWidget( page );
+    // removeWidget() only detaches the page; the dialog owns no other
+    // reference to it, so release it here.
+    delete page;
     mPageProviderKeys.removeAt( pageIdx );
     mPageProviderNames.removeAt( pageIdx );
-    ui->mOptionsListWidget->removeItemWidget( ui->mOptionsListWidget->item( pageIdx ) );
+    // removeItemWidget() keeps the row, leaving the list out of sync with the
+    // remaining pages. Take and delete the row instead.
+    delete ui->mOptionsListWidget->takeItem( pageIdx );
   }
 }
 

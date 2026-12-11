@@ -19,6 +19,7 @@
 #include "qgis.h"
 #include "qgsexpression.h"
 #include "qgsexpressioncontextutils.h"
+#include "qgslogger.h"
 #include "qgsmesheditor.h"
 #include "qgsmeshlayer.h"
 #include "qgsproject.h"
@@ -28,7 +29,6 @@
 #include <QString>
 
 using namespace Qt::StringLiterals;
-
 QgsMeshAdvancedEditing::QgsMeshAdvancedEditing() = default;
 
 QgsMeshAdvancedEditing::~QgsMeshAdvancedEditing() = default;
@@ -553,6 +553,11 @@ bool QgsMeshEditRefineFaces::createNewBorderFaces( QgsMeshEditor *meshEditor, co
     }
     catch ( ... )
     {
+      // Triangulation failed mid-way: the p2t points allocated for this face
+      // were skipped by the success-path delete loop.
+      for ( p2t::Point *pt : points )
+        delete pt;
+      QgsDebugError( u"Mesh face triangulation failed while refining border faces"_s );
       return false;
     }
   }

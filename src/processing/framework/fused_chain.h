@@ -48,6 +48,10 @@ struct FusedStage
     /// 1-based bands of the SOURCE raster read for the HEAD stage; ignored
     /// for later stages (their input is the previous stage's output planes).
     std::vector<int> headInputBands;
+    /// Apply the per-band/dataset SICNU_NUMERIC_OFFSET conditioning to the
+    /// head input planes (set by kernels whose unfused operator subtracts
+    /// the declared stored-space offset, e.g. rs:spectral_index).
+    bool headAppliesNumericOffset = false;
     int outputBands = 1;
     /// GDAL output data type of the TAIL stage's raster (GDT_* as int);
     /// float32 for intermediate stages.

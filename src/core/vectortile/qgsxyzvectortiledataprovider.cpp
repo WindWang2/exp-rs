@@ -282,13 +282,13 @@ QString QgsXyzVectorTileDataProviderMetadata::encodeUri( const QVariantMap &part
 
     if ( !parts.contains( urlNameKey ) || !parts.contains( urlKey ) )
       break;
-    QString url = dsUri.param( u"url_%2"_s.arg( i ) );
-    QString urlName = dsUri.param( u"urlName_%2"_s.arg( i ) );
+    const QString url = parts.value( urlKey ).toString();
+    const QString urlName = parts.value( urlNameKey ).toString();
     if ( url.isEmpty() || urlName.isEmpty() )
       break;
 
-    dsUri.setParam( urlNameKey, parts[urlNameKey].toString() );
-    dsUri.setParam( urlKey, parts[urlKey].toString() );
+    dsUri.setParam( urlNameKey, urlName );
+    dsUri.setParam( urlKey, url );
     i++;
   }
 

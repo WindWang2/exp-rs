@@ -55,7 +55,12 @@ QgsOptionsDialogBase::QgsOptionsDialogBase( const QString &settingsKey, QWidget 
 
 QgsOptionsDialogBase::~QgsOptionsDialogBase()
 {
-  if ( mInit )
+  for ( QgsOptionsDialogHighlightWidget *widget : std::as_const( mOwnedSearchWidgets ) )
+    delete widget;
+  mOwnedSearchWidgets.clear();
+  mRegisteredSearchWidgets.clear();
+
+  if ( mInit && mSettings )
   {
     mSettings->setValue( u"/Windows/%1/geometry"_s.arg( mOptsKey ), saveGeometry() );
     mSettings->setValue( u"/Windows/%1/splitState"_s.arg( mOptsKey ), mOptSplitter->saveState() );
@@ -660,6 +665,11 @@ void QgsOptionsDialogBase::searchText( const QString &text )
 
 void QgsOptionsDialogBase::registerTextSearchWidgets()
 {
+  // Entries created by createWidget() have no other owner; release them
+  // before rebuilding the registration list.
+  for ( QgsOptionsDialogHighlightWidget *widget : std::as_const( mOwnedSearchWidgets ) )
+    delete widget;
+  mOwnedSearchWidgets.clear();
   mRegisteredSearchWidgets.clear();
 
   for ( int i = 0; i < mOptStackedWidget->count(); i++ )
@@ -688,6 +698,8 @@ void QgsOptionsDialogBase::registerTextSearchWidgets()
       if ( !shw || !shw->isValid() )
       {
         shw = QgsOptionsDialogHighlightWidget::createWidget( widget );
+        if ( shw )
+          mOwnedSearchWidgets.insert( shw );
       }
       if ( shw && shw->isValid() )
       {

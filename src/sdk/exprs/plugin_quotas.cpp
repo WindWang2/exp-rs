@@ -141,11 +141,18 @@ void PluginQuota::clampTo( const PluginQuota &ceilings )
         workerMemoryBytes = std::min( workerMemoryBytes, ceilings.workerMemoryBytes );
     else if ( ceilings.workerMemoryBytes > 0 )
         workerMemoryBytes = ceilings.workerMemoryBytes;
-    if ( workerCpuRatePercent > 0 )
-        workerCpuRatePercent = ceilings.workerCpuRatePercent > 0
-                                   ? std::min( workerCpuRatePercent, ceilings.workerCpuRatePercent )
-                                   : workerCpuRatePercent;
-    maxChildProcesses = std::min( maxChildProcesses, ceilings.maxChildProcesses );
+    // 0 means "no plugin-level limit", NOT "bypass the host ceiling": a
+    // manifest declaring 0 used to min() to 0 and the enforcement side then
+    // skipped the Job limit entirely. An uncapped plugin inherits the host
+    // ceiling, exactly like workerMemoryBytes above.
+    if ( workerCpuRatePercent == 0 )
+        workerCpuRatePercent = ceilings.workerCpuRatePercent;
+    else if ( ceilings.workerCpuRatePercent > 0 )
+        workerCpuRatePercent = std::min( workerCpuRatePercent, ceilings.workerCpuRatePercent );
+    if ( maxChildProcesses == 0 )
+        maxChildProcesses = ceilings.maxChildProcesses;
+    else if ( ceilings.maxChildProcesses > 0 )
+        maxChildProcesses = std::min( maxChildProcesses, ceilings.maxChildProcesses );
     if ( gpuHint.empty() )
         gpuHint = ceilings.gpuHint;
 }

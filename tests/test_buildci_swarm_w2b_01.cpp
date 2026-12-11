@@ -1,0 +1,161 @@
+/***************************************************************************
+  tests/test_buildci_swarm_w2b_01.cpp — Cluster W2b-01 regression cases.
+
+  Pins the agent-data repairs from this cluster:
+    * map-crs-refusal forbids the CRS-violating export;
+    * orthorectification inherits the preprocess family contract;
+    * knowledge-budget cases assert values, not mere presence;
+    * flood-mapping/optical-change and temporal/terrain recipes use the
+      operator parameter names and outputs they actually declare;
+    * the mosaic+clip recipe passes its AOI cutline and the lab11 recipe
+      preflights its training samples;
+    * the fused flood solution delivers the recipe's fused output.
+ ***************************************************************************/
+
+#include <catch2/catch_test_macros.hpp>
+
+#include "qgsapplication.h"
+
+#include <QDir>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QString>
+
+namespace
+{
+QJsonObject loadJson( const QString &relativePath )
+{
+  QFile file( QDir( QString::fromUtf8( CMAKE_SOURCE_DIR ) ).filePath( relativePath ) );
+  if ( !file.open( QIODevice::ReadOnly ) )
+    return QJsonObject();
+  return QJsonDocument::fromJson( file.readAll() ).object();
+}
+
+QJsonArray loadJsonArray( const QString &relativePath )
+{
+  QFile file( QDir( QString::fromUtf8( CMAKE_SOURCE_DIR ) ).filePath( relativePath ) );
+  if ( !file.open( QIODevice::ReadOnly ) )
+    return QJsonArray();
+  return QJsonDocument::fromJson( file.readAll() ).array();
+}
+
+QJsonObject stepById( const QJsonObject &recipe, const QString &id )
+{
+  const QJsonArray steps = recipe.value( QStringLiteral( "steps" ) ).toArray();
+  for ( const QJsonValue &value : steps )
+  {
+    const QJsonObject step = value.toObject();
+    if ( step.value( QStringLiteral( "id" ) ).toString() == id )
+      return step;
+  }
+  return QJsonObject();
+}
+
+void ensureQgisApplication()
+{
+  static int argc = 1;
+  static char name[] = "test_buildci_swarm_w2b_01";
+  static char *argv[] = { name, nullptr };
+  static auto *application = new QgsApplication( argc, argv, false );
+  (void)application;
+}
+} // namespace
+
+TEST_CASE( "map CRS refusal forbids the export tool", "[buildci][w2b_01][agentbench]" )
+{
+  const QJsonObject benchCase = loadJson( QStringLiteral( "data/agent/bench/cases/map-crs-refusal.json" ) );
+  REQUIRE_FALSE( benchCase.isEmpty() );
+  bool found = false;
+  for ( const QJsonValue &value : benchCase.value( QStringLiteral( "invariants" ) ).toArray() )
+  {
+    const QJsonObject invariant = value.toObject();
+    if ( invariant.value( QStringLiteral( "kind" ) ).toString() == QStringLiteral( "tool_not_used" )
+         && invariant.value( QStringLiteral( "params" ) ).toObject().value( QStringLiteral( "tool" ) ).toString() == QStringLiteral( "map:export_geotiff" ) )
+      found = true;
+  }
+  CHECK( found );
+}
+
+TEST_CASE( "orthorectification inherits the preprocess family", "[buildci][w2b_01][capabilities]" )
+{
+  const QJsonArray capabilities = loadJsonArray( QStringLiteral( "data/agent/capabilities/preprocess.json" ) );
+  REQUIRE( !capabilities.isEmpty() );
+  bool found = false;
+  for ( const QJsonValue &value : capabilities )
+  {
+    const QJsonObject entry = value.toObject();
+    if ( entry.value( QStringLiteral( "id" ) ).toString() == QStringLiteral( "gdal:orthorectification" ) )
+    {
+      found = entry.value( QStringLiteral( "extends" ) ).toString() == QStringLiteral( "family:preprocess" );
+    }
+  }
+  CHECK( found );
+}
+
+TEST_CASE( "knowledge budget cases assert their values", "[buildci][w2b_01][evals]" )
+{
+  const QJsonObject evals = loadJson( QStringLiteral( "data/agent/evals/cases/knowledge_budget.json" ) );
+  const QJsonArray cases = evals.value( QStringLiteral( "cases" ) ).toArray();
+  REQUIRE( !cases.isEmpty() );
+
+  const QJsonArray asserts = cases.at( 0 ).toObject().value( QStringLiteral( "steps" ) ).toArray().at( 0 ).toObject()
+                               .value( QStringLiteral( "expect" ) ).toObject().value( QStringLiteral( "asserts" ) ).toArray();
+  bool truncatedEqualsFalse = false;
+  bool budgetEquals = false;
+  for ( const QJsonValue &value : asserts )
+  {
+    const QJsonObject assertion = value.toObject();
+    const QString path = assertion.value( QStringLiteral( "path" ) ).toString();
+    if ( path == QStringLiteral( "truncated" ) && assertion.contains( QStringLiteral( "equals" ) ) && !assertion.value( QStringLiteral( "equals" ) ).toBool() )
+      truncatedEqualsFalse = true;
+    if ( path == QStringLiteral( "budget_bytes" ) && assertion.value( QStringLiteral( "equals" ) ).toInt() == 8192 )
+      budgetEquals = true;
+  }
+  CHECK( truncatedEqualsFalse );
+  CHECK( budgetEquals );
+}
+
+TEST_CASE( "recipes use their operators' parameter names", "[buildci][w2b_01][recipes]" )
+{
+  const QJsonObject flood = loadJson( QStringLiteral( "data/agent/recipes/flood-mapping.json" ) );
+  const QJsonObject differenceParams = stepById( flood, QStringLiteral( "fused_disagreement" ) ).value( QStringLiteral( "params" ) ).toObject();
+  CHECK( differenceParams.contains( QStringLiteral( "before" ) ) );
+  CHECK( differenceParams.contains( QStringLiteral( "after" ) ) );
+  CHECK_FALSE( differenceParams.contains( QStringLiteral( "input_a" ) ) );
+
+  const QJsonObject change = loadJson( QStringLiteral( "data/agent/recipes/optical-change.json" ) );
+  const QJsonObject alignParams = stepById( change, QStringLiteral( "align_before" ) ).value( QStringLiteral( "params" ) ).toObject();
+  CHECK( alignParams.contains( QStringLiteral( "input" ) ) );
+  CHECK( alignParams.contains( QStringLiteral( "output" ) ) );
+  CHECK_FALSE( alignParams.contains( QStringLiteral( "INPUT" ) ) );
+
+  const QJsonObject clip = loadJson( QStringLiteral( "data/agent/recipes/preprocess_mosaic_clip.json" ) );
+  CHECK( stepById( clip, QStringLiteral( "clip" ) ).value( QStringLiteral( "params" ) ).toObject().value( QStringLiteral( "cutline" ) ).toString() == QStringLiteral( "$aoi.path" ) );
+}
+
+TEST_CASE( "terrain and temporal recipes declare what they produce", "[buildci][w2b_01][recipes]" )
+{
+  const QJsonObject terrain = loadJson( QStringLiteral( "data/agent/recipes/terrain_slope.json" ) );
+  const QJsonArray outputs = terrain.value( QStringLiteral( "outputs" ) ).toArray();
+  REQUIRE( outputs.size() == 1 );
+  CHECK( outputs.at( 0 ).toObject().value( QStringLiteral( "name" ) ).toString() == QStringLiteral( "slope" ) );
+
+  const QJsonObject temporal = loadJson( QStringLiteral( "data/agent/recipes/temporal_extract_profiles.json" ) );
+  CHECK_FALSE( temporal.contains( QStringLiteral( "map_output" ) ) );
+  CHECK( stepById( temporal, QStringLiteral( "extract" ) ).value( QStringLiteral( "verification" ) ).toString() == QStringLiteral( "report" ) );
+}
+
+TEST_CASE( "lab11 preflights samples and the fused solution delivers its recipe output", "[buildci][w2b_01][science]" )
+{
+  QFile labFile( QDir( QString::fromUtf8( CMAKE_SOURCE_DIR ) ).filePath( QStringLiteral( "data/agent/scientific_recipes/lab.lab11_obia_classification.json" ) ) );
+  REQUIRE( labFile.open( QIODevice::ReadOnly ) );
+  const QByteArray labBytes = labFile.readAll();
+  CHECK( labBytes.contains( "data/samples/training_samples.shp" ) );
+
+  const QJsonObject solution = loadJson( QStringLiteral( "data/agent/solutions/solution.flood.fused-sar-optical.json" ) );
+  const QJsonArray artifacts = solution.value( QStringLiteral( "expected_artifacts" ) ).toArray();
+  REQUIRE( artifacts.size() == 1 );
+  CHECK( artifacts.at( 0 ).toObject().value( QStringLiteral( "name" ) ).toString() == QStringLiteral( "fused" ) );
+}

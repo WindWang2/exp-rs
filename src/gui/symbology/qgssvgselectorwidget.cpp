@@ -35,10 +35,14 @@
 #include <QMenu>
 #include <QModelIndex>
 #include <QPixmapCache>
+#include <QSet>
 #include <QSortFilterProxyModel>
 #include <QString>
 #include <QStyle>
 #include <QTime>
+
+#include <algorithm>
+#include <functional>
 
 #include "moc_qgssvgselectorwidget.cpp"
 
@@ -610,12 +614,16 @@ void QgsSvgParametersModel::removeParameters( const QModelIndexList &indexList )
   if ( indexList.isEmpty() )
     return;
 
-  auto mm = std::minmax_element( indexList.constBegin(), indexList.constEnd(), []( const QModelIndex &i1, const QModelIndex &i2 ) { return i1.row() < i2.row(); } );
-
-  beginRemoveRows( QModelIndex(), ( *mm.first ).row(), ( *mm.second ).row() );
+  QSet<int> rowsSet;
   for ( const QModelIndex &index : indexList )
-    mParameters.removeAt( index.row() );
-  endRemoveRows();
+    rowsSet.insert( index.row() );
+  QList<int> rows = rowsSet.values();
+  std::sort( rows.begin(), rows.end(), std::greater<int>() );
+
+  beginResetModel();
+  for ( const int row : rows )
+    mParameters.removeAt( row );
+  endResetModel();
 }
 
 void QgsSvgParametersModel::setLayer( QgsVectorLayer *layer )
@@ -718,7 +726,7 @@ void QgsSvgParametersModel::addParameter()
   while ( currentNames.contains( u"param%1"_s.arg( i ) ) )
     i++;
   mParameters.append( Parameter( u"param%1"_s.arg( i ), QgsProperty() ) );
-  endResetModel();
+  endInsertRows();
 }
 
 

@@ -771,8 +771,11 @@ QgsPalLayerSettings QgsLabelingGui::layerSettings()
   if ( !callout )
     callout.reset( QgsApplication::calloutRegistry()->createCallout( calloutType ) );
 
-  callout->setEnabled( mCalloutsDrawCheckBox->isChecked() );
-  lyr.setCallout( callout.release() );
+  if ( callout )
+  {
+    callout->setEnabled( mCalloutsDrawCheckBox->isChecked() );
+    lyr.setCallout( callout.release() );
+  }
 
   return lyr;
 }

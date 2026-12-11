@@ -4,17 +4,75 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include "platform/durable_sidecar.h"
+#include "processing/algorithms/feature_matcher.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
 #include <limits>
+#include <map>
 #include <numeric>
+#include <optional>
+#include <utility>
 
 namespace sicnu::registration {
 
 namespace {
 // Rayleigh 90% quantile factor for bivariate normal errors: sqrt(-2 ln 0.1).
 constexpr double kCe90NormalFactor = 2.1460183666010975;
+constexpr double kHomographyEps = 1e-9;
+
+/// Least-squares-ish homography over the INLIER correspondences. The matcher
+/// already fitted H on the full set; re-fitting on its inliers yields the
+/// signed residual vectors (H·src − dst) the mean-residual/vector-field
+/// products need. There is no homography on fewer than four inliers.
+std::optional<std::array<double, 9>>
+fitInlierHomography( const std::vector<RegistrationPoint> &points )
+{
+    std::vector<std::pair<double, double>> src;
+    std::vector<std::pair<double, double>> dst;
+    for ( const auto &p : points )
+    {
+        if ( !p.inlier )
+            continue;
+        src.emplace_back( p.srcX, p.srcY );
+        dst.emplace_back( p.dstX, p.dstY );
+    }
+    if ( src.size() < 4 )
+        return std::nullopt;
+    const auto fit = rs::algorithms::FeatureMatcher::estimateHomographyRansac(
+        src, dst, 3.0, 2000, 0.99 );
+    // Degenerate geometry keeps the identity fallback with an all-false mask;
+    // reporting (src − dst) as a "residual" would fabricate a huge vector.
+    int supported = 0;
+    for (const bool inlier : fit.second) {
+        if (inlier)
+            ++supported;
+    }
+    if (supported < 4)
+        return std::nullopt;
+    for (const double coefficient : fit.first) {
+        if (!std::isfinite(coefficient))
+            return std::nullopt;
+    }
+    return fit.first;
+}
+
+/// Signed post-fit residual for one inlier, in destination pixels. False when
+/// the projection is degenerate or non-finite (no vector may be claimed).
+bool signedResidual( const std::array<double, 9> &h, const RegistrationPoint &p, double &ex,
+                     double &ey )
+{
+    const double w = h[6] * p.srcX + h[7] * p.srcY + h[8];
+    if ( std::abs( w ) < kHomographyEps )
+        return false;
+    const double hx = ( h[0] * p.srcX + h[1] * p.srcY + h[2] ) / w;
+    const double hy = ( h[3] * p.srcX + h[4] * p.srcY + h[5] ) / w;
+    ex = hx - p.dstX;
+    ey = hy - p.dstY;
+    return std::isfinite( ex ) && std::isfinite( ey );
+}
 } // namespace
 
 RegistrationQualityReport RegistrationQuality::evaluate(const std::vector<RegistrationPoint>& points,
@@ -26,7 +84,7 @@ RegistrationQualityReport RegistrationQuality::evaluate(const std::vector<Regist
     rep.coverageRatio = coverageRatio;
 
     std::vector<double> radial;
-    double sumX = 0.0, sumY = 0.0, sqAcc = 0.0;
+    double sqAcc = 0.0;
     for (const auto& p : points) {
         if (!p.inlier)
             continue;
@@ -42,33 +100,28 @@ RegistrationQualityReport RegistrationQuality::evaluate(const std::vector<Regist
     }
     rep.rmse = std::sqrt(sqAcc / static_cast<double>(rep.inlierCount));
 
-    // Mean residual vector needs signed components; RegistrationPoint carries
-    // only magnitudes, so recompute from the homography-free definition:
-    // callers store residual as magnitude; direction recovery uses dst-src
-    // minus the robust median shift (the "internal" residual direction).
+    // Mean residual vector is the mean of the SIGNED post-fit residuals
+    // (H·src − dst), from a homography re-fitted on the inliers. The old
+    // displacement-minus-median-shift proxy reported the rotation/scale trend
+    // itself as a "regional bias" even for a perfect fit.
     {
-        std::vector<double> ox, oy;
-        for (const auto& p : points) {
-            if (!p.inlier)
-                continue;
-            ox.push_back(p.dstX - p.srcX);
-            oy.push_back(p.dstY - p.srcY);
-        }
-        auto med = [](std::vector<double> v) {
-            const std::size_t mid = v.size() / 2;
-            std::nth_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(mid), v.end());
-            return v.empty() ? 0.0 : v[mid];
-        };
-        const double mx = med(ox), my = med(oy);
+        const auto h = fitInlierHomography(points);
         double sx = 0.0, sy = 0.0;
-        for (const auto& p : points) {
-            if (!p.inlier)
-                continue;
-            sx += (p.dstX - p.srcX) - mx;
-            sy += (p.dstY - p.srcY) - my;
+        int counted = 0;
+        if (h) {
+            for (const auto& p : points) {
+                if (!p.inlier)
+                    continue;
+                double ex = 0.0, ey = 0.0;
+                if (!signedResidual(*h, p, ex, ey))
+                    continue;
+                sx += ex;
+                sy += ey;
+                ++counted;
+            }
         }
-        rep.meanResidualX = sx / rep.inlierCount;
-        rep.meanResidualY = sy / rep.inlierCount;
+        rep.meanResidualX = counted > 0 ? sx / counted : 0.0;
+        rep.meanResidualY = counted > 0 ? sy / counted : 0.0;
     }
 
     std::sort(radial.begin(), radial.end());
@@ -92,6 +145,19 @@ RegistrationQualityReport RegistrationQuality::evaluate(const std::vector<Regist
     const double supportRadius = std::max(1e-9, options.supportRadiusFraction * diag);
     const double residualScale = std::max(rep.rmse, 1e-6);
     rep.localConfidence.resize(points.size(), 0.0);
+    // Bucket the inliers into supportRadius-sized cells: a neighbour can only
+    // fall inside the radius from one of the 3x3 cells around the query cell,
+    // so support is O(n) instead of O(n²) at the 4000-match cap.
+    const auto cellFor = [supportRadius](double x, double y) {
+        return std::make_pair(
+            static_cast<std::int64_t>(std::floor(x / supportRadius)),
+            static_cast<std::int64_t>(std::floor(y / supportRadius)));
+    };
+    std::map<std::pair<std::int64_t, std::int64_t>, std::vector<std::size_t>> supportCells;
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        if (points[i].inlier)
+            supportCells[cellFor(points[i].srcX, points[i].srcY)].push_back(i);
+    }
     for (std::size_t i = 0; i < points.size(); ++i) {
         const auto& p = points[i];
         if (!p.inlier) {
@@ -99,11 +165,18 @@ RegistrationQualityReport RegistrationQuality::evaluate(const std::vector<Regist
             continue;
         }
         int support = 0;
-        for (const auto& q : points) {
-            if (!q.inlier)
-                continue;
-            if (std::hypot(q.srcX - p.srcX, q.srcY - p.srcY) <= supportRadius)
-                ++support;
+        const auto cell = cellFor(p.srcX, p.srcY);
+        for (std::int64_t dx = -1; dx <= 1; ++dx) {
+            for (std::int64_t dy = -1; dy <= 1; ++dy) {
+                const auto it = supportCells.find({cell.first + dx, cell.second + dy});
+                if (it == supportCells.end())
+                    continue;
+                for (const std::size_t index : it->second) {
+                    const auto& q = points[index];
+                    if (std::hypot(q.srcX - p.srcX, q.srcY - p.srcY) <= supportRadius)
+                        ++support;
+                }
+            }
         }
         support = std::max(0, support - 1); // exclude self
         const double supportFactor =
@@ -141,35 +214,28 @@ ResidualVectorField RegistrationQuality::residualField(const std::vector<Registr
     field.cellHeight = std::max(1e-9, imageHeight / field.grid);
     field.cells.assign(static_cast<std::size_t>(field.grid) * field.grid, {});
 
-    // First pass: median shift (robust reference), then per-cell signed means.
-    std::vector<double> ox, oy;
-    for (const auto& p : points) {
-        if (!p.inlier)
-            continue;
-        ox.push_back(p.dstX - p.srcX);
-        oy.push_back(p.dstY - p.srcY);
-    }
-    if (ox.empty())
-        return field;
-    auto med = [](std::vector<double> v) {
-        const std::size_t mid = v.size() / 2;
-        std::nth_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(mid), v.end());
-        return v[mid];
-    };
-    const double mx = med(ox), my = med(oy);
+    // Per-cell means of the SIGNED post-fit residuals (H·src − dst) from a
+    // homography re-fitted on the inliers. The old displacement-minus-median
+    // shift field showed the rotation/scale trend as a regional bias.
+    const auto h = fitInlierHomography(points);
+    if (!h)
+        return field; // fewer than four inliers: no vector claim exists
 
     std::vector<double> sumX(field.cells.size(), 0.0), sumY(field.cells.size(), 0.0);
     std::vector<int> counts(field.cells.size(), 0);
     for (const auto& p : points) {
         if (!p.inlier)
             continue;
+        double ex = 0.0, ey = 0.0;
+        if (!signedResidual(*h, p, ex, ey))
+            continue;
         int gx = static_cast<int>(p.srcX / field.cellWidth);
         int gy = static_cast<int>(p.srcY / field.cellHeight);
         gx = std::max(0, std::min(field.grid - 1, gx));
         gy = std::max(0, std::min(field.grid - 1, gy));
         const auto idx = static_cast<std::size_t>(gy) * field.grid + gx;
-        sumX[idx] += (p.dstX - p.srcX) - mx;
-        sumY[idx] += (p.dstY - p.srcY) - my;
+        sumX[idx] += ex;
+        sumY[idx] += ey;
         ++counts[idx];
     }
     for (std::size_t i = 0; i < field.cells.size(); ++i) {

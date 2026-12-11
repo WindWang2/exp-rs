@@ -270,8 +270,12 @@ std::unique_ptr< QgsCurve > QgsArcGisRestUtils::convertCompoundCurve( const QVar
       }
 
       // If the previous curve had less than two points, remove it
-      if ( compoundCurve->curveAt( compoundCurve->nCurves() - 1 )->nCoordinates() < 2 )
-        compoundCurve->removeCurve( compoundCurve->nCurves() - 1 );
+      if ( compoundCurve->nCurves() > 0 )
+      {
+        const QgsCurve *previousCurve = compoundCurve->curveAt( compoundCurve->nCurves() - 1 );
+        if ( previousCurve && previousCurve->nCoordinates() < 2 )
+          compoundCurve->removeCurve( compoundCurve->nCurves() - 1 );
+      }
 
       const QgsPoint endPointCircularString = circularString->endPoint();
       compoundCurve->addCurve( circularString.release() );
@@ -465,8 +469,8 @@ std::unique_ptr< QgsMultiSurface > QgsArcGisRestUtils::convertGeometryPolygon( c
   QVariantList ringsList;
   if ( geometryData[u"rings"_s].isValid() )
     ringsList = geometryData[u"rings"_s].toList();
-  else if ( geometryData[u"ringPaths"_s].isValid() )
-    ringsList = geometryData[u"ringPaths"_s].toList();
+  else if ( geometryData[u"curveRings"_s].isValid() )
+    ringsList = geometryData[u"curveRings"_s].toList();
   if ( ringsList.isEmpty() )
     return nullptr;
 
@@ -1835,7 +1839,12 @@ QVariantMap QgsArcGisRestUtils::multiPolygonToJson( const QgsMultiPolygon *multi
   for ( int i = 0; i < size; ++i )
   {
     const QgsPolygon *polygon = multiPolygon->polygonN( i );
-    rings.append( polygonToJsonRings( polygon ) );
+    // ArcGIS "rings" is the flat list of every ring of every part; nesting
+    // one polygon's ring list per part produced an asymmetric structure that
+    // convertGeometryPolygon re-parsed as a single bogus ring.
+    const QVariantList polygonRings = polygonToJsonRings( polygon );
+    for ( const QVariant &ring : polygonRings )
+      rings << ring;
   }
 
   data[u"rings"_s] = rings;

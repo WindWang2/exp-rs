@@ -87,7 +87,7 @@ QList<double> QgsClassificationJenks::calculateBreaks( double &minimum, double &
     // is larger. This will produce a more representative sample for very large
     // layers, but could end up being computationally intensive...
 
-    sample.resize( std::max( mMaximumSize, static_cast<int>( values.size() ) / 10 ) );
+    sample.resize( std::max( 2, std::max( mMaximumSize, static_cast<int>( values.size() ) / 10 ) ) );
 
     QgsDebugMsgLevel( u"natural breaks (jenks) sample size: %1"_s.arg( sample.size() ), 2 );
     QgsDebugMsgLevel( u"values:%1"_s.arg( values.size() ), 2 );
@@ -106,12 +106,22 @@ QList<double> QgsClassificationJenks::calculateBreaks( double &minimum, double &
     // and those are already in the sample as items 0 and 1
     for ( int i = 1; i < sorted.size() - 2; i++ )
     {
-      if ( ( i * ( mMaximumSize - 2 ) / ( sorted.size() - 2 ) ) > j )
+      // 64-bit product: i * (mMaximumSize - 2) overflows int for very large
+      // layers.
+      if ( ( static_cast<qint64>( i ) * ( mMaximumSize - 2 ) / ( sorted.size() - 2 ) ) > j )
       {
         j++;
         sample[j + 2] = sorted[i];
       }
     }
+
+    // The target capacity may exceed the number of values the strided loop
+    // actually writes (10% sample > maximumSize). The unwritten tail is
+    // default-initialised 0.0 and used to be mixed into the breaks as fake
+    // zero observations.
+    const int filled = j + 3;
+    if ( filled < sample.size() )
+      sample.resize( filled );
   }
   else
   {

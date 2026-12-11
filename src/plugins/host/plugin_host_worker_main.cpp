@@ -496,12 +496,6 @@ public:
         // Same deliberate serialization as infer(): factory/registration and
         // inference share one mutex ON PURPOSE (see the contract there).
         std::lock_guard<std::mutex> lock( mMutex );
-        if ( mRuntimes.count( framework ) )
-        {
-            result["backendName"] = mRuntimes[ framework ]->backendName();
-            result["deviceName"] = mRuntimes[ framework ]->deviceName();
-            return true; // idempotent re-load for the same framework
-        }
         // Peer-controlled request fields: type-check BEFORE any cast. The
         // kLoadModel caller has no try/catch, so a Json::LogicError thrown
         // by asString()/asBool() would escape to ExecutionPool::workerLoop,
@@ -526,6 +520,21 @@ public:
             error.message = "model request artifactPath must be a string";
             return false;
         }
+        // A framework alone is NOT a model identity: the same plugin may host
+        // several models of one framework, and a framework-keyed cache used
+        // to hand the second load the first model and infer from it forever.
+        // The cache key is (framework, modelName, artifactPath); the key is
+        // returned as the session handle every infer must carry.
+        const std::string sessionId =
+            framework + "\n" + modelRequest.modelName + "\n" + modelRequest.artifactPath;
+        const auto existing = mRuntimes.find( sessionId );
+        if ( existing != mRuntimes.end() )
+        {
+            result["backendName"] = existing->second.runtime->backendName();
+            result["deviceName"] = existing->second.runtime->deviceName();
+            result["modelSessionId"] = sessionId;
+            return true; // idempotent re-load for the same model
+        }
         modelRequest.manifest = requestJson["manifest"];
         const Json::Value &gpuValue = requestJson.get( "gpuRequested", Json::Value() );
         if ( !gpuValue.isNull() && !gpuValue.isBool() )
@@ -545,11 +554,13 @@ public:
         }
         result["backendName"] = runtime->backendName();
         result["deviceName"] = runtime->deviceName();
-        mRuntimes[ framework ] = std::move( runtime );
+        result["modelSessionId"] = sessionId;
+        mRuntimes[sessionId] = Entry{ framework, std::move( runtime ) };
         return true;
     }
 
-    PluginInferenceResultV1 infer( const std::string &framework, const PluginTensorV1 &input,
+    PluginInferenceResultV1 infer( const std::string &framework, const std::string &sessionId,
+                                   const PluginTensorV1 &input,
                                    const std::string &outputTensorName )
     {
         // Intentionally serializes all inference: IPluginModelRuntimeV1 has
@@ -557,20 +568,59 @@ public:
         // backends is unsafe until a per-model thread-safety capability is
         // negotiated. Relax only with an explicit contract + tests.
         std::lock_guard<std::mutex> lock( mMutex );
-        auto it = mRuntimes.find( framework );
-        if ( it == mRuntimes.end() )
+        if ( !sessionId.empty() )
+        {
+            const auto it = mRuntimes.find( sessionId );
+            if ( it == mRuntimes.end() )
+            {
+                PluginInferenceResultV1 failed;
+                failed.error = "model session is not loaded (E4003): " + sessionId;
+                return failed;
+            }
+            if ( it->second.framework != framework )
+            {
+                PluginInferenceResultV1 failed;
+                failed.error = "model session belongs to framework '" + it->second.framework
+                               + "', not '" + framework + "' (E6002)";
+                return failed;
+            }
+            return it->second.runtime->infer( input, outputTensorName );
+        }
+        // Legacy protocol-1.0 infer (no handle): only unambiguous when the
+        // framework hosts exactly one model.
+        const PluginModelRuntimePtrV1 *only = nullptr;
+        for ( const auto &[key, entry] : mRuntimes )
+        {
+            (void) key;
+            if ( entry.framework != framework )
+                continue;
+            if ( only )
+            {
+                PluginInferenceResultV1 failed;
+                failed.error = "framework '" + framework
+                               + "' hosts several models; modelSessionId is required (E6002)";
+                return failed;
+            }
+            only = &entry.runtime;
+        }
+        if ( !only )
         {
             PluginInferenceResultV1 failed;
             failed.error = "model runtime is not loaded (E4003): " + framework;
             return failed;
         }
-        return it->second->infer( input, outputTensorName );
+        return ( *only )->infer( input, outputTensorName );
     }
 
 private:
     ModelRuntimeCache() = default;
+    struct Entry
+    {
+        std::string framework;
+        PluginModelRuntimePtrV1 runtime;
+    };
     std::mutex mMutex;
-    std::map<std::string, PluginModelRuntimePtrV1> mRuntimes;
+    std::map<std::string, Entry> mRuntimes;
 };
 
 PluginTensorV1 parseTensor( const Json::Value &json )
@@ -906,9 +956,19 @@ void executeModelRuntime( IpcChannel &channel, long long requestId, WorkerSink &
     PluginInferenceResultV1 result;
     try
     {
+        std::string modelSessionId;
+        const Json::Value &sessionValue = params.get( "modelSessionId", Json::Value() );
+        if ( !sessionValue.isNull() && !sessionValue.isString() )
+        {
+            channel.sendError( requestId,
+                               { "E6002", "modelSessionId must be a string" } );
+            return;
+        }
+        modelSessionId = sessionValue.asString();
         PluginTensorV1 input = parseTensor( params["input"] );
         const std::string outputTensorName = params.get( "outputTensorName", "" ).asString();
-        result = ModelRuntimeCache::instance().infer( framework, input, outputTensorName );
+        result = ModelRuntimeCache::instance().infer( framework, modelSessionId, input,
+                                                      outputTensorName );
     }
     catch ( const std::exception &exception )
     {
@@ -1030,6 +1090,17 @@ int main( int argc, char **argv )
             if ( channel.isOpen() )
                 continue;
             break;
+        }
+
+        // Totality gate for the peer-controlled payload ROOT: every handler
+        // below indexes params (operator[]/get()) and jsoncpp asserts on a
+        // non-object, non-null value. Refuse typed here instead of letting a
+        // Json::LogicError escape main(), which catches nothing. Null stays
+        // legal (a parameterless request), matching jsoncpp's find() domain.
+        if ( !request.params.isNull() && !request.params.isObject() )
+        {
+            channel.sendError( request.id, { "E6002", "request params must be an object" } );
+            continue;
         }
 
         // ---- lifecycle requests: main thread only -------------------------

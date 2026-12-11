@@ -2,7 +2,7 @@
   "schema_version": "1.0",
   "kind": "harness_recipe",
   "recipe_id": "harness.qa_scene_report",
-  "title": "Scene QA / coverage report",
+  "title": "Scene QA mask + masked reflectance",
   "intent": "qa",
   "family": "qa",
   "modality": "optical",
@@ -11,7 +11,7 @@
     "landsat-8",
     "landsat-9"
   ],
-  "description": "QA mask statistics + coverage summary for acquisition reports (report artifact, no map).",
+  "description": "QA mask + masked reflectance product for downstream analysis.",
   "slots": [
     {
       "name": "primary",

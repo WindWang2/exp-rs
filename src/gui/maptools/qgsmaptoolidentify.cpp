@@ -735,7 +735,17 @@ bool QgsMapToolIdentify::identifyVectorLayer( QList<QgsMapToolIdentify::Identify
     featureList,
     filter ? renderer.get() : nullptr,
     commonDerivedAttributes,
-    [point, layer, this]( const QgsFeature &feature ) -> QMap<QString, QString> { return featureDerivedAttributes( feature, layer, toLayerCoordinates( layer, point ) ); },
+    [point, layer, this]( const QgsFeature &feature ) -> QMap<QString, QString> {
+      try
+      {
+        return featureDerivedAttributes( feature, layer, toLayerCoordinates( layer, point ) );
+      }
+      catch ( QgsCsException &e )
+      {
+        QgsDebugError( u"Caught CRS exception %1"_s.arg( e.what() ) );
+        return QMap<QString, QString>();
+      }
+    },
     context
   );
 

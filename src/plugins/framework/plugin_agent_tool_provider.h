@@ -40,7 +40,11 @@ public:
         const std::string &name ) const override;
 
     /// Executor store shared by all providers (filled by the sink).
-    static void registerExecutor( const std::string &pluginId, const std::string &toolId,
+    /// First registration wins for a tool id: a later plugin may not replace
+    /// another plugin's executor. Returns false when the id is already owned
+    /// by a DIFFERENT plugin (the caller may surface the refusal); a plugin
+    /// re-registering its own tool replaces its previous executor.
+    static bool registerExecutor( const std::string &pluginId, const std::string &toolId,
                                   std::shared_ptr<exprs::IPluginAgentToolV1> tool );
     static void unregisterPluginExecutors( const std::string &pluginId );
     /// Executes a plugin tool; returns nullopt-style failure JSON when the

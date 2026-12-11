@@ -864,9 +864,13 @@ QVector< QgsCptCityDataItem * > QgsCptCityCollectionItem::childrenRamps( bool re
   {
     QgsDebugError( u"item %1 is invalid, will be deleted"_s.arg( deleteItem->path() ) );
     const int i = mChildren.indexOf( deleteItem );
+    // Only delete items this collection owns. If another parent already took
+    // the item out of our list, deleting it here was a double free.
     if ( i != -1 )
+    {
       mChildren.remove( i );
-    delete deleteItem;
+      delete deleteItem;
+    }
   }
 
   return rampItems;

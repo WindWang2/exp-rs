@@ -572,10 +572,22 @@ FabricIntent fabricIntentFromJson( const Json::Value &json )
     intent.sceneBudget = json.get( "sceneBudget", 64 ).asInt();
     intent.executionBudgetBytes = static_cast<std::uint64_t>( json.get( "executionBudgetBytes", 268435456.0 ).asUInt64() );
 
+    const auto appendBbox = [ &intent ]( const Json::Value &value, const char *field ) {
+        if ( !value.isArray() || ( value.size() != 4 && value.size() != 6 ) )
+            throw GeoError( ErrorCode::InvalidArgument,
+                            std::string( "query." ) + field +
+                              " must be an array of 4 or 6 numbers" );
+        for ( const Json::Value &number : value )
+        {
+            if ( !number.isNumeric() )
+                throw GeoError( ErrorCode::InvalidArgument,
+                                std::string( "query." ) + field + " entries must be numbers" );
+            intent.query.bbox.push_back( number.asDouble() );
+        }
+    };
     const Json::Value &bounds = json["bounds"];
-    if ( bounds.isArray() && ( bounds.size() == 4 || bounds.size() == 6 ) )
-        for ( const Json::Value &value : bounds )
-            intent.query.bbox.push_back( value.asDouble() );
+    if ( !bounds.isNull() )
+        appendBbox( bounds, "bounds" );
     // Nested query{} is authoritative; TOP-LEVEL shorthand fields (the
     // flat operator/CLI shape) fill anything the nested object left unset.
     const Json::Value &queryJson = json["query"];
@@ -586,40 +598,59 @@ FabricIntent fabricIntentFromJson( const Json::Value &json )
         // the bounds already applied; a flat document's top-level "bbox"
         // still replaces them.
         const bool nestedObject = queryJson.isObject();
-        const bool nestedBbox = nestedObject && queryJson["bbox"].isArray();
-        if ( nestedBbox )
+        const Json::Value nestedBboxValue =
+          nestedObject ? queryJson["bbox"] : Json::Value();
+        if ( !nestedBboxValue.isNull() )
         {
+            // A present-but-wrong-shaped bbox is a caller contract
+            // violation, never "no filter" (#2162).
             intent.query.bbox.clear();
-            for ( const Json::Value &value : queryJson["bbox"] )
-                intent.query.bbox.push_back( value.asDouble() );
+            appendBbox( nestedBboxValue, "bbox" );
         }
-        else if ( !nestedObject && json["bbox"].isArray() )
+        else if ( !nestedObject )
         {
-            intent.query.bbox.clear();
-            for ( const Json::Value &value : json["bbox"] )
-                intent.query.bbox.push_back( value.asDouble() );
+            const Json::Value &flatBbox = json["bbox"];
+            if ( !flatBbox.isNull() )
+            {
+                intent.query.bbox.clear();
+                appendBbox( flatBbox, "bbox" );
+            }
         }
         const auto pick = [ & ]( const char *field ) -> Json::Value {
             if ( queryJson.isObject() && queryJson.isMember( field ) )
                 return queryJson[field];
             return json[field];
         };
+        // A present-but-wrong-typed array field is a typed refusal: the
+        // old range-for fallback silently produced NO filter (#2162).
+        const auto appendStringArray = [ & ]( const char *field,
+                                              std::vector<std::string> &target ) {
+            const Json::Value *array = nullptr;
+            if ( queryJson.isObject() && queryJson.isMember( field ) &&
+                 !queryJson[field].isNull() )
+                array = &queryJson[field];
+            else if ( json.isMember( field ) && !json[field].isNull() )
+                array = &json[field];
+            if ( array == nullptr )
+                return;
+            if ( !array->isArray() )
+                throw GeoError( ErrorCode::InvalidArgument,
+                                std::string( "query." ) + field + " must be an array" );
+            for ( const Json::Value &value : *array )
+            {
+                if ( !value.isString() )
+                    throw GeoError( ErrorCode::InvalidArgument,
+                                    std::string( "query." ) + field +
+                                      " entries must be strings" );
+                target.push_back( value.asString() );
+            }
+        };
         if ( !pick( "temporalStartUtc" ).isNull() )
             intent.query.temporalStartUtc = pick( "temporalStartUtc" ).asString();
         if ( !pick( "temporalEndUtc" ).isNull() )
             intent.query.temporalEndUtc = pick( "temporalEndUtc" ).asString();
-        if ( queryJson["collections"].isArray() )
-            for ( const Json::Value &value : queryJson["collections"] )
-                intent.query.collections.push_back( value.asString() );
-        else
-            for ( const Json::Value &value : json["collections"] )
-                intent.query.collections.push_back( value.asString() );
-        if ( queryJson["ids"].isArray() )
-            for ( const Json::Value &value : queryJson["ids"] )
-                intent.query.ids.push_back( value.asString() );
-        else
-            for ( const Json::Value &value : json["ids"] )
-                intent.query.ids.push_back( value.asString() );
+        appendStringArray( "collections", intent.query.collections );
+        appendStringArray( "ids", intent.query.ids );
         if ( !pick( "cloudCoverMax" ).isNull() )
         {
             intent.query.hasCloudCoverMax = true;
@@ -627,12 +658,7 @@ FabricIntent fabricIntentFromJson( const Json::Value &json )
         }
         if ( !pick( "platform" ).isNull() )
             intent.query.platformEquals = pick( "platform" ).asString();
-        if ( queryJson["sensors"].isArray() )
-            for ( const Json::Value &value : queryJson["sensors"] )
-                intent.query.sensorInstruments.push_back( value.asString() );
-        else
-            for ( const Json::Value &value : json["sensors"] )
-                intent.query.sensorInstruments.push_back( value.asString() );
+        appendStringArray( "sensors", intent.query.sensorInstruments );
         if ( !pick( "assetRole" ).isNull() )
             intent.query.assetRole = pick( "assetRole" ).asString();
         if ( !pick( "mediaType" ).isNull() )
@@ -644,6 +670,8 @@ FabricIntent fabricIntentFromJson( const Json::Value &json )
     }
 
     const Json::Value &gridJson = json["grid"];
+    if ( !gridJson.isNull() && !gridJson.isObject() )
+        throw GeoError( ErrorCode::InvalidArgument, "grid must be an object" );
     if ( gridJson.isObject() && gridJson.isMember( "crs" ) )
     {
         intent.grid.explicitGrid = true;
@@ -662,6 +690,8 @@ FabricIntent fabricIntentFromJson( const Json::Value &json )
     }
 
     const Json::Value &shapeJson = json["chunkShape"];
+    if ( !shapeJson.isNull() && !shapeJson.isObject() )
+        throw GeoError( ErrorCode::InvalidArgument, "chunkShape must be an object" );
     if ( shapeJson.isObject() )
     {
         intent.chunkShape.time = shapeJson.get( "time", 1 ).asInt64();
@@ -676,21 +706,42 @@ FabricIntent fabricIntentFromJson( const Json::Value &json )
     }
 
     const Json::Value &sliceJson = json["slice"];
+    if ( !sliceJson.isNull() && !sliceJson.isObject() )
+        throw GeoError( ErrorCode::InvalidArgument, "slice must be an object" );
     if ( sliceJson.isObject() )
     {
         intent.slice.timeStartUtc = sliceJson.get( "timeStartUtc", "" ).asString();
         intent.slice.timeEndUtc = sliceJson.get( "timeEndUtc", "" ).asString();
         const Json::Value &extent = sliceJson["extent"];
-        if ( extent.isArray() && extent.size() == 4 )
+        if ( !extent.isNull() )
         {
+            if ( !extent.isArray() || extent.size() != 4 )
+                throw GeoError( ErrorCode::InvalidArgument,
+                                "slice.extent must be an array of 4 numbers" );
+            for ( const Json::Value &number : extent )
+                if ( !number.isNumeric() )
+                    throw GeoError( ErrorCode::InvalidArgument,
+                                    "slice.extent entries must be numbers" );
             intent.slice.hasSpatialSlice = true;
             intent.slice.minX = extent[0].asDouble();
             intent.slice.minY = extent[1].asDouble();
             intent.slice.maxX = extent[2].asDouble();
             intent.slice.maxY = extent[3].asDouble();
         }
-        for ( const Json::Value &role : sliceJson["bandRoles"] )
-            intent.slice.bandRoles.push_back( role.asString() );
+        const Json::Value &bandRoles = sliceJson["bandRoles"];
+        if ( !bandRoles.isNull() )
+        {
+            if ( !bandRoles.isArray() )
+                throw GeoError( ErrorCode::InvalidArgument,
+                                "slice.bandRoles must be an array of strings" );
+            for ( const Json::Value &role : bandRoles )
+            {
+                if ( !role.isString() )
+                    throw GeoError( ErrorCode::InvalidArgument,
+                                    "slice.bandRoles entries must be strings" );
+                intent.slice.bandRoles.push_back( role.asString() );
+            }
+        }
         // 11.0: explicit named-dimension ranges — "dimensionRanges":
         // {"band": [begin,end], "level": [begin,end]} (half-open).
         const Json::Value &ranges = sliceJson["dimensionRanges"];
@@ -708,6 +759,8 @@ FabricIntent fabricIntentFromJson( const Json::Value &json )
 
     // 11.0: multidim source vocabulary — "multidim": {"path": …, "variable": …}.
     const Json::Value &multidimJson = json["multidim"];
+    if ( !multidimJson.isNull() && !multidimJson.isObject() )
+        throw GeoError( ErrorCode::InvalidArgument, "multidim must be an object" );
     if ( multidimJson.isObject() )
     {
         intent.multidimPath = multidimJson.get( "path", "" ).asString();
@@ -718,6 +771,8 @@ FabricIntent fabricIntentFromJson( const Json::Value &json )
     }
 
     const Json::Value &windowJson = json["window"];
+    if ( !windowJson.isNull() && !windowJson.isObject() )
+        throw GeoError( ErrorCode::InvalidArgument, "window must be an object" );
     if ( windowJson.isObject() )
     {
         intent.hasWindow = true;
@@ -953,7 +1008,14 @@ VirtualCubeWindowResult executeWindow( const FabricPlan &plan, const VirtualCube
     report.assetsConsulted = result.provenance.size();
     for ( const VirtualCubeProvenance &entry : result.provenance )
         report.assetsFailed += entry.failed ? 1 : 0;
-    report.bytesRead = windowBytes;
+    // The output window was only the pre-flight estimate: a mosaic reads
+    // every origin window that overlaps it, so the real budget verdict and
+    // bytesRead use the source traffic (#2162).
+    if ( result.sourceBytes > intent.executionBudgetBytes )
+        throw GeoError( ErrorCode::ResourceExhausted,
+                        "window read " + std::to_string( result.sourceBytes ) +
+                          " source bytes beyond the execution budget" );
+    report.bytesRead = result.sourceBytes;
     report.chunksExecuted = 1;
     return result;
 }
@@ -1045,14 +1107,28 @@ std::vector<FabricChunkOutcome> executeChunks( const FabricPlan &plan,
             // chunk reads a single-asset cube (no probe: explicit grid).
             const VirtualCube cube = cubeOverSingleAsset( assetIt->second, plan.grid() );
             const VirtualCubeWindowResult window = cube.readWindow( x, y, w, h, options, cancel );
-            bytesSpent += windowBytes;
-            report.bytesRead += windowBytes;
+            // Price and report the ORIGIN traffic, not the output window
+            // (a mosaic's source reads exceed w*h by the overlap factor).
+            bytesSpent += window.sourceBytes;
+            report.bytesRead += window.sourceBytes;
             report.chunksExecuted += 1;
             report.assetsConsulted += window.provenance.size();
             for ( const VirtualCubeProvenance &entry : window.provenance )
                 report.assetsFailed += entry.failed ? 1 : 0;
+            if ( bytesSpent > plan.intent().executionBudgetBytes )
+            {
+                // The pre-check above priced only the output; the real
+                // origin read crossed the declared budget. Typed skip — the
+                // chunk is never counted as a success (#2162).
+                outcome.ok = false;
+                outcome.skippedBudget = true;
+                outcome.bytesRead = window.sourceBytes;
+                budgetBreached = true;
+                recordOutcome( std::move( outcome ) );
+                continue;
+            }
             outcome.ok = true;
-            outcome.bytesRead = windowBytes;
+            outcome.bytesRead = window.sourceBytes;
             recordOutcome( std::move( outcome ) );
             if ( sink )
                 sink( request, window );

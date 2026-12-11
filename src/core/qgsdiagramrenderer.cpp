@@ -765,9 +765,16 @@ QgsLinearlyInterpolatedDiagramRenderer &QgsLinearlyInterpolatedDiagramRenderer::
   {
     return *this;
   }
+  // Copy the base renderer state too (attribute legend flag etc.); the old
+  // body assigned only the three local members.
+  QgsDiagramRenderer::operator=( other );
   mSettings = other.mSettings;
   mInterpolationSettings = other.mInterpolationSettings;
-  mDataDefinedSizeLegend = std::make_unique<QgsDataDefinedSizeLegend>( *other.mDataDefinedSizeLegend );
+  // The legend settings are optional; the old unconditional dereference
+  // crashed when the source renderer had none configured.
+  mDataDefinedSizeLegend = other.mDataDefinedSizeLegend
+                             ? std::make_unique<QgsDataDefinedSizeLegend>( *other.mDataDefinedSizeLegend )
+                             : nullptr;
 
   return *this;
 }

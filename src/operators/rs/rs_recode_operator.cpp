@@ -129,8 +129,16 @@ QMap<int, int> parseRecodeMap( const Json::Value &params )
           "recode mapping '" + key + "' has a non-integer target value; class "
             "remappings must be integer -> integer (whole mapping refused, "
             "entries are never silently dropped)" );
-      // Range is enforced later, and only when a palette is actually written.
-      // An Int32 class id with no color table is a legal label.
+      // The target is a USER-supplied class id: an unbounded value would be
+      // resized into a huge palette vector later (remappedColorTable
+      // maxNew+1) and can never index a GDAL color table anyway. Bound it
+      // here even when no palette is written.
+      if ( dst.asInt() < 0 || dst.asInt() > 65535 )
+        throw RSOperatorError(
+          ErrorCode::InvalidParameter,
+          "recode mapping '" + key + "' targets class id " +
+            std::to_string( dst.asInt() ) +
+            "; recoded class ids must be in [0, 65535]" );
       map[srcId] = dst.asInt();
     }
   }
@@ -262,14 +270,15 @@ Json::Value RsRecodeOperator::run(const Json::Value& params, RSOperatorContext& 
     // the run and point at the masking operators instead (parity with the
     // majority filter's cast guard, #700).
     auto toLabel = [&](float fv) -> int {
-        if (!std::isfinite(fv) || fv < -2147483648.0f || fv >= 2147483648.0f) {
+        if (!std::isfinite(fv) || fv < -2147483648.0f || fv >= 2147483648.0f
+            || fv != std::floor(fv)) {
             throw RSOperatorError(
                 ErrorCode::InvalidInputData,
                 "Label band contains a value that is not a float32-exact "
-                "integer class (NaN, infinity, a float sentinel, or a label "
-                "beyond the float32-exact int32 range). Recode expects an "
-                "integral class map — mask non-class pixels first "
-                "(rs:apply_mask / rs:qa_mask).");
+                "integer class (NaN, infinity, a fractional value, a float "
+                "sentinel, or a label beyond the float32-exact int32 range). "
+                "Recode expects an integral class map — mask non-class pixels "
+                "first (rs:apply_mask / rs:qa_mask).");
         }
         return static_cast<int>(fv);
     };

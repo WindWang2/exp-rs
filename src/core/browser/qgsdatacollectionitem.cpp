@@ -93,7 +93,9 @@ QgsAbstractDatabaseProviderConnection *QgsDataCollectionItem::databaseConnection
     // If that fails, try to create a connection from the path, in case this is a
     // filesystem-based DB (gpkg or spatialite)
     // The name is useless, we need to get the file path from the data item path
-    const QString databaseFilePath { path().remove( QRegularExpression( R"re([\aZ]{2,}://)re" ) ) };
+    // [\aZ] was a malformed class (bell + 'Z') that never matched "gpkg://";
+    // match a real RFC 3986 scheme at the start of the path.
+    const QString databaseFilePath { path().remove( QRegularExpression( R"re(^[A-Za-z][A-Za-z0-9+.\-]*://)re" ) ) };
 
     if ( QFile::exists( databaseFilePath ) )
     {

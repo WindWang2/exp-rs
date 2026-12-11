@@ -83,7 +83,7 @@ void QgsLayoutMarkerWidget::setMasterLayout( QgsMasterLayoutInterface *masterLay
 
 bool QgsLayoutMarkerWidget::setNewItem( QgsLayoutItem *item )
 {
-  if ( item->type() != QgsLayoutItemRegistry::LayoutShape )
+  if ( item->type() != QgsLayoutItemRegistry::LayoutMarker )
     return false;
 
   if ( mMarker )

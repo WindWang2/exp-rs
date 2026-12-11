@@ -782,6 +782,287 @@ if(WIN32)
 endif()
 add_custom_target(test_fabric_catalog DEPENDS test_io_fabric_catalog)
 
+# Issue sweep 2026-12-07: geospatial fabric honesty cases (cluster W1-18) —
+# catalog paging/walk bounds, intent shape refusals, chunk-plan degenerate
+# grids, cross-CRS negotiation, window byte accounting, mirror manifest and
+# geotransform correctness.
+sicnu_add_io_test(test_geospatial_swarm_w1_18)
+
+# Issue sweep 2026-12-07: geospatial io/metadata/products honesty cases
+# (cluster W1-19). The multidim cases author netCDF fixtures directly, so the
+# target links libnetcdf like test_io_multidim.
+sicnu_add_io_test(test_geospatial_swarm_w1_19)
+target_link_libraries(test_geospatial_swarm_w1_19 PRIVATE ${NETCDF_LIBRARY})
+target_include_directories(test_geospatial_swarm_w1_19 PRIVATE ${NETCDF_INCLUDE_DIR})
+
+# Issue sweep 2026-12-07: remote/HTTP + STAC + atomic-fs + help honesty cases
+# (cluster W1-20). The redirect/egress fixtures use the loopback STAC server.
+sicnu_add_io_test(test_mixed_swarm_w1_20)
+target_include_directories(test_mixed_swarm_w1_20 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_sources(test_mixed_swarm_w1_20 PRIVATE support/http_stac_server.cpp support/http_range_server.cpp)
+target_link_libraries(test_mixed_swarm_w1_20 PRIVATE Sicnu::help Qt6::Core)
+if(WIN32)
+  target_link_libraries(test_mixed_swarm_w1_20 PRIVATE ws2_32)
+endif()
+
+# Issue sweep 2026-12-07: rs operator honesty cases (cluster W1-22). The OBIA
+# cases go through the real registry, so the target mirrors the #663
+# rs:obia_operators registration when OpenCV/app_obia are available.
+add_executable(test_mixed_swarm_w1_22 test_mixed_swarm_w1_22.cpp)
+target_include_directories(test_mixed_swarm_w1_22 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_CURRENT_SOURCE_DIR}
+  ${CMAKE_BINARY_DIR}
+)
+target_compile_definitions(test_mixed_swarm_w1_22 PRIVATE
+  CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+if(SICNU_HAS_OPENCV AND TARGET qgis_app_obia)
+  target_compile_definitions(test_mixed_swarm_w1_22 PRIVATE SICNU_HAS_OPENCV=1)
+  target_link_libraries(test_mixed_swarm_w1_22 PRIVATE
+    Catch2::Catch2WithMain
+    Qt6::Core
+    Qt6::Gui
+    qgis_core
+    qgis_analysis
+    qgis_app_obia
+    sicnu_operators
+    sicnu_processing
+    sicnu_task_center
+    GDAL::GDAL
+    ${OpenCV_LIBRARIES}
+  )
+  target_include_directories(test_mixed_swarm_w1_22 PRIVATE
+    ${CMAKE_SOURCE_DIR}/src/analysis
+    ${CMAKE_SOURCE_DIR}/src/analysis/segmentation
+    ${CMAKE_SOURCE_DIR}/src/analysis/classification
+    ${OpenCV_INCLUDE_DIRS}
+  )
+else()
+  target_link_libraries(test_mixed_swarm_w1_22 PRIVATE
+    Catch2::Catch2WithMain
+    Qt6::Core
+    sicnu_operators
+    sicnu_processing
+  )
+endif()
+sicnu_discover_tests(test_mixed_swarm_w1_22)
+
+# Issue sweep 2026-12-07: SAR/registration/recode operator honesty cases
+# (cluster W1-23). Registry/run seam only — the light operator lane.
+add_executable(test_operators_swarm_w1_23 test_operators_swarm_w1_23.cpp)
+target_link_libraries(test_operators_swarm_w1_23 PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  sicnu_operators
+  sicnu_processing
+)
+target_include_directories(test_operators_swarm_w1_23 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_CURRENT_SOURCE_DIR}
+  ${CMAKE_BINARY_DIR}
+)
+target_compile_definitions(test_operators_swarm_w1_23 PRIVATE
+  CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+sicnu_discover_tests(test_operators_swarm_w1_23)
+
+# Issue sweep 2026-12-07: spectral/temporal operator honesty cases
+# (cluster W1-24). Registry/run seam only — the light operator lane.
+add_executable(test_operators_swarm_w1_24 test_operators_swarm_w1_24.cpp)
+target_link_libraries(test_operators_swarm_w1_24 PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  sicnu_operators
+  sicnu_processing
+)
+target_include_directories(test_operators_swarm_w1_24 PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_CURRENT_SOURCE_DIR}
+  ${CMAKE_BINARY_DIR}
+)
+target_compile_definitions(test_operators_swarm_w1_24 PRIVATE
+  CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+sicnu_discover_tests(test_operators_swarm_w1_24)
+
+# Issue sweep 2026-12-07: runtime-plane honesty cases (cluster W1-26).
+# OpenCV-gated like test_r25_b_inference_plan: the runtime headers pull cv.
+if(SICNU_HAS_OPENCV AND OpenCV_FOUND AND OpenCV_imgproc_FOUND)
+  add_executable(test_operators_swarm_w1_26 test_operators_swarm_w1_26.cpp)
+  target_link_libraries(test_operators_swarm_w1_26 PRIVATE
+    Catch2::Catch2WithMain
+    Qt6::Core
+    qgis_core
+    sicnu_processing
+    sicnu_task_center
+    sicnu_operators
+    ${OpenCV_LIBS}
+  )
+  sicnu_link_jsoncpp(test_operators_swarm_w1_26)
+  target_include_directories(test_operators_swarm_w1_26 PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_BINARY_DIR}
+  )
+  sicnu_discover_tests(test_operators_swarm_w1_26)
+endif()
+
+# Issue sweep 2026-12-07: runtime/planner honesty cases (cluster W1-27).
+# OpenCV-gated like W1-26; also links the planner for the alignment-chain and
+# intent-ranking cases.
+if(SICNU_HAS_OPENCV AND OpenCV_FOUND AND OpenCV_imgproc_FOUND)
+  add_executable(test_mixed_swarm_w1_27 test_mixed_swarm_w1_27.cpp)
+  target_link_libraries(test_mixed_swarm_w1_27 PRIVATE
+    Catch2::Catch2WithMain
+    Qt6::Core
+    qgis_core
+    sicnu_processing
+    sicnu_task_center
+    sicnu_operators
+    sicnu_planner
+    ${OpenCV_LIBS}
+  )
+  sicnu_link_jsoncpp(test_mixed_swarm_w1_27)
+  target_include_directories(test_mixed_swarm_w1_27 PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_BINARY_DIR}
+  )
+  sicnu_discover_tests(test_mixed_swarm_w1_27)
+endif()
+
+# Issue sweep 2026-12-07: plugin registration/UI/IPC + preflight mirror honesty
+# cases (cluster W1-28).
+sicnu_add_test(test_mixed_swarm_w1_28)
+target_link_libraries(test_mixed_swarm_w1_28 PRIVATE
+  sicnu_plugins_framework
+  sicnu_preflight
+  Qt6::Test
+)
+
+# Issue sweep 2026-12-07: processing-algorithm honesty cases (cluster W1-30).
+add_executable(test_processing_swarm_w1_30 test_processing_swarm_w1_30.cpp)
+target_link_libraries(test_processing_swarm_w1_30 PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  qgis_core
+  sicnu_processing
+  GDAL::GDAL
+)
+target_include_directories(test_processing_swarm_w1_30 PRIVATE
+  ${CMAKE_SOURCE_DIR}
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_processing_swarm_w1_30)
+
+# Issue sweep 2026-12-07: temporal/terrain/TPS honesty cases (cluster W1-31).
+sicnu_add_test(test_processing_swarm_w1_31)
+sicnu_link_jsoncpp(test_processing_swarm_w1_31)
+
+# Issue sweep 2026-12-07: processing-framework honesty cases (cluster W1-33).
+sicnu_add_test(test_processing_swarm_w1_33)
+sicnu_link_jsoncpp(test_processing_swarm_w1_33)
+
+# Issue sweep 2026-12-07: provider-wrapper argument honesty (cluster W1-35).
+sicnu_add_test(test_processing_swarm_w1_35)
+target_link_libraries(test_processing_swarm_w1_35 PRIVATE GDAL::GDAL)
+
+# Issue sweep 2026-12-07: SDK/teaching honesty cases (cluster W1-38).
+sicnu_add_sdk_test(test_mixed_swarm_w1_38)
+target_link_libraries(test_mixed_swarm_w1_38 PRIVATE sicnu_teaching_admin)
+sicnu_link_jsoncpp(test_mixed_swarm_w1_38)
+
+# Issue sweep 2026-12-07: verify-adapter/workflow honesty cases (cluster W1-39).
+sicnu_add_test(test_mixed_swarm_w1_39)
+target_link_libraries(test_mixed_swarm_w1_39 PRIVATE
+  sicnu_workflow
+  sicnu_verify_adapters_gdal
+  GDAL::GDAL
+)
+sicnu_link_jsoncpp(test_mixed_swarm_w1_39)
+
+# Issue sweep 2026-12-07: overlap_scan.py typed-failure case (cluster W1-40).
+sicnu_add_test(test_scripts_swarm_w1_40)
+
+# Issue sweep 2026-12-07: bundle symlink-walk containment case (cluster W1-41).
+sicnu_add_test(test_scripts_swarm_w1_41)
+
+# Issue sweep 2026-12-07: cross-cluster pins for W1-42 (Haralick TEXTURE
+# forwarding + morphology alias guards; the cited sources are not owned here).
+sicnu_add_test(test_processing_swarm_w1_42)
+
+# Issue sweep 2026-12-07: vendored QGIS core P2 cases (cluster W2-01).
+sicnu_add_test(test_core_swarm_w2_01)
+
+# Issue sweep 2026-12-07: vendored QGIS core P2 cases (cluster W2-02).
+sicnu_add_test(test_core_swarm_w2_02)
+
+# Issue sweep 2026-12-07: vendored QGIS core P2 cases (cluster W2-03).
+sicnu_add_test(test_core_swarm_w2_03)
+
+# Issue sweep 2026-12-07: vendored QGIS core P2 cases (cluster W2-04).
+sicnu_add_test(test_core_swarm_w2_04)
+
+# Issue sweep 2026-12-07: vendored QGIS core geometry P2 cases (cluster W2-05).
+sicnu_add_test(test_core_swarm_w2_05)
+
+# Issue sweep 2026-12-07: vendored QGIS core geometry/layertree cases (W2-06).
+sicnu_add_test(test_core_swarm_w2_06)
+
+# Issue sweep 2026-12-07: vendored QGIS core layout/maprenderer cases (W2-07).
+sicnu_add_test(test_core_swarm_w2_07)
+
+# Issue sweep 2026-12-07: vendored QGIS core mesh/network cases (cluster W2-08).
+sicnu_add_test(test_core_swarm_w2_08)
+
+# Issue sweep 2026-12-07: vendored QGIS core pal/pointcloud/processing (W2-09).
+sicnu_add_test(test_core_swarm_w2_09)
+
+# Issue sweep 2026-12-07: vendored QGIS core PROJ cases (cluster W2-10).
+sicnu_add_test(test_core_swarm_w2_10)
+
+# Issue sweep 2026-12-07: vendored QGIS core provider cases (cluster W2-11).
+sicnu_add_test(test_core_swarm_w2_11)
+
+# Issue sweep 2026-12-07: vendored QGIS core raster/settings cases (W2-12).
+sicnu_add_test(test_core_swarm_w2_12)
+
+# Issue sweep 2026-12-07: vendored QGIS core symbology cases (cluster W2-13).
+sicnu_add_test(test_core_swarm_w2_13)
+
+# Issue sweep 2026-12-07: vendored QGIS core text/tiledscene/vector (W2-14).
+sicnu_add_test(test_core_swarm_w2_14)
+
+# Issue sweep 2026-12-07: vendored QGIS core vector tile (W2-15).
+sicnu_add_test(test_core_swarm_w2_15)
+
+# Issue sweep 2026-12-07: vendored QGIS gui widgets/dialogs (W2-16).
+sicnu_add_test(test_gui_swarm_w2_16)
+
+# Issue sweep 2026-12-07: vendored QGIS gui canvas/dialogs/tabs (W2-17).
+sicnu_add_test(test_gui_swarm_w2_17)
+
+# Issue sweep 2026-12-07: vendored QGIS gui editor widgets/labeling (W2-18).
+sicnu_add_test(test_gui_swarm_w2_18)
+
+# Issue sweep 2026-12-07: vendored QGIS gui layout/map tools/mesh (W2-19).
+sicnu_add_test(test_gui_swarm_w2_19)
+
+# Issue sweep 2026-12-07: vendored QGIS gui processing (W2-20).
+sicnu_add_test(test_gui_swarm_w2_20)
+
+# Issue sweep 2026-12-07: vendored QGIS gui raster/sensor/settings/stac (W2-21).
+sicnu_add_test(test_gui_swarm_w2_21)
+
+# Issue sweep 2026-12-07: vendored QGIS gui symbology/table editor (W2-22).
+sicnu_add_test(test_gui_swarm_w2_22)
+
+# Issue sweep 2026-12-07: vendored QGIS gui vector layer properties (W2-23).
+sicnu_add_test(test_gui_swarm_w2_23)
+
 # R35-T03: catalog query admission, instrument parity, bounded JSON reads and
 # directory walks, checked tile math, single-open reader metadata.
 sicnu_add_io_test(test_r35_t03_data_io_catalog)
@@ -22008,6 +22289,27 @@ sicnu_discover_tests(test_app_swarm_w1_08)
 # qgis_core+gui and defines CMAKE_SOURCE_DIR, which the knowledge cases need.
 sicnu_add_test(test_agent_swarm_w1_05)
 sicnu_link_jsoncpp(test_agent_swarm_w1_05)
+
+# Issue sweep 2026-12-07: agent recipe/capability/case data (cluster W2b-01).
+sicnu_add_test(test_buildci_swarm_w2b_01)
+sicnu_link_jsoncpp(test_buildci_swarm_w2b_01)
+
+# Issue sweep 2026-12-07: cartography/help/lab data (cluster W2b-02).
+sicnu_add_test(test_buildci_swarm_w2b_02)
+sicnu_link_jsoncpp(test_buildci_swarm_w2b_02)
+
+# Issue sweep 2026-12-07: capability and sensor profile data (cluster W2b-03).
+sicnu_add_test(test_buildci_swarm_w2b_03)
+sicnu_link_jsoncpp(test_buildci_swarm_w2b_03)
+
+# Issue sweep 2026-12-07: model manifest data (cluster W2b-04).
+sicnu_add_test(test_buildci_swarm_w2b_04)
+
+# Issue sweep 2026-12-07: pi E2E/checkpoint data (cluster W2b-05).
+sicnu_add_test(test_buildci_swarm_w2b_05)
+
+# Issue sweep 2026-12-07: gui/processing regressions (cluster W2b-06).
+sicnu_add_test(test_mixed_swarm_w2b_06)
 
 # Issue sweep 2026-12-07: app/georeferencer regression cases (cluster W1-10).
 # Registration cloned from test_app_swarm_p2_georef.

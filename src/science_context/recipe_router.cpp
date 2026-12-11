@@ -251,20 +251,31 @@ RecipeRouterResult RecipeRouter::search( const RecipeQuery &query ) const
 
     for ( const auto &doc : mRecipes )
     {
-        // Modality filter: SAR asset must not match optical-only recipe.
-        if ( !doc.modality.empty() )
+        // Modality filter over the CLOSED asset vocabulary. Legacy recipe
+        // documents may carry workflow themes ("temporal"/"terrain"/
+        // "cartography"/"general"); those are not modalities and used to
+        // match NOTHING (strict equality) — treat them as unconstrained.
+        const auto normalizeDocModality = []( const std::string &value ) {
+            const std::string v = lower( value );
+            if ( v == "optical" || v == "sar" || v == "hyperspectral" || v == "dem" )
+                return v;
+            return std::string();
+        };
+        const std::string docMod = normalizeDocModality( doc.modality );
+        if ( !docMod.empty() )
         {
-            const std::string docMod = lower( doc.modality );
             if ( !modality.empty() && modality != docMod )
                 continue;
-            if ( modality.empty() && !observedModality.empty() &&
-                 observedModality != "unknown" && observedModality != docMod )
+            if ( modality.empty() && !observedModality.empty()
+                 && observedModality != "unknown" && observedModality != docMod )
             {
-                // optical-only recipe vs sar observed → skip
-                if ( ( observedModality == "sar" &&
-                       ( docMod == "optical" || docMod == "hyperspectral" ) ) ||
-                     ( ( observedModality == "optical" || observedModality == "hyperspectral" ) &&
-                       docMod == "sar" ) )
+                // cross-FAMILY mismatch only: an unknown/thermal asset is not
+                // excluded (its family is not known to be incompatible)
+                if ( ( observedModality == "sar"
+                       && ( docMod == "optical" || docMod == "hyperspectral" ) )
+                     || ( ( observedModality == "optical"
+                            || observedModality == "hyperspectral" )
+                          && docMod == "sar" ) )
                     continue;
             }
         }
@@ -301,8 +312,12 @@ RecipeRouterResult RecipeRouter::search( const RecipeQuery &query ) const
             }
         }
 
-        if ( score <= 0.0 && !intent.empty() )
-            continue; // require some match when intent provided
+        // Require some match whenever the query carries ANY signal. The old
+        // rule only required it for a non-empty intent, so a free-text query
+        // returned every zero-score recipe and planner_projection picked
+        // front() as the goal's "planned recipe".
+        if ( score <= 0.0 && ( !intent.empty() || !text.empty() ) )
+            continue;
         if ( score <= 0.0 && intent.empty() && text.empty() )
             score = 0.1; // browse-all fallback, still deterministic
 

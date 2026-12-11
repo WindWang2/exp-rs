@@ -27,8 +27,8 @@ QgsRasterAttributeTableDialog::QgsRasterAttributeTableDialog( QgsRasterLayer *ra
   mRatWidget->setRasterLayer( rasterLayer, bandNumber );
   setWindowTitle( tr( "Raster Attribute Table for %1" ).arg( rasterLayer->name() ) );
 
-  connect( rasterLayer, &QgsRasterLayer::dataSourceChanged, this, &QgsRasterAttributeTableDialog::reject );
-  connect( rasterLayer, &QgsRasterLayer::willBeDeleted, this, &QgsRasterAttributeTableDialog::reject );
+  connect( rasterLayer, &QgsRasterLayer::dataSourceChanged, this, &QDialog::reject );
+  connect( rasterLayer, &QgsRasterLayer::willBeDeleted, this, &QDialog::reject );
 }
 
 void QgsRasterAttributeTableDialog::reject()

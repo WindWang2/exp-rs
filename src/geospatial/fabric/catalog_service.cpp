@@ -445,6 +445,9 @@ Json::Value CatalogPage::statsJson() const
   json["serverFiltered"] = serverFiltered;
   json["clientFilteredOut"] = static_cast<Json::UInt64>( clientFilteredOut );
   json["unresolvable"] = static_cast<Json::UInt64>( unresolvable );
+  json["skippedFiles"] = static_cast<Json::UInt64>( skippedFiles );
+  json["unreadableFiles"] = static_cast<Json::UInt64>( unreadableFiles );
+  json["walkTruncated"] = walkTruncated;
   return json;
 }
 
@@ -652,6 +655,11 @@ CatalogService openCatalogService( const std::string &root, const CatalogService
 
   if ( uri.kind == ResourceKind::LocalDirectory || uri.kind == ResourceKind::LocalFile )
   {
+    // A missing local root is an open failure, not an empty catalog: an
+    // empty-success page hides a typo or an unmounted volume (#2162).
+    VSIStatBufL rootStat;
+    if ( VSIStatL( root.c_str(), &rootStat ) != 0 )
+      throw GeoError( ErrorCode::NotFound, "catalog root does not exist: " + uri.display() );
     CatalogService service;
     service.mInfo.kind = CatalogBackendKind::LocalStacFiles;
     service.mInfo.origin = root;
@@ -682,17 +690,21 @@ CatalogService openCatalogService( const std::string &root, const CatalogService
     const bool hasRootCollection = VSIFileExists( rootCollection );
     if ( hasRootCatalog || hasRootCollection )
     {
-      // Breadth-first over link documents.
+      // Breadth-first over link documents. Depth is tracked alongside the
+      // document so the child-link branch honors localMaxDepth exactly like
+      // the plain walk does (#1941/#2162).
       std::set<std::string> visited;
-      std::vector<std::string> queue;
+      std::vector<std::pair<std::string, int>> queue;
+      std::size_t queueHead = 0;
       const std::string firstDocument = hasRootCatalog ? rootCatalog : rootCollection;
-      queue.push_back( firstDocument );
+      queue.emplace_back( firstDocument, 0 );
       visited.insert( firstDocument );
-      while ( !queue.empty() && static_cast<int>( service.mLocal->itemFiles.size() ) <
+      while ( queueHead < queue.size() && static_cast<int>( service.mLocal->itemFiles.size() ) <
                                   options.localMaxFiles )
       {
-        const std::string document = queue.front();
-        queue.erase( queue.begin() );
+        const std::string document = queue[queueHead].first;
+        const int documentDepth = queue[queueHead].second;
+        ++queueHead;
         std::vector<std::string> childLinks;
         std::vector<std::string> itemLinks;
         try
@@ -754,8 +766,14 @@ CatalogService openCatalogService( const std::string &root, const CatalogService
             const std::string normal = FileSystemlessNormalize( resolved.path.empty() ? resolved.raw : resolved.path );
             if ( isContainedWithin( rootNormalized, normal ) )
             {
+              if ( documentDepth + 1 > options.localMaxDepth )
+              {
+                ++service.mLocal->skippedFiles;
+                service.mLocal->walkTruncated = true;
+                continue;
+              }
               if ( visited.insert( normal ).second )
-                queue.push_back( normal );
+                queue.emplace_back( normal, documentDepth + 1 );
             }
             else
             {
@@ -768,7 +786,10 @@ CatalogService openCatalogService( const std::string &root, const CatalogService
           }
         }
         if ( static_cast<int>( visited.size() ) > options.localMaxFiles )
+        {
+          service.mLocal->walkTruncated = true;   // visited cap stopped the walk
           break;
+        }
       }
       return service;
     }
@@ -882,6 +903,19 @@ CatalogService catalogServiceOverRecords( std::vector<AssetRecord> records )
 
 // --- search ----------------------------------------------------------------
 
+namespace
+{
+
+/// The declared per-page ceiling is a HARD memory bound: a caller's limit
+/// may lower it, never raise it (#2162).
+int boundedPageSize( int requested, int maxRecordsPerPage )
+{
+  const int cap = std::max( maxRecordsPerPage, 1 );
+  return std::min( requested > 0 ? requested : cap, cap );
+}
+
+} // namespace
+
 CatalogPage CatalogService::searchPage( const CatalogQuery &query,
                                         const CatalogContinuation &continuation,
                                         const CancelToken &cancel ) const
@@ -895,7 +929,7 @@ CatalogPage CatalogService::searchPage( const CatalogQuery &query,
     CatalogPage page;
     page.offset = continuation.localOffset;
     const std::vector<AssetRecord> &all = mMemory->records;
-    const int pageSize = query.limit > 0 ? query.limit : mOptions.maxRecordsPerPage;
+    const int pageSize = boundedPageSize( query.limit, mOptions.maxRecordsPerPage );
     std::size_t index = continuation.localOffset;
     bool cappedByMax = false;
     for ( ; index < all.size() && page.records.size() < static_cast<std::size_t>( pageSize ); ++index )
@@ -935,7 +969,7 @@ CatalogPage CatalogService::searchPage( const CatalogQuery &query,
     stacQuery.datetime = stacDatetimeInterval( query );
     stacQuery.collections = query.collections;
     stacQuery.ids = query.ids;
-    stacQuery.limit = query.limit > 0 ? query.limit : mOptions.maxRecordsPerPage;
+    stacQuery.limit = boundedPageSize( query.limit, mOptions.maxRecordsPerPage );
 
     CatalogPage page;
     StacPage stacPage;
@@ -1020,7 +1054,11 @@ remoteItemsFinished:
   {
     CatalogPage page;
     page.offset = continuation.localOffset;
-    const int pageSize = query.limit > 0 ? query.limit : mOptions.maxRecordsPerPage;
+    const int pageSize = boundedPageSize( query.limit, mOptions.maxRecordsPerPage );
+    if ( mLocal->itemFiles.empty() && mLocal->unreadableFiles > 0 )
+      throw GeoError( ErrorCode::OpenFailed,
+                      "catalog root is unreadable: no candidate documents and " +
+                        std::to_string( mLocal->unreadableFiles ) + " unreadable entries" );
     std::size_t index = continuation.localOffset;
     bool cappedByMaxItems = false;
     for ( ; index < mLocal->itemFiles.size(); ++index )
@@ -1068,6 +1106,13 @@ remoteItemsFinished:
 localScanFinished:
     page.next.hasMore = index < mLocal->itemFiles.size();
     page.next.localOffset = index;
+    // Walk health is part of the page contract: bytes that were refused or
+    // unreadable never vanish behind an empty-looking success (#2162). The
+    // counters are the walk's cumulative totals (they include the plain-scan
+    // phase run at open), not just what this page consumed.
+    page.skippedFiles = mLocal->skippedFiles;
+    page.unreadableFiles = mLocal->unreadableFiles;
+    page.walkTruncated = mLocal->walkTruncated;
     // The walk bounds are honest: a page that consumed candidates up to
     // (or past) the declared file cap or maxItems, or whose candidate list
     // was truncated by a walk bound (file/dir cap, depth cap), reports it.

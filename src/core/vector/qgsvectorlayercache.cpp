@@ -410,7 +410,9 @@ void QgsVectorLayerCache::layerDeleted()
 
 void QgsVectorLayerCache::invalidate()
 {
-  if ( !mCache.isEmpty() )
+  // mFullCache may be true while mCache is empty (everything came straight
+  // from the provider); it must still be reset and observers notified.
+  if ( !mCache.isEmpty() || mFullCache )
   {
     mCache.clear();
     mCacheOrderedKeys.clear();

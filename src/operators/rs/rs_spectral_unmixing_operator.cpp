@@ -293,12 +293,17 @@ Json::Value RsSpectralUnmixingOperator::run(const Json::Value& params,
     Json::Value result(Json::objectValue);
     result["output"] = outputPath;
     result["endmembers"] = nEndmembers;
-    result["meanError"] = meanError;
+    // No valid pixel means the statistic is UNKNOWN, not a perfect 0.0:
+    // reporting zero used to make an empty abundance product look like a
+    // flawless reconstruction (#2159). null mirrors the similarity
+    // operator's meanScore treatment.
+    result["meanError"] =
+        totalUnmixedPixels > 0 ? Json::Value(meanError) : Json::Value();
     result["method"] = method;
     result["abundanceSumDeviation"] =
         (sumDeviationPixels > 0)
-            ? (sumDeviationAcc / static_cast<double>(sumDeviationPixels))
-            : 0.0;
+            ? Json::Value(sumDeviationAcc / static_cast<double>(sumDeviationPixels))
+            : Json::Value();
     // Endmember provenance echo (library/table identity, resampling, license).
     result["endmemberSource"] = endsResolved.sourceDescription.toStdString();
     if (endsResolved.resampled)

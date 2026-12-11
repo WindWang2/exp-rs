@@ -219,6 +219,10 @@ struct PluginManifest
     PluginEntrypointKind entrypointKind = PluginEntrypointKind::Native;
     PluginRuntimeKind runtime = PluginRuntimeKind::InProcess;
     bool runtimeUnknown = false;  ///< manifest declared an unrecognized runtime
+    /// The raw runtime token as declared. Kept so a round-trip (index cache,
+    /// record snapshot) preserves an unknown value instead of rewriting it to
+    /// "in-process", which made the validator accept it on the next scan.
+    std::string runtimeDeclared;
     Json::Value access;      // raw manifest "access" object (structured
                              // capability declarations; expanded+validated
                              // by exprs/plugin_capabilities.h)

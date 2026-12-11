@@ -163,9 +163,12 @@ QgsProfileSnapResult QgsVectorLayerProfileResults::snapPointToIndividualFeatures
   double bestSnapDistance = std::numeric_limits< double >::max();
 
   auto visitFeature = [&bestSnapDistance, &res]( QgsFeatureId, double delta, double distance, double elevation ) {
-    if ( distance < bestSnapDistance )
+    // maximumPointDistanceDelta is compared in delta units; storing the raw
+    // horizontal distance in bestSnapDistance mixed the units.
+    const double candidateDelta = std::abs( delta );
+    if ( candidateDelta < bestSnapDistance )
     {
-      bestSnapDistance = delta;
+      bestSnapDistance = candidateDelta;
       res.snappedPoint = QgsProfilePoint( distance, elevation );
     }
   };

@@ -98,11 +98,16 @@ bool QgsPointDistanceRenderer::renderFeature( const QgsFeature &feature, QgsRend
   const double searchDistance = context.convertToMapUnits( mTolerance, mToleranceUnit, mToleranceMapUnitScale );
 
   const QgsGeometry transformedGeometry = transformedFeature.geometry();
+  // All parts of a multipoint share the original FID; using it for every
+  // synthetic point overwrote the group mapping. Give each part a distinct
+  // negative id (real feature ids are non-negative).
+  QgsFeatureId syntheticPointId = -1;
   for ( auto partIt = transformedGeometry.const_parts_begin(); partIt != transformedGeometry.const_parts_end(); ++partIt )
   {
     const QgsPoint *point = qgsgeometry_cast< const QgsPoint * >( *partIt );
     // create a new feature which is JUST this point, no other parts from the multi-point
     QgsFeature pointFeature = transformedFeature;
+    pointFeature.setId( syntheticPointId-- );
     pointFeature.setGeometry( QgsGeometry( point->clone() ) );
     const QList<QgsFeatureId> intersectList = mSpatialIndex->intersects( searchRect( point, searchDistance ) );
     if ( intersectList.empty() )

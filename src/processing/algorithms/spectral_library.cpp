@@ -8,6 +8,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QSet>
 
 #include <algorithm>
@@ -285,18 +286,29 @@ bool Library::fromJson( const QJsonObject &json, Library *out, QString *errorMes
 
 bool Library::save( const QString &path, QString *errorMessage ) const
 {
-    QFile file( path );
-    if ( !file.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
+    // QSaveFile writes a sibling temp file and only renames it over @p path
+    // on commit(): a mid-write failure (disk full, I/O error, crash) leaves
+    // the previous library intact instead of truncating it first.
+    QSaveFile file( path );
+    if ( !file.open( QIODevice::WriteOnly ) )
     {
         if ( errorMessage )
             *errorMessage = QStringLiteral( "Cannot write spectral library: %1" ).arg( path );
         return false;
     }
     const QByteArray payload = QJsonDocument( toJson() ).toJson( QJsonDocument::Compact );
-    if ( file.write( payload ) != payload.size() || !file.flush() )
+    if ( file.write( payload ) != payload.size() )
     {
         if ( errorMessage )
             *errorMessage = QStringLiteral( "Failed writing spectral library %1: %2" )
+                                .arg( path, file.errorString() );
+        file.cancelWriting();
+        return false;
+    }
+    if ( !file.commit() )
+    {
+        if ( errorMessage )
+            *errorMessage = QStringLiteral( "Failed publishing spectral library %1: %2" )
                                 .arg( path, file.errorString() );
         return false;
     }

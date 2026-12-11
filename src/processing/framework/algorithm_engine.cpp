@@ -23,15 +23,20 @@ AlgorithmEngine& AlgorithmEngine::instance()
 
 void AlgorithmEngine::registerProvider( AlgorithmProviderAdapterPtr provider )
 {
-    if ( provider )
+    if ( !provider )
+        return;
     {
-        {
-            QMutexLocker locker( &m_providersMutex );
-            m_providers.insert( provider->providerId(), provider );
-        }
-        provider->initialize();
-        provider->discoverAlgorithms( *this );
+        // First registration wins: re-running initialize() (or registering the
+        // same backend twice) must not re-initialize an adapter that already
+        // populated the QgsProcessing registry — discoverAlgorithms would
+        // register every algorithm a second time.
+        QMutexLocker locker( &m_providersMutex );
+        if ( m_providers.contains( provider->providerId() ) )
+            return;
+        m_providers.insert( provider->providerId(), provider );
     }
+    provider->initialize();
+    provider->discoverAlgorithms( *this );
 }
 
 QList<AlgorithmProviderAdapterPtr> AlgorithmEngine::registeredProviders() const

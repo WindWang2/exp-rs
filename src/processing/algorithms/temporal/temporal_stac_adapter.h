@@ -61,7 +61,10 @@ struct StacItem
 
 /// Parse one STAC item (a Feature object). Returns false + @a error when the
 /// item lacks a usable raster asset href or a datetime.
-bool parseStacItem( const Json::Value &feature, StacItem *out, QString *error );
+/// @param assetKey when non-empty, select exactly this asset key instead of
+///        the scored analysis-band preference (a missing key refuses).
+bool parseStacItem( const Json::Value &feature, StacItem *out, QString *error,
+                    const QString &assetKey = QString() );
 
 /// Filter + sort parsed items client-side:
 ///   bbox       — "minx,miny,maxx,maxy"; items whose footprint does not
@@ -91,6 +94,7 @@ bool temporalCollectionFromStacItems( const QVector<StacItem> &items,
 /// two usable scenes remain after filtering.
 bool temporalCollectionFromStacSearch( const Json::Value &searchResponse,
                                        const QString &name, TemporalCollection *out,
-                                       QString *error, QStringList *warnings = nullptr );
+                                       QString *error, QStringList *warnings = nullptr,
+                                       const QString &assetKey = QString() );
 
 } // namespace sicnu::temporal

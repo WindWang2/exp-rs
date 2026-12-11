@@ -287,6 +287,6 @@ void CharacterWidget::paintEvent( QPaintEvent *event )
 
 void CharacterWidget::resizeEvent( QResizeEvent *event )
 {
-  mColumns = event->size().width() / mSquareSize;
+  mColumns = std::max( 1, event->size().width() / mSquareSize );
   QWidget::resizeEvent( event );
 }

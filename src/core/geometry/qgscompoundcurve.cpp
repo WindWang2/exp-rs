@@ -110,6 +110,11 @@ QgsCompoundCurve &QgsCompoundCurve::operator=( const QgsCompoundCurve &curve )
   if ( &curve != this )
   {
     QgsCurve::operator=( curve );
+    // Replacement, not concatenation: drop the old sub-curves (they were
+    // leaked AND kept, so assignments produced old+new hybrids).
+    qDeleteAll( mCurves );
+    mCurves.clear();
+    mCurves.reserve( curve.mCurves.size() );
     for ( const QgsCurve *c : curve.mCurves )
     {
       mCurves.append( c->clone() );
@@ -155,6 +160,9 @@ void QgsCompoundCurve::scroll( int index )
 
   auto [p1, p2] = splitCurveAtVertex( index );
 
+  // The split produced independent clones; the old sub-curves are ours and
+  // must be deleted before the vector is reused.
+  qDeleteAll( mCurves );
   mCurves.clear();
   if ( QgsCompoundCurve *curve2 = qgsgeometry_cast< QgsCompoundCurve *>( p2.get() ) )
   {

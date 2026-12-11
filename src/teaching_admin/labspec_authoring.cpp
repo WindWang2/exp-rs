@@ -22,6 +22,16 @@ QSet<QString> legalLabspecTopKeys()
         QStringLiteral( "duration_minutes" ),
         QStringLiteral( "prerequisites" ),
         QStringLiteral( "objectives" ),
+        // D2 loader + repository lab01/lab02 top-level keys (the union both
+        // authorities accept): without these every shipped lab was rejected
+        // as unknown_field.
+        QStringLiteral( "objective" ),
+        QStringLiteral( "objective_zh" ),
+        QStringLiteral( "prerequisite_knowledge" ),
+        QStringLiteral( "expected_artifacts" ),
+        QStringLiteral( "grading_rules" ),
+        QStringLiteral( "param_ranges" ),
+        QStringLiteral( "thinking_questions" ),
         QStringLiteral( "principles" ),
         QStringLiteral( "data" ),
         QStringLiteral( "pipeline" ),
@@ -30,15 +40,13 @@ QSet<QString> legalLabspecTopKeys()
         QStringLiteral( "grading_ref" ),
         QStringLiteral( "expected_results" ),
         QStringLiteral( "questions" ),
-        QStringLiteral( "common_mistakes" ),
-        QStringLiteral( "outputs" ),
-        QStringLiteral( "human_only" ),
-        QStringLiteral( "reflection" ),
-        QStringLiteral( "autonomy" ), // only if already legal in LabSpec chain
+        QStringLiteral( "autonomy" ),
         QStringLiteral( "glossary" ),
-        QStringLiteral( "description" ),
         QStringLiteral( "description_zh" ),
         QStringLiteral( "note_zh" ),
+        // D3 schema properties absent from the old list.
+        QStringLiteral( "dependencies" ),
+        QStringLiteral( "notes" ),
     };
 }
 

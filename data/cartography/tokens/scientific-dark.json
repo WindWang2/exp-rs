@@ -69,7 +69,18 @@
     "print": {
       "colors": {
         "background": "#ffffff",
-        "text": "#1a1a1a"
+        "text": "#1a1a1a",
+        "text_secondary": "#595959",
+        "panel": "#f2f2f2",
+        "frame": "#333333",
+        "grid": "#b3b3b3",
+        "accent": "#2c7fb8",
+        "success": "#2e7d32",
+        "warning": "#e08214",
+        "uncertainty": "#762a83"
+      },
+      "palettes": {
+        "qualitative": ["#0072b2", "#e69f00", "#009e73", "#d55e00", "#cc79a7", "#56b4e9", "#f0e442", "#000000"]
       }
     }
   }

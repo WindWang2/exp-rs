@@ -2540,9 +2540,11 @@ static QVariant fcnNumSelected( const QVariantList &values, const QgsExpressionC
     return res;
 }
 
+static QMutex sCounterCacheMutex;
+static QMap<QString, qlonglong> sCounterCache;
+
 static QVariant fcnSqliteFetchAndIncrement( const QVariantList &values, const QgsExpressionContext *context, QgsExpression *parent, const QgsExpressionNodeFunction * )
 {
-  static QMap<QString, qlonglong> counterCache;
   QVariant functionResult;
 
   auto fetchAndIncrementFunc = [values, parent, &functionResult]( QgsMapLayer *mapLayer, const QString &databaseArgument ) {
@@ -2595,9 +2597,12 @@ static QVariant fcnSqliteFetchAndIncrement( const QVariantList &values, const Qg
     {
       cachedMode = true;
 
-      auto cachedCounter = counterCache.find( cacheString );
+      // A process-wide cache is read/written by parallel expression
+      // evaluation; every access is serialized.
+      const QMutexLocker locker( &sCounterCacheMutex );
+      auto cachedCounter = sCounterCache.find( cacheString );
 
-      if ( cachedCounter != counterCache.end() )
+      if ( cachedCounter != sCounterCache.end() )
       {
         qlonglong &cachedValue = cachedCounter.value();
         nextId = cachedValue;
@@ -2631,9 +2636,15 @@ static QVariant fcnSqliteFetchAndIncrement( const QVariantList &values, const Qg
         // If in cached mode: add value to cache and connect to transaction
         if ( cachedMode && result == SQLITE_OK )
         {
-          counterCache.insert( cacheString, nextId );
+          {
+            const QMutexLocker locker( &sCounterCacheMutex );
+            sCounterCache.insert( cacheString, nextId );
+          }
 
-          QObject::connect( layer->dataProvider()->transaction(), &QgsTransaction::destroyed, [cacheString]() { counterCache.remove( cacheString ); } );
+          QObject::connect( layer->dataProvider()->transaction(), &QgsTransaction::destroyed, [cacheString]() {
+            const QMutexLocker locker( &sCounterCacheMutex );
+            sCounterCache.remove( cacheString );
+          } );
         }
         valueRetrieved = true;
       }
@@ -8336,6 +8347,10 @@ static QVariant executeGeomOverlay(
   // Otherwise, it can be toggled by the user
   QgsSpatialIndex spatialIndex;
   QgsVectorLayer *cachedTarget;
+  // materialize() returns an owned layer. When the expression context refuses
+  // to cache it (layerCanBeCached false) nothing else ever deletes it — keep
+  // it alive until this evaluation finishes, then release it.
+  std::unique_ptr< QgsVectorLayer > ownedTarget;
   QList<QgsFeature> features;
   if ( isNearestFunc || ( layerCanBeCached && cacheEnabled ) )
   {
@@ -8349,6 +8364,8 @@ static QVariant executeGeomOverlay(
       cachedTarget = targetLayer->materialize( request );
       if ( layerCanBeCached )
         context->setCachedValue( cacheLayer, QVariant::fromValue( cachedTarget ) );
+      else
+        ownedTarget.reset( cachedTarget );
     }
     else
     {
@@ -8497,7 +8514,7 @@ static QVariant executeGeomOverlay(
         const double tolerance = size / 100.0;
         radiusValue = QgsGeos( geom ).maximumInscribedCircle( tolerance )->length();
         testResult = radiusValue >= minInscribedCircleRadius;
-        radiusValues.append( radiusValues );
+        radiusValues.append( radiusValue );
       }
     } // end for parts
 
@@ -8748,10 +8765,10 @@ static QVariant executeGeomOverlay(
                                : recordA.toMap().value( u"overlap"_s ).toDouble() > recordB.toMap().value( u"overlap"_s ).toDouble();
         } );
       }
-      // Resize
+      // Resize: erase the whole tail, not just the element at the limit.
       if ( limit > 0 && results.size() > limit )
       {
-        results.erase( results.begin() + limit );
+        results.erase( results.begin() + limit, results.end() );
       }
 
       if ( !returnDetails ) //#spellok

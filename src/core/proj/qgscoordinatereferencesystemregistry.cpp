@@ -148,7 +148,7 @@ long QgsCoordinateReferenceSystemRegistry::addUserCrs( const QgsCoordinateRefere
   if ( myResult != SQLITE_OK )
   {
     QgsDebugError( u"Can't open or create database %1: %2"_s.arg( QgsApplication::qgisUserDatabaseFilePath(), database.errorMessage() ) );
-    return false;
+    return -1;
   }
   statement = database.prepare( mySql, myResult );
 
@@ -449,6 +449,11 @@ QList<QgsCrsDbRecord> QgsCoordinateReferenceSystemRegistry::crsDbRecords() const
 
   locker.changeMode( QgsReadWriteLocker::Write );
 
+  // Another thread may have populated the cache while we were upgrading the
+  // lock; appending the whole table again would duplicate every record.
+  if ( mCrsDbRecordsPopulated )
+    return mCrsDbRecords;
+
   const QString srsDatabaseFileName = QgsApplication::srsDatabaseFilePath();
   if ( QFileInfo::exists( srsDatabaseFileName ) )
   {
@@ -504,7 +509,7 @@ QList<QgsCoordinateReferenceSystem> QgsCoordinateReferenceSystemRegistry::recent
     if ( !crs.isValid() && !wkt.isEmpty() )
       crs.createFromWkt( wkt );
     if ( !crs.isValid() && !proj.isEmpty() )
-      crs.createFromProj( wkt );
+      crs.createFromProj( proj );
 
     if ( crs.isValid() )
       res << crs;

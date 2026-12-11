@@ -226,7 +226,7 @@ void QgsTextEditWrapper::showIndeterminateState()
 void QgsTextEditWrapper::setFeature( const QgsFeature &feature )
 {
   // Do nothing if the value has not changed
-  if ( mInvalidJSON )
+  if ( mInvalidJSON && mForm )
     mForm->displayWarning( tr( "Your JSON was invalid and has been reverted back to the last valid edit or the original data" ) );
   {
     mInvalidJSON = false;

@@ -85,7 +85,13 @@ QgsGeoPackageProjectStorageDialog::QgsGeoPackageProjectStorageDialog( bool savin
   }
 
   connect( mCboProject, qOverload<int>( &QComboBox::currentIndexChanged ), this, &QgsGeoPackageProjectStorageDialog::projectChanged );
-  connect( mCboProject, qOverload<const QString &>( &QComboBox::currentTextChanged ), this, [this]( const QString & ) { mCboProject->setItemData( mCboProject->currentIndex(), false ); } );
+  connect( mCboProject, &QComboBox::editTextChanged, this, [this]( const QString &text ) {
+    const int index = mCboProject->currentIndex();
+    // Selecting an existing entry leaves its "already exists" flag intact;
+    // only a name typed over it marks the value as new.
+    if ( index >= 0 && mCboProject->itemText( index ) != text )
+      mCboProject->setItemData( index, false );
+  } );
   connect( mCboConnection, qOverload<int>( &QComboBox::currentIndexChanged ), this, &QgsGeoPackageProjectStorageDialog::populateProjects );
 
   // If possible, set the item currently displayed database

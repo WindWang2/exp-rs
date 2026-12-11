@@ -370,6 +370,12 @@ CoordinateSliceMatch MultidimView::resolveCoordinateIndex( const std::string &di
   if ( !axis->hasValues )
     throw GeoError( ErrorCode::Unsupported,
                     "Dimension '" + dimensionName + "' carries no captured coordinate axis" );
+  // A bounded capture cannot prove membership: Exact could report a false
+  // miss and Nearest could resolve against a truncated axis (#2162).
+  if ( axis->valuesBounded )
+    throw GeoError( ErrorCode::Unsupported,
+                    "Dimension '" + dimensionName +
+                      "' coordinate capture is bounded — cannot resolve a coordinate reliably" );
 
   CoordinateSliceMatch best;
   best.exact = false;
@@ -428,6 +434,10 @@ CoordinateSliceMatch MultidimView::resolveCoordinateIndexByString( const std::st
   if ( !axis->hasStringValues )
     throw GeoError( ErrorCode::Unsupported,
                     "Dimension '" + dimensionName + "' carries no captured string axis" );
+  if ( axis->stringValuesBounded )
+    throw GeoError( ErrorCode::Unsupported,
+                    "Dimension '" + dimensionName +
+                      "' string-axis capture is bounded — cannot resolve a label reliably" );
 
   // Exact string match first (verbatim axis label).
   for ( std::size_t i = 0; i < axis->stringValues.size(); ++i )

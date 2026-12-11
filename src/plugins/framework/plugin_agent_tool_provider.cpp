@@ -78,13 +78,19 @@ std::optional<sicnu::agent::tool_catalog::AgentTool> PluginAgentToolProvider::fi
     return std::nullopt;
 }
 
-void PluginAgentToolProvider::registerExecutor(
+bool PluginAgentToolProvider::registerExecutor(
     const std::string &pluginId, const std::string &toolId,
     std::shared_ptr<exprs::IPluginAgentToolV1> tool )
 {
+    if ( !tool || toolId.empty() )
+        return false;
     std::lock_guard<std::mutex> lock( mutex() );
+    const auto owner = executorOwners().find( toolId );
+    if ( owner != executorOwners().end() && owner->second != pluginId )
+        return false; // first plugin to register the id keeps it
     executors()[toolId] = std::move( tool );
     executorOwners()[toolId] = pluginId;
+    return true;
 }
 
 void PluginAgentToolProvider::unregisterPluginExecutors( const std::string &pluginId )

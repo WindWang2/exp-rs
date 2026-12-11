@@ -3351,7 +3351,12 @@ bool QgsFontManager::installFontsFromData( const QByteArray &data, QString &erro
     families = foundFamilies;
     // guess a good name for the file, by taking the first family name from the font
     const QString family = families.at( 0 );
-    const QString destPath = QgsFileUtils::uniquePath( fontsDir.filePath( filename.isEmpty() ? family : filename ) );
+    // filename comes from Content-Disposition and may contain path
+    // separators; only ever write a plain file name inside the fonts dir.
+    QString safeFilename = QFileInfo( filename ).fileName();
+    if ( safeFilename.isEmpty() || safeFilename == "."_L1 || safeFilename == ".."_L1 )
+      safeFilename = family;
+    const QString destPath = QgsFileUtils::uniquePath( fontsDir.filePath( safeFilename ) );
 
     if ( !QFile::copy( sourcePath, destPath ) )
     {
@@ -3440,7 +3445,6 @@ void QgsFontManager::addUserFontDirectory( const QString &directory )
 
   locker.changeMode( QgsReadWriteLocker::Write );
   mUserFontDirectories.append( directory );
-  locker.unlock();
 
   if ( !QFile::exists( directory ) && !QDir().mkpath( directory ) )
   {
@@ -3448,6 +3452,8 @@ void QgsFontManager::addUserFontDirectory( const QString &directory )
     return;
   }
 
+  // installFontsFromDirectory writes the userFontToFamily/id maps; keep the
+  // write lock held instead of unlocking first (the maps raced readers).
   installFontsFromDirectory( directory );
 }
 

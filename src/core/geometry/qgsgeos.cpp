@@ -2152,8 +2152,8 @@ QgsPoint *QgsGeos::centroid( QString *errorMsg ) const
   }
 
   geos::unique_ptr geos;
-  double x;
-  double y;
+  double x = std::numeric_limits<double>::quiet_NaN();
+  double y = std::numeric_limits<double>::quiet_NaN();
 
   GEOSContextHandle_t context = QgsGeosContext::get();
   try
@@ -2163,8 +2163,8 @@ QgsPoint *QgsGeos::centroid( QString *errorMsg ) const
     if ( !geos )
       return nullptr;
 
-    GEOSGeomGetX_r( context, geos.get(), &x );
-    GEOSGeomGetY_r( context, geos.get(), &y );
+    if ( GEOSGeomGetX_r( context, geos.get(), &x ) != 0 || GEOSGeomGetY_r( context, geos.get(), &y ) != 0 )
+      return nullptr;
   }
   CATCH_GEOS_WITH_ERRMSG( nullptr )
 
@@ -2193,8 +2193,8 @@ QgsPoint *QgsGeos::pointOnSurface( QString *errorMsg ) const
     return nullptr;
   }
 
-  double x;
-  double y;
+  double x = std::numeric_limits<double>::quiet_NaN();
+  double y = std::numeric_limits<double>::quiet_NaN();
 
   GEOSContextHandle_t context = QgsGeosContext::get();
   geos::unique_ptr geos;
@@ -2207,8 +2207,8 @@ QgsPoint *QgsGeos::pointOnSurface( QString *errorMsg ) const
       return nullptr;
     }
 
-    GEOSGeomGetX_r( context, geos.get(), &x );
-    GEOSGeomGetY_r( context, geos.get(), &y );
+    if ( GEOSGeomGetX_r( context, geos.get(), &x ) != 0 || GEOSGeomGetY_r( context, geos.get(), &y ) != 0 )
+      return nullptr;
   }
   CATCH_GEOS_WITH_ERRMSG( nullptr )
 
@@ -2354,9 +2354,12 @@ bool QgsGeos::isValid( QString *errorMsg, const bool allowSelfTouchingHoles, Qgs
   GEOSContextHandle_t context = QgsGeosContext::get();
   try
   {
-    GEOSGeometry *g1 = nullptr;
+    GEOSGeometry *g1Raw = nullptr;
     char *r = nullptr;
-    char res = GEOSisValidDetail_r( context, mGeos.get(), allowSelfTouchingHoles ? GEOSVALID_ALLOW_SELFTOUCHING_RING_FORMING_HOLE : 0, &r, &g1 );
+    char res = GEOSisValidDetail_r( context, mGeos.get(), allowSelfTouchingHoles ? GEOSVALID_ALLOW_SELFTOUCHING_RING_FORMING_HOLE : 0, &r, &g1Raw );
+    // GEOS hands the error location to the caller; without an owning handle
+    // the no-errorMsg invocation leaked it on every invalid geometry.
+    geos::unique_ptr g1( g1Raw );
     const bool invalid = res != 1;
 
     QString error;
@@ -2394,10 +2397,7 @@ bool QgsGeos::isValid( QString *errorMsg, const bool allowSelfTouchingHoles, Qgs
       {
         *errorLoc = geometryFromGeos( g1 );
       }
-      else if ( g1 )
-      {
-        GEOSGeom_destroy_r( context, g1 );
-      }
+      // g1's unique_ptr destroys the error location on every other path.
     }
     return !invalid;
   }
@@ -2721,18 +2721,31 @@ geos::unique_ptr QgsGeos::createGeosPolygon( const QgsAbstractGeometry *poly, do
       }
     }
 
-    GEOSGeometry **holes = nullptr;
-    if ( !holesToExport.empty() )
+    // RAII while the rings are being built: createCoordinateSequence can
+    // throw, and the old raw new[] plus late delete[] leaked the array (and
+    // every already-created ring) on that path.
+    std::vector< geos::unique_ptr > holes;
+    holes.reserve( holesToExport.size() );
+    for ( const QgsCurve *hole : std::as_const( holesToExport ) )
     {
-      holes = new GEOSGeometry *[holesToExport.size()];
-      for ( int i = 0; i < holesToExport.size(); ++i )
-      {
-        holes[i] = GEOSGeom_createLinearRing_r( context, createCoordinateSequence( holesToExport[i], precision, true ) );
-      }
+      geos::unique_ptr ring( GEOSGeom_createLinearRing_r( context, createCoordinateSequence( hole, precision, true ) ) );
+      holes.push_back( std::move( ring ) );
     }
 
-    geosPolygon.reset( GEOSGeom_createPolygon_r( context, exteriorRingGeos.release(), holes, holesToExport.size() ) );
-    delete[] holes;
+    std::vector< GEOSGeometry * > holePtrs;
+    holePtrs.reserve( holes.size() );
+    for ( const geos::unique_ptr &ring : holes )
+      holePtrs.push_back( ring.get() );
+
+    // Ownership transfers only when createPolygon succeeds; otherwise the
+    // unique_ptrs below release the rings.
+    geosPolygon.reset( GEOSGeom_createPolygon_r( context, exteriorRingGeos.get(), holePtrs.empty() ? nullptr : holePtrs.data(), static_cast<unsigned int>( holePtrs.size() ) ) );
+    if ( geosPolygon )
+    {
+      exteriorRingGeos.release();
+      for ( geos::unique_ptr &ring : holes )
+        ring.release();
+    }
   }
   CATCH_GEOS( nullptr )
 
@@ -2987,7 +3000,10 @@ std::unique_ptr<QgsAbstractGeometry> QgsGeos::reshapeGeometry( const QgsLineStri
       bool reshapeTookPlace = false;
 
       geos::unique_ptr currentReshapeGeometry;
-      GEOSGeometry **newGeoms = new GEOSGeometry *[numGeoms];
+      // RAII: reshapeLine/reshapePolygon can throw, and the old raw new[]
+      // leaked the array plus every released part on that path.
+      std::vector< geos::unique_ptr > newGeoms;
+      newGeoms.reserve( numGeoms );
 
       for ( int i = 0; i < numGeoms; ++i )
       {
@@ -2998,26 +3014,30 @@ std::unique_ptr<QgsAbstractGeometry> QgsGeos::reshapeGeometry( const QgsLineStri
 
         if ( currentReshapeGeometry )
         {
-          newGeoms[i] = currentReshapeGeometry.release();
           reshapeTookPlace = true;
+          newGeoms.push_back( std::move( currentReshapeGeometry ) );
         }
         else
         {
-          newGeoms[i] = GEOSGeom_clone_r( context, GEOSGetGeometryN_r( context, mGeos.get(), i ) );
+          newGeoms.push_back( geos::unique_ptr( GEOSGeom_clone_r( context, GEOSGetGeometryN_r( context, mGeos.get(), i ) ) ) );
         }
       }
+
+      std::vector< GEOSGeometry * > rawGeoms;
+      rawGeoms.reserve( newGeoms.size() );
+      for ( const geos::unique_ptr &geom : newGeoms )
+        rawGeoms.push_back( geom.get() );
 
       geos::unique_ptr newMultiGeom;
       if ( isLine )
       {
-        newMultiGeom.reset( GEOSGeom_createCollection_r( context, GEOS_MULTILINESTRING, newGeoms, numGeoms ) );
+        newMultiGeom.reset( GEOSGeom_createCollection_r( context, GEOS_MULTILINESTRING, rawGeoms.data(), static_cast<unsigned int>( rawGeoms.size() ) ) );
       }
       else //multipolygon
       {
-        newMultiGeom.reset( GEOSGeom_createCollection_r( context, GEOS_MULTIPOLYGON, newGeoms, numGeoms ) );
+        newMultiGeom.reset( GEOSGeom_createCollection_r( context, GEOS_MULTIPOLYGON, rawGeoms.data(), static_cast<unsigned int>( rawGeoms.size() ) ) );
       }
 
-      delete[] newGeoms;
       if ( !newMultiGeom )
       {
         if ( errorCode )
@@ -3026,6 +3046,10 @@ std::unique_ptr<QgsAbstractGeometry> QgsGeos::reshapeGeometry( const QgsLineStri
         }
         return nullptr;
       }
+
+      // createCollection took ownership of the parts.
+      for ( geos::unique_ptr &geom : newGeoms )
+        geom.release();
 
       if ( reshapeTookPlace )
       {
@@ -3216,7 +3240,7 @@ double QgsGeos::lineLocatePoint( double x, double y, QString *errorMsg ) const
 
   geos::unique_ptr point = createGeosPointXY( x, y, false, 0, false, 0, 2, 0 );
   if ( !point )
-    return false;
+    return -1; // this double-returning API uses -1 for an error, not false
 
   double distance = -1;
   try

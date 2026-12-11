@@ -658,9 +658,13 @@ void QgsAttributesAvailableWidgetsModel::populateLayerActions( const QList< QgsA
   QModelIndex actionsIndex = actionContainer();
   QgsAttributesFormItem *itemActions = itemForIndex( actionsIndex );
 
-  beginRemoveRows( actionsIndex, 0, itemActions->childCount() );
-  itemActions->deleteChildren();
-  endRemoveRows();
+  const int childCount = itemActions->childCount();
+  if ( childCount > 0 )
+  {
+    beginRemoveRows( actionsIndex, 0, childCount - 1 );
+    itemActions->deleteChildren();
+    endRemoveRows();
+  }
 
   int count = 0;
   for ( const auto &action : std::as_const( actions ) )
@@ -1420,7 +1424,9 @@ QMimeData *QgsAttributesFormLayoutModel::mimeData( const QModelIndexList &indexe
       QDomDocument doc;
 
       QDomElement rootElem = doc.createElement( u"form_layout_mime"_s );
-      QgsAttributeEditorElement *editor = createAttributeEditorWidget( index, nullptr );
+      std::unique_ptr<QgsAttributeEditorElement> editor( createAttributeEditorWidget( index, nullptr ) );
+      if ( !editor )
+        continue;
       QDomElement editorElem = editor->toDomElement( doc );
       rootElem.appendChild( editorElem );
 
@@ -1490,9 +1496,9 @@ bool QgsAttributesFormLayoutModel::dropMimeData( const QMimeData *data, Qt::Drop
       const QDomElement childElem = rootElem.firstChild().toElement();
 
       // Build editor element from XML and add/insert it to parent
-      QgsAttributeEditorElement *editor = QgsAttributeEditorElement::create( childElem, mLayer->id(), mLayer->fields(), QgsReadWriteContext() );
+      std::unique_ptr<QgsAttributeEditorElement> editor( QgsAttributeEditorElement::create( childElem, mLayer->id(), mLayer->fields(), QgsReadWriteContext() ) );
       beginInsertRows( parent, row + rows, row + rows );
-      loadAttributeEditorElementItem( editor, itemForIndex( parent ), row + rows );
+      loadAttributeEditorElementItem( editor.get(), itemForIndex( parent ), row + rows );
       endInsertRows();
 
       isDropSuccessful = true;

@@ -4305,6 +4305,13 @@ QImage QgsAnimatedMarkerSymbolLayer::fetchImage( QgsRenderContext &context, cons
 
   const long long mapFrameNumber = context.currentFrame();
   const int totalFrameCount = QgsApplication::imageCache()->totalFrameCount( path, context.flags() & Qgis::RenderContextFlag::RenderBlocking );
+  if ( mFrameRateFps <= 0 || totalFrameCount <= 0 )
+  {
+    // No animation metadata: render the first frame instead of dividing by
+    // zero (fmod(0) then became NaN and its int conversion was UB).
+    bool cached = false;
+    return QgsApplication::imageCache()->pathAsImage( path, size, preserveAspectRatio, opacity, cached, context.flags() & Qgis::RenderContextFlag::RenderBlocking, 96, 0 );
+  }
   const double markerAnimationDuration = totalFrameCount / mFrameRateFps;
 
   double animationTimeSeconds = 0;

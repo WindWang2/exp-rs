@@ -617,7 +617,6 @@ void PythonWorkerProcessPool::handleWorkerLoss( WorkerNode *node, const QString 
   // isBusy; the owning PythonPluginAdapter still holds m_workerNode and re-binds
   // its bridge on workerRestarted. Clearing it would let a second plugin bind
   // a second bridge to the same server (crossed IPC).
-  const bool wasBusy = node->isBusy;
   node->crashBudgetLeft--;
   node->restartCount++;
   // Backoff follows the REMAINING budget: a node that earned budget back
@@ -632,7 +631,7 @@ void PythonWorkerProcessPool::handleWorkerLoss( WorkerNode *node, const QString 
   // (#1095a). Re-resolve from m_nodes before touching any fields.
   if ( !pending.empty() )
     m_pendingRecovery[id] = std::make_shared<std::vector<PythonIpcServer::PendingRequest>>( std::move( pending ) );
-  QTimer::singleShot( backoffMs, this, [this, wasBusy, id]() {
+  QTimer::singleShot( backoffMs, this, [this, id]() {
   // Shutdown answered and cleared everything; a fire after that is a no-op
   // (never spawn a worker, never touch the cleared map mid-answer).
   if ( m_shuttingDown )
@@ -667,7 +666,11 @@ void PythonWorkerProcessPool::handleWorkerLoss( WorkerNode *node, const QString 
       QMutexLocker lock( &m_nodesMutex );
       node->server = newServer;
       node->worker = newWorker;
-      node->isBusy.store( wasBusy, std::memory_order_release );
+      // isBusy is NOT restored from a backoff-time snapshot: releaseWorker()
+      // may have released the node during the backoff window, and writing
+      // the stale true back would leave a busy node with no owner (the slot
+      // leaked forever). The current value (owner-retained or released)
+      // stands.
       restartedServer = node->server;
     }
     bindNodeSignals( node, newWorker, restartedServer );
@@ -697,8 +700,6 @@ void PythonWorkerProcessPool::handleWorkerLoss( WorkerNode *node, const QString 
           node->worker = nullptr;
         }
       }
-      if ( !wasBusy )
-        node->isBusy.store( false, std::memory_order_release ); // unowned: let shrink/acquire reclaim the slot
       if ( node->crashBudgetLeft < kMaxWorkerCrashRestarts )
         node->crashBudgetLeft++; // refund — the restart never launched
       qWarning() << "Worker restart FAILED for id:" << id
@@ -809,8 +810,6 @@ void PythonWorkerProcessPool::handleWorkerLoss( WorkerNode *node, const QString 
       node->worker = nullptr;
     }
     node->isRestarting.store( false, std::memory_order_release );
-    if ( !wasBusy )
-      node->isBusy.store( false, std::memory_order_release ); // unowned: let shrink/acquire reclaim the slot
     if ( node->crashBudgetLeft < kMaxWorkerCrashRestarts )
       node->crashBudgetLeft++; // refund — the restart never launched
     qWarning() << "Worker restart listen failed for id:" << id

@@ -233,8 +233,14 @@ ProbeResult probeResource( const std::string &path, const ProbeOptions &options 
   // bound it. Thread-local config so the limits never leak into other
   // threads; the previous values (if any) are restored on scope exit.
   // Applied around the GDAL stage AND the stage-5 metadata re-open.
+  const bool nestedPayload =
+    uri.kind == ResourceKind::VsiVirtual || uri.kind == ResourceKind::Subdataset;
   const bool remoteResource =
-    uri.kind == ResourceKind::VsiRemote || uri.kind == ResourceKind::RemoteHttp;
+    uri.kind == ResourceKind::VsiRemote || uri.kind == ResourceKind::RemoteHttp ||
+    // #2121: embeddedLocalPath() is empty exactly when a VSI/subdataset
+    // payload carries a remote spelling at any nesting depth (/vsizip//
+    // vsicurl/, NETCDF:"/vsis3/..."), so those need the same #809 bound.
+    ( nestedPayload && uri.embeddedLocalPath().empty() );
   struct ScopedHttpConfig
   {
     const char *keys[4];
@@ -263,12 +269,12 @@ ProbeResult probeResource( const std::string &path, const ProbeOptions &options 
         CPLSetThreadLocalConfigOption( keys[i], oldValues[i] );
     }
   } httpScope;
+  // Clamp to >= 1 s: a 0/negative timeout would disable the bound (#809 review).
+  const int httpTimeoutSeconds = std::max( 1, options.httpTimeoutSeconds );
   if ( remoteResource )
   {
-    // Clamp to >= 1 s: a 0/negative timeout would disable the bound (#809 review).
-    const int timeoutSeconds = std::max( 1, options.httpTimeoutSeconds );
-    httpScope.set( "GDAL_HTTP_TIMEOUT", std::to_string( timeoutSeconds ) );
-    httpScope.set( "GDAL_HTTP_CONNECTTIMEOUT", std::to_string( timeoutSeconds ) );
+    httpScope.set( "GDAL_HTTP_TIMEOUT", std::to_string( httpTimeoutSeconds ) );
+    httpScope.set( "GDAL_HTTP_CONNECTTIMEOUT", std::to_string( httpTimeoutSeconds ) );
     httpScope.set( "GDAL_HTTP_MAX_RETRY", "2" );
     httpScope.set( "GDAL_HTTP_RETRY_DELAY", "1" );
   }
@@ -295,12 +301,20 @@ ProbeResult probeResource( const std::string &path, const ProbeOptions &options 
     {
       // Identification of remote resources can require network round trips
       // that Identify skips for some drivers; fall back to a read-only open
-      // (still metadata-only — no pixel access).
-      CPLSetThreadLocalConfigOption( "GDAL_HTTP_TIMEOUT", "10" );
-      CPLSetThreadLocalConfigOption( "GDAL_HTTP_CONNECTTIMEOUT", "5" );
+      // (still metadata-only — no pixel access). The fallback runs under the
+      // DECLARED timeout and restores the scope's values afterwards — the
+      // old hardcoded reset to nullptr dropped #809's bound for the rest of
+      // the probe (stage-5 metadata re-open included).
+      const std::string savedTimeout = CPLGetConfigOption( "GDAL_HTTP_TIMEOUT", "" );
+      const std::string savedConnect = CPLGetConfigOption( "GDAL_HTTP_CONNECTTIMEOUT", "" );
+      const std::string timeoutText = std::to_string( httpTimeoutSeconds );
+      CPLSetThreadLocalConfigOption( "GDAL_HTTP_TIMEOUT", timeoutText.c_str() );
+      CPLSetThreadLocalConfigOption( "GDAL_HTTP_CONNECTTIMEOUT", timeoutText.c_str() );
       GDALDatasetH dataset = GDALOpenEx( gdalPath.c_str(), GDAL_OF_RASTER | GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr );
-      CPLSetThreadLocalConfigOption( "GDAL_HTTP_TIMEOUT", nullptr );
-      CPLSetThreadLocalConfigOption( "GDAL_HTTP_CONNECTTIMEOUT", nullptr );
+      CPLSetThreadLocalConfigOption( "GDAL_HTTP_TIMEOUT",
+                                     savedTimeout.empty() ? nullptr : savedTimeout.c_str() );
+      CPLSetThreadLocalConfigOption( "GDAL_HTTP_CONNECTTIMEOUT",
+                                     savedConnect.empty() ? nullptr : savedConnect.c_str() );
       if ( dataset )
       {
         driver = GDALGetDatasetDriver( dataset );

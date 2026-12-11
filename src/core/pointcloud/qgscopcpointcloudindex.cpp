@@ -356,8 +356,13 @@ bool QgsCopcPointCloudIndex::fetchNodeHierarchy( QgsPointCloudNodeId n ) const
     if ( nodesCount < 0 )
     {
       auto hierarchyNodePos = mHierarchyNodePos.constFind( n );
+      if ( hierarchyNodePos == mHierarchyNodePos.constEnd() )
+        return false;
+      // Copy before unlocking: fetchHierarchyPage can rehash mHierarchyNodePos
+      // and invalidate this iterator.
+      const QPair<uint64_t, int32_t> pagePosition = hierarchyNodePos.value();
       mHierarchyMutex.unlock();
-      fetchHierarchyPage( hierarchyNodePos->first, hierarchyNodePos->second );
+      fetchHierarchyPage( pagePosition.first, pagePosition.second );
       mHierarchyMutex.lock();
     }
   }
@@ -372,7 +377,9 @@ void QgsCopcPointCloudIndex::fetchHierarchyPage( uint64_t offset, uint64_t byteS
   if ( data.isEmpty() )
     return;
 
-  populateHierarchy( data.constData(), byteSize );
+  // The server may return less than the requested range; only parse the
+  // bytes we actually received.
+  populateHierarchy( data.constData(), static_cast<uint64_t>( data.size() ) );
 }
 
 void QgsCopcPointCloudIndex::populateHierarchy( const char *hierarchyPageData, uint64_t byteSize ) const
@@ -395,7 +402,7 @@ void QgsCopcPointCloudIndex::populateHierarchy( const char *hierarchyPageData, u
 
   QMutexLocker locker( &mHierarchyMutex );
 
-  for ( uint64_t i = 0; i < byteSize; i += sizeof( CopcEntry ) )
+  for ( uint64_t i = 0; i + sizeof( CopcEntry ) <= byteSize; i += sizeof( CopcEntry ) )
   {
     const CopcEntry *entry = reinterpret_cast<const CopcEntry *>( hierarchyPageData + i );
     const QgsPointCloudNodeId nodeId( entry->key.level, entry->key.x, entry->key.y, entry->key.z );

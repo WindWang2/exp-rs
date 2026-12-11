@@ -7,6 +7,7 @@
 
 #include "operators/runtime/model_runtime.h"
 
+#include <limits>
 #include <map>
 #include <mutex>
 
@@ -113,29 +114,63 @@ public:
                                             : ( nchwBlob.channels() > 0 ? nchwBlob.channels() : 1 );
         input.rows = nchwBlob.dims >= 4 ? nchwBlob.size[2] : nchwBlob.rows;
         input.cols = nchwBlob.dims >= 4 ? nchwBlob.size[3] : nchwBlob.cols;
+        if ( input.batch <= 0 || input.channels <= 0 || input.rows <= 0 || input.cols <= 0 )
+            throw std::runtime_error( "model runtime bridge: input tensor has a non-positive "
+                                      "dimension" );
         const size_t total = static_cast<size_t>( input.batch ) * input.channels * input.rows
                              * input.cols;
-        input.data.resize( total );
+        // ptr<float>() walks one contiguous plane: a non-continuous Mat (ROI,
+        // sliced column range) must be materialized before the memcpy, or the
+        // bridge reads past the planeload it was handed.
         if ( nchwBlob.type() == CV_32F )
         {
-            std::memcpy( input.data.data(), nchwBlob.ptr<float>(),
-                         total * sizeof( float ) );
+            if ( !nchwBlob.isContinuous() )
+            {
+                const cv::Mat contiguous = nchwBlob.clone();
+                input.data.resize( total );
+                std::memcpy( input.data.data(), contiguous.ptr<float>(), total * sizeof( float ) );
+            }
+            else
+            {
+                input.data.resize( total );
+                std::memcpy( input.data.data(), nchwBlob.ptr<float>(), total * sizeof( float ) );
+            }
         }
         else
         {
             cv::Mat converted;
             nchwBlob.convertTo( converted, CV_32F );
+            if ( !converted.isContinuous() )
+                converted = converted.clone();
+            input.data.resize( total );
             std::memcpy( input.data.data(), converted.ptr<float>(), total * sizeof( float ) );
         }
 
         const exprs::PluginInferenceResultV1 result = mRuntime->infer( input, outputName );
         if ( !result.success )
             throw std::runtime_error( result.error );
-
-        cv::Mat output( 4, std::vector<int>{ result.output.batch, result.output.channels,
-                                             result.output.rows, result.output.cols }
-                               .data(),
-                        CV_32F, const_cast<float *>( result.output.data.data() ) );
+        const exprs::PluginTensorV1 &out = result.output;
+        if ( out.batch <= 0 || out.channels <= 0 || out.rows <= 0 || out.cols <= 0 )
+            throw std::runtime_error( "model runtime bridge: plugin returned a tensor with a "
+                                      "non-positive dimension" );
+        // The header may only be trusted after the buffer proves it holds the
+        // declared element count; a hostile/buggy worker returning a short
+        // vector used to be read out of bounds by the Mat clone.
+        size_t outTotal = static_cast<size_t>( out.batch );
+        for ( const int dimension : { out.channels, out.rows, out.cols } )
+        {
+            const size_t factor = static_cast<size_t>( dimension );
+            if ( outTotal > std::numeric_limits<size_t>::max() / factor )
+                throw std::runtime_error( "model runtime bridge: plugin output shape overflows "
+                                          "the element count" );
+            outTotal *= factor;
+        }
+        if ( out.data.size() < outTotal )
+            throw std::runtime_error( "model runtime bridge: plugin returned " +
+                                      std::to_string( out.data.size() ) + " values for a " +
+                                      std::to_string( outTotal ) + "-element tensor" );
+        const int outDims[4] = { out.batch, out.channels, out.rows, out.cols };
+        cv::Mat output( 4, outDims, CV_32F, const_cast<float *>( out.data.data() ) );
         return output.clone();
     }
 
@@ -158,11 +193,17 @@ private:
 
 } // namespace
 
-void storePluginModelRuntimeFactory( const std::string &framework, const std::string &pluginId,
+bool storePluginModelRuntimeFactory( const std::string &framework, const std::string &pluginId,
                                      exprs::PluginModelRuntimeFactoryV1 factory )
 {
+    if ( framework.empty() || pluginId.empty() )
+        return false;
     std::lock_guard<std::mutex> lock( factoryMutex() );
+    const auto existing = storedFactories().find( framework );
+    if ( existing != storedFactories().end() && existing->second.pluginId != pluginId )
+        return false; // first owner keeps the framework's execution code
     storedFactories()[framework] = StoredFactory{ pluginId, std::move( factory ) };
+    return true;
 }
 
 void clearPluginModelRuntimeFactory( const std::string &framework )

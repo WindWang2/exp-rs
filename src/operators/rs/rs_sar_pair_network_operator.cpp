@@ -111,9 +111,18 @@ void writeJsonSidecar( const QString &path, const std::string &content )
     }
     tmp.close();
     // Windows: QFile::rename refuses to replace an existing target —
-    // remove-then-rename keeps re-publishing the same sidecar working.
-    if ( ( !QFile::exists( path ) || QFile::remove( path ) )
-         && !QFile::rename( tmpPath, path ) )
+    // remove-then-rename keeps re-publishing the same sidecar working. Each
+    // step is checked explicitly: the short-circuit form silently skipped
+    // the rename AND the throw when the removal failed, reporting success
+    // while the stale sidecar stayed in place with a .tmp~ leftover (#2159).
+    if ( QFile::exists( path ) && !QFile::remove( path ) )
+    {
+        QFile::remove( tmpPath );
+        throw RSOperatorError( ErrorCode::FileNotWritable,
+                               "Failed to replace the network sidecar: "
+                                   + path.toStdString() );
+    }
+    if ( !QFile::rename( tmpPath, path ) )
     {
         QFile::remove( tmpPath );
         throw RSOperatorError( ErrorCode::FileNotWritable,

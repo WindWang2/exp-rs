@@ -408,6 +408,29 @@ QVariantMap GenericCliAlgorithm::processAlgorithm(const QVariantMap &parameters,
     QElapsedTimer watchdog;
     watchdog.start();
 
+    // Accumulate this call's output: the loop drains the pipes for progress,
+    // so the failure paths below used to read an EMPTY stdout and reported no
+    // tool diagnostics at all. Keep a bounded tail (1 MiB) — enough for the
+    // actionable error without unbounded growth on chatty tools.
+    QByteArray capturedStdout;
+    QByteArray capturedStderr;
+    const auto appendBounded = [](QByteArray &buffer, const QByteArray &chunk) {
+        buffer.append(chunk);
+        constexpr int kMaxDiagnosticsBytes = 1024 * 1024;
+        if (buffer.size() > kMaxDiagnosticsBytes)
+            buffer.remove(0, buffer.size() - kMaxDiagnosticsBytes);
+    };
+    const auto diagnosticsTail = [&capturedStdout, &capturedStderr]() {
+        QString text = QString::fromUtf8(capturedStderr).trimmed();
+        if (!text.isEmpty())
+            text = QObject::tr("stderr: %1").arg(text.right(512));
+        const QString out = QString::fromUtf8(capturedStdout).trimmed();
+        if (!out.isEmpty())
+            text += (text.isEmpty() ? QString() : QStringLiteral(" | "))
+                    + QObject::tr("stdout: %1").arg(out.right(512));
+        return text;
+    };
+
     while (proc.state() == QProcess::Running) {
         if (feedback && feedback->isCanceled()) {
             // Grace ladder: terminate (SIGTERM) first so the tool can flush
@@ -423,35 +446,47 @@ QVariantMap GenericCliAlgorithm::processAlgorithm(const QVariantMap &parameters,
             proc.terminate();
             if (!proc.waitForFinished(5000))
                 proc.kill();
-            const QString err = QObject::tr("Tool timed out after %1 s and was terminated.")
-                                    .arg(timeoutMs / 1000);
+            QString err = QObject::tr("Tool timed out after %1 s and was terminated.")
+                              .arg(timeoutMs / 1000);
+            const QString diagnostics = diagnosticsTail();
+            if (!diagnostics.isEmpty())
+                err += QStringLiteral(" [%1]").arg(diagnostics);
             if (feedback) feedback->reportError(err);
             QgsMessageLog::logMessage(err, "generic_cli", Qgis::MessageLevel::Critical);
             throw QgsProcessingException(err);
         }
         proc.waitForReadyRead(100);
         QByteArray output = proc.readAllStandardOutput();
+        appendBounded(capturedStdout, output);
+        appendBounded(capturedStderr, proc.readAllStandardError());
         if (!output.isEmpty()) {
             QString msg = QString::fromUtf8(output);
             if (feedback) feedback->pushInfo(msg);
             QgsMessageLog::logMessage(msg, "generic_cli", Qgis::MessageLevel::Info);
         }
     }
+    // Drain whatever remained when the process exited.
+    appendBounded(capturedStdout, proc.readAllStandardOutput());
+    appendBounded(capturedStderr, proc.readAllStandardError());
 
     // A tool killed by a signal reports exitCode()==0 with CrashExit -
     // classify it as the crash it is instead of a misleading later
     // "output file is missing" (#618).
     if (proc.exitStatus() == QProcess::CrashExit) {
         QString err = QObject::tr("Tool crashed (killed by signal).");
+        const QString diagnostics = diagnosticsTail();
+        if (!diagnostics.isEmpty())
+            err += QStringLiteral(" [%1]").arg(diagnostics);
         if (feedback) feedback->reportError(err);
         QgsMessageLog::logMessage(err, "generic_cli", Qgis::MessageLevel::Critical);
         throw QgsProcessingException(err);
     }
 
     if (proc.exitCode() != 0) {
-        QString err = QObject::tr("Tool failed with exit code %1: %2")
-            .arg(proc.exitCode())
-            .arg(QString::fromUtf8(proc.readAllStandardOutput()));
+        QString err = QObject::tr("Tool failed with exit code %1").arg(proc.exitCode());
+        const QString diagnostics = diagnosticsTail();
+        if (!diagnostics.isEmpty())
+            err += QStringLiteral(": %1").arg(diagnostics);
         if (feedback) feedback->reportError(err);
         QgsMessageLog::logMessage(err, "generic_cli", Qgis::MessageLevel::Warning);
         throw QgsProcessingException(err);

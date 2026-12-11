@@ -325,6 +325,8 @@ class GUI_EXPORT QgsMapTool : public QObject
   private slots:
     //! clear pointer when action is destroyed
     void actionDestroyed();
+    //! clear pointer when button is destroyed
+    void buttonDestroyed();
 
   protected:
     //! Constructor takes a map canvas as a parameter.

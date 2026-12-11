@@ -616,7 +616,7 @@ void QgsLayoutItemLabel::itemShiftAdjustSize( double newWidth, double newHeight,
     }
     else if ( mVAlignment == Qt::AlignVCenter )
     {
-      xShift = -( newWidth - currentWidth / 2.0 );
+      xShift = -( newWidth - currentWidth ) / 2.0;
     }
   }
   else if ( r >= 180 && r < 270 )
@@ -654,7 +654,7 @@ void QgsLayoutItemLabel::itemShiftAdjustSize( double newWidth, double newHeight,
     }
     else if ( mVAlignment == Qt::AlignVCenter )
     {
-      xShift = -( newWidth - currentWidth / 2.0 );
+      xShift = -( newWidth - currentWidth ) / 2.0;
     }
   }
 }

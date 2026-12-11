@@ -18,7 +18,9 @@
 
 #include <QJsonArray>
 #include <QHash>
+#include <QMutex>
 #include <QPointer>
+#include <QSet>
 
 #include <cstring>
 #include <optional>
@@ -34,6 +36,36 @@ namespace {
 /// so a single giant segment never exceeds practical /dev/shm object sizes and
 /// the worker still sees the whole raster zero-copy (one array per tile).
 constexpr int kSegmentHeightCap = 1024;
+
+/// Process-wide ownership of Python-registered algorithm ids. A worker could
+/// otherwise overwrite a builtin (rs:/gdal:...) or another plugin's adapter
+/// and unload then delete the shared registration.
+QMutex &pythonAlgorithmMutex()
+{
+    static QMutex mutex;
+    return mutex;
+}
+
+QSet<QString> &pythonAlgorithmIds()
+{
+    static QSet<QString> ids;
+    return ids;
+}
+
+bool claimPythonAlgorithmId( const QString &id )
+{
+    QMutexLocker locker( &pythonAlgorithmMutex() );
+    if ( pythonAlgorithmIds().contains( id ) )
+        return false;
+    pythonAlgorithmIds().insert( id );
+    return true;
+}
+
+void releasePythonAlgorithmId( const QString &id )
+{
+    QMutexLocker locker( &pythonAlgorithmMutex() );
+    pythonAlgorithmIds().remove( id );
+}
 
 /// Failure-path cleanup for the ADR 0064 opt-in flag. Every early return of
 /// migrateRasterInputToShm() past the opt-in check must drop `__shm_key__`
@@ -376,6 +408,10 @@ void AppInterfaceBridge::unregisterRegisteredAlgorithms()
   }
   for ( const QString &algoId : m_registeredAlgorithmIds )
   {
+    // Drop the process-wide ownership BEFORE the registry entry so another
+    // plugin may claim the id once this one is gone; only ids this bridge
+    // owns are in the list (builtin/shared ids were refused at registration).
+    releasePythonAlgorithmId( algoId );
     if ( pythonProvider )
       pythonProvider->removeAlgorithm( algoId );
     else
@@ -766,13 +802,44 @@ bool AppInterfaceBridge::dispatchIpcMessage( const QJsonObject &message, QJsonOb
         const QString group = p[QStringLiteral( "group" )].toString();
         const QString desc = p[QStringLiteral( "description" )].toString();
 
+        // Ownership gate: builtin adapters (rs:/gdal:/opencv:...) and other
+        // plugins' ids are first-registration-wins. Without it a worker could
+        // overwrite a shared registration and unload would delete it.
+        if ( algoId.trimmed().isEmpty() )
+        {
+          r[QStringLiteral( "status" )] = QStringLiteral( "failed" );
+          r[QStringLiteral( "error" )] = QStringLiteral( "id_required" );
+          r[QStringLiteral( "id" )] = algoId;
+          return;
+        }
+        if ( self->m_registeredAlgorithmIds.contains( algoId ) )
+        {
+          // Idempotent re-registration by the same bridge.
+          r[QStringLiteral( "status" )] = QStringLiteral( "registered" );
+          r[QStringLiteral( "id" )] = algoId;
+          return;
+        }
+        const bool claimed = claimPythonAlgorithmId( algoId );
+        if ( !claimed
+             || sicnu::processing::AtomicAlgorithmRegistry::instance().findAdapter(
+                  algoId.toStdString() ) )
+        {
+          if ( claimed )
+            releasePythonAlgorithmId( algoId );
+          r[QStringLiteral( "status" )] = QStringLiteral( "failed" );
+          r[QStringLiteral( "error" )] = QStringLiteral( "id_taken" );
+          r[QStringLiteral( "id" )] = algoId;
+          return;
+        }
         bool registered = false;
         if ( self->m_algoRegisterHandler )
         {
           registered = self->m_algoRegisterHandler( algoId, name, group, desc );
         }
-        if ( registered && !self->m_registeredAlgorithmIds.contains( algoId ) )
+        if ( registered )
           self->m_registeredAlgorithmIds.append( algoId );
+        else
+          releasePythonAlgorithmId( algoId );
         r[QStringLiteral( "status" )] = registered ? QStringLiteral( "registered" ) : QStringLiteral( "failed" );
         r[QStringLiteral( "id" )] = algoId;
       } }

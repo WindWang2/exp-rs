@@ -144,7 +144,7 @@ bool QgsVectorLayerTools::copyMoveFeatures(
   }
   else if ( errorMsg )
   {
-    errorMsg = new QString( tr( "Only %1 out of %2 features were copied." ).arg( browsedFeatureCount - couldNotWriteCount - noGeometryCount, browsedFeatureCount ) );
+    *errorMsg = tr( "Only %1 out of %2 features were copied." ).arg( browsedFeatureCount - couldNotWriteCount - noGeometryCount, browsedFeatureCount );
     if ( noGeometryCount )
     {
       errorMsg->append( " " );

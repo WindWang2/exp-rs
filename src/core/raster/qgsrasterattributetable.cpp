@@ -409,6 +409,7 @@ bool QgsRasterAttributeTable::insertRamp( int position, QString *errorMessage )
     {
       *errorMessage = tr( "A color ramp can only be added to an athematic attribute table." );
     }
+    return false;
   }
   const QList<Qgis::RasterAttributeTableFieldUsage> colors {
     { Qgis::RasterAttributeTableFieldUsage::RedMin,
@@ -1193,8 +1194,11 @@ QgsRasterAttributeTable *QgsRasterAttributeTable::createFromRaster( QgsRasterLay
               for ( int i = 1; i < rampItemSize; ++i )
               {
                 const QgsColorRampShader::ColorRampItem &rampItem { rampItems.at( i ) };
-                rat->appendRow( QVariantList() << value1 << rampItem.value << u"%1 - %2"_s.arg( label1, rampItem.label ) << 0 << 0 << 0 << 255 << 0 << 0 << 0 << 255 );
-                rat->setRamp( static_cast<int>( rat->data().length() - 1 ), color1, rampItem.color );
+                // Seven fields: Min, Max, Class, Red, Green, Blue, Alpha.
+                // The old 11-value row (ramp shape) made every insert fail.
+                rat->appendRow( QVariantList() << value1 << rampItem.value
+                                               << u"%1 - %2"_s.arg( label1, rampItem.label )
+                                               << color1.red() << color1.green() << color1.blue() << color1.alpha() );
                 label1 = rampItem.label;
                 value1 = rampItem.value;
                 color1 = rampItem.color;

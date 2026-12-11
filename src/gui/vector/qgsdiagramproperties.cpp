@@ -556,17 +556,15 @@ void QgsDiagramProperties::syncToRenderer( const QgsDiagramRenderer *dr )
       const QList<QColor> categoryColors = settingList.at( 0 ).categoryColors;
       const QList<QString> categoryAttributes = settingList.at( 0 ).categoryAttributes;
       const QList<QString> categoryLabels = settingList.at( 0 ).categoryLabels;
-      QList<QString>::const_iterator catIt = categoryAttributes.constBegin();
-      QList<QColor>::const_iterator coIt = categoryColors.constBegin();
-      QList<QString>::const_iterator labIt = categoryLabels.constBegin();
-      for ( ; catIt != categoryAttributes.constEnd(); ++catIt, ++coIt, ++labIt )
+      const int categoryCount = std::min( { categoryAttributes.size(), categoryColors.size(), categoryLabels.size() } );
+      for ( int categoryIndex = 0; categoryIndex < categoryCount; ++categoryIndex )
       {
         QTreeWidgetItem *newItem = new QTreeWidgetItem( mDiagramAttributesTreeWidget );
-        newItem->setText( 0, *catIt );
-        newItem->setData( 0, RoleAttributeExpression, *catIt );
+        newItem->setText( 0, categoryAttributes.at( categoryIndex ) );
+        newItem->setData( 0, RoleAttributeExpression, categoryAttributes.at( categoryIndex ) );
         newItem->setFlags( newItem->flags() & ~Qt::ItemIsDropEnabled );
-        newItem->setData( ColumnColor, Qt::EditRole, *coIt );
-        newItem->setText( 2, *labIt );
+        newItem->setData( ColumnColor, Qt::EditRole, categoryColors.at( categoryIndex ) );
+        newItem->setText( 2, categoryLabels.at( categoryIndex ) );
         newItem->setFlags( newItem->flags() | Qt::ItemIsEditable );
       }
     }

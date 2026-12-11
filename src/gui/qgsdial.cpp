@@ -32,6 +32,7 @@ QgsDial::QgsDial( QWidget *parent )
   : QDial( parent )
 {
   setMinimumSize( QSize( 50, 50 ) );
+  connect( this, static_cast<void ( QDial::* )( int )>( &QDial::valueChanged ), this, &QgsDial::onValueChanged );
 }
 
 void QgsDial::paintEvent( QPaintEvent *event )
@@ -98,8 +99,6 @@ void QgsDial::update()
 
     QDial::setValue( std::ceil( ( mValue.toDouble() - mMin.toDouble() ) / mStep.toDouble() ) );
   }
-
-  connect( this, static_cast<void ( QDial::* )( int )>( &QDial::valueChanged ), this, &QgsDial::onValueChanged );
 }
 
 QVariant QgsDial::variantValue() const

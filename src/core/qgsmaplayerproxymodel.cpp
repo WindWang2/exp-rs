@@ -61,7 +61,8 @@ bool QgsMapLayerProxyModel::layerMatchesFilters( const QgsMapLayer *layer, const
     return true;
 
   // geometry type
-  const bool detectGeometry = filters.testFlag( Qgis::LayerFilter::NoGeometry )
+  const bool detectGeometry = filters.testFlag( Qgis::LayerFilter::HasGeometry )
+                              || filters.testFlag( Qgis::LayerFilter::NoGeometry )
                               || filters.testFlag( Qgis::LayerFilter::PointLayer )
                               || filters.testFlag( Qgis::LayerFilter::LineLayer )
                               || filters.testFlag( Qgis::LayerFilter::PolygonLayer );

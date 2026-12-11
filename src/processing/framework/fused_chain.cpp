@@ -54,6 +54,34 @@ inline float safeDiv( float numerator, float denominator )
     return ( denominator == 0.0f ) ? kNaN : ( numerator / denominator );
 }
 
+/// Declared stored-space numeric offset for one band, in the same resolution
+/// order the unfused rs:spectral_index uses: band-level SICNU_NUMERIC_OFFSET
+/// (mixed stacks) then the dataset-level stamp. 0 when absent/unparseable.
+float declaredNumericOffset( const GdalDatasetWrapper &source, int band )
+{
+    void *handle = source.dataset();
+    if ( !handle )
+        return 0.0f;
+    GDALDatasetH dsH = static_cast<GDALDatasetH>( handle );
+    const auto parse = []( const char *raw ) -> float {
+        bool ok = false;
+        const double value = QString::fromUtf8( raw ).toDouble( &ok );
+        return ok && std::isfinite( value ) ? static_cast<float>( value ) : 0.0f;
+    };
+    if ( band >= 1 )
+    {
+        if ( GDALRasterBandH rasterBand = GDALGetRasterBand( dsH, band ) )
+        {
+            if ( const char *raw =
+                   GDALGetMetadataItem( rasterBand, "SICNU_NUMERIC_OFFSET", nullptr ) )
+                return parse( raw );
+        }
+    }
+    if ( const char *raw = GDALGetMetadataItem( dsH, "SICNU_NUMERIC_OFFSET", nullptr ) )
+        return parse( raw );
+    return 0.0f;
+}
+
 // ---------------------------------------------------------------------------
 // Adapters (fail-closed: unsupported parameter shapes return nullopt)
 // ---------------------------------------------------------------------------
@@ -80,6 +108,10 @@ std::optional<FusedStage> makeNdviStage( const Json::Value &params )
 
     FusedStage stage;
     stage.headInputBands = { nirBand, redBand };
+    // The unfused rs:spectral_index subtracts the declared stored-space
+    // SICNU_NUMERIC_OFFSET per band before the ratio; the fused kernel must
+    // see the same conditioned values.
+    stage.headAppliesNumericOffset = true;
     stage.outputBands = 1;
     stage.tailOutputDtype = GDT_Float32;
     stage.kernel = []( const std::vector<const float *> &in, int width, int height ) {
@@ -377,6 +409,17 @@ void runPipeline( const FusedChainPlan &plan,
                 for ( size_t i = 0; i < planeSize; ++i )
                     if ( !std::isfinite( dst[i] ) )
                         dst[i] = kNaN;
+            }
+            // Same declared-offset conditioning as the unfused operator
+            // (ratio paths subtract the offset; NaN stays NaN).
+            if ( plan.stages.front().headAppliesNumericOffset )
+            {
+                const int bandNumber =
+                    plan.stages.front().headInputBands[static_cast<size_t>( b )];
+                const float offset = declaredNumericOffset( source, bandNumber );
+                if ( offset != 0.0f )
+                    for ( size_t i = 0; i < planeSize; ++i )
+                        dst[i] -= offset;
             }
         }
         out = TilePayload{ spec, std::move( buffer ) };

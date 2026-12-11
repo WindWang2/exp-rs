@@ -212,14 +212,24 @@ void QgsTableEditorDialog::setTable( QgsLayoutItemManualTable *table )
 
 bool QgsTableEditorDialog::setTableContentsFromClipboard()
 {
-  if ( QApplication::clipboard()->text().isEmpty() )
+  const QString clipboardText = QApplication::clipboard()->text();
+  if ( clipboardText.isEmpty() )
     return false;
+
+  // Bound the import so a huge clipboard cannot stall or exhaust the dialog.
+  constexpr int MAX_CLIPBOARD_IMPORT_LENGTH = 10 * 1024 * 1024;
+  if ( clipboardText.size() > MAX_CLIPBOARD_IMPORT_LENGTH )
+  {
+    QMessageBox::warning( this, tr( "Import Content From Clipboard" ),
+                          tr( "The clipboard content is too large to import (maximum %1 MB)." ).arg( MAX_CLIPBOARD_IMPORT_LENGTH / ( 1024 * 1024 ) ) );
+    return false;
+  }
 
   if ( QMessageBox::question( this, tr( "Import Content From Clipboard" ), tr( "Importing content from clipboard will overwrite current table content. Are you sure?" ) ) != QMessageBox::Yes )
     return false;
 
   QgsTableContents contents;
-  const QStringList lines = QApplication::clipboard()->text().split( '\n' );
+  const QStringList lines = clipboardText.split( '\n' );
   for ( const QString &line : lines )
   {
     if ( !line.isEmpty() )

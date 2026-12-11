@@ -22,6 +22,8 @@
 
 #include <QQuickWidget>
 
+class QmlExpression;
+
 /**
  * \ingroup gui
  * \brief Wraps a QQuickWidget to display QML code.
@@ -67,6 +69,8 @@ class GUI_EXPORT QgsQmlWidgetWrapper : public QgsWidgetWrapper
     QgsFeature mFeature;
     QgsFeature mFormFeature;
     bool mRequiresFormScope = false;
+    //! QML expression bridge reused across setFeature() calls (owned as a child)
+    QmlExpression *mExpression = nullptr;
 };
 
 

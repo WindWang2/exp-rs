@@ -91,10 +91,12 @@ QgsCurvePolygon &QgsCurvePolygon::operator=( const QgsCurvePolygon &p )
   if ( &p != this )
   {
     QgsSurface::operator=( p );
-    if ( p.mExteriorRing )
-    {
-      mExteriorRing.reset( p.mExteriorRing->clone() );
-    }
+    // Assignment replaces the ring set: the old exterior and interior rings
+    // were previously kept (leaked and concatenated).
+    mExteriorRing.reset( p.mExteriorRing ? p.mExteriorRing->clone() : nullptr );
+    qDeleteAll( mInteriorRings );
+    mInteriorRings.clear();
+    mInteriorRings.reserve( p.mInteriorRings.size() );
 
     for ( const QgsCurve *ring : p.mInteriorRings )
     {

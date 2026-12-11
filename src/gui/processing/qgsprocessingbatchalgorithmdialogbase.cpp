@@ -123,7 +123,12 @@ void QgsProcessingBatchAlgorithmDialogBase::executeNext()
     QgsProcessingAlgRunnerTask *task = new QgsProcessingAlgRunnerTask( algorithm(), mCurrentParameters, *mTaskContext, mBatchFeedback.get(), QgsTask::CanCancel | QgsTask::Hidden );
     m_currentRunnerTask = task;
     if ( task->algorithmCanceled() )
+    {
+      // Nobody took ownership of the task, so release it before continuing.
+      delete task;
+      m_currentRunnerTask = nullptr;
       onTaskComplete( false, {} );
+    }
     else
     {
       setCurrentTask( task );
@@ -167,12 +172,14 @@ void QgsProcessingBatchAlgorithmDialogBase::onTaskComplete( bool ok, const QVari
     else
       handleAlgorithmResults( algorithm(), *mTaskContext, mBatchFeedback.get(), mCurrentParameters );
     m_currentRunnerTask = nullptr;
-    executeNext();
+    // must not start the next step from within the task completion signal (fix #53806)
+    QMetaObject::invokeMethod( this, &QgsProcessingBatchAlgorithmDialogBase::executeNext, Qt::QueuedConnection );
   }
   else if ( mBatchFeedback->isCanceled() )
   {
     setInfo( tr( "Algorithm %1 canceled…" ).arg( algorithm()->displayName() ), false, false );
     pushInfo( tr( "Execution canceled after %1 seconds" ).arg( mCurrentStepTimer.elapsed() / 1000.0, 2 ) );
+    m_currentRunnerTask = nullptr;
     allTasksComplete( true );
   }
   else
@@ -182,7 +189,9 @@ void QgsProcessingBatchAlgorithmDialogBase::onTaskComplete( bool ok, const QVari
     reportError( tr( "Execution failed after %1 seconds" ).arg( mCurrentStepTimer.elapsed() / 1000.0, 2 ), false );
 
     mErrors.append( QVariantMap( { { u"parameters"_s, mCurrentParameters }, { u"errors"_s, taskErrors } } ) );
-    executeNext();
+    m_currentRunnerTask = nullptr;
+    // must not start the next step from within the task completion signal (fix #53806)
+    QMetaObject::invokeMethod( this, &QgsProcessingBatchAlgorithmDialogBase::executeNext, Qt::QueuedConnection );
   }
 }
 

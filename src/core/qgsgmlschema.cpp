@@ -365,6 +365,10 @@ bool QgsGmlSchema::guessSchema( const QByteArray &data )
     mError.append( tr( "Cannot guess schema" ) );
   }
 
+  // The parser owns expat-allocated buffers; every guessSchema() call used to
+  // leak one parser (and its interned namespaces) for the process lifetime.
+  XML_ParserFree( p );
+
   return res != 0;
 }
 
@@ -510,6 +514,13 @@ void QgsGmlSchema::endElement( const XML_Char *el )
   }
   else if ( localName.endsWith( "member"_L1, Qt::CaseInsensitive ) )
   {
+    modeStackPop();
+  }
+  else if ( parseMode == QgsGmlSchema::Feature )
+  {
+    // The feature element itself closed. Without this pop the Feature mode
+    // stayed on the stack forever: one entry leaked per feature and the
+    // still-"Feature" mode misclassified later elements (schema pollution).
     modeStackPop();
   }
   mParsePathStack.removeLast();

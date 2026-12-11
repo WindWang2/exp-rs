@@ -45,6 +45,13 @@ class OpenCvDnnRuntime final : public IModelRuntime
     bool supportsMultiInput() const override { return true; }
     std::vector<cv::Mat> inferMulti( const std::vector<NamedBlob> &namedBlobs ) override;
 
+    // Named forward with HEAD SELECTION: the default bridge forwards every
+    // unconnected output in graph order, silently stacking multi-head models
+    // or writing undeclared extra bands. This override binds inputs by name
+    // and forwards exactly the requested outputs, in the requested order.
+    std::vector<NamedTensor> inferNamed( const std::vector<NamedTensor> &inputs,
+                                         const std::vector<std::string> &outputNames ) override;
+
     // Platform 7.0 capability declaration: cv::dnn binds by NAME (setInput's
     // blobNameParameter), carries rank-4 float32 only, and cannot interrupt a
     // running forward (coarse, batch-boundary cancellation).

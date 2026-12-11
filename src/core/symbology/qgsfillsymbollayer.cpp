@@ -3922,7 +3922,7 @@ bool QgsPointPatternFillSymbolLayer::applyPattern(
   //render 3 rows and columns in one go to easily incorporate displacement
   const QgsRenderContext &ctx = context.renderContext();
   double width = ctx.convertToPainterUnits( distanceX, mDistanceXUnit, mDistanceXMapUnitScale ) * 2.0;
-  double height = ctx.convertToPainterUnits( distanceY, mDistanceYUnit, mDisplacementYMapUnitScale ) * 2.0;
+  double height = ctx.convertToPainterUnits( distanceY, mDistanceYUnit, mDistanceYMapUnitScale ) * 2.0;
 
   double widthOffset = std::fmod( mOffsetXUnit == Qgis::RenderUnit::Percentage ? ( width * offsetX / 200 ) : ctx.convertToPainterUnits( offsetX, mOffsetXUnit, mOffsetXMapUnitScale ), width );
   double heightOffset = std::fmod( mOffsetYUnit == Qgis::RenderUnit::Percentage ? ( height * offsetY / 200 ) : ctx.convertToPainterUnits( offsetY, mOffsetYUnit, mOffsetYMapUnitScale ), height );
@@ -5732,7 +5732,7 @@ void QgsRandomMarkerFillSymbolLayer::render( QgsRenderContext &context, const QV
       if ( mDataDefinedProperties.isActive( QgsSymbolLayer::Property::DensityArea ) )
       {
         context.expressionContext().setOriginalValueVariable( densityArea );
-        densityArea = mDataDefinedProperties.valueAsDouble( QgsSymbolLayer::Property::PointCount, context.expressionContext(), densityArea );
+        densityArea = mDataDefinedProperties.valueAsDouble( QgsSymbolLayer::Property::DensityArea, context.expressionContext(), densityArea );
       }
       densityArea = context.convertToPainterUnits( std::sqrt( densityArea ), mDensityAreaUnit, mDensityAreaUnitScale );
       densityArea = std::pow( densityArea, 2 );

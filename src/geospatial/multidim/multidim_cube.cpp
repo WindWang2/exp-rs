@@ -33,8 +33,8 @@ const DimensionInfo *dimensionOf( const MultidimMetadata &metadata, const std::s
 
 /// CF-relative units (CF §4.4): "<unit> since <instant>" — e.g.
 /// "hours since 2026-01-01 00:00:00" — where the unit is one of
-/// second(s)|minute(s)|hour(s)|day(s) (a leading numeric count is tolerated
-/// but the axis VALUES carry the counts; the unit defines the scale).
+/// second(s)|minute(s)|hour(s)|day(s). An optional leading count
+/// ("12 hours since …") scales the unit and is honored, never dropped.
 /// Returns the per-unit seconds multiplier and the epoch instant's nanos.
 /// Anything else fails — an unparsable unit resolves NO instants (verbatim
 /// values stay the truth).
@@ -48,31 +48,47 @@ bool cfUnitEpoch( const std::string &unit, double &multiplierOut, std::int64_t &
   if ( unitName.empty() || epochText.empty() )
     return false;
 
-  // Lowercase; strip a leading numeric count ("12 hours") if present.
+  // Lowercase; parse the optional leading count ("12 hours"). The CF unit
+  // defines the scale as count × unit — dropping the count silently shifted
+  // every resolved instant by that factor while still marking the axis
+  // resolved (#2162).
   for ( char &c : unitName )
     c = static_cast<char>( std::tolower( static_cast<unsigned char>( c ) ) );
-  std::size_t nameStart = 0;
-  while ( nameStart < unitName.size()
-          && ( std::isdigit( static_cast<unsigned char>( unitName[nameStart] ) )
-               || unitName[nameStart] == ' ' ) )
-    ++nameStart;
-  std::string name = unitName.substr( nameStart );
-  while ( !name.empty() && name.front() == ' ' )
-    name.erase( name.begin() );
+  std::size_t cursor = 0;
+  while ( cursor < unitName.size() && unitName[cursor] == ' ' )
+    ++cursor;
+  const std::size_t digitsStart = cursor;
+  while ( cursor < unitName.size() && std::isdigit( static_cast<unsigned char>( unitName[cursor] ) ) )
+    ++cursor;
+  double count = 1.0;
+  if ( cursor > digitsStart )
+  {
+    count = std::stod( unitName.substr( digitsStart, cursor - digitsStart ) );
+    if ( !( count > 0.0 ) )
+      return false;   // CF counts are positive
+  }
+  while ( cursor < unitName.size() && unitName[cursor] == ' ' )
+    ++cursor;
+  std::string name = unitName.substr( cursor );
   while ( !name.empty() && name.back() == ' ' )
     name.pop_back();
   if ( name.size() > 1 && name.back() == 's' )
     name.pop_back();
 
+  double perUnitSeconds = 0.0;
   if ( name == "second" )
-    multiplierOut = 1.0;
+    perUnitSeconds = 1.0;
   else if ( name == "minute" )
-    multiplierOut = 60.0;
+    perUnitSeconds = 60.0;
   else if ( name == "hour" )
-    multiplierOut = 3600.0;
+    perUnitSeconds = 3600.0;
   else if ( name == "day" )
-    multiplierOut = 86400.0;
+    perUnitSeconds = 86400.0;
   else
+    return false;
+
+  multiplierOut = count * perUnitSeconds;
+  if ( !std::isfinite( multiplierOut ) )
     return false;
 
   const InstantParse epoch = parseIso8601Instant( epochText );

@@ -211,7 +211,10 @@ void QgsNetworkContentFetcher::contentLoaded( bool ok )
     return;
   }
 
-  //redirect, so fetch redirect target
+  //redirect, so fetch redirect target. Reuse the request that carried the
+  // caller's custom HTTP headers instead of constructing a bare URL request.
+  QNetworkRequest redirectRequest = mReply->request();
+  redirectRequest.setUrl( redirect.toUrl() );
   mReply.release()->deleteLater();
-  fetchContent( redirect.toUrl(), mAuthCfg );
+  fetchContent( redirectRequest, mAuthCfg );
 }

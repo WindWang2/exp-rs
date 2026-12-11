@@ -2,8 +2,10 @@
 #include "gdal_warp.h"
 
 #include <processing/qgsprocessingparameters.h>
+#include <qgscoordinatereferencesystem.h>
 #include <qgsexception.h>
 #include <qgsrasterlayer.h>
+#include <qgsrectangle.h>
 
 void GdalWarpAlgorithm::initAlgorithm(const QVariantMap &configuration)
 {
@@ -39,27 +41,56 @@ QStringList GdalWarpAlgorithm::buildArgs(const QVariantMap &parameters,
     }
 
     if (parameters.contains("EXTENT") && !parameters.value("EXTENT").toString().isEmpty()) {
-        // QgsProcessingParameterExtent string is "xmin,xmax,ymin,ymax" — -te expects xmin ymin xmax ymax.
-        // A non-empty value that is not four numbers used to be dropped and the
-        // warp ran with no -te (same failure class as ogr2ogr SPAT).
-        const QString extentText = parameters.value("EXTENT").toString();
-        const QStringList extent = extentText.split(QLatin1Char(','));
-        bool numeric = extent.size() == 4;
-        if (numeric) {
-            for (const QString &part : extent) {
-                bool ok = false;
-                part.trimmed().toDouble(&ok);
-                if (!ok) {
-                    numeric = false;
-                    break;
+        // The extent may carry a CRS suffix; transform it into the warp's
+        // destination CRS (explicit TARGET_CRS, else the input raster's CRS)
+        // before formatting -te. A raw comma split used to drop CRS-carrying
+        // values or clip in the wrong coordinate system.
+        const QVariant extentValue = parameters.value("EXTENT");
+        QgsCoordinateReferenceSystem destCrs(targetCrs);
+        if (!destCrs.isValid()) {
+            QgsRasterLayer *inputLayer = QgsProcessingParameters::parameterAsRasterLayer(
+              parameterDefinition("INPUT"), parameters.value("INPUT"), context);
+            if (inputLayer)
+                destCrs = inputLayer->crs();
+        }
+        QgsRectangle rect;
+        if (destCrs.isValid()) {
+            rect = QgsProcessingParameters::parameterAsExtent(
+              parameterDefinition("EXTENT"), extentValue, context, destCrs);
+        }
+        if (rect.isNull() || !rect.isFinite()) {
+            // No resolvable destination CRS: a bare numeric extent keeps the
+            // legacy positional mapping; a CRS-carrying value cannot be
+            // transformed and must refuse.
+            const QStringList parts = extentValue.toString().split( ',' );
+            bool numeric = parts.size() == 4;
+            if ( numeric )
+            {
+                for ( const QString &part : parts )
+                {
+                    bool ok = false;
+                    part.trimmed().toDouble( &ok );
+                    if ( !ok )
+                    {
+                        numeric = false;
+                        break;
+                    }
                 }
             }
+            if ( !numeric )
+                throw QgsProcessingException(
+                    QStringLiteral("EXTENT could not be resolved/transformed (got '%1')")
+                        .arg(extentValue.toString()));
+            args << "-te" << parts[0].trimmed() << parts[2].trimmed()
+                 << parts[1].trimmed() << parts[3].trimmed();
         }
-        if (!numeric)
-            throw QgsProcessingException(
-                QStringLiteral("EXTENT must be 'xmin,xmax,ymin,ymax' (got '%1')")
-                    .arg(extentText));
-        args << "-te" << extent[0].trimmed() << extent[2].trimmed() << extent[1].trimmed() << extent[3].trimmed();
+        else
+        {
+            args << "-te" << QString::number(rect.xMinimum(), 'g', 15)
+                 << QString::number(rect.yMinimum(), 'g', 15)
+                 << QString::number(rect.xMaximum(), 'g', 15)
+                 << QString::number(rect.yMaximum(), 'g', 15);
+        }
     }
 
     if (parameters.contains("EXTRA") && !parameters.value("EXTRA").toString().isEmpty()) {

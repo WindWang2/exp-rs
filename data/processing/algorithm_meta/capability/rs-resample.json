@@ -32,7 +32,7 @@
     [
       {
         "code" : "INVALID_PARAMETER",
-        "remedy" : "method \u4ece nearest/bilinear/cubic \u4e2d\u9009\u62e9",
+        "remedy" : "resampling \u53d6 near/bilinear/cubic/cubicspline/lanczos/average/mode/rms\uff08\u5206\u7c7b\u56fe\u7528 near\uff09",
         "when" : "\u4e0d\u652f\u6301\u7684 resample \u65b9\u6cd5"
       }
     ],

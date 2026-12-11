@@ -809,6 +809,23 @@ bool assignModisSinusoidalGeoref(const QString& inputPath,
 {
     ensureGdalInit();
     const QString absIn = normalizePath(inputPath);
+    const QString absOut = normalizePath(outputPath);
+    // In-place "georeference" used to truncate the very dataset being copied:
+    // the create at the same path ran before the pixel copy.
+    if (absIn == absOut) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral(
+                "output path must differ from the input raster (in-place georeferencing "
+                "would truncate the source)");
+        return false;
+    }
+    // Staged publication: a failed copy/warp can neither leave a partial
+    // GeoTIFF at the target nor destroy the previous result there.
+    auto staged = sicnu::processing::makeStagedRasterOutput(outputPath, errorMessage);
+    if (!staged)
+        return false;
+    const QString stagedPath = staged->stagedPath();
+
     GDALDatasetH src = GDALOpen(absIn.toUtf8().constData(), GA_ReadOnly);
     if (!src) {
         if (errorMessage)
@@ -853,7 +870,7 @@ bool assignModisSinusoidalGeoref(const QString& inputPath,
 
     const QString wkt = modisSinusoidalWkt();
     QString err;
-    GDALDatasetH dst = createOutputTiff(outputPath, width, height, bandCount,
+    GDALDatasetH dst = createOutputTiff(stagedPath, width, height, bandCount,
                                         static_cast<int>(GDT_Float32), gt, wkt, &err);
     if (!dst) {
         GDALClose(src);
@@ -890,8 +907,13 @@ bool assignModisSinusoidalGeoref(const QString& inputPath,
     GDALSetMetadataItem(dst, "SICNU_MODIS_CRS", "sinusoidal", nullptr);
 
     GDALClose(src);
-    GDALClose(dst);
-    return true;
+    if (GDALClose(dst) != CE_None) {
+        // A delayed GTiff flush failure must not be published as success.
+        if (errorMessage)
+            *errorMessage = QStringLiteral("failed to finalize the georeferenced GeoTIFF");
+        return false;
+    }
+    return staged->publish(errorMessage);
 }
 
 bool georeferenceModis(const QString& inputPath,
@@ -1965,7 +1987,45 @@ bool stackToGeoTiff(const ProductInfo& product,
             importedState = kRadiometricStateDigitalNumber;
     }
     if ( importedState )
-        GDALSetMetadataItem( outDs, kRadiometricStateKey, importedState, nullptr );
+    {
+        // The state is a DATASET-level physical claim: it may only be stamped
+        // when every SELECTED band actually carries that physics. A Landsat-2
+        // stack that includes ST_B10 (thermal) or a Sentinel-2 stack with SCL
+        // used to be labelled surface_reflectance, so change detection's
+        // state gate accepted a mixed product.
+        bool stampable = true;
+        if ( QLatin1String( importedState ) == QLatin1String( kRadiometricStateSurfaceReflectance ) )
+        {
+            for ( const BandFile &band : selected )
+            {
+                switch ( band.role )
+                {
+                    case sicnu::data::BandRole::Coastal:
+                    case sicnu::data::BandRole::Blue:
+                    case sicnu::data::BandRole::Green:
+                    case sicnu::data::BandRole::Red:
+                    case sicnu::data::BandRole::RedEdge:
+                    case sicnu::data::BandRole::NIR:
+                    case sicnu::data::BandRole::NarrowNIR:
+                    case sicnu::data::BandRole::SWIR1:
+                    case sicnu::data::BandRole::SWIR2:
+                    case sicnu::data::BandRole::Cirrus:
+                    case sicnu::data::BandRole::Panchromatic:
+                        break;
+                    case sicnu::data::BandRole::Thermal:
+                    case sicnu::data::BandRole::QA:
+                    case sicnu::data::BandRole::SceneClassification:
+                    case sicnu::data::BandRole::Unknown:
+                        stampable = false;
+                        break;
+                }
+                if ( !stampable )
+                    break;
+            }
+        }
+        if ( stampable )
+            GDALSetMetadataItem( outDs, kRadiometricStateKey, importedState, nullptr );
+    }
 
     // #680/#1740: the state key above records *intent* (surface reflectance),
     // not the numeric encoding. Level-2 pixels are stacked verbatim (no

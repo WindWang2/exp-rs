@@ -52,7 +52,18 @@ bool resolveWavelengths( const Json::Value &params, GdalDatasetWrapper &ds, int 
             return false;
         }
         for ( const auto &v : arr )
+        {
+            // asDouble() on a string/object throws Json::LogicError out of
+            // the operator; non-finite axes are equally unusable.
+            if ( !v.isNumeric() || !std::isfinite( v.asDouble() ) )
+            {
+                if ( errorMessage )
+                    *errorMessage =
+                        "wavelengths entries must be finite numbers (one per band)";
+                return false;
+            }
             wavelengths.push_back( v.asDouble() );
+        }
     }
     else
     {

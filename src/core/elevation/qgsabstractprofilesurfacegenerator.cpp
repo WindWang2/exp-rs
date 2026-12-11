@@ -95,6 +95,8 @@ QVector<QgsAbstractProfileResults::Feature> QgsAbstractProfileSurfaceResults::as
         }
 
         std::unique_ptr< QgsPoint > curvePoint( mProfileCurve->interpolatePoint( pointIt.key() ) );
+        if ( !curvePoint )
+          continue;
         currentLineX << curvePoint->x();
         currentLineY << curvePoint->y();
         currentLineZ << pointIt.value();
@@ -156,6 +158,8 @@ QVector<QgsAbstractProfileResults::Feature> QgsAbstractProfileSurfaceResults::as
         f.layerIdentifier = mId;
         f.attributes = { { u"distance"_s, pointIt.key() }, { u"elevation"_s, pointIt.value() } };
         std::unique_ptr< QgsPoint> point( mProfileCurve->interpolatePoint( pointIt.key() ) );
+        if ( !point )
+          continue;
         if ( point->is3D() )
           point->setZ( pointIt.value() );
         else

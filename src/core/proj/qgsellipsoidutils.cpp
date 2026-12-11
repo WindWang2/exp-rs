@@ -208,6 +208,12 @@ QgsEllipsoidUtils::EllipsoidParameters QgsEllipsoidUtils::ellipsoidParameters( c
   if ( ellipsoid.startsWith( "PARAMETER"_L1 ) )
   {
     QStringList paramList = ellipsoid.split( ':' );
+    if ( paramList.size() < 3 )
+    {
+      // Malformed custom definition (e.g. from a corrupt project file);
+      // leaving the defaults is safer than indexing past the list.
+      return params;
+    }
     bool semiMajorOk, semiMinorOk;
     const double semiMajor = paramList[1].toDouble( &semiMajorOk );
     const double semiMinor = paramList[2].toDouble( &semiMinorOk );

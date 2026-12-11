@@ -19,6 +19,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <limits>
 #include <set>
 #include <stdexcept>
@@ -355,16 +356,33 @@ MetadataPatchReport applyMetadataPatch( const std::string &path, const std::vect
     const std::string actual = patch.band > 0
                                  ? readBackBandField( verify->GetRasterBand( patch.band ), patch.field )
                                  : readBackDatasetField( verify, patch.field );
-    // Numeric round-trips compare as doubles (formatting may differ); text
-    // compares verbatim. An empty read-back is a mismatch — never a parse
-    // crash.
+    // Numeric round-trips compare as doubles (formatting may differ, and
+    // %.17g prints NaN/Inf as "nan"/"inf" — the old character-set filter
+    // rejected those, so a successfully applied NaN nodata read back as a
+    // mismatch). Text compares verbatim, except color interpretation, which
+    // compares by GDAL's enum (aliases/spellings are the same declaration).
     bool equal;
-    if ( isNumericField( patch.field ) && !actual.empty()
-         && actual.find_first_not_of( "-+.eE0123456789" ) == std::string::npos )
+    if ( patch.field == "color_interpretation" )
     {
-      const double actualValue = std::stod( actual );
-      equal = std::isnan( actualValue ) ? std::isnan( std::stod( patch.value ) )
-                                        : actualValue == std::stod( patch.value );
+      equal = GDALGetColorInterpretationByName( actual.c_str() ) ==
+              GDALGetColorInterpretationByName( patch.value.c_str() );
+    }
+    else if ( isNumericField( patch.field ) )
+    {
+      const auto parseNumber = [ ]( const std::string &text, double &out ) {
+        if ( text.empty() )
+          return false;
+        char *end = nullptr;
+        out = std::strtod( text.c_str(), &end );
+        return end != text.c_str() && *end == '\0';
+      };
+      double actualValue = 0.0;
+      double expectedValue = 0.0;
+      if ( !parseNumber( actual, actualValue ) || !parseNumber( patch.value, expectedValue ) )
+        equal = false;
+      else
+        equal = ( std::isnan( actualValue ) && std::isnan( expectedValue ) ) ||
+                actualValue == expectedValue;
     }
     else
       equal = actual == patch.value;

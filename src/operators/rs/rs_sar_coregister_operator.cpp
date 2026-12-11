@@ -59,8 +59,9 @@ Json::Value RsSarCoregisterOperator::schema() const {
                                             8.0 );
     props["minPeakRatio"] = makeNumberParam( "minPeakRatio",
                                              "Best/second-best NCC ratio for a confident "
-                                             "patch (0–1]",
-                                             0.9 );
+                                             "patch (>= 1; the kernel compares best/second "
+                                             "directly)",
+                                             1.2 );
     props["reportOnly"] = makeNumberParam( "reportOnly",
                                            "1 = estimate and report the shift without "
                                            "writing the resampled slave",
@@ -124,7 +125,7 @@ Json::Value RsSarCoregisterOperator::run( const Json::Value &params, RSOperatorC
     const int searchRadius = getInt( params, "searchRadius", 8 );
     const int patchSize = getInt( params, "patchSize", 16 );
     const int patchStride = getInt( params, "patchStride", 8 );
-    const double minPeakRatio = getDouble( params, "minPeakRatio", 0.9 );
+    const double minPeakRatio = getDouble( params, "minPeakRatio", 1.2 );
     const bool reportOnly = getInt( params, "reportOnly", 0 ) != 0;
 
     if ( searchRadius < 1 || searchRadius > kMaxSearchRadius )
@@ -138,8 +139,12 @@ Json::Value RsSarCoregisterOperator::run( const Json::Value &params, RSOperatorC
     if ( patchStride < 1 || patchStride > patchSize )
         throw RSOperatorError( ErrorCode::InvalidParameter,
                                "patchStride must be in [1, patchSize]" );
-    if ( !( minPeakRatio > 0.0 && minPeakRatio <= 1.0 ) )
-        throw RSOperatorError( ErrorCode::InvalidParameter, "minPeakRatio must be in (0, 1]" );
+    // The kernel compares best/second >= minPeakRatio, which is >= 1 for any
+    // NCC pair. The old (0,1] validation made every patch "confident" and a
+    // decorrelated pair still produced a shift and an output (#2159).
+    if ( !( minPeakRatio >= 1.0 && minPeakRatio <= 10.0 ) )
+        throw RSOperatorError( ErrorCode::InvalidParameter,
+                               "minPeakRatio must be in [1, 10] (best/second-best NCC ratio)" );
     if ( !reportOnly && outputPath.empty() )
         throw RSOperatorError( ErrorCode::MissingRequiredParameter,
                                "output is required unless reportOnly=1" );

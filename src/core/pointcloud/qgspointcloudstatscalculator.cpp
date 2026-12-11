@@ -81,6 +81,9 @@ struct StatsProcessor
           QgsDebugError( u"Unable to calculate statistics for node %1: Got nullptr async request"_s.arg( nodeId.toString() ) );
           return QgsPointCloudStatistics();
         }
+        // The request is never owned by the index; every async fetch used to
+        // leak one request object.
+        std::unique_ptr<QgsPointCloudBlockRequest> requestGuard( request );
         QEventLoop loop;
         QObject::connect( request, &QgsPointCloudBlockRequest::finished, &loop, &QEventLoop::quit );
         QObject::connect( mFeedback, &QgsFeedback::canceled, &loop, &QEventLoop::quit );

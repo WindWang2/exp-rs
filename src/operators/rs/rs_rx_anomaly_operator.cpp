@@ -140,9 +140,13 @@ Json::Value RsRxAnomalyOperator::run(const Json::Value& params,
             return true;
         } ) )
         throw RSOperatorError( ErrorCode::GdalError, "Failed to stream input tiles (mean pass)" );
-    if ( stats.count == 0 )
+    // A single valid pixel yields a zero covariance that ridge inversion
+    // happily inverts, producing an all-zero "anomaly" product. RX needs a
+    // background distribution: refuse below two valid pixels.
+    if ( stats.count < 2 )
         throw RSOperatorError( ErrorCode::InvalidInputData,
-                              "No valid pixels found for RX anomaly detection" );
+                              "RX anomaly background needs at least two valid pixels, got " +
+                                  std::to_string( stats.count ) );
     SpectralAnomaly::finalizeMean( &stats );
     context.throwIfCancelled();
 

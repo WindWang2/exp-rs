@@ -333,7 +333,7 @@ QString QgsJsonUtils::exportAttributes( const QgsFeature &feature, QgsVectorLaye
       QgsEditorWidgetSetup setup = layer->fields().at( i ).editorWidgetSetup();
       QgsFieldFormatter *fieldFormatter = QgsApplication::fieldFormatterRegistry()->fieldFormatter( setup.type() );
       if ( fieldFormatter != QgsApplication::fieldFormatterRegistry()->fallbackFieldFormatter() )
-        val = fieldFormatter->representValue( layer, i, setup.config(), attributeWidgetCaches.count() >= i ? attributeWidgetCaches.at( i ) : QVariant(), val );
+        val = fieldFormatter->representValue( layer, i, setup.config(), attributeWidgetCaches.count() > i ? attributeWidgetCaches.at( i ) : QVariant(), val );
     }
 
     attrs += encodeValue( fields.at( i ).name() ) + ':' + encodeValue( val );
@@ -931,7 +931,7 @@ json QgsJsonUtils::exportAttributesToJsonObject( const QgsFeature &feature, QgsV
       QgsEditorWidgetSetup setup = layer->fields().at( i ).editorWidgetSetup();
       QgsFieldFormatter *fieldFormatter = QgsApplication::fieldFormatterRegistry()->fieldFormatter( setup.type() );
       if ( fieldFormatter != QgsApplication::fieldFormatterRegistry()->fallbackFieldFormatter() )
-        val = fieldFormatter->representValue( layer, i, setup.config(), attributeWidgetCaches.count() >= i ? attributeWidgetCaches.at( i ) : QVariant(), val );
+        val = fieldFormatter->representValue( layer, i, setup.config(), attributeWidgetCaches.count() > i ? attributeWidgetCaches.at( i ) : QVariant(), val );
     }
     attrs[fields.at( i ).name().toStdString()] = jsonFromVariant( val );
   }

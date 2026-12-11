@@ -39,11 +39,11 @@
       "weight": 14,
       "severity": "blocking",
       "params": {
-        "epsg": 4326,
+        "epsg": 32648,
         "width": 256,
         "height": 256,
-        "pixel_size_x": 0.001,
-        "pixel_size_y": 0.001,
+        "pixel_size_x": 10.0,
+        "pixel_size_y": 10.0,
         "band_count": 1
       },
       "derivation": "S3 前置：掩膜与源影像同网格（data-spec grid；crs_grid 是 ADR 0150 既有 kernel）。"

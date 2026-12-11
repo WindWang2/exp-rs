@@ -204,7 +204,6 @@ bool PluginHostProcessRuntime::loadPlugin( const PluginRecord &record, HostServi
     // host cap its own channel per direction (a cap applied earlier could
     // have stranded a large plugin.load frame below the worker's knowledge).
     session->applyQuotaFrameCaps();
-    const Json::Value &registered = outcome.result["registered"];
     bool registrationsOk = true;
     // swarm-review SDK-2: the registration report arrives from the worker
     // process and is therefore UNTRUSTED input. A forged element that is not a
@@ -229,6 +228,12 @@ bool PluginHostProcessRuntime::loadPlugin( const PluginRecord &record, HostServi
     };
     try
     {
+        // The ROOT must be an object before any member access: operator[]
+        // throws Json::LogicError on a string/array reply, and loadPlugin has
+        // no outer catch.
+        if ( !outcome.result.isNull() && !outcome.result.isObject() )
+            return refuseRegistration( "result", "an object" );
+        const Json::Value &registered = outcome.result["registered"];
         if ( !registered.isNull() && !registered.isObject() )
             return refuseRegistration( "registered", "an object" );
         for ( const char *section : { "operators", "dataProviders", "modelRuntimes",
@@ -705,7 +710,18 @@ Json::Value PluginHostProcessRuntime::invokeUi( const std::string &pluginId,
         return result;
     }
     result["ok"] = true;
-    result["response"] = outcome.result["response"];
+    // Untrusted reply root: a non-object answer used to throw Json::LogicError
+    // here and escape invokeUi into the host.
+    if ( !outcome.result.isObject() )
+    {
+        result["ok"] = false;
+        result["code"] = "E6002";
+        result["error"] = "worker ui.invoke reply is not an object (E6002)";
+        log.add( PluginDiagnosticCode::IpcProtocolError, PluginDiagnosticSeverity::Warning,
+                 result["error"].asString(), pluginId );
+        return result;
+    }
+    result["response"] = outcome.result.get( "response", Json::Value( Json::nullValue ) );
     return result;
 }
 

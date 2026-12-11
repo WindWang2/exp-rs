@@ -222,8 +222,12 @@ AlgorithmDescriptor AlgorithmDescriptorBuilder::buildFromRsOperator( const opera
       const auto &pObj = props[key];
       PortDescriptor pDesc;
       applyCommonPortFields( pDesc, key, pObj );
-      pDesc.required = ( requiredSet.count( key ) > 0 ) ||
-                        ( pObj.isMember( "required" ) && pObj["required"].isBool() && pObj["required"].asBool() );
+      // An explicit per-property boolean is the more specific declaration:
+      // "required": false must override a key that also appears in the root
+      // required array, not be silently promoted back to required.
+      pDesc.required = ( pObj.isMember( "required" ) && pObj["required"].isBool() )
+                         ? pObj["required"].asBool()
+                         : requiredSet.count( key ) > 0;
 
       if ( pObj.isMember( "x-ui-type" ) && pObj["x-ui-type"].isString() )
       {

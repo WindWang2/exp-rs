@@ -331,12 +331,15 @@ void QgsTriangle::setExteriorRing( QgsCurve *ring )
       delete ring;
       return;
     }
-    QgsLineString *lineString = static_cast< QgsLineString *>( ring );
-    if ( !lineString->isClosed() )
+    // The ring may be a compound curve with three points; only a line string
+    // can be closed in place (the old static_cast was UB for other curves).
+    if ( QgsLineString *lineString = qgsgeometry_cast<QgsLineString *>( ring ) )
     {
-      lineString->close();
+      if ( !lineString->isClosed() )
+      {
+        lineString->close();
+      }
     }
-    ring = lineString;
   }
 
   mExteriorRing.reset( ring );

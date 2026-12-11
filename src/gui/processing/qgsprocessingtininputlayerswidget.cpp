@@ -201,6 +201,8 @@ QVariant QgsProcessingTinInputLayersModel::data( const QModelIndex &index, int r
             return tr( "Z coordinate" );
           else
           {
+            if ( !layer )
+              return tr( "Invalid field" );
             if ( attributeindex < layer->fields().count() )
               return layer->fields().at( attributeindex ).name();
             else
@@ -288,7 +290,7 @@ QVariant QgsProcessingTinInputLayersModel::headerData( int section, Qt::Orientat
 
 void QgsProcessingTinInputLayersModel::addLayer( QgsProcessingParameterTinInputLayers::InputLayer &layer )
 {
-  beginInsertRows( QModelIndex(), mInputLayers.count() - 1, mInputLayers.count() - 1 );
+  beginInsertRows( QModelIndex(), mInputLayers.count(), mInputLayers.count() );
   mInputLayers.append( layer );
   endInsertRows();
 }
@@ -304,7 +306,9 @@ void QgsProcessingTinInputLayersModel::removeLayer( int index )
 
 void QgsProcessingTinInputLayersModel::clear()
 {
+  beginResetModel();
   mInputLayers.clear();
+  endResetModel();
 }
 
 QList<QgsProcessingParameterTinInputLayers::InputLayer> QgsProcessingTinInputLayersModel::layers() const

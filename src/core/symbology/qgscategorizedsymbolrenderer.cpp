@@ -245,6 +245,9 @@ QgsCategorizedSymbolRenderer::QgsCategorizedSymbolRenderer( const QString &attrN
     if ( !cat.symbol() )
     {
       QgsDebugError( u"invalid symbol in a category! ignoring..."_s );
+      // Actually ignore it: a category with a null symbol crashed the
+      // renderer later despite the "ignoring" log message.
+      continue;
     }
     mCategories << cat;
   }

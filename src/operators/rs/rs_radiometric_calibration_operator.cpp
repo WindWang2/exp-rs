@@ -10,6 +10,7 @@
 #include "processing/algorithms/satellite_products.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
 
+#include <QFile>
 #include <QString>
 #include <QList>
 #include <vector>
@@ -194,7 +195,18 @@ Json::Value RsRadiometricCalibrationOperator::run(const Json::Value &params,
     QString stateError;
     if ( !SatelliteProducts::setRadiometricState( QString::fromStdString( outputPath ),
                                                   state, &stateError ) )
-        context.logWarning( stateError.toStdString() );
+    {
+        // Downstream multi-date operators rely on this stamp to prove
+        // comparability; an unstamped radiance product that claims success is
+        // silently indistinguishable from digital numbers. Remove it and fail
+        // typed (same rule as the import plan) (#2159).
+        QFile::remove( QString::fromStdString( outputPath ) );
+        throw RSOperatorError(
+            ErrorCode::ComputationError,
+            "Radiometric calibration produced an output but its radiometric-state "
+            "stamp could not be written; the output was removed: " +
+                stateError.toStdString() );
+    }
 
     // Report the actual number of processed bands (empty bandIndices = all bands).
     int processedBandCount = static_cast<int>(bandIndices.size());

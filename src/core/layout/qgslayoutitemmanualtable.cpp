@@ -208,12 +208,11 @@ bool QgsLayoutItemManualTable::writePropertiesToElement( QDomElement &tableElem,
   for ( const QgsTableRow &row : mContents )
   {
     QDomElement rowElement = doc.createElement( u"row"_s );
-    for ( int i = 0; i < mColumns.count(); ++i )
+    // Serialise every cell the row actually has; mColumns is only the
+    // configured column count and may be smaller than a long row.
+    for ( int i = 0; i < row.count(); ++i )
     {
-      if ( i < row.count() )
-      {
-        rowElement.appendChild( QgsXmlUtils::writeVariant( row.at( i ).properties( context ), doc ) );
-      }
+      rowElement.appendChild( QgsXmlUtils::writeVariant( row.at( i ).properties( context ), doc ) );
     }
     contentsElement.appendChild( rowElement );
   }

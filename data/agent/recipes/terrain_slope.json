@@ -36,36 +36,6 @@
       "from_step": "terrain",
       "port": "output",
       "kind": "raster"
-    },
-    {
-      "name": "aspect",
-      "from_step": "terrain",
-      "port": "output",
-      "kind": "raster"
-    },
-    {
-      "name": "hillshade",
-      "from_step": "terrain",
-      "port": "output",
-      "kind": "raster"
-    },
-    {
-      "name": "roughness",
-      "from_step": "terrain",
-      "port": "output",
-      "kind": "raster"
-    },
-    {
-      "name": "tpi",
-      "from_step": "terrain",
-      "port": "output",
-      "kind": "raster"
-    },
-    {
-      "name": "tri",
-      "from_step": "terrain",
-      "port": "output",
-      "kind": "raster"
     }
   ],
   "verification": {
@@ -145,26 +115,6 @@
   "expected_artifacts": [
     {
       "name": "slope",
-      "kind": "raster"
-    },
-    {
-      "name": "aspect",
-      "kind": "raster"
-    },
-    {
-      "name": "hillshade",
-      "kind": "raster"
-    },
-    {
-      "name": "roughness",
-      "kind": "raster"
-    },
-    {
-      "name": "tpi",
-      "kind": "raster"
-    },
-    {
-      "name": "tri",
       "kind": "raster"
     }
   ]

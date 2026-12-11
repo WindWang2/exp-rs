@@ -48,7 +48,9 @@ QgsSubstitutionListWidget::QgsSubstitutionListWidget( QWidget *parent )
 void QgsSubstitutionListWidget::setSubstitutions( const QgsStringReplacementCollection &substitutions )
 {
   mTableSubstitutions->blockSignals( true );
-  mTableSubstitutions->clearContents();
+  // clearContents() keeps the (now empty) rows, so the replacements would be
+  // appended after stale blank rows. Drop the rows themselves instead.
+  mTableSubstitutions->setRowCount( 0 );
   const auto constReplacements = substitutions.replacements();
   for ( const QgsStringReplacement &replacement : constReplacements )
   {

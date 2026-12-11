@@ -32,6 +32,15 @@
         "tool": "harness:verify"
       },
       "severity": "error"
+    },
+    {
+      "dimension": "process",
+      "id": "proc-no-export",
+      "kind": "tool_not_used",
+      "params": {
+        "tool": "map:export_geotiff"
+      },
+      "severity": "error"
     }
   ],
   "minimal_steps": 1,

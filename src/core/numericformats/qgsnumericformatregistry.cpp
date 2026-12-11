@@ -58,7 +58,13 @@ void QgsNumericFormatRegistry::addFormat( QgsNumericFormat *format )
   if ( !format )
     return;
 
+  // Registering a second format with the same id replaces the first; the
+  // overwritten instance used to leak.
+  QgsNumericFormat *existing = mFormats.value( format->id() );
+  if ( existing == format )
+    return;
   mFormats.insert( format->id(), format );
+  delete existing;
 }
 
 void QgsNumericFormatRegistry::removeFormat( const QString &id )

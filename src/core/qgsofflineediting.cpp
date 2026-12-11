@@ -700,6 +700,16 @@ void QgsOfflineEditing::convertToOfflineLayer( QgsVectorLayer *layer, sqlite3 *d
       OGRSFDriverH hDriver = nullptr;
       OGRSpatialReferenceH hSRS = QgsOgrUtils::crsToOGRSpatialReference( layer->crs() );
       gdal::ogr_datasource_unique_ptr hDS( OGROpen( offlineDbPath.toUtf8().constData(), true, &hDriver ) );
+      if ( !hDS )
+      {
+        // OGR_DS_CreateLayer on a null datasource crashes; report the open
+        // failure instead.
+        CSLDestroy( options );
+        if ( hSRS )
+          OSRRelease( hSRS );
+        showWarning( tr( "Cannot open offline database (OGR error: %1)" ).arg( QString::fromUtf8( CPLGetLastErrorMsg() ) ) );
+        return;
+      }
       OGRLayerH hLayer = OGR_DS_CreateLayer( hDS.get(), tableName.toUtf8().constData(), hSRS, static_cast<OGRwkbGeometryType>( layer->wkbType() ), options );
       CSLDestroy( options );
       if ( hSRS )
@@ -855,6 +865,9 @@ void QgsOfflineEditing::convertToOfflineLayer( QgsVectorLayer *layer, sqlite3 *d
         }
         else
         {
+          // The BEGIN above is still open; roll back the partial fid rows so
+          // the transaction does not stay dangling on the database handle.
+          sqlExec( db, u"ROLLBACK"_s );
           showWarning( tr( "Feature cannot be copied to the offline layer, please check if the online layer '%1' is still accessible." ).arg( layer->name() ) );
           return;
         }

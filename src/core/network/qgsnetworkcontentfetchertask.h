@@ -24,6 +24,7 @@
 #include "qgshttpheaders.h"
 #include "qgstaskmanager.h"
 
+#include <QMutex>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 
@@ -134,6 +135,7 @@ class CORE_EXPORT QgsNetworkContentFetcherTask : public QgsTask
     QNetworkRequest mRequest;
     QString mAuthcfg;
     QgsNetworkContentFetcher *mFetcher = nullptr;
+    mutable QMutex mFetcherMutex; //!< guards mFetcher across worker/main threads
     QString mMode;
     QgsHttpHeaders mHeaders;
 };

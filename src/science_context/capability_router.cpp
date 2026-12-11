@@ -223,24 +223,50 @@ CapabilityEntry evaluate( const ResolvedSpec &spec, const Json::Value &observed 
     const std::string radio = radiometryOf( observed );
     const std::string modality = modalityOf( observed );
 
-    // Modality gate
-    if ( !spec.modalities.empty() && !modality.empty() && modality != "unknown" )
+    // Modality gate. An UNKNOWN asset modality used to skip the gate, which
+    // forged feasibility for capabilities whose modality contract could not
+    // be checked at all; it is now a typed unknown (never "possible").
+    if ( !spec.modalities.empty() )
     {
-        bool okMod = false;
-        for ( const auto &m : spec.modalities )
+        if ( modality.empty() || modality == "unknown" )
         {
-            if ( m == modality )
+            // A stronger, already-observed conflict (radiometric/CRS/grid)
+            // must keep its "unavailable" verdict — the modality gap must not
+            // mask a definite refusal with an unknown.
+            const bool strongerConflict =
+              radio == "conflicted"
+              || ( observed.isObject() && observed.isMember( "crs_conflicted" )
+                   && observed["crs_conflicted"].isBool()
+                   && observed["crs_conflicted"].asBool() )
+              || ( observed.isObject() && observed.isMember( "grid_conflicted" )
+                   && observed["grid_conflicted"].isBool()
+                   && observed["grid_conflicted"].asBool() );
+            if ( !strongerConflict )
             {
-                okMod = true;
-                break;
+                e.status = "unknown";
+                e.reasons.push_back( "MODALITY_UNKNOWN" );
+                e.score = 0.0;
+                return e;
             }
         }
-        if ( !okMod )
+        if ( !modality.empty() && modality != "unknown" )
         {
-            e.status = "impossible";
-            e.reasons.push_back( "MODALITY_MISMATCH:" + modality );
-            e.score = 0.0;
-            return e;
+            bool okMod = false;
+            for ( const auto &m : spec.modalities )
+            {
+                if ( m == modality )
+                {
+                    okMod = true;
+                    break;
+                }
+            }
+            if ( !okMod )
+            {
+                e.status = "impossible";
+                e.reasons.push_back( "MODALITY_MISMATCH:" + modality );
+                e.score = 0.0;
+                return e;
+            }
         }
     }
 

@@ -1145,6 +1145,17 @@ bool loadBatchReportFromFile( const QString &path, BatchAssessmentReport &report
         return false;
     }
     const QJsonObject o = doc.object();
+    // Schema first: any foreign JSON with a rows array (e.g. the CLI
+    // batch-summary export) was loaded as a class report and summarized into
+    // a fabricated 0% completion.
+    if ( o.value( QStringLiteral( "schema" ) ).toString()
+         != QLatin1String( kBatchOrchestrationSchema ) )
+    {
+        error = QStringLiteral( "%1 is not a batch assessment report (schema %2, expected %3)" )
+                  .arg( path, o.value( QStringLiteral( "schema" ) ).toString(),
+                        QLatin1String( kBatchOrchestrationSchema ) );
+        return false;
+    }
     if ( !o.value( QStringLiteral( "rows" ) ).isArray() )
     {
         error = QStringLiteral( "%1 is not a batch report (no rows array)" ).arg( path );

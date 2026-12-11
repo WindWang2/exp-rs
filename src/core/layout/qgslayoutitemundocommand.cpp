@@ -77,6 +77,12 @@ void QgsLayoutItemUndoCommand::restoreState( QDomDocument &stateDoc )
   {
     // uh oh - it's been deleted! we need to create a new instance
     item = recreateItem( mItemType, mLayout );
+    if ( !item )
+    {
+      // The item type is not registered (plugin missing); there is nothing
+      // to restore into and dereferencing null would crash undo.
+      return;
+    }
   }
 
   item->readXml( stateDoc.documentElement().firstChild().toElement(), stateDoc, QgsReadWriteContext() );

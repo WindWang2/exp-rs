@@ -201,7 +201,10 @@ QgsGeometry QgsInternalGeometryEngine::extrude( double x, double y ) const
     linesToProcess.reserve( multiCurve->partCount() );
     for ( int i = 0; i < multiCurve->partCount(); ++i )
     {
-      linesToProcess << static_cast<QgsLineString *>( multiCurve->geometryN( i )->clone() );
+      // Parts of a MultiCurve may be circular/compound curves. curveToLine()
+      // returns a QgsLineString for every curve type; the old static_cast of
+      // clone() was UB for anything but a line string.
+      linesToProcess << static_cast< const QgsCurve * >( multiCurve->geometryN( i ) )->curveToLine();
     }
   }
 

@@ -686,10 +686,16 @@ QList< QgsLayoutItem * > QgsLayout::loadFromTemplate( const QDomDocument &docume
     {
       multiFrameNode.toElement().removeAttribute( u"uuid"_s );
       QDomNodeList frameNodes = multiFrameNode.toElement().elementsByTagName( u"childFrame"_s );
-      QDomNode itemNode = frameNodes.at( i );
-      if ( itemNode.isElement() )
+      // Frames belong to THIS multiframe: iterate them all. Using the outer
+      // multiframe index selected at( i ) of the wrong list (and only one
+      // frame), leaving most child-frame uuids in place.
+      for ( int j = 0; j < frameNodes.count(); ++j )
       {
-        itemNode.toElement().removeAttribute( u"uuid"_s );
+        QDomNode itemNode = frameNodes.at( j );
+        if ( itemNode.isElement() )
+        {
+          itemNode.toElement().removeAttribute( u"uuid"_s );
+        }
       }
     }
   }

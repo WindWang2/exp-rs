@@ -44,7 +44,7 @@
     "input": "$primary.path",
     "training": "$training.path",
     "output": "$outputs.classification",
-    "method": "$params.method"
+    "method": "mlp"
    }
   },
   {

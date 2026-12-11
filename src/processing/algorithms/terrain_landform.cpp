@@ -256,6 +256,7 @@ bool geomorphon( const float *dem, int width, int height, float nodata,
 
             int pos = 0;
             int neg = 0;
+            int sampledDirections = 0;
             for ( int d = 0; d < 8; ++d )
             {
                 const double azRad = d * 45.0 * kDegToRad;
@@ -293,6 +294,8 @@ bool geomorphon( const float *dem, int width, int height, float nodata,
                     zenithTan = std::max( zenithTan, tanAngle );
                     nadirTan = std::min( nadirTan, tanAngle );
                 }
+                if ( zenithTan > -std::numeric_limits<double>::infinity() )
+                    ++sampledDirections;
                 int c = 0;
                 if ( zenithTan > tanFlat && zenithTan >= -nadirTan )
                     c = 1;
@@ -308,6 +311,17 @@ bool geomorphon( const float *dem, int width, int height, float nodata,
                     static_cast<std::uint16_t>( out->pattern[i]
                                                 + static_cast<std::uint16_t>( c + 1 )
                                                     * kPow3[d] );
+            }
+
+            // No direction carried a usable sample (an isolated speck
+            // surrounded by NoData/edges): that is NO INFORMATION, not a
+            // measured flat surface. Emit the same NoData code the missing
+            // centre uses instead of claiming form=0.
+            if ( sampledDirections == 0 )
+            {
+                out->pattern[i] = kPatternNoData;
+                out->form[i] = 255;
+                continue;
             }
 
             // Form class from the ternary pattern (header table).

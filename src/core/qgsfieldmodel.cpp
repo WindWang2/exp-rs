@@ -393,6 +393,9 @@ QVariant QgsFieldModel::data( const QModelIndex &index, int role ) const
 
     case static_cast< int >( QgsFieldModel::CustomRole::FieldIsWidgetEditable ):
     {
+      // layerDeleted() clears mLayer while the model may still serve rows.
+      if ( !mLayer )
+        return false;
       return !( mLayer->editFormConfig().readOnly( index.row() - fieldOffset ) );
     }
 

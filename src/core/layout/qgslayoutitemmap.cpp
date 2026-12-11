@@ -3054,7 +3054,7 @@ void QgsLayoutItemMap::updateAtlasFeature()
       //scale newExtent to match original scale of map
       //this is required for geographic coordinate systems, where the scale varies by extent
       double newScale = calc.calculate( newExtent, rect().width() );
-      if ( qgsDoubleNear( newScale, 0 ) )
+      if ( !qgsDoubleNear( newScale, 0 ) )
       {
         newExtent.scale( originalScale / newScale );
       }

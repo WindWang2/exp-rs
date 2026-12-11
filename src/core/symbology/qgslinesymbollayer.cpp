@@ -2659,7 +2659,7 @@ QgsSymbolLayer *QgsMarkerLineSymbolLayer::createFromSld( QDomElement &element )
       else if ( it.value() == "centralPoint"_L1 )
         placement = Qgis::MarkerLinePlacement::CentralPoint;
     }
-    else if ( it.value() == "rotateMarker"_L1 )
+    else if ( it.key() == "rotateMarker"_L1 )
     {
       rotateMarker = it.value() == "0"_L1;
     }

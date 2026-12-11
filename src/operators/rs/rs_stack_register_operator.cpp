@@ -73,6 +73,23 @@ void appendObservation(std::vector<sicnu::registration::StackPairObservation>& o
         obs.push_back(o);
 }
 
+/// Parses a JSON-string parameter that must hold an ARRAY. A malformed
+/// string used to collapse to an empty array (QJsonDocument::fromJson's null
+/// doc has no members), so an invalid scenes/observations blob silently
+/// turned into "no input" instead of a typed refusal (#1944).
+QJsonArray parseJsonArrayString( const Json::Value &value, const char *name )
+{
+    QJsonParseError parseError{};
+    const QJsonDocument doc =
+        QJsonDocument::fromJson( QByteArray::fromStdString( value.asString() ), &parseError );
+    if ( parseError.error != QJsonParseError::NoError || !doc.isArray() )
+        throw RSOperatorError(
+            ErrorCode::InvalidParameter,
+            std::string( name ) + " must be a valid JSON array: " +
+                parseError.errorString().toStdString() );
+    return doc.array();
+}
+
 } // namespace
 
 Json::Value RsStackRegisterOperator::schema() const
@@ -142,10 +159,14 @@ Json::Value RsStackRegisterOperator::run(const Json::Value& p, RSOperatorContext
     std::vector<QString> ids;
     if (p.isMember("scenes")) {
         if (p["scenes"].isString()) {
-            const auto doc =
-                QJsonDocument::fromJson(QString::fromStdString(p["scenes"].asString()).toUtf8());
-            for (const auto& v : doc.array())
+            const QJsonArray sceneArray = parseJsonArrayString( p["scenes"], "scenes" );
+            for (const auto& v : sceneArray) {
+                if (!v.isString())
+                    throw RSOperatorError(ErrorCode::InvalidParameter,
+                                          "scenes entries must be strings (use scene ids "
+                                          "like [\"A\", \"B\"])");
                 ids.push_back(v.toString());
+            }
         } else if (p["scenes"].isArray()) {
             for (const auto& v : p["scenes"]) {
                 // R10-A/PR-11: scenes items are user JSON — a non-string item
@@ -163,10 +184,14 @@ Json::Value RsStackRegisterOperator::run(const Json::Value& p, RSOperatorContext
     std::vector<sicnu::registration::StackPairObservation> obs;
     if (p.isMember("observations")) {
         if (p["observations"].isString()) {
-            const auto doc = QJsonDocument::fromJson(
-                QString::fromStdString(p["observations"].asString()).toUtf8());
-            for (const auto& v : doc.array())
+            const QJsonArray observationArray =
+                parseJsonArrayString( p["observations"], "observations" );
+            for (const auto& v : observationArray) {
+                if (!v.isObject())
+                    throw RSOperatorError(ErrorCode::InvalidParameter,
+                                          "observations entries must be JSON objects");
                 appendObservation(obs, v.toObject());
+            }
         } else if (p["observations"].isArray()) {
             for (const auto& v : p["observations"])
                 appendObservation(obs, toQtObject(v));

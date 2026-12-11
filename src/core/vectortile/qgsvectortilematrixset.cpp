@@ -196,9 +196,11 @@ bool QgsVectorTileMatrixSet::fromEsriJson( const QVariantMap &json, const QVaria
       return Qgis::TileAvailability::Available;
     };
 
-    // we explicitly need to capture a copy of the member variable here
+    // we explicitly need to capture copies of the member variables here: the
+    // set is copied by value and the copies must not reference this object
     const QMap< int, QgsTileMatrix > tileMatrices = mTileMatrices;
-    mTileAvailabilityFunction = [this, tileMatrices]( QgsTileXYZ id ) -> Qgis::TileAvailability {
+    const std::function< Qgis::TileAvailability( QgsTileXYZ, QgsTileXYZ & ) > tileReplacementFunction = mTileReplacementFunction;
+    mTileAvailabilityFunction = [tileMatrices, tileReplacementFunction]( QgsTileXYZ id ) -> Qgis::TileAvailability {
       // find zoom level matrix
       const auto it = tileMatrices.constFind( id.zoomLevel() );
       if ( it == tileMatrices.constEnd() )
@@ -209,7 +211,7 @@ bool QgsVectorTileMatrixSet::fromEsriJson( const QVariantMap &json, const QVaria
         return Qgis::TileAvailability::NotAvailable;
 
       QgsTileXYZ replacement;
-      return mTileReplacementFunction( id, replacement );
+      return tileReplacementFunction( id, replacement );
     };
   }
   return true;

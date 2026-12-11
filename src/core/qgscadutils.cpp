@@ -354,7 +354,12 @@ QgsCadUtils::AlignMapPointOutput QgsCadUtils::alignMapPoint( const QgsPointXY &o
             const double sina = std::sin( angleValue );
 
             QgsPoint intersection;
-            QgsGeometryUtils::lineIntersection( QgsPoint( previousPt ), QgsVector( cosa, sina ), QgsPoint( extensionPoint ), QgsPoint( extensionPoint ) - vertex, intersection );
+            // A parallel offset line yields no intersection; assigning the
+            // uninitialised/NaN result would corrupt the snapped point.
+            if ( !QgsGeometryUtils::lineIntersection( QgsPoint( previousPt ), QgsVector( cosa, sina ), QgsPoint( extensionPoint ), QgsPoint( extensionPoint ) - vertex, intersection ) )
+            {
+              return false;
+            }
             point = QgsPointXY( intersection );
           }
           else

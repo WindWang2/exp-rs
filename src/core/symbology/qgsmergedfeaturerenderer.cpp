@@ -365,6 +365,9 @@ void QgsMergedFeatureRenderer::stopRender( QgsRenderContext &context )
 
           for ( int i = 0; i < multi.size(); i++ )
           {
+            // An empty polygon part contributes no exterior ring.
+            if ( multi[i].isEmpty() )
+              continue;
             const QgsPolylineXY &exterior = multi[i][0];
             // add the exterior ring as interior ring to the first polygon
             // make sure it satisfies at least very basic requirements of GEOS

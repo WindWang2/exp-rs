@@ -265,6 +265,11 @@ QgsFeatureRequest QgsRelation::getReferencedFeatureRequest( const QgsAttributes 
   {
     int referencedIdx = referencedLayer()->fields().lookupField( pair.referencedField() );
     int referencingIdx = referencingLayer()->fields().lookupField( pair.referencingField() );
+    // A missing referencing field makes attributes.at(-1) an out-of-range
+    // read; skip the pair rather than crash.
+    if ( referencingIdx < 0 )
+      continue;
+
     if ( referencedIdx >= 0 )
     {
       QMetaType::Type fieldType = referencedLayer()->fields().at( referencedIdx ).type();

@@ -89,7 +89,9 @@ QSizeF QgsHistogramDiagram::diagramSize( const QgsFeature &feature, const QgsRen
     case QgsDiagramSettings::Up:
     case QgsDiagramSettings::Down:
     {
-      mScaleFactor = ( is.upperSize.width() - is.lowerSize.height() ) / ( is.upperValue - is.lowerValue );
+      // Up/Down scale vertically: compare upper and lower HEIGHTS. The old
+      // expression mixed upperSize.width() with lowerSize.height().
+      mScaleFactor = ( is.upperSize.height() - is.lowerSize.height() ) / ( is.upperValue - is.lowerValue );
       double scaleWidth = s.barWidth * static_cast<double>( s.categoryAttributes.size() ) + spacing * std::max( 0, static_cast<int>( s.categoryAttributes.size() ) - 1 );
       size.scale( scaleWidth, valueRange * mScaleFactor, Qt::IgnoreAspectRatio );
       break;

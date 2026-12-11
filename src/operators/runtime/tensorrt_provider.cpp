@@ -86,6 +86,15 @@ class TensorRtRuntime final : public IModelRuntime
 
     bool load( const std::string &enginePath, std::string *error )
     {
+      // The device must be selected BEFORE createInferRuntime/deserialize:
+      // deserialization allocates device-side engine state, so a late
+      // cudaSetDevice put a cuda:N engine on the wrong device (multi-GPU).
+      if ( cudaSetDevice( m_cudaIndex ) != cudaSuccess )
+      {
+        if ( error )
+          *error = "cudaSetDevice failed for index " + std::to_string( m_cudaIndex );
+        return false;
+      }
       std::ifstream file( enginePath, std::ios::binary );
       if ( !file )
       {
@@ -115,12 +124,6 @@ class TensorRtRuntime final : public IModelRuntime
       {
         if ( error )
           *error = "createExecutionContext failed";
-        return false;
-      }
-      if ( cudaSetDevice( m_cudaIndex ) != cudaSuccess )
-      {
-        if ( error )
-          *error = "cudaSetDevice failed for index " + std::to_string( m_cudaIndex );
         return false;
       }
       if ( cudaStreamCreate( &mStream ) != cudaSuccess )
@@ -350,6 +353,15 @@ ModelRuntimePtr makeTensorRtRuntime( const ModelInfo &model,
                                      const ModelHardwareCapabilities &hw,
                                      std::string *errorMessage )
 {
+  // TensorRT is CUDA-only: a CPU resolution must refuse instead of silently
+  // executing on cuda:0 and bypassing the VRAM ledger (#2159).
+  if ( !model.runtime.gpu || model.runtime.device == "cpu" )
+  {
+    if ( errorMessage )
+      *errorMessage = "tensorrt requires a CUDA device request "
+                      "(manifest runtime.gpu=true and runtime.device != cpu)";
+    return nullptr;
+  }
   if ( model.resolvedArtifactPath.empty() )
   {
     if ( errorMessage )

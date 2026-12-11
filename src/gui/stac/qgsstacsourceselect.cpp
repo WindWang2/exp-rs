@@ -20,6 +20,7 @@
 #include "qgshelp.h"
 #include "qgsmanageconnectionsdialog.h"
 #include "qgsmapcanvas.h"
+#include "qgsmessagebar.h"
 #include "qgsstaccatalog.h"
 #include "qgsstaccollection.h"
 #include "qgsstaccollectionlist.h"
@@ -36,6 +37,8 @@
 #include <QFileDialog>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPersistentModelIndex>
+#include <QPointer>
 #include <QScrollBar>
 #include <QString>
 #include <QUrlQuery>
@@ -435,7 +438,7 @@ void QgsStacSourceSelect::search()
   {
     const QgsGeometry geom = mParametersDialog->spatialExtent();
     const QgsRectangle bbox = geom.boundingBox();
-    if ( bbox == QgsGeometry::fromRect( bbox ).boundingBox() )
+    if ( geom.equals( QgsGeometry::fromRect( bbox ) ) )
     {
       q.addQueryItem( u"bbox"_s, u"%1,%2,%3,%4"_s.arg( bbox.xMinimum() ).arg( bbox.yMinimum() ).arg( bbox.xMaximum() ).arg( bbox.yMaximum() ) );
     }
@@ -560,7 +563,9 @@ void QgsStacSourceSelect::showItemsContextMenu( QPoint point )
   panToAction->setEnabled( !bbox.isNull() );
 
   QAction *downloadAction = new QAction( tr( "Download Assets…" ), menu );
-  connect( downloadAction, &QAction::triggered, this, [index, bar, authCfg = mStac->authCfg()] {
+  connect( downloadAction, &QAction::triggered, this, [index = QPersistentModelIndex( index ), bar = QPointer<QgsMessageBar>( bar ), authCfg = mStac->authCfg()] {
+    if ( !index.isValid() )
+      return;
     QgsStacDownloadAssetsDialog dialog;
     QgsStacItem *item = dynamic_cast<QgsStacItem *>( index.data( QgsStacItemListModel::Role::StacObject ).value<QgsStacObject *>() );
     dialog.setStacItem( item );
@@ -570,7 +575,7 @@ void QgsStacSourceSelect::showItemsContextMenu( QPoint point )
   } );
 
   QAction *detailsAction = new QAction( tr( "Details…" ), menu );
-  connect( detailsAction, &QAction::triggered, this, [this, index] { showItemDetails( index ); } );
+  connect( detailsAction, &QAction::triggered, this, [this, index = QPersistentModelIndex( index )] { if ( index.isValid() ) showItemDetails( index ); } );
 
 
   if ( mapCanvas() )

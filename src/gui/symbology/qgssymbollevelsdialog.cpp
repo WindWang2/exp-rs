@@ -175,7 +175,8 @@ void QgsSymbolLevelsWidget::renderingPassChanged( int row, int column )
   if ( row < 0 || row >= mLegendSymbols.count() )
     return;
   QgsSymbol *sym = mLegendSymbols.at( row ).symbol();
-  if ( column < 0 || column > sym->symbolLayerCount() )
+  // Column 0 holds the label; layers live in columns 1..symbolLayerCount().
+  if ( column < 1 || column > sym->symbolLayerCount() )
     return;
   sym->symbolLayer( column - 1 )->setRenderingPass( tableLevels->item( row, column )->text().toInt() );
 

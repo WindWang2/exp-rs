@@ -206,7 +206,7 @@ bool QgsAttributeTableModel::removeRows( int row, int count, const QModelIndex &
   {
     for ( int i = row; i < row + count; i++ )
     {
-      const QgsFeatureId fid { rowToId( row ) };
+      const QgsFeatureId fid { rowToId( i ) };
       mInsertedRowsChanges.removeOne( fid );
     }
   }
