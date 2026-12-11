@@ -22,6 +22,7 @@
 #include "experiment/replay_readiness.h"
 #include "study/bridge/study_execution_plane.h"
 #include "study/study_export.h"
+#include "study/study_report_export.h"
 #include "study/study_spatial.h"
 #include "operators/framework/rs_operator_registry.h"
 
@@ -230,6 +231,12 @@ ExperimentStudioDock::ExperimentStudioDock( QWidget *parent )
         form->addRow( m_openStoreBtn );
         form->addRow( m_importBundleBtn );
         form->addRow( m_runLiveBtn );
+        m_exportReportBtn = new QPushButton( tr( "Export Academic Report…" ) );
+        m_exportReportBtn->setObjectName( QStringLiteral( "rsStudioExportReportBtn" ) );
+        m_exportReportBtn->setToolTip(
+            tr( "Export the current study report as Markdown / LaTeX / PDF academic report" ) );
+        m_exportReportBtn->setEnabled( false );
+        form->addRow( m_exportReportBtn );
         form->addRow( m_designerSummary );
         form->addRow( detailsToggle );
         form->addRow( m_designerLog );
@@ -285,6 +292,8 @@ ExperimentStudioDock::ExperimentStudioDock( QWidget *parent )
         connect( m_importBundleBtn, &QPushButton::clicked, this,
                  &ExperimentStudioDock::importReproductionBundleDialog );
         connect( m_runLiveBtn, &QPushButton::clicked, this, &ExperimentStudioDock::runLiveStudy );
+        connect( m_exportReportBtn, &QPushButton::clicked, this,
+                 &ExperimentStudioDock::exportAcademicReport );
         // R30-T07 WP04: ANY designer field edit invalidates the last
         // "valid" marker. Programmatic restore writes are guarded so a
         // restored document is not destroyed by its own widget signals.
@@ -1911,6 +1920,8 @@ void ExperimentStudioDock::applyLiveStudyResult( const QJsonObject &reportJson, 
     m_lastStudyReport = reportJson;
     m_session.lastStudyReport = reportJson;
     m_session.pendingSubmissionJson = QJsonObject{};
+    if ( m_exportReportBtn )
+        m_exportReportBtn->setEnabled( true );
     if ( delivered.has_value() )
     {
         // The report belongs to the SUBMITTED design, not to whatever the
@@ -2368,6 +2379,50 @@ void ExperimentStudioDock::exportBundle()
                       : bundle.capsuleRefs.join( QStringLiteral( ", " ) ) ) );
     for ( const QString &line : capsuleLogLines )
         m_exportLog->appendPlainText( line );
+}
+
+void ExperimentStudioDock::exportAcademicReport()
+{
+    if ( m_lastStudyReport.isEmpty() )
+    {
+        m_designerSummary->setText( tr( "No study report available to export" ) );
+        return;
+    }
+    const auto report = sicnu::study::StudyReport::fromJson( m_lastStudyReport );
+    if ( !report )
+    {
+        logTypedFailure( m_designerLog, QStringLiteral( "export academic report" ),
+                         QStringLiteral( "study.report_parse_failed" ),
+                         tr( "the current study report could not be parsed" ) );
+        return;
+    }
+
+    bool ok = false;
+    const QString format = QInputDialog::getItem(
+        this, tr( "Export Academic Report" ), tr( "Format:" ),
+        { QStringLiteral( "markdown" ), QStringLiteral( "latex" ), QStringLiteral( "pdf" ) },
+        0, false, &ok );
+    if ( !ok || format.isEmpty() )
+        return;
+
+    const QString suffix = format == QLatin1String( "markdown" ) ? QStringLiteral( "md" )
+                           : format == QLatin1String( "latex" )   ? QStringLiteral( "tex" )
+                                                                  : QStringLiteral( "pdf" );
+    const QString path = QFileDialog::getSaveFileName(
+        this, tr( "Export Academic Report" ),
+        QStringLiteral( "study-report.%1" ).arg( suffix ),
+        QStringLiteral( "*.%1" ).arg( suffix ) );
+    if ( path.isEmpty() )
+        return;
+
+    const QString error = sicnu::study::exportStudyReport( report.value(), path, format );
+    if ( !error.isEmpty() )
+    {
+        logTypedFailure( m_designerLog, QStringLiteral( "export academic report" ),
+                         QStringLiteral( "study.report_export_failed" ), error );
+        return;
+    }
+    m_designerSummary->setText( tr( "Academic report written: %1" ).arg( path ) );
 }
 
 } // namespace sicnu::app

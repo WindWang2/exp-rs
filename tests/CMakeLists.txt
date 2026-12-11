@@ -457,6 +457,7 @@ sicnu_add_dialog_test(test_stac_cog_validation
 
 # RS14-07 Parameter Sensitivity & Uncertainty Studio (light study targets).
 sicnu_add_study_test(test_study_spec)
+sicnu_add_study_test(test_study_report_export)
 sicnu_add_study_test(test_study_sampling)
 sicnu_add_study_test(test_study_runner)
 # The runner fault oracle arms experiment_store.lineage_commit (sicnu_runtime).

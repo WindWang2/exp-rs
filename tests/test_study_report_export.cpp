@@ -1,0 +1,96 @@
+// tests/test_study_report_export.cpp — academic report exporter tests.
+#include <catch2/catch_test_macros.hpp>
+
+#include "study/study_report_export.h"
+
+#include <QFile>
+#include <QTemporaryDir>
+
+using namespace sicnu::study;
+
+namespace
+{
+
+StudyReport makeReport()
+{
+    StudyReport report;
+    report.studyId = QStringLiteral( "study-1" );
+    report.experimentId = QStringLiteral( "exp-ndvi" );
+    report.algorithmId = QStringLiteral( "rs:ndvi" );
+    report.strategy = QStringLiteral( "grid" );
+    report.generatedAtUtc = QDateTime::fromString( QStringLiteral( "2026-12-11T08:00:00Z" ), Qt::ISODate );
+    report.recordedCount = 2;
+    report.failedCount = 1;
+
+    StudyRunRow row;
+    row.pointId = QStringLiteral( "p0" );
+    row.replicateIndex = 0;
+    row.runId = QStringLiteral( "run-a" );
+    row.status = QStringLiteral( "recorded" );
+    row.seed = 42;
+    row.metrics.insert( QStringLiteral( "ndvi_mean" ), 0.73 );
+    report.runTable.append( row );
+
+    TrendTriple trend;
+    trend.parameterPath = QStringLiteral( "threshold" );
+    trend.metricName = QStringLiteral( "ndvi_mean" );
+    trend.trend = QStringLiteral( "increasing" );
+    trend.observation = QStringLiteral( "ndvi_mean rose from 0.10 to 0.73" );
+    report.narrative.append( trend );
+
+    report.paretoPointIds.append( QStringLiteral( "p0" ) );
+    return report;
+}
+
+} // namespace
+
+TEST_CASE( "renderStudyReportMarkdown carries yaml front matter and trend narrative",
+           "[study][report]" )
+{
+    const QString md = renderStudyReportMarkdown( makeReport() );
+    REQUIRE( md.contains( QStringLiteral( "document_type: \"sicnu.studyreport.v1\"" ) ) );
+    REQUIRE( md.contains( QStringLiteral( "| Recorded | 2 |" ) ) );
+    REQUIRE( md.contains( QStringLiteral( "| Failed | 1 |" ) ) );
+    REQUIRE( md.contains( QStringLiteral( "`p0`" ) ) );
+    REQUIRE( md.contains( QStringLiteral( "ndvi_mean rose from 0.10 to 0.73" ) ) );
+}
+
+TEST_CASE( "renderStudyReportLatex escapes specials and emits standalone document",
+           "[study][report]" )
+{
+    const QString tex = renderStudyReportLatex( makeReport() );
+    REQUIRE( tex.contains( QStringLiteral( "\\documentclass" ) ) );
+    REQUIRE( tex.contains( QStringLiteral( "\\begin{document}" ) ) );
+    REQUIRE( tex.contains( QStringLiteral( "\\end{document}" ) ) );
+    REQUIRE( tex.contains( QStringLiteral( "rs:ndvi" ) ) == false ); // underscore escaped
+    REQUIRE( tex.contains( QStringLiteral( "\\_" ) ) );
+    REQUIRE( tex.contains( QStringLiteral( "Recorded & 2" ) ) );
+}
+
+TEST_CASE( "exportStudyReport writes valid pdf bytes with xref trailer",
+           "[study][report]" )
+{
+    QTemporaryDir tmp;
+    REQUIRE( tmp.isValid() );
+    const QString path = tmp.filePath( QStringLiteral( "report.pdf" ) );
+    const QString err = exportStudyReport( makeReport(), path, QStringLiteral( "pdf" ) );
+    REQUIRE( err.isEmpty() );
+
+    QFile f( path );
+    REQUIRE( f.open( QIODevice::ReadOnly ) );
+    const QByteArray bytes = f.readAll();
+    REQUIRE( bytes.startsWith( "%PDF-1.4" ) );
+    REQUIRE( bytes.contains( "startxref" ) );
+    REQUIRE( bytes.trimmed().endsWith( "%%EOF" ) );
+    REQUIRE( bytes.contains( "/Type /Catalog" ) );
+}
+
+TEST_CASE( "exportStudyReport rejects unsupported formats honestly",
+           "[study][report]" )
+{
+    QTemporaryDir tmp;
+    REQUIRE( tmp.isValid() );
+    const QString err = exportStudyReport( makeReport(), tmp.filePath( QStringLiteral( "x.docx" ) ),
+                                           QStringLiteral( "docx" ) );
+    REQUIRE( err.contains( QStringLiteral( "Unsupported format" ) ) );
+}
