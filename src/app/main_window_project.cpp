@@ -35,6 +35,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QSettings>
+#include <qgscoordinatereferencesystem.h>
 #include <QStatusBar>
 #include <QStringList>
 
@@ -288,6 +289,17 @@ void QgisDesktopWindow::newProject()
     }
 
     resetSessionStoryState();
+
+    // #2309: the Preferences tip says new projects use preferences/defaultCrs.
+    // Saving the preference only rewrote the live project; a new project
+    // kept whatever CRS clearProject left behind.
+    {
+      const QString auth = QSettings().value( QStringLiteral( "preferences/defaultCrs" ),
+                                              QStringLiteral( "EPSG:4326" ) ).toString();
+      const QgsCoordinateReferenceSystem crs( auth );
+      if ( crs.isValid() )
+        QgsProject::instance()->setCrs( crs );
+    }
 
     renderEmptySessionShell();
     statusBar()->showMessage(tr("New project created"), 3000);

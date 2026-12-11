@@ -1741,7 +1741,8 @@ void QgsClassificationMainWindow::setupWorkflowUi()
                return;
              if ( s == RsClassifyFlowchartWidget::FlowStep::SourceRaster )
              {
-               openSourceRaster();
+               // #2305: the card also emits openSourceRequested for this
+               // step. Opening here as well showed two file dialogs.
              }
              else
              {

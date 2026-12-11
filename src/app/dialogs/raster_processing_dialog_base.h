@@ -3,6 +3,7 @@
 
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QPointer>
 #include <QGroupBox>
 #include <QLineEdit>
 #include <QPushButton>
@@ -301,7 +302,9 @@ public slots:
 
 protected:
     // --- Members ---
-    QgsRasterLayer *m_rasterLayer = nullptr;
+    // #2316: a raw layer pointer outlives layer removal. QPointer becomes
+    // null when the layer is destroyed; callers must still test it.
+    QPointer<QgsRasterLayer> m_rasterLayer;
     QLineEdit *m_outputEdit = nullptr;
     QDialogButtonBox *m_buttonBox = nullptr;
     QPushButton *m_runButton = nullptr;

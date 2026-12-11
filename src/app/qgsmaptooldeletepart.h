@@ -21,6 +21,8 @@
 #include "qgsgeometry.h"
 #include "qgsmaptooledit.h"
 
+#include <QPointer>
+
 class QgsVertexMarker;
 
 //! Map tool to delete vertices from line/polygon features
@@ -42,7 +44,9 @@ class APP_EXPORT QgsMapToolDeletePart : public QgsMapToolEdit
     void deactivate() override;
 
   private:
-    QgsVectorLayer *vlayer = nullptr;
+    // #2283: the press stashes the layer and the release uses it. A raw
+    // pointer dangles if the layer is removed between the two events.
+    QPointer<QgsVectorLayer> vlayer;
 
     QgsGeometry partUnderPoint( QPoint p, QgsFeatureId &fid, int &partNum );
 
