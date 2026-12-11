@@ -4,6 +4,8 @@
 #include "nodata_utils.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
 
+#include <gdal_priv.h>
+
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
