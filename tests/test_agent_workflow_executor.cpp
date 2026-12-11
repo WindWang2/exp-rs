@@ -4,6 +4,7 @@
 
 #include "processing/framework/agent_workflow_executor.h"
 #include "processing/framework/atomic_algorithm_registry.h"
+#include "support/task_center_lifecycle.h"
 
 #include "data/data_manager.h"
 

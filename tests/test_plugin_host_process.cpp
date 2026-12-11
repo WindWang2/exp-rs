@@ -1579,6 +1579,8 @@ TEST_CASE( "auto-reaped worker death still drives recovery and the restart count
     INFO( "crashCode=" << crashCode << " message=" << crashMessage );
     REQUIRE( ( crashed || timedOut ) );
 
+    // Restarts the crash call itself caused; the echo below must add one more.
+    int restartsAfterCrash = -1;
     {
         const Json::Value snapshot = stack.runtime->diagnosticsSnapshot();
         const Json::Value &entry = snapshot[ "plugins" ][ kPluginId ];
@@ -1590,14 +1592,22 @@ TEST_CASE( "auto-reaped worker death still drives recovery and the restart count
                  || failure.get( "status", "" ).asString() == "E6005" ) );
         CHECK_FALSE( failure.get( "message", "" ).asString().empty() );
         // Immediate crash: the proxy respawned once and replayed the crash.
-        // Deadline win: the proxy threw before entering its retry loop.
-        CHECK( snapshot[ "restartPolicy" ][ "restartCount" ].asInt()
-               == ( crashed ? 1 : 0 ) );
+        // Deadline win: the proxy either threw before entering its retry loop
+        // (no respawn yet), or after the respawn, when the replayed crash lost
+        // the deadline race as well — a slow abort path under the sanitizers
+        // does that. One call recovers at most once, so it is 0 or 1.
+        restartsAfterCrash = snapshot[ "restartPolicy" ][ "restartCount" ].asInt();
+        INFO( "restartsAfterCrash=" << restartsAfterCrash );
+        // A plain bool: Catch2's decomposition cannot print a conditional.
+        const bool restartsAsExpected = crashed ? restartsAfterCrash == 1
+                                                : ( restartsAfterCrash == 0
+                                                    || restartsAfterCrash == 1 );
+        CHECK( restartsAsExpected );
     }
 
-    // Recovery must be real, not just accounted: the respawned worker serves
-    // a fresh request. This also covers the legitimate timeout branch, where
-    // the crash call itself threw before the proxy entered its retry loop.
+    // Recovery must be real, not just accounted: a respawned worker serves
+    // a fresh request. This also covers the timeout branch, where the worker
+    // the deadline killed is recovered by this call — one more restart.
     const Json::Value echo = runOperator( stack, "test:iso-echo", Json::Value() );
     REQUIRE( echo[ "success" ].asBool() );
 
@@ -1606,7 +1616,7 @@ TEST_CASE( "auto-reaped worker death still drives recovery and the restart count
         const Json::Value &policy = snapshot[ "restartPolicy" ];
         REQUIRE( policy.isObject() );
         INFO( "restartCount=" << policy.get( "restartCount", 0 ).asInt() );
-        REQUIRE( policy.get( "restartCount", 0 ).asInt() == ( crashed ? 2 : 1 ) );
+        REQUIRE( policy.get( "restartCount", 0 ).asInt() == restartsAfterCrash + 1 );
         const Json::Value &entry = snapshot[ "plugins" ][ kPluginId ];
         REQUIRE( entry.isObject() );
         CHECK( entry.get( "workerAlive", true ).asBool() );

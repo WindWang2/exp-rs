@@ -8,6 +8,7 @@
 #include "jobs/job_types.h"
 #include "workflow/workflow_definition.h"
 #include "support/bounded_wait.h"
+#include "support/exit_drain.h"
 #include "support/task_center_lifecycle.h"
 
 #include <QObject>
@@ -1774,4 +1775,30 @@ TEST_CASE( "TaskCenter - cancel in the launch submit window settles the pipeline
     engine.waitUntilIdleForTests();
     engine.clearExecutors();
 }
+
+#if SICNU_TEST_EXIT_DRAIN
+// support/exit_drain.h reaches the center through a weak reference, so a
+// test binary without this library resolves it to null instead of failing
+// to link. In this binary it must not: the reference finds the function, and
+// the function the center. The case constructs the center itself, because
+// CI runs one case per process.
+TEST_CASE( "TaskCenter - the exit drain finds a constructed center",
+           "[processing][task_center][exit_drain]" )
+{
+    sicnu::TaskCenter &center = sicnu::TaskCenter::instance();
+
+    sicnu::test::exitdrain::Result result = sicnu::test::exitdrain::drain();
+    CHECK( result.taskCenterLinked );
+    CHECK( result.taskCenterShutdown );
+
+    // The center is shut down now and still there: a second drain, as from
+    // exit() after a case that already shut it down, changes nothing.
+    result = sicnu::test::exitdrain::drain();
+    CHECK( result.taskCenterLinked );
+    CHECK( result.taskCenterShutdown );
+
+    // Usable again for whatever this process runs after the case.
+    center.shutdownForTests();
+}
+#endif
 
