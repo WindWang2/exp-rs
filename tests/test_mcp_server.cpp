@@ -29,6 +29,7 @@
 #include "data/internal/source_provider.h"
 #include "data/internal/source_provider_registry.h"
 #include "jobs/job_engine.h"
+#include "support/bounded_wait.h"
 #include "processing/framework/atomic_algorithm_registry.h"
 #include "processing/framework/provider_algorithm_adapter.h"
 #include "processing/framework/output_committer.h"
@@ -1168,25 +1169,25 @@ TEST_CASE( "McpServer run_workflow executes agent-generated pipelines", "[agent]
 
     // Poll the aggregate workflow status to a terminal state.
     bool completed = false;
-    for ( int attempt = 0; attempt < 600; ++attempt )
-    {
-        const QVariantMap status = server.testGetWorkflowStatus( pipelineId );
-        if ( status.value( QStringLiteral( "isCompleted" ) ).toBool() )
-        {
-            completed = true;
-            const QVariantList statusSteps = status.value( QStringLiteral( "steps" ) ).toList();
-            REQUIRE( statusSteps.size() == 2 );
-            for ( const QVariant &stepVar : statusSteps )
+    CHECK( sicnu_test::waitUntil(
+        [&]() {
+            const QVariantMap status = server.testGetWorkflowStatus( pipelineId );
+            if ( status.value( QStringLiteral( "isFailed" ) ).toBool() )
+                return true; // stop early; the CHECK below delivers the verdict
+            if ( status.value( QStringLiteral( "isCompleted" ) ).toBool() )
             {
-                CHECK( stepVar.toMap().value( QStringLiteral( "status" ) ).toString()
-                           == QStringLiteral( "completed" ) );
+                completed = true;
+                const QVariantList statusSteps = status.value( QStringLiteral( "steps" ) ).toList();
+                REQUIRE( statusSteps.size() == 2 );
+                for ( const QVariant &stepVar : statusSteps )
+                {
+                    CHECK( stepVar.toMap().value( QStringLiteral( "status" ) ).toString()
+                               == QStringLiteral( "completed" ) );
+                }
             }
-            break;
-        }
-        if ( status.value( QStringLiteral( "isFailed" ) ).toBool() )
-            break;
-        std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
-    }
+            return completed;
+        },
+        3000, [] { return "workflow status reaches a terminal state"; } ) );
     CHECK( completed );
     // Drain to the run's last durable state before the test ends — the
     // pipeline status can flip before the coordinator fold finishes its
@@ -1248,34 +1249,28 @@ TEST_CASE( "McpServer run_workflow opt-in experiment recording records the run",
     REQUIRE( !experimentRunId.isEmpty() );
 
     bool completed = false;
-    for ( int attempt = 0; attempt < 600; ++attempt )
-    {
-        const QVariantMap status = server.testGetWorkflowStatus( pipelineId );
-        if ( status.value( QStringLiteral( "isCompleted" ) ).toBool()
-             || status.value( QStringLiteral( "isFailed" ) ).toBool() )
-        {
-            completed = true;
-            break;
-        }
-        std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
-    }
+    REQUIRE( sicnu_test::waitUntil(
+        [&]() {
+            const QVariantMap status = server.testGetWorkflowStatus( pipelineId );
+            completed = status.value( QStringLiteral( "isCompleted" ) ).toBool()
+                        || status.value( QStringLiteral( "isFailed" ) ).toBool();
+            return completed;
+        },
+        3000, [] { return "workflow status reaches a terminal state (2)"; } ) );
     REQUIRE( completed );
     // The coordinator's fold finalizes (and emits) slightly AFTER TaskCenter
     // reports completion: wait until the recorded run leaves Running.
     sicnu::experiment::ExperimentStore store;
     REQUIRE( store.open( experimentDb ) );
     bool recorded_terminal = false;
-    for ( int attempt = 0; attempt < 600; ++attempt )
-    {
-        server.flushExperimentRecording();
-        const auto recorded = store.runById( experimentRunId );
-        if ( recorded && recorded->status() != sicnu::dataset::RunStatus::Running )
-        {
-            recorded_terminal = true;
-            break;
-        }
-        std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
-    }
+    REQUIRE( sicnu_test::waitUntil(
+        [&]() {
+            server.flushExperimentRecording();
+            const auto recorded = store.runById( experimentRunId );
+            recorded_terminal = recorded && recorded->status() != sicnu::dataset::RunStatus::Running;
+            return recorded_terminal;
+        },
+        3000, [] { return "experiment run recorded terminal"; } ) );
     REQUIRE( recorded_terminal );
 
     const auto run = store.runById( experimentRunId );

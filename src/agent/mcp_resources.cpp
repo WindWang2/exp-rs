@@ -294,6 +294,17 @@ OutputResourceRead readOutputResource( const std::vector<OutputRecord> &records,
   std::string content;
   if ( useBlob )
   {
+    // R2-06: same recheck the streamed path does — a path swapped to a
+    // symlink between the first type stat and this read must not have its
+    // link target base64-shipped to the client.
+    std::error_code blobTypeEc;
+    const std::filesystem::file_status blobStatus = std::filesystem::symlink_status( found->path, blobTypeEc );
+    if ( blobTypeEc || blobStatus.type() != std::filesystem::file_type::regular )
+    {
+      result.errorCode = -32001;
+      result.errorMessage = "resource missing: not a regular file: " + found->path;
+      return result;
+    }
     long long size = 0;
     bool readable = false;
     content = readFileForRead( found->path, kMaxResourceBlobBytes, &size, &readable );
@@ -338,6 +349,14 @@ OutputResourceRead readOutputResource( const std::vector<OutputRecord> &records,
     result.errorMessage = "resource missing: " + found->path;
     return result;
   }
+  // R2-07: a file that grew past the blob cap between the size stat and the
+  // streamed hash must report the size its digest actually covers — the stat
+  // above can predate growth, which would leave sizeBytes and sha256
+  // describing different snapshots.
+  std::error_code freshSizeEc;
+  const long long freshSize = static_cast<long long>( std::filesystem::file_size( found->path, freshSizeEc ) );
+  if ( !freshSizeEc )
+    result.sizeBytes = freshSize;
   result.ok = true;
   result.asManifest = true;
   Json::Value manifest( Json::objectValue );

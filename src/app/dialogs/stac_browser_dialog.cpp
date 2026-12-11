@@ -296,7 +296,10 @@ void StacBrowserDialog::scheduleCogValidationForRow(int row, quint64 generation)
         };
         const sicnu::geo::CogRemoteReport report =
             sicnu::geo::validateCogRemote(urlStd, options);
-        sicnu::app::ui_callback::marshalTo(self.data(), [self, generation, row, report]() {
+        // R2-02: marshal to qApp instead of dereferencing the QPointer on
+        // this pool thread; the queued lambda runs on the GUI thread where
+        // its `if (!self)` guard is synchronized with destruction.
+        sicnu::app::ui_callback::marshalTo(qApp, [self, generation, row, report]() {
             if (!self)
                 return;
             // The in-flight count is bookkept on the GUI thread only: every

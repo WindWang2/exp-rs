@@ -17,6 +17,7 @@
 
 #include "agent/mcp_server.h"
 #include "agent/tool_catalog/surface_progress.h"
+#include "support/bounded_wait.h"
 #include "agent/tool_catalog/surface_redaction.h"
 #include "operators/framework/rs_operator_registry.h"
 #include "processing/framework/atomic_algorithm_registry.h"
@@ -466,16 +467,15 @@ TEST_CASE("tools/call with progressToken receives notifications/progress", "[sur
 
     // Wait for the terminal status, then drain queued taskUpdated signals.
     QString state;
-    for (int i = 0; i < 400; ++i)
-    {
-        QVariantMap status = s.call(QStringLiteral("get_execution_status"),
-                                    QVariantMap{ { QStringLiteral("execution_id"), execId } });
-        state = toolResultField(status, QStringLiteral("status"));
-        if (state == QLatin1String("completed") || state == QLatin1String("failed")
-            || state == QLatin1String("canceled"))
-            break;
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    }
+    REQUIRE(sicnu_test::waitUntil(
+        [&]() {
+            QVariantMap status = s.call(QStringLiteral("get_execution_status"),
+                                        QVariantMap{ { QStringLiteral("execution_id"), execId } });
+            state = toolResultField(status, QStringLiteral("status"));
+            return state == QLatin1String("completed") || state == QLatin1String("failed")
+                   || state == QLatin1String("canceled");
+        },
+        2000, [] { return "execution reaches a terminal status"; } ));
     REQUIRE((state == QLatin1String("completed") || state == QLatin1String("failed")
              || state == QLatin1String("canceled")));
     drainEvents();
@@ -509,16 +509,15 @@ TEST_CASE("tools/call without progressToken emits no progress notifications", "[
     const QString execId = resultDoc.object().value(QStringLiteral("execution_id")).toString();
     REQUIRE_FALSE(execId.isEmpty());
     QString state;
-    for (int i = 0; i < 400; ++i)
-    {
-        QVariantMap status = s.call(QStringLiteral("get_execution_status"),
-                                    QVariantMap{ { QStringLiteral("execution_id"), execId } });
-        state = toolResultField(status, QStringLiteral("status"));
-        if (state == QLatin1String("completed") || state == QLatin1String("failed")
-            || state == QLatin1String("canceled"))
-            break;
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    }
+    REQUIRE(sicnu_test::waitUntil(
+        [&]() {
+            QVariantMap status = s.call(QStringLiteral("get_execution_status"),
+                                        QVariantMap{ { QStringLiteral("execution_id"), execId } });
+            state = toolResultField(status, QStringLiteral("status"));
+            return state == QLatin1String("completed") || state == QLatin1String("failed")
+                   || state == QLatin1String("canceled");
+        },
+        2000, [] { return "execution reaches a terminal status (2)"; } ));
     REQUIRE((state == QLatin1String("completed") || state == QLatin1String("failed")
              || state == QLatin1String("canceled")));
     drainEvents(40);

@@ -648,11 +648,9 @@ TEST_CASE( "hot reload rolls back to the snapshot when the new code cannot load"
             + "/last-good-" + fixture.id
             + "-" + std::to_string( snapshotOwnerPid() )
             + "/snapshot.marker.json";
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds( 10 );
-        while ( !std::filesystem::exists( marker )
-                && std::chrono::steady_clock::now() < deadline )
-            std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
-        REQUIRE( std::filesystem::exists( marker ) );
+        REQUIRE( sicnu_test::waitUntil(
+            [&marker] { return std::filesystem::exists( marker ); },
+            10000, [] { return "snapshot.marker.json written by the helper"; } ) );
     }
 
     // The new manifest passes validation (the entrypoint exists as a regular
@@ -2125,11 +2123,9 @@ namespace {
 /// Waits for the async dev-mode capture to publish its completion marker.
 void waitForSnapshotMarker( const std::string &snapshotDir )
 {
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds( 10 );
-    while ( !std::filesystem::exists( snapshotDir + "/snapshot.marker.json" )
-            && std::chrono::steady_clock::now() < deadline )
-        std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
-    REQUIRE( std::filesystem::exists( snapshotDir + "/snapshot.marker.json" ) );
+    REQUIRE( sicnu_test::waitUntil(
+        [snapshotDir] { return std::filesystem::exists( snapshotDir + "/snapshot.marker.json" ); },
+        10000, [] { return "snapshot.marker.json written by the helper"; } ) );
 }
 
 /// Rebuilds a legacy snapshot's completion marker after its payload was

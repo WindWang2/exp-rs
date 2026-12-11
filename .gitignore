@@ -911,3 +911,7 @@ r6_dev.cmd
 !.planning/issues-sweep-20261206/
 .planning/issues-sweep-20261206/*
 !.planning/issues-sweep-20261206/*.md
+# Foundation CI-green + new-code review track (2026-12) planning artifacts (markdown only).
+!.planning/foundation-ci-green-and-new-code-review-202612/
+.planning/foundation-ci-green-and-new-code-review-202612/*
+!.planning/foundation-ci-green-and-new-code-review-202612/*.md

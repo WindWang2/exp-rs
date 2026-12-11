@@ -236,18 +236,12 @@ TEST_CASE( "cancel cooperative", "[job]" )
 
   const auto id = eng.submit( req );
 
-  bool becameRunning = false;
-  for ( int i = 0; i < 200; ++i )
-  {
-    auto snap = eng.snapshot( id );
-    if ( snap && snap->state == JobState::Running )
-    {
-      becameRunning = true;
-      break;
-    }
-    std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
-  }
-  REQUIRE( becameRunning );
+  REQUIRE( sicnu_test::waitUntil(
+    [&] {
+      const auto snap = eng.snapshot( id );
+      return snap && snap->state == JobState::Running;
+    },
+    2000, [] { return "job reaches Running before cancel"; } ) );
 
   REQUIRE( eng.cancel( id ) );
   eng.waitUntilIdleForTests();
@@ -409,9 +403,9 @@ TEST_CASE( "callable cancel hook fires while running", "[job]" )
     },
     [&cancelHookFired]() { cancelHookFired.store( true ); } );
 
-  for ( int i = 0; i < 200 && !started.load(); ++i )
-    std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
-  REQUIRE( started.load() );
+  REQUIRE( sicnu_test::waitUntil(
+    [&started] { return started.load(); },
+    2000, [] { return "hook job started"; } ) );
 
   REQUIRE( eng.cancel( id ) );
   eng.waitUntilIdleForTests();
@@ -1616,9 +1610,9 @@ TEST_CASE( "engine queue pick honors request priority (#686)", "[job][priority]"
 
   // Free exactly one worker: it must pick the High task, not the FIFO-first Normal.
   proceedB.set_value();
-  for ( int i = 0; i < 2000 && !ranHigh.load(); ++i )
-    std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
-  REQUIRE( ranHigh.load() );
+  REQUIRE( sicnu_test::waitUntil(
+    [&ranHigh] { return ranHigh.load(); },
+    2000, [] { return "freed worker picked the High-priority job"; } ) );
   REQUIRE_FALSE( ranNormal.load() );
 
   proceedHigh.set_value();
@@ -1682,8 +1676,9 @@ TEST_CASE( "worker-originated sub-job never deadlocks a saturated pool (#798)",
   // Bounded overall wait: both outer bodies must see their sub-job terminal
   // (completion, not speed, is the contract — no timing assertion).
   const auto overall = std::chrono::steady_clock::now() + std::chrono::seconds( 60 );
-  while ( completedOuter.load() < 2 && std::chrono::steady_clock::now() < overall )
-    std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
+  REQUIRE( sicnu_test::waitUntil(
+    [&completedOuter] { return completedOuter.load() == 2; },
+    60000, [] { return "both outer bodies saw their sub-job terminal"; } ) );
 
   REQUIRE( completedOuter.load() == 2 );
   REQUIRE( eng.snapshot( a )->state == JobState::Succeeded );

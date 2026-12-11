@@ -12,6 +12,7 @@
 #include "geospatial/doctor/data_doctor_batch.h"
 #include "operators/framework/rs_operator_registry.h"
 
+#include <QCoreApplication>
 #include <QFileDialog>
 #include <QPointer>
 #include <QHBoxLayout>
@@ -293,7 +294,12 @@ void DataDoctorDialog::startExamination()
         // pool erases through its destroyed hook when this dialog dies.
         return RsScanPool::instance().isStale( generation, ownerKey );
       } );
-    marshalTo( self.data(), [self, generation, items]() {
+    // R2-02: marshal to qApp instead of dereferencing the QPointer on this
+    // pool thread (self.data() off the GUI thread). The queued lambda always
+    // runs on the GUI thread, where its `if (!self)` guard is synchronized
+    // with destruction — the discard this marshalTo target used to provide
+    // happens through that guard instead.
+    marshalTo( qApp, [self, generation, items]() {
       if ( !self )
         return;
       // A CANCELED generation's landing IS the honest final report (partial
@@ -411,19 +417,35 @@ void DataDoctorDialog::populateFindings( const std::vector<DoctorBatchItem> &ite
       continue;
     }
 
+    // R2-09: a non-completed item WITH partial findings renders its findings,
+    // but the user must also see that this report is incomplete — the first
+    // row repeats the state (and detail, when the kernel recorded one).
+    const bool itemPartial = item.state != "completed";
     for ( Json::ArrayIndex i = 0; i < item.report.findings.size(); ++i )
     {
       const Json::Value &finding = item.report.findings[i];
       const QString severity = QString::fromStdString( finding["severity"].asString() );
       const int row = m_findingsTable->rowCount();
+      const bool firstRowOfItem = i == 0;
+      QString message = QString::fromStdString( finding["message"].asString() );
+      // Take the color from the RAW severity: the decorated label below is
+      // an exact-match key for severityColor, and "warning (cancelled)"
+      // would fall back to the neutral color (review #3, §6-2).
+      const QColor severityTint = severityColor( severity, this );
+      QString severityLabel = severity;
+      if ( itemPartial && firstRowOfItem )
+      {
+        severityLabel = QStringLiteral( "%1 (%2)" ).arg( severity, state );
+        if ( !item.detail.empty() )
+          message += QStringLiteral( " — " ) + QString::fromStdString( item.detail );
+      }
       m_findingsTable->insertRow( row );
       m_findingsTable->setItem( row, kColPath, new QTableWidgetItem( path ) );
       m_findingsTable->setItem( row, kColCheck,
                                 new QTableWidgetItem( QString::fromStdString( finding["check"].asString() ) ) );
-      m_findingsTable->setItem( row, kColSeverity, new QTableWidgetItem( severity ) );
-      m_findingsTable->setItem( row, kColMessage,
-                                new QTableWidgetItem( QString::fromStdString( finding["message"].asString() ) ) );
-      m_findingsTable->item( row, kColSeverity )->setForeground( severityColor( severity, this ) );
+      m_findingsTable->setItem( row, kColSeverity, new QTableWidgetItem( severityLabel ) );
+      m_findingsTable->setItem( row, kColMessage, new QTableWidgetItem( message ) );
+      m_findingsTable->item( row, kColSeverity )->setForeground( severityTint );
 
       // Findings with remediation advice carry the remediation index; the
       // first row of each item also repeats the state when it is partial.

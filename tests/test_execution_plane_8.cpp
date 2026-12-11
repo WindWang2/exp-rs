@@ -1199,16 +1199,16 @@ TEST_CASE( "Worker cancel escalation reaps SIGTERM-immune helper processes",
 
     // Wait for the helper to publish its pid, then request cancellation.
     qint64 helperPid = 0;
-    for ( int i = 0; i < 1200 && helperPid <= 0; ++i )
-    {
-        QFile f( helperPidFile );
-        if ( f.open( QIODevice::ReadOnly ) )
-        {
-            helperPid = f.readAll().toLongLong();
-        }
-        if ( helperPid <= 0 )
-            std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
-    }
+    REQUIRE( sicnu_test::waitUntil(
+        [&]() {
+            QFile f( helperPidFile );
+            if ( f.open( QIODevice::ReadOnly ) )
+            {
+                helperPid = f.readAll().toLongLong();
+            }
+            return helperPid > 0;
+        },
+        6000, [] { return "helper publishes its pid file"; } ) );
     REQUIRE( helperPid > 0 );
     cancelRequest.store( true );
     runThread.join();
@@ -1219,15 +1219,15 @@ TEST_CASE( "Worker cancel escalation reaps SIGTERM-immune helper processes",
     // the group-wide SIGKILL sweep can account for it. Poll until the pid is
     // gone (ESRCH — reaped after reparenting; a zombie would still resolve).
     bool gone = false;
-    for ( int i = 0; i < 2000; ++i )
-    {
-        if ( ::kill( static_cast<pid_t>( helperPid ), 0 ) == -1 && errno == ESRCH )
-        {
-            gone = true;
-            break;
-        }
-        std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
-    }
+    REQUIRE( sicnu_test::waitUntil(
+        [&]() {
+            if ( ::kill( static_cast<pid_t>( helperPid ), 0 ) == -1 && errno == ESRCH )
+            {
+                gone = true;
+            }
+            return gone;
+        },
+        10000, [] { return "helper process exits after cancellation (ESRCH)"; } ) );
     REQUIRE( gone );
 }
 #endif

@@ -323,6 +323,14 @@ TEST_CASE( "Classification Task Center completes post-processing workers", "[cla
   REQUIRE( info.resultPayload["output"].asString()
            == worker->config().outputRasterPath.toStdString() );
   REQUIRE( QFile::exists( worker->config().outputRasterPath ) );
+  // R1 (#3656): the terminal record is published by runOperatorJob BEFORE its
+  // executor/context teardown and TaskCenter's flushPendingSignals tail run.
+  // Returning here (destroying the captured worker) while that tail is still
+  // executing races process exit against live heap work — the CI abort
+  // ("malloc(): unaligned fastbin chunk detected" after all assertions
+  // passed). The engine's own contract (343a6ed920) says callers releasing
+  // captured state must drain via the idle helper first.
+  sicnu::jobs::JobEngine::instance().waitUntilIdleForTests();
 }
 
 TEST_CASE( "Classification Task Center reports post-processing failures", "[classify][post]" )
@@ -338,6 +346,9 @@ TEST_CASE( "Classification Task Center reports post-processing failures", "[clas
 
   REQUIRE( failed.status == sicnu::TaskStatus::Failed );
   REQUIRE( failed.errorMessage.contains( QStringLiteral( "Empty input path" ) ) );
+  // R1 (#3656): drain the worker's post-terminal tail before the captured
+  // unique_ptr destructs — see the idle-drain note in the first test.
+  sicnu::jobs::JobEngine::instance().waitUntilIdleForTests();
 }
 
 TEST_CASE( "Classification Task Center keeps cancellation running until its worker exits", "[classify][cancel]" )
@@ -351,8 +362,9 @@ TEST_CASE( "Classification Task Center keeps cancellation running until its work
     started, workerCancelled, releaseWorker );
   const long taskId = submitPostProcess( worker );
 
-  for ( int attempt = 0; attempt < 100 && !started.load(); ++attempt )
-    std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
+  REQUIRE( sicnu_test::waitUntil(
+      [&started] { return started.load(); },
+      500, [] { return "blocking post-process worker started"; } ) );
   REQUIRE( started.load() );
   REQUIRE( sicnu::TaskCenter::instance().cancelTask( taskId ) );
   REQUIRE( workerCancelled.load() );
@@ -362,6 +374,12 @@ TEST_CASE( "Classification Task Center keeps cancellation running until its work
            == sicnu::TaskStatus::Cancelling );
   releaseWorker.store( true );
   REQUIRE( waitForTerminalTask( taskId ).status == sicnu::TaskStatus::Canceled );
+  // R1 (#3656): observing Canceled does NOT mean the worker thread finished
+  // its post-terminal tail (executor teardown + TaskCenter flushPendingSignals
+  // still run after the status flip). Draining the engine before the captured
+  // unique_ptr destroys the worker closes that window deterministically —
+  // this is the exact interleaving behind the CI heap-corruption abort.
+  sicnu::jobs::JobEngine::instance().waitUntilIdleForTests();
 }
 
 TEST_CASE( "Classification Task Center keeps cross-validation cancellation running until its worker exits", "[classify][cv][cancel]" )
@@ -375,8 +393,9 @@ TEST_CASE( "Classification Task Center keeps cross-validation cancellation runni
     started, workerCancelled, releaseWorker );
   const long taskId = submitCrossValidation( worker );
 
-  for ( int attempt = 0; attempt < 100 && !started.load(); ++attempt )
-    std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
+  REQUIRE( sicnu_test::waitUntil(
+      [&started] { return started.load(); },
+      500, [] { return "blocking cross-validation worker started"; } ) );
   REQUIRE( started.load() );
   REQUIRE( sicnu::TaskCenter::instance().cancelTask( taskId ) );
   REQUIRE( workerCancelled.load() );
@@ -386,6 +405,9 @@ TEST_CASE( "Classification Task Center keeps cross-validation cancellation runni
            == sicnu::TaskStatus::Cancelling );
   releaseWorker.store( true );
   REQUIRE( waitForTerminalTask( taskId ).status == sicnu::TaskStatus::Canceled );
+  // R1 (#3656): same idle-drain discipline as the post-process cancel test —
+  // the worker's post-terminal tail must not race the test's exit.
+  sicnu::jobs::JobEngine::instance().waitUntilIdleForTests();
 }
 
 TEST_CASE( "Classification Task Center completes cross-validation workers", "[classify][cv]" )
@@ -405,6 +427,8 @@ TEST_CASE( "Classification Task Center completes cross-validation workers", "[cl
   REQUIRE( completed.resultPayload.isMember( "meanAccuracy" ) );
   REQUIRE( completed.resultPayload["meanAccuracy"].asDouble() > 0.85 );
   REQUIRE( completed.resultPayload.isMember( "stdAccuracy" ) );
+  // R1 (#3656): drain the worker's post-terminal tail before teardown.
+  sicnu::jobs::JobEngine::instance().waitUntilIdleForTests();
 }
 
 TEST_CASE( "Classification Task Center reports cross-validation failures", "[classify][cv]" )
@@ -421,4 +445,6 @@ TEST_CASE( "Classification Task Center reports cross-validation failures", "[cla
 
   REQUIRE( failed.status == sicnu::TaskStatus::Failed );
   REQUIRE_FALSE( failed.errorMessage.isEmpty() );
+  // R1 (#3656): drain the worker's post-terminal tail before teardown.
+  sicnu::jobs::JobEngine::instance().waitUntilIdleForTests();
 }

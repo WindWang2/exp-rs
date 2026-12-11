@@ -9,6 +9,7 @@
 // planner. Budget/refuse/leak behavior asserts through public APIs only.
 #include <catch2/catch_test_macros.hpp>
 #include "sicnu_test_time_budget.h" // #1699 scaled wall-clock ceilings
+#include "support/bounded_wait.h"
 
 #include "runtime/chunk/memory_planner.h"
 #include "runtime/exec/execution_governor.h"
@@ -305,10 +306,9 @@ TEST_CASE( "Write gate backpressure accounts bytes and admits oversized when idl
         } );
         // Wait (bounded) until the waiter has STARTED and is blocked; it
         // must NOT acquire while the gate is full.
-        auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds( 10 );
-        while ( !entered && std::chrono::steady_clock::now() < deadline )
-            std::this_thread::sleep_for( std::chrono::milliseconds( 2 ) );
-        REQUIRE( entered );
+        REQUIRE( sicnu_test::waitUntil(
+            [&entered] { return entered.load(); },
+            10000, [] { return "gate waiter entered and blocked while the gate is full"; } ) );
         std::this_thread::sleep_for( std::chrono::milliseconds( 50 ) );
         REQUIRE_FALSE( acquired );
         gate.release( 700 ); // unblocks
@@ -395,10 +395,9 @@ TEST_CASE( "RSS watermark throttling blocks at high watermark and unblocks at lo
         } );
 
         // Wait until waiter thread has entered throttleWait
-        auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds( 5 );
-        while ( !entered && std::chrono::steady_clock::now() < deadline )
-            std::this_thread::sleep_for( std::chrono::milliseconds( 2 ) );
-        REQUIRE( entered );
+        REQUIRE( sicnu_test::waitUntil(
+            [&entered] { return entered.load(); },
+            5000, [] { return "throttle waiter entered throttleWait"; } ) );
 
         // Confirm thread remains blocked after settling
         std::this_thread::sleep_for( std::chrono::milliseconds( 50 ) );
@@ -500,10 +499,9 @@ TEST_CASE( "Cancellation during RSS throttle throws ChunkCancelled immediately",
             }
         } );
 
-        auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds( 5 );
-        while ( !entered && std::chrono::steady_clock::now() < deadline )
-            std::this_thread::sleep_for( std::chrono::milliseconds( 2 ) );
-        REQUIRE( entered );
+        REQUIRE( sicnu_test::waitUntil(
+            [&entered] { return entered.load(); },
+            5000, [] { return "chunked waiter entered the throttled region"; } ) );
 
         std::this_thread::sleep_for( std::chrono::milliseconds( 30 ) );
         REQUIRE_FALSE( caughtCancelled.load() );
@@ -616,8 +614,9 @@ TEST_CASE( "TileMemoryPool enforces bounds, reuses buffers, and detects destruct
         buf2.reset();
         waiterBuf.reset();
         // Wait for waiter's buffer to also be freed:
-        while ( pool.allocatedBytes() > 0 )
-            std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
+        REQUIRE( sicnu_test::waitUntil(
+            [&pool] { return pool.allocatedBytes() == 0; },
+            5000, [] { return "waiter's buffer released back to the pool"; } ) );
 
         REQUIRE( pool.allocatedBytes() == 0 );
         // Request 16384 bytes (> maxAllocatedBytes 8192): must succeed when idle
