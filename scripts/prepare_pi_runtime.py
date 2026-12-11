@@ -78,7 +78,7 @@ def native_target():
 
 
 def load_locks():
-    pi = read_json(PI_VENDOR / "pi-1.7.0-runtime.lock.json")
+    pi = read_json(PI_VENDOR / "pi-1.8.0-runtime.lock.json")
     node = read_json(NODE_LOCK)
     package = read_json(PI_VENDOR / "package.json")
     npm = read_json(PI_VENDOR / "package-lock.json")
@@ -130,7 +130,7 @@ def recipe_files(pi):
     manifest = ROOT / relative_path(pi["patch_manifest"])
     if not manifest.resolve().is_relative_to(PI_VENDOR.resolve()) or manifest.is_symlink():
         raise RuntimeError("Pi patch manifest leaves vendor/pi")
-    files = [PI_VENDOR / name for name in ("pi-1.7.0-runtime.lock.json", "package.json", "package-lock.json")]
+    files = [PI_VENDOR / name for name in ("pi-1.8.0-runtime.lock.json", "package.json", "package-lock.json")]
     files.extend((NODE_LOCK, manifest))
     for patch in read_json(manifest).get("patches", []):
         for field in ("source_patch", "dist_patch"):
