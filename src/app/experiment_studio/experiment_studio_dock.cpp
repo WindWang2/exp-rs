@@ -940,8 +940,9 @@ QJsonObject ExperimentStudioDock::lastMetricCell( int row ) const
 void ExperimentStudioDock::rebuildMatrixTable()
 {
     const auto report = StudyReport::fromJson( m_lastStudyReport );
+    const bool isSynthetic = m_lastStudyReport.value( QStringLiteral( "synthetic" ) ).toBool();
     if ( m_exportReportBtn )
-        m_exportReportBtn->setEnabled( report.has_value() );
+        m_exportReportBtn->setEnabled( report.has_value() && !isSynthetic );
     if ( !report )
     {
         // R30-T07 R2 (P2-1): clearContents()/setRowCount(0) synchronously
@@ -2386,6 +2387,12 @@ void ExperimentStudioDock::exportAcademicReport()
     if ( m_lastStudyReport.isEmpty() )
     {
         m_designerSummary->setText( tr( "No study report available to export" ) );
+        return;
+    }
+    if ( m_lastStudyReport.value( QStringLiteral( "synthetic" ) ).toBool() )
+    {
+        m_designerSummary->setText(
+            tr( "Academic report export is disabled for synthetic demonstration reports" ) );
         return;
     }
     const auto report = sicnu::study::StudyReport::fromJson( m_lastStudyReport );
