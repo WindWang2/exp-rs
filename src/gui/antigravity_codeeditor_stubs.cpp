@@ -598,6 +598,9 @@ void QgsSensorThingsSubsetEditor::lstFieldsDoubleClicked( const QModelIndex & ) 
 #include "layout/qgslayoutframe.h"
 #include "layout/qgslayoutitemhtml.h"
 #include "layout/qgslayoutitemregistry.h"
+#include "qgscollapsiblegroupbox.h"
+#include "layout/qgslayoutitemwidget.h"
+#include <QComboBox>
 
 // ANTIGRAVITY: mirrors upstream qgslayouthtmlwidget.cpp — hand the frame's multiframe
 // to the base widget and wire real QgsLayoutItemHtml / QgsLayoutFrame state mutations
@@ -610,15 +613,38 @@ QgsLayoutHtmlWidget::QgsLayoutHtmlWidget( QgsLayoutFrame *frame )
   setupUi( this );
   connect( mUrlLineEdit, &QLineEdit::editingFinished, this, &QgsLayoutHtmlWidget::mUrlLineEdit_editingFinished );
   connect( mEvaluateExpressionsCheckbox, &QCheckBox::toggled, this, &QgsLayoutHtmlWidget::mEvaluateExpressionsCheckbox_toggled );
-  connect( mUseSmartBreaksCheckBox, &QCheckBox::toggled, this, &QgsLayoutHtmlWidget::mUseSmartBreaksCheckBox_toggled );
+  connect( mUseSmartBreaksCheckBox, &QgsCollapsibleGroupBoxBasic::toggled, this, &QgsLayoutHtmlWidget::mUseSmartBreaksCheckBox_toggled );
   connect( mMaxDistanceSpinBox, qOverload<double>( &QDoubleSpinBox::valueChanged ), this, &QgsLayoutHtmlWidget::mMaxDistanceSpinBox_valueChanged );
-  connect( mUserStylesheetCheckBox, &QCheckBox::toggled, this, &QgsLayoutHtmlWidget::mUserStylesheetCheckBox_toggled );
+  connect( mUserStylesheetCheckBox, &QgsCollapsibleGroupBoxBasic::toggled, this, &QgsLayoutHtmlWidget::mUserStylesheetCheckBox_toggled );
   connect( mRadioManualSource, &QRadioButton::clicked, this, &QgsLayoutHtmlWidget::mRadioManualSource_clicked );
   connect( mRadioUrlSource, &QRadioButton::clicked, this, &QgsLayoutHtmlWidget::mRadioUrlSource_clicked );
   connect( mReloadPushButton, &QPushButton::clicked, this, &QgsLayoutHtmlWidget::mReloadPushButton_clicked );
   connect( mEmptyFrameCheckBox, &QCheckBox::toggled, this, &QgsLayoutHtmlWidget::mEmptyFrameCheckBox_toggled );
   connect( mHideEmptyBgCheckBox, &QCheckBox::toggled, this, &QgsLayoutHtmlWidget::mHideEmptyBgCheckBox_toggled );
+  connect( mResizeModeComboBox, qOverload<int>( &QComboBox::currentIndexChanged ), this, &QgsLayoutHtmlWidget::mResizeModeComboBox_currentIndexChanged );
+  connect( mReloadPushButton2, &QPushButton::clicked, this, &QgsLayoutHtmlWidget::mReloadPushButton_clicked );
+  connect( mAddFramePushButton, &QPushButton::clicked, this, &QgsLayoutHtmlWidget::mAddFramePushButton_clicked );
+
+  // setup html editor (upstream also creates a QgsCodeEditorCSS stylesheet editor,
+  // which has no stub implementation in the QScintilla-less build)
+  mHtmlEditor = new QgsCodeEditorHTML( this );
+  connect( mHtmlEditor, &QsciScintilla::textChanged, this, &QgsLayoutHtmlWidget::htmlEditorChanged );
+  htmlEditorLayout->addWidget( mHtmlEditor );
+
+  blockSignals( true );
+  mResizeModeComboBox->addItem( tr( "Use Existing Frames" ), QgsLayoutMultiFrame::UseExistingFrames );
+  mResizeModeComboBox->addItem( tr( "Extend to Next Page" ), QgsLayoutMultiFrame::ExtendToNextPage );
+  mResizeModeComboBox->addItem( tr( "Repeat on Every Page" ), QgsLayoutMultiFrame::RepeatOnEveryPage );
+  mResizeModeComboBox->addItem( tr( "Repeat Until Finished" ), QgsLayoutMultiFrame::RepeatUntilFinished );
+  blockSignals( false );
   setGuiElementValues();
+
+  // embed widget for general options
+  if ( mFrame )
+  {
+    mItemPropertiesWidget = new QgsLayoutItemPropertiesWidget( this, mFrame );
+    mainLayout->addWidget( mItemPropertiesWidget );
+  }
 }
 
 void QgsLayoutHtmlWidget::setMasterLayout( QgsMasterLayoutInterface *masterLayout )
@@ -645,6 +671,8 @@ bool QgsLayoutHtmlWidget::setNewItem( QgsLayoutItem *item )
 
   mHtml = qobject_cast<QgsLayoutItemHtml *>( multiFrame );
   mFrame = frame;
+  if ( mItemPropertiesWidget )
+    mItemPropertiesWidget->setItem( frame );
   setGuiElementValues();
   return true;
 }
@@ -747,6 +775,12 @@ void QgsLayoutHtmlWidget::setGuiElementValues()
     mUseSmartBreaksCheckBox->setChecked( mHtml->useSmartBreaks() );
   if ( mMaxDistanceSpinBox )
     mMaxDistanceSpinBox->setValue( mHtml->maxBreakDistance() );
+  if ( mResizeModeComboBox )
+    mResizeModeComboBox->setCurrentIndex( mResizeModeComboBox->findData( mHtml->resizeMode() ) );
+  if ( mAddFramePushButton )
+    mAddFramePushButton->setEnabled( mHtml->resizeMode() == QgsLayoutMultiFrame::UseExistingFrames );
+  if ( mHtmlEditor )
+    mHtmlEditor->setText( mHtml->html() );
   if ( mUserStylesheetCheckBox )
     mUserStylesheetCheckBox->setChecked( mHtml->userStylesheetEnabled() );
   if ( mRadioUrlSource && mRadioManualSource )
@@ -772,6 +806,10 @@ void QgsLayoutHtmlWidget::blockSignals( bool block )
     mUseSmartBreaksCheckBox->blockSignals( block );
   if ( mMaxDistanceSpinBox )
     mMaxDistanceSpinBox->blockSignals( block );
+  if ( mResizeModeComboBox )
+    mResizeModeComboBox->blockSignals( block );
+  if ( mHtmlEditor )
+    mHtmlEditor->blockSignals( block );
   if ( mUserStylesheetCheckBox )
     mUserStylesheetCheckBox->blockSignals( block );
   if ( mRadioUrlSource )
