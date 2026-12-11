@@ -28,7 +28,8 @@ namespace exp_radiometric
         Beta0,                ///< SAR backscatter beta-nought (ellipsoidal)
         SarPairMetric,        ///< Derived dimensionless SAR pair ratio ("sar_pair_metric") — never re-calibrates
         SarTexture,           ///< Derived GLCM texture product ("sar_texture") — never re-calibrates
-        SpectralIndices       ///< Derived spectral index stack ("indices") — never re-calibrates
+        SpectralIndices,      ///< Derived spectral index stack ("indices") — never re-calibrates
+        NonRadiometricVisual  ///< Visual-only product (e.g. Brovey pan-sharpening) — fail-closed against quantitative ops
     };
 
     /// Single radiometric token vocabulary (#1450): every spelling operators
@@ -60,6 +61,8 @@ namespace exp_radiometric
             { "sar_pair_metric", RadiometricUnit::SarPairMetric },
             { "sar_texture", RadiometricUnit::SarTexture },
             { "indices", RadiometricUnit::SpectralIndices },
+            { "non_radiometric_visual", RadiometricUnit::NonRadiometricVisual },
+            { "nonradiometric_visual", RadiometricUnit::NonRadiometricVisual },
         };
 
         /// True when @a raw (trimmed, case-insensitive) names a known unit.

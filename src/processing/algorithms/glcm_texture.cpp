@@ -1,9 +1,11 @@
 // src/processing/algorithms/glcm_texture.cpp — D15 Package B: GLCM texture.
 #include "glcm_texture.h"
+#include "nodata_utils.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <optional>
 
 namespace rs::processing
@@ -49,6 +51,8 @@ namespace
   {
     const double span = static_cast<double>( config.maxVal ) - static_cast<double>( config.minVal );
     if ( !( span > 0.0 ) )
+      return 0;
+    if ( sicnu::rs::isNoDataValue( v, std::numeric_limits<float>::quiet_NaN() ) )
       return 0;
     double t = ( static_cast<double>( v ) - config.minVal ) / span * config.quantLevels;
     // NaN and ±Inf. isnan let +Inf through and the clamp then pinned it to

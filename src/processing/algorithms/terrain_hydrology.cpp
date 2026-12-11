@@ -1,6 +1,7 @@
 // terrain_hydrology.cpp — see terrain_hydrology.h for contracts.
 
 #include "terrain_hydrology.h"
+#include "nodata_utils.h"
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -40,7 +41,7 @@ constexpr Neighbor kNeighbors[8] = {
 
 inline bool isMissing( float z, float nodata )
 {
-    return z == nodata || !std::isfinite( z );
+    return sicnu::rs::isNoDataValue( z, nodata );
 }
 
 // Compass table: azimuth k*45° → (dx, dy) with +y = south. Index 0 = N.
@@ -463,11 +464,11 @@ bool dInfAccumulation( const float *angles, float *acc, int width, int height,
     const std::size_t n = static_cast<std::size_t>( width ) * height;
     const auto isSink = [&]( std::size_t i ) {
         const float a = angles[i];
-        return a <= -1.0f || !std::isfinite( a ) || a == nodata;
+        return a <= -1.0f || sicnu::rs::isNoDataValue( a, nodata );
     };
     const auto isNoData = [&]( std::size_t i ) {
         const float a = angles[i];
-        return !std::isfinite( a ) || a == nodata;
+        return sicnu::rs::isNoDataValue( a, nodata );
     };
 
     // Non-sink cells always route into their receiver — including when the

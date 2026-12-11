@@ -653,3 +653,107 @@ TEST_CASE( "preflight same-grid check compares CRS semantically and surfaces gri
 
     CPLFree( ogcWkt );
 }
+
+TEST_CASE( "preflight fail-closed on missing or NonRadiometricVisual radiometric state",
+           "[processing][preflight][radiometric]" )
+{
+    QTemporaryDir tmp;
+    REQUIRE( tmp.isValid() );
+
+    const auto stampRadiometricState = []( const QString &path, const char *state ) {
+        GDALDatasetH ds = GDALOpenEx( path.toUtf8().constData(),
+                                      GDAL_OF_RASTER | GDAL_OF_UPDATE,
+                                      nullptr, nullptr, nullptr );
+        REQUIRE( ds != nullptr );
+        REQUIRE( GDALSetMetadataItem( ds, "SICNU_RADIOMETRIC_STATE", state, nullptr ) == CE_None );
+        GDALClose( ds );
+    };
+
+    const auto compatHasIssue = []( const Json::Value &preflight, const std::string &code ) {
+        const Json::Value &issues = preflight["compatibility"]["issues"];
+        if ( !issues.isArray() )
+            return false;
+        for ( const auto &item : issues )
+            if ( item.isObject() && item["code"].asString() == code )
+                return true;
+        return false;
+    };
+
+    const QString unlabeled = tmp.path() + "/unlabeled.tif";
+    const QString visualOnly = tmp.path() + "/brovey.tif";
+    const QString surfaceRefl = tmp.path() + "/boa.tif";
+    writeRaster( unlabeled, 16, 16, 0.25f );
+    writeRaster( visualOnly, 16, 16, 0.25f );
+    writeRaster( surfaceRefl, 16, 16, 0.25f );
+    stampRadiometricState( visualOnly, "non_radiometric_visual" );
+    stampRadiometricState( surfaceRefl, "surface_reflectance" );
+
+    // 1. Contracted port requiring boa_reflectance:
+    //    - missing metadata -> strong warning (radiometric_state_missing)
+    //    - non_radiometric_visual -> fail-closed (radiometric_state_mismatch)
+    //    - surface_reflectance -> accepted via vocabulary equivalence
+    AlgorithmDescriptor contracted;
+    contracted.id = "test:quantitative_boa";
+    {
+        PortDescriptor inPort;
+        inPort.name = "input";
+        inPort.type = DataType::Raster;
+        inPort.required = true;
+        Json::Value rsContract( Json::objectValue );
+        Json::Value states( Json::arrayValue );
+        states.append( "boa_reflectance" );
+        rsContract["radiometricState"] = states;
+        inPort.rsContract = rsContract;
+        contracted.inputs.push_back( inPort );
+    }
+    ContractStubAdapter boaAdapter( contracted.id, contracted );
+
+    auto warningHasCode = []( const Json::Value &res, const std::string &code ) {
+        for ( const auto &w : res["warnings"] )
+            if ( w["code"].asString() == code )
+                return true;
+        return false;
+    };
+
+    {
+        Json::Value params( Json::objectValue );
+        params["input"] = unlabeled.toStdString();
+        const Json::Value res = preflightAdapter( boaAdapter, params );
+        REQUIRE( res["valid"].asBool() == true );
+        REQUIRE( warningHasCode( res, "radiometric_state_missing" ) );
+    }
+    {
+        Json::Value params( Json::objectValue );
+        params["input"] = visualOnly.toStdString();
+        const Json::Value res = preflightAdapter( boaAdapter, params );
+        REQUIRE( res["valid"].asBool() == false );
+        REQUIRE( compatHasIssue( res, "radiometric_state_mismatch" ) );
+    }
+    {
+        Json::Value params( Json::objectValue );
+        params["input"] = surfaceRefl.toStdString();
+        const Json::Value res = preflightAdapter( boaAdapter, params );
+        REQUIRE( res["valid"].asBool() == true );
+    }
+
+    // 2. Quantitative operator without explicit radiometricState[] still blocks
+    //    NonRadiometricVisual inputs (e.g. Brovey fusion -> rs:spectral_index / rs:ndvi).
+    for ( const char *opId : { "rs:spectral_index", "rs:ndvi", "rs:local_rx_anomaly" } )
+    {
+        AlgorithmDescriptor indicesDesc;
+        indicesDesc.id = opId;
+        {
+            PortDescriptor inPort;
+            inPort.name = "input";
+            inPort.type = DataType::Raster;
+            inPort.required = true;
+            indicesDesc.inputs.push_back( inPort );
+        }
+        ContractStubAdapter indicesAdapter( indicesDesc.id, indicesDesc );
+        Json::Value params( Json::objectValue );
+        params["input"] = visualOnly.toStdString();
+        const Json::Value res = preflightAdapter( indicesAdapter, params );
+        REQUIRE( res["valid"].asBool() == false );
+        REQUIRE( compatHasIssue( res, "radiometric_state_mismatch" ) );
+    }
+}

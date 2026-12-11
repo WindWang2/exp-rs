@@ -47,6 +47,9 @@ TEST_CASE( "Every operator-written radiometric token is known to the platform vo
     { QLatin1String( sicnu::sar::kDerivedTextureState ), "rs_sar_texture" },
     // Manifest eo.calibration_state vocabulary (model_catalog.h).
     { QStringLiteral( "indices" ), "model_manifest" },
+    // Visual-only pan-sharpening products (e.g. Brovey fusion).
+    { QStringLiteral( "non_radiometric_visual" ), "rs_image_fusion_brovey" },
+    { QStringLiteral( "NonRadiometric_Visual" ), "rs_image_fusion_brovey_alias" },
   };
 
   for ( const Writer &w : writers )
@@ -101,9 +104,14 @@ TEST_CASE( "Derived radiometric states are fail-closed", "[radiometric][vocabula
   REQUIRE_FALSE( R::canTransition( U::SarPairMetric, U::DigitalNumber ) );
   REQUIRE_FALSE( R::canTransition( U::SarTexture, U::Gamma0 ) );
   REQUIRE_FALSE( R::canTransition( U::SpectralIndices, U::BoaReflectance ) );
+  REQUIRE_FALSE( R::canTransition( U::NonRadiometricVisual, U::BoaReflectance ) );
+  REQUIRE_FALSE( R::canTransition( U::NonRadiometricVisual, U::ToaReflectance ) );
+  REQUIRE_FALSE( R::canTransition( U::NonRadiometricVisual, U::Radiance ) );
+  REQUIRE_FALSE( R::canTransition( U::NonRadiometricVisual, U::DigitalNumber ) );
   // Identity stays lawful for every state.
   REQUIRE( R::canTransition( U::SarPairMetric, U::SarPairMetric ) );
   REQUIRE( R::canTransition( U::Sigma0, U::Sigma0 ) );
+  REQUIRE( R::canTransition( U::NonRadiometricVisual, U::NonRadiometricVisual ) );
 }
 
 TEST_CASE( "Radiometric unitToString round-trips the whole vocabulary",
@@ -112,7 +120,7 @@ TEST_CASE( "Radiometric unitToString round-trips the whole vocabulary",
   const U all[] = {
     U::DigitalNumber, U::Radiance, U::ToaReflectance, U::BoaReflectance,
     U::BrightnessTemperature, U::Sigma0, U::Gamma0, U::Beta0,
-    U::SarPairMetric, U::SarTexture, U::SpectralIndices,
+    U::SarPairMetric, U::SarTexture, U::SpectralIndices, U::NonRadiometricVisual,
   };
   for ( const U unit : all )
   {
