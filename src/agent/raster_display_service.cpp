@@ -239,8 +239,9 @@ std::pair<int, QString> RasterDisplayService::resolveBand( QgsRasterLayer *layer
   if ( totalBands <= 0 )
     return { 0, QStringLiteral( "Raster layer has no bands." ) };
 
-  // Integer band index
-  if ( bandVal.isInt() || bandVal.isUInt() )
+  // Integer band index. #2279: isUInt() is true for values above INT_MAX,
+  // and asInt() throws LogicError on the GUI thread.
+  if ( bandVal.isInt() )
   {
     const int b = bandVal.asInt();
     if ( b < 1 || b > totalBands )
@@ -250,9 +251,10 @@ std::pair<int, QString> RasterDisplayService::resolveBand( QgsRasterLayer *layer
 
   if ( bandVal.isDouble() )
   {
-    const int b = static_cast<int>( bandVal.asDouble() );
-    if ( b < 1 || b > totalBands )
-      return { 0, QString( "Band index %1 is out of range (1..%2)." ).arg( b ).arg( totalBands ) };
+    const double number = bandVal.asDouble();
+    if ( number < 1.0 || number > static_cast<double>( totalBands ) || number != std::floor( number ) )
+      return { 0, QString( "Band index %1 is out of range (1..%2)." ).arg( number ).arg( totalBands ) };
+    const int b = static_cast<int>( number );
     return { b, QString() };
   }
 

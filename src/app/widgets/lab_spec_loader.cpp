@@ -8,6 +8,7 @@
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <algorithm>
 
@@ -107,14 +108,27 @@ LabSpec loadLabSpecFile( const QString &path, LabSpecError *error )
   if ( !root.isMember( "spec_version" ) )
     return fail( QStringLiteral( "spec_version must be an integer" ) );
   const Json::Value &specVersion = root[ "spec_version" ];
-  const bool integral = specVersion.isInt()
-    || ( specVersion.isDouble() && specVersion.asDouble() == std::floor( specVersion.asDouble() ) );
-  if ( !integral )
+  // #2275: asInt() throws LogicError when a whole-looking double does not
+  // fit in int (1e20). Accept only isInt(), or an integral double inside
+  // the int range. Never call asInt() on a real.
+  int contractVersion = 0;
+  if ( specVersion.isInt() )
+  {
+    contractVersion = specVersion.asInt();
+  }
+  else if ( specVersion.isDouble() )
+  {
+    const double number = specVersion.asDouble();
+    const double minInt = static_cast<double>( std::numeric_limits<int>::min() );
+    const double maxInt = static_cast<double>( std::numeric_limits<int>::max() );
+    if ( number < minInt || number > maxInt || number != std::floor( number ) )
+      return fail( QStringLiteral( "spec_version must be an integer" ) );
+    contractVersion = static_cast<int>( number );
+  }
+  else
+  {
     return fail( QStringLiteral( "spec_version must be an integer" ) );
-  // LabSpec 2 is a strict superset of v1 (lab platform 12.0) and LabSpec 3 a
-  // strict superset of 2 (ADR 0174): the loader accepts all three; newer-
-  // generation fields are validated below when the version allows them.
-  const int contractVersion = specVersion.asInt();
+  }
   if ( contractVersion != 1 && contractVersion != 2 && contractVersion != 3 )
     return fail( QStringLiteral( "unsupported spec_version %1 (expected 1, 2 or 3)" )
                    .arg( contractVersion ) );

@@ -2,6 +2,7 @@
 #include "agent/harness/curriculum_availability.h"
 
 #include "agent/harness/curriculum_catalog.h"
+#include "agent/harness/jsonio.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -16,13 +17,20 @@ constexpr const char *kSchema = "sicnu.curriculum.availability/1";
 
 Json::Value parseJsonFile( const std::filesystem::path &path )
 {
+    // #2273: this runs from the lab cockpit constructor. parseFromStream
+    // has no depth pin and no size cap, so a nested file aborts startup.
     std::ifstream in( path, std::ios::binary );
     if ( !in ) return {};
-    Json::CharReaderBuilder builder;
-    builder["collectComments"] = false;
+    constexpr std::size_t kMaxBytes = 2 * 1024 * 1024;
+    std::string bytes;
+    bytes.resize( kMaxBytes + 1 );
+    in.read( bytes.data(), static_cast<std::streamsize>( bytes.size() ) );
+    const std::streamsize got = in.gcount();
+    if ( got < 0 ) return {};
+    if ( static_cast<std::size_t>( got ) > kMaxBytes ) return {};
+    bytes.resize( static_cast<std::size_t>( got ) );
     Json::Value root;
-    std::string errs;
-    if ( !Json::parseFromStream( builder, in, &root, &errs ) ) return {};
+    if ( !sicnu::jsonio::parseBounded( bytes, root, nullptr, 64, kMaxBytes ) ) return {};
     return root;
 }
 

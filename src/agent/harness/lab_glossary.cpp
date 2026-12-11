@@ -1,5 +1,6 @@
 // src/agent/harness/lab_glossary.cpp
 #include "lab_glossary.h"
+#include "jsonio.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -102,10 +103,9 @@ int LabGlossary::reload()
   }
   const QByteArray bytes = file.readAll();
   Json::Value root;
-  Json::CharReaderBuilder builder;
   std::string errors;
-  std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
-  if ( !reader->parse( bytes.constData(), bytes.constData() + bytes.size(), &root, &errors ) ||
+  if ( !sicnu::jsonio::parseBounded( sicnu::jsonio::bytesOf( bytes.constData(), bytes.size() ),
+                                     root, &errors, 64, 1024 * 1024 ) ||
        !root.isArray() )
   {
     mLoadProblems.push_back( "rs_glossary.json invalid: " + errors );

@@ -1,5 +1,6 @@
 // src/agent/harness/context_checkpoint.cpp
 #include "context_checkpoint.h"
+#include "jsonio.h"
 
 #include "platform/durable_sidecar.h"
 
@@ -15,7 +16,6 @@
 #include <QStringList>
 #include <QDateTime>
 
-#include <json/reader.h>
 #include <json/writer.h>
 
 #include <algorithm>
@@ -40,8 +40,9 @@ std::string compactText( const Json::Value &value )
 Json::Value parseText( const std::string &text, bool *ok )
 {
   Json::Value out;
-  Json::Reader reader;
-  *ok = reader.parse( text, out );
+  // #2271: the 64 KiB read cap does not bound nesting. A depth bomb inside
+  // that cap must come back as a corrupt document, not a stack overflow.
+  *ok = sicnu::jsonio::parseBounded( text, out, nullptr, 128, text.size() );
   return out;
 }
 

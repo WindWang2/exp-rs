@@ -10,6 +10,7 @@
 #include "output_committer.h"
 #include "data/data_manager.h"
 #include "exprs/path_policy.h"
+#include "agent/harness/jsonio.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QPointer>
@@ -39,10 +40,9 @@ namespace {
 /// Parses a JSON string into @a out; false on malformed input.
 bool parseJsonString( const std::string &jsonStr, Json::Value &out )
 {
-  Json::CharReaderBuilder builder;
-  std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
-  std::string errs;
-  return reader->parse( jsonStr.c_str(), jsonStr.c_str() + jsonStr.size(), &out, &errs );
+  // #2272: an unpinned reader throws Json::Exception on a deep arguments
+  // string, and this parse sits on the GUI call chain with no handler.
+  return sicnu::jsonio::parseBounded( jsonStr, out, nullptr, 64, 1024 * 1024 );
 }
 
 /// Maps an output file suffix to the asset kind the committer validates and

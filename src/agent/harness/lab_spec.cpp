@@ -1,5 +1,6 @@
 // src/agent/harness/lab_spec.cpp
 #include "lab_spec.h"
+#include "jsonio.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -201,10 +202,9 @@ int LabSpecCatalog::reload()
     }
     const QByteArray bytes = file.readAll();
     Json::Value spec;
-    Json::CharReaderBuilder builder;
     std::string errors;
-    std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
-    if ( !reader->parse( bytes.constData(), bytes.constData() + bytes.size(), &spec, &errors ) ||
+    if ( !sicnu::jsonio::parseBounded( sicnu::jsonio::bytesOf( bytes.constData(), bytes.size() ),
+                                       spec, &errors, 64, 2 * 1024 * 1024 ) ||
          !spec.isObject() )
     {
       mLoadProblems.push_back( it.fileName().toStdString() + ": invalid JSON" );

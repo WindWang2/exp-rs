@@ -1171,7 +1171,7 @@ std::vector<std::string> validateTemplateDescriptor( const Json::Value &tmpl )
     int roleCount = 0;
     for ( const auto &slot : slotList )
     {
-      if ( !slot.isObject() || !slot.isMember( "role" ) || slot["role"].asString().empty() )
+      if ( !slot.isObject() || !slot["role"].isString() || slot["role"].asString().empty() )
       {
         problems.push_back( id + ": every slot needs a non-empty role" );
         continue;

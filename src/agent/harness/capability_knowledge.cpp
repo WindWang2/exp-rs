@@ -1,5 +1,6 @@
 // src/agent/harness/capability_knowledge.cpp
 #include "capability_knowledge.h"
+#include "jsonio.h"
 
 #include "intent_vocabulary.h"
 
@@ -158,10 +159,10 @@ int CapabilityKnowledge::reload()
     }
     const QByteArray raw = file.readAll();
     Json::Value parsed;
-    Json::CharReaderBuilder builder;
-    std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
     std::string errors;
-    if ( !reader->parse( raw.constData(), raw.constData() + raw.size(), &parsed, &errors ) )
+    // #2274: a single bad catalog document must not abort startup.
+    if ( !sicnu::jsonio::parseBounded( sicnu::jsonio::bytesOf( raw.constData(), raw.size() ),
+                                       parsed, &errors, 128, 8 * 1024 * 1024 ) )
     {
       mLoadProblems.push_back( it.fileName().toStdString() + ": " + errors );
       continue;

@@ -1,6 +1,7 @@
 // src/agent/cartography/registry.cpp
 #include "registry.h"
 
+#include "../harness/jsonio.h"
 #include "../mapspec/mapspec.h"
 #include "design_tokens.h"
 #include "solution_registry.h"
@@ -47,15 +48,20 @@ bool parseJsonFile( const QString &path, Json::Value *out, QString *error )
     return false;
   }
   const QByteArray bytes = file.readAll();
-  std::istringstream stream( bytes.toStdString() );
-  Json::CharReaderBuilder builder;
+  Json::Value parsed;
   std::string parseErrors;
-  if ( !Json::parseFromStream( builder, stream, out, &parseErrors ) )
+  // #2269: a template directory is read while the dock is constructed.
+  // An unpinned reader, or a later asString() on a non-string id, aborts
+  // process startup. Depth bombs and oversize files fail this file only.
+  if ( !sicnu::jsonio::parseBounded( sicnu::jsonio::bytesOf( bytes.constData(), bytes.size() ),
+                                     parsed, &parseErrors, 64, 2 * 1024 * 1024 ) )
   {
     if ( error )
       *error = QStringLiteral( "%1: %2" ).arg( path, QString::fromStdString( parseErrors ) );
     return false;
   }
+  if ( out )
+    *out = std::move( parsed );
   return true;
 }
 
@@ -492,7 +498,7 @@ void ComponentRegistry::ensureLoadedLocked() const
       continue;
     }
     const auto problems = validateComponent( doc, knownCategories() );
-    if ( doc.isObject() && doc.isMember( "id" ) && problems.empty() )
+    if ( doc.isObject() && doc["id"].isString() && problems.empty() )
       mComponents.insert( QString::fromStdString( doc["id"].asString() ), doc );
     else
       mLoadProblems << QString::fromStdString( entry.fileName().toStdString() + ": " +
@@ -505,7 +511,7 @@ void ComponentRegistry::ensureLoadedLocked() const
     const Json::Value fallback = embeddedComponents();
     for ( const auto &component : fallback )
     {
-      if ( component.isObject() && component.isMember( "id" ) )
+      if ( component.isObject() && component["id"].isString() )
         mComponents.insert( QString::fromStdString( component["id"].asString() ), component );
     }
     return;
@@ -625,7 +631,7 @@ void TemplateRegistry::ensureLoadedLocked() const
   if ( loaded.empty() )
   {
     for ( const auto &tmpl : embeddedTemplates() )
-      if ( tmpl.isObject() && tmpl.isMember( "id" ) )
+      if ( tmpl.isObject() && tmpl["id"].isString() )
         mTemplates.insert( QString::fromStdString( tmpl["id"].asString() ), tmpl );
     return;
   }
@@ -1856,6 +1862,14 @@ Json::Value TemplateRegistry::instantiateTemplate( const QString &id, const Json
   {
     if ( !slot.isObject() || !slot.isMember( "role" ) || !slot.isMember( "accepts" ) )
       continue;
+    // #2280: asString() throws LogicError when accepts or role is an array
+    // or object. That exception used to leave Compose as a canned failure.
+    if ( !slot["role"].isString() || !slot["accepts"].isString() )
+    {
+      if ( error )
+        *error = QStringLiteral( "template '%1' slot role and accepts must be strings" ).arg( id );
+      return Json::Value();
+    }
     Json::Value item( Json::objectValue );
     item["semantic_role"] = slot["role"];
     if ( slot.isMember( "rect_mm" ) )

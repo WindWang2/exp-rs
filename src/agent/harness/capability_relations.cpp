@@ -1,5 +1,6 @@
 // src/agent/harness/capability_relations.cpp
 #include "capability_relations.h"
+#include "jsonio.h"
 
 #include "capability_catalog.h"
 #include "spatial_tools/spatial_tool.h"
@@ -273,10 +274,9 @@ int CapabilityRelations::reload()
   }
   const QByteArray raw = file.readAll();
   Value parsed;
-  Json::CharReaderBuilder builder;
-  std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
   std::string errors;
-  if ( !reader->parse( raw.constData(), raw.constData() + raw.size(), &parsed, &errors ) )
+  if ( !sicnu::jsonio::parseBounded( sicnu::jsonio::bytesOf( raw.constData(), raw.size() ),
+                                     parsed, &errors, 128, 8 * 1024 * 1024 ) )
   {
     mLoadProblems.push_back( "relations parse error: " + errors );
     return 0;

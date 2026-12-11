@@ -496,7 +496,7 @@ void LabCockpitDock::openLab( const QString &moduleId, const QString &labId )
   if ( newSession ) {
     nextSession = sicnu::teaching::LabSessionState::makeNew(
       "local/" + labId.toStdString(),
-      m_manifest.isObject() && m_manifest.isMember( "id" ) ? m_manifest["id"].asString()
+      m_manifest.isObject() && m_manifest["id"].isString() ? m_manifest["id"].asString()
                                                            : "undergraduate_rs",
       labId.toStdString(),
       m_home->viewModel().mode );
@@ -625,7 +625,7 @@ void LabCockpitDock::openLab( const QString &moduleId, const QString &labId )
       const QString tag = layer.source == std::string( sicnu::agent::autonomy::policy_sources::kLabspec )
                             ? QStringLiteral( "labspec:%1" ).arg( labId )
                             : QStringLiteral( "course:%1" ).arg(
-                                m_manifest.isObject() && m_manifest.isMember( "id" )
+                                m_manifest.isObject() && m_manifest["id"].isString()
                                   ? QString::fromStdString( m_manifest["id"].asString() )
                                   : QStringLiteral( "undergraduate_rs" ) );
       if ( !declared.contains( tag ) ) declared << tag;
