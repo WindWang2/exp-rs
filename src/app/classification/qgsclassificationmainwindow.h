@@ -9,6 +9,7 @@
 
 #include <opencv2/core.hpp>
 
+#include "qgsfeatureid.h"
 #include "rs_classifier_backend.h"
 #include "rs_classify_session_state.h"
 #include "rs_classify_workflow_bridge.h"
@@ -249,6 +250,11 @@ class QgsClassificationMainWindow : public QMainWindow
     /// Feature id of the active SAM ROI generation; a roiRevised refinement
     /// replaces this geometry instead of appending a duplicate sample.
     QgsFeatureId m_activeSamFeatureId = -1;
+    /// Sample features written by the active SAM generation. Disconnected
+    /// components become separate Polygon features; a refinement removes all
+    /// of them before writing the replacement.
+    QVector<QgsFeatureId> m_activeSamFeatureIds;
+    QVector<QgsFeatureId> m_lastInsertedSampleIds;
     QAction *m_toggleEditAction = nullptr;
     QAction *m_addPolygonAction = nullptr;
     QAction *m_deleteSelectedAction = nullptr;

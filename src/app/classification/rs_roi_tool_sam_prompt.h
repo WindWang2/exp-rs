@@ -9,6 +9,7 @@
 
 #include "rs_roi_tool_base.h"
 
+#include "qgsgeometry.h"
 #include "qgspointxy.h"
 
 #include <QString>
@@ -46,6 +47,9 @@ struct SamPromptResult
     QString modelId;
     QString backendUsed; ///< "onnx" or "prompt_spectral_fallback"
     QVector<QVector<QgsPointXY>> rings;
+    /// One polygon per connected component ([outer, holes...]). Empty when an
+    /// injected backend only filled rings.
+    QVector<QgsPolygonXY> polygons;
     QString errorMessage;
 };
 

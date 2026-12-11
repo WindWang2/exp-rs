@@ -11,10 +11,13 @@
 #include "qgsvertexmarker.h"
 
 #include <QColor>
+#include <QCoreApplication>
 #include <QMetaObject>
 #include <QPointer>
 #include <QRunnable>
 #include <Qt>
+
+#include <opencv2/imgproc.hpp>
 
 #include <algorithm>
 #include <array>
@@ -53,6 +56,7 @@ bool runPromptGuidedFallback( const QString &rasterPath,
                               const QVector<SamPointPrompt> &points,
                               const SamBoxPrompt &box,
                               QVector<QVector<QgsPointXY>> *outRings,
+                              QVector<QgsPolygonXY> *outPolygons,
                               QString *outError )
 {
     GdalDatasetWrapper ds;
@@ -260,18 +264,67 @@ bool runPromptGuidedFallback( const QString &rasterPath,
     if ( fgMaxX < fgMinX || fgMaxY < fgMinY )
         return false;
 
-    const double c0 = cropC0 + fgMinX;
-    const double r0 = cropR0 + fgMinY;
-    const double c1 = cropC0 + fgMaxX + 1.0;
-    const double r1 = cropR0 + fgMaxY + 1.0;
-    QVector<QgsPointXY> ring;
-    ring.reserve( 5 );
-    ring.append( pixelCornerToMap( gt, c0, r0 ) );
-    ring.append( pixelCornerToMap( gt, c1, r0 ) );
-    ring.append( pixelCornerToMap( gt, c1, r1 ) );
-    ring.append( pixelCornerToMap( gt, c0, r1 ) );
-    ring.append( ring.first() );
-    outRings->append( std::move( ring ) );
+    // Trace the grown mask instead of its bounding box. A bbox swallows
+    // background pixels (and pixels excluded by negative prompts) into the
+    // training sample, the same defect fixed for the magic wand in #283.
+    // Upscale 2x so the contour follows pixel-square boundaries.
+    cv::Mat maskMat( ch, cw, CV_8U );
+    for ( int y = 0; y < ch; ++y )
+        for ( int x = 0; x < cw; ++x )
+            maskMat.at<uchar>( y, x ) = mask[static_cast<size_t>( y ) * cw + x];
+
+    cv::Mat up;
+    cv::resize( maskMat, up, cv::Size( cw * 2, ch * 2 ), 0, 0, cv::INTER_NEAREST );
+    std::vector<std::vector<cv::Point>> contours;
+    std::vector<cv::Vec4i> hierarchy;
+    cv::findContours( up, contours, hierarchy, cv::RETR_CCOMP, cv::CHAIN_APPROX_SIMPLE );
+
+    auto ringFromContour = [&]( const std::vector<cv::Point> &contour ) -> QVector<QgsPointXY> {
+        QVector<QgsPointXY> ring;
+        ring.reserve( static_cast<int>( contour.size() ) + 1 );
+        for ( const cv::Point &pt : contour )
+        {
+            const double px = cropC0 + ( pt.x + 0.5 ) / 2.0;
+            const double py = cropR0 + ( pt.y + 0.5 ) / 2.0;
+            ring.append( pixelCornerToMap( gt, px, py ) );
+        }
+        if ( !ring.isEmpty() )
+            ring.append( ring.first() );
+        return ring;
+    };
+
+    // RETR_CCOMP: parentless contours are outer boundaries; children are holes.
+    // Disconnected positive prompts can yield more than one outer ring. Those
+    // are separate components, not holes, so keep each outer with its holes.
+    QVector<QgsPolygonXY> polygons;
+    for ( size_t i = 0; i < contours.size(); ++i )
+    {
+        if ( contours[i].empty() || hierarchy[i][3] != -1 )
+            continue;
+        QgsPolygonXY poly;
+        const QVector<QgsPointXY> outer = ringFromContour( contours[i] );
+        if ( outer.size() < 4 )
+            continue;
+        poly.append( outer );
+        for ( size_t j = 0; j < contours.size(); ++j )
+        {
+            if ( hierarchy[j][3] == static_cast<int>( i ) )
+            {
+                const QVector<QgsPointXY> hole = ringFromContour( contours[j] );
+                if ( hole.size() >= 4 )
+                    poly.append( hole );
+            }
+        }
+        polygons.append( std::move( poly ) );
+    }
+    if ( polygons.isEmpty() )
+        return false;
+
+    // rings stays the first component so existing single-polygon consumers
+    // still see an exterior plus its holes. polygons carries every component.
+    *outRings = polygons.front();
+    if ( outPolygons )
+        *outPolygons = std::move( polygons );
     return true;
 }
 
@@ -312,21 +365,21 @@ class SamPromptRunnable : public QRunnable
         {
             res.backendUsed = QStringLiteral( "prompt_spectral_fallback" );
             res.ok = runPromptGuidedFallback(
-                mRasterPath, mPoints, mBox, &res.rings, &res.errorMessage );
+                mRasterPath, mPoints, mBox, &res.rings, &res.polygons, &res.errorMessage );
         }
 
+        // Marshal onto the application thread and only then touch the tool.
+        // invokeMethod(target) would dereference the tool from the worker,
+        // and reading QPointer off the GUI thread races destruction.
         QPointer<RsRoiToolSamPrompt> target = mTarget;
         const quint64 reqId = mRequestId;
-        if ( target )
-        {
-            QMetaObject::invokeMethod(
-                target.data(),
-                [target, reqId, res = std::move( res )]() {
-                    if ( target )
-                        target->landSamResult( reqId, res );
-                },
-                Qt::QueuedConnection );
-        }
+        QMetaObject::invokeMethod(
+            qApp,
+            [target, reqId, res = std::move( res )]() {
+                if ( target )
+                    target->landSamResult( reqId, res );
+            },
+            Qt::QueuedConnection );
     }
 
   private:
@@ -476,12 +529,27 @@ void RsRoiToolSamPrompt::landSamResult( quint64 requestId, const SamPromptResult
     if ( requestId != mRequestEpoch )
         return;
     emit samPromptEvaluated( result );
-    if ( !result.ok || result.rings.isEmpty() )
+    if ( !result.ok )
         return;
-    QgsPolygonXY poly;
-    for ( const QVector<QgsPointXY> &r : result.rings )
-        poly.append( r );
-    const QgsGeometry geom = QgsGeometry::fromPolygonXY( poly );
+    QgsGeometry geom;
+    if ( result.polygons.size() > 1 )
+    {
+        QgsMultiPolygonXY multi;
+        for ( const QgsPolygonXY &poly : result.polygons )
+            multi.append( poly );
+        geom = QgsGeometry::fromMultiPolygonXY( multi );
+    }
+    else
+    {
+        const QVector<QVector<QgsPointXY>> &rings =
+            result.polygons.size() == 1 ? result.polygons.front() : result.rings;
+        if ( rings.isEmpty() )
+            return;
+        QgsPolygonXY poly;
+        for ( const QVector<QgsPointXY> &r : rings )
+            poly.append( r );
+        geom = QgsGeometry::fromPolygonXY( poly );
+    }
     if ( geom.isEmpty() )
         return;
     ++mEmittedGenerationCount;

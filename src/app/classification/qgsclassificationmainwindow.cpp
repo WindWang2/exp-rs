@@ -820,6 +820,8 @@ void QgsClassificationMainWindow::setupSampleVectorEditing()
   m_toolSamPrompt->setSourceData( m_sourceRasterPath );
   connect( m_toolSamPrompt, &RsRoiToolBase::roiDrawn,
            this, &QgsClassificationMainWindow::onMagicWandRoi );
+  connect( m_toolSamPrompt, &RsRoiToolSamPrompt::roiRevised,
+           this, &QgsClassificationMainWindow::onSamRoiRevised );
 
   auto *group = new QActionGroup( this );
   group->setExclusive( true );
@@ -1335,6 +1337,96 @@ void QgsClassificationMainWindow::onSampleLayerEdited()
   rebuildRoisFromSampleLayer();
 }
 
+
+bool QgsClassificationMainWindow::insertSampleGeometry( const QgsFeature &feature,
+                                                        QgsFeatureId *outId,
+                                                        qint64 *outPixelCount )
+{
+  ensureSampleLayer();
+  if ( !m_sampleLayer )
+    return false;
+
+  const int classId = resolveActiveClassId();
+  if ( classId <= 0 )
+  {
+    if ( statusBar() )
+      statusBar()->showMessage( tr( "Select a class in the class table first" ), 3000 );
+    return false;
+  }
+  if ( !feature.hasGeometry() || feature.geometry().isEmpty() )
+    return false;
+
+  if ( !m_sampleLayer->isEditable() )
+    ensureSampleLayerEditing( true );
+
+  // The sample layer is Polygon, so disconnected SAM components stored as a
+  // multipolygon become one feature per part.
+  QVector<QgsGeometry> parts;
+  const QgsGeometry geom = feature.geometry();
+  if ( geom.isMultipart() )
+  {
+    const QgsMultiPolygonXY multi = geom.asMultiPolygon();
+    for ( const QgsPolygonXY &poly : multi )
+      parts.append( QgsGeometry::fromPolygonXY( poly ) );
+  }
+  if ( parts.isEmpty() )
+    parts.append( geom );
+
+  QString name;
+  if ( m_rois && m_rois->classDefs().contains( classId ) )
+    name = m_rois->classDef( classId ).name();
+
+  m_lastInsertedSampleIds.clear();
+  QgsFeatureId firstId = -1;
+  qint64 totalPixels = 0;
+  int inserted = 0;
+  m_sampleLayer->beginEditCommand( tr( "Add Training Samples" ) );
+  for ( const QgsGeometry &part : parts )
+  {
+    if ( part.isEmpty() )
+      continue;
+    QgsFeature feat( m_sampleLayer->fields() );
+    feat.setGeometry( part );
+    feat.setAttribute( QStringLiteral( "cls_id" ), classId );
+    feat.setAttribute( QStringLiteral( "cls_name" ), name );
+    QSet<quint64> pixels;
+    if ( m_sourceWidth > 0 && m_sourceHeight > 0 )
+    {
+      pixels = RsPixelRasterizer::rasterize(
+        part, m_sourceGt, m_sourceWidth, m_sourceHeight );
+    }
+    feat.setAttribute( QStringLiteral( "px_count" ),
+                       static_cast<qint64>( pixels.size() ) );
+    if ( !m_sampleLayer->addFeature( feat ) )
+      continue;
+    if ( firstId < 0 )
+      firstId = feat.id();
+    m_lastInsertedSampleIds.append( feat.id() );
+    totalPixels += static_cast<qint64>( pixels.size() );
+    ++inserted;
+  }
+  m_sampleLayer->endEditCommand();
+  if ( inserted == 0 )
+  {
+    if ( statusBar() )
+      statusBar()->showMessage( tr( "Failed to add sample" ), 3000 );
+    return false;
+  }
+  if ( outId )
+    *outId = firstId;
+  if ( outPixelCount )
+    *outPixelCount = totalPixels;
+  m_sampleLayer->triggerRepaint();
+  if ( m_canvas )
+    m_canvas->refresh();
+  if ( statusBar() )
+  {
+    statusBar()->showMessage(
+      tr( "Added sample → %1 (%2 pixels)" ).arg( name ).arg( totalPixels ), 3000 );
+  }
+  return true;
+}
+
 void QgsClassificationMainWindow::onSampleDigitized( const QgsFeature &feature )
 {
   ensureSampleLayer();
@@ -1413,7 +1505,10 @@ void QgsClassificationMainWindow::onMagicWandRoi( const QgsGeometry &geom, int c
   if ( isSamSource )
   {
     if ( insertSampleGeometry( f, &insertedId, nullptr ) )
+    {
       m_activeSamFeatureId = insertedId;
+      m_activeSamFeatureIds = m_lastInsertedSampleIds;
+    }
   }
   else
   {
@@ -1423,30 +1518,42 @@ void QgsClassificationMainWindow::onMagicWandRoi( const QgsGeometry &geom, int c
 
 void QgsClassificationMainWindow::onSamRoiRevised( const QgsGeometry &geom, int classId )
 {
-  if ( !m_sampleLayer || !geom.isGeosValid() )
+  if ( !geom.isGeosValid() || geom.isEmpty() )
     return;
   if ( classId <= 0 )
     classId = resolveActiveClassId();
+  if ( classId > 0 && m_classTableWidget && m_classTableWidget->currentClassId() != classId )
+    m_classTableWidget->setCurrentClassId( classId );
 
-  bool replaced = false;
-  if ( m_activeSamFeatureId >= 0 && m_sampleLayer->isEditable() )
+  ensureSampleLayer();
+  if ( !m_sampleLayer )
+    return;
+  if ( !m_sampleLayer->isEditable() )
+    ensureSampleLayerEditing( true );
+
+  // Drop every feature from the previous SAM generation, including extra
+  // parts of disconnected components, then insert the refined geometry so
+  // px_count matches the new shape and excluded pixels are not left behind.
+  if ( !m_activeSamFeatureIds.isEmpty() && m_sampleLayer->isEditable() )
   {
     m_sampleLayer->beginEditCommand( tr( "Refine SAM Sample" ) );
-    replaced = m_sampleLayer->changeGeometry( m_activeSamFeatureId, geom );
+    for ( const QgsFeatureId id : m_activeSamFeatureIds )
+      m_sampleLayer->deleteFeature( id );
     m_sampleLayer->endEditCommand();
-  }
-  if ( replaced )
-  {
-    statusBar()->showMessage( tr( "Refined SAM sample geometry" ), 3000 );
-    return;
+    m_activeSamFeatureIds.clear();
+    m_activeSamFeatureId = -1;
   }
 
-  // Fallback when the original feature could not be found/edited: insert as a new sample.
   QgsFeature f;
   f.setGeometry( geom );
   QgsFeatureId insertedId = -1;
   if ( insertSampleGeometry( f, &insertedId, nullptr ) )
+  {
     m_activeSamFeatureId = insertedId;
+    m_activeSamFeatureIds = m_lastInsertedSampleIds;
+    if ( statusBar() )
+      statusBar()->showMessage( tr( "Refined SAM sample geometry" ), 3000 );
+  }
 }
 
 void QgsClassificationMainWindow::onCurrentClassChanged( int classId )
@@ -2513,6 +2620,7 @@ bool QgsClassificationMainWindow::openSourceRaster( const QString &path )
     m_toolSamPrompt->clearPrompts();
   }
   m_activeSamFeatureId = -1;
+  m_activeSamFeatureIds.clear();
   if ( m_classifierBar )
     m_classifierBar->setSourceBands( m_sourceBandCount );
 
