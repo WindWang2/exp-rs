@@ -74,6 +74,8 @@ TEST_CASE( "renderStudyReportLatex escapes specials and emits standalone documen
     REQUIRE( tex.contains( QStringLiteral( "\\_" ) ) );
     REQUIRE( tex.contains( QStringLiteral( "Recorded & 2" ) ) );
     REQUIRE( tex.contains( QStringLiteral( "oa\\_score=0.85 ($\\pm$0.02)" ) ) );
+    REQUIRE( tex.contains( QStringLiteral( "\\begin{longtable}{lllll}" ) ) == false );
+    REQUIRE( tex.contains( QStringLiteral( "p{0.36\\textwidth}" ) ) );
 }
 
 TEST_CASE( "exportStudyReport writes valid pdf bytes with xref trailer",

@@ -218,6 +218,7 @@ QString renderStudyReportLatex( const StudyReport &report )
     ts << "\\usepackage[utf8]{inputenc}\n";
     ts << "\\usepackage[T1]{fontenc}\n";
     ts << "\\usepackage{geometry}\n";
+    ts << "\\usepackage{array}\n";
     ts << "\\usepackage{booktabs}\n";
     ts << "\\usepackage{longtable}\n";
     ts << "\\usepackage{hyperref}\n";
@@ -252,7 +253,7 @@ QString renderStudyReportLatex( const StudyReport &report )
     ts << "\\end{center}\n\n";
 
     ts << "\\section{Execution Runs}\n";
-    ts << "\\begin{longtable}{lllll}\n";
+    ts << "\\begin{longtable}{>{\\raggedright\\arraybackslash}p{0.24\\textwidth}rll>{\\raggedright\\arraybackslash}p{0.36\\textwidth}}\n";
     ts << "\\toprule\n";
     ts << "Point ID & Rep & Status & Seed & Metrics \\\\\n";
     ts << "\\midrule\n";
