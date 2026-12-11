@@ -294,29 +294,105 @@ QString renderStudyReportLatex( const StudyReport &report )
     return out;
 }
 
+QStringList wrapTextLines( const QStringList &rawLines, int maxChars )
+{
+    QStringList wrapped;
+    for ( const QString &raw : rawLines )
+    {
+        if ( raw.isEmpty() )
+        {
+            wrapped << QString();
+            continue;
+        }
+        int pos = 0;
+        while ( pos < raw.size() )
+        {
+            const int remaining = raw.size() - pos;
+            if ( remaining <= maxChars )
+            {
+                wrapped << raw.mid( pos );
+                break;
+            }
+            int breakAt = raw.lastIndexOf( QLatin1Char( ' ' ), pos + maxChars );
+            if ( breakAt <= pos )
+            {
+                wrapped << raw.mid( pos, maxChars );
+                pos += maxChars;
+            }
+            else
+            {
+                wrapped << raw.mid( pos, breakAt - pos );
+                pos = breakAt + 1;
+            }
+        }
+    }
+    return wrapped;
+}
+
+QByteArray escapePdfLiteral( const QString &line )
+{
+    QString escaped;
+    escaped.reserve( line.size() + 8 );
+    for ( const QChar &ch : line )
+    {
+        if ( ch == QLatin1Char( '\\' ) || ch == QLatin1Char( '(' ) || ch == QLatin1Char( ')' ) )
+        {
+            escaped.append( QLatin1Char( '\\' ) );
+            escaped.append( ch );
+        }
+        else if ( ch.unicode() >= 0x20 && ch.unicode() <= 0x7E )
+        {
+            escaped.append( ch );
+        }
+        else
+        {
+            escaped.append( QLatin1Char( '?' ) );
+        }
+    }
+    return escaped.toLatin1();
+}
+
 bool writeStudyReportPdf( const StudyReport &report, const QString &outputPath,
                           QString *errorMessage )
 {
-    // Minimal single-font PDF generator for the academic report.
-    // Uses standard PDF 1.4 syntax with Helvetica.
-    QString contentStream;
-    QTextStream ts( &contentStream );
-    ts << "BT\n/F1 18 Tf\n50 780 Td\n";
+    // Minimal single-font multi-page PDF 1.4 generator (Helvetica, US Letter 612x792).
+    // Wraps long lines to 80 characters and paginates at 48 lines per page so
+    // trend observations and run summaries never clip off the page edges.
+    constexpr int kMaxCharsPerLine = 80;
+    constexpr int kLinesPerPage = 48;
+    constexpr int kFontSizePt = 10;
+    constexpr int kLeadingPt = 14;
+    constexpr int kLeftMarginPt = 50;
+    constexpr int kTopStartY = 742;
 
-    const QStringList lines = collectTextLines( report );
-    bool first = true;
-    for ( const QString &line : lines )
+    const QStringList lines = wrapTextLines( collectTextLines( report ), kMaxCharsPerLine );
+    QVector<QByteArray> pageStreams;
+    const int totalLines = lines.size();
+    const int pageCount = qMax( 1, ( totalLines + kLinesPerPage - 1 ) / kLinesPerPage );
+    pageStreams.reserve( pageCount );
+
+    for ( int pageIdx = 0; pageIdx < pageCount; ++pageIdx )
     {
-        if ( !first )
-            ts << "0 -20 Td\n";
-        QString escaped = line;
-        escaped.replace( QLatin1Char( '\\' ), QStringLiteral( "\\\\" ) );
-        escaped.replace( QLatin1Char( '(' ), QStringLiteral( "\\(" ) );
-        escaped.replace( QLatin1Char( ')' ), QStringLiteral( "\\)" ) );
-        ts << "(" << escaped << ") Tj\n";
-        first = false;
+        QByteArray stream;
+        stream.append( "BT\n" );
+        stream.append( QStringLiteral( "/F1 %1 Tf\n%2 %3 Td\n" )
+                           .arg( kFontSizePt )
+                           .arg( kLeftMarginPt )
+                           .arg( kTopStartY )
+                           .toLatin1() );
+        const int startLine = pageIdx * kLinesPerPage;
+        const int endLine = qMin( totalLines, startLine + kLinesPerPage );
+        for ( int i = startLine; i < endLine; ++i )
+        {
+            if ( i > startLine )
+                stream.append( QStringLiteral( "0 -%1 Td\n" ).arg( kLeadingPt ).toLatin1() );
+            stream.append( '(' );
+            stream.append( escapePdfLiteral( lines.at( i ) ) );
+            stream.append( ") Tj\n" );
+        }
+        stream.append( "ET\n" );
+        pageStreams.append( stream );
     }
-    ts << "ET\n";
 
     QByteArray pdf;
     pdf.append( "%PDF-1.4\n" );
@@ -330,19 +406,33 @@ bool writeStudyReportPdf( const StudyReport &report, const QString &outputPath,
         pdf.append( "\nendobj\n" );
     };
 
-    // 1: Catalog
+    // 1: Catalog, 2: Pages, 3: Font, then (4 + 2*p) = Page p, (5 + 2*p) = Contents p.
+    QStringList kidRefs;
+    kidRefs.reserve( pageCount );
+    for ( int p = 0; p < pageCount; ++p )
+        kidRefs << QStringLiteral( "%1 0 R" ).arg( 4 + 2 * p );
+
     addObject( 1, "<< /Type /Catalog /Pages 2 0 R >>" );
-    // 2: Pages
-    addObject( 2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>" );
-    // 3: Page
-    addObject( 3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
-                  "/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>" );
-    // 4: Font
-    addObject( 4, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>" );
-    // 5: Contents
-    QByteArray stream = contentStream.toUtf8();
-    addObject( 5, QStringLiteral( "<< /Length %1 >>\nstream\n" ).arg( stream.size() ).toUtf8()
-                      + stream + "\nendstream" );
+    addObject( 2, QStringLiteral( "<< /Type /Pages /Kids [%1] /Count %2 >>" )
+                      .arg( kidRefs.join( QLatin1Char( ' ' ) ) )
+                      .arg( pageCount )
+                      .toLatin1() );
+    addObject( 3, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>" );
+
+    for ( int p = 0; p < pageCount; ++p )
+    {
+        const int pageObj = 4 + 2 * p;
+        const int contentObj = 5 + 2 * p;
+        addObject( pageObj,
+                   QStringLiteral( "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+                                   "/Resources << /Font << /F1 3 0 R >> >> /Contents %1 0 R >>" )
+                       .arg( contentObj )
+                       .toLatin1() );
+        const QByteArray &stream = pageStreams.at( p );
+        addObject( contentObj,
+                   QStringLiteral( "<< /Length %1 >>\nstream\n" ).arg( stream.size() ).toLatin1()
+                       + stream + "\nendstream" );
+    }
 
     // xref
     const qint64 xrefPos = pdf.size();

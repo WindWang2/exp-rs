@@ -94,6 +94,36 @@ TEST_CASE( "exportStudyReport writes valid pdf bytes with xref trailer",
     REQUIRE( bytes.contains( "/Type /Catalog" ) );
 }
 
+TEST_CASE( "exportStudyReport paginates and wraps long PDF trend narratives",
+           "[study][report]" )
+{
+    StudyReport report = makeReport();
+    for ( int i = 0; i < 40; ++i )
+    {
+        TrendTriple t;
+        t.parameterPath = QStringLiteral( "param_%1" ).arg( i );
+        t.metricName = QStringLiteral( "metric_%1" ).arg( i );
+        t.trend = QStringLiteral( "monotonic_increasing" );
+        t.observation = QStringLiteral(
+            "Long observation text #%1 describing monotonic sensitivity across all parameter steps "
+            "without clipping past the right margin or overflowing the bottom of page one." ).arg( i );
+        report.narrative.append( t );
+    }
+    QTemporaryDir tmp;
+    REQUIRE( tmp.isValid() );
+    const QString path = tmp.filePath( QStringLiteral( "multipage.pdf" ) );
+    const QString err = exportStudyReport( report, path, QStringLiteral( "pdf" ) );
+    REQUIRE( err.isEmpty() );
+
+    QFile f( path );
+    REQUIRE( f.open( QIODevice::ReadOnly ) );
+    const QByteArray bytes = f.readAll();
+    REQUIRE( bytes.startsWith( "%PDF-1.4" ) );
+    REQUIRE( bytes.contains( "/Count 1 >>" ) == false );
+    REQUIRE( bytes.contains( "Long observation text #39" ) );
+    REQUIRE( bytes.trimmed().endsWith( "%%EOF" ) );
+}
+
 TEST_CASE( "exportStudyReport rejects unsupported formats honestly",
            "[study][report]" )
 {
