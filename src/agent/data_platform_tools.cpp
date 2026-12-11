@@ -1072,6 +1072,13 @@ QVariantMap reproducibilityExport( const QVariantMap &args )
     const QString portable = args.value( QStringLiteral( "mode" ) ).toString();
     if ( portable == QLatin1String( "portable" ) )
         options.mode = sicnu::experiment::ReproductionBundleOptions::Mode::Portable;
+    const QString workspace = qEnvironmentVariable( "SICNU_MCP_WORKSPACE" );
+    if ( !workspace.isEmpty() )
+    {
+        options.payloadPathAllowed = [workspace]( const QString &canonPath ) {
+            return !sicnu::agent::tool_catalog::surfacePathOutsideWorkspace( canonPath, workspace );
+        };
+    }
     options.currentSoftwareRevision =
         qEnvironmentVariable( "SICNU_SOFTWARE_REVISION" );
     const auto report = exporter.exportRun( runId, options );

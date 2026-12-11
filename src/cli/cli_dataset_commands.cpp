@@ -56,6 +56,8 @@ struct CommonOptions
     bool overwriteData = false;  // reproduce import: --overwrite-data
     qint64 limit = 0;
     qint64 cursor = 0;
+    qint64 maxBytes = -1;        // reproduce export --max-bytes <N>
+    double tolerance = 1e-6;     // reproduce compare --tolerance <eps>
     // Track 14 (WP-E): tokens this parser does not recognize. They used to be
     // skipped together with any value they carried, so a misspelled optional
     // flag changed the result while the command still exited 0.
@@ -77,6 +79,7 @@ const QStringList kValueFlags = {
     QStringLiteral( "--schema-version" ), QStringLiteral( "--split" ),
     QStringLiteral( "--mode" ),       QStringLiteral( "--limit" ),
     QStringLiteral( "--cursor" ),     QStringLiteral( "--relocate-data" ),
+    QStringLiteral( "--max-bytes" ),  QStringLiteral( "--tolerance" ),
 };
 // Value-less flags this parser understands (reproduce import). Like global
 // flags they carry no value; unlike globals they are subcommand options.
@@ -181,6 +184,10 @@ CommonOptions parseOptions( QStringList args )
             options.cursor = value.toLongLong();
         else if ( flag == QLatin1String( "--relocate-data" ) )
             options.relocateDataDir = value;
+        else if ( flag == QLatin1String( "--max-bytes" ) )
+            options.maxBytes = value.toLongLong();
+        else if ( flag == QLatin1String( "--tolerance" ) )
+            options.tolerance = value.toDouble();
     }
     return options;
 }
@@ -234,7 +241,7 @@ const int kMissingDependency =
 constexpr const char *kDatasetSubcommands =
     "create|inspect|validate|diff|stats|list|version|label-schema|split|leakage";
 constexpr const char *kExperimentSubcommands = "create|inspect|compare|list|run";
-constexpr const char *kReproduceSubcommands = "export|validate|inspect|import";
+constexpr const char *kReproduceSubcommands = "export|validate|inspect|import|compare";
 
 constexpr const char *kDatasetStoreHint =
     "create a store first: dataset create --dataset-db <path> --name <name>";
@@ -246,7 +253,7 @@ constexpr const char *kAcceptedFlags =
     "--json|--json-lines|--quiet|--progress-json|--dataset-db|--experiment-db|"
     "--name|--description|--objective|--dataset|--version|--from|--to|"
     "--experiment|--a|--b|--run|--out|--bundle|--schema|--schema-version|"
-    "--split|--mode|--limit|--cursor";
+    "--split|--mode|--limit|--cursor|--relocate-data|--max-bytes|--tolerance";
 
 } // namespace
 
@@ -853,7 +860,8 @@ int reproduceSubcommand( const QString &sub, QStringList args, const CliIO &io )
     const CommonOptions options = parseOptions( args );
     // Track 14 (WP-C): verb validated first (see dataset side).
     if ( !sub.isEmpty() && sub != QLatin1String( "export" ) && sub != QLatin1String( "validate" ) &&
-         sub != QLatin1String( "inspect" ) && sub != QLatin1String( "import" ) )
+         sub != QLatin1String( "inspect" ) && sub != QLatin1String( "import" ) &&
+         sub != QLatin1String( "compare" ) )
         return fail( io, "reproduce", "unknown reproduce subcommand: " + sub.toStdString(),
                      kInvalidInput,
                      { .expected = kReproduceSubcommands, .actual = sub.toStdString() } );
@@ -886,6 +894,10 @@ int reproduceSubcommand( const QString &sub, QStringList args, const CliIO &io )
     if ( sub == QLatin1String( "import" ) && options.experimentId.isEmpty() )
         return fail( io, "reproduce", "--experiment is required", kInvalidInput,
                      { .expected = "--experiment <id> (target experiment in --experiment-db)" } );
+    if ( sub == QLatin1String( "compare" ) &&
+         ( options.bundleDir.isEmpty() || options.runId.isEmpty() ) )
+        return fail( io, "reproduce", "--bundle and --run are required", kInvalidInput,
+                     { .expected = "--bundle <dir> --run <actual-run-id> [--tolerance <eps>]" } );
 
     sicnu::dataset::DatasetStore datasetStore;
     sicnu::experiment::ExperimentStore experimentStore;
@@ -903,6 +915,20 @@ int reproduceSubcommand( const QString &sub, QStringList args, const CliIO &io )
     {
         sicnu::experiment::ReproductionBundleOptions bundleOptions;
         bundleOptions.outputDir = options.outputDir;
+        if ( !options.mode.isEmpty() )
+        {
+            if ( options.mode.compare( QLatin1String( "portable" ), Qt::CaseInsensitive ) == 0 )
+                bundleOptions.mode = sicnu::experiment::ReproductionBundleOptions::Mode::Portable;
+            else if ( options.mode.compare( QLatin1String( "reference" ), Qt::CaseInsensitive ) == 0 )
+                bundleOptions.mode = sicnu::experiment::ReproductionBundleOptions::Mode::Reference;
+            else
+                return fail( io, "reproduce", "unknown --mode: " + options.mode.toStdString(),
+                             kInvalidInput,
+                             { .expected = "reference|portable",
+                               .actual = options.mode.toStdString() } );
+        }
+        if ( options.maxBytes >= 0 )
+            bundleOptions.portableMaxBytes = options.maxBytes;
         const auto report = exporter.exportRun( options.runId, bundleOptions );
         if ( !report.ok && report.fileCount == 0 )
             return fail( io, "reproduce", "export failed", kExecutionFailure );
@@ -981,6 +1007,15 @@ int reproduceSubcommand( const QString &sub, QStringList args, const CliIO &io )
         Json::Value data = toJsonValue( report.toJson() );
         return io.finish( report.ok, "reproduce", data,
                           report.ok ? 0 : kExecutionFailure );
+    }
+
+    if ( sub == QLatin1String( "compare" ) )
+    {
+        const auto comparison = exporter.compareBundleWithRun(
+            options.bundleDir, options.runId, options.tolerance );
+        Json::Value data = toJsonValue( comparison.toJson() );
+        return io.finish( comparison.ok, "reproduce", data,
+                          comparison.ok ? 0 : kValidationFailure );
     }
 
     // Unreachable (the head guard restricts the verb set above) — kept so
