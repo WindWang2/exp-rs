@@ -4,6 +4,8 @@
 #include "artifact_digest.h"
 #include "bounded_math.h"
 
+#include "geospatial/remote/offline_gate.h"
+
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -16,6 +18,7 @@
 #include <QProcessEnvironment>
 
 #include <algorithm>
+#include <cstdlib>
 #include <cctype>
 #include <cmath>
 #include <limits>
@@ -986,6 +989,27 @@ ModelInfo parseManifest( const QJsonObject &obj, const std::string &source )
   {
     if ( info.runtime.provider.url.empty() )
       markInvalid( "framework 'http' requires runtime.provider.url" );
+    else
+    {
+      // OCR-D-001: catalog-time private-host gate (same posture as runtime).
+      // SICNU_HTTP_ALLOW_PRIVATE opts loopback fixtures back in.
+      const char *raw = std::getenv( "SICNU_HTTP_ALLOW_PRIVATE" );
+      bool allowPrivate = false;
+      if ( raw != nullptr )
+      {
+        std::string value;
+        for ( const char *c = raw; *c; ++c )
+        {
+          if ( *c == ' ' || *c == '\t' )
+            continue;
+          value += static_cast<char>( std::tolower( static_cast<unsigned char>( *c ) ) );
+        }
+        allowPrivate = value == "1" || value == "true" || value == "yes" || value == "on";
+      }
+      if ( !allowPrivate && sicnu::geo::offline::isPrivateHost( info.runtime.provider.url ) )
+        markInvalid( "runtime.provider.url targets a private / loopback / link-local host "
+                     "(set SICNU_HTTP_ALLOW_PRIVATE=1 to allow)" );
+    }
   }
   else if ( info.framework == "python" )
   {

@@ -4,6 +4,7 @@
 
 #include "operators/runtime/model_runtime.h"
 #include "operators/runtime/provider_wire.h"
+#include "sdk/exprs/path_policy.h"
 
 #include <QElapsedTimer>
 #include <QDir>
@@ -760,8 +761,43 @@ bool resolveModelWorkerScript( const std::string &workerScript, const std::strin
   const QString script = QString::fromStdString( workerScript );
   if ( manifestPath.empty() )
   {
+    // OCR-D-005: programmatic ModelInfo without a sourceManifest used to
+    // accept any absolute worker_script. Fence against the workspace root
+    // when configured; otherwise refuse (same strictness as the manifest
+    // branch — no unfenced absolute execution path).
+    const std::string workspace = exprs::PathPolicy::workspaceRoot();
+    if ( workspace.empty() )
+    {
+      if ( reason )
+        *reason = "model worker_script requires a sourceManifest (or "
+                  "SICNU_MCP_WORKSPACE) to fence the script path";
+      return false;
+    }
+    if ( workerScript.empty() )
+    {
+      if ( reason )
+        *reason = "python worker script is empty";
+      return false;
+    }
+    const QString joined = QFileInfo( script ).isAbsolute()
+                             ? script
+                             : QDir( QString::fromStdString( workspace ) ).filePath( script );
+    const QString scriptCanonical = QFileInfo( joined ).canonicalFilePath();
+    if ( scriptCanonical.isEmpty() )
+    {
+      if ( reason )
+        *reason = "python worker script not found: " + joined.toStdString();
+      return false;
+    }
+    if ( !exprs::PathPolicy::resolvesInsideRoot( workspace, scriptCanonical.toStdString() ) )
+    {
+      if ( reason )
+        *reason = "model worker_script '" + workerScript
+                  + "' resolves outside the workspace root";
+      return false;
+    }
     if ( resolved )
-      *resolved = workerScript;
+      *resolved = scriptCanonical.toStdString();
     return true;
   }
   const QDir manifestDir = QFileInfo( QString::fromStdString( manifestPath ) ).absoluteDir();

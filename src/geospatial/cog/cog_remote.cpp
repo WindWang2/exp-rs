@@ -5,10 +5,14 @@
 
 #include "geospatial/cog/cog_remote.h"
 
+#include "geospatial/remote/offline_gate.h"
+#include "geospatial/remote/process_network_policy.h"
 #include "geospatial/remote/probe_remote.h"
+#include "geospatial/remote/safe_remote_open.h"
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include <string>
 
 namespace sicnu::geo
@@ -50,6 +54,21 @@ bool callCancelled( const std::function<bool()> &cancelled )
 {
   return static_cast<bool>( cancelled ) && cancelled();
 }
+
+bool sicnuEnvFlagEnabled( const char *name )
+{
+  const char *raw = std::getenv( name );
+  if ( raw == nullptr )
+    return false;
+  std::string value;
+  for ( const char *c = raw; *c; ++c )
+  {
+    if ( *c == ' ' || *c == '\t' )
+      continue;
+    value += static_cast<char>( std::tolower( static_cast<unsigned char>( *c ) ) );
+  }
+  return value == "1" || value == "true" || value == "yes" || value == "on";
+}
 } // namespace
 
 Json::Value CogRemoteReport::toJson() const
@@ -78,11 +97,14 @@ CogRemoteReport validateCogRemote( const std::string &url, const CogRemoteOption
   }
 
   // ── bounded reachability probe (ADR 0139: typed, never a download) ──────
+  // OCR-D-003: default follows the process private-network policy.
+  const bool blockPrivate =
+    options.blockPrivateNetworks || offline::blockPrivateNetworks();
   RemoteProbeOptions probeOptions;
   probeOptions.timeoutSeconds = options.timeoutSeconds;
   probeOptions.connectTimeoutSeconds = options.connectTimeoutSeconds;
   probeOptions.maxRetries = options.maxRetries;
-  probeOptions.blockPrivateNetworks = options.blockPrivateNetworks;
+  probeOptions.blockPrivateNetworks = blockPrivate;
   probeOptions.maxProbeBytes = 1;
 
   RemoteProbeResult probe;
@@ -130,11 +152,40 @@ CogRemoteReport validateCogRemote( const std::string &url, const CogRemoteOption
   // cancel seam: each range read is bounded by the transport's per-request
   // timeout (guarded range cache in the default desktop process), not by a
   // per-asset wall clock.
+  // Prefer the guarded safeRemoteRasterPath; fall back to raw /vsicurl/
+  // only when the process policy is off and the cache/guard are absent
+  // (library default / loopback fixtures). Private targets still need
+  // SICNU_COG_ALLOW_PRIVATE (validateCog re-checks).
+  std::string openPath;
+  if ( blockPrivate )
+    network_policy::ensureGuardedRangeCacheInstalled();
+  const remote::SafeRemotePathResult safe = remote::safeRemoteRasterPath( url );
+  if ( safe.ok() )
+  {
+    openPath = safe.path;
+  }
+  else if ( safe.status == remote::SafeOpenStatus::PrivateTarget
+            && sicnuEnvFlagEnabled( "SICNU_COG_ALLOW_PRIVATE" ) )
+  {
+    openPath = std::string( "/vsicurl/" ) + url;
+  }
+  else if ( ( safe.status == remote::SafeOpenStatus::CacheUnavailable
+              || safe.status == remote::SafeOpenStatus::GuardUnavailable )
+            && !blockPrivate )
+  {
+    openPath = std::string( "/vsicurl/" ) + url;
+  }
+  else
+  {
+    report.state = "unreachable";
+    report.reason = safe.message.empty() ? std::string( safe.code() ) : safe.message;
+    return report;
+  }
+
   CogValidationReport validation;
-  const std::string virtualPath = "/vsicurl/" + url;
   try
   {
-    validation = validateCog( virtualPath );
+    validation = validateCog( openPath );
   }
   catch ( const GeoError &error )
   {

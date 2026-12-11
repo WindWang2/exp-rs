@@ -17,6 +17,7 @@
 #include <QTemporaryDir>
 
 #include <atomic>
+#include <cstdlib>
 #include <chrono>
 #include <cmath>
 #include <memory>
@@ -139,11 +140,17 @@ TEST_CASE( "#r14B OpenCV infer refuses non-float32 blobs with a typed error",
 // HTTP provider on a dispatcher-less thread
 // ---------------------------------------------------------------------------
 
-TEST_CASE( "#r14B HTTP inference refuses typed on threads without a Qt event dispatcher",
-           "[models][providers][http][r14B]" )
+TEST_CASE( "#r14B HTTP inference refuses private endpoints without SICNU_HTTP_ALLOW_PRIVATE",
+           "[models][providers][http][r14B][ocr-d-001]" )
 {
+  // OCR-D-001: the HTTP provider no longer rides a private QNetwork stack.
+  // Private/loopback endpoints are fail-closed at acquire time unless the
+  // explicit fixture opt-in is set (mirrors STAC/COG allow-private).
   ModelRuntimeRegistry::instance().releaseAll();
   sicnu::operators::runtime::registerHttpProvider( ModelRuntimeRegistry::instance() );
+
+  const char *saved = std::getenv( "SICNU_HTTP_ALLOW_PRIVATE" );
+  unsetenv( "SICNU_HTTP_ALLOW_PRIVATE" );
 
   ModelInfo info;
   info.name = "remote-http";
@@ -154,66 +161,14 @@ TEST_CASE( "#r14B HTTP inference refuses typed on threads without a Qt event dis
 
   std::string error;
   const auto session = ModelRuntimeRegistry::instance().acquire( info, &error );
-  // The registry's default provider chain may or may not carry "http"; when
-  // the acquisition refused, this environment cannot exercise the session
-  // surface and the case degrades to asserting the typed refusal.
-  if ( !session )
-  {
-    INFO( "acquire refused: " << error );
-    CHECK( !error.empty() );
-    return;
-  }
-  REQUIRE( session->framework() == "http" );
+  CHECK_FALSE( session );
+  INFO( "acquire refused: " << error );
+  CHECK( error.find( "Private" ) != std::string::npos );
 
-  // A plain std::thread has NO Qt event dispatcher: the QTimer/socket
-  // notifiers driving the exchange can never fire and the request used to
-  // hang FOREVER (the timeout contract was void). It must now return a
-  // typed error promptly instead. State is heap-shared so the detached
-  // fallback path (RED on master) never references case locals.
-  struct Shared
-  {
-    std::atomic<bool> returned{ false };
-    std::atomic<bool> typedRefusal{ false };
-    std::string message;
-    std::mutex messageMutex;
-  };
-  const auto shared = std::make_shared<Shared>();
-  std::thread worker( [ session, shared ] {
-    try
-    {
-      const int dims[4] = { 1, 1, 2, 2 };
-      cv::Mat blob( 4, dims, CV_32F );
-      blob.setTo( cv::Scalar( 0.f ) );
-      session->inferNamed(
-        { { std::string(),
-            sicnu::operators::runtime::TensorBlob::fromMat( blob ) } }, {} );
-    }
-    catch ( const std::exception &e )
-    {
-      std::lock_guard<std::mutex> lock( shared->messageMutex );
-      shared->message = e.what();
-      if ( std::string( e.what() ).find( "event-dispatcher" ) != std::string::npos )
-        shared->typedRefusal.store( true );
-    }
-    shared->returned.store( true );
-  } );
-
-  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds( 8 );
-  while ( !shared->returned.load() && std::chrono::steady_clock::now() < deadline )
-    std::this_thread::sleep_for( std::chrono::milliseconds( 20 ) );
-
-  if ( !shared->returned.load() )
-  {
-    // Cannot join a hung thread without blocking forever — leave it detached;
-    // the CHECK below fails the case (this is the RED shape on master).
-    worker.detach();
-    FAIL( "HTTP inferNamed did not return within 8s on a dispatcher-less thread" );
-    return;
-  }
-  worker.join();
-  REQUIRE( shared->returned.load() );
-  INFO( "error: " << shared->message );
-  CHECK( shared->typedRefusal.load() );
+  if ( saved )
+    setenv( "SICNU_HTTP_ALLOW_PRIVATE", saved, 1 );
+  else
+    unsetenv( "SICNU_HTTP_ALLOW_PRIVATE" );
 }
 
 // ---------------------------------------------------------------------------

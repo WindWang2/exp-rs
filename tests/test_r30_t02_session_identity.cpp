@@ -157,6 +157,11 @@ float inferScalar( const ModelRuntimePtr &session, float v )
 
 /// A ready http model with a local artifact; bytes are caller-controlled so
 /// two models can share ONE artifact file (the identity oracle's premise).
+// OCR-D-001 loopback fixtures
+struct HttpAllowPrivateOnce {
+  HttpAllowPrivateOnce() { qputenv("SICNU_HTTP_ALLOW_PRIVATE", "1"); }
+} g_httpAllowPrivateOnce;
+
 ModelInfo httpModel( const QString &artifact, const std::string &url, int timeoutMs = 5000 )
 {
   ModelInfo model;

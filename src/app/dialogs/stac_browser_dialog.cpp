@@ -10,6 +10,8 @@
 #include "widgets/rs_scan_pool.h"           // track 02 WP D: bounded UI-scan pool
 #include "app/workbench/marshal_ui.h"
 #include "geospatial/cog/cog_remote.h"
+#include "geospatial/remote/process_network_policy.h"
+#include "geospatial/remote/safe_remote_open.h"
 #include "design_tokens.h"
 
 #include <QPushButton>
@@ -288,6 +290,11 @@ void StacBrowserDialog::scheduleCogValidationForRow(int row, quint64 generation)
       [self, generation, cogOwnerKey, urlStd, row]() {
         sicnu::geo::CogRemoteOptions options;
         options.timeoutSeconds = 20; // probe budget: 20 s (ADR 0139 typed probe)
+        // OCR-D-003: follow the process private-network policy (desktop engages
+        // it at startup). Explicit true keeps badges fail-closed even if a
+        // host forgot to engage the process flag.
+        options.blockPrivateNetworks =
+          sicnu::geo::network_policy::processPrivateNetworkBlockingEngaged();
         // A canceled/superseded generation frees its worker at the next
         // kernel boundary instead of running every remaining phase; reads
         // already in flight stay bounded by per-request transport timeouts.
@@ -397,14 +404,34 @@ void StacBrowserDialog::loadSelectedAsset()
         QPointer<QWidget> safeMw( mw );
         QPointer<StacBrowserDialog> safeSelf( this );
         QThreadPool::globalInstance()->start( [safeSelf, safeMw, vsicurl]() {
-            GDALAllRegister();
-            GDALDatasetH ds = GDALOpenEx( vsicurl.toUtf8().constData(),
-                                          GDAL_OF_RASTER | GDAL_OF_READONLY,
-                                          nullptr, nullptr, nullptr );
-            const bool openable = ds != nullptr;
-            if ( ds )
-                GDALClose( ds );
-            QMetaObject::invokeMethod( qApp, [safeSelf, safeMw, vsicurl, openable]() {
+            // OCR-D-002: never raw-open /vsicurl/ — go through the guarded
+            // safeRemoteRasterPath authority (range cache + egress).
+            sicnu::geo::network_policy::ensureGuardedRangeCacheInstalled();
+            const auto safe =
+              sicnu::geo::remote::safeRemoteRasterPath( vsicurl.toStdString() );
+            QString openPath;
+            QString refusal;
+            bool openable = false;
+            if ( !safe.ok() )
+            {
+                refusal = QStringLiteral( "%1: %2" )
+                            .arg( QString::fromUtf8( safe.code() ),
+                                  QString::fromStdString( safe.message ) );
+            }
+            else
+            {
+                openPath = QString::fromStdString( safe.path );
+                GDALAllRegister();
+                GDALDatasetH ds = GDALOpenEx( openPath.toUtf8().constData(),
+                                              GDAL_OF_RASTER | GDAL_OF_READONLY,
+                                              nullptr, nullptr, nullptr );
+                openable = ds != nullptr;
+                if ( ds )
+                    GDALClose( ds );
+                if ( !openable )
+                    refusal = QStringLiteral( "Failed to load COG from STAC asset." );
+            }
+            QMetaObject::invokeMethod( qApp, [safeSelf, safeMw, openPath, openable, refusal]() {
                 QApplication::restoreOverrideCursor();
                 if ( !safeSelf || !safeMw )
                     return;
@@ -412,13 +439,15 @@ void StacBrowserDialog::loadSelectedAsset()
                 if ( !openable )
                 {
                     QMessageBox::warning( safeSelf, safeSelf->tr( "Error" ),
-                                          safeSelf->tr( "Failed to load COG from STAC asset." ) );
+                                          refusal.isEmpty()
+                                            ? safeSelf->tr( "Failed to load COG from STAC asset." )
+                                            : refusal );
                     return;
                 }
                 bool ok = false;
                 if ( !QMetaObject::invokeMethod( safeMw.data(), "loadDataLayer", Qt::DirectConnection,
                                                  Q_RETURN_ARG( bool, ok ),
-                                                 Q_ARG( QString, vsicurl ) ) || !ok )
+                                                 Q_ARG( QString, openPath ) ) || !ok )
                 {
                     QMessageBox::warning( safeSelf, safeSelf->tr( "Error" ),
                                           safeSelf->tr( "Failed to register/display STAC COG via Data Manager." ) );
@@ -432,8 +461,21 @@ void StacBrowserDialog::loadSelectedAsset()
         return;
     }
 
-    // Headless / no main window: best-effort GDAL open (tests only).
-    auto *layer = new QgsRasterLayer( vsicurl, feature.value( QStringLiteral( "id" ) ).toString() );
+    // Headless / no main window: best-effort open via the same safe path.
+    sicnu::geo::network_policy::ensureGuardedRangeCacheInstalled();
+    const auto safeHeadless =
+      sicnu::geo::remote::safeRemoteRasterPath( vsicurl.toStdString() );
+    if ( !safeHeadless.ok() )
+    {
+        QMessageBox::warning(
+          this, tr( "Error" ),
+          tr( "%1: %2" )
+            .arg( QString::fromUtf8( safeHeadless.code() ),
+                  QString::fromStdString( safeHeadless.message ) ) );
+        return;
+    }
+    const QString openPath = QString::fromStdString( safeHeadless.path );
+    auto *layer = new QgsRasterLayer( openPath, feature.value( QStringLiteral( "id" ) ).toString() );
     if ( !layer->isValid() )
     {
         delete layer;

@@ -457,9 +457,27 @@ TEST_CASE( "manifest worker_script must stay inside the manifest directory", "[m
                     root.filePath( QStringLiteral( "model/workers/link.py" ) ) ) )
     CHECK_FALSE( resolveModelWorkerScript( "workers/link.py", manifest, &resolved, &reason ) );
 
-  // Programmatic models (no manifest on disk) keep their explicit script.
-  REQUIRE( resolveModelWorkerScript( "/abs/worker.py", "", &resolved, &reason ) );
-  CHECK( resolved == "/abs/worker.py" );
+  // OCR-D-005: without a manifest, absolute scripts are refused unless they
+  // resolve inside SICNU_MCP_WORKSPACE.
+  CHECK_FALSE( resolveModelWorkerScript( "/abs/worker.py", "", &resolved, &reason ) );
+  CHECK( reason.find( "sourceManifest" ) != std::string::npos );
+
+  const QByteArray savedWs = qgetenv( "SICNU_MCP_WORKSPACE" );
+  qputenv( "SICNU_MCP_WORKSPACE", root.path().toUtf8() );
+  REQUIRE( QFile::exists( root.filePath( QStringLiteral( "elsewhere/evil.py" ) ) ) );
+  // Absolute path inside the workspace is accepted.
+  REQUIRE( resolveModelWorkerScript(
+    root.filePath( QStringLiteral( "elsewhere/evil.py" ) ).toStdString(), "", &resolved, &reason ) );
+  CHECK( QFileInfo( QString::fromStdString( resolved ) ).fileName() == QStringLiteral( "evil.py" ) );
+  // Absolute path outside the workspace is refused.
+  CHECK_FALSE( resolveModelWorkerScript( "/tmp/outside-worker.py", "", &resolved, &reason ) );
+  const bool outsideOrMissing = reason.find( "outside the workspace" ) != std::string::npos
+                                || reason.find( "not found" ) != std::string::npos;
+  CHECK( outsideOrMissing );
+  if ( savedWs.isNull() )
+    qunsetenv( "SICNU_MCP_WORKSPACE" );
+  else
+    qputenv( "SICNU_MCP_WORKSPACE", savedWs );
 }
 
 TEST_CASE( "default model search never uses the working directory", "[models][catalog][security]" )
