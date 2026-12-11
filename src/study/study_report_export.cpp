@@ -50,6 +50,33 @@ QString formatMetricValue( double v )
     return QString::number( v, 'g', 6 );
 }
 
+QString formatMetricEntry( const QString &key, const QJsonValue &val, bool latex )
+{
+    const QString formattedKey = latex ? escapeLatex( key ) : key;
+    if ( val.isDouble() )
+        return QStringLiteral( "%1=%2" ).arg( formattedKey, formatMetricValue( val.toDouble() ) );
+    if ( val.isObject() )
+    {
+        const QJsonObject obj = val.toObject();
+        const QJsonValue meanVal = obj.value( QStringLiteral( "mean" ) );
+        if ( meanVal.isDouble() )
+        {
+            const QString meanStr = formatMetricValue( meanVal.toDouble() );
+            const QJsonValue stdVal = obj.value( QStringLiteral( "population_std_dev" ) );
+            const double runCount = obj.value( QStringLiteral( "run_count" ) ).toDouble( 1.0 );
+            if ( stdVal.isDouble() && runCount > 1.0 )
+            {
+                const QString stdStr = formatMetricValue( stdVal.toDouble() );
+                if ( latex )
+                    return QStringLiteral( "%1=%2 ($\\pm$%3)" ).arg( formattedKey, meanStr, stdStr );
+                return QStringLiteral( "%1=%2 (+/-%3)" ).arg( formattedKey, meanStr, stdStr );
+            }
+            return QStringLiteral( "%1=%2" ).arg( formattedKey, meanStr );
+        }
+    }
+    return QString();
+}
+
 QStringList collectTextLines( const StudyReport &report )
 {
     QStringList lines;
@@ -116,8 +143,9 @@ QString renderStudyReportMarkdown( const StudyReport &report )
         QStringList metricPairs;
         for ( auto it = row.metrics.constBegin(); it != row.metrics.constEnd(); ++it )
         {
-            if ( it.value().isDouble() )
-                metricPairs << QStringLiteral( "%1=%2" ).arg( it.key(), formatMetricValue( it.value().toDouble() ) );
+            const QString entry = formatMetricEntry( it.key(), it.value(), false );
+            if ( !entry.isEmpty() )
+                metricPairs << entry;
         }
         ts << "| `" << row.pointId << "` | " << row.replicateIndex << " | " << row.status
            << " | " << row.seed << " | " << metricPairs.join( QStringLiteral( ", " ) ) << " |\n";
@@ -204,8 +232,9 @@ QString renderStudyReportLatex( const StudyReport &report )
         QStringList metricPairs;
         for ( auto it = row.metrics.constBegin(); it != row.metrics.constEnd(); ++it )
         {
-            if ( it.value().isDouble() )
-                metricPairs << QStringLiteral( "%1=%2" ).arg( escapeLatex( it.key() ), formatMetricValue( it.value().toDouble() ) );
+            const QString entry = formatMetricEntry( it.key(), it.value(), true );
+            if ( !entry.isEmpty() )
+                metricPairs << entry;
         }
         ts << "\\texttt{" << escapeLatex( row.pointId ) << "} & " << row.replicateIndex
            << " & " << escapeLatex( row.status ) << " & " << row.seed << " & "

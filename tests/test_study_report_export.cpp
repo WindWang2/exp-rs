@@ -29,6 +29,13 @@ StudyReport makeReport()
     row.status = QStringLiteral( "recorded" );
     row.seed = 42;
     row.metrics.insert( QStringLiteral( "ndvi_mean" ), 0.73 );
+    QJsonObject statObj;
+    statObj.insert( QStringLiteral( "mean" ), 0.85 );
+    statObj.insert( QStringLiteral( "population_std_dev" ), 0.02 );
+    statObj.insert( QStringLiteral( "min" ), 0.83 );
+    statObj.insert( QStringLiteral( "max" ), 0.87 );
+    statObj.insert( QStringLiteral( "run_count" ), 3.0 );
+    row.metrics.insert( QStringLiteral( "oa_score" ), statObj );
     report.runTable.append( row );
 
     TrendTriple trend;
@@ -52,6 +59,7 @@ TEST_CASE( "renderStudyReportMarkdown carries yaml front matter and trend narrat
     REQUIRE( md.contains( QStringLiteral( "| Recorded | 2 |" ) ) );
     REQUIRE( md.contains( QStringLiteral( "| Failed | 1 |" ) ) );
     REQUIRE( md.contains( QStringLiteral( "`p0`" ) ) );
+    REQUIRE( md.contains( QStringLiteral( "oa_score=0.85 (+/-0.02)" ) ) );
     REQUIRE( md.contains( QStringLiteral( "ndvi_mean rose from 0.10 to 0.73" ) ) );
 }
 
@@ -65,6 +73,7 @@ TEST_CASE( "renderStudyReportLatex escapes specials and emits standalone documen
     REQUIRE( tex.contains( QStringLiteral( "rs:ndvi" ) ) == false ); // underscore escaped
     REQUIRE( tex.contains( QStringLiteral( "\\_" ) ) );
     REQUIRE( tex.contains( QStringLiteral( "Recorded & 2" ) ) );
+    REQUIRE( tex.contains( QStringLiteral( "oa\\_score=0.85 ($\\pm$0.02)" ) ) );
 }
 
 TEST_CASE( "exportStudyReport writes valid pdf bytes with xref trailer",
