@@ -36,6 +36,24 @@ bool isTerminalState( JobState state )
   return state == JobState::Succeeded || state == JobState::Failed || state == JobState::Cancelled;
 }
 
+/// Finish retained worker handles after the bounded worker-loop wait. A zero
+/// stuck count proves every workerLoop() returned; join() then waits for the
+/// lambda, pthread and TLS epilogue that the counter cannot observe. On
+/// deadline abandonment, detach to preserve the bounded-return contract.
+void finishWorkerHandles( std::vector<std::thread> &workers, bool workerLoopsExited )
+{
+  for ( auto &worker : workers )
+  {
+    if ( !worker.joinable() )
+      continue;
+    if ( workerLoopsExited && worker.get_id() != std::this_thread::get_id() )
+      worker.join();
+    else
+      worker.detach();
+  }
+  workers.clear();
+}
+
 /// Runs @p body on the Qt application thread (R29-T02 WP09 / H1): the queued
 /// invocation is serviced by the host's event loop while this worker parks on
 /// a semaphore — deliberately NOT BlockingQueuedConnection, because a GUI
@@ -181,12 +199,12 @@ const std::string &JobEngine::currentJobId()
 
 JobEngine &JobEngine::instance()
 {
-  // Immortal singleton (#1767): workers are spawned DETACHED and a stuck
-  // worker may still be unwinding after shutdown() returned — the engine
-  // object must outlive every worker, so it is heap-allocated and never
-  // destroyed (process exit reclaims it). A function-local static OBJECT
-  // would run its destructor at exit while a detached worker still touches
-  // it (use-after-destroy).
+  // Immortal singleton (#1767): a worker stuck past the shutdown deadline is
+  // detached and may still be unwinding after shutdown() returned — the
+  // engine object must outlive every worker, so it is heap-allocated and
+  // never destroyed (process exit reclaims it). A function-local static
+  // OBJECT would run its destructor at exit while an abandoned worker still
+  // touches it (use-after-destroy).
   static JobEngine *e = new JobEngine();
   return *e;
 }
@@ -315,11 +333,10 @@ std::size_t JobEngine::shutdown()
   for ( const auto &rec : cancelledRecords )
     notify( rec );
 
-  // Bounded worker-exit wait (#1767 / RIO-8): a worker parked in a
+  // Bounded worker-loop wait (#1767 / RIO-8): a worker parked in a
   // non-cancellable operator cannot be interrupted — after the deadline it
-  // is abandoned (already detached at spawn; it unwinds against this
-  // immortal engine, can never pick another job via the generation/stop
-  // gates, and its exit bookkeeping needs no join). Returns the stuck count.
+  // is abandoned. When the counter reaches zero, join the retained handles so
+  // shutdown also waits for lambda/pthread/TLS teardown, not just workerLoop().
   const std::size_t stuck = waitWorkersExitedBounded( m_shutdownJoinTimeoutMs );
   if ( stuck > 0 )
   {
@@ -339,9 +356,7 @@ std::size_t JobEngine::shutdown()
       sicnu::runtime::observability::trace::Trace::publish( abandoned );
     }
   }
-  // The thread objects were never joined (spawn-time detach): destroying
-  // them is a no-op on detached threads.
-  toDrop.clear();
+  finishWorkerHandles( toDrop, stuck == 0 );
 
   // #2233: retire the watchdog HERE, after the workers are gone and before
   // anything downstream can tear down. A watchdog still parked in m_cv.wait()
@@ -773,10 +788,10 @@ void JobEngine::shutdownForTests( int workerExitTimeoutMs )
     toDrop.swap( m_workers );
   }
   // Test jobs are cooperative by construction; the bound is generous but
-  // finite (detached spawn makes an over-deadline worker non-fatal). Tests
-  // covering abandonment can inject a short deadline.
-  waitWorkersExitedBounded( workerExitTimeoutMs );
-  toDrop.clear();
+  // finite. Workers past the deadline are detached and abandoned; workers that
+  // reached the counter are joined through their TLS teardown.
+  const std::size_t stuck = waitWorkersExitedBounded( workerExitTimeoutMs );
+  finishWorkerHandles( toDrop, stuck == 0 );
 
   // #2233: the watchdog must not outlive the test binary's teardown either —
   // that is where the A-family flakes surfaced.
@@ -823,10 +838,9 @@ void JobEngine::ensureWorkersLocked()
   const int allowed = m_maxWorkers + m_transientAllowance;
   while ( static_cast<int>( m_workers.size() ) < allowed )
   {
-    // #1767: spawn DETACHED against the immortal singleton and count the
-    // exit — shutdown() waits on m_liveWorkers with a deadline instead of
-    // joining blindly, and a worker stuck past the deadline simply keeps
-    // unwinding on its own.
+    // Retain joinable handles against the immortal singleton. shutdown() first
+    // waits on m_liveWorkers with a deadline, then joins cleanly exited workers
+    // through their pthread/TLS epilogue; a stuck worker is detached/abandoned.
     m_liveWorkers.fetch_add( 1, std::memory_order_relaxed );
     m_workers.emplace_back( [this, gen]
     {
@@ -841,7 +855,6 @@ void JobEngine::ensureWorkersLocked()
       }
       m_cv.notify_all();
     } );
-    m_workers.back().detach();
   }
 }
 
@@ -881,10 +894,11 @@ void JobEngine::ensureWatchdogLocked()
   // logs (SEGFAULT), and a plugin-operator re-registration (Timeout) — all of
   // them Catch2-passing and then dying at teardown.
   //
-  // Joining is the same discipline the worker pool already uses: spawn-time
-  // detach keeps a stuck worker non-fatal, and shutdown() waits for it with a
-  // finite bound via waitWorkersExitedBounded(). The watchdog now follows that
-  // model — see watchdogLoop()'s exit condition and stopWatchdog().
+  // Joining is the same discipline the worker pool uses: detaching a stuck
+  // worker at the deadline keeps it non-fatal, shutdown() waits for the
+  // worker loops with a finite bound via waitWorkersExitedBounded(), and then
+  // joins the ones that exited cleanly. The watchdog follows that model — see
+  // watchdogLoop()'s exit condition and stopWatchdog().
 }
 
 void JobEngine::watchdogLoop()
