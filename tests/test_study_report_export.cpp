@@ -70,7 +70,8 @@ TEST_CASE( "renderStudyReportLatex escapes specials and emits standalone documen
     REQUIRE( tex.contains( QStringLiteral( "\\documentclass" ) ) );
     REQUIRE( tex.contains( QStringLiteral( "\\begin{document}" ) ) );
     REQUIRE( tex.contains( QStringLiteral( "\\end{document}" ) ) );
-    REQUIRE( tex.contains( QStringLiteral( "rs:ndvi" ) ) == false ); // underscore escaped
+    REQUIRE( tex.contains( QStringLiteral( "rs:ndvi" ) ) ); // fixture algorithm id has no underscore
+    REQUIRE( tex.contains( QStringLiteral( "ndvi_mean" ) ) == false ); // underscore escaped
     REQUIRE( tex.contains( QStringLiteral( "\\_" ) ) );
     REQUIRE( tex.contains( QStringLiteral( "Recorded & 2" ) ) );
     REQUIRE( tex.contains( QStringLiteral( "oa\\_score=0.85 ($\\pm$0.02)" ) ) );
@@ -122,7 +123,9 @@ TEST_CASE( "exportStudyReport paginates and wraps long PDF trend narratives",
     const QByteArray bytes = f.readAll();
     REQUIRE( bytes.startsWith( "%PDF-1.4" ) );
     REQUIRE( bytes.contains( "/Count 1 >>" ) == false );
-    REQUIRE( bytes.contains( "Long observation text #39" ) );
+    // Word wrap may split "Long" from the rest of the observation, but the
+    // last narrative must still be present rather than clipped off the PDF.
+    REQUIRE( bytes.contains( "observation text #39" ) );
     REQUIRE( bytes.trimmed().endsWith( "%%EOF" ) );
 }
 
@@ -134,4 +137,33 @@ TEST_CASE( "exportStudyReport rejects unsupported formats honestly",
     const QString err = exportStudyReport( makeReport(), tmp.filePath( QStringLiteral( "x.docx" ) ),
                                            QStringLiteral( "docx" ) );
     REQUIRE( err.contains( QStringLiteral( "Unsupported format" ) ) );
+}
+
+TEST_CASE( "renderStudyReportLatex escapes backslashes without re-escaping braces",
+           "[study][report]" )
+{
+    StudyReport report = makeReport();
+    report.experimentId = QStringLiteral( "a\\b{c}" );
+    const QString tex = renderStudyReportLatex( report );
+    REQUIRE( tex.contains( QStringLiteral( "a\\textbackslash{}b\\{c\\}" ) ) );
+    REQUIRE( tex.contains( QStringLiteral( "\\textbackslash\\{" ) ) == false );
+    REQUIRE( tex.contains( QStringLiteral( "\\section{Pareto Front}" ) ) );
+}
+
+TEST_CASE( "PDF academic report includes execution runs and the Pareto front",
+           "[study][report]" )
+{
+    QTemporaryDir tmp;
+    REQUIRE( tmp.isValid() );
+    const QString path = tmp.filePath( QStringLiteral( "sections.pdf" ) );
+    const QString err = exportStudyReport( makeReport(), path, QStringLiteral( "pdf" ) );
+    REQUIRE( err.isEmpty() );
+
+    QFile f( path );
+    REQUIRE( f.open( QIODevice::ReadOnly ) );
+    const QByteArray bytes = f.readAll();
+    REQUIRE( bytes.contains( "2. Execution Runs" ) );
+    REQUIRE( bytes.contains( "ndvi_mean=0.73" ) );
+    REQUIRE( bytes.contains( "oa_score=0.85" ) );
+    REQUIRE( bytes.contains( "4. Pareto Front" ) );
 }

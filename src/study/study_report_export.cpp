@@ -21,17 +21,49 @@ namespace
 
 QString escapeLatex( const QString &input )
 {
-    QString out = input;
-    out.replace( QLatin1Char( '\\' ), QStringLiteral( "\\textbackslash{}" ) );
-    out.replace( QLatin1Char( '&' ), QStringLiteral( "\\&" ) );
-    out.replace( QLatin1Char( '%' ), QStringLiteral( "\\%" ) );
-    out.replace( QLatin1Char( '$' ), QStringLiteral( "\\$" ) );
-    out.replace( QLatin1Char( '#' ), QStringLiteral( "\\#" ) );
-    out.replace( QLatin1Char( '_' ), QStringLiteral( "\\_" ) );
-    out.replace( QLatin1Char( '{' ), QStringLiteral( "\\{" ) );
-    out.replace( QLatin1Char( '}' ), QStringLiteral( "\\}" ) );
-    out.replace( QLatin1Char( '~' ), QStringLiteral( "\\textasciitilde{}" ) );
-    out.replace( QLatin1Char( '^' ), QStringLiteral( "\\textasciicircum{}" ) );
+    // Single pass: replacements must not re-escape characters introduced by an
+    // earlier replacement (e.g. the braces of \textbackslash{}).
+    QString out;
+    out.reserve( input.size() + 8 );
+    for ( const QChar ch : input )
+    {
+        switch ( ch.unicode() )
+        {
+        case '\\':
+            out += QStringLiteral( "\\textbackslash{}" );
+            break;
+        case '&':
+            out += QStringLiteral( "\\&" );
+            break;
+        case '%':
+            out += QStringLiteral( "\\%" );
+            break;
+        case '$':
+            out += QStringLiteral( "\\$" );
+            break;
+        case '#':
+            out += QStringLiteral( "\\#" );
+            break;
+        case '_':
+            out += QStringLiteral( "\\_" );
+            break;
+        case '{':
+            out += QStringLiteral( "\\{" );
+            break;
+        case '}':
+            out += QStringLiteral( "\\}" );
+            break;
+        case '~':
+            out += QStringLiteral( "\\textasciitilde{}" );
+            break;
+        case '^':
+            out += QStringLiteral( "\\textasciicircum{}" );
+            break;
+        default:
+            out += ch;
+            break;
+        }
+    }
     return out;
 }
 
@@ -92,7 +124,32 @@ QStringList collectTextLines( const StudyReport &report )
                  .arg( report.cancelledCount )
                  .arg( report.missingCount );
     lines << QStringLiteral( "" );
-    lines << QStringLiteral( "2. Trend Analysis" );
+    lines << QStringLiteral( "2. Execution Runs" );
+    if ( report.runTable.isEmpty() )
+    {
+        lines << QStringLiteral( "No execution runs recorded." );
+    }
+    else
+    {
+        for ( const StudyRunRow &row : report.runTable )
+        {
+            QStringList metricPairs;
+            for ( auto it = row.metrics.constBegin(); it != row.metrics.constEnd(); ++it )
+            {
+                const QString entry = formatMetricEntry( it.key(), it.value(), false );
+                if ( !entry.isEmpty() )
+                    metricPairs << entry;
+            }
+            lines << QStringLiteral( "- %1 | rep %2 | %3 | seed %4 | %5" )
+                         .arg( row.pointId )
+                         .arg( row.replicateIndex )
+                         .arg( row.status )
+                         .arg( row.seed )
+                         .arg( metricPairs.join( QStringLiteral( ", " ) ) );
+        }
+    }
+    lines << QStringLiteral( "" );
+    lines << QStringLiteral( "3. Trend Analysis" );
     if ( report.narrative.isEmpty() )
     {
         lines << QStringLiteral( "No significant trends detected." );
@@ -104,6 +161,13 @@ QStringList collectTextLines( const StudyReport &report )
             lines << QStringLiteral( "- Parameter %1 vs Metric %2 (%3): %4" )
                          .arg( t.parameterPath, t.metricName, t.trend, t.observation );
         }
+    }
+    if ( !report.paretoPointIds.isEmpty() )
+    {
+        lines << QStringLiteral( "" );
+        lines << QStringLiteral( "4. Pareto Front" );
+        for ( const QString &pid : report.paretoPointIds )
+            lines << QStringLiteral( "- %1" ).arg( pid );
     }
     return lines;
 }
@@ -288,6 +352,16 @@ QString renderStudyReportLatex( const StudyReport &report )
                << "} vs \\textbf{Metric} \\texttt{" << escapeLatex( t.metricName )
                << "} (" << escapeLatex( t.trend ) << "): " << escapeLatex( t.observation ) << "\n";
         }
+        ts << "\\end{itemize}\n\n";
+    }
+
+    if ( !report.paretoPointIds.isEmpty() )
+    {
+        ts << "\\section{Pareto Front}\n";
+        ts << "The following points lie on the non-dominated Pareto front:\n";
+        ts << "\\begin{itemize}\n";
+        for ( const QString &pid : report.paretoPointIds )
+            ts << "  \\item \\texttt{" << escapeLatex( pid ) << "}" << "\n";
         ts << "\\end{itemize}\n\n";
     }
 
