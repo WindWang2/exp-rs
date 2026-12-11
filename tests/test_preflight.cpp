@@ -730,18 +730,19 @@ TEST_CASE( "preflight fail-closed on missing or NonRadiometricVisual radiometric
     }
 
     // 2. Quantitative operator without explicit radiometricState[] still blocks
-    //    NonRadiometricVisual inputs (e.g. Brovey fusion -> rs:spectral_indices).
-    AlgorithmDescriptor indicesDesc;
-    indicesDesc.id = "rs:spectral_indices";
+    //    NonRadiometricVisual inputs (e.g. Brovey fusion -> rs:spectral_index / rs:ndvi).
+    for ( const char *opId : { "rs:spectral_index", "rs:ndvi", "rs:local_rx_anomaly" } )
     {
-        PortDescriptor inPort;
-        inPort.name = "input";
-        inPort.type = DataType::Raster;
-        inPort.required = true;
-        indicesDesc.inputs.push_back( inPort );
-    }
-    ContractStubAdapter indicesAdapter( indicesDesc.id, indicesDesc );
-    {
+        AlgorithmDescriptor indicesDesc;
+        indicesDesc.id = opId;
+        {
+            PortDescriptor inPort;
+            inPort.name = "input";
+            inPort.type = DataType::Raster;
+            inPort.required = true;
+            indicesDesc.inputs.push_back( inPort );
+        }
+        ContractStubAdapter indicesAdapter( indicesDesc.id, indicesDesc );
         Json::Value params( Json::objectValue );
         params["input"] = visualOnly.toStdString();
         const Json::Value res = preflightAdapter( indicesAdapter, params );

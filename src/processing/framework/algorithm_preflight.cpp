@@ -488,13 +488,16 @@ Json::Value preflightAdapter( const AtomicAlgorithmAdapter &adapter, const Json:
   // from entering quantitative spectral/radiometric operators.
   auto isQuantitativeRadiometricOp = []( const std::string &id ) -> bool {
     static const char *const kQuantitativeOps[] = {
+      "rs:spectral_index",
       "rs:spectral_indices",
+      "rs:ndvi",
       "rs:band_math",
       "rs:radiometric_calibration",
       "rs:atmospheric_correction",
       "rs:spectral_unmixing",
       "rs:rx_anomaly",
       "rs:local_rx",
+      "rs:local_rx_anomaly",
       "rs:sam_classify",
       "rs:endmember_extraction",
       "rs:endmember_analysis",
