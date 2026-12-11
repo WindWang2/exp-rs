@@ -1,5 +1,6 @@
 // terrain_analysis.cpp — Phase 11.2
 #include "terrain_analysis.h"
+#include "nodata_utils.h"
 #include "math_utils.h"
 #include "core/sicnu_logging.h"
 #include "framework/input_validator.h"
@@ -66,7 +67,7 @@ bool TerrainAnalysis::slope( const float *dem, float *out, int width, int height
     const float inv8csX = 1.0f / ( 8.0f * cellSizeX );
     const float inv8csY = 1.0f / ( 8.0f * cellSizeY );
 
-    auto isInvalid = [nodata]( float v ) { return v == nodata || !std::isfinite( v ); };
+    auto isInvalid = [nodata]( float v ) { return sicnu::rs::isNoDataValue( v, nodata ); };
 
     // swarm-review PROC-A2-4: a valid centre pixel whose E/W (resp. N/S)
     // neighbours are ALL NoData used to fall through to dzdx = 0 (resp.
@@ -260,7 +261,7 @@ bool TerrainAnalysis::aspect( const float *dem, float *out, int width, int heigh
     const float inv8csY = 1.0f / ( 8.0f * cellSizeY );
     const float toDeg = 180.0f / static_cast<float>( M_PI );
 
-    auto isInvalid = [nodata]( float v ) { return v == nodata || !std::isfinite( v ); };
+    auto isInvalid = [nodata]( float v ) { return sicnu::rs::isNoDataValue( v, nodata ); };
 
     // swarm-review PROC-A2-4: see slope() above — with all E/W (or all N/S)
     // neighbours NoData there is no gradient evidence on that axis, so the
@@ -393,7 +394,7 @@ bool TerrainAnalysis::hillshade( const float *dem, float *out, int width, int he
     const float inv8csY = 1.0f / ( 8.0f * cellSizeY );
 
     // isfinite (not isnan): ±Inf neighbours are as invalid as NaN (R26 class).
-    auto isInvalid = [nodata]( float v ) { return v == nodata || !std::isfinite( v ); };
+    auto isInvalid = [nodata]( float v ) { return sicnu::rs::isNoDataValue( v, nodata ); };
 
     // swarm-review PROC-A2-4: see slope() above — with all E/W (or all N/S)
     // neighbours NoData there is no gradient evidence on that axis, so the
@@ -507,7 +508,7 @@ bool TerrainAnalysis::roughness( const float *dem, float *out, int width, int he
             const size_t idx = static_cast<size_t>( r ) * width + c;
             const float z = dem[idx];
 
-            if ( z == nodata || !std::isfinite( z ) )
+            if ( sicnu::rs::isNoDataValue( z, nodata ) )
             {
                 out[idx] = nodata;
                 continue;
@@ -521,7 +522,7 @@ bool TerrainAnalysis::roughness( const float *dem, float *out, int width, int he
                     if ( dr == 0 && dc == 0 )
                         continue;
                     const float v = getCell( dem, width, height, r + dr, c + dc, nodata );
-                    if ( v == nodata || !std::isfinite( v ) )
+                    if ( sicnu::rs::isNoDataValue( v, nodata ) )
                         continue;
                     zmin = std::min( zmin, v );
                     zmax = std::max( zmax, v );
@@ -557,7 +558,7 @@ bool TerrainAnalysis::tri( const float *dem, float *out, int width, int height,
             const size_t idx = static_cast<size_t>( r ) * width + c;
             const float z = dem[idx];
 
-            if ( z == nodata || !std::isfinite( z ) )
+            if ( sicnu::rs::isNoDataValue( z, nodata ) )
             {
                 out[idx] = nodata;
                 continue;
@@ -575,7 +576,7 @@ bool TerrainAnalysis::tri( const float *dem, float *out, int width, int height,
                     if ( dr == 0 && dc == 0 )
                         continue;
                     const float v = getCell( dem, width, height, r + dr, c + dc, nodata );
-                    if ( v == nodata || !std::isfinite( v ) )
+                    if ( sicnu::rs::isNoDataValue( v, nodata ) )
                         continue;
                     const double d = static_cast<double>( z ) - v;
                     sumSqDiff += d * d;
@@ -615,7 +616,7 @@ bool TerrainAnalysis::tpi( const float *dem, float *out, int width, int height,
             const size_t idx = static_cast<size_t>( r ) * width + c;
             const float z = dem[idx];
 
-            if ( z == nodata || !std::isfinite( z ) )
+            if ( sicnu::rs::isNoDataValue( z, nodata ) )
             {
                 out[idx] = nodata;
                 continue;
@@ -630,7 +631,7 @@ bool TerrainAnalysis::tpi( const float *dem, float *out, int width, int height,
                     if ( dr == 0 && dc == 0 )
                         continue;
                     const float v = getCell( dem, width, height, r + dr, c + dc, nodata );
-                    if ( v == nodata || !std::isfinite( v ) )
+                    if ( sicnu::rs::isNoDataValue( v, nodata ) )
                         continue;
                     sum += v;
                     count++;
@@ -713,7 +714,7 @@ bool TerrainAnalysis::curvatureProfile( const float *dem, float *out, int width,
                 for ( int dx = -1; dx <= 1; ++dx )
                 {
                     const float v = getCell( dem, width, height, r + dy, c + dx, nodata );
-                    if ( v == nodata || !std::isfinite( v ) ) { anyInvalid = true; break; }
+                    if ( sicnu::rs::isNoDataValue( v, nodata ) ) { anyInvalid = true; break; }
                     k9[( dy + 1 ) * 3 + ( dx + 1 )] = v;
                 }
             if ( anyInvalid ) { out[idx] = nodata; continue; }
@@ -750,7 +751,7 @@ bool TerrainAnalysis::curvaturePlan( const float *dem, float *out, int width, in
                 for ( int dx = -1; dx <= 1; ++dx )
                 {
                     const float v = getCell( dem, width, height, r + dy, c + dx, nodata );
-                    if ( v == nodata || !std::isfinite( v ) ) { anyInvalid = true; break; }
+                    if ( sicnu::rs::isNoDataValue( v, nodata ) ) { anyInvalid = true; break; }
                     k9[( dy + 1 ) * 3 + ( dx + 1 )] = v;
                 }
             if ( anyInvalid ) { out[idx] = nodata; continue; }
@@ -787,7 +788,7 @@ bool TerrainAnalysis::curvatureTotal( const float *dem, float *out, int width, i
                 for ( int dx = -1; dx <= 1; ++dx )
                 {
                     const float v = getCell( dem, width, height, r + dy, c + dx, nodata );
-                    if ( v == nodata || !std::isfinite( v ) ) { anyInvalid = true; break; }
+                    if ( sicnu::rs::isNoDataValue( v, nodata ) ) { anyInvalid = true; break; }
                     k9[( dy + 1 ) * 3 + ( dx + 1 )] = v;
                 }
             if ( anyInvalid ) { out[idx] = nodata; continue; }
@@ -822,7 +823,7 @@ bool TerrainAnalysis::hillshadeMultidirectional( const float *dem, float *out, i
     // such a pixel has no full 8-direction mean and carries nodata too.
     std::vector<unsigned char> valid( n, 1 );
     for ( size_t i = 0; i < n; ++i )
-        if ( dem[i] == nodata || !std::isfinite( dem[i] ) )
+        if ( sicnu::rs::isNoDataValue( dem[i], nodata ) )
             valid[i] = 0;
     // Accumulating mean: the output must start from zero — streaming callers
     // reuse one product buffer across tiles, so a pre-zeroed assumption would
@@ -860,14 +861,14 @@ bool TerrainAnalysis::localRelief( const float *dem, float *out, int width, int 
         for ( int c = 0; c < width; ++c )
         {
             const size_t idx = static_cast<size_t>( r ) * width + c;
-            if ( dem[idx] == nodata || !std::isfinite( dem[idx] ) ) { out[idx] = nodata; continue; }
+            if ( sicnu::rs::isNoDataValue( dem[idx], nodata ) ) { out[idx] = nodata; continue; }
             float lo = dem[idx];
             float hi = dem[idx];
             for ( int dy = -1; dy <= 1; ++dy )
                 for ( int dx = -1; dx <= 1; ++dx )
                 {
                     const float v = getCell( dem, width, height, r + dy, c + dx, nodata );
-                    if ( v == nodata || !std::isfinite( v ) )
+                    if ( sicnu::rs::isNoDataValue( v, nodata ) )
                         continue;
                     lo = std::min( lo, v );
                     hi = std::max( hi, v );

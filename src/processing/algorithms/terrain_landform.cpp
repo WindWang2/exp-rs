@@ -1,6 +1,7 @@
 // terrain_landform.cpp — see terrain_landform.h for contracts.
 
 #include "terrain_landform.h"
+#include "nodata_utils.h"
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -20,7 +21,7 @@ namespace
 
 inline bool isMissing( float z, float nodata )
 {
-    return z == nodata || !std::isfinite( z );
+    return sicnu::rs::isNoDataValue( z, nodata );
 }
 
 constexpr double kDegToRad = M_PI / 180.0;

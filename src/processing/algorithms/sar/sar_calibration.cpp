@@ -84,7 +84,7 @@ bool calibrateRaster( const GdalDatasetWrapper &src, int band, double calibratio
       for ( int x = 0; x < tile.width; ++x )
       {
         const float v = pixels[y * tile.width + x];
-        if ( !std::isfinite( v ) || v == nodata )
+        if ( sicnu::rs::isNoDataValue( v, nodata ) )
         {
           out[static_cast<size_t>( y ) * tile.width + x] = kNan;
           continue;
@@ -193,7 +193,7 @@ bool convertBackscatterRaster( const GdalDatasetWrapper &src, int band,
       {
         const float v = pixels[y * tile.width + x];
         const size_t idx = static_cast<size_t>( y ) * tile.width + x;
-        if ( !std::isfinite( v ) || v == nodata )
+        if ( sicnu::rs::isNoDataValue( v, nodata ) )
         {
           out[idx] = kNan;
           continue;

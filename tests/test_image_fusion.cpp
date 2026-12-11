@@ -372,6 +372,18 @@ TEST_CASE( "ImageFusion processNativeFusion writes brovey output", "[fusion][gda
     REQUIRE( ImageFusion::processNativeFusion( panPath, msPath, outputPath, params, &error ) );
     REQUIRE( QFile::exists( outputPath ) );
     REQUIRE( error.isEmpty() );
+
+    // Brovey is a non-radiometric visual sharpening product and must stamp
+    // SICNU_RADIOMETRIC_STATE=non_radiometric_visual so downstream quantitative
+    // operators fail closed in preflight.
+    GDALDatasetH outDs = GDALOpenEx( outputPath.toUtf8().constData(),
+                                     GDAL_OF_RASTER | GDAL_OF_READONLY,
+                                     nullptr, nullptr, nullptr );
+    REQUIRE( outDs != nullptr );
+    const char *radState = GDALGetMetadataItem( outDs, "SICNU_RADIOMETRIC_STATE", nullptr );
+    REQUIRE( radState != nullptr );
+    REQUIRE( std::string( radState ) == "non_radiometric_visual" );
+    GDALClose( outDs );
 }
 
 TEST_CASE( "ImageFusion processNativeFusion writes gram-schmidt output", "[fusion][gdal]" )

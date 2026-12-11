@@ -2,6 +2,7 @@
 #include "algorithm_preflight.h"
 
 #include "atomic_algorithm_registry.h"
+#include "core/radiometric_state.h"
 #include "data/raster_grid_compat.h"
 #include "gdal/gdal_dataset_wrapper.h"
 #include "resource_estimation.h"
@@ -482,26 +483,110 @@ Json::Value preflightAdapter( const AtomicAlgorithmAdapter &adapter, const Json:
     }
   }
 
-  // Radiometric-state contract (x-rs-contract radiometricState[]).
+  // Radiometric-state contract (x-rs-contract radiometricState[]) — fail-closed.
+  // Also unconditionally block NonRadiometricVisual products (e.g. Brovey fusion)
+  // from entering quantitative spectral/radiometric operators.
+  auto isQuantitativeRadiometricOp = []( const std::string &id ) -> bool {
+    static const char *const kQuantitativeOps[] = {
+      "rs:spectral_indices",
+      "rs:band_math",
+      "rs:radiometric_calibration",
+      "rs:atmospheric_correction",
+      "rs:spectral_unmixing",
+      "rs:rx_anomaly",
+      "rs:local_rx",
+      "rs:sam_classify",
+      "rs:endmember_extraction",
+      "rs:endmember_analysis",
+      "rs:brdf_normalization",
+      "rs:topographic_correction",
+      "rs:continuum_removal",
+    };
+    for ( const char *op : kQuantitativeOps )
+      if ( id == op )
+        return true;
+    return false;
+  };
+
+  const bool quantitativeOp = isQuantitativeRadiometricOp( desc.id );
   for ( const auto &port : desc.inputs )
   {
-    if ( !port.rsContract.isObject() || !params.isMember( port.name ) )
-      continue;
-    const auto &contract = port.rsContract;
-    if ( !contract.isMember( "radiometricState" ) || !contract["radiometricState"].isArray() )
+    if ( !params.isMember( port.name ) || !datasets.isMember( port.name ) )
       continue;
     const Json::Value &info = datasets[port.name];
-    if ( !info.isMember( "radiometricState" ) )
+    if ( info.isMember( "exists" ) && !info["exists"].asBool() )
       continue;
+
+    const bool hasContractList =
+      port.rsContract.isObject() &&
+      port.rsContract.isMember( "radiometricState" ) &&
+      port.rsContract["radiometricState"].isArray() &&
+      !port.rsContract["radiometricState"].empty();
+
+    const bool hasState =
+      info.isMember( "radiometricState" ) &&
+      info["radiometricState"].isString() &&
+      !info["radiometricState"].asString().empty();
+
+    if ( hasContractList && !hasState )
+    {
+      std::string allowedList;
+      for ( const auto &allowed : port.rsContract["radiometricState"] )
+      {
+        if ( allowed.isString() )
+        {
+          if ( !allowedList.empty() )
+            allowedList += ", ";
+          allowedList += allowed.asString();
+        }
+      }
+      addIssue( compatIssues, "radiometric_state_missing",
+                "Input '" + port.name + "' carries no SICNU_RADIOMETRIC_STATE metadata; "
+                "this algorithm requires one of [" + allowedList
+                + "] (fail-closed). Run radiometric calibration or stamp the physical unit first." );
+      continue;
+    }
+
+    if ( !hasState )
+      continue;
+
     const std::string state = info["radiometricState"].asString();
-    bool accepted = false;
-    for ( const auto &allowed : contract["radiometricState"] )
-      if ( allowed.isString() && allowed.asString() == state ) { accepted = true; break; }
-    if ( !accepted )
+    const QString qState = QString::fromStdString( state );
+    exp_radiometric::RadiometricUnit parsedUnit = exp_radiometric::RadiometricUnit::DigitalNumber;
+    const bool knownUnit = exp_radiometric::vocabulary::lookup( qState, &parsedUnit );
+    const bool isVisualOnly =
+      knownUnit && parsedUnit == exp_radiometric::RadiometricUnit::NonRadiometricVisual;
+
+    if ( hasContractList )
+    {
+      bool accepted = false;
+      for ( const auto &allowed : port.rsContract["radiometricState"] )
+      {
+        if ( allowed.isString() &&
+             exp_radiometric::vocabulary::tokensEquivalent(
+               QString::fromStdString( allowed.asString() ), qState ) )
+        {
+          accepted = true;
+          break;
+        }
+      }
+      if ( !accepted )
+      {
+        std::string msg = "Input '" + port.name + "' carries radiometric state '" + state
+                          + "' which is not accepted by this algorithm.";
+        if ( isVisualOnly )
+          msg += " Non-radiometric visual products (e.g. Brovey fusion) cannot feed quantitative "
+                 "algorithms; use calibrated reflectance or Gram-Schmidt/PCA fusion.";
+        addIssue( compatIssues, "radiometric_state_mismatch", msg );
+      }
+    }
+    else if ( quantitativeOp && isVisualOnly )
     {
       addIssue( compatIssues, "radiometric_state_mismatch",
                 "Input '" + port.name + "' carries radiometric state '" + state
-                + "' which is not accepted by this algorithm." );
+                + "' (visual-only product, e.g. Brovey fusion) and cannot feed quantitative "
+                  "operator '" + desc.id
+                + "'. Use calibrated reflectance or Gram-Schmidt/PCA fusion instead." );
     }
   }
 

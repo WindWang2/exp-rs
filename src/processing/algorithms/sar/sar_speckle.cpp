@@ -449,7 +449,7 @@ bool speckleRaster( const GdalDatasetWrapper &src, int band,
     for ( size_t i = 0; i < cleaned.size(); ++i )
     {
       const float v = pixels[i];
-      cleaned[i] = ( !std::isfinite( v ) || v == nodata ) ? kNan : v;
+      cleaned[i] = ( sicnu::rs::isNoDataValue( v, nodata ) ) ? kNan : v;
     }
     std::vector<float> out( static_cast<size_t>( tile.width ) * tile.height );
     kernelFn( tile, cleaned.data(), out.data() );

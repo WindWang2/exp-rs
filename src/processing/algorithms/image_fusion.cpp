@@ -4,6 +4,8 @@
 #include "fusion_quality_report.h"
 #include "image_enhancement.h"
 #include "math_utils.h"
+#include "nodata_utils.h"
+#include "core/radiometric_state.h"
 #include "core/sicnu_logging.h"
 #include "data/raster_grid_compat.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
@@ -53,7 +55,7 @@ void ImageFusion::histogramMatch( float *data, size_t n,
     double scale = ( stdS > 1e-10 ) ? ( stdR / stdS ) : 1.0;
     for ( size_t i = 0; i < n; ++i )
     {
-        if ( data[i] == nodata || !std::isfinite( data[i] ) )
+        if ( sicnu::rs::isNoDataValue( data[i], nodata ) )
             continue;
         data[i] = static_cast<float>( ( data[i] - meanS ) * scale + meanR );
     }
@@ -189,7 +191,7 @@ QVector<QVector<float>> ImageFusion::brovey(
         for ( size_t i = 0; i < n; ++i )
         {
             if ( !validPixel[i] ||
-                 panBand[i] == nodata || !std::isfinite( panBand[i] ) ||
+                 sicnu::rs::isNoDataValue( panBand[i], nodata ) ||
                  msSum[i] <= 1e-10f )  // negative band sums (negative reflectance) invert signs -> NoData
             {
                 result[b][i] = nodata;
@@ -372,7 +374,7 @@ QVector<QVector<float>> ImageFusion::pcaFusion(
     for ( size_t i = 0; i < n; ++i )
     {
         // Skip nodata pixels
-        if ( panMatched[i] == nodata || !std::isfinite( panMatched[i] ) ) {
+        if ( sicnu::rs::isNoDataValue( panMatched[i], nodata ) ) {
             for ( int b = 0; b < nBands; ++b )
                 result[b][i] = nodata;
             continue;
@@ -464,7 +466,7 @@ QVector<QVector<float>> ImageFusion::ihsFusion(
     {
         if ( H[i] == nodata || S[i] == nodata || !std::isfinite( H[i] ) ||
              !std::isfinite( S[i] ) ||
-             panMatched[i] == nodata || !std::isfinite( panMatched[i] ) )
+             sicnu::rs::isNoDataValue( panMatched[i], nodata ) )
         {
             result[0][i] = nodata;
             result[1][i] = nodata;
@@ -640,7 +642,7 @@ QVector<QVector<float>> ImageFusion::gramSchmidtFusion(
     {
         // A pixel is only reconstructable if synPan and all MS bands were valid
         // (gs components carry nodata otherwise) and pan is valid.
-        bool valid = ( panMatched[i] != nodata && std::isfinite( panMatched[i] ) );
+        bool valid = ( !sicnu::rs::isNoDataValue( panMatched[i], nodata ) );
         if ( valid )
         {
             for ( int k = 0; k <= nBands; ++k )
@@ -1029,7 +1031,7 @@ bool ImageFusion::processNativeFusionImpl( const QString &panPath, const QString
                     // while the kernel below correctly writes nodata — the
                     // "all-invalid tile" refusal could then be skipped on an
                     // all-Inf input. isfinite matches the kernel's verdict.
-                    if ( panBuf[i] == nodata || !std::isfinite( panBuf[i] ) )
+                    if ( sicnu::rs::isNoDataValue( panBuf[i], nodata ) )
                         continue;
                     bool validMs = true;
                     for ( int b = 0; b < nMsBands; ++b )
@@ -1138,7 +1140,7 @@ bool ImageFusion::processNativeFusionImpl( const QString &panPath, const QString
                     {
                         if ( !validPixel[i] )
                             continue;
-                        if ( msData[i] == nodata || !std::isfinite( msData[i] ) )
+                        if ( sicnu::rs::isNoDataValue( msData[i], nodata ) )
                             validPixel[i] = false;
                         else
                             msSum[i] += msData[i];
@@ -1153,7 +1155,7 @@ bool ImageFusion::processNativeFusionImpl( const QString &panPath, const QString
                     for ( size_t i = 0; i < tileSize; ++i )
                     {
                         if ( !validPixel[i] ||
-                             panBuf[i] == nodata || !std::isfinite( panBuf[i] ) ||
+                             sicnu::rs::isNoDataValue( panBuf[i], nodata ) ||
                              msSum[i] <= 1e-10f )  // negative band sums invert signs -> NoData
                         {
                             outData[i] = nodata;
@@ -1177,6 +1179,18 @@ bool ImageFusion::processNativeFusionImpl( const QString &panPath, const QString
                     "Brovey fusion found no pixel valid in both the pan and MS rasters "
                     "(NoData/NaN everywhere) — nothing to redistribute" );
             return false;
+        }
+        // Stamp Brovey output as NonRadiometricVisual so downstream quantitative
+        // operators (spectral indices, band math, calibration) fail closed in preflight.
+        if ( void *hOut = outDataset.dataset() )
+        {
+            const QByteArray token = exp_radiometric::vocabulary::canonicalToken(
+                                         exp_radiometric::RadiometricUnit::NonRadiometricVisual )
+                                         .toUtf8();
+            GDALSetMetadataItem( static_cast<GDALDatasetH>( hOut ),
+                                 "SICNU_RADIOMETRIC_STATE",
+                                 token.constData(),
+                                 nullptr );
         }
         // GDALClose is where the GTiff driver reports deferred write
         // failures: the output only counts as kept when the close flushed
@@ -1364,7 +1378,7 @@ bool ImageFusion::processNativeFusionImpl( const QString &panPath, const QString
 
                 for ( size_t i = 0; i < tileSize; ++i )
                 {
-                    if ( panBuf[i] == nodata || !std::isfinite( panBuf[i] ) )
+                    if ( sicnu::rs::isNoDataValue( panBuf[i], nodata ) )
                         continue;
 
                     bool validMs = true;
@@ -1424,7 +1438,7 @@ bool ImageFusion::processNativeFusionImpl( const QString &panPath, const QString
 
                 for ( size_t i = 0; i < tileSize; ++i )
                 {
-                    if ( panBuf[i] == nodata || !std::isfinite( panBuf[i] ) )
+                    if ( sicnu::rs::isNoDataValue( panBuf[i], nodata ) )
                         continue;
 
                     bool validMs = true;
@@ -1529,7 +1543,7 @@ bool ImageFusion::processNativeFusionImpl( const QString &panPath, const QString
 
                 for ( size_t i = 0; i < tileSize; ++i )
                 {
-                    if ( panBuf[i] == nodata || !std::isfinite( panBuf[i] ) )
+                    if ( sicnu::rs::isNoDataValue( panBuf[i], nodata ) )
                     {
                         for ( int b = 0; b < nMsBands; ++b )
                             outBuf[b][i] = nodata;
@@ -1640,7 +1654,7 @@ bool ImageFusion::processNativeFusionImpl( const QString &panPath, const QString
 
                 for ( size_t i = 0; i < tileSize; ++i )
                 {
-                    if ( panBuf[i] == nodata || !std::isfinite( panBuf[i] ) )
+                    if ( sicnu::rs::isNoDataValue( panBuf[i], nodata ) )
                         continue;
 
                     bool validMs = true;
@@ -1726,7 +1740,7 @@ bool ImageFusion::processNativeFusionImpl( const QString &panPath, const QString
 
                 for ( size_t i = 0; i < tileSize; ++i )
                 {
-                    if ( panBuf[i] == nodata || !std::isfinite( panBuf[i] ) )
+                    if ( sicnu::rs::isNoDataValue( panBuf[i], nodata ) )
                     {
                         for ( int b = 0; b < nMsBands; ++b )
                             outBuf[b][i] = nodata;
@@ -1849,7 +1863,7 @@ bool ImageFusion::processNativeFusionImpl( const QString &panPath, const QString
                         const int bx = xOff + cc - hx0;
                         const int by = yOff + rr - hy0;
                         const float center = halo[static_cast<size_t>( by ) * hw + bx];
-                        if ( center == nodata || !std::isfinite( center ) )
+                        if ( sicnu::rs::isNoDataValue( center, nodata ) )
                         {
                             for ( int b = 0; b < nMsBands; ++b )
                                 outBuf[b][i] = nodata;
@@ -1867,7 +1881,7 @@ bool ImageFusion::processNativeFusionImpl( const QString &panPath, const QString
                                 if ( hxp < 0 || hyp < 0 || hxp >= hw || hyp >= hh )
                                     continue;
                                 const float v = halo[static_cast<size_t>( hyp ) * hw + hxp];
-                                if ( !std::isfinite( v ) || v == nodata )
+                                if ( sicnu::rs::isNoDataValue( v, nodata ) )
                                     continue;
                                 sum += v;
                                 ++cnt;
@@ -1885,7 +1899,7 @@ bool ImageFusion::processNativeFusionImpl( const QString &panPath, const QString
                         for ( int b = 0; b < nMsBands; ++b )
                         {
                             const float msV = msBuf[b][i];
-                            if ( msV == nodata || !std::isfinite( msV ) )
+                            if ( sicnu::rs::isNoDataValue( msV, nodata ) )
                                 outBuf[b][i] = nodata;
                             else
                                 outBuf[b][i] = msV + highPass;

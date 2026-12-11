@@ -1,5 +1,6 @@
 // src/processing/algorithms/sar/sar_terrain.cpp
 #include "sar_terrain.h"
+#include "../nodata_utils.h"
 
 #include "processing/algorithms/sar/sar_metadata.h"
 #include "processing/gdal/gdal_block_stream.h"
@@ -199,7 +200,7 @@ bool terrainFlattenRaster( const GdalDatasetWrapper &sigma0Ds, int band,
         {
           const size_t idx = static_cast<size_t>( y ) * tile.width + x;
           const float v = pixels[( y + halo ) * tile.bufferWidth + ( x + halo )];
-          if ( !std::isfinite( v ) || v == nodata )
+          if ( sicnu::rs::isNoDataValue( v, nodata ) )
           {
             gamma[idx] = kNan;
             incidence[idx] = kNan;
