@@ -772,29 +772,84 @@ TEST_CASE( "portable bundle export refuses typed instead of stamping mode=portab
     experiment.setName( QStringLiteral( "portable refusal" ) );
     REQUIRE( experiments.upsertExperiment( experiment ).has_value() );
 
+    // Create a real local artifact file so Mode::Portable copies it into data/.
+    const QString artifactPath = dir.filePath( QStringLiteral( "pred_mask.tif" ) );
+    {
+        QFile f( artifactPath );
+        REQUIRE( f.open( QIODevice::WriteOnly ) );
+        f.write( QByteArray( 256, 'A' ) );
+    }
+
     ExperimentRun run = makeRun( QStringLiteral( "run-portable" ),
                                  QStringLiteral( "exp-portable" ) );
     run.setStatus( RunStatus::Completed );
     run.setFinishedAtUtc( QDateTime::currentDateTimeUtc() );
+    run.artifacts().append( { artifactPath, QStringLiteral( "primary" ), QString(), 256 } );
+    QJsonObject m;
+    m.insert( QStringLiteral( "overall_accuracy" ), 0.925 );
+    m.insert( QStringLiteral( "kappa" ), 0.890 );
+    run.setMetrics( m );
     REQUIRE( experiments.upsertRun( run ).has_value() );
 
     ReproductionBundleExporter exporter( experiments, datasets );
+
+    // 1. Portable export within budget copies data/<sha256>.tif and passes checksums.
     ReproductionBundleOptions options;
     options.outputDir = dir.filePath( QStringLiteral( "bundle_portable" ) );
     options.mode = ReproductionBundleOptions::Mode::Portable;
+    options.portableMaxBytes = 1024 * 1024;
     options.currentSoftwareRevision = QStringLiteral( "test" );
     const auto report = exporter.exportRun( QStringLiteral( "run-portable" ), options );
+    REQUIRE( report.ok );
+    REQUIRE( report.payloadFileCount == 1 );
+    REQUIRE( report.copiedBytes == 256 );
+    REQUIRE_FALSE( report.degradedToReference );
+    QStringList reasons;
+    REQUIRE( verifyBundleChecksums( options.outputDir, &reasons ) );
 
-    // The request must fail before any file lands: a reference bundle stamped
-    // mode=portable would promise the import side payload bytes that do not
-    // exist (#1450).
-    REQUIRE_FALSE( report.ok );
-    CHECK( report.fileCount == 0 );
-    CHECK( report.bundlePath.isEmpty() );
-    REQUIRE( report.warnings.size() == 1 );
-    CHECK( report.warnings.first().contains( QStringLiteral( "portable" ) ) );
-    CHECK_FALSE( QFile::exists( QDir( options.outputDir ).filePath(
-        QStringLiteral( "manifest.json" ) ) ) );
+    // 2. Portable export exceeding budget degrades honestly to reference mode.
+    ReproductionBundleOptions tightOptions = options;
+    tightOptions.outputDir = dir.filePath( QStringLiteral( "bundle_over_budget" ) );
+    tightOptions.portableMaxBytes = 64;
+    const auto degraded = exporter.exportRun( QStringLiteral( "run-portable" ), tightOptions );
+    REQUIRE( degraded.degradedToReference );
+    REQUIRE( degraded.payloadFileCount == 0 );
+    REQUIRE( degraded.copiedBytes == 0 );
+    REQUIRE_FALSE( degraded.warnings.isEmpty() );
+    REQUIRE_FALSE( QDir( QDir( tightOptions.outputDir ).filePath( QStringLiteral( "data" ) ) ).exists() );
+
+    // 3. Cross-machine replay numerical comparison: exact match passes, drift fails.
+    ExperimentRun replayOk = makeRun( QStringLiteral( "run-replay-ok" ),
+                                      QStringLiteral( "exp-portable" ) );
+    replayOk.setStatus( RunStatus::Completed );
+    replayOk.setFinishedAtUtc( QDateTime::currentDateTimeUtc() );
+    QJsonObject mOk;
+    mOk.insert( QStringLiteral( "overall_accuracy" ), 0.9250004 );
+    mOk.insert( QStringLiteral( "kappa" ), 0.8900001 );
+    replayOk.setMetrics( mOk );
+    REQUIRE( experiments.upsertRun( replayOk ).has_value() );
+
+    const auto cmpPass = exporter.compareBundleWithRun(
+        options.outputDir, QStringLiteral( "run-replay-ok" ), 1e-5 );
+    REQUIRE( cmpPass.ok );
+    REQUIRE( cmpPass.matchedCount == 2 );
+    REQUIRE( cmpPass.mismatchedCount == 0 );
+
+    ExperimentRun replayDrift = makeRun( QStringLiteral( "run-replay-drift" ),
+                                         QStringLiteral( "exp-portable" ) );
+    replayDrift.setStatus( RunStatus::Completed );
+    replayDrift.setFinishedAtUtc( QDateTime::currentDateTimeUtc() );
+    QJsonObject mDrift;
+    mDrift.insert( QStringLiteral( "overall_accuracy" ), 0.850 );
+    mDrift.insert( QStringLiteral( "kappa" ), 0.890 );
+    replayDrift.setMetrics( mDrift );
+    REQUIRE( experiments.upsertRun( replayDrift ).has_value() );
+
+    const auto cmpFail = exporter.compareBundleWithRun(
+        options.outputDir, QStringLiteral( "run-replay-drift" ), 1e-5 );
+    REQUIRE_FALSE( cmpFail.ok );
+    REQUIRE( cmpFail.matchedCount == 1 );
+    REQUIRE( cmpFail.mismatchedCount == 1 );
 }
 
 TEST_CASE( "ExperimentStore upsertRun validation runs inside transaction",

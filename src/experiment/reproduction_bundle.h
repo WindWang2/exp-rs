@@ -72,11 +72,12 @@ struct ReproductionBundleOptions
         Portable,  ///< additionally copy capped payload bytes into data/
     };
     Mode mode = Mode::Reference;
-    // #1458: no portableMaxBytes here on purpose. Portable is refused below,
-    // so a cap field could never be honored and only advertised a capability
-    // this exporter does not have (the field used to sit here unused).
-    // The capped-payload implementation lives in data/governance/repro_bundle.h,
-    // which honours its own portableMaxBytes for the bundles it writes.
+    /// Byte budget for Mode::Portable payload copies into data/ (mirrors
+    /// data/governance/repro_bundle.h's 20 GiB cap). When payloads exceed this
+    /// cap, the exporter cleans partial data/ files, degrades manifest.mode to
+    /// "reference", and records a warning so manifest.json never misrepresents
+    /// bundled bytes.
+    qint64 portableMaxBytes = 20LL * 1024 * 1024 * 1024;
     /// Software revision of the EXPORTING build (stamped into software.json).
     QString currentSoftwareRevision;
 };
@@ -86,6 +87,37 @@ struct ReproductionBundleReport
     bool ok = false;
     QString bundlePath;
     int fileCount = 0;
+    int payloadFileCount = 0;
+    qint64 copiedBytes = 0;
+    bool degradedToReference = false;
+    QStringList warnings;
+    QJsonObject toJson() const;
+};
+
+/// One numeric metric comparison between an exported bundle and a replayed run.
+struct ReplayMetricDiff
+{
+    QString key;
+    double expected = 0.0;
+    double actual = 0.0;
+    double absDiff = 0.0;
+    bool withinTolerance = false;
+    QJsonObject toJson() const;
+};
+
+/// Result of comparing an exported reproduction bundle's recorded metrics
+/// against a replayed run (e.g. on another machine).
+struct ReplayComparisonReport
+{
+    bool ok = false;
+    QString bundlePath;
+    QString expectedRunId;
+    QString actualRunId;
+    double tolerance = 1e-6;
+    int matchedCount = 0;
+    int mismatchedCount = 0;
+    QStringList missingKeys;
+    QVector<ReplayMetricDiff> diffs;
     QStringList warnings;
     QJsonObject toJson() const;
 };
@@ -125,6 +157,12 @@ class ReproductionBundleExporter
     /// Validates an exported bundle directory (or an in-memory record).
     ReproductionValidation validateBundle( const QString &bundleDir,
                                            const ReproductionHooks &hooks ) const;
+
+    /// Integrity-first numerical comparison between a bundle's recorded
+    /// metrics.json and a replayed run in the local ExperimentStore.
+    ReplayComparisonReport compareBundleWithRun( const QString &bundleDir,
+                                                 const QString &actualRunId,
+                                                 double tolerance = 1e-6 ) const;
 
   private:
     const ExperimentStore &m_experimentStore;
