@@ -605,7 +605,9 @@ ReproductionBundleReport ReproductionBundleExporter::exportRun(
         }
 
         QDir dataDir( dir.filePath( QStringLiteral( "data" ) ) );
+        const bool hadPreexistingDataDir = dataDir.exists();
         QSet<QString> copiedRelPaths;
+        QStringList newlyCopiedRelPaths;
         QStringList payloadChecksums;
         qint64 copiedBytes = 0;
         bool budgetExceeded = false;
@@ -657,6 +659,7 @@ ReproductionBundleReport ReproductionBundleExporter::exportRun(
                     continue;
                 }
                 copiedRelPaths.insert( relPath );
+                newlyCopiedRelPaths.append( relPath );
                 copiedBytes += sz;
                 payloadChecksums.append( digest + QStringLiteral( "  " ) + relPath );
                 ++report.payloadFileCount;
@@ -674,10 +677,12 @@ ReproductionBundleReport ReproductionBundleExporter::exportRun(
 
         if ( budgetExceeded )
         {
-            // Clean partial data/ so manifest.mode="reference" stays honest and
-            // no uncovered files remain in the bundle directory.
-            if ( dataDir.exists() )
-                dataDir.removeRecursively();
+            // Remove only the payload files copied during this export; never
+            // recursively delete a pre-existing data/ directory.
+            for ( const QString &rel : newlyCopiedRelPaths )
+                QFile::remove( dir.filePath( rel ) );
+            if ( !hadPreexistingDataDir && dataDir.exists() )
+                dir.rmdir( QStringLiteral( "data" ) );
             report.fileCount -= report.payloadFileCount;
             report.payloadFileCount = 0;
             report.copiedBytes = 0;
