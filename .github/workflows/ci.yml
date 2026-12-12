@@ -527,7 +527,7 @@ jobs:
         # FindPkgConfig).
         shell: pwsh
         run: |
-          choco install -y --no-progress pkgconfiglite winflexbison
+          choco install -y --no-progress pkgconfiglite winflexbison3
           # #1683: tags are mutable — clone by tag but fail closed unless HEAD
           # is the pinned commit, so a moved/deleted tag cannot silently swap
           # the source that gets compiled into the dependency closure.
@@ -552,9 +552,9 @@ jobs:
 
       - name: Configure CMake for Windows MSVC
         run: |
-          # winflexbison (via Chocolatey) provides win_bison.exe/win_flex.exe;
+          # winflexbison3 (via Chocolatey) provides win_bison.exe/win_flex.exe;
           # src/core .yy/.ll grammars require bison >= 3.0.
-          $bisonDir = "C:\ProgramData\chocolatey\lib\winflexbison\tools"
+          $bisonDir = "C:\ProgramData\chocolatey\lib\winflexbison3\tools"
           $env:PATH = "$bisonDir;$env:PATH"
           cmake -B build-win -S . `
             -DCMAKE_BUILD_TYPE=Release `
@@ -704,7 +704,7 @@ jobs:
         # dependency of qgis_core (see the tier3 note).
         shell: pwsh
         run: |
-          choco install -y --no-progress pkgconfiglite winflexbison
+          choco install -y --no-progress pkgconfiglite winflexbison3
           git clone --depth 1 --branch v2.3.10 https://github.com/KDE/qca.git C:\deps\qca-src
           if ($LASTEXITCODE -ne 0) { exit 1 }
           if ((git -C C:\deps\qca-src rev-parse HEAD) -ne "df5171e3c4baf346581f15af5a040e61b166a332") { throw "qca v2.3.10 pin mismatch" }
@@ -726,7 +726,7 @@ jobs:
 
       - name: Configure CMake for Windows MSVC (tests on)
         run: |
-          $bisonDir = "C:\ProgramData\chocolatey\lib\winflexbison\tools"
+          $bisonDir = "C:\ProgramData\chocolatey\lib\winflexbison3\tools"
           $env:PATH = "$bisonDir;$env:PATH"
           cmake -B build-win -S . `
             -DCMAKE_BUILD_TYPE=Release `
@@ -747,7 +747,7 @@ jobs:
         # subset (-j2 cap), runs ctest -L tier=platform serially.
         shell: pwsh
         run: |
-          $bisonDir = "C:\ProgramData\chocolatey\lib\winflexbison\tools"
+          $bisonDir = "C:\ProgramData\chocolatey\lib\winflexbison3\tools"
           $env:PATH = "$bisonDir;$env:PATH"
           pwsh scripts/ci/run_test_tier.ps1 -BuildDir build-win -Config Release
           if ($LASTEXITCODE -ne 0) { throw "windows-test-tier lane failed (exit $LASTEXITCODE)" }
