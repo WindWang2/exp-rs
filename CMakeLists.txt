@@ -67,6 +67,9 @@ option(ENABLE_LOCAL_BUILD_SHORTCUTS "Skip git version detection for faster local
 if(SICNU_ENABLE_PACKAGING AND ENABLE_LOCAL_BUILD_SHORTCUTS)
   set(ENABLE_LOCAL_BUILD_SHORTCUTS OFF CACHE BOOL "Skip git version detection for faster local builds" FORCE)
 endif()
+# RELEASE_NAME feeds qgsversion generation inside CREATE_QGSVERSION (the
+# macro reads it at call time), so it must be defined before the call.
+set(RELEASE_NAME "SICNU GEO RS")
 CREATE_QGSVERSION()
 
 # Teaching-lab build profile (D10): -DSICNU_LAB_PROFILE=ON drops optional
@@ -246,7 +249,6 @@ endif()
 
 # --- qgsconfig.h: all optional features OFF for P0 ---
 # SICNU_GEO_RS: P3 — HAVE_GUI is set after WITH_GUI is declared below.
-set(RELEASE_NAME "SICNU GEO RS")
 set(QGIS_VERSION_INT 10000)
 set(QGIS_PLUGIN_SUBDIR "plugins")
 set(QGIS_DATA_SUBDIR "share")

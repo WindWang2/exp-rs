@@ -26,7 +26,7 @@ MACRO(CREATE_QGSVERSION)
             WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
           )
         ELSE(WIN32 AND NOT CMAKE_CROSS_COMPILING)
-          STRING(REPLACE "'" "%x27" _rn ${RELEASE_NAME})
+          STRING(REPLACE "'" "%x27" _rn "${RELEASE_NAME}")
           ADD_CUSTOM_COMMAND(
             OUTPUT ${CMAKE_BINARY_DIR}/qgsversion.h ${CMAKE_BINARY_DIR}/qgsversion.inc
             COMMAND ${GITCOMMAND} log -n1 --pretty=\#define\\ QGSVERSION\\ \\"%h\\" >${CMAKE_BINARY_DIR}/qgsversion.h.temp
