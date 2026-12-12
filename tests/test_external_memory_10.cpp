@@ -55,13 +55,15 @@ TilePayload makePayload( int index, float fill )
     return TilePayload{ spec, std::move( buffer ) };
 }
 
-// Rewrite payloadBytes in the version-1 packed header and re-seal the
-// header digest. Production keeps its header type private; these offsets are
-// the wire contract this test intentionally pins (96-byte header, uint64
-// fields at 72/80/88). Without resealing, the digest gate fires first and the
-// oversized-payload ceiling is never the branch under test.
-void rewritePayloadBytesAndResealHeader( const std::string &path, std::uint64_t payloadBytes,
-                                         std::uint64_t payloadDigest )
+// Rewrite the version-1 packed header into a coherent oversized tile and
+// re-seal the header digest. Production keeps its header type private; these
+// offsets are the wire contract this test intentionally pins (96-byte header,
+// int32 geometry fields at 16..68, uint64 fields at 72/80/88). Without a
+// coherent TileSpec the decode-time geometry check would still throw after
+// the read ceiling; without resealing, the digest gate would fire first. In
+// either case the test would stop isolating the oversized-payload branch.
+void rewriteOversizedTileHeaderAndReseal( const std::string &path, std::uint64_t payloadBytes,
+                                          std::uint64_t payloadDigest )
 {
     constexpr std::size_t kHeaderSize = 96;
     constexpr std::size_t kPayloadBytesOffset = 72;
@@ -75,6 +77,27 @@ void rewritePayloadBytesAndResealHeader( const std::string &path, std::uint64_t 
     file.read( header.data(), static_cast<std::streamsize>( header.size() ) );
     if ( static_cast<std::size_t>( file.gcount() ) != header.size() )
         throw std::runtime_error( "short tile header fixture" );
+
+    const auto putInt32 = [&header]( std::size_t offset, std::int32_t value ) {
+        std::memcpy( header.data() + offset, &value, sizeof( value ) );
+    };
+    // 1570 × 3226 × 53 float elements is exactly 1 GiB + 16 bytes. Use one
+    // halo-free tile covering its whole raster so validateTileSpec accepts
+    // the decoded geometry if the read-ceiling regression ever reaches it.
+    putInt32( 16, 0 );    // index
+    putInt32( 20, 1 );    // totalTiles
+    putInt32( 24, 0 );    // xOffset
+    putInt32( 28, 0 );    // yOffset
+    putInt32( 32, 1570 ); // width
+    putInt32( 36, 3226 ); // height
+    putInt32( 40, 0 );    // halo
+    putInt32( 44, 1570 ); // bufferWidth
+    putInt32( 48, 3226 ); // bufferHeight
+    putInt32( 52, 1570 ); // rasterWidth
+    putInt32( 56, 3226 ); // rasterHeight
+    putInt32( 60, 53 );   // bands
+    putInt32( 64, 0 );    // bandOffset
+    putInt32( 68, 0 );    // timeIndex
 
     std::memcpy( header.data() + kPayloadBytesOffset, &payloadBytes, sizeof( payloadBytes ) );
     std::memcpy( header.data() + kPayloadDigestOffset, &payloadDigest, sizeof( payloadDigest ) );
@@ -292,12 +315,13 @@ TEST_CASE( "DiskTileStore round-trips a payload and refuses corruption", "[scrat
     // the read would allocate and decode successfully instead of throwing here.
     auto hugeLease = registry.acquire( "run-ts", "tile", 4096 );
     DiskTileStore::write( hugeLease, makePayload( 0, 0.0f ) );
-    constexpr std::uint64_t oversizedPayloadBytes = ( 1ull << 30 ) + 1;
+    constexpr std::uint64_t oversizedPayloadBytes = ( 1ull << 30 ) + 16;
     // For zero input bytes the per-byte XOR is a no-op, so the digest is
-    // offsetBasis * prime^N (mod 2^64). This value is for N = 2^30 + 1.
-    constexpr std::uint64_t zeroPayloadDigest = 0xec6e95ad73ccf799ull;
-    rewritePayloadBytesAndResealHeader( hugeLease.finalPath(), oversizedPayloadBytes,
-                                        zeroPayloadDigest );
+    // offsetBasis * prime^N (mod 2^64). This value is for N = 2^30 + 16,
+    // matching the coherent 1570 x 3226 x 53-float geometry written above.
+    constexpr std::uint64_t zeroPayloadDigest = 0x4f8ca82315f12c43ull;
+    rewriteOversizedTileHeaderAndReseal( hugeLease.finalPath(), oversizedPayloadBytes,
+                                         zeroPayloadDigest );
     constexpr std::uint64_t framedBytes = 96 + oversizedPayloadBytes;
     std::error_code resizeError;
     std::filesystem::resize_file( hugeLease.finalPath(), framedBytes, resizeError );

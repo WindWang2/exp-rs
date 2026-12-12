@@ -330,6 +330,10 @@ TEST_CASE( "rubric validation fails closed with typed paths", "[grader][schema][
         secondDim["weight"] = 50.0;
         Json::Value second = first;
         second["title"] = "Result-stage duplicate id";
+        // Keep the stage evidenceKey distinct as well: otherwise a regression
+        // that dropped criterionId duplicate detection would still fail this
+        // fixture through the separate duplicate-stage-key gate.
+        second["evidenceKey"] = "train-duplicate-id";
         secondDim["criteria"] = Json::Value{ Json::arrayValue };
         secondDim["criteria"].append( second );
         doc["dimensions"].append( secondDim );

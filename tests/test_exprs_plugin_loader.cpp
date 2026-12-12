@@ -2146,9 +2146,14 @@ TEST_CASE( "configure sweeps orphaned last-good snapshots and refuses symlinks",
         std::ofstream f( ( outside / "keep.txt" ).string(), std::ios::trunc );
         f << "must survive";
     }
+    std::error_code linkError;
     std::filesystem::create_symlink(
         outside, std::filesystem::path( fixture.snapshotRoot )
-                     / "last-good-org.forged" );
+                     / "last-good-org.forged", linkError );
+    if ( linkError )
+    {
+        SKIP( "symlink creation unavailable on this lane: " + linkError.message() );
+    }
     registry.configure( options );
     REQUIRE( std::filesystem::exists( outside / "keep.txt" ) );
     REQUIRE( !std::filesystem::exists(
