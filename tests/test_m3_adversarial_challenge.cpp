@@ -35,12 +35,33 @@ static void ensureApp()
     }
 }
 
-// The toolbar row height is derived from the live application font (#1819);
-// tests must use the same single source of truth as the widget.
+// Independent oracle for the toolbar row contract (#1819): a fixed font and
+// the documented constants, rather than the production helper under test.
 static int expectedRowHeight( const RsToolbarFlowHost &host )
 {
-    return SicnuUi::Tokens::toolbarRowHeight( host.fontMetrics() );
+    return qMax( 32, host.fontMetrics().height() + 10 );
 }
+
+struct ScopedSettingsIdentity
+{
+    QString oldOrg = QCoreApplication::organizationName();
+    QString oldApp = QCoreApplication::applicationName();
+    explicit ScopedSettingsIdentity( const QString &appName )
+    {
+        QCoreApplication::setOrganizationName( QStringLiteral( "sicnu-m3-test-%1" ).arg( QCoreApplication::applicationPid() ) );
+        QCoreApplication::setApplicationName( appName );
+        QSettings().clear();
+    }
+    ~ScopedSettingsIdentity()
+    {
+        QSettings settings;
+        settings.clear();
+        settings.sync();
+        QFile::remove( settings.fileName() );
+        QCoreApplication::setOrganizationName( oldOrg );
+        QCoreApplication::setApplicationName( oldApp );
+    }
+};
 
 // Relative luminance according to WCAG 2.1
 static double relativeLuminance( const QColor &c )
@@ -122,6 +143,9 @@ TEST_CASE( "RsToolbarFlowHost dynamic resizing, row calculation, and boundary st
     ensureApp();
 
     RsToolbarFlowHost host;
+    QFont fixedFont;
+    fixedFont.setPixelSize( 20 );
+    host.setFont( fixedFont );
     host.resize( 800, 100 );
 
     SECTION( "Initial state with 0 toolbars" )
@@ -242,6 +266,7 @@ TEST_CASE( "RsToolbarFlowHost resize grip interaction stress", "[m3][toolbar][re
 {
     ensureApp();
 
+    const ScopedSettingsIdentity settingsIdentity( QStringLiteral( "toolbar-resize" ) );
     RsToolbarFlowHost host;
     host.resize( 1000, 100 );
 

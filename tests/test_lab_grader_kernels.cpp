@@ -936,8 +936,9 @@ TEST_CASE( "file_check containment: sibling-prefix and symlink escapes are refus
           std::filesystem::path( outsideSecret.toStdString() ),
           std::filesystem::path( link.toStdString() ), linkEc );
         if ( linkEc )
-            return; // unprivileged symlink host: the case above still ran
+            WARN( "symlink creation unavailable; symlink escape branch not exercised: " << linkEc.message() );
     }
+    if ( QFile::exists( link ) )
     {
         const LabKernelOutcome outcome = probeSecret( "link.txt", "sym" );
         REQUIRE_FALSE( outcome.passed );

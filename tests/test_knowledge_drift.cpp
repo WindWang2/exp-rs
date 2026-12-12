@@ -17,14 +17,11 @@
 #include "processing/framework/atomic_algorithm_registry.h"
 #include "operators/framework/rs_operator_registry.h"
 
-#include "agent/cartography/solution_registry.h"
-
 #include <QDir>
 #include <QFile>
 #include <QString>
 
 #include <algorithm>
-#include <map>
 #include <set>
 #include <string>
 #include <vector>

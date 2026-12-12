@@ -15,6 +15,7 @@ using Catch::Approx;
 
 #include <chrono>
 #include <filesystem>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -34,8 +35,7 @@ class ProcessScratch
 public:
   const fs::path &root()
   {
-    if ( m_root.empty() )
-    {
+    std::call_once( m_once, [this] {
       std::string pidStr;
 #ifdef _WIN32
       pidStr = std::to_string( ::_getpid() );
@@ -46,7 +46,7 @@ public:
       m_root = fs::temp_directory_path() / ( "sicnu_io_test_vector_" + pidStr + "_" + std::to_string( now ) );
       std::error_code ec;
       fs::create_directories( m_root, ec );
-    }
+    } );
     return m_root;
   }
 
@@ -61,6 +61,7 @@ public:
 
 private:
   fs::path m_root;
+  std::once_flag m_once;
 };
 
 static ProcessScratch sScratch;

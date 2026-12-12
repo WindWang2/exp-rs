@@ -11,6 +11,7 @@
 #include "processing/framework/atomic_algorithm_adapter.h"
 #include "processing/framework/atomic_algorithm_registry.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -308,7 +309,10 @@ TEST_CASE( "default pool size follows hardware minus one UI core", "[job]" )
 
   const unsigned hw = std::thread::hardware_concurrency();
   if ( hw > 0 )
-    REQUIRE( JobEngine::defaultWorkerCount() == JobEngine::defaultWorkerCount( hw ) );
+  {
+    const int expected = std::max( JobEngine::kMinWorkers, static_cast<int>( hw ) - 1 );
+    REQUIRE( JobEngine::defaultWorkerCount() == expected );
+  }
 
   // shutdownForTests() restores the default pool size after an override
   // (plain shutdown() leaves the pool size alone: it only joins workers).
@@ -1562,7 +1566,9 @@ TEST_CASE( "production shutdown is sticky: submit never resurrects workers (#684
     } );
   eng.waitUntilIdleForTests();
   REQUIRE( executed2.load() );
-  REQUIRE( eng.snapshot( id2 )->state == JobState::Succeeded );
+  const auto snap2 = eng.snapshot( id2 );
+  REQUIRE( snap2.has_value() );
+  REQUIRE( snap2->state == JobState::Succeeded );
 }
 
 TEST_CASE( "engine queue pick honors request priority (#686)", "[job][priority]" )
@@ -1631,8 +1637,12 @@ TEST_CASE( "engine queue pick honors request priority (#686)", "[job][priority]"
   proceedA.set_value();
   eng.waitUntilIdleForTests();
   REQUIRE( ranNormal.load() );
-  REQUIRE( eng.snapshot( idHigh )->state == JobState::Succeeded );
-  REQUIRE( eng.snapshot( idNormal )->state == JobState::Succeeded );
+  const auto snapHigh = eng.snapshot( idHigh );
+  const auto snapNormal = eng.snapshot( idNormal );
+  REQUIRE( snapHigh.has_value() );
+  REQUIRE( snapNormal.has_value() );
+  REQUIRE( snapHigh->state == JobState::Succeeded );
+  REQUIRE( snapNormal->state == JobState::Succeeded );
 }
 
 // ── Workbench 6.0 Milestone C: sub-job starvation guard (#798) ─────────────
@@ -1692,8 +1702,12 @@ TEST_CASE( "worker-originated sub-job never deadlocks a saturated pool (#798)",
     std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
 
   REQUIRE( completedOuter.load() == 2 );
-  REQUIRE( eng.snapshot( a )->state == JobState::Succeeded );
-  REQUIRE( eng.snapshot( b )->state == JobState::Succeeded );
+  const auto snapA = eng.snapshot( a );
+  const auto snapB = eng.snapshot( b );
+  REQUIRE( snapA.has_value() );
+  REQUIRE( snapB.has_value() );
+  REQUIRE( snapA->state == JobState::Succeeded );
+  REQUIRE( snapB->state == JobState::Succeeded );
   eng.waitUntilIdleForTests();
 }
 
@@ -1718,13 +1732,17 @@ TEST_CASE( "submitWithId refuses an occupied id and submits a free one (#799)",
   } );
   REQUIRE( id == chosen );
   eng.waitUntilIdleForTests();
-  REQUIRE( eng.snapshot( id )->state == JobState::Succeeded );
+  const auto terminalSnap = eng.snapshot( id );
+  REQUIRE( terminalSnap.has_value() );
+  REQUIRE( terminalSnap->state == JobState::Succeeded );
 
   // Same id again → refused (empty), engine state untouched.
   JobRequest req2;
   req2.algorithmId = "callable:cycle";
   REQUIRE( eng.submitWithId( req2, chosen ).empty() );
-  REQUIRE( eng.snapshot( chosen )->state == JobState::Succeeded );
+  const auto chosenSnap = eng.snapshot( chosen );
+  REQUIRE( chosenSnap.has_value() );
+  REQUIRE( chosenSnap->state == JobState::Succeeded );
 
   // A different free id submits normally.
   REQUIRE( eng.submitWithId( req2, "ux6-fixed-id-2" ) == "ux6-fixed-id-2" );

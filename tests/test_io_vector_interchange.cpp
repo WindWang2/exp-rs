@@ -7,6 +7,7 @@
 
 #include "geospatial/io/vector_interchange.h"
 #include "geospatial/common.h"
+#include "geospatial/convert/raster_convert.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -125,14 +126,13 @@ TEST_CASE( "io:convert_format routes vectors by capability (GeoParquet/CSV when 
   if ( csv.usable )
   {
     const std::string out = ( dir / "pts.csv" ).string();
-    // Direct vectorConvert via the operator chain is exercised in
-    // test_io_operators; here the routing contract is the subject:
-    // usable ⇒ vector kernel accepts the driver name.
-    CHECK( csv.reasonCode.empty() );
+    Json::Value converted;
+    REQUIRE_NOTHROW( converted = vectorConvert( geojson, out, "CSV", "", "", "", {}, nullptr ) );
+    CHECK( converted["feature_count"].asInt() == 2 );
+    CHECK( fs::exists( out ) );
   }
   else
   {
     CHECK( ( csv.reasonCode == "not_create_capable" || csv.reasonCode == "driver_missing" ) );
   }
-  ( void )geojson;
 }

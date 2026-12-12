@@ -158,8 +158,6 @@ TEST_CASE( "self-check flips to failed when a committed fixture is corrupted",
 
     // The full corpus must be present in the shadow for honest verification:
     // copy the remaining committed fixtures untouched.
-    QDir( sourceRoot() + "/tests/fixtures/lab" )
-      .entryList( QStringList() << "*.tif" << "*.json", QDir::Files );
     for ( const QFileInfo &entry :
           QDir( sourceRoot() + "/tests/fixtures/lab" )
             .entryInfoList( QStringList() << "*.tif" << "*.json", QDir::Files ) )
@@ -199,10 +197,17 @@ TEST_CASE( "self-check offline gate check mirrors the process gate",
     options.rulesDir = sourceRoot() + "/data/labs/grading";
 #endif
 
+    const bool wasEnabled = sicnu::data::offline::enabled();
+    struct OfflineRestore
+    {
+        bool old;
+        ~OfflineRestore() { sicnu::data::offline::setEnabled( old ); }
+    } restore{ wasEnabled };
     sicnu::data::offline::setEnabled( true );
+    REQUIRE( sicnu::data::offline::isRemoteTarget( QStringLiteral( "/vsicurl/https://example.invalid/a.tif" ) ) );
+    REQUIRE( !sicnu::data::offline::refusalMessage( QStringLiteral( "/vsicurl/https://example.invalid/a.tif" ) ).isEmpty() );
     bool ok = false;
     const Json::Value document = runLabSelfCheck( options, &ok );
-    sicnu::data::offline::setEnabled( false );
 
     bool sawGate = false;
     for ( const auto &check : document["checks"] )

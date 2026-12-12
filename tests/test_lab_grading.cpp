@@ -808,7 +808,7 @@ TEST_CASE( "lab_grading.in-process result and CLI transcript mapper agree on eve
         // verdict/status parity
         if ( result.graded )
         {
-            REQUIRE( ( mapped.status == "pass" || mapped.status == "fail" ) );
+            REQUIRE( mapped.status == result.verdict );
             REQUIRE( mapped.verdict == result.verdict );
             REQUIRE( mapped.score == Catch::Approx( result.score ).margin( 1e-9 ) );
             REQUIRE( mapped.unavailableReason.isEmpty() );

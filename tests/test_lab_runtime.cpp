@@ -1147,9 +1147,7 @@ TEST_CASE( "artifact_present checks verify against the injected filesystem",
   {
     sicnu::lab::LabRuntimePlan local = plan;
     local.stages[0].checkpoints[0].checks[0].sha256 = sicnu::lab::specFingerprint( "big" );
-    FakeProbe tinyBudget;
-    tinyBudget.files[ "outputs/labs/lab90/clip.tif" ] = "big";
-    // readFile refuses above budget; drive it through a 2-byte budget probe.
+    // readFile refuses above budget; drive it through a 3-byte probe.
     struct Tiny final : public sicnu::lab::FileProbe
     {
       bool exists( const std::string & ) override { return true; }

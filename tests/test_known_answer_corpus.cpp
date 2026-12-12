@@ -8,8 +8,9 @@
 //   family          | invariant
 //   ----------------+-------------------------------------------------------
 //   spectral        | NDVI ratio is invariant to positive multiplicative
-//                   | gain (radiometric scaling); NDVI ∈ [-1, 1]; SAVI(L=0)
-//                   | reduces to NDVI; identical bands ⇒ index 0.
+//                   | gain (radiometric scaling); NDVI ∈ [-1, 1]; SAVI at
+//                   | the implementation's fixed L=0.5 matches the
+//                   | hand-derived value; identical bands ⇒ index 0.
 //   change          | difference(after=before) ≡ 0; statistics of a known
 //                   | ramp are exact; threshold mask is half-open [t, ∞).
 //   terrain (DEM)   | Horn 1981 on an exact inclined plane: slope = atan(dz)
@@ -85,12 +86,11 @@ TEST_CASE( "known-answer: NDVI range and zero-crossing", "[known_answer][spectra
     REQUIRE( out >= -1.0f );
 }
 
-TEST_CASE( "known-answer: SAVI with L=0 reduces to NDVI", "[known_answer][spectral]" )
+TEST_CASE( "known-answer: SAVI with L=0.5 matches the hand-derived value",
+           "[known_answer][spectral]" )
 {
-    // SAVI = ((N−R)/(N+R+L))·(1+L). At L = 0 the soil-brightness correction
-    // vanishes: SAVI ≡ NDVI. (The API's L is fixed at 0.5; the isScaled
-    // variant applies the same formula in 0–10000 reflectance space, so use
-    // unit-scale data and the plain kernel against a hand-derived value.)
+    // SAVI = ((N−R)/(N+R+L))·(1+L). The public kernel fixes L at 0.5; pin
+    // exactly that formula instead of claiming the untested L=0 degeneration.
     const float n = 0.6f, r = 0.2f;
     float saviOut = -99.0f;
     REQUIRE( SpectralIndices::savi( &n, &r, &saviOut, 1 ) );

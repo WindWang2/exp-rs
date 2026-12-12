@@ -1,4 +1,4 @@
-// test_ui_callback.cpp — worker→UI completion delivery helper (Workbench 9.0 M0)
+// test_marshal_ui.cpp — worker→UI completion delivery helper (Workbench 9.0 M0)
 #include <catch2/catch_test_macros.hpp>
 
 #include "app/workbench/marshal_ui.h"
@@ -14,7 +14,7 @@ namespace
 {
 
 int fake_argc = 1;
-char fake_argv0[] = "test_ui_callback";
+char fake_argv0[] = "test_marshal_ui";
 char *fake_argv[] = { fake_argv0, nullptr };
 
 QCoreApplication *ensureApp()

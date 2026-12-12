@@ -323,18 +323,34 @@ TEST_CASE( "Splitters - Zero, Minimum & High-DPI Extreme Geometries", "[m3][spli
     splitter.addWidget( leftStack );
     splitter.addWidget( rightStack );
 
-    // Stress test split sizes
+    splitter.resize( 800, 600 );
+
+    // Stress test split sizes. setSizes is an allocation request subject to
+    // minimum sizes and the handle width; assert the observable allocation.
+    splitter.setSizes( { 400, 400 } );
+    QList<int> sizes = splitter.sizes();
+    REQUIRE( sizes.size() == 2 );
+    CHECK( sizes.at( 0 ) > 0 );
+    CHECK( sizes.at( 1 ) > 0 );
+    CHECK( std::abs( sizes.at( 0 ) - sizes.at( 1 ) ) <= 2 );
+
+    splitter.setSizes( { 100, 700 } );
+    sizes = splitter.sizes();
+    CHECK( sizes.at( 0 ) < sizes.at( 1 ) );
+    CHECK( sizes.at( 0 ) + sizes.at( 1 ) <= splitter.width() );
+
     splitter.setSizes( { 0, 0 } );
-    REQUIRE( splitter.sizes().size() == 2 );
-
-    splitter.setSizes( { 10000, 10000 } );
-    REQUIRE( splitter.sizes().size() == 2 );
-
-    splitter.setSizes( { 1, 999 } );
-    REQUIRE( splitter.sizes().size() == 2 );
+    sizes = splitter.sizes();
+    CHECK( sizes.at( 0 ) >= 0 );
+    CHECK( sizes.at( 1 ) >= 0 );
+    CHECK( sizes.at( 0 ) + sizes.at( 1 ) <= splitter.width() );
 
     splitter.setSizes( { -100, -100 } );
-    REQUIRE( splitter.sizes().size() == 2 );
+    sizes = splitter.sizes();
+    CHECK( sizes.at( 0 ) >= 0 );
+    CHECK( sizes.at( 1 ) >= 0 );
+    CHECK( leftStack->currentWidget() == empty1 );
+    CHECK( rightStack->currentWidget() == empty2 );
 
     // Extreme container resize stress
     container.resize( 0, 0 );

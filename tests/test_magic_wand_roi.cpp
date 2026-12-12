@@ -148,6 +148,8 @@ TEST_CASE( "Magic wand respects the pixel budget and rejects invalid seeds",
     }
   const Coverage cov = polygonCoverage( capped, 100, 100, foreground );
   REQUIRE( cov.insidePixels <= 50 + 8 ); // hard budget (small trace slack)
+  REQUIRE( cov.insidePixels >= 40 );     // truncate toward the budget, not toward empty
+  REQUIRE( pointInPolygon( capped, 50.5, 50.5 ) );
 
   // Out-of-bounds seed.
   REQUIRE( wand.extractRegion( QPoint( -1, 50 ), layer.get(), 5.0 ).isEmpty() );

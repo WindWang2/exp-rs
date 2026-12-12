@@ -1,11 +1,28 @@
 // Layer tests — verify layer creation and metadata
 #include <catch2/catch_test_macros.hpp>
 
+#include <qgsapplication.h>
 #include <qgsvectorlayer.h>
 #include <qgsrasterlayer.h>
 #include <qgsproject.h>
 
+namespace
+{
+void ensureQgis()
+{
+  if ( !QgsApplication::instance() )
+  {
+    static int argc = 1;
+    static char arg0[] = "test_layers";
+    static char *argv[] = { arg0, nullptr };
+    new QgsApplication( argc, argv, true ); // process-lifetime test application
+  }
+  QgsApplication::initQgis();
+}
+} // namespace
+
 TEST_CASE("Vector layer creation", "[layers]") {
+  ensureQgis();
   SECTION("Empty vector layer is invalid") {
     QgsVectorLayer layer("", "empty", "ogr");
     REQUIRE_FALSE(layer.isValid());
@@ -25,6 +42,7 @@ TEST_CASE("Vector layer creation", "[layers]") {
 }
 
 TEST_CASE("Raster layer creation", "[layers]") {
+  ensureQgis();
   SECTION("Invalid raster returns invalid") {
     QgsRasterLayer layer("/nonexistent/file.tif", "raster");
     REQUIRE_FALSE(layer.isValid());
@@ -32,6 +50,7 @@ TEST_CASE("Raster layer creation", "[layers]") {
 }
 
 TEST_CASE("Project layer management", "[layers]") {
+  ensureQgis();
   QgsProject project;
 
   SECTION("Add vector layer to project") {

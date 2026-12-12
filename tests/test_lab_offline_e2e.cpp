@@ -29,6 +29,7 @@
 #include <QIODevice>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 
 #include <catch2/catch_test_macros.hpp>
@@ -186,16 +187,22 @@ TEST_CASE( "offline: GDAL deny makes a network /vsi* source fail fast",
 {
     ScopedOffline offline;
     sicnu::data::offline::applyGdalNetworkDeny();
+    const auto clearDeny = qScopeGuard( [] { sicnu::data::offline::clearGdalNetworkDeny(); } );
+    REQUIRE( CPLGetConfigOption( "CPL_VSIL_CURL_ALLOWED_EXTENSIONS", nullptr ) != nullptr );
 
     // The CPL deny makes network handlers report "does not exist" without
     // any packet leaving the machine (no network in this sandbox anyway —
     // the assertion is that GDAL itself refuses the OPEN).
     GDALDriver *driver = GetGDALDriverManager()->GetDriverByName( "GTiff" );
     REQUIRE( driver );
+    CPLErrorReset();
     auto *dataset =
       static_cast<GDALDataset *>( GDALOpenEx( "/vsicurl/https://example.test/r.tif",
                                               GDAL_OF_RASTER | GDAL_OF_VERBOSE_ERROR, nullptr,
                                               nullptr, nullptr ) );
     REQUIRE( dataset == nullptr );
-    sicnu::data::offline::clearGdalNetworkDeny();
+    const QString openError = QString::fromUtf8( CPLGetLastErrorMsg() );
+    INFO( openError.toStdString() );
+    REQUIRE( !openError.isEmpty() );
+    REQUIRE( openError.contains( QStringLiteral( "does not exist" ), Qt::CaseInsensitive ) );
 }

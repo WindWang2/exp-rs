@@ -51,6 +51,9 @@
 #ifndef CMAKE_SOURCE_DIR
 #define CMAKE_SOURCE_DIR "."
 #endif
+#ifndef SICNU_CARTOGRAPHY_DATA_DIR
+#define SICNU_CARTOGRAPHY_DATA_DIR "data/cartography"
+#endif
 
 int main( int argc, char *argv[] )
 {
@@ -67,10 +70,6 @@ using namespace sicnu::agent::mapspec;
 
 namespace
 {
-
-#ifndef SICNU_CARTOGRAPHY_DATA_DIR
-#define SICNU_CARTOGRAPHY_DATA_DIR "data/cartography"
-#endif
 
 std::string repoPath( const char *relative )
 {
@@ -256,9 +255,17 @@ TEST_CASE( "Lab11 MapSpec validates and passes compliance preflight",
   INFO( "compile error: " << error.toStdString() );
   REQUIRE( layout != nullptr );
 
-  // Publish the lab evidence only when rendering the real pipeline output.
-  const QString exportDir = generatedLab ? QDir( labOutput ).filePath( QStringLiteral( "map" ) ) : scratch.path();
-  REQUIRE( QDir().mkpath( exportDir ) );
+  // Publish lab evidence only into a pre-existing generated-output directory.
+  // Bare/read-only checkouts render into scratch instead; the test must never
+  // create or write fixed paths inside the source tree.
+  QString exportDir = scratch.path();
+  if ( generatedLab )
+  {
+    const QString evidenceDir = QDir( labOutput ).filePath( QStringLiteral( "map" ) );
+    if ( QDir( evidenceDir ).exists() )
+      exportDir = evidenceDir;
+  }
+  REQUIRE( QDir( exportDir ).exists() );
   {
     QgsLayoutExporter exporter( layout );
     QgsLayoutExporter::ImageExportSettings settings;

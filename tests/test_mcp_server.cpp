@@ -53,6 +53,7 @@
 #include "dataset/dataset_types.h"
 #include "experiment/experiment_store.h"
 #include <QThread>
+#include <QScopeGuard>
 #include <QSemaphore>
 #include <QTimer>
 #include <gdal_priv.h>
@@ -3042,6 +3043,7 @@ TEST_CASE( "StdinReader treats clean EOF as end-of-input, not an overlong line",
     auto collect = []( const std::string &input ) {
         std::istringstream stream( input );
         std::streambuf *old = std::cin.rdbuf( stream.rdbuf() );
+        const auto restoreCin = qScopeGuard( [old] { std::cin.rdbuf( old ); } );
         QStringList lines;
         StdinReader reader;
         // DirectConnection: the lambda runs in the reader thread; the list is
@@ -3051,7 +3053,6 @@ TEST_CASE( "StdinReader treats clean EOF as end-of-input, not an overlong line",
                           Qt::DirectConnection );
         reader.start();
         REQUIRE( reader.wait( 15000 ) );
-        std::cin.rdbuf( old );
         return lines;
     };
 

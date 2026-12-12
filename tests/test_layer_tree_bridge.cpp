@@ -82,15 +82,17 @@ TEST_CASE("Bridge propagates layer visibility", "[bridge][visibility]") {
         QgsLayerTreeLayer *nodeLayer = root->findLayer(layer->id());
         REQUIRE(nodeLayer != nullptr);
 
-        // Toggle visibility off
+        // Toggle visibility off. The bridge queues its canvas refresh, so
+        // process events and then assert the canvas projection itself.
         nodeLayer->setItemVisibilityChecked(false);
-        // Bridge uses deferred updates, so we need to process events
         QApplication::processEvents();
-
-        // After bridge processes the change, canvas should update
-        // Note: bridge uses a timer, so we check the signal is connected
-        // by verifying the node's visibility state changed
         CHECK_FALSE(nodeLayer->isVisible());
+        CHECK(canvas.layers().isEmpty());
+
+        nodeLayer->setItemVisibilityChecked(true);
+        QApplication::processEvents();
+        CHECK(nodeLayer->isVisible());
+        CHECK(canvas.layers().size() == layersBefore.size());
     }
 
     // Cleanup
