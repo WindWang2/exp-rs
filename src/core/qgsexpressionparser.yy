@@ -145,7 +145,7 @@ void addParserLocation(YYLTYPE* yyloc, QgsExpressionNode *node)
 %type <namednode> named_node
 
 // debugging
-%error-verbose
+%define parse.error verbose
 
 //
 // operator precedence

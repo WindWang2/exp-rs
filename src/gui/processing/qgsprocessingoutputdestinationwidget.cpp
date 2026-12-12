@@ -1,3 +1,4 @@
+// ANTIGRAVITY: corrected the stale upstream source-file name in the banner below.
 /***************************************************************************
                              qgsprocessingoutputdestinationwidget.cpp
                              ------------------------------------
@@ -236,6 +237,7 @@ void QgsProcessingLayerOutputDestinationWidget::registerProcessingParametersGene
 void QgsProcessingLayerOutputDestinationWidget::addOpenAfterRunningOption()
 {
   Q_ASSERT( mOpenAfterRunningCheck == nullptr );
+  // ANTIGRAVITY: keep the narrow processing form compact while preserving the full action in the tooltip.
   mOpenAfterRunningCheck = new QCheckBox( tr( "Open output after run" ) );
   mOpenAfterRunningCheck->setToolTip( tr( "Open output file after running algorithm" ) );
   mOpenAfterRunningCheck->setChecked( !outputIsSkipped() );
@@ -627,6 +629,7 @@ void QgsProcessingLayerOutputDestinationWidget::appendToLayer()
 
 void QgsProcessingLayerOutputDestinationWidget::setAppendDestination( const QString &uri, const QgsFields &destFields )
 {
+  // ANTIGRAVITY: parameter, context, and algorithm backlinks are nullable when the panel is reused or torn down.
   if ( !mParameter || !mContext )
     return;
   const QgsProcessingAlgorithm *alg = mParameter->algorithm();
@@ -770,6 +773,7 @@ QString QgsProcessingLayerOutputDestinationWidget::mimeDataToPath( const QMimeDa
   for ( const QString &path : std::as_const( rawPaths ) )
   {
     QFileInfo file( path );
+    // ANTIGRAVITY: accept vector-tile outputs instead of repeating the vector destination check.
     if ( file.isFile() && ( mParameter->type() == QgsProcessingParameterFeatureSink::typeName() || mParameter->type() == QgsProcessingParameterVectorDestination::typeName() || mParameter->type() == QgsProcessingParameterRasterDestination::typeName() || mParameter->type() == QgsProcessingParameterVectorTileDestination::typeName() || mParameter->type() == QgsProcessingParameterFileDestination::typeName() || mParameter->type() == QgsProcessingParameterPointCloudDestination::typeName() ) )
     {
       // TODO - we should check to see if it's a valid extension for the parameter, but that's non-trivial

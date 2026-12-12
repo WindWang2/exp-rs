@@ -18,6 +18,7 @@
 
 #include "qgis_gui.h"
 #include "qgscoordinatereferencesystem.h"
+// ANTIGRAVITY: direct includes support the local layer-lifetime hardening hunks.
 #include "qgslayertree.h"
 #include "qgsmapcanvas.h"
 #include "qgsmapoverviewcanvas.h"
@@ -100,6 +101,7 @@ class GUI_EXPORT QgsLayerTreeMapCanvasBridge : public QObject
     void nodeVisibilityChanged();
     void nodeCustomPropertyChanged( QgsLayerTreeNode *node, const QString &key );
     void layersAdded( const QList<QgsMapLayer *> &layers );
+    // ANTIGRAVITY: prune doomed layers from the tree before their objects are destroyed.
     void layersWillBeRemoved( const QStringList &layerIds );
 
   private:
@@ -108,9 +110,10 @@ class GUI_EXPORT QgsLayerTreeMapCanvasBridge : public QObject
 
     void deferredSetCanvasLayers();
 
-    //! Drops the layer-tree nodes of the given (about to be removed) layer ids
+    //! ANTIGRAVITY: drops the layer-tree nodes of the given (about to be removed) layer ids
     void dropStaleLayerNodes( const QStringList &layerIds );
 
+    // ANTIGRAVITY: weak references avoid dangling tree/canvas pointers during teardown.
     QPointer<QgsLayerTree> mRoot;
     QPointer<QgsMapCanvas> mCanvas;
     QPointer<QgsMapOverviewCanvas> mOverviewCanvas;

@@ -605,6 +605,7 @@ void QgsMapToolCapture::cadCanvasPressEvent( QgsMapMouseEvent *e )
 
       // Update visualization
       mBezierMarker->updateFromData( *mBezierData );
+      // ANTIGRAVITY: keep the extra snap layer synchronized after adding a Bézier anchor.
       updateExtraSnapLayer();
 
       startCapturing();
@@ -688,6 +689,7 @@ void QgsMapToolCapture::cadCanvasMoveEvent( QgsMapMouseEvent *e )
       }
       else if ( mBezierMoveAnchorIndex >= 0 )
       {
+        // ANTIGRAVITY: moving an existing Bézier anchor updates the anchor itself, not its handles.
         mBezierData->moveAnchor( mBezierMoveAnchorIndex, mapPoint );
       }
 
@@ -1162,6 +1164,7 @@ void QgsMapToolCapture::undo( bool isAutoRepeat )
     mBezierData->deleteAnchor( mBezierData->anchorCount() - 1 );
     if ( mBezierMarker )
       mBezierMarker->updateFromData( *mBezierData );
+    // ANTIGRAVITY: undoing a Bézier anchor must also remove its extra snap candidates.
     updateExtraSnapLayer();
     // Reset drag state
     mBezierDragging = false;
@@ -1174,7 +1177,8 @@ void QgsMapToolCapture::undo( bool isAutoRepeat )
 
   if ( mTempRubberBand )
   {
-    // Handle NURBS ControlPoints mode: remove last control point
+    // ANTIGRAVITY: handle every NURBS control-points type in one undo path; the type family
+    // is wider than the single NurbsCurve enum and the duplicate downstream branch is removed.
     // This must be checked before the standard size() check since NURBS ControlPoints
     // doesn't use mCaptureCurve during capture
     if ( QgsWkbTypes::isNurbsType( mTempRubberBand->stringType() ) && mTempRubberBand->pointsCount() > 1 )
@@ -1202,6 +1206,7 @@ void QgsMapToolCapture::undo( bool isAutoRepeat )
       return;
     }
 
+    // ANTIGRAVITY: the duplicate downstream NURBS undo branch is intentionally removed here.
     QgsVertexId vertexToRemove;
     vertexToRemove.part = 0;
     vertexToRemove.ring = 0;
@@ -1554,6 +1559,7 @@ void QgsMapToolCapture::setPoints( const QVector<QgsPointXY> &pointList )
   mCaptureCurve.addCurve( line );
   updateExtraSnapLayer();
   mSnappingMatches.clear();
+  // ANTIGRAVITY: QgsLineString exposes point count through numPoints(), not length().
   for ( int i = 0; i < line->numPoints(); ++i )
     mSnappingMatches.append( QgsPointLocator::Match() );
   resetRubberBand();
@@ -1566,6 +1572,7 @@ void QgsMapToolCapture::setPoints( const QgsPointSequence &pointList )
   mCaptureCurve.addCurve( line );
   updateExtraSnapLayer();
   mSnappingMatches.clear();
+  // ANTIGRAVITY: QgsLineString exposes point count through numPoints(), not length().
   for ( int i = 0; i < line->numPoints(); ++i )
     mSnappingMatches.append( QgsPointLocator::Match() );
   resetRubberBand();
@@ -2007,7 +2014,7 @@ void QgsMapToolCapture::cadCanvasReleaseEvent( QgsMapMouseEvent *e )
 
         if ( mCurrentCaptureTechnique == Qgis::CaptureTechnique::NurbsCurve )
         {
-          // Minimum 4 control points required for degree 3 NURBS
+          // ANTIGRAVITY: minimum 4 control points required for degree 3 NURBS in either closed or open mode
           if ( ( mode() == CaptureLine || mode() == CapturePolygon ) && nurbsControlPoints.count() < 4 )
           {
             stopCapturing();

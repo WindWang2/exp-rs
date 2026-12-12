@@ -228,7 +228,7 @@ bool QgsRasterAttributeTableWidget::setEditable( bool editable, bool allowCancel
   if ( retVal )
   {
     mEditable = editable;
-    // No attribute table was available (mModel never created).
+    // ANTIGRAVITY: no attribute table may have been available, leaving mModel uncreated.
     if ( mModel )
       mModel->setEditable( editable );
   }
@@ -257,6 +257,7 @@ void QgsRasterAttributeTableWidget::saveChanges()
 
       if ( newPath.isEmpty() && !nativeRatSupported )
       {
+        // ANTIGRAVITY: saving a new sidecar requires a save dialog, not upstream's open dialog.
         newPath = QFileDialog::getSaveFileName(
           nullptr,
           tr( "Save Raster Attribute Table (band %1) To File" ).arg( mCurrentBand ),
@@ -279,6 +280,7 @@ void QgsRasterAttributeTableWidget::saveChanges()
       // Save to file
       if ( !saveToNative && !newPath.isEmpty() )
       {
+        // ANTIGRAVITY: write to the user-selected path instead of discarding it for the old path.
         writeSuccess = attributeTable->writeToFile( newPath, &errorMessage );
       }
       else if ( saveToNative )

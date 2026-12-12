@@ -262,6 +262,7 @@ void QgsPointCloudLayerSaveAsDialog::accept()
       else
       {
         // should not reach here, layer does not exist and cannot add new layer
+        // ANTIGRAVITY: use an explicit Yes/No overwrite choice; the upstream NoButton test never confirmed overwrite.
         if ( QMessageBox::question( this, tr( "Save Point Cloud Layer As" ), tr( "The file already exists. Do you want to overwrite it?" ), QMessageBox::Yes | QMessageBox::No, QMessageBox::No ) != QMessageBox::Yes )
         {
           return;
@@ -270,6 +271,7 @@ void QgsPointCloudLayerSaveAsDialog::accept()
       }
     }
   }
+  // ANTIGRAVITY: multi-layer overwrite loss warning applies even after the single-file overwrite branch.
   if ( mActionOnExistingFile == QgsVectorFileWriter::CreateOrOverwriteFile && QFile::exists( filename() ) )
   {
     const QList<QgsProviderSublayerDetails> sublayers = QgsProviderRegistry::instance()->querySublayers( filename() );
@@ -479,6 +481,7 @@ void QgsPointCloudLayerSaveAsDialog::setAddToCanvas( bool enabled )
 
 void QgsPointCloudLayerSaveAsDialog::setMapCanvas( QgsMapCanvas *canvas )
 {
+  // ANTIGRAVITY: copy the current extent immediately instead of retaining a dangling raw canvas pointer.
   mExtentGroupBox->setCurrentExtent( canvas->mapSettings().visibleExtent(), canvas->mapSettings().destinationCrs() );
 }
 
@@ -547,6 +550,7 @@ void QgsPointCloudLayerSaveAsDialog::mSelectAllAttributes_clicked()
 
 void QgsPointCloudLayerSaveAsDialog::mDeselectAllAttributes_clicked()
 {
+  // ANTIGRAVITY: upstream's redundant nested block is intentionally flattened.
   for ( int i = 0; i < mAttributeTable->rowCount(); i++ )
   {
     mAttributeTable->item( i, 0 )->setCheckState( Qt::Unchecked );

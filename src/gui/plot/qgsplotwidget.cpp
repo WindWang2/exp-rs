@@ -103,6 +103,7 @@ QgsBarChartPlotWidget::QgsBarChartPlotWidget( QWidget *parent )
 {
   setupUi( this );
 
+  // ANTIGRAVITY: initialize local chart numeric formats from the application plot defaults.
   mXAxisNumericFormat.reset( QgsPlotDefaultSettings::axisLabelNumericFormat() );
   mYAxisNumericFormat.reset( QgsPlotDefaultSettings::axisLabelNumericFormat() );
 
@@ -1087,6 +1088,7 @@ QgsPieChartPlotWidget::QgsPieChartPlotWidget( QWidget *parent )
 {
   setupUi( this );
 
+  // ANTIGRAVITY: initialize the pie-chart numeric format from the application plot defaults.
   mNumericFormat.reset( QgsPlotDefaultSettings::pieChartNumericFormat() );
 
   setPanelTitle( tr( "Pie Chart Plot Properties" ) );
@@ -1242,6 +1244,7 @@ void QgsPieChartPlotWidget::setPlot( QgsPlot *plot )
     QgsSymbolButton *symbolButton = new QgsSymbolButton( this );
     symbolButton->setSymbolType( Qgis::SymbolType::Fill );
     symbolButton->setShowNull( true );
+    // ANTIGRAVITY: sparse plot symbol arrays can contain null entries even when the row index is in range.
     symbolButton->setSymbol( i < chartPlot->fillSymbolCount() && chartPlot->fillSymbolAt( i ) ? chartPlot->fillSymbolAt( i )->clone() : nullptr );
     symbolButton->registerExpressionContextGenerator( this );
     connect( symbolButton, &QgsSymbolButton::changed, this, [this] {
@@ -1254,6 +1257,7 @@ void QgsPieChartPlotWidget::setPlot( QgsPlot *plot )
     // Color ramp
     QgsColorRampButton *colorRampButton = new QgsColorRampButton( this );
     colorRampButton->setShowNull( true );
+    // ANTIGRAVITY: sparse plot color-ramp arrays can contain null entries even when the row index is in range.
     colorRampButton->setColorRamp( i < chartPlot->colorRampCount() && chartPlot->colorRampAt( i ) ? chartPlot->colorRampAt( i )->clone() : nullptr );
     connect( colorRampButton, &QgsColorRampButton::colorRampChanged, this, [this] {
       if ( mBlockChanges )
@@ -1299,6 +1303,7 @@ QgsPlot *QgsPieChartPlotWidget::createPlot()
     QgsColorRampButton *colorRampButton = dynamic_cast<QgsColorRampButton *>( mSymbolsList->cellWidget( i, 2 ) );
     if ( colorRampButton )
     {
+      // ANTIGRAVITY: a null color ramp button state is valid and must not be dereferenced.
       const QgsColorRamp *ramp = colorRampButton->colorRamp();
       chartPlot->setColorRampAt( i, ramp ? ramp->clone() : nullptr );
     }

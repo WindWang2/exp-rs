@@ -163,6 +163,7 @@ void QgsLayoutRuler::paintEvent( QPaintEvent *event )
       const double startY = t.map( QPointF( 0, 0 ) ).y();      //start position in mm (total including space between pages)
       const double endY = t.map( QPointF( 0, height() ) ).y(); //stop position in mm (total including space between pages)
 
+      // ANTIGRAVITY: pageCollection() and its pages are nullable during layout teardown.
       if ( !layout->pageCollection() || layout->pageCollection()->pageCount() == 0 )
       {
         break;
@@ -182,6 +183,7 @@ void QgsLayoutRuler::paintEvent( QPaintEvent *event )
         }
         endPage = page;
 
+        // ANTIGRAVITY: a sparse/partially destroyed page collection can return null pages.
         QgsLayoutItemPage *pageItem = layout->pageCollection()->page( page );
         if ( !pageItem )
           break;
@@ -234,6 +236,7 @@ void QgsLayoutRuler::paintEvent( QPaintEvent *event )
         if ( i < endPage )
         {
           //not the last page
+          // ANTIGRAVITY: tolerate a null page instead of dereferencing it while measuring.
           QgsLayoutItemPage *pageItem = layout->pageCollection()->page( i );
           const double pageHeight = pageItem ? pageItem->rect().height() : 0.0;
           nextPageStartPos = currentPageY + pageHeight + layout->pageCollection()->spaceBetweenPages();
@@ -747,6 +750,7 @@ void QgsLayoutRuler::mouseReleaseEvent( QMouseEvent *event )
       const QPointF layoutPoint = convertLocalPointToLayout( event->pos() );
 
       // delete guide if it ends outside of page
+      // ANTIGRAVITY: a guide without a page is already outside the valid drop target.
       QgsLayoutItemPage *page = mDraggingGuide->page();
       bool deleteGuide = !page;
       if ( page )

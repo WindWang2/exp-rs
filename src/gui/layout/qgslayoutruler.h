@@ -119,6 +119,7 @@ class GUI_EXPORT QgsLayoutRuler : public QWidget
     int mMinSpacingVerticalLabels;
 
     int mDragGuideTolerance = 0;
+    // ANTIGRAVITY: guides can be destroyed while a drag is in progress, so the drag pointer is weak.
     QPointer<QgsLayoutGuide> mDraggingGuide;
     double mDraggingGuideOldPosition = 0.0;
     QgsLayoutGuide *mHoverGuide = nullptr;

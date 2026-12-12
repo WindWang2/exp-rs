@@ -58,6 +58,7 @@ QgsProcessingMapLayerComboBox::QgsProcessingMapLayerComboBox( const QgsProcessin
   layout->setSpacing( 6 );
 
   mCombo = new QgsMapLayerComboBox();
+  // ANTIGRAVITY: keep long layer names usable by letting the combo elide and expand horizontally.
   mCombo->setSizeAdjustPolicy( QComboBox::AdjustToMinimumContentsLengthWithIcon );
   mCombo->setMinimumContentsLength( 10 );
   mCombo->setSizePolicy( QSizePolicy::Expanding, QSizePolicy::Fixed );

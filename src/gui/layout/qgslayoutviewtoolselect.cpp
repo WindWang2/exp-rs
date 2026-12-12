@@ -38,6 +38,7 @@ QgsLayoutViewToolSelect::QgsLayoutViewToolSelect( QgsLayoutView *view )
   mRubberBand->setBrush( QBrush( QColor( 224, 178, 76, 63 ) ) );
   mRubberBand->setPen( QPen( QBrush( QColor( 254, 58, 29, 100 ) ), 0, Qt::DotLine ) );
 
+  // ANTIGRAVITY: track later layout replacement and initialize handles for an already assigned layout.
   connect( view, &QgsLayoutView::layoutSet, this, &QgsLayoutViewToolSelect::setLayout );
   if ( view && view->currentLayout() )
   {
@@ -58,6 +59,7 @@ QgsLayoutViewToolSelect::~QgsLayoutViewToolSelect()
 
 void QgsLayoutViewToolSelect::layoutPressEvent( QgsLayoutViewMouseEvent *event )
 {
+  // ANTIGRAVITY: mouse handles are nullable while layouts are switched or torn down.
   if ( mMouseHandles && mMouseHandles->shouldBlockEvent( event ) )
   {
     //swallow clicks while dragging/resizing items
@@ -169,6 +171,7 @@ void QgsLayoutViewToolSelect::layoutPressEvent( QgsLayoutViewMouseEvent *event )
     // Due to the selection tolerance, items can be selected while the mouse is not over them,
     // so we cannot just forward the mouse press event by calling event->ignore().
     // We call startMove to simulate a mouse press event on the handles
+    // ANTIGRAVITY: the handles may already be gone after the click that selected the item.
     if ( mMouseHandles )
       mMouseHandles->startMove( view()->mapToScene( event->pos() ) );
 
@@ -178,14 +181,17 @@ void QgsLayoutViewToolSelect::layoutPressEvent( QgsLayoutViewMouseEvent *event )
 
 void QgsLayoutViewToolSelect::layoutMoveEvent( QgsLayoutViewMouseEvent *event )
 {
+  // ANTIGRAVITY: layout() and mouse handles can be null during layout replacement.
   if ( mIsSelecting )
   {
     mRubberBand->update( event->layoutPoint(), Qt::KeyboardModifiers() );
   }
   else
   {
+    // ANTIGRAVITY: a replaced layout can leave no handles for hover cursor updates.
     if ( !mMouseHandles || ( !mMouseHandles->isDragging() && !mMouseHandles->isResizing() ) )
     {
+      // ANTIGRAVITY: the layout itself can already be null during replacement.
       if ( layout() && layout()->layoutItemAt( event->layoutPoint(), true, searchToleranceInLayoutUnits() ) )
       {
         view()->viewport()->setCursor( Qt::SizeAllCursor );
@@ -201,6 +207,7 @@ void QgsLayoutViewToolSelect::layoutMoveEvent( QgsLayoutViewMouseEvent *event )
 
 void QgsLayoutViewToolSelect::layoutReleaseEvent( QgsLayoutViewMouseEvent *event )
 {
+  // ANTIGRAVITY: every layout()/mMouseHandles use in this release path is guarded for teardown.
   if ( event->button() != Qt::LeftButton && mMouseHandles && mMouseHandles->shouldBlockEvent( event ) )
   {
     //swallow clicks while dragging/resizing items
@@ -233,6 +240,7 @@ void QgsLayoutViewToolSelect::layoutReleaseEvent( QgsLayoutViewMouseEvent *event
   else
   {
     //not adding to or removing from selection, so clear current selection
+    // ANTIGRAVITY: deselect only while the replacement-sensitive layout object still exists.
     if ( layout() )
       whileBlocking( layout() )->deselectAll();
   }
@@ -250,6 +258,7 @@ void QgsLayoutViewToolSelect::layoutReleaseEvent( QgsLayoutViewMouseEvent *event
   if ( wasClick )
   {
     const double tolerance = searchToleranceInLayoutUnits();
+    // ANTIGRAVITY: click hit-testing is skipped when layout replacement has cleared the layout.
     if ( layout() )
       itemList = layout()->items( QRectF( rect.center().x() - tolerance, rect.center().y() - tolerance, 2 * tolerance, 2 * tolerance ), selectionMode );
   }
@@ -287,6 +296,7 @@ void QgsLayoutViewToolSelect::layoutReleaseEvent( QgsLayoutViewMouseEvent *event
 
 
   //update item panel
+  // ANTIGRAVITY: a null layout has an empty selection rather than a dereference.
   const QList<QgsLayoutItem *> selectedItemList = layout() ? layout()->selectedLayoutItems() : QList<QgsLayoutItem *>();
   if ( !selectedItemList.isEmpty() )
   {
@@ -306,6 +316,7 @@ void QgsLayoutViewToolSelect::layoutReleaseEvent( QgsLayoutViewMouseEvent *event
 
 void QgsLayoutViewToolSelect::wheelEvent( QWheelEvent *event )
 {
+  // ANTIGRAVITY: mouse handles are nullable during layout teardown.
   if ( mMouseHandles && mMouseHandles->shouldBlockEvent( event ) )
   {
     //ignore wheel events while dragging/resizing items
@@ -319,6 +330,7 @@ void QgsLayoutViewToolSelect::wheelEvent( QWheelEvent *event )
 
 void QgsLayoutViewToolSelect::keyPressEvent( QKeyEvent *event )
 {
+  // ANTIGRAVITY: mouse handles are nullable during layout teardown.
   if ( mMouseHandles && ( mMouseHandles->isDragging() || mMouseHandles->isResizing() ) )
   {
     return;
@@ -347,7 +359,7 @@ QgsLayoutMouseHandles *QgsLayoutViewToolSelect::mouseHandles()
 
 void QgsLayoutViewToolSelect::setLayout( QgsLayout *layout )
 {
-  // existing handles are owned by previous layout
+  // ANTIGRAVITY: existing handles are owned by previous layout and must not be reused.
   if ( mMouseHandles )
   {
     mMouseHandles->deleteLater();
@@ -363,7 +375,6 @@ void QgsLayoutViewToolSelect::setLayout( QgsLayout *layout )
   mMouseHandles->setZValue( QgsLayout::ZMouseHandles );
   layout->addItem( mMouseHandles );
 }
-
 double QgsLayoutViewToolSelect::searchToleranceInLayoutUnits()
 {
   const double pixelsPerMm = view()->physicalDpiX() / 25.4;

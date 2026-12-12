@@ -17,6 +17,7 @@
 
 #include "qgsgui.h"
 #include "qgslayertree.h"
+// ANTIGRAVITY: stale layer-node removal needs the concrete group API.
 #include "qgslayertreegroup.h"
 #include "qgslayertreeutils.h"
 #include "qgsmapcanvas.h"
@@ -28,6 +29,7 @@
 #include "qgssettingsregistrycore.h"
 #include "qgsvectorlayer.h"
 
+// ANTIGRAVITY: local lifetime hardening uses weak pointers and layer-id sets.
 #include <QPointer>
 #include <QSet>
 #include <QString>
@@ -48,7 +50,7 @@ QgsLayerTreeMapCanvasBridge::QgsLayerTreeMapCanvasBridge( QgsLayerTree *root, Qg
 
   connect( QgsProject::instance(), &QgsProject::layersAdded, this, &QgsLayerTreeMapCanvasBridge::layersAdded );
 
-  // The project (its layer store) destroys removed layers but never touches
+  // ANTIGRAVITY: the project (its layer store) destroys removed layers but never touches
   // the layer tree: a node left behind keeps serving the dead layer's id and
   // the canvas keeps the ghost layer. Drop the nodes and refresh the canvas
   // here, before the layer objects are destroyed (id-based overload only —
@@ -61,6 +63,7 @@ QgsLayerTreeMapCanvasBridge::QgsLayerTreeMapCanvasBridge( QgsLayerTree *root, Qg
 
 void QgsLayerTreeMapCanvasBridge::setCanvasLayers()
 {
+  // ANTIGRAVITY: the root/canvas members are weak references and can expire during teardown.
   if ( !mRoot || !mCanvas )
     return;
 
@@ -72,6 +75,7 @@ void QgsLayerTreeMapCanvasBridge::setCanvasLayers()
     for ( const QgsMapLayer *layer : customOrderLayers )
     {
       QgsLayerTreeLayer *nodeLayer = mRoot->findLayer( layer->id() );
+      // ANTIGRAVITY: stale custom-order entries can leave nodes whose layer was already removed.
       if ( nodeLayer && nodeLayer->layer() )
       {
         if ( !nodeLayer->layer()->isSpatial() )
@@ -217,7 +221,7 @@ void QgsLayerTreeMapCanvasBridge::layersAdded( const QList<QgsMapLayer *> &layer
   {
     if ( l )
     {
-      // Capture the layer through a QPointer and read the canvas through the
+      // ANTIGRAVITY: capture the layer through a QPointer and read the canvas through the
       // QPointer member: the connection is torn down when either sender or
       // receiver dies, but never keep dereferencing raw pointers captured
       // from a signal that may outlive its objects.
@@ -236,6 +240,7 @@ void QgsLayerTreeMapCanvasBridge::layersAdded( const QList<QgsMapLayer *> &layer
   }
 }
 
+// ANTIGRAVITY: remove stale layer-tree nodes synchronously before project-owned layer destruction.
 void QgsLayerTreeMapCanvasBridge::layersWillBeRemoved( const QStringList &layerIds )
 {
   dropStaleLayerNodes( layerIds );
@@ -246,6 +251,7 @@ void QgsLayerTreeMapCanvasBridge::layersWillBeRemoved( const QStringList &layerI
   setCanvasLayers();
 }
 
+// ANTIGRAVITY: prune tree nodes by id because the layer objects are already being destroyed.
 void QgsLayerTreeMapCanvasBridge::dropStaleLayerNodes( const QStringList &layerIds )
 {
   if ( !mRoot || layerIds.isEmpty() )
