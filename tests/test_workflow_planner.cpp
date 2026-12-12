@@ -379,12 +379,23 @@ TEST_CASE( "compileWorkflow is deterministic: byte-identical documents",
   const Json::Value ir = ndviIr();
   CompileWorkflowRequest a = requestFor( ir );
   CompileWorkflowRequest b = requestFor( ir );
-  HarnessError error;
-  const Json::Value first = compileWorkflow( a, error ).analysis.toJson();
-  const Json::Value second = compileWorkflow( b, error ).analysis.toJson();
+  HarnessError errorA;
+  HarnessError errorB;
+  const CompiledWorkflow firstCompiled = compileWorkflow( a, errorA );
+  const CompiledWorkflow secondCompiled = compileWorkflow( b, errorB );
+  REQUIRE( errorA.code.empty() );
+  REQUIRE( errorB.code.empty() );
+  REQUIRE( firstCompiled.workflowJson.size() > 0 );
+  REQUIRE( secondCompiled.workflowJson.size() > 0 );
+
   Json::StreamWriterBuilder builder;
   builder["indentation"] = "";
-  CHECK( Json::writeString( builder, first ) == Json::writeString( builder, second ) );
+  const Json::Value firstAnalysis = firstCompiled.analysis.toJson();
+  const Json::Value secondAnalysis = secondCompiled.analysis.toJson();
+  CHECK( Json::writeString( builder, firstAnalysis ) == Json::writeString( builder, secondAnalysis ) );
+  CHECK( firstCompiled.workflowJson == secondCompiled.workflowJson );
+  CHECK( Json::writeString( builder, agentPlanToDocument( firstCompiled.plan ) )
+         == Json::writeString( builder, agentPlanToDocument( secondCompiled.plan ) ) );
 }
 
 TEST_CASE( "Compile refuses requests without an IR or recipe (typed)", "[workflow_planner]" )

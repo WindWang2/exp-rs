@@ -193,6 +193,20 @@ TEST_CASE( "A registered XYZ asset dedups by template + options and is queryable
   CHECK( duplicate.assetId == registered.assetId );
   CHECK( duplicate.reusedExisting );
 
+  // Options participate in the identity too: the same URL template under a
+  // different zoom range is another asset, while restoring the original
+  // options hits the first registration again.
+  SourceDescriptor sameUrlDifferentOptions = first;
+  sameUrlDifferentOptions.dataOptions.insert( QStringLiteral( "zMax" ), QStringLiteral( "11" ) );
+  const auto differentOptions = manager->registerSource( { sameUrlDifferentOptions } );
+  CHECK_FALSE( differentOptions.assetId.isNull() );
+  CHECK_FALSE( differentOptions.assetId == registered.assetId );
+  CHECK_FALSE( differentOptions.reusedExisting );
+
+  const auto originalAgain = manager->registerSource( { first } );
+  CHECK( originalAgain.assetId == registered.assetId );
+  CHECK( originalAgain.reusedExisting );
+
   // A different template is a distinct asset.
   const SourceDescriptor other = xyzDescriptor(
     QStringLiteral( "https://other.example.com/{z}/{x}/{y}.png" ) );

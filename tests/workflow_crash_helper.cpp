@@ -45,10 +45,13 @@
 
 #include <json/json.h>
 
+#include <cerrno>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <thread>
 
@@ -124,8 +127,12 @@ void writeRealOutput( const QString &outDir, const std::string &prefix, int step
 {
     const QString path = outDir + QStringLiteral( "/%1_step%2.tif" ).arg( prefix.c_str() ).arg( step );
     QFile f( path );
-    f.open( QIODevice::WriteOnly | QIODevice::Truncate );
-    f.write( QStringLiteral( "bytes-of-%1-step%2\n" ).arg( prefix.c_str() ).arg( step ).toUtf8() );
+    if ( !f.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
+        throw std::runtime_error( "crash helper failed to open step output: " + path.toStdString() );
+    const QByteArray bytes =
+        QStringLiteral( "bytes-of-%1-step%2\n" ).arg( prefix.c_str() ).arg( step ).toUtf8();
+    if ( f.write( bytes ) != static_cast<qint64>( bytes.size() ) )
+        throw std::runtime_error( "crash helper short-wrote step output: " + path.toStdString() );
     f.close();
 }
 
@@ -245,17 +252,21 @@ WorkflowDefinition chainDefinition( const QString &dir, const QString &outDir,
         sicnu::jobs::JobEngine::instance().registerExecutor(
             step.operatorId, [dir, outDir, prefix, stepNo, effective](
                                  const sicnu::jobs::JobRequest &, sicnu::operators::RSOperatorContext &ctx ) {
+                // The exit-mode injection point is "output written, journal
+                // commit not yet folded". Publish the running barrier only
+                // after the bytes exist so the parent's kill/output assertion
+                // cannot race the write.
+                if ( effective == StepMode::Complete || effective == StepMode::Exit )
+                    writeRealOutput( outDir, prefix, stepNo );
                 barrier( dir, "step" + std::to_string( stepNo ) + "_running" );
                 switch ( effective )
                 {
                     case StepMode::Complete:
-                        writeRealOutput( outDir, prefix, stepNo );
                         return makeOutputPayload( outDir, prefix, stepNo );
                     case StepMode::Block:
                         spinForever(); // killed by the parent test
                         break;
                     case StepMode::Exit:
-                        writeRealOutput( outDir, prefix, stepNo );
                         if ( stepNo > 1 )
                             waitCommitted( dir, "step" + std::to_string( stepNo - 1 ), 10000 );
                         std::fflush( stdout );
@@ -361,6 +372,11 @@ int holdLockMode( const QString &dir, const std::string &runId )
     QString heldByPid;
     if ( lock.tryAcquire( &heldByPid ) != WorkflowRunLock::TryResult::Acquired )
         return 3;
+    // This mode has no pipeline id, but it still honours the stdout RUN
+    // contract so the injector never burns its pipeline-mode RUN-line grace
+    // period waiting for output that would otherwise never arrive.
+    std::printf( "RUN %s -1\n", runId.c_str() );
+    std::fflush( stdout );
     barrier( dir, "locked" );
     spinForever(); // kernel holds the flock until SIGKILL lands
     return 0;
@@ -383,11 +399,49 @@ int tornSaveMode( const QString &dir, const std::string &runId, const std::strin
     QFile tmp( tmpPath );
     if ( !tmp.open( QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text ) )
         return 3;
-    tmp.write( text.data(), static_cast<qint64>( text.size() ) ); // partial, no rename, no fsync
+    // partial checkpoint bytes, no rename, no fsync — but a short write is
+    // helper breakage, not the staged-crash contract, so fail explicitly
+    if ( tmp.write( text.data(), static_cast<qint64>( text.size() ) )
+         != static_cast<qint64>( text.size() ) )
+    {
+        tmp.close();
+        return 4;
+    }
     tmp.close();
     barrier( dir, "staged" );
     spinForever(); // killed BEFORE the rename that would commit it
     return 0;
+}
+
+/// Parses the positive 1-based hold point and positive total-step count used
+/// by every pipeline mode. std::atoi would silently map malformed input to
+/// zero, producing a valid-looking invocation with the wrong death window.
+bool parseStepWindowArgs( const char *holdText, const char *totalText,
+                          int &totalSteps, int &holdPoint )
+{
+    const auto parsePositiveInt = []( const char *text, int &value ) {
+        if ( text == nullptr || *text == '\0' )
+            return false;
+        char *end = nullptr;
+        errno = 0;
+        const long parsed = std::strtol( text, &end, 10 );
+        if ( errno != 0 || end == text || *end != '\0' || parsed < 1
+             || parsed > std::numeric_limits<int>::max() )
+            return false;
+        value = static_cast<int>( parsed );
+        return true;
+    };
+    if ( !parsePositiveInt( totalText, totalSteps )
+         || !parsePositiveInt( holdText, holdPoint )
+         || holdPoint > totalSteps )
+    {
+        std::fprintf( stderr,
+                      "HELPER: invalid step window hold='%s' total='%s'\n",
+                      holdText ? holdText : "", totalText ? totalText : "" );
+        std::fflush( stderr );
+        return false;
+    }
+    return true;
 }
 
 } // namespace
@@ -408,17 +462,21 @@ int main( int argc, char **argv )
         return holdLockMode( argv[2], argv[3] );
     if ( mode == "torn-save" && argc == 5 )
         return tornSaveMode( argv[2], argv[3], argv[4] );
+    const auto runMode = [&]( StepMode stepMode, bool cancelAfterBarrier ) {
+        int totalSteps = 0;
+        int holdPoint = 0;
+        if ( !parseStepWindowArgs( argv[5], argv[6], totalSteps, holdPoint ) )
+            return 2;
+        return runPipelineMode( argv[2], argv[3], argv[4], totalSteps,
+                                stepMode, holdPoint, cancelAfterBarrier );
+    };
     if ( mode == "run-block-at" && argc == 7 )
-        return runPipelineMode( argv[2], argv[3], argv[4], std::atoi( argv[6] ),
-                                StepMode::Block, std::atoi( argv[5] ), false );
+        return runMode( StepMode::Block, false );
     if ( mode == "run-exit-at" && argc == 7 )
-        return runPipelineMode( argv[2], argv[3], argv[4], std::atoi( argv[6] ),
-                                StepMode::Exit, std::atoi( argv[5] ), false );
+        return runMode( StepMode::Exit, false );
     if ( mode == "cancel-mid" && argc == 7 )
-        return runPipelineMode( argv[2], argv[3], argv[4], std::atoi( argv[6] ),
-                                StepMode::Cancellable, std::atoi( argv[5] ), false );
+        return runMode( StepMode::Cancellable, false );
     if ( mode == "cancel-done" && argc == 7 )
-        return runPipelineMode( argv[2], argv[3], argv[4], std::atoi( argv[6] ),
-                                StepMode::Cancellable, std::atoi( argv[5] ), true );
+        return runMode( StepMode::Cancellable, true );
     return 2;
 }

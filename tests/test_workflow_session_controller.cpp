@@ -33,7 +33,17 @@ void ensureApp()
 struct TaskCenterGuard
 {
     TaskCenterGuard() { sicnu::TaskCenter::instance().shutdownForTests(); }
-    ~TaskCenterGuard() { sicnu::TaskCenter::instance().shutdownForTests(); }
+    ~TaskCenterGuard()
+    {
+        sicnu::TaskCenter::instance().shutdownForTests();
+        sicnu::TaskCenter::instance().resetResourceProfileLimits();
+    }
+
+    void holdDispatch()
+    {
+        sicnu::TaskCenter::instance().setRssSampler( [] { return 2u; } );
+        sicnu::TaskCenter::instance().setMemoryLimitMb( 1 );
+    }
 };
 } // namespace
 
@@ -69,6 +79,7 @@ TEST_CASE( "WorkflowSessionController cancelActiveRun cancels in-flight pipeline
 {
     ensureApp();
     TaskCenterGuard taskGuard;
+    taskGuard.holdDispatch();
   WorkflowSessionController controller;
   // Heap-owned, but never manually deleted: a stack QWidget outliving Catch2's
   // teardown of the lazily constructed QApplication segfaults at exit, while a
@@ -98,6 +109,22 @@ TEST_CASE( "WorkflowSessionController cancelActiveRun cancels in-flight pipeline
   // files); the terminal callback owns the reset.
   CHECK( controller.activePipelineId() == pipelineBefore );
   CHECK( controller.pendingTaskId() == taskBefore );
+
+  // The cancellation request must reach TaskCenter, not just flip the
+  // controller's local flag. Dispatch is memory-held, so the queued pipeline
+  // tasks have no job ids and cancelTask moves them synchronously to Canceled.
+  if ( pipelineBefore >= 0 )
+  {
+      const sicnu::PipelineExecutionInfo cancelled =
+          sicnu::TaskCenter::instance().getPipelineInfo( pipelineBefore );
+      REQUIRE( cancelled.pipelineId == pipelineBefore );
+      REQUIRE_FALSE( cancelled.stepStatuses.isEmpty() );
+      bool sawCancellation = false;
+      for ( const sicnu::TaskStatus status : cancelled.stepStatuses )
+          sawCancellation |= status == sicnu::TaskStatus::Canceled
+                             || status == sicnu::TaskStatus::Cancelling;
+      REQUIRE( sawCancellation );
+  }
 
   // Safe idempotent cancel
   controller.cancelActiveRun();

@@ -14,10 +14,12 @@
 #include <QTimer>
 #include <QTemporaryDir>
 #include <QThread>
+#include <QVector>
 
 #include <atomic>
 #include <chrono>
 #include <future>
+#include <optional>
 #include <thread>
 #include <algorithm>
 #include <vector>
@@ -43,6 +45,50 @@ using sicnu::data::RegisterResult;
 using sicnu::data::SourceDescriptor;
 
 namespace {
+
+/// Connects to a finished(report) signal before the worker is started, then
+/// runs one bounded Qt event-loop wait. wait() reports whether the signal —
+/// not merely the timeout — fired, so a hung worker fails instead of falling
+/// through with default payloads.
+template <typename Owner, typename Report>
+class FinishedReportWaiter
+{
+  public:
+    using Signal = void ( Owner::* )( const Report & );
+
+    FinishedReportWaiter( Owner *owner, Signal signal, Report *reportOut )
+        : m_reportOut( reportOut )
+    {
+        QObject::connect( owner, signal, &m_loop,
+                          [this]( const Report &report ) {
+                              if ( m_reportOut )
+                                  *m_reportOut = report;
+                              m_fired = true;
+                              m_loop.quit();
+                          } );
+    }
+
+    bool wait( int timeoutMs = 30000 )
+    {
+        if ( m_fired )
+            return true;
+        QTimer timeout;
+        timeout.setSingleShot( true );
+        bool timedOut = false;
+        QObject::connect( &timeout, &QTimer::timeout, &m_loop, [&]() {
+            timedOut = true;
+            m_loop.quit();
+        } );
+        timeout.start( timeoutMs );
+        m_loop.exec();
+        return m_fired && !timedOut;
+    }
+
+  private:
+    Report *m_reportOut = nullptr;
+    QEventLoop m_loop;
+    bool m_fired = false;
+};
 
 QCoreApplication &testApp()
 {
@@ -300,26 +346,69 @@ TEST_CASE( "MetadataPipeline verifies incrementally and is cancellable", "[works
     config.refreshStructure = true;
     config.recomputeFingerprints = true;
 
-    QEventLoop loop;
-    QObject::connect( &fx.pipeline, &MetadataPipeline::finished, &loop, &QEventLoop::quit );
-    QTimer::singleShot( 30000, &loop, &QEventLoop::quit );
+    MetadataPipeline::Summary firstSummary;
+    FinishedReportWaiter<MetadataPipeline, MetadataPipeline::Summary> firstWait(
+        &fx.pipeline, &MetadataPipeline::finished, &firstSummary );
     REQUIRE( fx.pipeline.start( config ) );
-    loop.exec();
+    const bool firstFinished = firstWait.wait();
+    if ( !firstFinished )
+        fx.pipeline.cancel();
+    REQUIRE( firstFinished );
     REQUIRE_FALSE( fx.pipeline.isRunning() );
+    REQUIRE( firstSummary.scanned == 5 );
+    REQUIRE( firstSummary.verified == 5 );
+    REQUIRE( firstSummary.enriched == 5 );
+    REQUIRE( firstSummary.failed == 0 );
+    REQUIRE_FALSE( firstSummary.cancelled );
 
-    // Fingerprints recorded -> incremental pass skips everything.
-    REQUIRE( fx.service.store().assetById( fx.service.store().allAssets( 1 ).first().assetId )->contentFingerprint.size() == 64 );
+    // Fingerprints recorded -> incremental pass skips everything. Keep the
+    // optional/vector hops guarded: a missing mirror row must fail here, not
+    // crash before the assertion can report the regression.
+    const QVector<GovernedAsset> firstRows = fx.service.store().allAssets( 1 );
+    REQUIRE_FALSE( firstRows.isEmpty() );
+    const std::optional<GovernedAsset> storedAsset = fx.service.store().assetById( firstRows.first().assetId );
+    REQUIRE( storedAsset.has_value() );
+    REQUIRE( storedAsset->contentFingerprint.size() == 64 );
 
-    QEventLoop second;
-    QObject::connect( &fx.pipeline, &MetadataPipeline::finished, &second, &QEventLoop::quit );
-    QTimer::singleShot( 30000, &second, &QEventLoop::quit );
+    MetadataPipeline::Summary secondSummary;
+    FinishedReportWaiter<MetadataPipeline, MetadataPipeline::Summary> secondWait(
+        &fx.pipeline, &MetadataPipeline::finished, &secondSummary );
     REQUIRE( fx.pipeline.start() );
-    second.exec();
+    const bool secondFinished = secondWait.wait();
+    if ( !secondFinished )
+        fx.pipeline.cancel();
+    REQUIRE( secondFinished );
+    REQUIRE( secondSummary.scanned == 5 );
+    REQUIRE( secondSummary.skipped == 5 );
+    REQUIRE( secondSummary.verified == 0 );
+    REQUIRE( secondSummary.failed == 0 );
+    REQUIRE_FALSE( secondSummary.cancelled );
 
-    // A second start while a pass runs is refused (single-flight contract);
-    // the pass above already completed, so starting again must succeed.
-    REQUIRE( fx.pipeline.start() == true );
+    // Single-flight and cooperative cancellation need a pass with enough real
+    // work that the cancel cannot be mistaken for natural completion. The
+    // duplicate start is deterministic even on a fast worker: m_running is
+    // cleared by a queued owning-thread callback, which cannot run while this
+    // synchronous test body is still executing.
+    constexpr int cancelFileCount = 40;
+    for ( int i = 0; i < cancelFileCount; ++i )
+        registerFile( fx.manager, makeRaster( QStringLiteral( "pipe-cancel-%1.tif" ).arg( i ) ) );
+    fx.service.mirrorAllAssets();
+    REQUIRE( fx.service.store().assetCount() == 5 + cancelFileCount );
+
+    MetadataPipeline::Config cancelConfig;
+    cancelConfig.recomputeFingerprints = true;
+    MetadataPipeline::Summary cancelSummary;
+    FinishedReportWaiter<MetadataPipeline, MetadataPipeline::Summary> cancelWait(
+        &fx.pipeline, &MetadataPipeline::finished, &cancelSummary );
+    REQUIRE( fx.pipeline.start( cancelConfig ) );
+    REQUIRE_FALSE( fx.pipeline.start( cancelConfig ) );
     fx.pipeline.cancel();
+    const bool cancelFinished = cancelWait.wait();
+    if ( !cancelFinished )
+        fx.pipeline.cancel();
+    REQUIRE( cancelFinished );
+    REQUIRE( cancelSummary.scanned == 5 + cancelFileCount );
+    REQUIRE( cancelSummary.cancelled );
 }
 
 TEST_CASE( "ImportCenter scans, dedupes and registers a folder", "[workspace][import]" )
@@ -340,15 +429,13 @@ TEST_CASE( "ImportCenter scans, dedupes and registers a folder", "[workspace][im
     options.recursive = true;
 
     ImportScanReport firstReport;
-    QEventLoop loop;
-    QObject::connect( &fx.importer, &ImportCenter::finished, &loop,
-                      [&]( const ImportScanReport &report ) {
-                          firstReport = report;
-                          loop.quit();
-                      } );
-    QTimer::singleShot( 30000, &loop, &QEventLoop::quit );
+    FinishedReportWaiter<ImportCenter, ImportScanReport> firstWait(
+        &fx.importer, &ImportCenter::finished, &firstReport );
     REQUIRE( fx.importer.startScan( options ) );
-    loop.exec();
+    const bool firstFinished = firstWait.wait();
+    if ( !firstFinished )
+        fx.importer.cancel();
+    REQUIRE( firstFinished );
 
     REQUIRE( firstReport.discovered == 2 );
     REQUIRE( firstReport.registered == 2 );
@@ -360,15 +447,13 @@ TEST_CASE( "ImportCenter scans, dedupes and registers a folder", "[workspace][im
     // Second scan deduplicates against the durable index: neither file may
     // enter the catalog a second time.
     ImportScanReport secondReport;
-    QEventLoop second;
-    QObject::connect( &fx.importer, &ImportCenter::finished, &second,
-                      [&]( const ImportScanReport &report ) {
-                          secondReport = report;
-                          second.quit();
-                      } );
-    QTimer::singleShot( 30000, &second, &QEventLoop::quit );
+    FinishedReportWaiter<ImportCenter, ImportScanReport> secondWait(
+        &fx.importer, &ImportCenter::finished, &secondReport );
     REQUIRE( fx.importer.startScan( options ) );
-    second.exec();
+    const bool secondFinished = secondWait.wait();
+    if ( !secondFinished )
+        fx.importer.cancel();
+    REQUIRE( secondFinished );
 
     REQUIRE( secondReport.discovered == 2 );
     REQUIRE( secondReport.registered == 0 );

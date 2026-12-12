@@ -31,8 +31,10 @@ namespace {
 
 QApplication &testApp()
 {
-    static int argc = 0;
-    static QApplication app( argc, nullptr );
+    static int argc = 1;
+    static char argv0[] = "test_workspace_browser_wiring";
+    static char *argv[] = { argv0, nullptr };
+    static QApplication app( argc, argv );
     return app;
 }
 
@@ -54,6 +56,7 @@ QString makeRaster( const QString &name )
 
 struct Fixture
 {
+    QTemporaryDir storeDir;
     DataManager manager;
     WorkspaceService service;
     QString storePath;
@@ -62,11 +65,8 @@ struct Fixture
     {
         testApp();
         service.bindDataManager( &manager );
-        static int instance = 0;
-        const QString storeDir = QDir::temp().filePath(
-            QStringLiteral( "ux4-browser-wiring-%1-%2" ).arg( QCoreApplication::applicationPid() ).arg( ++instance ) );
-        REQUIRE( QDir().mkpath( storeDir ) );
-        storePath = QDir( storeDir ).filePath( QStringLiteral( "gov.db" ) );
+        REQUIRE( storeDir.isValid() );
+        storePath = QDir( storeDir.path() ).filePath( QStringLiteral( "gov.db" ) );
         REQUIRE( service.openStore( storePath ) );
     }
     ~Fixture() { service.closeStore(); }

@@ -4,12 +4,20 @@
 
 #include <QApplication>
 #include <QFile>
+#include <QFileInfo>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QPushButton>
 #include <QTemporaryDir>
 #include <QGraphicsSceneMouseEvent>
 #include <QUndoStack>
 #include <algorithm>
 #include <memory>
 #include <vector>
+
+#if defined( Q_OS_UNIX )
+#include <unistd.h>
+#endif
 
 #include <gdal.h>
 
@@ -61,6 +69,13 @@ struct TaskCenterGuard
     center.setRssSampler( [] { return 2u; } );
     center.setMemoryLimitMb( 1 );
   }
+};
+
+struct PermissionRestoreGuard
+{
+  QString path;
+  QFileDevice::Permissions permissions;
+  ~PermissionRestoreGuard() { QFile::setPermissions( path, permissions ); }
 };
 
 /// Writes a minimal structurally valid GeoTIFF; output-commit validation
@@ -462,7 +477,14 @@ TEST_CASE( "PresetCatalogWidget provides built-in remote sensing workflow recipe
     selectedDef = def;
   } );
 
-  emit widget.presetSelected( presets[0].definition );
+  auto *list = widget.findChild<QListWidget *>();
+  auto *loadButton = widget.findChild<QPushButton *>();
+  REQUIRE( list != nullptr );
+  REQUIRE( loadButton != nullptr );
+  REQUIRE( list->count() > 0 );
+  list->setCurrentRow( 0 );
+  REQUIRE( loadButton->isEnabled() );
+  loadButton->click();
   REQUIRE( signalEmitted == true );
   REQUIRE( selectedDef.id == presets[0].definition.id );
 }
@@ -751,16 +773,19 @@ TEST_CASE( "PresetCatalogWidget search filters presets by keyword", "[workflow][
   PresetCatalogWidget catalog;
   REQUIRE( catalog.visiblePresetCount() >= 4 );
 
+  auto *search = catalog.findChild<QLineEdit *>();
+  REQUIRE( search != nullptr );
+
   // Filter by "NDVI"
-  catalog.findChild<QLineEdit *>()->setText( "NDVI" );
+  search->setText( "NDVI" );
   REQUIRE( catalog.visiblePresetCount() == 1 );
 
   // Filter by non-existent query
-  catalog.findChild<QLineEdit *>()->setText( "NonExistentPreset12345" );
+  search->setText( "NonExistentPreset12345" );
   REQUIRE( catalog.visiblePresetCount() == 0 );
 
   // Clear query resets full list
-  catalog.findChild<QLineEdit *>()->clear();
+  search->clear();
   REQUIRE( catalog.visiblePresetCount() >= 4 );
 }
 
@@ -960,28 +985,10 @@ TEST_CASE( "Challenger M2: PipelineEditorDock writePipelineDefinitionFile error 
     CHECK( error.contains( QStringLiteral( "Target is a directory" ) ) );
   }
 
-  // Error Path 3: Read-only parent directory (cannot create temporary file).
-  // POSIX directory permissions are the semantic under test; Windows does not
-  // enforce a read-only directory attribute as a create-file denial, so the
-  // probe is gated instead of encoding a platform-specific failure as portable.
-#ifdef Q_OS_UNIX
-  {
-    const QString roDirPath = tempDir.filePath( QStringLiteral( "ro_dir" ) );
-    QDir().mkdir( roDirPath );
-    QFile::setPermissions( roDirPath, QFileDevice::ReadOwner | QFileDevice::ExeOwner );
+  // Error Path 3 lives in its own case below: the POSIX permission probe must
+  // be skipped as a whole when root can write through the mode bits.
 
-    const QString roTarget = QDir( roDirPath ).filePath( QStringLiteral( "blocked.json" ) );
-    QString error;
-    CHECK_FALSE( PipelineEditorDock::writePipelineDefinitionFile( roTarget, root, &error ) );
-    CHECK_FALSE( error.isEmpty() );
-    CHECK( error.contains( QStringLiteral( "Cannot create temporary file" ) ) );
-
-    // Restore permissions for cleanup
-    QFile::setPermissions( roDirPath, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner );
-  }
-#endif
-
-  // Error Path 4: Target collision with directory (rename fails)
+  // Error Path 4: Target collision with directory (pre-commit refusal)
   {
     const QString conflictBase = tempDir.filePath( QStringLiteral( "conflict_test" ) );
     QDir().mkdir( conflictBase );
@@ -998,10 +1005,42 @@ TEST_CASE( "Challenger M2: PipelineEditorDock writePipelineDefinitionFile error 
     CHECK_FALSE( PipelineEditorDock::writePipelineDefinitionFile( subDirTarget, root, &error ) );
     CHECK( error.contains( QStringLiteral( "Target is a directory" ) ) );
 
-    // Verify no temporary files leaked into conflictBase
+    // This is the pre-commit refusal path: staging never starts, so no temp
+    // file may appear. A genuine publish-failure injection needs a production
+    // commit hook; do not mislabel this directory precheck as that coverage.
     const QStringList leakedTemps = QDir( conflictBase ).entryList( QStringList() << QStringLiteral( "*.tmp" ), QDir::Files );
     CHECK( leakedTemps.isEmpty() );
   }
+}
+
+TEST_CASE( "PipelineEditorDock read-only parent failure restores permissions", "[workflow][pipeline][save][error_paths][issue1487]" )
+{
+#ifdef Q_OS_UNIX
+  if ( ::geteuid() == 0 )
+    SKIP( "running as root: directory permission bits are not enforced" );
+
+  ensureApp();
+  QTemporaryDir tempDir;
+  REQUIRE( tempDir.isValid() );
+
+  Json::Value root;
+  root["id"] = "test_pipe";
+  root["title"] = "Test";
+
+  const QString roDirPath = tempDir.filePath( QStringLiteral( "ro_dir" ) );
+  REQUIRE( QDir().mkdir( roDirPath ) );
+  const QFileDevice::Permissions originalPermissions = QFileInfo( roDirPath ).permissions();
+  REQUIRE( QFile::setPermissions( roDirPath, QFileDevice::ReadOwner | QFileDevice::ExeOwner ) );
+  PermissionRestoreGuard restore{ roDirPath, originalPermissions };
+
+  const QString roTarget = QDir( roDirPath ).filePath( QStringLiteral( "blocked.json" ) );
+  QString error;
+  CHECK_FALSE( PipelineEditorDock::writePipelineDefinitionFile( roTarget, root, &error ) );
+  CHECK_FALSE( error.isEmpty() );
+  CHECK( error.contains( QStringLiteral( "Cannot create temporary file" ) ) );
+#else
+  SKIP( "POSIX directory permission bits are the semantic under test" );
+#endif
 }
 
 TEST_CASE( "PipelineEditorDock preserves symlink target and file permissions", "[workflow][ui][durability][issue1487]" )
@@ -1026,10 +1065,14 @@ TEST_CASE( "PipelineEditorDock preserves symlink target and file permissions", "
   const QFile::Permissions customPerms = QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ReadGroup;
   QFile::setPermissions( realFile, customPerms );
 
-  // Create symlink
-  REQUIRE( QFile::link( realFile, symlinkFile ) );
+  // Create symlink. Windows may refuse without a developer-mode/token
+  // privilege, and some filesystems expose no symlink primitive at all; the
+  // symlink-preservation contract is untestable there rather than failed.
+  if ( !QFile::link( realFile, symlinkFile ) )
+    SKIP( "symlinks unavailable on this filesystem or process token" );
   QFileInfo linkInfo( symlinkFile );
-  REQUIRE( linkInfo.isSymLink() );
+  if ( !linkInfo.isSymLink() )
+    SKIP( "link creation did not produce a real symlink on this filesystem" );
 
   // 2. Overwrite via symlink: must update realFile and leave symlink intact
   root["title"] = "Updated Title Through Symlink";
