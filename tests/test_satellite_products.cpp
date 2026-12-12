@@ -902,7 +902,14 @@ TEST_CASE("Sentinel-2 import fails closed listing missingBands (#676)", "[satell
     params["bands"].append("B4");
     params["bands"].append("B12"); // 20 m band, not discovered at 10 m
     RSOperatorContext ctx;
-    REQUIRE_THROWS_AS(op->execute(params, ctx), RSOperatorError);
+    try {
+        (void)op->execute(params, ctx);
+        FAIL("rs:sentinel2_import accepted a partially unresolvable band list");
+    } catch (const RSOperatorError& e) {
+        const std::string& msg = e.message();
+        REQUIRE(msg.find("missingBands") != std::string::npos);
+        REQUIRE(msg.find("B12") != std::string::npos);
+    }
     REQUIRE_FALSE(QFile::exists(tmp.path() + QStringLiteral("/s2_partial.tif")));
 }
 

@@ -11,8 +11,11 @@
 
 #include <QByteArray>
 #include <QFileInfo>
+#include <QHostAddress>
 #include <QMap>
 #include <QString>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 
 #include <vector>
@@ -135,6 +138,66 @@ SourceDescriptor wmsSource()
   return descriptor;
 }
 
+SourceDescriptor wmsSourceAt( const QString &baseUrl )
+{
+  SourceDescriptor descriptor = wmsSource();
+  descriptor.canonicalSource = baseUrl;
+  return descriptor;
+}
+
+/// Loopback HTTP fixture answering every GET with the canned WMS
+/// capabilities document. QTcpServer slots run on the main thread, which is
+/// exactly where QgsNetworkAccessManager::blockingGet spins its nested event
+/// loop inside the production fetch — no worker thread needed. One
+/// connection at a time is all the probe ever issues (the 1.1.1 fallback
+/// fires only on an unparseable 200, which this fixture never produces).
+class LoopbackWmsServer
+{
+  public:
+    LoopbackWmsServer()
+    {
+      m_server = new QTcpServer;
+      REQUIRE( m_server->listen( QHostAddress::LocalHost, 0 ) );
+      QObject::connect( m_server, &QTcpServer::newConnection, [this]() {
+        while ( QTcpSocket *socket = m_server->nextPendingConnection() )
+        {
+          ++m_connections;
+          const auto respond = [socket]() {
+            if ( socket->bytesAvailable() <= 0 )
+              return;
+            socket->readAll(); // consume the request head; the payload never varies
+            const QByteArray body = kWmsCaps;
+            QByteArray response = QByteArrayLiteral( "HTTP/1.1 200 OK\r\n"
+                                                     "Content-Type: text/xml\r\n"
+                                                     "Content-Length: " ) +
+                                  QByteArray::number( body.size() ) +
+                                  QByteArrayLiteral( "\r\nConnection: close\r\n\r\n" ) + body;
+            socket->write( response );
+            socket->flush();
+            socket->disconnectFromHost();
+          };
+          QObject::connect( socket, &QTcpSocket::readyRead, socket, respond );
+          // Data already buffered ahead of the connection acceptance never
+          // re-emits readyRead — answer it directly.
+          respond();
+        }
+      } );
+    }
+
+    ~LoopbackWmsServer() { delete m_server; }
+
+    QString baseUrl() const
+    {
+      return QStringLiteral( "http://127.0.0.1:%1/wms" ).arg( m_server->serverPort() );
+    }
+
+    int connections() const { return m_connections; }
+
+  private:
+    QTcpServer *m_server = nullptr;
+    int m_connections = 0;
+};
+
 } // namespace
 
 TEST_CASE( "ProjectContext wires the NetworkProbe so a reachable WMS registers Ready",
@@ -207,6 +270,26 @@ TEST_CASE( "ProjectContext default create() builds its own probe (production pat
   REQUIRE_FALSE( registered.assetId.isNull() );
   CHECK( context->dataManager().asset( registered.assetId )->state() ==
          AssetState::Ready );
+
+  // The probe wiring proof: a WMS served over loopback HTTP can ONLY resolve
+  // Ready when create() really built a QgisNetworkProbe on a blocking
+  // fetcher — an unwired host (NoNetworkProbe default) reports every service
+  // Offline without ever attempting a connection, so this registration and
+  // the connection count both fail in that regression.
+  LoopbackWmsServer wmsServer;
+  const auto wmsRegistered = context->dataManager().registerSource(
+      sicnu::data::RegisterRequest{ wmsSourceAt( wmsServer.baseUrl() ) } );
+  REQUIRE_FALSE( wmsRegistered.assetId.isNull() );
+  const auto wmsSnapshot = context->dataManager().asset( wmsRegistered.assetId );
+  REQUIRE( wmsSnapshot );
+  CHECK( wmsSnapshot->state() == AssetState::Ready );
+  const auto *wmsStructure =
+      std::get_if<sicnu::data::RemoteMapStructure>( &wmsSnapshot->structure() );
+  REQUIRE( wmsStructure != nullptr );
+  CHECK( wmsStructure->valid );
+  CHECK( wmsStructure->service == RemoteMapService::Wms );
+  CHECK( wmsStructure->layerNames == QStringList{ QStringLiteral( "imagery" ) } );
+  CHECK( wmsServer.connections() >= 1 );
 
   project->clear();
 }

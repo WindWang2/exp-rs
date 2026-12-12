@@ -106,6 +106,14 @@ TEST_CASE( "GovernanceStore asset mirror supports aliases, fingerprints and pagi
     REQUIRE( store.upsertAssets( batch ).operator bool() );
     REQUIRE( store.assetCount() == 120 );
 
+    // Give one row a canonical-source-only needle so the text query below can
+    // prove that both display_name and canonical_source are searched.
+    const auto canonicalProbeAsset = store.assetById( QStringLiteral( "asset-119" ) );
+    REQUIRE( canonicalProbeAsset.has_value() );
+    GovernedAsset canonicalProbe = *canonicalProbeAsset;
+    canonicalProbe.canonicalSource = QStringLiteral( "/store/onlycanonicalneedle.tif" );
+    REQUIRE( store.upsertAsset( canonicalProbe ).operator bool() );
+
     // Point lookups.
     REQUIRE( store.assetById( QStringLiteral( "asset-7" ) ).has_value() );
     REQUIRE( store.assetByPath( QStringLiteral( "/data/scene_7.tif" ) ).has_value() );
@@ -127,11 +135,14 @@ TEST_CASE( "GovernanceStore asset mirror supports aliases, fingerprints and pagi
     REQUIRE( page.total == 60 );
     REQUIRE( page.items.size() == 10 );
 
-    // Text search.
+    // Text search is a contains-match, not a prefix search: the interior
+    // substring "ne_1" still hits scene_1, scene_10..19 and scene_100..119.
     WorkspaceQuery text;
     text.set = EntitySet::Assets;
-    text.text = QStringLiteral( "scene_1" );  // matches 1, 10..19, 100..119
-    REQUIRE( store.query( text ).total >= 11 );
+    text.text = QStringLiteral( "ne_1" );
+    REQUIRE( store.query( text ).total == 31 );
+    text.text = QStringLiteral( "onlycanonicalneedle" );
+    REQUIRE( store.query( text ).total == 1 );
 
     // Facets.
     WorkspaceQuery facet;
@@ -143,13 +154,19 @@ TEST_CASE( "GovernanceStore asset mirror supports aliases, fingerprints and pagi
         foundS2 |= fc.value == QLatin1String( "S2" ) && fc.count == 60;
     REQUIRE( foundS2 );
 
-    // Update preserves creation stamp and bumps nothing silently.
+    // Update preserves the original creation stamp instead of rewriting the
+    // row identity on every upsert.
     GovernedAsset updated = batch.first();
-    const qint64 createdBefore = store.assetById( updated.assetId )->metadata.value( QLatin1String( "noop" ) ).toDouble();
-    Q_UNUSED( createdBefore );
+    const auto beforeUpdate = store.assetById( updated.assetId );
+    REQUIRE( beforeUpdate.has_value() );
+    REQUIRE( beforeUpdate->createdAtMs > 0 );
     updated.state = QStringLiteral( "Missing" );
     REQUIRE( store.upsertAsset( updated ).operator bool() );
-    REQUIRE( store.assetById( updated.assetId )->state == QLatin1String( "Missing" ) );
+    const auto afterUpdate = store.assetById( updated.assetId );
+    REQUIRE( afterUpdate.has_value() );
+    CHECK( afterUpdate->state == QLatin1String( "Missing" ) );
+    CHECK( afterUpdate->createdAtMs == beforeUpdate->createdAtMs );
+    CHECK( afterUpdate->updatedAtMs >= afterUpdate->createdAtMs );
 
     // Removal clears aliases + tags + lineage.
     REQUIRE( store.addTag( QStringLiteral( "asset" ), updated.assetId, QStringLiteral( "qa" ) ).operator bool() );
@@ -201,7 +218,9 @@ TEST_CASE( "GovernanceStore datasets, results, runs, experiments round-trip", "[
     ds.header.name = QStringLiteral( "water-training-2025" );
     ds.memberAssetIds = QStringList{ QStringLiteral( "a" ), QStringLiteral( "b" ) };
     REQUIRE( store.upsertDataset( ds ).operator bool() );
-    REQUIRE( store.datasetById( ds.id.toString() )->memberAssetIds.size() == 2 );
+    const auto storedDataset = store.datasetById( ds.id.toString() );
+    REQUIRE( storedDataset.has_value() );
+    CHECK( storedDataset->memberAssetIds.size() == 2 );
 
     // Result with inputs, artifacts, metrics, lifecycle.
     ResultRecord r;
@@ -242,7 +261,9 @@ TEST_CASE( "GovernanceStore datasets, results, runs, experiments round-trip", "[
     run.outputAssetIds.append( QStringLiteral( "a" ) );
     REQUIRE( store.upsertRun( run ).operator bool() );
     store.linkRunOutput( QStringLiteral( "run-1" ), QStringLiteral( "a" ) );
-    REQUIRE( store.runById( QStringLiteral( "run-1" ) )->outputAssetIds.size() == 1 );
+    const auto storedRun = store.runById( QStringLiteral( "run-1" ) );
+    REQUIRE( storedRun.has_value() );
+    CHECK( storedRun->outputAssetIds.size() == 1 );
 
     // Orphan detection: result references missing run "run-404".
     ResultRecord orphan = r;
@@ -265,7 +286,9 @@ TEST_CASE( "GovernanceStore datasets, results, runs, experiments round-trip", "[
     exp.variants.append( v );
     exp.runIds.append( QStringLiteral( "run-1" ) );
     REQUIRE( store.upsertExperiment( exp ).operator bool() );
-    REQUIRE( store.experimentById( exp.id.toString() )->variants.size() == 1 );
+    const auto storedExperiment = store.experimentById( exp.id.toString() );
+    REQUIRE( storedExperiment.has_value() );
+    CHECK( storedExperiment->variants.size() == 1 );
     REQUIRE( store.experiments().size() == 1 );
     REQUIRE( store.removeExperiment( exp.id.toString() ).operator bool() );
     REQUIRE( store.experiments().isEmpty() );
@@ -336,8 +359,9 @@ TEST_CASE( "GovernanceStore alias ownership is collision-checked symmetrically",
     for ( const Diagnostic &d : secondResult.diagnostics() )
         collisionReported |= d.code == QLatin1String( "store.alias_collision" );
     REQUIRE( collisionReported );
-    REQUIRE( store.assetByPath( QStringLiteral( "/data/shared-alias.tif" ) )->assetId
-             == QLatin1String( "a1" ) );
+    const auto sharedAliasOwner = store.assetByPath( QStringLiteral( "/data/shared-alias.tif" ) );
+    REQUIRE( sharedAliasOwner.has_value() );
+    CHECK( sharedAliasOwner->assetId == QLatin1String( "a1" ) );
 }
 
 TEST_CASE( "GovernanceStore entityCounts reports real totals past the page size",
@@ -446,7 +470,9 @@ TEST_CASE( "GovernanceStore removeAsset leaves no phantom references",
     ds.header.name = QStringLiteral( "water-training" );
     ds.memberAssetIds = QStringList{ QStringLiteral( "a" ) };
     REQUIRE( store.upsertDataset( ds ).operator bool() );
-    REQUIRE( store.datasetById( ds.id.toString() )->memberAssetIds.size() == 1 );
+    const auto storedDataset = store.datasetById( ds.id.toString() );
+    REQUIRE( storedDataset.has_value() );
+    CHECK( storedDataset->memberAssetIds.size() == 1 );
 
     ResultRecord r;
     r.id = ResultId::generate();
@@ -457,7 +483,9 @@ TEST_CASE( "GovernanceStore removeAsset leaves no phantom references",
     in.revision = 1;
     r.inputs.append( in );
     REQUIRE( store.upsertResult( r ).operator bool() );
-    REQUIRE( store.resultById( r.id.toString() )->inputs.size() == 1 );
+    const auto storedResult = store.resultById( r.id.toString() );
+    REQUIRE( storedResult.has_value() );
+    CHECK( storedResult->inputs.size() == 1 );
 
     RunRecord run;
     run.id = QStringLiteral( "run-1" );
@@ -465,7 +493,9 @@ TEST_CASE( "GovernanceStore removeAsset leaves no phantom references",
     run.outputAssetIds.append( QStringLiteral( "a" ) );
     REQUIRE( store.upsertRun( run ).operator bool() );
     REQUIRE( store.linkRunOutput( QStringLiteral( "run-1" ), QStringLiteral( "a" ) ).operator bool() );
-    REQUIRE( store.runById( QStringLiteral( "run-1" ) )->outputAssetIds.size() == 1 );
+    const auto storedRun = store.runById( QStringLiteral( "run-1" ) );
+    REQUIRE( storedRun.has_value() );
+    CHECK( storedRun->outputAssetIds.size() == 1 );
 
     // 12.0 removeAsset guard: the asset IS referenced (dataset member,
     // result input, run output) — the default policy refuses and names the
@@ -474,9 +504,15 @@ TEST_CASE( "GovernanceStore removeAsset leaves no phantom references",
     CHECK_FALSE( refused.has_value() );
     CHECK( refused.diagnostics().first().code == QLatin1String( "store.asset_referenced" ) );
     REQUIRE( store.assetById( QStringLiteral( "a" ) ).has_value() );
-    CHECK( store.datasetById( ds.id.toString() )->memberAssetIds.size() == 1 );
-    CHECK( store.resultById( r.id.toString() )->inputs.size() == 1 );
-    CHECK( store.runById( QStringLiteral( "run-1" ) )->outputAssetIds.size() == 1 );
+    const auto persistedDataset = store.datasetById( ds.id.toString() );
+    REQUIRE( persistedDataset.has_value() );
+    CHECK( persistedDataset->memberAssetIds.size() == 1 );
+    const auto persistedResult = store.resultById( r.id.toString() );
+    REQUIRE( persistedResult.has_value() );
+    CHECK( persistedResult->inputs.size() == 1 );
+    const auto persistedRun = store.runById( QStringLiteral( "run-1" ) );
+    REQUIRE( persistedRun.has_value() );
+    CHECK( persistedRun->outputAssetIds.size() == 1 );
     const QVector<GovernanceStore::AssetReference> references =
         store.collectAssetReferences( QStringLiteral( "a" ) );
     QStringList referenceKinds;
@@ -492,9 +528,15 @@ TEST_CASE( "GovernanceStore removeAsset leaves no phantom references",
                  .removeAsset( QStringLiteral( "a" ),
                                GovernanceStore::RemoveAssetPolicy::Cascade )
                  .operator bool() );
-    CHECK( store.datasetById( ds.id.toString() )->memberAssetIds.isEmpty() );
-    CHECK( store.resultById( r.id.toString() )->inputs.isEmpty() );
-    CHECK( store.runById( QStringLiteral( "run-1" ) )->outputAssetIds.isEmpty() );
+    const auto cascadedDataset = store.datasetById( ds.id.toString() );
+    const auto cascadedResult = store.resultById( r.id.toString() );
+    const auto cascadedRun = store.runById( QStringLiteral( "run-1" ) );
+    REQUIRE( cascadedDataset.has_value() );
+    REQUIRE( cascadedResult.has_value() );
+    REQUIRE( cascadedRun.has_value() );
+    CHECK( cascadedDataset->memberAssetIds.isEmpty() );
+    CHECK( cascadedResult->inputs.isEmpty() );
+    CHECK( cascadedRun->outputAssetIds.isEmpty() );
     CHECK( store.resultsDependingOnAsset( QStringLiteral( "a" ) ).isEmpty() );
     CHECK( store.collectAssetReferences( QStringLiteral( "a" ) ).isEmpty() );
 }
@@ -519,7 +561,9 @@ TEST_CASE( "GovernanceStore relationship writes roll back when a step fails",
     CHECK_FALSE( store.datasetById( ds.id.toString() ).has_value() );
     plantTrigger( dbPath, dropTrigger( QStringLiteral( "fail_member" ) ) );
     REQUIRE( store.upsertDataset( ds ).operator bool() );
-    REQUIRE( store.datasetById( ds.id.toString() )->memberAssetIds.size() == 1 );
+    const auto restoredDataset = store.datasetById( ds.id.toString() );
+    REQUIRE( restoredDataset.has_value() );
+    CHECK( restoredDataset->memberAssetIds.size() == 1 );
 
     // Result: a failing input insert must not leave the result row behind.
     plantTrigger( dbPath, QStringLiteral( "CREATE TRIGGER fail_input BEFORE INSERT ON"
@@ -616,7 +660,9 @@ TEST_CASE( "GovernanceStore batch writes roll back when any step fails — "
     CHECK_FALSE( store.assetById( QStringLiteral( "asset-a" ) ).has_value() );
     plantTrigger( dbPath, dropTrigger( QStringLiteral( "fail_alias" ) ) );
     REQUIRE( store.upsertAsset( a ).operator bool() );
-    REQUIRE( store.assetByPath( a.canonicalSource )->assetId == QStringLiteral( "asset-a" ) );
+    const auto mirroredAsset = store.assetByPath( a.canonicalSource );
+    REQUIRE( mirroredAsset.has_value() );
+    CHECK( mirroredAsset->assetId == QStringLiteral( "asset-a" ) );
 
     // Tags: a failing tag insert must not commit a partial tag set (nor the
     // delete of the previous set).
@@ -648,12 +694,18 @@ TEST_CASE( "GovernanceStore batch writes roll back when any step fails — "
         " BEGIN SELECT RAISE(ABORT,'planted'); END" ) );
     CHECK_FALSE( store.addRunOutputs( { { QStringLiteral( "run-1" ), QStringLiteral( "asset-a" ) },
                                         { QStringLiteral( "run-2" ), QStringLiteral( "asset-a" ) } } ).operator bool() );
-    CHECK( store.runById( QStringLiteral( "run-1" ) )->outputAssetIds.isEmpty() );
+    const auto failedRunOne = store.runById( QStringLiteral( "run-1" ) );
+    REQUIRE( failedRunOne.has_value() );
+    CHECK( failedRunOne->outputAssetIds.isEmpty() );
     plantTrigger( dbPath, dropTrigger( QStringLiteral( "fail_second_link" ) ) );
     REQUIRE( store.addRunOutputs( { { QStringLiteral( "run-1" ), QStringLiteral( "asset-a" ) },
                                     { QStringLiteral( "run-2" ), QStringLiteral( "asset-a" ) } } ).operator bool() );
-    REQUIRE( store.runById( QStringLiteral( "run-1" ) )->outputAssetIds.size() == 1 );
-    REQUIRE( store.runById( QStringLiteral( "run-2" ) )->outputAssetIds.size() == 1 );
+    const auto linkedRunOne = store.runById( QStringLiteral( "run-1" ) );
+    const auto linkedRunTwo = store.runById( QStringLiteral( "run-2" ) );
+    REQUIRE( linkedRunOne.has_value() );
+    REQUIRE( linkedRunTwo.has_value() );
+    CHECK( linkedRunOne->outputAssetIds.size() == 1 );
+    CHECK( linkedRunTwo->outputAssetIds.size() == 1 );
 
     // Experiment variants: a failing variant insert must not commit the
     // cleared-out previous variant set (silent provenance loss).
@@ -672,14 +724,16 @@ TEST_CASE( "GovernanceStore batch writes roll back when any step fails — "
     exp.variants.clear();
     exp.variants.append( sweep );
     CHECK_FALSE( store.upsertExperiment( exp ).operator bool() );
-    REQUIRE( store.experimentById( exp.id.toString() ).has_value() );
-    REQUIRE( store.experimentById( exp.id.toString() )->variants.size() == 1 );
-    CHECK( store.experimentById( exp.id.toString() )->variants.first().key ==
-           QLatin1String( "baseline" ) );
+    const auto rolledBackExperiment = store.experimentById( exp.id.toString() );
+    REQUIRE( rolledBackExperiment.has_value() );
+    REQUIRE( rolledBackExperiment->variants.size() == 1 );
+    CHECK( rolledBackExperiment->variants.first().key == QLatin1String( "baseline" ) );
     plantTrigger( dbPath, dropTrigger( QStringLiteral( "fail_variant" ) ) );
     REQUIRE( store.upsertExperiment( exp ).operator bool() );
-    REQUIRE( store.experimentById( exp.id.toString() )->variants.first().key ==
-             QLatin1String( "sweep-v2" ) );
+    const auto updatedExperiment = store.experimentById( exp.id.toString() );
+    REQUIRE( updatedExperiment.has_value() );
+    REQUIRE( updatedExperiment->variants.size() == 1 );
+    CHECK( updatedExperiment->variants.first().key == QLatin1String( "sweep-v2" ) );
 
     // Experiment removal: a failing variant delete must not strip the parent
     // row (a committed half-removal leaves orphan variant rows behind).
@@ -710,12 +764,12 @@ TEST_CASE( "GovernanceStore same-batch path move resolves by final state",
     REQUIRE( result.operator bool() );
     CHECK( result.diagnostics().isEmpty() );
 
-    REQUIRE( store.assetByPath( QStringLiteral( "/data/move.tif" ) ).has_value() );
-    CHECK( store.assetByPath( QStringLiteral( "/data/move.tif" ) )->assetId ==
-           QLatin1String( "asset-b" ) );
-    REQUIRE( store.assetByPath( QStringLiteral( "/data/q.tif" ) ).has_value() );
-    CHECK( store.assetByPath( QStringLiteral( "/data/q.tif" ) )->assetId ==
-           QLatin1String( "asset-a" ) );
+    const auto movedPathOwner = store.assetByPath( QStringLiteral( "/data/move.tif" ) );
+    REQUIRE( movedPathOwner.has_value() );
+    CHECK( movedPathOwner->assetId == QLatin1String( "asset-b" ) );
+    const auto relocatedAsset = store.assetByPath( QStringLiteral( "/data/q.tif" ) );
+    REQUIRE( relocatedAsset.has_value() );
+    CHECK( relocatedAsset->assetId == QLatin1String( "asset-a" ) );
 }
 
 TEST_CASE( "GovernanceStore appendAudit failure executes immediate ROLLBACK and leaves transaction clean (B07-SqliteRollback)",

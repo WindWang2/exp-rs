@@ -274,6 +274,15 @@ TEST_CASE( "RsEmptyStateWidget - Multi-Source Icon Resolving & Signal Handling",
         QStringLiteral( "测试描述" )
     );
     REQUIRE( w1.title() == QStringLiteral( "测试标题" ) );
+    auto *aliasIconLabel = w1.findChild<QLabel *>( QStringLiteral( "rsEmptyStateIcon" ) );
+    REQUIRE( aliasIconLabel != nullptr );
+    REQUIRE_FALSE( aliasIconLabel->isHidden() );
+    const QPixmap aliasPixmap = aliasIconLabel->pixmap();
+    REQUIRE_FALSE( aliasPixmap.isNull() );
+    const QPixmap expectedAliasPixmap =
+        QIcon( QStringLiteral( ":/icons/l_yer_st_ck" ) ).pixmap( QSize( 48, 48 ) );
+    REQUIRE_FALSE( expectedAliasPixmap.isNull() );
+    CHECK( aliasPixmap.toImage() == expectedAliasPixmap.toImage() );
 
     // Icon by empty string
     sicnu::RsEmptyStateWidget w2(

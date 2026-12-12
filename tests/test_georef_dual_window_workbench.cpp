@@ -40,7 +40,9 @@ namespace
     {
       return sicnu::test::qtlifecycle::heapQApplication( fake_argc, fake_argv );
     }
-    return static_cast<QApplication *>( QCoreApplication::instance() );
+    auto *app = qobject_cast<QApplication *>( QCoreApplication::instance() );
+    REQUIRE( app != nullptr ); // a plain QCoreApplication cannot own widgets
+    return app;
   }
 
   /// Exact affine truth: rotate 90 degrees about the origin and shift by (5, 3):
@@ -87,7 +89,11 @@ TEST_CASE( "test_georef_dual_window_workbench - Extent sync engages the guard, m
   // guard keeps the recursion depth at exactly 1.
   for ( int i = 1; i <= 50; ++i )
   {
-    source->setExtent( QgsRectangle( i, i, 100 + i, 100 + i ) );
+    // Vary the zoom shape as well as the center. The reference canvas starts
+    // at 100×100 world units; ending at a different width/height makes a
+    // center-only mirror observably wrong instead of accidentally preserving
+    // the same dimensions.
+    source->setExtent( QgsRectangle( i, i, 100 + 2.0 * i, 100 + 1.5 * i ) );
     // The synchronous extentsChanged echo has already been captured: the
     // guard is up right now and any reflected event would be dropped.
     if ( i == 1 )
@@ -97,12 +103,17 @@ TEST_CASE( "test_georef_dual_window_workbench - Extent sync engages the guard, m
   QTest::qWait( 60 ); // > 16 ms throttle: let the pending sync apply
   REQUIRE_FALSE( window.isApplyingSync() );
 
-  // Mirror applied: the reference canvas carries the source extent center.
+  // Mirror applied: the reference canvas carries the source extent, not just
+  // its center. A center-only implementation would pass the old oracle while
+  // dropping the zoom width/height.
   const QgsRectangle srcExtent = source->extent();
   const QgsRectangle refExtent = reference->extent();
-  REQUIRE( std::abs( refExtent.center().x() - srcExtent.center().x() ) < 1e-6 );
-  REQUIRE( std::abs( refExtent.center().y() - srcExtent.center().y() ) < 1e-6 );
-  REQUIRE( srcExtent.width() > 0.0 );
+  REQUIRE( std::abs( refExtent.xMinimum() - srcExtent.xMinimum() ) < 1e-6 );
+  REQUIRE( std::abs( refExtent.yMinimum() - srcExtent.yMinimum() ) < 1e-6 );
+  REQUIRE( std::abs( refExtent.xMaximum() - srcExtent.xMaximum() ) < 1e-6 );
+  REQUIRE( std::abs( refExtent.yMaximum() - srcExtent.yMaximum() ) < 1e-6 );
+  REQUIRE( std::abs( refExtent.width() - srcExtent.width() ) < 1e-6 );
+  REQUIRE( std::abs( refExtent.height() - srcExtent.height() ) < 1e-6 );
   // A runaway recursion would have blown the stack before this line.
 }
 
@@ -176,17 +187,23 @@ TEST_CASE( "test_georef_dual_window_workbench - Warp execution emits rectificati
 {
   ensureApp();
   GeorefDualWindow window;
-  window.onAddGcpPoint( QgsPointXY( 0.0, 0.0 ), QgsPointXY( 1.0, 1.0 ) );
-  window.onAddGcpPoint( QgsPointXY( 10.0, 0.0 ), QgsPointXY( 11.0, 1.0 ) );
-  window.onAddGcpPoint( QgsPointXY( 10.0, 10.0 ), QgsPointXY( 11.0, 11.0 ) );
-  const double rmse = window.displayedGlobalRmse();
+  // Overdetermined affine fixture with a hand-derived nonzero least-squares
+  // RMSE. Target x values [0,1,0,5] on the unit square fit as
+  // x' = 3u + 2v - 1, leaving residuals (-1,+1,+1,-1): RMSE exactly 1.
+  // A degenerate exact-fit fixture cannot distinguish the real fitted value
+  // from a hard-coded zero.
+  window.onAddGcpPoint( QgsPointXY( 0.0, 0.0 ), QgsPointXY( 0.0, 0.0 ) );
+  window.onAddGcpPoint( QgsPointXY( 1.0, 0.0 ), QgsPointXY( 1.0, 0.0 ) );
+  window.onAddGcpPoint( QgsPointXY( 0.0, 1.0 ), QgsPointXY( 0.0, 1.0 ) );
+  window.onAddGcpPoint( QgsPointXY( 1.0, 1.0 ), QgsPointXY( 5.0, 1.0 ) );
+  REQUIRE_THAT( window.displayedGlobalRmse(), WithinAbs( 1.0, 1e-6 ) );
 
   QSignalSpy spy( &window, &GeorefDualWindow::rectificationFinished );
   window.onExecuteWarpClicked();
   REQUIRE( spy.count() == 1 );
   const auto args = spy.takeFirst();
   REQUIRE( args.at( 0 ).toString().isEmpty() ); // no raster loaded -> no path
-  REQUIRE( args.at( 1 ).toDouble() == rmse );
+  REQUIRE_THAT( args.at( 1 ).toDouble(), WithinAbs( 1.0, 1e-6 ) );
 }
 
 TEST_CASE( "test_georef_dual_window_workbench - Swipe comparison toggles without touching the sync guard", "[georef_ui][d14]" )

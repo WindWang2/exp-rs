@@ -357,7 +357,10 @@ TEST_CASE( "classifier sidecar refuses a non-finite overallAccuracy",
     const std::string text = []( std::string sidecar ) {
         const std::string needle = "\"overallAccuracy\": 0.93";
         const auto pos = sidecar.find( needle );
-        assert( pos != std::string::npos );
+        // Not assert(): NDEBUG builds would erase the guard and replace()
+        // would throw/ corrupt the fixture when the needle is missing. This
+        // is a test invariant, so fail through Catch instead.
+        REQUIRE( pos != std::string::npos );
         return sidecar.replace( pos, needle.size(), "\"overallAccuracy\": 1e999" );
     }( std::string( kSidecarV2 ) );
 

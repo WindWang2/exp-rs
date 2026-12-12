@@ -38,6 +38,7 @@
 #include <cmath>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace sicnu::agent::harness;
@@ -88,6 +89,24 @@ StepPlan silentStep( const std::string &id, const std::string &output )
     step.resultPayload["crs"] = "EPSG:32650";
     return step;
 }
+
+/// ContextLedger has no public removal API. Re-writing the probe key with a
+/// null document makes the process-wide cache semantically empty for that
+/// key even when a REQUIRE aborts the test body early.
+class UnderstandingCacheCleanup
+{
+  public:
+    explicit UnderstandingCacheCleanup( QString key ) : mKey( std::move( key ) ) {}
+    ~UnderstandingCacheCleanup()
+    {
+        ContextLedger::instance().cacheUnderstanding( mKey, Json::Value() );
+    }
+    UnderstandingCacheCleanup( const UnderstandingCacheCleanup & ) = delete;
+    UnderstandingCacheCleanup &operator=( const UnderstandingCacheCleanup & ) = delete;
+
+  private:
+    QString mKey;
+};
 
 } // namespace
 
@@ -399,6 +418,7 @@ TEST_CASE( "the probe answers from the pre-seeded cache table with "
     body["size"] = size;
     body["band_count"] = 4;
     const QString key = understandingCacheKeyFor( raster, 0 );
+    const UnderstandingCacheCleanup cacheCleanup( key );
     ContextLedger::instance().cacheUnderstanding( key, body );
 
     ProbeRequest request;

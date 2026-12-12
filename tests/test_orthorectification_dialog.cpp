@@ -141,10 +141,10 @@ class GatedRasterServer : public QObject
     explicit GatedRasterServer( QByteArray payload )
     {
       m_worker.start();
-      auto *relay = new QObject;
-      relay->moveToThread( &m_worker );
-      connect( &m_worker, &QThread::finished, relay, &QObject::deleteLater );
-      QMetaObject::invokeMethod( relay, [this, relay, payload]() {
+      m_relay = new QObject;
+      m_relay->moveToThread( &m_worker );
+      QMetaObject::invokeMethod( m_relay, [this, payload]() {
+          QObject *relay = m_relay;
           auto *server = new QTcpServer( relay );
           QObject::connect( server, &QTcpServer::newConnection, server,
                             [this, server, payload]() {
@@ -164,6 +164,16 @@ class GatedRasterServer : public QObject
     ~GatedRasterServer() override
     {
       releaseResponses();
+      if ( m_relay )
+      {
+        // deleteLater on QThread::finished is never serviced once that
+        // thread's event loop has exited; destroy the relay inside its own
+        // live event loop instead, then stop the thread.
+        QMetaObject::invokeMethod( m_relay, [this]() {
+          delete m_relay;
+          m_relay = nullptr;
+        }, Qt::BlockingQueuedConnection );
+      }
       m_worker.quit();
       m_worker.wait();
     }
@@ -254,6 +264,7 @@ class GatedRasterServer : public QObject
     }
 
     QThread m_worker;
+    QObject *m_relay = nullptr;
     std::atomic<quint16> m_port{ 0 };
     std::atomic<bool> m_holdResponses{ false };
     std::atomic<bool> m_waitingForRelease{ false };

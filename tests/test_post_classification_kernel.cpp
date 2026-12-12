@@ -36,16 +36,16 @@ TEST_CASE("TransitionMatrix skips invalid pixels via the valid mask", "[processi
 }
 
 TEST_CASE("TransitionMatrix ignores out-of-range classes", "[processing][post_classification]") {
-    const std::vector<int32_t> before = {0, 5, 1};
-    const std::vector<int32_t> after = {1, 1, 0};
+    // Both sides carry illegal labels: a missing after-side bound would
+    // index outside the 2x2 matrix rather than merely changing a legal cell.
+    const std::vector<int32_t> before = {0, 5, 1, 0, 0};
+    const std::vector<int32_t> after = {1, 1, 0, 5, -1};
     std::vector<uint64_t> matrix(4, 0);
-    countTransitions(before.data(), after.data(), nullptr, 3, matrix, 2);
+    countTransitions(before.data(), after.data(), nullptr, 5, matrix, 2);
 
-    CHECK(matrix[0 * 2 + 1] == 1); // 0 -> 1
-    CHECK(matrix[1 * 2 + 0] == 1); // 1 -> 0
-    // class 5 is out of range and skipped.
-    CHECK(matrix[0 * 2 + 0] == 0);
-    CHECK(matrix[1 * 2 + 1] == 0);
+    // Only 0->1 and 1->0 count. Every positive/negative out-of-range label,
+    // on either image, is skipped and the whole matrix remains exact.
+    CHECK(matrix == std::vector<uint64_t>{0, 1, 1, 0});
 }
 
 TEST_CASE("TransitionMatrix accumulates across calls (block streaming)", "[processing][post_classification]") {

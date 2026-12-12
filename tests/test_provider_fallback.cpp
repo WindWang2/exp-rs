@@ -138,6 +138,10 @@ TEST_CASE( "acquireWithFallback walks the chain in order over the same artifact"
 
   SECTION( "an unregistered candidate is a recorded skip, not a fabrication" )
   {
+    // Self-contained: provider registrations are process-global and
+    // ScriptedProvider never unregisters, so without this line the section
+    // only passes when the FIRST section already ran in this process.
+    const ScriptedProvider broken( "fb-primary", "primary provider is down" );
     const ScriptedProvider working( "fb-second", "" );
     const ModelInfo model = fallbackModel( "fb-primary", { "fb-ghost", "fb-second" } );
 

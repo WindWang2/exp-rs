@@ -58,8 +58,21 @@ TEST_CASE("GDAL wrapper buildArgs", "[gdal][processing]") {
         p["NODATA"] = -9999.0;
         QStringList args = algo.testBuildArgs(p);
         CHECK(args.contains("/data/in.tif"));
-        CHECK(args.indexOf("-a_srs") >= 0);
-        CHECK(args.indexOf("-a_nodata") >= 0);
+        const int srsIndex = args.indexOf("-a_srs");
+        REQUIRE(srsIndex >= 0);
+        CHECK(args.value(srsIndex + 1) == QStringLiteral("EPSG:4326"));
+        const int nodataIndex = args.indexOf("-a_nodata");
+        REQUIRE(nodataIndex >= 0);
+        CHECK(args.value(nodataIndex + 1) == QStringLiteral("-9999"));
+        CHECK(args.last() == QStringLiteral("/data/in.tif"));
+
+        // An empty CRS value means "do not edit the SRS"; it must not emit a
+        // valueless -a_srs switch that GDAL would parse as consuming the input
+        // path.
+        p["TARGET_CRS"] = QString();
+        args = algo.testBuildArgs(p);
+        CHECK_FALSE(args.contains(QStringLiteral("-a_srs")));
+        CHECK(args.last() == QStringLiteral("/data/in.tif"));
     }
 
     SECTION("pct2rgb: palette to RGB") {

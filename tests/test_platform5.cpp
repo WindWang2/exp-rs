@@ -269,7 +269,10 @@ TEST_CASE( "Solution faceted search is deterministic, bounded and filtered",
 
   SolutionQuery sar;
   sar.modality = "sar";
-  for ( const auto &item : searchSolutions( solutions, sar )["items"] )
+  const Json::Value sarResult = searchSolutions( solutions, sar );
+  REQUIRE( sarResult["total"].asInt() >= 1 );
+  REQUIRE( sarResult["items"].size() >= 1 );
+  for ( const auto &item : sarResult["items"] )
     for ( const auto &m : item["modalities"] )
       CHECK( m.asString() == "sar" );
 
@@ -629,7 +632,8 @@ TEST_CASE( "Conditional pruning hides items, strips content and remaps pages",
   // Furniture with intrinsic colors stays (content member only stripped).
   const Json::Value keptColorbar = findMapSpecItem( spec, "colorbar-1" );
   REQUIRE_FALSE( keptColorbar.isNull() );
-  CHECK( spec[keptColorbar["collection"].asString()][keptColorbar["index"].asInt()]
+  const Json::Value &constSpec = spec;
+  CHECK( constSpec[keptColorbar["collection"].asString()][keptColorbar["index"].asInt()]
            .isMember( "colors" ) );
   // Content-less furniture is dropped.
   CHECK( findMapSpecItem( spec, "colorbar-2" ).isNull() );
@@ -1251,7 +1255,10 @@ TEST_CASE( "Atlas-enabled maps are compiled atlas-driven (feature extents iterat
   {
     auto *map = dynamic_cast<QgsLayoutItemMap *>( sceneItem );
     if ( map && map->atlasDriven() )
+    {
       sawDrivenMap = true;
+      CHECK( map->atlasMargin() == Catch::Approx( 0.05 ) );
+    }
   }
   CHECK( sawDrivenMap );
   QgsProject::instance()->layoutManager()->clear();

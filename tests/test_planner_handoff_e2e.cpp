@@ -137,6 +137,7 @@ PlanningResult plannedPrimary( const FamilyScenario &scenario )
     const PlannerProjectionResult projection = project( scenario, true );
     REQUIRE( projection.goal.kind == scenario.expectedKind );
     REQUIRE( projection.unresolved.empty() );
+    REQUIRE( projection.context.assets.size() == 1 );
     REQUIRE( projection.context.assets[0].numericDomain == scenario.domain );
     const PlanningResult result = plan( projection );
     REQUIRE( result.primary() != nullptr );

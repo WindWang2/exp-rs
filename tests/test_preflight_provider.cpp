@@ -23,6 +23,7 @@
 
 #include "scientific_state/asset_state_json.h"
 #include "scientific_state/asset_state_types.h"
+#include "support/exprs_test_env.h"
 
 #include <fstream>
 #include <sstream>
@@ -292,11 +293,11 @@ TEST_CASE( "mirror directory loading refuses planted oversized documents (D6)",
     // (rdbuf >> stringstream) before parsing — a planted multi-megabyte
     // "mirror" was buffered in full. The bounded reader refuses it by name
     // instead (RED on master: the problem says "unparseable", not "exceeds").
-    // Fixed name + remove_all first: this suite runs single-process (ctest
-    // -j1 discipline), same as the TempDir helpers in the CLI lanes.
-    const auto dir = std::filesystem::temp_directory_path() / "preflight_mirror_bounds";
+    // Process-unique RAII scratch: parallel case processes cannot trample one
+    // another, and a REQUIRE failure still removes the multi-megabyte plant.
+    const exprs_test::ScratchGuard scratch( "preflight_mirror_bounds" );
+    const auto dir = std::filesystem::path( scratch.path );
     std::error_code ec;
-    std::filesystem::remove_all( dir, ec );
     REQUIRE( std::filesystem::create_directories( dir, ec ) );
     const auto planted = dir / "planted.json";
     {
@@ -313,8 +314,6 @@ TEST_CASE( "mirror directory loading refuses planted oversized documents (D6)",
     REQUIRE( mirror.problems().size() == 1 );
     REQUIRE( mirror.problems()[0].find( "exceeds" ) != std::string::npos );
     REQUIRE( mirror.problems()[0].find( "planted.json" ) != std::string::npos );
-
-    std::filesystem::remove_all( dir, ec );
 }
 
 TEST_CASE( "integration: real passport + real mirror drive the full engine",

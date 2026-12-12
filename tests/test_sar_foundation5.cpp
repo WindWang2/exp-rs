@@ -260,11 +260,44 @@ TEST_CASE( "SAR antenna look azimuth orthogonal to flight heading",
   // Left-looking SAR: phi_look = (350 - 90) % 360 = 260 deg
   constexpr double lookAzimuthLeft = 260.0;
 
+  // The heading±90° convention itself is the contract under test: pin the
+  // derivation, not just the literals above.
+  CHECK( sicnu::sar::lookAzimuthFromHeading( headingDeg, true ) ==
+         Catch::Approx( lookAzimuthRight ).margin( 1e-9 ) );
+  CHECK( sicnu::sar::lookAzimuthFromHeading( headingDeg, false ) ==
+         Catch::Approx( lookAzimuthLeft ).margin( 1e-9 ) );
+
   // Slope facing East (dzdx > 0)
   const auto resEastRight = sicnu::sar::terrainGeometry( 0.2, 0.0, incidenceDeg, lookAzimuthRight );
   const auto resEastLeft = sicnu::sar::terrainGeometry( 0.2, 0.0, incidenceDeg, lookAzimuthLeft );
   // Heading alone (350 deg, close to North) would give completely different geometry
   const auto resEastHeading = sicnu::sar::terrainGeometry( 0.2, 0.0, incidenceDeg, headingDeg );
+
+  // Closed-form expectations: with dzdy = 0 the look projection is
+  // gLook = 0.2·sin(φh); sin(80°) = −sin(260°), so the two geometries must
+  // mirror exactly in cosine space around the flat-facing term
+  // cos35°/√(1+0.2²). A swapped left/right or a constant azimuth offset
+  // breaks these values, not just their ordering.
+  constexpr double deg2rad = M_PI / 180.0;
+  const double sin35 = std::sin( 35.0 * deg2rad );
+  const double cos35 = std::cos( 35.0 * deg2rad );
+  const double sin80 = std::sin( 80.0 * deg2rad );
+  const double normalLen = std::sqrt( 0.2 * 0.2 + 1.0 );
+  const double cosRight = ( sin35 * 0.2 * sin80 + cos35 ) / normalLen;
+  const double cosLeft = ( -sin35 * 0.2 * sin80 + cos35 ) / normalLen;
+  const double expectedRight = std::acos( cosRight ) / deg2rad;
+  const double expectedLeft = std::acos( cosLeft ) / deg2rad;
+
+  CHECK( resEastRight.localIncidenceDeg == Catch::Approx( expectedRight ).margin( 1e-9 ) );
+  CHECK( resEastLeft.localIncidenceDeg == Catch::Approx( expectedLeft ).margin( 1e-9 ) );
+  // Exact mirror symmetry in cosine space around the flat-facing term.
+  const double cosRightActual = std::cos( resEastRight.localIncidenceDeg * deg2rad );
+  const double cosLeftActual = std::cos( resEastLeft.localIncidenceDeg * deg2rad );
+  CHECK( cosRightActual + cosLeftActual ==
+         Catch::Approx( 2.0 * cos35 / normalLen ).margin( 1e-9 ) );
+  // The right-looking (eastward beam) geometry sees the east-facing slope
+  // fore-shortened: smaller local incidence than the left look.
+  CHECK( resEastRight.localIncidenceDeg < resEastLeft.localIncidenceDeg );
 
   CHECK( std::isfinite( resEastRight.localIncidenceDeg ) );
   CHECK( std::isfinite( resEastLeft.localIncidenceDeg ) );

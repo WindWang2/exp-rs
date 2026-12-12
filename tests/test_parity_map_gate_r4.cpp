@@ -51,6 +51,26 @@ std::string readFile( const fs::path &path )
   return ss.str();
 }
 
+/// Count parity tags in the second string literal of real TEST_CASE macro
+/// invocations. Scanning the whole file would count prose, comments, or a
+/// duplicated mention outside the Catch2 tag argument as coverage.
+std::map<std::string, int> parityTagsInTestCases( const std::string &text )
+{
+  static const std::regex testCasePattern(
+    R"rx(TEST_CASE\s*\(\s*"[^"]*"\s*,\s*"([^"]*)")rx" );
+  static const std::regex tagPattern( "\\[parity-[a-z0-9]+\\]" );
+  std::map<std::string, int> counts;
+  for ( auto caseIt = std::sregex_iterator( text.begin(), text.end(), testCasePattern );
+        caseIt != std::sregex_iterator(); ++caseIt )
+  {
+    const std::string tags = ( *caseIt )[1].str();
+    for ( auto tagIt = std::sregex_iterator( tags.begin(), tags.end(), tagPattern );
+          tagIt != std::sregex_iterator(); ++tagIt )
+      ++counts[tagIt->str()];
+  }
+  return counts;
+}
+
 bool isPairRow( const std::string &line )
 {
   // Pair rows look like: "| GW-1 | ... | ... | ... | ... | ... | ... |"
@@ -151,9 +171,10 @@ TEST_CASE( "GA-1: PARITY_MAP stays wired to the parity oracles",
       ++unresolved;
       continue;
     }
-    const std::string &testText = citedText;
+    const std::map<std::string, int> citedCaseTags = parityTagsInTestCases( citedText );
 
-    // A new-oracle citation must carry a [parity-*] tag present in the file.
+    // A new-oracle citation must carry a [parity-*] tag present in a real
+    // TEST_CASE tag argument in one cited file.
     static const std::regex tagPattern( "\\[parity-[a-z0-9]+\\]" );
     auto tagsBegin = std::sregex_iterator( oracle.begin(), oracle.end(), tagPattern );
     auto tagsEnd = std::sregex_iterator();
@@ -170,9 +191,10 @@ TEST_CASE( "GA-1: PARITY_MAP stays wired to the parity oracles",
     for ( auto it = tagsBegin; it != tagsEnd; ++it )
     {
       const std::string tag = it->str();
-      if ( testText.find( tag ) == std::string::npos )
+      const auto cited = citedCaseTags.find( tag );
+      if ( cited == citedCaseTags.end() )
       {
-        FAIL( "tag " << tag << " not found in any cited file: " << row );
+        FAIL( "tag " << tag << " not found in a cited TEST_CASE: " << row );
         ++unresolved;
       }
       citedTags.push_back( tag );
@@ -180,10 +202,10 @@ TEST_CASE( "GA-1: PARITY_MAP stays wired to the parity oracles",
   }
   CHECK( unresolved == 0 );
 
-  // ---- 3. no dangling parity tags ---------------------------------------
-  // Every [parity-*] tag defined in any parity suite must be cited by the
-  // map (the gate itself holds [parity-ga1]).
-  static const std::regex definedTag( "\\[parity-([a-z0-9]+)\\]" );
+  // ---- 3. no dangling or duplicated parity tags ---------------------------
+  // Every [parity-*] tag defined in a TEST_CASE tag argument must be cited by
+  // the map exactly once across the parity suites (the gate itself holds
+  // [parity-ga1]). Raw substring scans count prose and miss duplicates.
   std::map<std::string, int> defined;
   for ( const fs::path &file : fs::directory_iterator( kTestsDir ) )
   {
@@ -191,16 +213,18 @@ TEST_CASE( "GA-1: PARITY_MAP stays wired to the parity oracles",
     if ( name.find( "parity" ) == std::string::npos
          || file.extension() != ".cpp" )
       continue;
-    const std::string text = readFile( file );
-    for ( auto it = std::sregex_iterator( text.begin(), text.end(), definedTag );
-          it != std::sregex_iterator(); ++it )
-    {
-      ++defined[it->str()];
-    }
+    for ( const auto &count : parityTagsInTestCases( readFile( file ) ) )
+      defined[count.first] += count.second;
   }
   int dangling = 0;
+  int duplicates = 0;
   for ( const auto &entry : defined )
   {
+    if ( entry.second != 1 )
+    {
+      FAIL( "parity tag defined " << entry.second << " times: " << entry.first );
+      ++duplicates;
+    }
     if ( entry.first == "[parity-ga1]" )
       continue; // this gate
     if ( std::find( citedTags.begin(), citedTags.end(), entry.first ) == citedTags.end() )
@@ -209,6 +233,7 @@ TEST_CASE( "GA-1: PARITY_MAP stays wired to the parity oracles",
       ++dangling;
     }
   }
+  CHECK( duplicates == 0 );
   CHECK( dangling == 0 );
   // The floor for runtime oracles: the suites must define at least 20
   // distinct parity tags (deliverable floor 4.2).

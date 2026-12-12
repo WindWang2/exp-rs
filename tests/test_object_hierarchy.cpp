@@ -320,10 +320,12 @@ TEST_CASE( "OtbSegmenter reports clear error when OTB missing or bad path", "[hi
     // Nonexistent raster always fails clearly
     auto r = seg.segment( QStringLiteral( "/nonexistent/raster.tif" ), spec );
     REQUIRE_FALSE( r.ok );
-    REQUIRE( !r.errorMessage.isEmpty() );
+    REQUIRE( r.errorMessage.contains( QStringLiteral( "/nonexistent/raster.tif" ) ) );
 
-    // isAvailable is a pure probe (true or false depending on environment)
-    ( void ) RsOtbSegmenter::isAvailable();
+    // isAvailable is a pure probe (true or false depending on environment):
+    // repeated probes in one process must agree rather than being discarded.
+    const bool available = RsOtbSegmenter::isAvailable();
+    CHECK( RsOtbSegmenter::isAvailable() == available );
 }
 
 // ---------------------------------------------------------------------------

@@ -23,16 +23,27 @@
 
 #include <QDirIterator>
 #include <QFile>
+#include <QProcess>
 #include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QTextStream>
 
+#include <cstdint>
 #include <fstream>
 #include <limits>
 #include <map>
 #include <set>
 #include <string>
+#include <system_error>
 #include <vector>
+
+#if defined( _WIN32 )
+#include <windows.h>
+#elif defined( __APPLE__ )
+#include <mach-o/dyld.h>
+#else
+#include <filesystem>
+#endif
 
 using namespace sicnu::agent::harness;
 using sicnu::agent::spatial_tools::SpatialToolRegistry;
@@ -46,6 +57,28 @@ bool writeTextFile( const QString &path, const std::string &content )
   if ( !file.open( QIODevice::WriteOnly | QIODevice::Truncate ) )
     return false;
   return file.write( content.data(), static_cast<qint64>( content.size() ) ) >= 0;
+}
+
+std::string selfExePath()
+{
+#if defined( _WIN32 )
+  char buffer[4096];
+  const DWORD length = GetModuleFileNameA( nullptr, buffer, sizeof( buffer ) );
+  if ( length > 0 && length < sizeof( buffer ) )
+    return std::string( buffer, length );
+  return {};
+#elif defined( __APPLE__ )
+  std::vector<char> buffer( 4096 );
+  uint32_t size = static_cast<uint32_t>( buffer.size() );
+  if ( _NSGetExecutablePath( buffer.data(), &size ) == 0 )
+    return std::string( buffer.data() );
+  return {};
+#else
+  std::error_code ec;
+  if ( const auto path = std::filesystem::read_symlink( "/proc/self/exe", ec ); !ec )
+    return path.generic_string();
+  return {};
+#endif
 }
 
 /// The authoritative workbench command ids, parsed from the command
@@ -597,13 +630,11 @@ TEST_CASE( "typed intent documents expose the planning contract (M2)",
   CHECK( typedIntentDocument( "warp_speed" ).isNull() );
 }
 
-TEST_CASE( "run summaries are bounded by count and token budget (M6)",
-           "[harness9][context][ledger]" )
+TEST_CASE( "run summaries ledger mutation child", "[.harness9-ledger-child]" )
 {
   ContextLedger &ledger = ContextLedger::instance();
-  // Relative assertions: the ledger is a process-global and other lanes may
-  // hold entries; this case must hold regardless of their content (review
-  // B#7). Capture both store axes before mutating.
+  // Relative assertions keep the oracle correct even if a future static
+  // harness seam seeds an entry before this hidden child case starts.
   const Json::ArrayIndex before = ledger.runSummaries().size();
   const int beforeTokens = ledger.runSummaryTokens();
 
@@ -615,7 +646,7 @@ TEST_CASE( "run summaries are bounded by count and token budget (M6)",
   ledger.recordRunSummary( "run-summary-test-a", summary, 10 ); // replace in place
 
   const Json::Value summaries = ledger.runSummaries();
-  REQUIRE( summaries.size() >= 2 );
+  REQUIRE( summaries.size() == before + 2 );
   // Newest first: re-recording "a" made it the most recent entry.
   CHECK( summaries[0]["run_id"].asString() == "run-summary-test-a" );
   CHECK( summaries[1]["run_id"].asString() == "run-summary-test-b" );
@@ -639,5 +670,24 @@ TEST_CASE( "run summaries are bounded by count and token budget (M6)",
   // inside the budget.
   ledger.recordRunSummary( "run-summary-test-big", summary, 10 );
   CHECK( ledger.runSummaryTokens() <= ContextLedger::kRunSummaryTokenBudget );
+}
+
+TEST_CASE( "run summaries are bounded by count and token budget (M6)",
+           "[harness9][context][ledger]" )
+{
+  // ContextLedger intentionally has no removal API. Run the mutating ledger
+  // contract in a fresh process image so its four records cannot leak into
+  // this test process or into later cases sharing the process-global store.
+  const std::string executable = selfExePath();
+  REQUIRE( !executable.empty() );
+  QProcess child;
+  child.setProcessChannelMode( QProcess::MergedChannels );
+  child.start( QString::fromStdString( executable ),
+               { QStringLiteral( "run summaries ledger mutation child" ) } );
+  REQUIRE( child.waitForStarted( 10000 ) );
+  REQUIRE( child.waitForFinished( 30000 ) );
+  INFO( child.readAll().toStdString() );
+  REQUIRE( child.exitStatus() == QProcess::NormalExit );
+  REQUIRE( child.exitCode() == 0 );
 }
 

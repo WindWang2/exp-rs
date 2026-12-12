@@ -22,10 +22,12 @@
 #include <QTemporaryDir>
 
 #include <chrono>
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <limits>
+#include <regex>
 #include <string>
 
 using namespace sicnu::experiment_studio;
@@ -511,21 +513,46 @@ TEST_CASE( "studio dock: only the synthetic demo builder may stamp synthetic doc
                               std::istreambuf_iterator<char>() );
     // The note stamp is pinned for the same reason: "not derived from
     // recorded runs" on real analyzer output is the dishonesty this gate
-    // exists for, with or without the boolean beside it.
-    const std::string stamp = "insert( QStringLiteral( \"synthetic\" ), true )";
-    const std::string noteStamp = "QStringLiteral( \"synthetic_note\" )";
-    int sites = 0;
-    for ( std::size_t at = source.find( stamp ); at != std::string::npos;
-          at = source.find( stamp, at + 1 ) )
-        ++sites;
-    int noteSites = 0;
-    for ( std::size_t at = source.find( noteStamp ); at != std::string::npos;
-          at = source.find( noteStamp, at + 1 ) )
-        ++noteSites;
-    INFO( "synthetic stamp sites in experiment_studio_dock.cpp: " << sites );
-    INFO( "synthetic_note stamp sites: " << noteSites );
-    REQUIRE( sites == 1 );
-    REQUIRE( noteSites == 1 );
+    // exists for, with or without the boolean beside it. Scan write syntax,
+    // not one exact physical spelling: reformatting the insert or moving it
+    // into a single helper must still be counted, while mere reads of the
+    // marker (for example the spatial comparator's mode check) must not.
+    const std::regex stampPattern(
+        R"((?:\binsert\s*\(\s*QStringLiteral\s*\(\s*"synthetic"\s*\)\s*,\s*true\s*\)|\[\s*QStringLiteral\s*\(\s*"synthetic"\s*\)\s*\]\s*=\s*true\b|\[\s*"synthetic"\s*\]\s*=\s*true\b))" );
+    const std::regex noteStampPattern(
+        R"((?:\binsert\s*\(\s*QStringLiteral\s*\(\s*"synthetic_note"\s*\)|\[\s*QStringLiteral\s*\(\s*"synthetic_note"\s*\)\s*\]\s*=|\[\s*"synthetic_note"\s*\]\s*=))" );
+    const auto countMatches = []( const std::string &text, const std::regex &pattern ) {
+        int count = 0;
+        const std::sregex_iterator end;
+        for ( std::sregex_iterator it( text.begin(), text.end(), pattern ); it != end; ++it )
+            ++count;
+        return count;
+    };
+    // Counting alone is still too weak: a single write moved from the demo
+    // scaffold into the live export path would keep the count at one. Pin
+    // ownership structurally — the write may occur inside the demo builder's
+    // function body and nowhere else in the dock translation unit.
+    const std::string demoSignature =
+        "void ExperimentStudioDock::applySyntheticRunMatrix()";
+    const std::size_t demoBegin = source.find( demoSignature );
+    REQUIRE( demoBegin != std::string::npos );
+    const std::string nextSignature =
+        "void ExperimentStudioDock::refreshMatrixPageControls()";
+    const std::size_t demoEnd = source.find( nextSignature, demoBegin + demoSignature.size() );
+    REQUIRE( demoEnd != std::string::npos );
+    const std::string demoBody = source.substr( demoBegin, demoEnd - demoBegin );
+    const std::string outsideDemo = source.substr( 0, demoBegin ) + source.substr( demoEnd );
+
+    const int demoSites = countMatches( demoBody, stampPattern );
+    const int outsideSites = countMatches( outsideDemo, stampPattern );
+    const int demoNoteSites = countMatches( demoBody, noteStampPattern );
+    const int outsideNoteSites = countMatches( outsideDemo, noteStampPattern );
+    INFO( "synthetic stamp sites inside/outside demo builder: " << demoSites << "/" << outsideSites );
+    INFO( "synthetic_note stamp sites inside/outside demo builder: " << demoNoteSites << "/" << outsideNoteSites );
+    REQUIRE( demoSites == 1 );
+    REQUIRE( outsideSites == 0 );
+    REQUIRE( demoNoteSites == 1 );
+    REQUIRE( outsideNoteSites == 0 );
 }
 
 TEST_CASE( "synthetic provenance survives export round-trip; live VMs never carry the marker",

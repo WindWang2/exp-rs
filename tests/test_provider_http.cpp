@@ -308,16 +308,24 @@ TEST_CASE( "http provider maps HTTP errors to ProviderCrash", "[models][http]" )
   std::vector<NamedTensor> inputs;
   inputs.push_back( NamedTensor{ "x", TensorBlob::fromFloat32( { 1, 1, 1, 1 }, a.data(), 1 ) } );
   REQUIRE_THROWS_AS( session->inferNamed( inputs, {} ), std::runtime_error );
+
+  // Classify the actual failure text. The FAIL inside the try arm closes the
+  // silent-skip hole: a regression that makes the repeated call SUCCEED can
+  // no longer slip past the classification assertions.
+  std::string message;
   try
   {
     session->inferNamed( inputs, {} );
+    FAIL( "expected ProviderCrash on the repeated HTTP 500 request" );
   }
   catch ( const std::exception &e )
   {
-    CHECK( classifyInferenceError( e.what() ) == InferenceFailureKind::ProviderCrash );
-    CHECK( errorCodeForInferenceFailure( InferenceFailureKind::ProviderCrash )
-           == sicnu::operators::ErrorCode::RuntimeProviderFailed );
+    message = e.what();
   }
+  REQUIRE_FALSE( message.empty() );
+  CHECK( classifyInferenceError( message ) == InferenceFailureKind::ProviderCrash );
+  CHECK( errorCodeForInferenceFailure( InferenceFailureKind::ProviderCrash )
+         == sicnu::operators::ErrorCode::RuntimeProviderFailed );
 }
 
 TEST_CASE( "http provider maps transport failure to ProviderCrash", "[models][http]" )

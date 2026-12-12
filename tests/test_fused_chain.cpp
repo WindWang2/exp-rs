@@ -27,6 +27,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <limits>
+#include <string>
 #include <vector>
 
 using namespace sicnu::processing;
@@ -34,6 +35,23 @@ using namespace sicnu::workflow;
 
 namespace
 {
+
+/// Catch2 assertions unwind before the paired GDALClose calls; keep dataset
+/// ownership in RAII so parity checks do not leak one or both handles.
+struct DatasetGuard
+{
+    explicit DatasetGuard( GDALDataset *dataset )
+        : value( dataset )
+    {
+    }
+    ~DatasetGuard()
+    {
+        if ( value )
+            GDALClose( value );
+    }
+    GDALDataset *value = nullptr;
+};
+
 float lcgFloat( uint32_t &state )
 {
     state = state * 1103515245u + 12345u;
@@ -300,34 +318,32 @@ TEST_CASE( "fused NDVI→threshold is bit-identical to the real operator chain",
     // the wide sense — the manifest is part of the product).
     {
         ensureGdalInit();
-        GDALDataset *refDs = static_cast<GDALDataset *>(
-            GDALOpen( refFinal.toUtf8().constData(), GA_ReadOnly ) );
-        GDALDataset *fusedDs = static_cast<GDALDataset *>(
-            GDALOpen( fx.dir.filePath( "fused_final.tif" ).toUtf8().constData(), GA_ReadOnly ) );
-        REQUIRE( refDs != nullptr );
-        REQUIRE( fusedDs != nullptr );
+        DatasetGuard refDs( static_cast<GDALDataset *>(
+            GDALOpen( refFinal.toUtf8().constData(), GA_ReadOnly ) ) );
+        DatasetGuard fusedDs( static_cast<GDALDataset *>(
+            GDALOpen( fx.dir.filePath( "fused_final.tif" ).toUtf8().constData(), GA_ReadOnly ) ) );
+        REQUIRE( refDs.value != nullptr );
+        REQUIRE( fusedDs.value != nullptr );
         double refGt[6] = {};
         double fusedGt[6] = {};
-        REQUIRE( refDs->GetGeoTransform( refGt ) == CE_None );
-        REQUIRE( fusedDs->GetGeoTransform( fusedGt ) == CE_None );
+        REQUIRE( refDs.value->GetGeoTransform( refGt ) == CE_None );
+        REQUIRE( fusedDs.value->GetGeoTransform( fusedGt ) == CE_None );
         for ( int i = 0; i < 6; ++i )
             REQUIRE( refGt[i] == fusedGt[i] );
-        REQUIRE( std::string( refDs->GetProjectionRef() )
-                 == std::string( fusedDs->GetProjectionRef() ) );
-        REQUIRE( refDs->GetRasterBand( 1 )->GetNoDataValue()
-                 == fusedDs->GetRasterBand( 1 )->GetNoDataValue() );
-        const char *refMethod = refDs->GetMetadataItem( "SICNU_CHANGE_METHOD", "" );
-        const char *fusedMethod = fusedDs->GetMetadataItem( "SICNU_CHANGE_METHOD", "" );
+        REQUIRE( std::string( refDs.value->GetProjectionRef() )
+                 == std::string( fusedDs.value->GetProjectionRef() ) );
+        REQUIRE( refDs.value->GetRasterBand( 1 )->GetNoDataValue()
+                 == fusedDs.value->GetRasterBand( 1 )->GetNoDataValue() );
+        const char *refMethod = refDs.value->GetMetadataItem( "SICNU_CHANGE_METHOD", "" );
+        const char *fusedMethod = fusedDs.value->GetMetadataItem( "SICNU_CHANGE_METHOD", "" );
         REQUIRE( refMethod != nullptr );
         REQUIRE( fusedMethod != nullptr );
         REQUIRE( std::string( refMethod ) == std::string( fusedMethod ) );
-        const char *refThreshold = refDs->GetMetadataItem( "SICNU_CHANGE_THRESHOLD", "" );
-        const char *fusedThreshold = fusedDs->GetMetadataItem( "SICNU_CHANGE_THRESHOLD", "" );
+        const char *refThreshold = refDs.value->GetMetadataItem( "SICNU_CHANGE_THRESHOLD", "" );
+        const char *fusedThreshold = fusedDs.value->GetMetadataItem( "SICNU_CHANGE_THRESHOLD", "" );
         REQUIRE( refThreshold != nullptr );
         REQUIRE( fusedThreshold != nullptr );
         REQUIRE( std::string( refThreshold ) == std::string( fusedThreshold ) );
-        GDALClose( refDs );
-        GDALClose( fusedDs );
     }
 }
 

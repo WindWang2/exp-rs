@@ -25,12 +25,20 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <map>
 #include <string>
+#include <system_error>
 #include <vector>
+
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 
 using namespace sicnu::faultlab;
 
@@ -748,6 +756,25 @@ std::string datesOf( const FaultGrid &grid )
     return joined;
 }
 
+std::vector<std::string> sortedDateMultiset( const std::string &joined )
+{
+    std::vector<std::string> items;
+    std::size_t begin = 0;
+    while ( begin <= joined.size() )
+    {
+        const std::size_t comma = joined.find( ',', begin );
+        if ( comma == std::string::npos )
+        {
+            items.push_back( joined.substr( begin ) );
+            break;
+        }
+        items.push_back( joined.substr( begin, comma - begin ) );
+        begin = comma + 1;
+    }
+    std::sort( items.begin(), items.end() );
+    return items;
+}
+
 } // namespace
 
 TEST_CASE( "fault lab: grid shift moves only the grid origin", "[faultlab]" )
@@ -843,8 +870,9 @@ TEST_CASE( "fault lab: temporal shuffle permutes dated epochs deterministically"
             REQUIRE( outcome.ok );
             CHECK( outcome.mutations == 1 );
             CHECK( datesOf( grid ) != original );
-            // Same multiset of dates: a shuffle, not a rewrite.
-            CHECK( datesOf( grid ).size() == original.size() );
+            // Same multiset of dates: a shuffle, not a rewrite. Comparing
+            // only concatenated length would let an equal-length rewrite pass.
+            CHECK( sortedDateMultiset( datesOf( grid ) ) == sortedDateMultiset( original ) );
         }
     }
     SECTION( "a grid without dated epochs refuses" )
@@ -1703,11 +1731,46 @@ TEST_CASE( "fault lab: transforms refuse mistyped params with typed errors", "[f
 namespace
 {
 
+int scenarioFileOwnerPid()
+{
+#ifdef _WIN32
+    return static_cast<int>( ::_getpid() );
+#else
+    return static_cast<int>( ::getpid() );
+#endif
+}
+
+/// Process-unique fixture root with process-exit cleanup. The R12-E files
+/// include a >4 MiB oversized document, so a fixed shared directory both
+/// leaked several MiB per run and made concurrent test processes overwrite
+/// one another's inputs.
+struct ScenarioTempRoot
+{
+    ScenarioTempRoot()
+    {
+        path = std::filesystem::temp_directory_path()
+               / ( "exp-rs-faultlab-r12e-" + std::to_string( scenarioFileOwnerPid() ) );
+        std::error_code ignored;
+        std::filesystem::remove_all( path, ignored );
+        std::filesystem::create_directories( path );
+    }
+    ~ScenarioTempRoot()
+    {
+        std::error_code ignored;
+        std::filesystem::remove_all( path, ignored );
+    }
+    std::filesystem::path path;
+};
+
+const std::filesystem::path &scenarioTempRoot()
+{
+    static ScenarioTempRoot root;
+    return root.path;
+}
+
 std::string writeScenarioFile( const std::string &name, const std::string &content )
 {
-    const auto dir = std::filesystem::temp_directory_path() / "exp-rs-faultlab-r12e";
-    std::filesystem::create_directories( dir );
-    const auto path = dir / name;
+    const auto path = scenarioTempRoot() / name;
     std::ofstream out( path, std::ios::binary | std::ios::trunc );
     out.write( content.data(), static_cast<std::streamsize>( content.size() ) );
     return path.string();

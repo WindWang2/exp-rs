@@ -277,15 +277,32 @@ TEST_CASE( "run-identity provenance never overwrites the engine sidecar",
         evidence::writeProvenanceSidecarIfAbsent( artifact, identity );
     REQUIRE( written.written );
 
-    // Engine-style sidecar already present: harness stays hands-off.
+    const Json::Value harnessSidecar = parseFile( artifact + ".provenance.json" );
+    CHECK( harnessSidecar["kind"].asString() == "harness_provenance" );
+    CHECK( harnessSidecar["run"]["run_id"].asString() == "run-1" );
+
+    // Replace the harness envelope with the shape the workflow engine itself
+    // writes: derivation provenance, no harness "kind" envelope. The second
+    // write attempt must recognize that this is authoritative provenance and
+    // leave the bytes untouched; merely calling the writer twice would only
+    // test harness-on-harness idempotence.
+    const QString sidecarPath = QString::fromStdString( artifact + ".provenance.json" );
+    REQUIRE( QFile::remove( sidecarPath ) );
+    const QByteArray engineBytes = R"json({"derivation":{"operator":"rs:engine","inputs":["input.tif"],"created_by":"workflow-engine"}})json";
+    {
+        QFile engineSidecar( sidecarPath );
+        REQUIRE( engineSidecar.open( QIODevice::WriteOnly | QIODevice::Truncate ) );
+        REQUIRE( engineSidecar.write( engineBytes ) == engineBytes.size() );
+    }
+
     const evidence::SidecarResult second =
         evidence::writeProvenanceSidecarIfAbsent( artifact, identity );
     CHECK_FALSE( second.written );
     CHECK( second.error.empty() );
 
-    const Json::Value sidecar = parseFile( artifact + ".provenance.json" );
-    CHECK( sidecar["kind"].asString() == "harness_provenance" );
-    CHECK( sidecar["run"]["run_id"].asString() == "run-1" );
+    QFile after( sidecarPath );
+    REQUIRE( after.open( QIODevice::ReadOnly ) );
+    CHECK( after.readAll() == engineBytes );
 }
 
 TEST_CASE( "verification evidence sidecar records verdict and quality",

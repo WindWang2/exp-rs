@@ -177,6 +177,7 @@ TEST_CASE( "dumpJson escapes quotes, backslashes, and control bytes",
     const std::string json = guard.tel.dumpJson();
     REQUIRE( json.find( "\\u0001" ) != std::string::npos );
     REQUIRE( json.find( "\\\"" ) != std::string::npos );
+    REQUIRE( json.find( "\\\\" ) != std::string::npos );
     REQUIRE( json.find( '\x01' ) == std::string::npos );
     REQUIRE( json.find( '\n' ) == std::string::npos );
 

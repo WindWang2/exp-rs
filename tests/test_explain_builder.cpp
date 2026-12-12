@@ -207,7 +207,8 @@ TEST_CASE( "builder composes machine facts and authored narrative with distinct 
   CHECK( isMachineEvidenceKind( outcome.explanation.purpose[0].evidence.front().kind ) );
   CHECK( outcome.explanation.purpose[1].provenance == FactProvenance::AuthoredGuidance );
   CHECK( outcome.explanation.purpose[1].text == "teaching narrative about the test operator" );
-  CHECK( !isMachineEvidenceKind( outcome.explanation.purpose[1].evidence.front().kind ) );
+  REQUIRE( outcome.explanation.purpose[1].evidence.size() == 1 );
+  CHECK( outcome.explanation.purpose[1].evidence.front().kind == EvidenceGuidance );
 
   REQUIRE( outcome.explanation.scientificAssumptions.size() == 1 );
   CHECK( outcome.explanation.scientificAssumptions.front().provenance

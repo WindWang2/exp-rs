@@ -203,16 +203,43 @@ TEST_CASE( "plan fingerprint: content identity, plan_id excluded", "[scientific_
 TEST_CASE( "canonical JSON: key order is sorted regardless of construction order",
            "[scientific_planner][schema]" )
 {
+    // Independent construction-order oracle: insert equivalent content in
+    // opposite orders without parsing canonicalCompact's own output back in.
+    // The exact expected bytes pin both sorted recursive keys and compactness.
+    Json::Value forward( Json::objectValue );
+    forward["z"] = "last";
+    forward["a"] = 1;
+    forward["m"]["z"] = true;
+    forward["m"]["a"] = false;
+    Json::Value backward( Json::objectValue );
+    backward["m"]["a"] = false;
+    backward["m"]["z"] = true;
+    backward["a"] = 1;
+    backward["z"] = "last";
+    const std::string expected = R"JSON({"a":1,"m":{"a":false,"z":true},"z":"last"})JSON";
+    CHECK( json_util::canonicalCompact( forward ) == expected );
+    CHECK( json_util::canonicalCompact( backward ) == expected );
+
+    // Pin the real plan envelope's top-level order directly in the emitted
+    // bytes. No round-trip through the serializer under test: parsing first
+    // would erase precisely the ordering evidence this case exists to keep.
     const Json::Value doc = scientificPlanToJson( samplePlan() );
     const std::string canonical = json_util::canonicalCompact( doc );
-    // canonicalCompact itself sorts; build a shuffled copy by round-tripping
-    // through a fresh writer: same document must give identical bytes.
-    Json::Value reparsed;
-    Json::Reader reader;
-    REQUIRE( reader.parse( canonical, reparsed ) );
-    CHECK( json_util::canonicalCompact( reparsed ) == canonical );
-    // canonical form: envelope kind present, single line, no structural
-    // whitespace outside string values
+    const std::vector<std::string> expectedKeys = {
+        "cost", "goal_id", "goal_kind", "kind", "mode", "open_questions",
+        "plan_id", "risks", "rules_revision", "schema_version", "steps",
+        "verdict", "verdict_reasons"
+    };
+    std::size_t previous = 0;
+    for ( const std::string &key : expectedKeys )
+    {
+        const std::string needle = "\"" + key + "\":";
+        const std::size_t pos = canonical.find( needle );
+        INFO( "key: " << key << ", canonical: " << canonical );
+        REQUIRE( pos != std::string::npos );
+        CHECK( pos > previous );
+        previous = pos;
+    }
     CHECK( canonical.find( "\"kind\":\"scientific_plan\"" ) != std::string::npos );
     CHECK( canonical.find( '\n' ) == std::string::npos );
 }

@@ -619,9 +619,14 @@ TEST_CASE( "rs:sar_geocode round-trips a linear radiometry field onto the DEM gr
             {
                 ++expectedOutside;
                 // Geometry is still valid; radiometry is honestly absent.
+                // The mask is NOT absent: the layover/shadow class follows
+                // from the (valid) facet geometry alone, and flat ground is
+                // class Normal (0) — never NaN. Pinning the exact value
+                // keeps the mask classification observable; the NaN-or-0
+                // disjunction previously here accepted both implementations.
                 REQUIRE( std::isnan( backscatter[idx] ) );
                 REQUIRE( std::isnan( gamma0[idx] ) );
-                REQUIRE( ( std::isnan( mask[idx] ) || mask[idx] == 0.0f ) );
+                REQUIRE( mask[idx] == 0.0f );
                 REQUIRE( std::isfinite( incidence[idx] ) );
                 continue;
             }

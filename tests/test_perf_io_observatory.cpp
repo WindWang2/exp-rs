@@ -239,7 +239,6 @@ TEST_CASE( "obs io full read materializes the raster, windowed scan does not",
     writeSyntheticRaster( path, side, side, 0x9E3779B9u );
 
     double fullChecksum = 0.0;
-    Json::Value fullExtra( Json::objectValue );
     const Sample full = sicnu::testing::perf::measure( [&]( Sample &sample ) {
         RasterReader reader = RasterReader::open( path );
         const std::vector<double> values =
@@ -250,7 +249,6 @@ TEST_CASE( "obs io full read materializes the raster, windowed scan does not",
         sample.counts.rowsMaterialized = side;
         sample.counts.filesWritten = 1;
         sample.extra["pixels"] = static_cast<Json::Int64>( side ) * side;
-        fullExtra = sample.extra;
     } );
 
     int tiles = 0;
@@ -290,8 +288,6 @@ TEST_CASE( "obs io full read materializes the raster, windowed scan does not",
     // contrast that matters is the ALLOCATION, which is exact and is stated in
     // the structural block above — one raster-sized buffer versus one
     // tile-sized buffer. The RSS numbers stay in the record for trend reading.
-    (void) windowed.peakRssDeltaMb();
-    (void) full.peakRssDeltaMb();
 }
 
 TEST_CASE( "obs io writer roundtrip is value-equivalent", "[perf_observatory][io][write]" )

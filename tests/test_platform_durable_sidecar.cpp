@@ -42,6 +42,31 @@ using sicnu::platform::sidecar::write;
 namespace
 {
 
+#ifdef _WIN32
+struct ScopedWindowsHandle
+{
+  HANDLE value = nullptr;
+
+  explicit ScopedWindowsHandle( HANDLE handle )
+    : value( handle )
+  {
+  }
+  ~ScopedWindowsHandle() { close(); }
+
+  ScopedWindowsHandle( const ScopedWindowsHandle & ) = delete;
+  ScopedWindowsHandle &operator=( const ScopedWindowsHandle & ) = delete;
+
+  void close()
+  {
+    if ( value && value != INVALID_HANDLE_VALUE )
+    {
+      ::CloseHandle( value );
+      value = nullptr;
+    }
+  }
+};
+#endif
+
 struct ScratchDir
 {
   fs::path path;
@@ -531,13 +556,13 @@ TEST_CASE( "a locked target fails closed with the old generation intact (Windows
   const std::string target = dir.file( "state.json" );
   spit( target, kOldPayload );
 
-  HANDLE lock = ::CreateFileW( sicnu::portable::wideFromUtf8( target ).c_str(), GENERIC_READ,
-                               0 /* no sharing = locked against ReplaceFileW */, nullptr,
-                               OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr );
-  REQUIRE( lock != INVALID_HANDLE_VALUE );
+  ScopedWindowsHandle lock( ::CreateFileW( sicnu::portable::wideFromUtf8( target ).c_str(), GENERIC_READ,
+                                           0 /* no sharing = locked against ReplaceFileW */, nullptr,
+                                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr ) );
+  REQUIRE( lock.value != INVALID_HANDLE_VALUE );
 
   const WriteResult result = write( { target, kNewPayload, "" } );
-  ::CloseHandle( lock );
+  lock.close();
 
   REQUIRE( result.status == WriteStatus::PublishFailed );
   REQUIRE( slurp( target ) == kOldPayload );
@@ -565,6 +590,8 @@ TEST_CASE( "a read-only directory fails the claim (POSIX)", "[platform][sidecar]
   ScratchDir dir( "readonlydir" );
   const std::string target = dir.file( "state.json" );
 
+  if ( ::geteuid() == 0 )
+    SKIP( "root/CAP_DAC_OVERRIDE ignores directory permission bits" );
   REQUIRE( ::chmod( dir.path.c_str(), 0500 ) == 0 );
   const WriteResult result = write( { target, kNewPayload, "" } );
   REQUIRE( ::chmod( dir.path.c_str(), 0700 ) == 0 );

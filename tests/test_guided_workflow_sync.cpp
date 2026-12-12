@@ -91,8 +91,9 @@ TEST_CASE( "Card-side edit lands in the document and emits exactly once", "[d17]
     REQUIRE( arguments.at( 0 ).toString() == QStringLiteral( "lab_step_1" ) );
     REQUIRE( arguments.at( 1 ).toString() == QStringLiteral( "threshold" ) );
     REQUIRE( arguments.at( 2 ).value<QJsonValue>().toDouble() == Catch::Approx( 0.45 ).margin( 1e-6 ) );
-    REQUIRE( widget.underlyingWorkflow().findNode( "lab_step_1" )->parameters["threshold"].toDouble()
-             == Catch::Approx( 0.45 ).margin( 1e-6 ) );
+    const auto *editedNode = widget.underlyingWorkflow().findNode( "lab_step_1" );
+    REQUIRE( editedNode != nullptr );
+    REQUIRE( editedNode->parameters["threshold"].toDouble() == Catch::Approx( 0.45 ).margin( 1e-6 ) );
 
     // The card projection followed the document.
     REQUIRE( widget.cards()[0].activeParameters["threshold"].toDouble() == Catch::Approx( 0.45 ).margin( 1e-6 ) );
@@ -122,8 +123,9 @@ TEST_CASE( "Reentrant parameter edits are suppressed (guard depth == 1)", "[d17]
 
     REQUIRE( echoAttempts == 1 );
     REQUIRE( emissions == 1 ); // no echo loop: the guard swallowed the reentry
-    REQUIRE( widget.underlyingWorkflow().findNode( "lab_step_1" )->parameters["index"].toString()
-             == QStringLiteral( "NDVI" ) );
+    const auto *editedNode = widget.underlyingWorkflow().findNode( "lab_step_1" );
+    REQUIRE( editedNode != nullptr );
+    REQUIRE( editedNode->parameters["index"].toString() == QStringLiteral( "NDVI" ) );
 }
 
 TEST_CASE( "Unknown node ids are no-ops and do not emit", "[d17][workflow][sync]" )

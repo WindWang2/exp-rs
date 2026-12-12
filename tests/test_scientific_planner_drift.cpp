@@ -19,21 +19,25 @@ using namespace sicnu::planner;
 TEST_CASE( "asset lifecycle mirror matches the scientific_state authority",
            "[scientific_planner][drift]" )
 {
+    // Discover the linked authority instead of hand-copying its enumerators.
+    // AssetLifecycle is a contiguous zero-based enum; probing a bounded raw
+    // range and round-tripping each wire string filters out non-enum values.
+    // A newly added enum member therefore enters `authority` automatically,
+    // while the old hand-written initializer silently froze the axis at ten.
     std::vector<std::string> authority;
-    for ( const auto lifecycle : { sicnu::state::AssetLifecycle::Registered,
-                                   sicnu::state::AssetLifecycle::Resolving,
-                                   sicnu::state::AssetLifecycle::Ready,
-                                   sicnu::state::AssetLifecycle::Missing,
-                                   sicnu::state::AssetLifecycle::UnavailableSource,
-                                   sicnu::state::AssetLifecycle::Offline,
-                                   sicnu::state::AssetLifecycle::AuthenticationRequired,
-                                   sicnu::state::AssetLifecycle::Error,
-                                   sicnu::state::AssetLifecycle::Stale,
-                                   sicnu::state::AssetLifecycle::Unknown } )
+    for ( int raw = 0; raw < 64; ++raw )
     {
-        authority.push_back( sicnu::state::assetLifecycleToString( lifecycle ) );
+        const auto lifecycle = static_cast<sicnu::state::AssetLifecycle>( raw );
+        const std::string wire = sicnu::state::assetLifecycleToString( lifecycle );
+        if ( wire.empty() )
+            continue;
+        sicnu::state::AssetLifecycle roundTrip = sicnu::state::AssetLifecycle::Unknown;
+        if ( sicnu::state::assetLifecycleFromString( wire, roundTrip ) && roundTrip == lifecycle )
+            authority.push_back( wire );
     }
     std::sort( authority.begin(), authority.end() );
+    authority.erase( std::unique( authority.begin(), authority.end() ), authority.end() );
+    REQUIRE_FALSE( authority.empty() );
     std::vector<std::string> mirror = kAssetStates;
     std::sort( mirror.begin(), mirror.end() );
     REQUIRE( mirror == authority );

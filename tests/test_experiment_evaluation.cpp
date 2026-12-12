@@ -85,14 +85,37 @@ TEST_CASE( "three run hashes have three distinct meanings", "[experiment][identi
     ExperimentRun run = makeRun( QStringLiteral( "r1" ), QStringLiteral( "e1" ) );
     RunExecutionIdentity identity = run.executionIdentity();
 
-    // Same execution identity → same fingerprint; any pin change → new one.
-    CHECK( runExecutionFingerprint( identity ) == runExecutionFingerprint( identity ) );
+    // Same execution identity → same fingerprint, including when the two
+    // sides come from independently constructed equivalent runs (run and
+    // experiment ids are provenance, not execution pins).
+    const ExperimentRun independentRun =
+        makeRun( QStringLiteral( "r2" ), QStringLiteral( "e2" ) );
+    CHECK( runExecutionFingerprint( identity )
+           == runExecutionFingerprint( independentRun.executionIdentity() ) );
+
+    // Any pin change → new fingerprint. Each mutation is independent, so
+    // dropping one field from the canonical document fails exactly one check.
     RunExecutionIdentity changedSeed = identity;
     changedSeed.seed = 43;
     CHECK( runExecutionFingerprint( changedSeed ) != runExecutionFingerprint( identity ) );
     RunExecutionIdentity changedDataset = identity;
     changedDataset.datasetFingerprint = QStringLiteral( "df2" );
     CHECK( runExecutionFingerprint( changedDataset ) != runExecutionFingerprint( identity ) );
+    RunExecutionIdentity changedParameters = identity;
+    changedParameters.parameters.insert( QStringLiteral( "model" ), QStringLiteral( "svm" ) );
+    CHECK( runExecutionFingerprint( changedParameters ) != runExecutionFingerprint( identity ) );
+    RunExecutionIdentity changedSplitManifest = identity;
+    changedSplitManifest.splitManifestId = QStringLiteral( "33333333-3333-4333-8333-333333333333" );
+    CHECK( runExecutionFingerprint( changedSplitManifest ) != runExecutionFingerprint( identity ) );
+    RunExecutionIdentity changedSplitFingerprint = identity;
+    changedSplitFingerprint.splitFingerprint = QStringLiteral( "sf2" );
+    CHECK( runExecutionFingerprint( changedSplitFingerprint ) != runExecutionFingerprint( identity ) );
+    RunExecutionIdentity changedModel = identity;
+    changedModel.modelDigest = QStringLiteral( "model-digest-2" );
+    CHECK( runExecutionFingerprint( changedModel ) != runExecutionFingerprint( identity ) );
+    RunExecutionIdentity changedSoftware = identity;
+    changedSoftware.softwareRevision = QStringLiteral( "software-revision-2" );
+    CHECK( runExecutionFingerprint( changedSoftware ) != runExecutionFingerprint( identity ) );
 
     // Result fingerprint covers outputs+metrics only.
     const QString result1 = runResultFingerprint( { QStringLiteral( "d1" ) },
@@ -972,9 +995,15 @@ TEST_CASE( "batch run upsert is all-or-nothing; batch metric save follows the "
     CHECK_FALSE( rejected.has_value() );
     CHECK( rejected.diagnostics().first().code == QStringLiteral( "experiment.bad_transition" ) );
     CHECK( store.runCount() == 4 );
-    CHECK( store.runById( QStringLiteral( "b-1" ) )->status() == RunStatus::Created );
-    CHECK( store.runById( QStringLiteral( "b-3" ) )->status() == RunStatus::Created );
-    CHECK_FALSE( store.runById( QStringLiteral( "b-2" ) )->status() == RunStatus::Completed );
+    const auto storedB1 = store.runById( QStringLiteral( "b-1" ) );
+    const auto storedB2 = store.runById( QStringLiteral( "b-2" ) );
+    const auto storedB3 = store.runById( QStringLiteral( "b-3" ) );
+    REQUIRE( storedB1.has_value() );
+    REQUIRE( storedB2.has_value() );
+    REQUIRE( storedB3.has_value() );
+    CHECK( storedB1->status() == RunStatus::Created );
+    CHECK( storedB3->status() == RunStatus::Created );
+    CHECK_FALSE( storedB2->status() == RunStatus::Completed );
 
     // Same-status re-submission is a refusal for the batch, exactly like the
     // single-run path ("correction = new run", never a silent rewrite).
@@ -1198,7 +1227,9 @@ TEST_CASE( "reproduction bundle imports offline: integrity gates, identity "
     CHECK_FALSE( refused.ok );
     CHECK( refused.warnings.join( QLatin1Char( ';' ) )
                .contains( QLatin1String( "already exists" ) ) );
-    CHECK( target.runById( QStringLiteral( "run-src" ) )->seed() == 123 );
+    const auto occupierRunBeforeImport = target.runById( QStringLiteral( "run-src" ) );
+    REQUIRE( occupierRunBeforeImport.has_value() );
+    CHECK( occupierRunBeforeImport->seed() == 123 );
 
     // The clean bundle imports: identity preserved, lifecycle honest.
     const auto importReport = importer.importRun( importOptions );
@@ -1238,7 +1269,9 @@ TEST_CASE( "reproduction bundle imports offline: integrity gates, identity "
     CHECK( again.runId == importReport.runId );
     CHECK( target.runCount() == 2 ); // the imported run + the occupier
 
-    CHECK( target.runById( QStringLiteral( "run-src" ) )->seed() == 123 );
+    const auto occupierRunAfterImport = target.runById( QStringLiteral( "run-src" ) );
+    REQUIRE( occupierRunAfterImport.has_value() );
+    CHECK( occupierRunAfterImport->seed() == 123 );
 }
 
 TEST_CASE( "secret redaction reaches arrays nested inside arrays", "[experiment][identity]" )

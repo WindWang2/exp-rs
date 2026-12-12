@@ -30,6 +30,8 @@ static void portableSetenv(const char *key, const char *value)
 #include <functional>
 #include <limits>
 #include <memory>
+#include <string>
+#include <system_error>
 #include <thread>
 
 #include <sys/stat.h>
@@ -388,9 +390,18 @@ TEST_CASE( "staged install verifies declared checksums with rollback", "[plugin]
     REQUIRE( PluginPackage::install( source, installed, log ) );
     REQUIRE( std::filesystem::exists( installed + "/plugin.json" ) );
 
-    // No staging leftovers.
+    // No staging leftovers. The transaction stages into <id>.<pid>, never a
+    // bare <id> directory, so check the real shape (and then any prefixed
+    // residue) instead of a path that cannot exist even when cleanup broke.
+    const std::string stagingRoot = exprs::PluginDiscovery::userPluginRoot() + "/.staging";
     REQUIRE( !std::filesystem::exists(
-        exprs::PluginDiscovery::userPluginRoot() + "/.staging/org.test.ck" ) );
+        stagingRoot + "/org.test.ck."
+            + std::to_string( static_cast<long>( sicnu::portable::pid() ) ) ) );
+    if ( std::filesystem::exists( stagingRoot ) )
+    {
+        for ( const auto &entry : std::filesystem::directory_iterator( stagingRoot ) )
+            REQUIRE( entry.path().filename().string().find( "org.test.ck." ) != 0 );
+    }
 }
 
 TEST_CASE( "staged-install sha256 matches reference vectors at block boundaries",

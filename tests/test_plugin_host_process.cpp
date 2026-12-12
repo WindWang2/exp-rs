@@ -35,6 +35,7 @@
 #include <json/json.h>
 #include <string>
 #include <thread>
+#include <type_traits>
 
 using namespace exprs;
 
@@ -80,6 +81,39 @@ const char *kEntrypoint = "libisolation_plugin.dll";
 const char *kEntrypoint = "libisolation_plugin.dylib";
 #else
 const char *kEntrypoint = "libisolation_plugin.so";
+
+/// Restore a POSIX process environment variable even when a REQUIRE exits
+/// the crash/orphan scenario before its success-path unsetenv().
+class ScopedPosixEnvVar
+{
+public:
+    explicit ScopedPosixEnvVar( const char *name )
+        : mName( name )
+    {
+        if ( const char *current = std::getenv( name ) )
+        {
+            mHadValue = true;
+            mOldValue = current;
+        }
+    }
+    ~ScopedPosixEnvVar()
+    {
+        if ( mHadValue )
+            ::setenv( mName.c_str(), mOldValue.c_str(), 1 );
+        else
+            ::unsetenv( mName.c_str() );
+    }
+
+    ScopedPosixEnvVar( const ScopedPosixEnvVar & ) = delete;
+    ScopedPosixEnvVar &operator=( const ScopedPosixEnvVar & ) = delete;
+
+    int set( const std::string &value ) { return ::setenv( mName.c_str(), value.c_str(), 1 ); }
+
+private:
+    std::string mName;
+    bool mHadValue = false;
+    std::string mOldValue;
+};
 #endif
 
 /// Minimal sink: collects operator proxy factories (all the test needs);
@@ -327,6 +361,11 @@ Json::Value runOperator( Stack &stack, const char *operatorId, const Json::Value
     }
     return result;
 }
+
+// Defined below with the capability-manifest rewrite cases; the earlier model
+// gate case needs the same rescan seam.
+void refreshRegistry( sicnu::plugins::PluginHostProcessRuntime &runtime, TestSink &sink,
+                      const std::string &tempDir );
 
 } // namespace
 
@@ -690,7 +729,8 @@ TEST_CASE( "process-group cleanup takes worker-spawned grandchildren with the wo
         Stack stack;
         auto &registry = PluginRegistry::instance();
         const std::string marker = ( std::filesystem::path( stack.tempDir ) / "spawn.pid" ).generic_string();
-        ::setenv( "SICNU_ISO_SPAWN_MARKER", marker.c_str(), 1 );
+        ScopedPosixEnvVar spawnMarkerEnv( "SICNU_ISO_SPAWN_MARKER" );
+        REQUIRE( spawnMarkerEnv.set( marker ) == 0 );
         REQUIRE( loadOrExplain( kPluginId ) );
 
         Json::Value params( Json::objectValue );
@@ -708,7 +748,6 @@ TEST_CASE( "process-group cleanup takes worker-spawned grandchildren with the wo
         // (parity with the Windows job-close semantics).
         REQUIRE( registry.unload( kPluginId ) );
         REQUIRE( waitReaped( firstChild ) );
-        ::unsetenv( "SICNU_ISO_SPAWN_MARKER" );
     }
 
     // Scenario 2: CRASH. The worker aborts itself; the group survives until
@@ -717,7 +756,8 @@ TEST_CASE( "process-group cleanup takes worker-spawned grandchildren with the wo
         Stack stack;
         auto &registry = PluginRegistry::instance();
         const std::string marker = ( std::filesystem::path( stack.tempDir ) / "spawn.pid" ).generic_string();
-        ::setenv( "SICNU_ISO_SPAWN_MARKER", marker.c_str(), 1 );
+        ScopedPosixEnvVar spawnMarkerEnv( "SICNU_ISO_SPAWN_MARKER" );
+        REQUIRE( spawnMarkerEnv.set( marker ) == 0 );
         REQUIRE( loadOrExplain( kPluginId ) );
 
         Json::Value params( Json::objectValue );
@@ -739,7 +779,6 @@ TEST_CASE( "process-group cleanup takes worker-spawned grandchildren with the wo
         REQUIRE( registry.unload( kPluginId ) );
         REQUIRE( loadOrExplain( kPluginId ) );
         REQUIRE( registry.unload( kPluginId ) );
-        ::unsetenv( "SICNU_ISO_SPAWN_MARKER" );
     }
 }
 #endif
@@ -1088,34 +1127,48 @@ TEST_CASE( "agent tool executes through the SpatialTool envelope",
 TEST_CASE( "model framework gate refuses frameworks outside the declared access model",
            "[hostprocess][capabilities][p12]" )
 {
-    // Rewrite the manifest with a declared access.modelProvider.frameworks
-    // list that EXCLUDES a second framework the fixture would register.
-    // Because the worker only reports frameworks the plugin registered, the
-    // host gate is exercised through the runtime-host path: load succeeds
-    // (the declared framework passes), then the SINK path would refuse an
-    // undeclared one — asserted at the unit level in test_plugin_capabilities
-    // and structurally here by confirming the declared framework loads.
+    // Arm the gate by rewriting access AND rescanning discovery. Declaring
+    // both registered frameworks is the positive control: the end-to-end
+    // proxy path is healthy before the restrictive negative half.
     Json::Value access( Json::objectValue );
     Json::Value modelProvider( Json::objectValue );
     Json::Value frameworks( Json::arrayValue );
     frameworks.append( "iso-identity" );
+    frameworks.append( "iso-stateful" );
     modelProvider["frameworks"] = frameworks;
     access["modelProvider"] = modelProvider;
     access["ui"] = true;
 
     Stack stack;
-    writeManifest( access ); // Stack already rewrote it; re-write with access
+    writeManifest( access );
+    refreshRegistry( *stack.runtime, stack.sink, stack.tempDir );
     auto &registry = PluginRegistry::instance();
     REQUIRE( loadOrExplain( kPluginId ) );
     REQUIRE( stack.sink.modelFactories.count( "iso-identity" ) == 1 );
+    REQUIRE( stack.sink.modelFactories.count( "iso-stateful" ) == 1 );
 
-    // The declared framework works end-to-end despite the gate being armed.
     std::string error;
     PluginModelRequestV1 request;
     auto runtime = stack.sink.modelFactories.at( "iso-identity" )( request, error );
     REQUIRE( runtime != nullptr );
-
     REQUIRE( registry.unload( kPluginId ) );
+
+    // Now permit only iso-identity. The fixture still registers iso-stateful
+    // first, so an armed host gate must fail the whole load instead of
+    // silently keeping the undeclared backend. Without the refresh above this
+    // access object never reached the record and the gate was not armed.
+    Json::Value restrictiveAccess( Json::objectValue );
+    Json::Value restrictiveProvider( Json::objectValue );
+    Json::Value restrictiveFrameworks( Json::arrayValue );
+    restrictiveFrameworks.append( "iso-identity" );
+    restrictiveProvider["frameworks"] = restrictiveFrameworks;
+    restrictiveAccess["modelProvider"] = restrictiveProvider;
+    writeManifest( restrictiveAccess );
+    refreshRegistry( *stack.runtime, stack.sink, stack.tempDir );
+
+    REQUIRE_FALSE( registry.load( kPluginId ) );
+    REQUIRE( stack.sink.modelFactories.empty() );
+    REQUIRE_FALSE( registry.isLoaded( kPluginId ) );
 }
 
 TEST_CASE( "ui.invoke validates events host-side before the worker (E6010)",
@@ -1662,7 +1715,7 @@ TEST_CASE( "missing worker binary fails fast with a typed diagnostic (hardening 
     sicnu::plugins::PluginHostProcessSession::SpawnOptions options;
     options.workerPath = "/nonexistent/sicnu/exprs_plugin_host_worker_missing";
     options.pluginId = "org.exprs.test.missing-worker-p15";
-    options.handshakeTimeoutMs = 500;
+    options.handshakeTimeoutMs = 15000;
 
     exprs::PluginDiagnosticLog diagnostics;
     const auto started = std::chrono::steady_clock::now();
@@ -1673,8 +1726,10 @@ TEST_CASE( "missing worker binary fails fast with a typed diagnostic (hardening 
             .count();
 
     REQUIRE( session == nullptr );
-    // Fast typed refusal, nowhere near the (irrelevant) handshake deadline.
-    CHECK( elapsedMs < 4000 );
+    // Fast typed refusal, with an order-of-magnitude margin below the full
+    // handshake deadline. A regression to the wait-for-handshake path cannot
+    // pass this bound (and would cost the full 15 s before failing).
+    CHECK( elapsedMs < 1000 );
     bool typedFailure = false;
     for ( const PluginDiagnostic &item : diagnostics.items() )
     {
@@ -1690,17 +1745,34 @@ TEST_CASE( "missing worker binary fails fast with a typed diagnostic (hardening 
 TEST_CASE( "record() snapshots stay valid across a refresh (issue #943)",
            "[hostprocess]" )
 {
+    // API ownership is a compile-time contract: record() hands the caller a
+    // shared snapshot, never a pointer into the registry-owned record vector.
+    using RecordSnapshot = decltype( PluginRegistry::instance().record( std::string() ) );
+    static_assert( std::is_same_v<RecordSnapshot, std::shared_ptr<const PluginRecord>> );
+
     Stack stack;
     auto &registry = PluginRegistry::instance();
     auto before = registry.record( kPluginId );
     REQUIRE( before != nullptr );
+    REQUIRE( before->state == PluginState::Validated );
     const std::string idBefore = before->id();
+    const PluginState stateBefore = before->state;
+
+    REQUIRE( loadOrExplain( kPluginId ) );
+    auto loaded = registry.record( kPluginId );
+    REQUIRE( loaded != nullptr );
+    REQUIRE( loaded->state == PluginState::Loaded );
+
+    // Snapshot independence is observable through a real state transition:
+    // mutating the registry to Loaded must not rewrite the earlier snapshot.
+    CHECK( before->state == stateBefore );
 
     registry.refresh();
 
-    // The refresh replaced mRecords wholesale; the pre-refresh pointer
-    // references a registry-RETAINED copy and must still dereference
-    // instead of dangling, while a fresh lookup still resolves the plugin.
+    // Refresh replaces the registry's storage wholesale; the caller-owned
+    // snapshot remains coherent and the fresh lookup observes current state.
     CHECK( before->id() == idBefore );
+    CHECK( before->state == stateBefore );
     CHECK( registry.record( kPluginId ) != nullptr );
+    REQUIRE( registry.unload( kPluginId ) );
 }

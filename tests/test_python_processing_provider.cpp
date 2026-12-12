@@ -100,7 +100,12 @@ TEST_CASE( "AlgorithmEngine listens to processingRegistry providerAdded signal",
   params[QStringLiteral( "B" )] = 27;
 
   Json::Value res = adapter->execute( sicnu::processing::variantToJsonValue( params ), nullptr );
+  REQUIRE( res.isObject() );
   CHECK( !res.isMember( "error" ) );
+  // The computed value, not merely the absence of an error key: an empty
+  // object or a dropped output both carry no "error" member either.
+  REQUIRE( res.isMember( "RESULT" ) );
+  CHECK( res["RESULT"].asInt() == 42 );
 }
 
 TEST_CASE( "AlgorithmEngine interacts with Python engine", "[python][processing]" )

@@ -97,14 +97,44 @@ std::set<std::string> installedHeaders()
     return out;
 }
 
-/// `#include "exprs/xxx.h"` targets of one header.
+/// `#include` targets of one header that refer to the exprs surface. Both
+/// `<exprs/x.h>` and `"exprs/x.h"` are recognized, as are same-directory
+/// quoted `"x.h"` includes. Non-exprs include paths (system/Qt/json/host
+/// internals) are ignored.
 std::set<std::string> localIncludesOf( const std::string &headerName )
 {
     const std::string text = readFile( repoRoot() + "/src/sdk/exprs/" + headerName );
-    static const std::regex kInclude( R"RX(#include\s+"exprs/([A-Za-z0-9_]+\.h)")RX" );
+    static const std::regex kInclude( R"RX(^\s*#\s*include\s*([<"])([^>"]+)[>"])RX" );
     std::set<std::string> out;
-    for ( std::sregex_iterator it( text.begin(), text.end(), kInclude ), end; it != end; ++it )
-        out.insert( ( *it )[1].str() );
+    std::istringstream lines( text );
+    std::string line;
+    while ( std::getline( lines, line ) )
+    {
+        std::smatch match;
+        if ( !std::regex_search( line, match, kInclude ) )
+            continue;
+        const bool angle = match[1].str() == "<";
+        const std::string target = match[2].str();
+        std::string dependency;
+        if ( target.rfind( "exprs/", 0 ) == 0 )
+            dependency = target.substr( 6 );
+        else if ( !angle && target.find( '/' ) == std::string::npos
+                  && target.find( '\\' ) == std::string::npos )
+            dependency = target; // quoted same-directory include in the flat surface
+        else
+            continue;
+
+        // This gate deliberately implements the v1 FLAT-header contract. A
+        // nested exprs include must fail loudly here rather than collapse to
+        // a basename and collide with an unrelated flat header.
+        if ( dependency.empty() || dependency.find( '/' ) != std::string::npos
+             || dependency.find( '\\' ) != std::string::npos )
+        {
+            UNSCOPED_INFO( "nested/empty exprs include in " << headerName << ": " << target );
+            REQUIRE( false );
+        }
+        out.insert( dependency );
+    }
     return out;
 }
 
@@ -144,6 +174,15 @@ const std::set<std::string> &declaredInternalHeaders()
 TEST_CASE( "the installed SDK header set is closed under #include",
            "[sdk][public-surface][install]" )
 {
+    // v1 public-surface invariant: exprs is flat. The parser implements that
+    // contract deliberately; if subdirectories are introduced, this test must
+    // be redesigned for relative paths rather than silently basenaming them.
+    for ( const auto &entry : std::filesystem::directory_iterator( repoRoot() + "/src/sdk/exprs" ) )
+    {
+        INFO( "exprs entry: " << entry.path().filename().string() );
+        REQUIRE_FALSE( entry.is_directory() );
+    }
+
     const std::set<std::string> installed = installedHeaders();
     REQUIRE( installed.size() >= 20 ); // non-vacuity: the list parsed
 

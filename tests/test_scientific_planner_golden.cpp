@@ -78,11 +78,12 @@ Json::Value loadScenario( const std::string &path )
     return doc;
 }
 
-/// Splits into '\n'-joined lines (helper for the trailing-space strip below).
-std::vector<std::string> &TextLines( std::string &text )
+/// Splits into lines without mutating the input. Returning by value keeps
+/// the helper reentrant; the old function-local static vector was shared by
+/// every call and made nested/concurrent regeneration corrupt each other.
+std::vector<std::string> textLines( const std::string &text )
 {
-    static std::vector<std::string> lines;
-    lines.clear();
+    std::vector<std::string> lines;
     std::string current;
     for ( const char c : text )
     {
@@ -97,9 +98,6 @@ std::vector<std::string> &TextLines( std::string &text )
         }
     }
     lines.push_back( current );
-    text.clear();
-    for ( const auto &line : lines )
-        text += line + "\n";
     return lines;
 }
 
@@ -123,9 +121,13 @@ void updateGolden( const std::string &path, Json::Value scenario, const Scientif
     // jsoncpp pretty-printing leaves a trailing space after "key" : when the
     // value moves to the next line; strip it so git diff --check stays clean
     // and regenerated files are byte-stable against the committed form.
-    for ( auto &line : TextLines( text ) )
+    std::vector<std::string> lines = textLines( text );
+    for ( auto &line : lines )
         while ( !line.empty() && ( line.back() == ' ' || line.back() == '\t' ) )
             line.pop_back();
+    text.clear();
+    for ( const auto &line : lines )
+        text += line + "\n";
     file << text;
 }
 } // namespace

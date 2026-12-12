@@ -620,7 +620,37 @@ TEST_CASE( "a protocol-corrupting peer closes the channel with E6002", "[ipc][ch
     std::thread requester( [&host, &outcome] {
         outcome = host.request( "work", {}, 5000 );
     } );
-    std::this_thread::sleep_for( std::chrono::milliseconds( 100 ) );
+    struct JoinGuard
+    {
+        std::thread &thread;
+        ~JoinGuard()
+        {
+            if ( thread.joinable() )
+                thread.join();
+        }
+    } joinGuard{ requester };
+    // Synchronize on the request bytes instead of a wall-clock sleep: once
+    // they are observable at the peer, request() has registered its pending
+    // slot and the poisoned frame cannot race ahead of registration.
+    auto readFull = [ &workerSide ]( char *data, size_t len ) {
+        size_t got = 0;
+        while ( got < len )
+        {
+            const int n = workerSide->readSome( data + got, len - got, 1000 );
+            if ( n <= 0 )
+                return false;
+            got += static_cast<size_t>( n );
+        }
+        return true;
+    };
+    char prefix[ 4 ];
+    REQUIRE( readFull( prefix, 4 ) );
+    const uint32_t length = static_cast<uint32_t>( static_cast<unsigned char>( prefix[ 0 ] ) )
+                            | ( static_cast<uint32_t>( static_cast<unsigned char>( prefix[ 1 ] ) ) << 8 )
+                            | ( static_cast<uint32_t>( static_cast<unsigned char>( prefix[ 2 ] ) ) << 16 )
+                            | ( static_cast<uint32_t>( static_cast<unsigned char>( prefix[ 3 ] ) ) << 24 );
+    std::string requestPayload( length, '\0' );
+    REQUIRE( readFull( requestPayload.data(), length ) );
     {
         // Raw corrupt envelope through the peer stream.
         IpcFrameLimits limits;
@@ -839,7 +869,13 @@ TEST_CASE( "seeded fuzz: mutated envelopes never crash and fail typed",
                             &parseError ) )
         {
             std::string error;
-            (void)Ipc::decodeEnvelope( parsed, decoded, error ); // typed result only
+            const bool decodedOk = Ipc::decodeEnvelope( parsed, decoded, error );
+            if ( !decodedOk )
+            {
+                INFO( "mutated corpus: " << corpus );
+                INFO( "decoder error: " << error );
+                REQUIRE( error.find( "E600" ) != std::string::npos );
+            }
         }
     }
     // The unmutated corpus still decodes after the fuzz storm.
@@ -1047,21 +1083,65 @@ TEST_CASE( "incoming request queue cap bounds memory and answers backpressure E6
     IpcChannel server( std::move( serverStream ), serverOpts );
     IpcChannel client( std::move( clientStream ) );
 
+    // Do not depend on which sibling thread wins the write race. Whichever
+    // request is queued first must be the one accepted; the other must
+    // receive the typed retryable backpressure refusal. The first outcome to
+    // complete is therefore the refusal (the accepted request has no
+    // response yet), which gives a synchronization point without a sleep.
+    IpcChannel::Outcome outcome1;
+    IpcChannel::Outcome outcome2;
+    std::atomic<bool> done1{ false };
+    std::atomic<bool> done2{ false };
     std::thread t1( [&] {
-        client.request( "heavy_task", objectWith( "k", "1" ), 500 );
+        outcome1 = client.request( "heavy_task", objectWith( "k", "1" ), 5000 );
+        done1 = true;
     } );
-    std::this_thread::sleep_for( std::chrono::milliseconds( 30 ) );
+    std::thread t2( [&] {
+        outcome2 = client.request( "heavy_task", objectWith( "k", "2" ), 5000 );
+        done2 = true;
+    } );
+    struct JoinGuard
+    {
+        std::thread &a;
+        std::thread &b;
+        ~JoinGuard()
+        {
+            if ( a.joinable() )
+                a.join();
+            if ( b.joinable() )
+                b.join();
+        }
+    } joinGuard{ t1, t2 };
 
-    IpcChannel::Outcome outcome2 = client.request( "heavy_task", objectWith( "k", "2" ), 500 );
-    REQUIRE( outcome2.status == IpcChannel::Outcome::Status::Error );
-    REQUIRE( outcome2.statusCode() == "E6008" );
-    REQUIRE( outcome2.error.retryable == true );
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds( 6 );
+    while ( !done1.load() && !done2.load() && std::chrono::steady_clock::now() < deadline )
+        std::this_thread::yield();
+    REQUIRE( ( done1.load() || done2.load() ) );
+
+    const bool firstRefused = done1.load()
+                              && outcome1.status == IpcChannel::Outcome::Status::Error
+                              && outcome1.statusCode() == "E6008";
+    const bool secondRefused = done2.load()
+                               && outcome2.status == IpcChannel::Outcome::Status::Error
+                               && outcome2.statusCode() == "E6008";
+    REQUIRE( ( firstRefused || secondRefused ) );
+    const IpcChannel::Outcome &refused = firstRefused ? outcome1 : outcome2;
+    REQUIRE( refused.error.retryable == true );
     REQUIRE( server.droppedRequests() >= 1 );
 
     Ipc::Envelope req;
     REQUIRE( server.nextRequest( req, 500 ) );
     std::string err;
-    server.sendResponse( req.id, objectWith( "status", "ok" ), err );
+    REQUIRE( server.sendResponse( req.id, objectWith( "status", "ok" ), err ) );
 
     t1.join();
+    t2.join();
+    const int refusedCount = ( outcome1.status == IpcChannel::Outcome::Status::Error
+                               && outcome1.statusCode() == "E6008" )
+                                 + ( outcome2.status == IpcChannel::Outcome::Status::Error
+                                     && outcome2.statusCode() == "E6008" );
+    const int okCount = ( outcome1.status == IpcChannel::Outcome::Status::Ok )
+                        + ( outcome2.status == IpcChannel::Outcome::Status::Ok );
+    REQUIRE( refusedCount == 1 );
+    REQUIRE( okCount == 1 );
 }

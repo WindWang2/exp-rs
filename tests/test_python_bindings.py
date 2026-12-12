@@ -75,21 +75,53 @@ class TestMatNdarrayRoundtrip(unittest.TestCase):
         self.assertEqual(out[0, 0], 42)
 
     def test_gaussian_blur_on_ndarray(self):
-        arr = np.zeros((16, 16), dtype=np.uint8)
-        arr[:, :8] = 50
-        arr[:, 8:] = 200
+        # Non-square fixture (16x24): a row/column swap cannot hide behind a
+        # symmetric shape, and the vertical step edge must stay vertical.
+        arr = np.zeros((16, 24), dtype=np.uint8)
+        arr[:, :12] = 50
+        arr[:, 12:] = 200
 
         out = so.gaussian_blur(arr, 3, 1.0)
-        self.assertEqual(out.shape, (16, 16))
+        self.assertEqual(out.shape, (16, 24))
         self.assertEqual(out.dtype, np.uint8)
 
+        # The filter must actually run: an identity passthrough fails here.
+        self.assertFalse(np.array_equal(out, arr))
+
+        # The columns straddling the step are smoothed strictly into the open
+        # interval (50, 200) — a no-op leaves them exactly at the endpoints.
+        self.assertTrue(np.all(out[:, 11] > 50))
+        self.assertTrue(np.all(out[:, 11] < 200))
+        self.assertTrue(np.all(out[:, 12] > 50))
+        self.assertTrue(np.all(out[:, 12] < 200))
+
+        # Far from the edge the plateaus survive unchanged, and the smoothed
+        # edge stays VERTICAL (uniform down every row): a transposed filter
+        # would leave row-varying values in the edge columns instead.
+        self.assertTrue(np.all(out[:, 2] == 50))
+        self.assertTrue(np.all(out[:, 21] == 200))
+        for column in (11, 12):
+            self.assertTrue(np.all(out[:, column] == out[0, column]))
+
     def test_sobel_on_ndarray(self):
-        arr = np.zeros((16, 16), dtype=np.uint8)
-        arr[:, :8] = 50
-        arr[:, 8:] = 200
+        arr = np.zeros((16, 24), dtype=np.uint8)
+        arr[:, :12] = 50
+        arr[:, 12:] = 200
 
         out = so.sobel(arr, 1, 0, 3)
-        self.assertEqual(out.shape, (16, 16))
+        self.assertEqual(out.shape, (16, 24))
+
+        # dx=1/dy=0 responds ONLY at the vertical step: the flat plateaus are
+        # exactly zero and the edge columns are non-zero — an all-zero (or
+        # all-nonzero) output fails, as does a y-derivative swap (the plateaus
+        # would be uniformly zero everywhere, including the edge columns).
+        self.assertTrue(np.all(out[:, 2] == 0))
+        self.assertTrue(np.all(out[:, 21] == 0))
+        edge_response = np.abs(out[:, 11].astype(np.int32)) + np.abs(out[:, 12].astype(np.int32))
+        self.assertTrue(np.all(edge_response > 0))
+        # Row uniformity down the edge columns pins the derivative axis.
+        for column in (11, 12):
+            self.assertTrue(np.all(out[:, column] == out[0, column]))
 
 
 class TestRunOperator(unittest.TestCase):

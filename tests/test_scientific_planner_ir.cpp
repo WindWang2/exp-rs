@@ -185,15 +185,6 @@ TEST_CASE( "state-less steps and empty plans refuse projection", "[scientific_pl
 TEST_CASE( "goal kinds without a lawful intent project to empty intent with a warning",
            "[scientific_planner][ir][drift]" )
 {
-    ScientificPlan plan = projectablePlan();
-    plan.goalKind = "measurement";
-    std::vector<std::string> warnings;
-    std::string error;
-    const Json::Value doc = projectPlanToIr( plan, &warnings, &error );
-    REQUIRE( error.empty() );
-    CHECK( doc["intent"].asString().empty() );
-    CHECK_FALSE( warnings.empty() );
-
     // mapped intents must be members of the harness's closed intent
     // vocabulary (header-only data; the Qt-linked isKnownIntent stays final
     // authority at runtime — data-level conformance, same as the projection)
@@ -206,11 +197,53 @@ TEST_CASE( "goal kinds without a lawful intent project to empty intent with a wa
         }
         return false;
     };
-    CHECK( knownIntent( harnessIntentForGoalKind( "change" ) ) );
-    CHECK( knownIntent( harnessIntentForGoalKind( "classification" ) ) );
-    CHECK( knownIntent( harnessIntentForGoalKind( "temporal_analysis" ) ) );
-    CHECK( knownIntent( harnessIntentForGoalKind( "monitoring" ) ) );
-    CHECK( harnessIntentForGoalKind( "detection" ).empty() );
+
+    // Iterate the vocabulary authority itself. Pinning only measurement used
+    // to let detection/map_product regress to a silent empty intent; a future
+    // no-intent kind must enter this lane automatically.
+    for ( const std::string &goalKind : kGoalKinds )
+    {
+        INFO( "goal kind: " << goalKind );
+        ScientificPlan plan = projectablePlan();
+        plan.goalKind = goalKind;
+        std::vector<std::string> warnings;
+        std::string error;
+        const Json::Value doc = projectPlanToIr( plan, &warnings, &error );
+        REQUIRE( error.empty() );
+        const std::string intent = doc["intent"].asString();
+        CHECK( intent == harnessIntentForGoalKind( goalKind ) );
+
+        if ( !intent.empty() )
+        {
+            CHECK( knownIntent( intent ) );
+            CHECK( warnings.empty() );
+            continue;
+        }
+
+        REQUIRE_FALSE( warnings.empty() );
+        bool kindSpecificExplanation = false;
+        for ( const std::string &warning : warnings )
+        {
+            if ( warning.find( "does not claim one" ) == std::string::npos )
+                continue;
+            bool namesEveryToken = true;
+            std::size_t begin = 0;
+            while ( begin <= goalKind.size() )
+            {
+                const std::size_t end = goalKind.find( '_', begin );
+                const std::string token = goalKind.substr(
+                    begin, end == std::string::npos ? std::string::npos : end - begin );
+                if ( !token.empty() && warning.find( token ) == std::string::npos )
+                    namesEveryToken = false;
+                if ( end == std::string::npos )
+                    break;
+                begin = end + 1;
+            }
+            if ( namesEveryToken )
+                kindSpecificExplanation = true;
+        }
+        CHECK( kindSpecificExplanation );
+    }
 }
 
 TEST_CASE( "stochastic steps project the stochastic determinism token",

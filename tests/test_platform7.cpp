@@ -21,6 +21,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QCoreApplication>
 
 #include <cmath>
 #include <iostream>
@@ -31,6 +32,23 @@ using namespace sicnu::agent::cartography;
 using namespace sicnu::agent::mapspec;
 
 namespace {
+
+struct TempTemplateDir
+{
+  QString value;
+
+  explicit TempTemplateDir( const QString &base )
+    : value( QDir::temp().filePath( base + QStringLiteral( "-" ) +
+                                    QString::number( QCoreApplication::applicationPid() ) ) )
+  {
+    QDir( value ).removeRecursively();
+    QDir().mkpath( value );
+  }
+
+  ~TempTemplateDir() { QDir( value ).removeRecursively(); }
+
+  operator const QString &() const { return value; }
+};
 
 Json::Value rectItem( const std::string &id, double x, double y, double w, double h )
 {
@@ -128,8 +146,7 @@ TEST_CASE( "P7 templates: multi-parent extends with per-key merge policy",
            "[platform7][templates]" )
 {
   TemplateRegistry &registry = TemplateRegistry::instance();
-  const QString tempDir = QDir::temp().filePath( QStringLiteral( "sicnu-p7-templates" ) );
-  QDir().mkpath( tempDir );
+  const TempTemplateDir tempDir( QStringLiteral( "sicnu-p7-templates" ) );
 
   // base: foundation layout with two slots and a print variant.
   Json::Value base( Json::objectValue );
@@ -263,8 +280,7 @@ TEST_CASE( "P7 templates: inheritance cycles are diagnosed explicitly",
            "[platform7][templates]" )
 {
   TemplateRegistry &registry = TemplateRegistry::instance();
-  const QString tempDir = QDir::temp().filePath( QStringLiteral( "sicnu-p7-cycle" ) );
-  QDir().mkpath( tempDir );
+  const TempTemplateDir tempDir( QStringLiteral( "sicnu-p7-cycle" ) );
   Json::Value a( Json::objectValue );
   a["id"] = "p7-cyc-a";
   a["extends"] = "p7-cyc-b";
@@ -294,8 +310,7 @@ TEST_CASE( "P7 templates: extends shape validation rejects malformed chains",
            "[platform7][templates][validation]" )
 {
   TemplateRegistry &registry = TemplateRegistry::instance();
-  const QString tempDir = QDir::temp().filePath( QStringLiteral( "sicnu-p7-shape" ) );
-  QDir().mkpath( tempDir );
+  const TempTemplateDir tempDir( QStringLiteral( "sicnu-p7-shape" ) );
   Json::Value selfExt( Json::objectValue );
   selfExt["id"] = "p7-self";
   selfExt["extends"] = "p7-self";

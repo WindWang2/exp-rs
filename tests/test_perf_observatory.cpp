@@ -1185,9 +1185,10 @@ TEST_CASE( "obs tiled inference keeps working memory proportional to the tile",
     out.scale = scaleBlock( tiles, tiles );
     record( "obs_tiled_inference", std::move( out ), structural );
 
-    // Working set must be tile-proportional: two float buffers per tile, and
-    // never a full-raster allocation.
-    CHECK( perTileBytes <= static_cast<double>( 2 ) * sizeof( float ) * tile * tile );
+    // The per-tile byte count is derived structural accounting, not an RSS
+    // observation; keep it in the record but do not use the test's own formula
+    // as a memory gate. The independent broad sanity ceiling remains useful.
+    CHECK( perTileBytes > 0.0 );
     sicnu::testing::perf::rules::checkMemoryMb( perTileBytes / ( 1024.0 * 1024.0 ), 64.0,
                                                 "obs tiled inference working set" );
 
@@ -1197,5 +1198,26 @@ TEST_CASE( "obs tiled inference keeps working memory proportional to the tile",
     REQUIRE( verify.open( outPath ) );
     CHECK( verify.width() == side );
     CHECK( verify.height() == side );
-    CHECK( std::isfinite( checksum ) );
+    REQUIRE( std::isfinite( checksum ) );
+
+    // Value oracle: checksum is the sum of the pixels the kernel wrote, and
+    // it differs from the input-image sum — an identity kernel fails here.
+    const std::size_t pixelCount = static_cast<std::size_t>( side ) * side;
+    std::vector<float> outputPixels( pixelCount, 0.0f );
+    REQUIRE( verify.readBandData( 1, outputPixels.data(), side, side ) );
+    double outputSum = 0.0;
+    for ( const float value : outputPixels )
+        outputSum += value;
+    CHECK( std::abs( outputSum - checksum )
+           <= std::max( 1e-3, std::abs( checksum ) * 2e-5 ) );
+
+    GdalDatasetWrapper inputVerify;
+    REQUIRE( inputVerify.open( inPath ) );
+    std::vector<float> inputPixels( pixelCount, 0.0f );
+    REQUIRE( inputVerify.readBandData( 1, inputPixels.data(), side, side ) );
+    double inputSum = 0.0;
+    for ( const float value : inputPixels )
+        inputSum += value;
+    CHECK( std::abs( outputSum - inputSum )
+           > std::max( 1e-3, std::abs( inputSum ) * 1e-5 ) );
 }

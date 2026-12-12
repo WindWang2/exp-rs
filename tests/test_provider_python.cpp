@@ -646,6 +646,12 @@ TEST_CASE( "#r18B a live worker that stops accepting writes fails the session "
     ModelRuntimeRegistry::instance().acquire( model, RequestedDevice::cpu(), &error );
   INFO( "acquire error: " << error );
   REQUIRE( session );
+  // The worker prints ready and then sleeps exactly 6 s; acquisition returns
+  // on the ready line, so the wake lands at most 6 s after this point. The
+  // write-deadline failure below burns part of that window concurrently —
+  // waiting only the REMAINDER rather than a fresh blind 6 s both shortens
+  // the case and anchors the hazard window to the correct t0.
+  const auto workerReadyAt = std::chrono::steady_clock::now();
 
   // Request A: several times larger than even a 1 MiB pipe capacity after
   // base64 expansion, so waitForBytesWritten cannot hand it to the OS while
@@ -680,8 +686,13 @@ TEST_CASE( "#r18B a live worker that stops accepting writes fails the session "
   CHECK( session->permanentlyUnavailable() );
 
   // Give the abandoned worker time to wake and answer request A into the
-  // pipe, then prove the stale line can no longer be attributed to request B.
-  std::this_thread::sleep_for( std::chrono::seconds( 6 ) );
+  // pipe, then prove the stale line can no longer be attributed to request
+  // B. Anchored to the ready handshake: the 1.5 s write deadline and the
+  // acquire round-trip already elapsed inside the worker's 6 s sleep, so
+  // only the remainder (plus a margin for scheduling noise) is waited out.
+  const auto workerWakeAt = workerReadyAt + std::chrono::milliseconds( 7000 );
+  while ( std::chrono::steady_clock::now() < workerWakeAt )
+    std::this_thread::sleep_for( std::chrono::milliseconds( 25 ) );
   std::vector<float> small = { 222.0f };
   std::vector<NamedTensor> inputB;
   inputB.push_back(

@@ -126,6 +126,19 @@ QPushButton *runLiveButton( ExperimentStudioDock &dock )
     return button;
 }
 
+QSpinBox *studioStepsSpin( ExperimentStudioDock &dock )
+{
+    for ( QSpinBox *spin : dock.findChildren<QSpinBox *>() )
+    {
+        // The designer's step-count control is the only 2..1000 spin box;
+        // max-runs starts at 1 and replicates caps at 32.
+        if ( spin->minimum() == 2 && spin->maximum() == 1000 )
+            return spin;
+    }
+    REQUIRE( false );
+    return nullptr;
+}
+
 void setTextInput( ExperimentStudioDock &dock, const QString &placeholder,
                    const QString &text )
 {
@@ -161,7 +174,7 @@ void writeInputRaster( const QString &path, int size = 8 )
 }
 
 /// Pumps events until the predicate holds or the budget expires.
-bool waitFor( const std::function<bool()> &predicate, int timeoutMs )
+bool waitFor( const std::function<bool()> &predicate, int timeoutMs, int pumpMs = 20 )
 {
     QElapsedTimer timer;
     timer.start();
@@ -170,7 +183,7 @@ bool waitFor( const std::function<bool()> &predicate, int timeoutMs )
         if ( timer.elapsed() > timeoutMs )
             return false;
         QEventLoop loop;
-        QTimer::singleShot( 20, &loop, &QEventLoop::quit );
+        QTimer::singleShot( pumpMs, &loop, &QEventLoop::quit );
         loop.exec();
     }
     return true;
@@ -210,12 +223,20 @@ TEST_CASE( "studio dock presents a production study designer by default",
     qputenv( "SICNU_UI_DEMO_MODE", QByteArrayLiteral( "0" ) );
     ExperimentStudioDock dock;
     const auto buttons = dock.findChildren<QPushButton *>();
+    int demoLikeButtonCount = 0;
     for ( QPushButton *button : buttons )
     {
         if ( button->text().contains( QStringLiteral( "demo" ), Qt::CaseInsensitive )
              || button->text().contains( QStringLiteral( "Synthetic" ), Qt::CaseInsensitive ) )
+        {
+            ++demoLikeButtonCount;
             CHECK( button->isHidden() );
+        }
     }
+    // A text rename must fail here rather than turn the loop above into a
+    // zero-match no-op. Production currently has exactly the two demo-only
+    // entry points named by the fixture.
+    REQUIRE( demoLikeButtonCount == 2 );
     auto *tabs = dock.findChild<QTabWidget *>();
     REQUIRE( tabs != nullptr );
     CHECK( tabs->tabText( 0 ) == QStringLiteral( "Study Designer" ) );
@@ -346,11 +367,16 @@ TEST_CASE( "studio dock busy gate keeps store A runs from publishing over store 
     REQUIRE( !storeA.isEmpty() );
     REQUIRE( !storeB.isEmpty() );
     const QString inputRaster = dir.filePath( QStringLiteral( "input.tif" ) );
-    writeInputRaster( inputRaster );
+    writeInputRaster( inputRaster, 1024 );
 
     auto dock = std::make_unique<ExperimentStudioDock>();
     REQUIRE( dock->openLiveStoreAtPath( storeA ) );
     setTextInput( *dock, QStringLiteral( "input" ), inputRaster );
+    // Enough unsubmitted points that cancellation must bite even after the
+    // first execution appears in the store. A five-point tiny fixture can
+    // finish the in-flight window before the cancel request lands, which was
+    // why the old 0..5 row-count assertion proved nothing.
+    studioStepsSpin( *dock )->setValue( 40 );
 
     runLiveButton( *dock )->click();
     // Busy is observable at the UI boundary: the run button is disabled the
@@ -362,17 +388,35 @@ TEST_CASE( "studio dock busy gate keeps store A runs from publishing over store 
     // untouched by run A's eventual callback.
     CHECK( !dock->openLiveStoreAtPath( storeB ) );
 
+    // Cancel only after the first run row exists. Cancelling before the
+    // runner's first submission is truthful too, but records zero rows and
+    // therefore cannot prove that the cooperative flag reaches in-flight
+    // work; polling at a fine cadence keeps the race window small while the
+    // 1 Mi-pixel input keeps the first execution observable.
+    REQUIRE( waitFor( [ & ] {
+        return countRows( storeA, "SELECT COUNT(*) FROM experiment_runs" ) > 0;
+    }, 10000, 2 ) );
     dock->cancelLiveStudy();
+    // The cancellation request is synchronous at the dock boundary. If this
+    // status never appears, the cancel slot itself is broken regardless of
+    // where the worker happens to observe the cooperative flag.
+    CHECK( matrixStatus( *dock )->text().contains( QStringLiteral( "Cancellation requested" ) ) );
     // The cooperative cancel flag is set immediately; where it lands decides
-    // how many of the five points ever get submitted — the store records
-    // EXACTLY that truth (1..5 terminal rows), never a fabricated completion.
+    // how many of the forty-point design ever get submitted — the store
+    // records EXACTLY that truth, never a fabricated completion.
     REQUIRE( waitFor( [ & ] { return runLiveButton( *dock )->isEnabled(); }, 30000 ) );
     CHECK( matrixStatus( *dock )->text().contains( QStringLiteral( "live study" ) ) );
-    // Zero rows is as truthful as five: the flag may land before the first
-    // submission (nothing in flight, nothing recorded).
+    // The pre-cancel wait already observed a row, and the unchanged max-runs
+    // budget caps the forty-step design at twenty executions.
     const qlonglong rowsA = countRows( storeA, "SELECT COUNT(*) FROM experiment_runs" );
-    CHECK( rowsA >= 0 );
-    CHECK( rowsA <= 5 );
+    CHECK( rowsA >= 1 );
+    CHECK( rowsA <= 20 );
+    // At least one started execution must have been drained through the
+    // truthful cancelled transition. If cancelLiveStudy() only updates the
+    // label (or drops the shared flag), every started row can complete and
+    // this oracle fails even though the broad terminal-count checks pass.
+    CHECK( countRows( storeA,
+                      "SELECT COUNT(*) FROM experiment_runs WHERE status = 'cancelled'" ) >= 1 );
     CHECK( countRows( storeA,
                       "SELECT COUNT(*) FROM experiment_runs WHERE status IN"
                       " ('completed','failed','cancelled')" ) == rowsA );
@@ -381,9 +425,11 @@ TEST_CASE( "studio dock busy gate keeps store A runs from publishing over store 
     // After the queued result landed the gate reopens and a switch works.
     CHECK( dock->openLiveStoreAtPath( storeB ) );
 
-    // A full (uncancelled) study on store B records EVERY sampled point of
-    // the dock's 5-step OAT spec — and store A's pre-cancel truth stays
-    // exactly as it was.
+    // Restore the small five-point design before the uncancelled control run;
+    // the forty-point shape above exists only to keep cancellation observable.
+    // A full study on store B then records EVERY sampled point — and store A's
+    // pre-cancel truth stays exactly as it was.
+    studioStepsSpin( *dock )->setValue( 5 );
     runLiveButton( *dock )->click();
     REQUIRE( waitFor( [ & ] { return !runLiveButton( *dock )->isEnabled(); }, 5000 ) );
     REQUIRE( waitFor( [ & ] { return runLiveButton( *dock )->isEnabled(); }, 120000 ) );
@@ -522,8 +568,8 @@ TEST_CASE( "studio dock exception barrier handles invalid backend gracefully",
 
     auto *summary = dock->findChild<QLabel *>( QStringLiteral( "rsStudioDesignerSummary" ) );
     REQUIRE( summary != nullptr );
-    CHECK( summary->text().contains( QStringLiteral( "5 failed" ) )
-           || matrixStatus( *dock )->text().contains( QStringLiteral( "5 failed" ) ) );
+    CHECK( ( summary->text().contains( QStringLiteral( "5 failed" ) )
+           || matrixStatus( *dock )->text().contains( QStringLiteral( "5 failed" ) ) ) );
     CHECK( countRows( storePath,
                       "SELECT COUNT(*) FROM experiment_runs WHERE status = 'failed'" ) == 5 );
     drainStudyThreads();

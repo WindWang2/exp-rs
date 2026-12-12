@@ -162,6 +162,111 @@ QVector<SequenceUse> collectSequenceUses( const QString &source )
     return uses;
 }
 
+/// Receiver variable of a direct `receiver->call(...)` statement, or empty
+/// when the receiver is a complex expression. Empty is deliberately
+/// fail-closed for tooltip honesty: an opaque receiver cannot prove that a
+/// shortcut was bound to the widget making the claim.
+QString receiverForCall( const QString &statement, const QString &call )
+{
+    const QRegularExpression re(
+        QStringLiteral( "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*->\\s*%1\\s*\\(" )
+            .arg( QRegularExpression::escape( call ) ) );
+    const QRegularExpressionMatch match = re.match( statement );
+    return match.hasMatch() ? match.captured( 1 ) : QString();
+}
+
+/// Simple `member = local` pointer aliases visible in the semicolon-split
+/// statement stream. This is intentionally narrow: it covers the shell's
+/// member-cache pattern without pretending to be a C++ dataflow analysis.
+QMap<QString, QString> simplePointerAliases( const QStringList &statements )
+{
+    QMap<QString, QString> aliases;
+    static const QRegularExpression assignment(
+        QStringLiteral( "^\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*=\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*$" ) );
+    for ( const QString &statement : statements )
+    {
+        const QRegularExpressionMatch match = assignment.match( statement );
+        if ( match.hasMatch() )
+            aliases.insert( match.captured( 1 ), match.captured( 2 ) );
+    }
+    return aliases;
+}
+
+QString canonicalReceiver( QString receiver, const QMap<QString, QString> &aliases )
+{
+    QSet<QString> seen;
+    while ( aliases.contains( receiver ) && !seen.contains( receiver ) )
+    {
+        seen.insert( receiver );
+        receiver = aliases.value( receiver );
+    }
+    return receiver;
+}
+
+/// Normalize every explicit QKeySequence spelling in one statement to the
+/// scanner's uppercase CTRL+KEY form. This covers both string literals
+/// (`"Ctrl+Shift+2"`, with or without QStringLiteral) and enum arithmetic
+/// (`Qt::CTRL | Qt::Key_F1`), so neither spelling is invisible to the gate.
+QSet<QString> shortcutSequencesInStatement( const QString &statement )
+{
+    QSet<QString> sequences;
+    if ( !statement.contains( QLatin1String( "QKeySequence" ) ) )
+        return sequences;
+
+    static const QRegularExpression stringLit(
+        QStringLiteral( "QKeySequence\\s*\\(\\s*(?:QStringLiteral\\s*\\(\\s*)?\"([^\"]+)\"" ) );
+    QRegularExpressionMatchIterator it = stringLit.globalMatch( statement );
+    while ( it.hasNext() )
+        sequences.insert( normalizeSequenceText( it.next().captured( 1 ) ) );
+
+    static const QRegularExpression keyEnum(
+        QStringLiteral( "Qt::Key_([A-Za-z0-9_]+)" ) );
+    const QRegularExpressionMatch keyMatch = keyEnum.match( statement );
+    if ( keyMatch.hasMatch() )
+    {
+        static const QRegularExpression modifierRe(
+            QStringLiteral( "Qt::(CTRL|SHIFT|ALT|META)" ) );
+        QStringList parts;
+        QRegularExpressionMatchIterator modIt =
+            modifierRe.globalMatch( statement.left( keyMatch.capturedStart() ) );
+        while ( modIt.hasNext() )
+            parts << modIt.next().captured( 1 );
+        parts << keyMatch.captured( 1 );
+        sequences.insert( normalizeSequenceText( parts.join( QLatin1Char( '+' ) ) ) );
+    }
+    return sequences;
+}
+
+/// True when a parenthesized tooltip sequence is bound through setShortcut on
+/// the SAME logical receiver. Same-logical means the direct receiver after
+/// resolving the shell's simple member aliases (`m_collapseBtn = collapseBtn`),
+/// not merely "some widget in this file".
+bool tooltipClaimIsBound( const QStringList &statements, int tooltipStatementIndex,
+                          const QString &claimedSequence )
+{
+    const QString tooltipStatement = statements.at( tooltipStatementIndex );
+    const QString tooltipReceiver = receiverForCall( tooltipStatement, QStringLiteral( "setToolTip" ) );
+    if ( tooltipReceiver.isEmpty() )
+        return false;
+
+    const QMap<QString, QString> aliases = simplePointerAliases( statements );
+    const QString wanted = canonicalReceiver( tooltipReceiver, aliases );
+    const QString normalizedClaim = normalizeSequenceText( claimedSequence );
+
+    for ( const QString &candidate : statements )
+    {
+        if ( !candidate.contains( QLatin1String( "setShortcut" ) ) )
+            continue;
+        const QString bindingReceiver = receiverForCall( candidate, QStringLiteral( "setShortcut" ) );
+        if ( bindingReceiver.isEmpty()
+             || canonicalReceiver( bindingReceiver, aliases ) != wanted )
+            continue;
+        if ( shortcutSequencesInStatement( candidate ).contains( normalizedClaim ) )
+            return true;
+    }
+    return false;
+}
+
 } // namespace
 
 TEST_CASE( "Shortcuts: scanner canonicalizes standard, literal, and enum forms",
@@ -175,6 +280,30 @@ TEST_CASE( "Shortcuts: scanner canonicalizes standard, literal, and enum forms",
     CHECK( uses[0].sequence == QStringLiteral( "CTRL+N" ) );
     CHECK( uses[1].sequence == uses[0].sequence );
     CHECK( uses[2].sequence == uses[0].sequence );
+}
+
+TEST_CASE( "Shortcuts: tooltip backing requires the same receiver and understands literals",
+           "[ux4][shortcuts][a11y]" )
+{
+    const QString source = QStringLiteral(
+        "collapseBtn->setToolTip(tr(\"Collapse (Ctrl+F1)\"));\n"
+        "collapseBtn->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_F1));\n"
+        "otherBtn->setShortcut(QKeySequence(QStringLiteral(\"Ctrl+F1\")));\n"
+        "m_collapseBtn = collapseBtn;\n"
+        "m_collapseBtn->setToolTip(tr(\"Collapse (Ctrl+F1)\"));\n"
+        "action->setToolTip(tr(\"Zoom (Ctrl+Shift+2)\"));\n"
+        "action->setShortcut(QKeySequence(\"Ctrl+Shift+2\"));\n"
+        "unbound->setToolTip(tr(\"Zoom (Ctrl+Shift+2)\"));\n" );
+    const QStringList statements = source.split( QLatin1Char( ';' ) );
+
+    // Direct enum binding on the same object.
+    CHECK( tooltipClaimIsBound( statements, 0, QStringLiteral( "Ctrl+F1" ) ) );
+    // Member-alias binding on the same logical object.
+    CHECK( tooltipClaimIsBound( statements, 4, QStringLiteral( "Ctrl+F1" ) ) );
+    // Plain string-literal binding, with no Key_X token for the old scanner.
+    CHECK( tooltipClaimIsBound( statements, 5, QStringLiteral( "Ctrl+Shift+2" ) ) );
+    // Another object's identical shortcut must not back this tooltip.
+    CHECK_FALSE( tooltipClaimIsBound( statements, 7, QStringLiteral( "Ctrl+Shift+2" ) ) );
 }
 
 TEST_CASE( "Shortcuts: no duplicate key sequences in the shell action host",
@@ -331,9 +460,10 @@ TEST_CASE( "Shortcuts: no key sequence claimed by two different command sources"
 // ── Workbench 9.0 M2: tooltips must not advertise unbound shortcuts ────────
 // #882 residual shape: an action tooltip says "(Ctrl+O)" while the action
 // never gets that binding — the user follows the hint and the *project*
-// shortcut fires instead. Any setToolTip statement claiming a parenthesized
-// "(Ctrl+…)" must bind the same sequence in the same statement.
-TEST_CASE( "Shortcuts: tooltip shortcut claims are bound in the same statement",
+// shortcut fires instead. The backing must be the same sequence on the SAME
+// logical receiver (member aliases such as m_collapseBtn = collapseBtn
+// included); an identical shortcut on any unrelated widget is not evidence.
+TEST_CASE( "Shortcuts: tooltip shortcut claims are bound on the same receiver",
            "[m2][shortcuts][honesty]" )
 {
     static const QStringList uiSources = {
@@ -344,8 +474,6 @@ TEST_CASE( "Shortcuts: tooltip shortcut claims are bound in the same statement",
     };
     static const QRegularExpression tooltipClaim(
         QStringLiteral( "setToolTip\\([^;]*\\(\\s*(Ctrl\\+[^)\"']+)\\)" ) );
-    static const QRegularExpression binding(
-        QStringLiteral( "QKeySequence\\s*(?:\\(|::)" ) );
 
     for ( const QString &relative : uiSources )
     {
@@ -357,56 +485,15 @@ TEST_CASE( "Shortcuts: tooltip shortcut claims are bound in the same statement",
             const QString statement = statements.at( i );
             if ( !statement.contains( QLatin1String( "setToolTip" ) ) )
                 continue;
-            auto m = tooltipClaim.match( statement );
-            if ( !m.hasMatch() )
+            const QRegularExpressionMatch match = tooltipClaim.match( statement );
+            if ( !match.hasMatch() )
                 continue;
-            // A claim is backed when the same modifiers and key token are
-            // bound nearby (adjacent setup statements) or anywhere in the
-            // file via setShortcut (review A4: the backing must MATCH the
-            // claimed tokens — an unrelated QKeySequence next door does not
-            // make a tooltip honest).
-            const QStringList tokens = m.captured( 1 ).split( QLatin1Char( '+' ) );
-            const QString keyToken = tokens.last().trimmed();
-            const QStringList modTokens = tokens.mid( 0, tokens.size() - 1 );
-            const QRegularExpression keyRe(
-                QStringLiteral( "Key_%1\\b" ).arg( keyToken ),
-                QRegularExpression::CaseInsensitiveOption );
-            const auto tokensMatch = [&keyRe, &modTokens]( const QString &stmt ) {
-                if ( !keyRe.match( stmt ).hasMatch() )
-                    return false;
-                return std::all_of( modTokens.cbegin(), modTokens.cend(),
-                                    [&stmt]( const QString &mod ) {
-                    return stmt.contains( mod.trimmed(), Qt::CaseInsensitive );
-                } );
-            };
-            bool bindsInStatement = tokensMatch( statement )
-                                    || binding.match( statement ).hasMatch();
-            for ( int w = 1; w <= 2 && !bindsInStatement; ++w )
-            {
-                if ( i - w >= 0 )
-                    bindsInStatement = tokensMatch( statements.at( i - w ) );
-                if ( !bindsInStatement && i + w < statements.size() )
-                    bindsInStatement = tokensMatch( statements.at( i + w ) );
-            }
-            if ( !bindsInStatement )
-            {
-                for ( const QString &candidate : statements )
-                {
-                    if ( !candidate.contains( QLatin1String( "setShortcut" ) ) )
-                        continue;
-                    if ( tokensMatch( candidate ) )
-                    {
-                        bindsInStatement = true;
-                        break;
-                    }
-                }
-            }
             INFO( QStringLiteral( "%1 statement #%2 claims '%3'" )
                       .arg( relative )
                       .arg( i )
-                      .arg( m.captured( 1 ) )
+                      .arg( match.captured( 1 ) )
                       .toStdString() );
-            CHECK( bindsInStatement );
+            CHECK( tooltipClaimIsBound( statements, i, match.captured( 1 ) ) );
         }
     }
 }

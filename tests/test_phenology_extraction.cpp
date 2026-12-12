@@ -124,8 +124,6 @@ TEST_CASE( "Dynamic threshold refuses degenerate or biology-reversed seasons",
 // Slice 2: asymmetric double-logistic fit (Levenberg–Marquardt).
 // ---------------------------------------------------------------------------
 
-#include "processing/algorithms/phenology_metrics.h"
-
 namespace
 {
 /// The documented model, rebuilt here from the paper definition

@@ -44,17 +44,40 @@ TEST_CASE( "History states project truthfully for every lifecycle value",
   testApp();
   using sicnu::TaskStatus;
   using namespace sicnu::app;
-  CHECK( historyTaskStateText( TaskStatus::Queued ) == QStringLiteral( "Queued" ) );
-  CHECK( historyTaskStateText( TaskStatus::Running ) == QStringLiteral( "Running" ) );
-  CHECK( historyTaskStateText( TaskStatus::WaitingResource )
-           == QStringLiteral( "Waiting for Resources" ) );
-  CHECK( historyTaskStateText( TaskStatus::Completed ) == QStringLiteral( "Finished" ) );
-  CHECK( historyTaskStateText( TaskStatus::Failed ) == QStringLiteral( "Failed" ) );
-  CHECK( historyTaskStateText( TaskStatus::Canceled ) == QStringLiteral( "Cancelled" ) );
-  CHECK( historyTaskTerminal( TaskStatus::Running ) == false );
-  CHECK( historyTaskTerminal( TaskStatus::Completed ) == true );
-  CHECK( historyTaskTerminal( TaskStatus::Failed ) == true );
-  CHECK( historyTaskTerminal( TaskStatus::Canceled ) == true );
+
+  // Table-driven over ALL NINE TaskStatus values: a text regression on any
+  // one of them fails its own row, and the terminal column pins the
+  // still-in-flight states (Paused/Dispatching/Cancelling) as non-terminal.
+  struct StateRow
+  {
+    TaskStatus status;
+    QString text;
+    bool terminal;
+  };
+  const QVector<StateRow> rows = {
+    { TaskStatus::Queued, QStringLiteral( "Queued" ), false },
+    { TaskStatus::Running, QStringLiteral( "Running" ), false },
+    { TaskStatus::Paused, QStringLiteral( "Paused" ), false },
+    { TaskStatus::Completed, QStringLiteral( "Finished" ), true },
+    { TaskStatus::Failed, QStringLiteral( "Failed" ), true },
+    { TaskStatus::Canceled, QStringLiteral( "Cancelled" ), true },
+    { TaskStatus::WaitingResource, QStringLiteral( "Waiting for Resources" ), false },
+    { TaskStatus::Dispatching, QStringLiteral( "Scheduling" ), false },
+    { TaskStatus::Cancelling, QStringLiteral( "Cancelling" ), false },
+  };
+  REQUIRE( rows.size() == 9 );
+  for ( const StateRow &row : rows )
+  {
+    INFO( "status enum value: " << static_cast<int>( row.status ) );
+    CHECK( historyTaskStateText( row.status ) == row.text );
+    CHECK( historyTaskTerminal( row.status ) == row.terminal );
+  }
+  // Cancelling is work still in flight (#A): explicitly non-terminal even
+  // though the user already asked for cancellation.
+  REQUIRE_FALSE( historyTaskTerminal( TaskStatus::Cancelling ) );
+  REQUIRE( historyTaskTerminal( TaskStatus::Completed ) );
+  REQUIRE( historyTaskTerminal( TaskStatus::Failed ) );
+  REQUIRE( historyTaskTerminal( TaskStatus::Canceled ) );
 
   // Interrupted workflow runs are resumable, terminal ones are not.
   using sicnu::workflow::WorkflowRunState;
@@ -90,9 +113,25 @@ TEST_CASE( "History model orders newest-first and keeps the visible surface boun
   REQUIRE( bottom );
   CHECK( bottom->taskId == 1000 );
 
-  // Drop accounting accumulates across replaces, never resets silently.
+  // Dropped-count is a fact of THIS projection (the panel surfaces it as
+  // "truncated rows"), not a cumulative event counter: re-setting the same
+  // input recounts the same 1000 invisible rows, and a smaller replacement
+  // shrinks the count rather than accumulating. Anything cumulative would
+  // grow forever under the 250 ms refresh polling the same truncated state.
   model.setEntries( entries );
-  CHECK( model.droppedCount() == 2000 );
+  CHECK( model.droppedCount() == 1000 );
+
+  QVector<sicnu::app::HistoryEntry> fewer;
+  for ( long i = 0; i < 5200; ++i )
+    fewer.append( makeTask( i, QStringLiteral( "t%1" ).arg( i ),
+                            QStringLiteral( "已完成" ), false,
+                            base.addSecs( i ) ) );
+  model.setEntries( fewer );
+  CHECK( model.droppedCount() == 200 );
+
+  // Inside the cap nothing is dropped and the counter resets to zero.
+  model.setEntries( fewer.mid( 0, 100 ) );
+  CHECK( model.droppedCount() == 0 );
 }
 
 TEST_CASE( "History model filters by state and incremental search", "[history][filter]" )
@@ -190,7 +229,17 @@ TEST_CASE( "History model renders cells O(1) at 100k-feed scale", "[history][sca
   model.setSearchText( QStringLiteral( "t9" ) );
   CHECK( model.rowCount() > 0 );
   CHECK( model.rowCount() <= sicnu::app::ProcessingHistoryModel::kMaxRows );
-  model.entryAtRow( 12345 ); // must not crash/fail at any in-range row
+
+  // In-range access must return the visible entry, never crash; the rows
+  // at and beyond the visible count must return nullptr (out-of-range rows
+  // have no projection — the old probe read row 12345, far outside any
+  // cap, while claiming to be in-range and discarding the result).
+  const int visible = model.rowCount();
+  REQUIRE( visible > 0 );
+  const sicnu::app::HistoryEntry *lastRow = model.entryAtRow( visible - 1 );
+  REQUIRE( lastRow != nullptr );
+  CHECK( model.entryAtRow( visible ) == nullptr );
+  CHECK( model.entryAtRow( 12345 ) == nullptr );
 }
 
 TEST_CASE( "History model renders durations and progress truthfully", "[history][cells]" )

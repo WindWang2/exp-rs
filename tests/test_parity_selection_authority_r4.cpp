@@ -271,10 +271,31 @@ TEST_CASE( "SC-4: changed broadcast payload equals the snapshot consumers read",
   const auto last = spy.at( spy.count() - 1 );
   const auto broadcast = last.at( 0 ).value<sicnu::app::SelectionContextSnapshot>();
   const auto pulled = fx.context.snapshot();
-  CHECK( broadcast.selectedAssetIds == pulled.selectedAssetIds );
-  CHECK( broadcast.selectedDatasetIds == pulled.selectedDatasetIds );
+  // The broadcast payload is the complete immutable projection, not a subset:
+  // compare every value field so a stale projection in any chain turns red.
+  CHECK( broadcast.workbenchId == pulled.workbenchId );
   CHECK( broadcast.activeLayer == pulled.activeLayer );
-  CHECK( broadcast.selectedLayers.size() == pulled.selectedLayers.size() );
+  CHECK( broadcast.selectedLayers == pulled.selectedLayers );
+  CHECK( broadcast.hasRaster == pulled.hasRaster );
+  CHECK( broadcast.hasVector == pulled.hasVector );
+  CHECK( broadcast.hasRemoteMap == pulled.hasRemoteMap );
+  CHECK( broadcast.hasSar == pulled.hasSar );
+  CHECK( broadcast.hasTemporal == pulled.hasTemporal );
+  CHECK( broadcast.hasBroken == pulled.hasBroken );
+  CHECK( broadcast.activeEditable == pulled.activeEditable );
+  CHECK( broadcast.activeModified == pulled.activeModified );
+  CHECK( broadcast.selectedAssetIds == pulled.selectedAssetIds );
+  CHECK( broadcast.selectedResultIds == pulled.selectedResultIds );
+  CHECK( broadcast.selectedDatasetIds == pulled.selectedDatasetIds );
+  CHECK( broadcast.selectedExperimentIds == pulled.selectedExperimentIds );
+  CHECK( broadcast.selectedModelIds == pulled.selectedModelIds );
+  CHECK( broadcast.selectedWorkflowRunIds == pulled.selectedWorkflowRunIds );
+  CHECK( broadcast.layerCount == pulled.layerCount );
+  CHECK( broadcast.hasInFlightTask == pulled.hasInFlightTask );
+  CHECK( broadcast.selectedMissionTaskId == pulled.selectedMissionTaskId );
+  CHECK( broadcast.selectedMissionTaskStatus == pulled.selectedMissionTaskStatus );
+  CHECK( broadcast.hasMissionTaskSelection == pulled.hasMissionTaskSelection );
+  CHECK( broadcast.selectedPipelineNodeId == pulled.selectedPipelineNodeId );
 }
 
 // ===========================================================================

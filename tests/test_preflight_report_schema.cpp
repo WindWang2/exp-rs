@@ -126,10 +126,12 @@ TEST_CASE("sha256 is stable and shortDigest truncates", "[preflight][schema]")
     REQUIRE(sha256Hex("") ==
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
     REQUIRE(sha256Hex("sicnu-preflight") ==
-            sha256Hex("sicnu-preflight"));
+            "512dc1a5e25b12bf902fb25340dc9a33a852ca1988eb43113914220d8018e094");
+    REQUIRE(sha256Hex("a") ==
+            "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb");
     REQUIRE(sha256Hex("a") != sha256Hex("b"));
     REQUIRE(shortDigest("sicnu-preflight").size() == 16);
-    REQUIRE(shortDigest("sicnu-preflight") == shortDigest("sicnu-preflight"));
+    REQUIRE(shortDigest("sicnu-preflight") == sha256Hex("sicnu-preflight").substr(0, 16));
 }
 
 TEST_CASE("report canonical JSON is byte-deterministic", "[preflight][report]")

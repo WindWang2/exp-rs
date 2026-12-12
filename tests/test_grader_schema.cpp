@@ -315,22 +315,28 @@ TEST_CASE( "rubric validation fails closed with typed paths", "[grader][schema][
     SECTION( "duplicate criterionId across dimensions" )
     {
         Json::Value doc = rubricJson();
-        Json::Value criterion = doc["dimensions"][0]["criteria"][0];
-        Json::Value dim{ Json::objectValue };
-        dim["dimensionId"] = "result";
-        dim["title"] = "Result";
-        dim["weight"] = 0.0; // will fail weight first — give it a zero-point criterion instead
-        Json::Value c2 = criterion;
-        c2["maxPoints"] = 0.0; // invalid: maxPoints must be > 0; use distinct id to isolate dup check
-        c2 = criterion;
-        c2["maxPoints"] = doc["dimensions"][0]["criteria"][0]["maxPoints"].asDouble(); // keeps sum broken? no
-        // Simplest isolation: second dimension with one more 0-weight not allowed —
-        // instead duplicate the id within the same dimension and rebalance is
-        // impossible with one criterion; so assert duplicate detection happens
-        // before weight-sum by using two criteria in one dimension.
-        doc["dimensions"][0]["criteria"].append( criterion ); // same id, total weight 200
+        Json::Value first = doc["dimensions"][0]["criteria"][0];
+        first["maxPoints"] = 50.0;
+        doc["dimensions"][0]["weight"] = 50.0;
+        doc["dimensions"][0]["criteria"].clear();
+        doc["dimensions"][0]["criteria"].append( first );
+
+        // A second, otherwise-valid dimension reuses the same criterionId.
+        // Weights sum exactly to totalPoints, so duplicate-id detection is the
+        // only possible failure in this fixture.
+        Json::Value secondDim{ Json::objectValue };
+        secondDim["dimensionId"] = "result";
+        secondDim["title"] = "Result";
+        secondDim["weight"] = 50.0;
+        Json::Value second = first;
+        second["title"] = "Result-stage duplicate id";
+        secondDim["criteria"] = Json::Value{ Json::arrayValue };
+        secondDim["criteria"].append( second );
+        doc["dimensions"].append( secondDim );
+
         err = {};
         CHECK_FALSE( GradingRubric::fromJson( doc, err ).has_value() );
+        CHECK( err.code == GraderErrorCode::SchemaShapeInvalid );
         CHECK( err.message.find( "proc-train" ) != std::string::npos );
     }
 

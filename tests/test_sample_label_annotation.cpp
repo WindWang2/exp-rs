@@ -269,6 +269,20 @@ TEST_CASE( "label mappings are explicit, versioned and totality-checked",
     REQUIRE( unmapped.has_value() );
     CHECK( unmapped.value().isEmpty() );
 
+    // Totality must actually fire: drop the water rule and the SAME schema
+    // now has exactly one unmapped code. A covers() that never reported a
+    // gap (the regression this case exists to catch) passes the full-mapping
+    // half above and fails here.
+    LabelMapping partial = mapping;
+    partial.rules().removeLast(); // drops water -> water
+    const auto partialUnmapped = partial.covers( from );
+    REQUIRE( partialUnmapped.has_value() );
+    CHECK( partialUnmapped.value().contains( QStringLiteral( "water" ) ) );
+    CHECK( partialUnmapped.value().size() == 1 );
+    CHECK( !partial.map( QStringLiteral( "water" ) ).has_value() );
+    CHECK( partial.map( QStringLiteral( "cropland" ) ).value_or( QString() ) ==
+           QStringLiteral( "farmland" ) );
+
     CHECK( mapping.map( QStringLiteral( "cropland" ) ).value_or( QString() ) ==
            QStringLiteral( "farmland" ) );
     CHECK( !mapping.map( QStringLiteral( "ghost" ) ).has_value() );
@@ -436,6 +450,24 @@ TEST_CASE( "samples mutate only in draft versions", "[dataset][sample][store]" )
     const auto refused = store.addSamples( QVector<SampleRecord>{ frozen } );
     CHECK( !refused.has_value() );
     CHECK( refused.diagnostics().first().code == QStringLiteral( "dataset.not_draft" ) );
+
+    // The draft gate covers every mutation path, not just addSamples:
+    // removing an EXISTING sample of the committed version and replacing its
+    // facets must both fail typed — using a live id proves the refusal is
+    // the frozen-state rule, not a not-found lookup miss.
+    const auto vid = DatasetVersionId::fromString( versionId ).value_or( DatasetVersionId{} );
+    const auto sid = SampleId::fromString( batch.first().sampleId() ).value_or( SampleId{} );
+    const auto removeRefused = store.removeSample( vid, sid );
+    CHECK( !removeRefused.has_value() );
+    CHECK( removeRefused.diagnostics().first().code == QStringLiteral( "dataset.not_draft" ) );
+    QVector<DatasetStore::FacetEntry> lateFacets;
+    lateFacets.append( qMakePair( QStringLiteral( "sensor" ), QStringLiteral( "s2" ) ) );
+    const auto facetRefused = store.setSampleFacets( vid, sid, lateFacets );
+    CHECK( !facetRefused.has_value() );
+    CHECK( facetRefused.diagnostics().first().code == QStringLiteral( "dataset.not_draft" ) );
+    // Nothing mutated behind the refusals: the population is exactly the
+    // four samples left after the draft-time removal above.
+    CHECK( store.sampleCount( vid ) == 4 );
 }
 
 TEST_CASE( "label schemas are immutable per (id, version)", "[dataset][label][store]" )

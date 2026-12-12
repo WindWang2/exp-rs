@@ -474,10 +474,24 @@ TEST_CASE( "Degenerate and empty pipelines complete immediately in TaskCenter wi
 
 
 
+// Env hygiene for the containment test below: a failing REQUIRE previously
+// leaked SICNU_PIPELINE_WORKSPACE into later tests in the same process.
+namespace {
+struct WorkspaceEnvGuard
+{
+    ~WorkspaceEnvGuard()
+    {
+        qunsetenv("SICNU_PIPELINE_WORKSPACE");
+        qunsetenv("W1_SECRET_OUT");
+    }
+};
+} // namespace
+
 // Restored regression (formerly tests/test_w1_regression.cpp #313, deleted
 // with the legacy W-suites): pipeline paths must stay inside
 // SICNU_PIPELINE_WORKSPACE after placeholder expansion.
 TEST_CASE("CLI workspace containment enforced post-expansion", "[cli][pipeline][workspace][313]") {
+    const WorkspaceEnvGuard workspaceEnvGuard;
     QTemporaryDir ws;
     REQUIRE(ws.isValid());
     qputenv("SICNU_PIPELINE_WORKSPACE", ws.path().toUtf8());
@@ -509,19 +523,6 @@ TEST_CASE("CLI workspace containment enforced post-expansion", "[cli][pipeline][
     qunsetenv("SICNU_PIPELINE_WORKSPACE");
     qunsetenv("W1_SECRET_OUT");
 }
-
-// Env hygiene for the containment test above: a failing REQUIRE previously
-// leaked SICNU_PIPELINE_WORKSPACE into later tests in the same process.
-namespace {
-struct WorkspaceEnvGuard
-{
-    ~WorkspaceEnvGuard()
-    {
-        qunsetenv("SICNU_PIPELINE_WORKSPACE");
-        qunsetenv("W1_SECRET_OUT");
-    }
-};
-} // namespace
 
 // ---------------------------------------------------------------------------
 // Review P1-4: the CLI used to carry its own drifted sandbox copy with no

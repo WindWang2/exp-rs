@@ -8,6 +8,8 @@
 #include <QJsonObject>
 #include <QTemporaryDir>
 
+#include <sstream>
+
 #include "agent/spatial_tools/governance_tools.h"
 #include "agent/spatial_tools/spatial_tool.h"
 #include "agent/workspace_state.h"

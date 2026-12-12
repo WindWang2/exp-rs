@@ -167,6 +167,7 @@ TEST_CASE( "ExecutionResultCache: off by default; opt-in lookup/store/invalidate
 {
   auto &cache = ExecutionResultCache::instance();
   cache.clear();
+  REQUIRE_FALSE( cache.isEnabled() );
   cache.setEnabled( false );
 
   const auto fp = makeExecutionFingerprint( "rs:x", "1.0", QJsonObject{}, {} );
@@ -456,9 +457,9 @@ TEST_CASE( "Destination value under a non-output key stays hashed (#726)",
   REQUIRE( isOutputVocabularyKey( QStringLiteral( "OUTPUT" ) ) );
   REQUIRE( isOutputVocabularyKey( QStringLiteral( "resultRaster" ) ) );
   REQUIRE( isOutputVocabularyKey( QStringLiteral( "outputPath" ) ) );
-  REQUIRE( isOutputVocabularyKey( QStringLiteral( "resultRaster" ) ) );
   // "modelOut" carries neither "output" nor "result" — NOT vocabulary (this
   // is the platform's historical findOutputPathInParams contract).
+  REQUIRE_FALSE( isOutputVocabularyKey( QStringLiteral( "modelOut" ) ) );
   REQUIRE_FALSE( isOutputVocabularyKey( QStringLiteral( "scratch" ) ) );
   REQUIRE_FALSE( isOutputVocabularyKey( QStringLiteral( "input" ) ) );
   REQUIRE_FALSE( isOutputVocabularyKey( QStringLiteral( "kernel" ) ) );

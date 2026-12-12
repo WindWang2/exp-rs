@@ -79,9 +79,11 @@ TEST_CASE( "GCP markers: REF worldPos reprojected to canvas CRS", "[georef][canv
   const double destY = dp.destinationItem()->worldPos().y();
   REQUIRE( std::abs( destX ) > 1.0e6 );
   REQUIRE( std::abs( destX - 116.0 ) > 1000.0 ); // explicitly not raw lon
-  // 116°E ≈ 12.9e6 m; 39°N ≈ 4.7e6 m in EPSG:3857
-  REQUIRE( destX == Catch::Approx( 12914872.0 ).margin( 5.0e4 ) );
-  REQUIRE( destY == Catch::Approx( 4721671.0 ).margin( 5.0e4 ) );
+  // 116°E / 39°N through the spherical Web-Mercator formulas with
+  // R=6378137 m. A metre-scale tolerance catches transposed or degree/radian
+  // mistakes; the old 50 km tolerance hid a 1.8 km erroneous expectation.
+  REQUIRE( destX == Catch::Approx( 12913060.932019735 ).margin( 1.0 ) );
+  REQUIRE( destY == Catch::Approx( 4721671.572580107 ).margin( 1.0 ) );
 
   // Raw destination on the GCP is still geographic.
   REQUIRE( gcp.destinationPoint().x() == Catch::Approx( 116.0 ) );

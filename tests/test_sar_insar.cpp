@@ -233,14 +233,19 @@ TEST_CASE( "qualityGuidedUnwrap — exact under the Itoh condition", "[sar][insa
 
 TEST_CASE( "qualityGuidedUnwrap — holes, islands, empty", "[sar][insar]" )
 {
-    SECTION( "NaN hole splits the field; only the seed component unwraps" )
+    SECTION( "NaN hole splits the field; each component re-anchors at its own seed" )
     {
         const int w = 6;
         const int h = 2;
         std::vector<double> wrapped( static_cast<size_t>( w ) * h );
+        // truth(x) = 2.5x stays Itoh-compliant inside each component
+        // (|Δphase| = 2.5 < π) but crosses π in absolute phase. That makes
+        // the component anchor observable: a single-anchor/bridge implementation
+        // would continue the left island's ramp near +10 rad at x=4, while a
+        // correct second seed re-anchors there at wrapPi(10) ≈ -2.566 rad.
         for ( int y = 0; y < h; ++y )
             for ( int x = 0; x < w; ++x )
-                wrapped[static_cast<size_t>( y ) * w + x] = wrapPi( 0.5 * x );
+                wrapped[static_cast<size_t>( y ) * w + x] = wrapPi( 2.5 * x );
         // Wall of NaN at x = 3 splits left/right components.
         for ( int y = 0; y < h; ++y )
             wrapped[static_cast<size_t>( y ) * w + 3]
@@ -251,6 +256,30 @@ TEST_CASE( "qualityGuidedUnwrap — holes, islands, empty", "[sar][insar]" )
         REQUIRE( r.unwrappedCount == 10 ); // 12 − 2 NaN
         for ( int y = 0; y < h; ++y )
             REQUIRE( std::isnan( r.unwrapped[static_cast<size_t>( y ) * w + 3] ) );
+
+        // Multi-component anchoring: BOTH components unwrap (10 = 6 left +
+        // 4 right), each anchored at its own seed's wrapped value — the
+        // absolute offset across the wall is undefined by construction.
+        // With uniform quality the seed order is row-major scan order.
+        REQUIRE( r.seeds == 2 );
+        // Left component seed: scan-order first valid pixel (y=0, x=0).
+        REQUIRE( r.unwrapped[0] == Approx( wrapPi( 0.0 ) ).margin( 1e-12 ) );
+        // Right component seed: scan-order first valid pixel right of the
+        // wall (y=0, x=4), anchored at its OWN wrapped value — not at the
+        // continuous extension of the left component. Because truth(4)=10
+        // crosses π, those two readings differ by a full 2π branch.
+        REQUIRE( r.unwrapped[4] == Approx( wrapPi( 10.0 ) ).margin( 1e-12 ) );
+        // Within-component relative exactness (Itoh-compliant ramp, slope
+        // 2.5 per pixel in x, constant in y).
+        for ( int y = 0; y < h; ++y )
+        {
+            const size_t row = static_cast<size_t>( y ) * w;
+            // Left component: x = 0..2.
+            REQUIRE( r.unwrapped[row + 1] - r.unwrapped[row + 0] == Approx( 2.5 ).margin( 1e-12 ) );
+            REQUIRE( r.unwrapped[row + 2] - r.unwrapped[row + 0] == Approx( 5.0 ).margin( 1e-12 ) );
+            // Right component: x = 4..5.
+            REQUIRE( r.unwrapped[row + 5] - r.unwrapped[row + 4] == Approx( 2.5 ).margin( 1e-12 ) );
+        }
     }
 
     SECTION( "all-NaN: empty honest result" )
@@ -382,7 +411,8 @@ TEST_CASE( "shiftComplexBilinear — exact for integer and linear fields", "[sar
     {
         std::vector<cf> dst( static_cast<size_t>( w ) * h );
         shiftComplexBilinear( src.data(), w, h, 2.0, -1.0, dst.data() );
-        // dst(x, y) = src(x−2, y+1): valid for x ≤ w−3 and y ≤ h−2.
+        // dst(x, y) = src(x−2, y+1): valid for x ∈ [2, w−1] and y ≤ h−2
+        // (integer shift → only the exact tap is read, its weight is 1).
         for ( int y = 0; y < h - 1; ++y )
             for ( int x = 2; x < w; ++x )
             {
@@ -391,8 +421,46 @@ TEST_CASE( "shiftComplexBilinear — exact for integer and linear fields", "[sar
                 REQUIRE( v.imag() == Approx( y + 1.0 ).margin( 1e-12 ) );
             }
         // Out-of-range edge is NaN, never wrapped.
+        // x-lower bound: x−2 < 0 for x ∈ {0, 1} on every row.
         REQUIRE( std::isnan( dst[0].real() ) );
         REQUIRE( std::isnan( dst[static_cast<size_t>( h - 1 ) * w].real() ) );
+        // y-upper bound: y+1 = h for the LAST row — invalid for every x
+        // whose x-tap is in range. Probing only x=0 (as above) never
+        // exercises the yy >= h rejection: the x-bound already fails there.
+        for ( int x = 2; x < w; ++x )
+        {
+            INFO( "last-row x=" << x );
+            REQUIRE( std::isnan( dst[static_cast<size_t>( h - 1 ) * w + x].real() ) );
+        }
+        // The extreme VALID corner must stay exact: (x=w−1, y=h−2) taps
+        // src(w−3, h−1) — both in range.
+        REQUIRE( dst[static_cast<size_t>( h - 2 ) * w + ( w - 1 )].real()
+                 == Approx( w - 3.0 ).margin( 1e-12 ) );
+        REQUIRE( dst[static_cast<size_t>( h - 2 ) * w + ( w - 1 )].imag()
+                 == Approx( h - 1.0 ).margin( 1e-12 ) );
+    }
+
+    SECTION( "negative shift hits the upper x bound" )
+    {
+        std::vector<cf> dst( static_cast<size_t>( w ) * h );
+        shiftComplexBilinear( src.data(), w, h, -2.0, 1.0, dst.data() );
+        // dst(x, y) = src(x+2, y−1): valid for x ≤ w−3 and y ≥ 1.
+        for ( int y = 1; y < h; ++y )
+            for ( int x = 0; x < w - 2; ++x )
+            {
+                const cd v = dst[static_cast<size_t>( y ) * w + x];
+                REQUIRE( v.real() == Approx( x + 2.0 ).margin( 1e-12 ) );
+                REQUIRE( v.imag() == Approx( y - 1.0 ).margin( 1e-12 ) );
+            }
+        // x-upper bound: x+2 ≥ w for x ∈ {w−2, w−1} on valid rows.
+        for ( int x = w - 2; x < w; ++x )
+        {
+            INFO( "upper-x x=" << x );
+            REQUIRE( std::isnan( dst[static_cast<size_t>( 1 ) * w + x].real() ) );
+        }
+        // y-lower bound: y−1 < 0 on row 0 even for valid x.
+        REQUIRE( std::isnan( dst[0].real() ) );
+        REQUIRE( std::isnan( dst[static_cast<size_t>( w - 3 )].real() ) );
     }
 
     SECTION( "fractional shift of a linear field interpolates exactly" )

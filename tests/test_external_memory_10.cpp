@@ -10,9 +10,15 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <stdexcept>
+#include <string>
+#include <system_error>
 #include <thread>
 #include <vector>
 
@@ -48,6 +54,44 @@ TilePayload makePayload( int index, float fill )
     auto buffer = std::make_shared<std::vector<float>>( spec.bufferElementCount(), fill );
     return TilePayload{ spec, std::move( buffer ) };
 }
+
+// Rewrite payloadBytes in the version-1 packed header and re-seal the
+// header digest. Production keeps its header type private; these offsets are
+// the wire contract this test intentionally pins (96-byte header, uint64
+// fields at 72/80/88). Without resealing, the digest gate fires first and the
+// oversized-payload ceiling is never the branch under test.
+void rewritePayloadBytesAndResealHeader( const std::string &path, std::uint64_t payloadBytes,
+                                         std::uint64_t payloadDigest )
+{
+    constexpr std::size_t kHeaderSize = 96;
+    constexpr std::size_t kPayloadBytesOffset = 72;
+    constexpr std::size_t kPayloadDigestOffset = 80;
+    constexpr std::size_t kHeaderDigestOffset = 88;
+
+    std::fstream file( path, std::ios::binary | std::ios::in | std::ios::out );
+    if ( !file )
+        throw std::runtime_error( "failed to open tile header fixture" );
+    std::vector<char> header( kHeaderSize );
+    file.read( header.data(), static_cast<std::streamsize>( header.size() ) );
+    if ( static_cast<std::size_t>( file.gcount() ) != header.size() )
+        throw std::runtime_error( "short tile header fixture" );
+
+    std::memcpy( header.data() + kPayloadBytesOffset, &payloadBytes, sizeof( payloadBytes ) );
+    std::memcpy( header.data() + kPayloadDigestOffset, &payloadDigest, sizeof( payloadDigest ) );
+    std::memset( header.data() + kHeaderDigestOffset, 0, sizeof( std::uint64_t ) );
+    std::uint64_t digest = 1469598103934665603ull;
+    for ( std::size_t i = 0; i < kHeaderDigestOffset; ++i )
+    {
+        digest ^= static_cast<std::uint8_t>( header[i] );
+        digest *= 1099511628211ull;
+    }
+    std::memcpy( header.data() + kHeaderDigestOffset, &digest, sizeof( digest ) );
+    file.seekp( 0, std::ios::beg );
+    file.write( header.data(), static_cast<std::streamsize>( header.size() ) );
+    file.flush();
+    if ( !file.good() )
+        throw std::runtime_error( "failed to reseal tile header fixture" );
+}
 } // namespace
 
 TEST_CASE( "ScratchRegistry enforces the byte budget with typed refusal", "[scratch][lsee10]" )
@@ -78,7 +122,8 @@ TEST_CASE( "ScratchRegistry rejects path-injecting run ids and stems at the boun
     // absolute paths must never reach the filesystem, even though today's
     // production callers are trusted — the registry is the last line of
     // defense (std::invalid_argument, before any directory is created).
-    ScratchRegistry registry( { tempRoot( "injection" ), 0 } );
+    const std::string injectionRoot = tempRoot( "injection" );
+    ScratchRegistry registry( { injectionRoot, 0 } );
 
     REQUIRE_THROWS_AS( registry.acquire( "../escape", "tile", 8 ), std::invalid_argument );
     REQUIRE_THROWS_AS( registry.acquire( "run-1", "../../etc/passwd", 8 ),
@@ -100,7 +145,7 @@ TEST_CASE( "ScratchRegistry rejects path-injecting run ids and stems at the boun
     // created directories outside (or inside) it.
     std::error_code ec;
     const auto entries = static_cast<std::size_t>(
-        std::distance( std::filesystem::directory_iterator( tempRoot( "injection" ), ec ),
+        std::distance( std::filesystem::directory_iterator( injectionRoot, ec ),
                        std::filesystem::directory_iterator() ) );
     REQUIRE( entries == 0 );
 
@@ -238,20 +283,26 @@ TEST_CASE( "DiskTileStore round-trips a payload and refuses corruption", "[scrat
     }
     REQUIRE_THROWS_AS( DiskTileStore::read( badHeaderLease ), ChunkCorruptTile );
 
-    // A hostile header claiming an impossible payload size must be a typed
-    // refusal, never an allocation attempt (F-A-5/F-B-1).
+    // A well-formed hostile header claiming an impossible payload size must
+    // be refused by the 1 GiB read ceiling, never an allocation attempt
+    // (F-A-5/F-B-1). The header digest is resealed precisely so the ceiling —
+    // not the digest gate — is the branch under test. The file is then sparsely
+    // extended to the exact framed length and its payload digest is the FNV
+    // fixed point for that many zero bytes: if the ceiling branch were deleted,
+    // the read would allocate and decode successfully instead of throwing here.
     auto hugeLease = registry.acquire( "run-ts", "tile", 4096 );
     DiskTileStore::write( hugeLease, makePayload( 0, 0.0f ) );
-    {
-        std::fstream out( hugeLease.finalPath(),
-                          std::ios::binary | std::ios::in | std::ios::out );
-        REQUIRE( out.is_open() );
-        out.seekp( 88, std::ios::beg ); // payloadBytes field (header tail)
-        const std::uint64_t huge = 1ull << 40;
-        out.write( reinterpret_cast<const char *>( &huge ), sizeof( huge ) );
-        out.flush();
-        REQUIRE( out.good() );
-    }
+    constexpr std::uint64_t oversizedPayloadBytes = ( 1ull << 30 ) + 1;
+    // For zero input bytes the per-byte XOR is a no-op, so the digest is
+    // offsetBasis * prime^N (mod 2^64). This value is for N = 2^30 + 1.
+    constexpr std::uint64_t zeroPayloadDigest = 0xec6e95ad73ccf799ull;
+    rewritePayloadBytesAndResealHeader( hugeLease.finalPath(), oversizedPayloadBytes,
+                                        zeroPayloadDigest );
+    constexpr std::uint64_t framedBytes = 96 + oversizedPayloadBytes;
+    std::error_code resizeError;
+    std::filesystem::resize_file( hugeLease.finalPath(), framedBytes, resizeError );
+    REQUIRE( !resizeError );
+    REQUIRE( std::filesystem::file_size( hugeLease.finalPath() ) == framedBytes );
     REQUIRE_THROWS_AS( DiskTileStore::read( hugeLease ), ChunkCorruptTile );
 }
 

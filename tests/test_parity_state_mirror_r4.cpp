@@ -382,6 +382,7 @@ TEST_CASE( "SW-3: spectrum selection projects id and index",
   REQUIRE( spy.isValid() );
   panel.selectSpectrum( 2 );
   CHECK( spy.count() == 1 );
+  CHECK( spy.at( 0 ).at( 0 ).toString() == QStringLiteral( "probe" ) );
   CHECK( spy.at( 0 ).at( 1 ).toInt() == 2 );
 
   // Out-of-range selection is a no-op, not a wraparound.
@@ -428,6 +429,22 @@ TEST_CASE( "RS-2: clearing the summary empties every rendered block",
   QPlainTextEdit *raw = summary.findChild<QPlainTextEdit *>( QStringLiteral( "rsResultRawJson" ) );
   REQUIRE( raw != nullptr );
   CHECK( raw->toPlainText().isEmpty() );
+  QLabel *status = summary.findChild<QLabel *>( QStringLiteral( "rsResultStatus" ) );
+  QLabel *metrics = summary.findChild<QLabel *>( QStringLiteral( "rsResultMetrics" ) );
+  QLabel *warnings = summary.findChild<QLabel *>( QStringLiteral( "rsResultWarnings" ) );
+  QListWidget *artifacts = summary.findChild<QListWidget *>( QStringLiteral( "rsResultArtifacts" ) );
+  REQUIRE( status != nullptr );
+  REQUIRE( metrics != nullptr );
+  REQUIRE( warnings != nullptr );
+  REQUIRE( artifacts != nullptr );
+  CHECK( status->isHidden() );
+  CHECK( status->text().isEmpty() );
+  CHECK( metrics->isHidden() );
+  CHECK( metrics->text().isEmpty() );
+  CHECK( warnings->isHidden() );
+  CHECK( warnings->text().isEmpty() );
+  CHECK( artifacts->count() == 0 );
+  CHECK( artifacts->isHidden() );
 }
 
 TEST_CASE( "RS-3: double-clicking an artifact requests exactly its path",
@@ -596,13 +613,18 @@ TEST_CASE( "ES-0: empty state CTA honours visibility gating",
   REQUIRE( spy.isValid() );
 
   widget.setActionVisible( true );
+  widget.show();
+  REQUIRE( QTest::qWaitForWindowExposed( &widget ) );
   QPushButton *cta = widget.findChildren<QPushButton *>().value( 0, nullptr );
   REQUIRE( cta != nullptr );
+  CHECK( cta->isVisible() );
   cta->click();
   CHECK( spy.count() == 1 );
 
   widget.setActionVisible( false );
   CHECK_FALSE( cta->isVisible() );
+  QTest::mouseClick( cta, Qt::LeftButton );
+  CHECK( spy.count() == 1 );
 }
 
 // ===========================================================================

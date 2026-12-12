@@ -20,13 +20,16 @@
 #include <QVariantMap>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include <json/json.h>
@@ -55,6 +58,26 @@ namespace
 struct AllDisarmedGuard
 {
     ~AllDisarmedGuard() { sicnu::runtime::observability::fault::disarmAllFaults(); }
+};
+
+/// RAII: a fatal REQUIRE cannot leak a registry factory into later cases.
+struct OperatorRegistrationGuard
+{
+    explicit OperatorRegistrationGuard( std::string operatorId )
+        : id( std::move( operatorId ) )
+    {
+    }
+    ~OperatorRegistrationGuard()
+    {
+        sicnu::operators::RSOperatorRegistry::instance().unregisterOperator( id );
+    }
+    std::string id;
+};
+
+/// RAII: the process-global temporal catalog seam always returns to null.
+struct WorkspaceCatalogGuard
+{
+    ~WorkspaceCatalogGuard() { sicnu::temporal::setWorkspaceCatalog( nullptr ); }
 };
 
 
@@ -652,6 +675,7 @@ TEST_CASE( "catalog generation is strictly monotonic under concurrent reader chu
     ensureApp9();
     sicnu::data::DataManager dm;
     sicnu::temporal::setWorkspaceCatalog( &dm );
+    const WorkspaceCatalogGuard catalogGuard;
 
     sicnu::data::SourceDescriptor base;
     base.providerKey = QStringLiteral( "gdal" );
@@ -692,7 +716,7 @@ TEST_CASE( "catalog generation is strictly monotonic under concurrent reader chu
         sicnu::data::SourceDescriptor src;
         src.providerKey = QStringLiteral( "gdal" );
         src.canonicalSource = QStringLiteral( "/tmp/ep9_gen_%1.tif" ).arg( i );
-        dm.registerSource( sicnu::data::RegisterRequest{ src } );
+        REQUIRE( !dm.registerSource( sicnu::data::RegisterRequest{ src } ).assetId.isNull() );
     }
     stop.store( true, std::memory_order_relaxed );
     reader.join();
@@ -700,7 +724,6 @@ TEST_CASE( "catalog generation is strictly monotonic under concurrent reader chu
     REQUIRE( workerReads.load() > 0 );
     REQUIRE( workerSawMonotonic.load() );
     REQUIRE( dm.catalogGeneration() > generationAtStart );
-    sicnu::temporal::setWorkspaceCatalog( nullptr );
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -852,17 +875,34 @@ TEST_CASE( "deep DAG chain (300 steps) drains in order without stranding",
     center.setMaxAutoRetries( 0 );
     center.setGlobalConcurrencyLimit( 4 );
 
-    static std::atomic<int> completedCount{ 0 };
-    completedCount.store( 0 );
+    constexpr int kChainLength = 300;
+    struct ChainState
+    {
+        std::atomic<int> completedCount{ 0 };
+        std::atomic<long long> sequence{ 0 };
+        std::atomic<bool> indicesValid{ true };
+        std::array<std::atomic<long long>, kChainLength> startTickets{};
+        std::array<std::atomic<long long>, kChainLength> endTickets{};
+    };
+    auto chainState = std::make_shared<ChainState>();
     engine.registerExecutor( "ep9:chain",
-                             []( const sicnu::jobs::JobRequest &,
-                                 sicnu::operators::RSOperatorContext & ) {
-                                 completedCount.fetch_add( 1 );
+                             [chainState]( const sicnu::jobs::JobRequest &request,
+                                           sicnu::operators::RSOperatorContext & ) {
+                                 const int index = request.params.get( "chainIndex", -1 ).asInt();
+                                 if ( index < 0 || index >= kChainLength )
+                                 {
+                                     chainState->indicesValid.store( false );
+                                     return Json::Value();
+                                 }
+                                 chainState->startTickets[static_cast<size_t>( index )]
+                                     .store( chainState->sequence.fetch_add( 1 ) + 1 );
+                                 chainState->endTickets[static_cast<size_t>( index )]
+                                     .store( chainState->sequence.fetch_add( 1 ) + 1 );
+                                 chainState->completedCount.fetch_add( 1 );
                                  return Json::Value();
                              } );
 
     // 300-step linear chain: each step depends on the previous one.
-    constexpr int kChainLength = 300;
     long previous = -1;
     std::vector<long> chain;
     for ( int i = 0; i < kChainLength; ++i )
@@ -870,16 +910,27 @@ TEST_CASE( "deep DAG chain (300 steps) drains in order without stranding",
         QList<long> parents;
         if ( previous > 0 )
             parents.append( previous );
-        previous = center.enqueueTask( QStringLiteral( "ep9:chain" ), {}, true,
+        QVariantMap params;
+        params.insert( QStringLiteral( "chainIndex" ), i );
+        previous = center.enqueueTask( QStringLiteral( "ep9:chain" ), params, true,
                                        sicnu::TaskPriority::Normal, parents, true );
         REQUIRE( previous > 0 );
         chain.push_back( previous );
     }
     REQUIRE( waitForCondition9( [&] {
-        return completedCount.load() >= kChainLength;
+        return chainState->completedCount.load() >= kChainLength;
     }, 60000 /* 300s ceiling */, 5 ) );
     for ( long id : chain )
         REQUIRE( center.getTaskInfo( id ).status == sicnu::TaskStatus::Completed );
+    REQUIRE( chainState->indicesValid.load() );
+    // The ordering proof is causal, not just a completion count: every child
+    // must take its start sequence ticket after its parent's end ticket.
+    for ( int i = 1; i < kChainLength; ++i )
+    {
+        INFO( "chain index " << i );
+        REQUIRE( chainState->startTickets[static_cast<size_t>( i )].load()
+                 > chainState->endTickets[static_cast<size_t>( i - 1 )].load() );
+    }
 
     engine.clearExecutors();
     center.resetResourceProfileLimits();
@@ -1139,20 +1190,21 @@ TEST_CASE( "operator construct during fingerprint does not hold TaskCenter mutex
     cache.clear();
     cache.setEnabled( true );
 
-    std::atomic_bool factoryEntered{ false };
+    auto factoryEntered = std::make_shared<std::atomic_bool>( false );
     auto &registry = sicnu::operators::RSOperatorRegistry::instance();
-    registry.registerOperator( "ep930:slow_create", [&factoryEntered]() {
-        factoryEntered.store( true );
+    registry.registerOperator( "ep930:slow_create", [factoryEntered]() {
+        factoryEntered->store( true );
         std::this_thread::sleep_for( std::chrono::milliseconds( 200 ) );
         return std::make_unique<Ep930BitExactOperator>();
     } );
+    const OperatorRegistrationGuard slowCreateGuard{ "ep930:slow_create" };
 
     std::atomic<long long> probeNs{ -1 };
     std::thread probe( [&] {
         // Catch2 REQUIRE is fatal-by-exception and must stay on the test
         // thread: report the wait failure through probeNs instead of letting
         // an exception escape this worker and terminate the process.
-        if ( !waitForCondition9( [ &factoryEntered ] { return factoryEntered.load(); },
+        if ( !waitForCondition9( [ factoryEntered ] { return factoryEntered->load(); },
                                  400, 1 ) )
         {
             probeNs.store( -2 );
@@ -1170,14 +1222,13 @@ TEST_CASE( "operator construct during fingerprint does not hold TaskCenter mutex
                                             {}, /*autoDispatch=*/false );
     probe.join();
     REQUIRE( taskId > 0 );
-    REQUIRE( factoryEntered.load() );
+    REQUIRE( factoryEntered->load() );
     REQUIRE( probeNs.load() >= 0 );
     // Pre-fix, RSOperatorRegistry::create ran under m_mutex so allTasks()
     // waited out the factory sleep (~200ms). After the split it is a brief
     // map copy.
     REQUIRE( probeNs.load() < 80LL * 1000 * 1000 );
 
-    registry.unregisterOperator( "ep930:slow_create" );
     cache.setEnabled( false );
     cache.clear();
     center.setCatalog( nullptr );
@@ -1215,6 +1266,7 @@ TEST_CASE( "the catalog seam is inert after the host destroys its DataManager (#
 
     auto &registry = sicnu::operators::RSOperatorRegistry::instance();
     registry.registerOperator( "ep9454:noop", [] { return std::make_unique<Ep930BitExactOperator>(); } );
+    const OperatorRegistrationGuard noopGuard{ "ep9454:noop" };
 
     const long taskId = center.enqueueTask( QStringLiteral( "ep9454:noop" ), {},
                                             /*autoLoad=*/false, sicnu::TaskPriority::Normal,
@@ -1241,6 +1293,7 @@ TEST_CASE( "the catalog seam is inert after the host destroys its DataManager (#
     registry.registerOperator( "ep9454:cache_probe", [probeRuns] {
         return std::make_unique<Ep9454CacheProbeOperator>( probeRuns );
     } );
+    const OperatorRegistrationGuard cacheProbeGuard{ "ep9454:cache_probe" };
     {
         sicnu::data::DataManager replacement;
         {
@@ -1274,8 +1327,6 @@ TEST_CASE( "the catalog seam is inert after the host destroys its DataManager (#
         REQUIRE( probeRuns->load() == 1 ); // the identical resubmission was served, not re-executed
     }
 
-    registry.unregisterOperator( "ep9454:noop" );
-    registry.unregisterOperator( "ep9454:cache_probe" );
     cache.setEnabled( false );
     cache.clear();
     center.setCatalog( nullptr );
@@ -1330,6 +1381,7 @@ TEST_CASE( "completed execution is stored without holding the scheduler mutex (#
     auto &registry = sicnu::operators::RSOperatorRegistry::instance();
     registry.registerOperator( "ep930:bit_exact",
                                []() { return std::make_unique<Ep930BitExactOperator>(); } );
+    const OperatorRegistrationGuard bitExactGuard{ "ep930:bit_exact" };
 
     QTemporaryDir tmp;
     REQUIRE( tmp.isValid() );
@@ -1353,7 +1405,41 @@ TEST_CASE( "completed execution is stored without holding the scheduler mutex (#
     REQUIRE( center.getTaskInfo( taskId ).status == sicnu::TaskStatus::Completed );
     REQUIRE( cache.pathSize() >= 1 );
 
-    registry.unregisterOperator( "ep930:bit_exact" );
+    // Locking contract seam: there is no test-owned cache hook that could
+    // deterministically stop storeExecution() mid-copy, so pin the production
+    // control-flow shape directly. The store call must be lexically outside
+    // markTaskCompleted's m_mutex scope (function-body brace depth exactly
+    // one). Moving it back inside the locked block — even without changing
+    // status or cache-count behavior — fails this gate.
+    QFile taskCenterSource( QStringLiteral( CMAKE_SOURCE_DIR )
+                            + QStringLiteral( "/src/processing/framework/task_center.cpp" ) );
+    REQUIRE( taskCenterSource.open( QIODevice::ReadOnly ) );
+    const QString source = QString::fromUtf8( taskCenterSource.readAll() );
+    const int functionPos = source.indexOf(
+        QStringLiteral( "void TaskCenter::markTaskCompleted(" ) );
+    REQUIRE( functionPos >= 0 );
+    const int bodyOpen = source.indexOf( QLatin1Char( '{' ), functionPos );
+    REQUIRE( bodyOpen > functionPos );
+    const int lockedSnapshotPos = source.indexOf(
+        QStringLiteral( "storeRequest = takeExecutionStoreRequestLocked( taskId );" ), bodyOpen );
+    REQUIRE( lockedSnapshotPos > bodyOpen );
+    const int storePos = source.indexOf(
+        QStringLiteral( "storeExecutionResult( std::move( *storeRequest ) );" ),
+        lockedSnapshotPos );
+    REQUIRE( storePos > lockedSnapshotPos );
+    int braceDepth = 0;
+    for ( int i = bodyOpen; i < storePos; ++i )
+    {
+        if ( source.at( i ) == QLatin1Char( '{' ) )
+            ++braceDepth;
+        else if ( source.at( i ) == QLatin1Char( '}' ) )
+            --braceDepth;
+    }
+    REQUIRE( braceDepth == 1 );
+    const int callbackPos = source.indexOf(
+        QStringLiteral( "fireTaskCompletionCallbacks( taskId );" ), storePos );
+    REQUIRE( callbackPos > storePos );
+
     cache.setEnabled( false );
     cache.clear();
     center.setCatalog( nullptr );

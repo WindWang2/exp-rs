@@ -43,6 +43,7 @@
 #include <QString>
 
 #include <algorithm>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -129,10 +130,38 @@ TEST_CASE( "the specific entry that was corrupted on master is loadable",
     CHECK( has( "gdal:orthorectification" ) );
     CHECK( has( "rs:modis_georeference" ) );
 
-    // Family membership proves the whole file was parsed, not just a fragment.
-    const std::vector<std::string> preprocess =
-        knowledge.entryIdsForSurface( "operator" );
-    CHECK( preprocess.size() >= 100 );
+    // Family membership proves the whole preprocess file was parsed, not just
+    // a fragment. Compare against the authored file itself: the generic
+    // "operator" surface is the union of every family, so a >=100 floor there
+    // would stay green even if preprocess.json disappeared from the load.
+    std::vector<std::string> authoredPreprocess;
+    {
+        std::ifstream input( repoCapabilitiesDir() + "/preprocess.json" );
+        REQUIRE( input.is_open() );
+        Json::Value document;
+        Json::Reader reader;
+        REQUIRE( reader.parse( input, document, false ) );
+        REQUIRE( document.isArray() );
+        for ( const Json::Value &entry : document )
+        {
+            if ( entry.get( "kind", "" ).asString() == "family_default" )
+                continue;
+            if ( entry.get( "family", "" ).asString() == "preprocess" )
+                authoredPreprocess.push_back( entry.get( "id", "" ).asString() );
+        }
+    }
+    REQUIRE( authoredPreprocess.size() >= 20 );
+
+    std::vector<std::string> loadedPreprocess;
+    for ( const std::string &id : ids )
+    {
+        const Json::Value raw = knowledge.rawEntry( id );
+        if ( raw.get( "family", "" ).asString() == "preprocess" )
+            loadedPreprocess.push_back( id );
+    }
+    std::sort( authoredPreprocess.begin(), authoredPreprocess.end() );
+    CHECK( knowledge.familyDefault( "preprocess" ).isObject() );
+    CHECK( loadedPreprocess == authoredPreprocess );
 }
 
 TEST_CASE( "reloading the same directory is idempotent",

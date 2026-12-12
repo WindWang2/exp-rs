@@ -39,6 +39,8 @@ PreflightFinding ackFinding()
     f.humanExplanation = "NDVI 需要反射率域输入，而 primary 声明为 raw DN。";
     f.machineExplanation["expectation"] = "radiometric_state in [surface_reflectance]";
     f.machineExplanation["actual"] = "dn";
+    f.evidence["declared_state"] = "dn";
+    f.evidence["required_state"] = "surface_reflectance";
     return f;
 }
 
@@ -127,7 +129,11 @@ TEST_CASE( "teaching projection quotes finding and evidence verbatim",
     // The human explanation and the machine evidence are quoted verbatim —
     // the teaching layer adds framing, never paraphrases facts.
     REQUIRE( item["situation"].asString() == ackFinding().humanExplanation );
-    REQUIRE( item["evidence"] == ackFinding().evidence );
+    const Json::Value expectedEvidence = ackFinding().evidence;
+    REQUIRE( expectedEvidence.isObject() );
+    REQUIRE_FALSE( expectedEvidence.empty() );
+    REQUIRE( item["evidence"] == expectedEvidence );
+    REQUIRE( item["evidence"]["declared_state"].asString() == "dn" );
 }
 
 TEST_CASE( "teaching next_step semantics differ for block vs require_ack",

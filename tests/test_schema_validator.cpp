@@ -100,6 +100,21 @@ TEST_CASE( "validateParameters checks numeric range", "[processing][schema_valid
     REQUIRE_FALSE( result.ok() );
     REQUIRE( result.errors.front().code == "range_violation" );
     REQUIRE( result.errors.front().parameter == "threshold" );
+
+    // The lower bound is an independent branch: deleting the `value <
+    // minimum` check leaves the upper-bound assertion above green, so pin it
+    // on both the native numeric and parsed numeric-string paths.
+    params["threshold"] = -0.5; // < minimum 0.0
+    const auto lowResult = validateParameters( params, desc );
+    REQUIRE_FALSE( lowResult.ok() );
+    REQUIRE( lowResult.errors.front().code == "range_violation" );
+    REQUIRE( lowResult.errors.front().parameter == "threshold" );
+
+    params["threshold"] = "-0.5"; // same violation after numeric-string parsing
+    const auto lowStringResult = validateParameters( params, desc );
+    REQUIRE_FALSE( lowStringResult.ok() );
+    REQUIRE( lowStringResult.errors.front().code == "range_violation" );
+    REQUIRE( lowStringResult.errors.front().parameter == "threshold" );
 }
 
 TEST_CASE( "validateParameters checks array item types", "[processing][schema_validator]" )

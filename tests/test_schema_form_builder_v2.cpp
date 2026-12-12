@@ -31,9 +31,19 @@
 
 namespace {
 
-const QGroupBox *advancedBox( const SchemaFormBuilder &form )
+QGroupBox *advancedBox( SchemaFormBuilder &form )
 {
-    return form.findChild<QGroupBox *>( QStringLiteral( "rsTaskPanelSection" ) );
+    // Production uses the same object name for every section box. The
+    // advanced section is the checkable one; findChild's first hit would only
+    // be correct by incidental construction order.
+    const QList<QGroupBox *> sections =
+        form.findChildren<QGroupBox *>( QStringLiteral( "rsTaskPanelSection" ) );
+    for ( QGroupBox *section : sections )
+    {
+        if ( section->isCheckable() )
+            return section;
+    }
+    return nullptr;
 }
 
 } // namespace
@@ -240,14 +250,11 @@ TEST_CASE( "Advanced fields collapse but stay reachable", "[ux4][schema-form]" )
     QCoreApplication::processEvents();
 
     // The advanced section exists (never invisible) and starts collapsed.
-    const QList<QGroupBox *> sections = form.findChildren<QGroupBox *>();
-    QGroupBox *advanced = nullptr;
-    for ( QGroupBox *box : sections )
-    {
-        if ( box->isCheckable() )
-            advanced = box;
-    }
+    // Use the section's stable object name rather than "any checkable group":
+    // an unrelated checkable group box must not satisfy this oracle.
+    QGroupBox *advanced = advancedBox( form );
     REQUIRE( advanced != nullptr );
+    REQUIRE( advanced->isCheckable() );
     REQUIRE( !advanced->isChecked() );
     const auto editors = advanced->findChildren<QLineEdit *>();
     REQUIRE( editors.size() == 1 );

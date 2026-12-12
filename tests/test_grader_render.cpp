@@ -49,6 +49,7 @@ struct Fixture
         stage.kind = CriterionKind::Stage;
         stage.evidenceKey = "train";
         stage.stage.expectedState = "Completed";
+        stage.stage.acceptedAlternatives = { "GOLDEN-ALT-SECRET" };
         stage.studentHint = "Check the training step finished.";
         stage.teacherHint = "TEACHER-POISON: most students fail the loader.";
         dim.criteria.push_back( stage );
@@ -60,6 +61,12 @@ struct Fixture
         fact.evidenceKey = "dataset_manifest";
         fact.fact.expectedState = "verified";
         fact.fact.requiredFacts["secret_algorithm"] = "\"golden-svm\"";
+        AnswerMisconception misconception;
+        misconception.misconceptionId = "m-secret";
+        misconception.patterns = { "MISCONCEPTION-SECRET-PATTERN" };
+        misconception.deductPoints = 5.0;
+        misconception.explanation = "MISCONCEPTION-SECRET-EXPLANATION";
+        fact.answer.misconceptions = { misconception };
         fact.studentHint = "Verify your dataset manifest.";
         fact.teacherHint = "TEACHER-POISON: manifest fact is the golden key.";
         dim.criteria.push_back( fact );
@@ -97,6 +104,8 @@ TEST_CASE( "student feedback never leaks golden rubric internals",
     CHECK( text.find( "TEACHER-POISON" ) == std::string::npos );
     CHECK( text.find( "golden-svm" ) == std::string::npos );
     CHECK( text.find( "secret_algorithm" ) == std::string::npos );
+    CHECK( text.find( "GOLDEN-ALT-SECRET" ) == std::string::npos );
+    CHECK( text.find( "MISCONCEPTION-SECRET" ) == std::string::npos );
 
     // The view still carries the student-relevant facts.
     CHECK( view["schema"].asString() == "sicnu.grader.student-feedback/1" );

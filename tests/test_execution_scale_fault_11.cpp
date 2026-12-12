@@ -11,12 +11,16 @@
 #include "runtime/chunk/tile_run_contract.h"
 
 #include <atomic>
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <memory>
 #include <random>
+#include <stdexcept>
 #include <string>
+#include <system_error>
 #include <vector>
 
 using namespace sicnu::runtime::chunk;
@@ -42,6 +46,8 @@ std::filesystem::path makeTempDir( const char *tag )
     const auto dir = base / ( "sicnu-scale11-" + std::string( tag ) + "-"
                               + std::to_string( selfPid() ) + std::to_string( n++ ) );
     std::filesystem::create_directories( dir, ec );
+    if ( ec )
+        throw std::runtime_error( "failed to create scale-test temp dir: " + ec.message() );
     return dir;
 }
 
@@ -135,14 +141,17 @@ TEST_CASE( "Cancel storm: seeded random cancels, then completion is exact",
     std::vector<float> output;
     std::uint64_t kernelCalls = 0;
 
-    auto runOnce = [&]( std::function<bool()> cancelPredicate ) {
+    auto runOnce = [&]( std::function<bool()> cancelPredicate,
+                        std::uint64_t *consumedCount = nullptr ) {
         ResumableTileRun run( spec, cfg );
         ResumableTileRun::Callbacks cb;
         cb.compute = [&]( const TileSpec &s ) {
             ++kernelCalls;
             return scaleKernel( s );
         };
-        cb.consume = [&]( const TilePayload &p ) {
+        cb.consume = [&, consumedCount]( const TilePayload &p ) {
+            if ( consumedCount )
+                ++*consumedCount;
             output.insert( output.end(), p.pixels->begin(), p.pixels->end() );
         };
         cb.publish = [] {};
@@ -161,20 +170,8 @@ TEST_CASE( "Cancel storm: seeded random cancels, then completion is exact",
         // compute-only predicate.
         std::uint64_t consumed = 0;
         output.clear();
-        ResumableTileRun run( spec, cfg );
-        ResumableTileRun::Callbacks cb;
-        cb.compute = [&]( const TileSpec &s ) {
-            ++kernelCalls;
-            return scaleKernel( s );
-        };
-        cb.consume = [&]( const TilePayload &p ) {
-            ++consumed;
-            output.insert( output.end(), p.pixels->begin(), p.pixels->end() );
-        };
-        cb.publish = [] {};
-        TileRunCancelSource cancel;
-        cancel.predicate = [&] { return consumed >= cancelAt; };
-        REQUIRE_THROWS_AS( run.execute( cancel, cb ), ChunkCancelled );
+        REQUIRE_THROWS_AS( runOnce( [&] { return consumed >= cancelAt; }, &consumed ),
+                           ChunkCancelled );
     }
 
     // Completion after the storm: output byte-equal to the full truth and
@@ -308,10 +305,9 @@ TEST_CASE( "Opt-in scale replay: large journal round-trips exactly (SICNU_SCALE_
             ++kernelCalls;
             return scaleKernel( s );
         };
-        cb.consume = []( const TilePayload & ) {};
-        cb.publish = [] {};
         std::uint64_t consumed = 0;
         cb.consume = [&consumed]( const TilePayload & ) { ++consumed; };
+        cb.publish = [] {};
         TileRunCancelSource cancel;
         cancel.predicate = [&] { return consumed >= 37'000; };
         REQUIRE_THROWS_AS( run.execute( cancel, cb ), ChunkCancelled );

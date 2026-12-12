@@ -2,6 +2,8 @@
 #include <QApplication>
 #include <QCoreApplication>
 #include <QSettings>
+#include <QSize>
+#include <QPoint>
 #include <QWidget>
 
 #include "rs_georeferencing_session.h"
@@ -21,6 +23,23 @@ namespace {
     QCoreApplication::setOrganizationName( QStringLiteral( "SicnuRsTest" ) );
     QCoreApplication::setApplicationName( QStringLiteral( "GeorefSessionStateTest" ) );
   }
+
+  void removeImageToImageSettings()
+  {
+    QSettings settings;
+    const QString prefix = QStringLiteral( "Georeferencer/ImageToImage/" );
+    for ( const char *key : { "mode", "transformMethod", "resamplingMethod",
+                              "lastSourcePath", "lastRefPath", "lastOutputPath",
+                              "lastDemPath", "lastPointsPath", "lastDestCrs",
+                              "demZOffset", "syncZoom", "geometry" } )
+      settings.remove( prefix + QLatin1String( key ) );
+  }
+
+  struct ImageToImageSettingsCleanup
+  {
+    ImageToImageSettingsCleanup() { removeImageToImageSettings(); }
+    ~ImageToImageSettingsCleanup() { removeImageToImageSettings(); }
+  };
 }
 
 TEST_CASE( "RsGeoreferencingSession: dirty mark and clear", "[georef][session]" )
@@ -37,7 +56,10 @@ TEST_CASE( "RsGeoreferencingSession: dirty mark and clear", "[georef][session]" 
 TEST_CASE( "RsGeoreferencingSession: workflow snapshot round-trip", "[georef][session]" )
 {
   ensureCore();
-  QSettings().clear();
+  // Do not clear the whole application settings scope: sibling tests store
+  // unrelated keys under the same org/app. The scoped guard removes only this
+  // workflow's keys both before and after the case, including failure exits.
+  const ImageToImageSettingsCleanup settingsCleanup;
 
   RsGeoreferencingSession::WorkflowSnapshot in;
   in.mode = 1;
@@ -54,9 +76,9 @@ TEST_CASE( "RsGeoreferencingSession: workflow snapshot round-trip", "[georef][se
 
   RsGeoreferencingSession s;
   s.saveWorkflow( in );
-  s.setLastPointsPath( in.lastPointsPath );
+  s.setLastPointsPath( in.lastPointsPath, QStringLiteral( "i2i" ) );
 
-  const auto out = s.restoreWorkflow();
+  const auto out = s.restoreWorkflow( 1 );
   REQUIRE( out.mode == 1 );
   REQUIRE( out.transformMethod == 2 );
   REQUIRE( out.resamplingMethod == 1 );
@@ -74,16 +96,25 @@ TEST_CASE( "RsGeoreferencingSession: workflow snapshot round-trip", "[georef][se
 TEST_CASE( "RsGeoreferencingSession: window geometry save/restore", "[georef][session]" )
 {
   ensureCore();
-  QSettings().remove( QStringLiteral( "Georeferencer/geometry" ) );
+  const ImageToImageSettingsCleanup settingsCleanup;
+  const QString key = QStringLiteral( "Georeferencer/ImageToImage/geometry" );
 
   QWidget w;
   w.resize( 640, 480 );
   w.move( 12, 34 );
   RsGeoreferencingSession s;
-  s.saveWindow( &w );
+  s.saveWindow( &w, QStringLiteral( "i2i" ) );
+
+  QSettings st;
+  REQUIRE( st.contains( key ) );
+  REQUIRE_FALSE( st.value( key ).toByteArray().isEmpty() );
 
   QWidget w2;
-  s.restoreWindow( &w2 );
-  QSettings st;
-  REQUIRE( st.contains( QStringLiteral( "Georeferencer/geometry" ) ) );
+  w2.resize( 320, 200 );
+  w2.move( 200, 160 );
+  s.restoreWindow( &w2, QStringLiteral( "i2i" ) );
+  // Key existence alone would pass even if restoreWindow were an empty
+  // implementation. The saved geometry must be behaviorally applied.
+  CHECK( w2.size() == QSize( 640, 480 ) );
+  CHECK( w2.pos() == QPoint( 12, 34 ) );
 }

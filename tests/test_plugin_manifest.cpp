@@ -7,9 +7,12 @@
 #include "exprs/plugin_validator.h"
 #include "exprs/version.h"
 
+#include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <system_error>
 
 using namespace exprs;
 
@@ -29,13 +32,42 @@ std::string replaceApi( std::string text )
     return text;
 }
 
-std::string writeTemp( const std::string &name, const std::string &content )
+/// One checked, unique, self-removing file in the platform temp directory.
+/// The fixed POSIX-only "/tmp" path used to fail silently on Windows and
+/// collide across parallel test processes.
+class TempManifestFile
 {
-    const std::string path = "/tmp/exprs_test_" + name;
-    std::ofstream output( path, std::ios::trunc );
-    output << content;
-    return path;
-}
+public:
+    TempManifestFile( const std::string &name, const std::string &content )
+    {
+        static std::atomic<unsigned> serial{ 0 };
+        const long long stamp =
+            std::chrono::duration_cast<std::chrono::nanoseconds>(
+                std::chrono::steady_clock::now().time_since_epoch() )
+                .count();
+        const std::string leaf = "exprs_test_" + name + "." + std::to_string( stamp ) + "."
+                                 + std::to_string( serial.fetch_add( 1 ) );
+        path = ( std::filesystem::temp_directory_path() / leaf ).generic_string();
+        {
+            std::ofstream output( path, std::ios::trunc );
+            REQUIRE( output.is_open() );
+            output << content;
+            output.close();
+            REQUIRE( output.good() );
+        }
+        REQUIRE( std::filesystem::exists( path ) );
+    }
+    ~TempManifestFile()
+    {
+        std::error_code ec;
+        std::filesystem::remove( path, ec );
+    }
+
+    TempManifestFile( const TempManifestFile & ) = delete;
+    TempManifestFile &operator=( const TempManifestFile & ) = delete;
+
+    std::string path;
+};
 
 PluginManifest parseOk( const std::string &json )
 {
@@ -294,20 +326,20 @@ TEST_CASE( "manifest load from file reports structured errors", "[plugin][manife
     }
     SECTION( "invalid json" )
     {
-        const std::string path = writeTemp( "bad.json", "{ not json" );
-        REQUIRE_FALSE( loadManifestFromFile( path, manifest, error ) );
+        const TempManifestFile file( "bad.json", "{ not json" );
+        REQUIRE_FALSE( loadManifestFromFile( file.path, manifest, error ) );
         REQUIRE( error.code == PluginDiagnosticCode::ManifestInvalidJson );
     }
     SECTION( "unknown manifest version" )
     {
-        const std::string path = writeTemp( "v2.json", R"({"manifest_version": 2})" );
-        REQUIRE_FALSE( loadManifestFromFile( path, manifest, error ) );
+        const TempManifestFile file( "v2.json", R"({"manifest_version": 2})" );
+        REQUIRE_FALSE( loadManifestFromFile( file.path, manifest, error ) );
         REQUIRE( error.code == PluginDiagnosticCode::ManifestUnknownVersion );
     }
     SECTION( "wrong-typed manifest version is a typed field error (issue #1038)" )
     {
-        const std::string path = writeTemp( "bad-version.json", R"({"manifest_version":"1"})" );
-        REQUIRE_FALSE( loadManifestFromFile( path, manifest, error ) );
+        const TempManifestFile file( "bad-version.json", R"({"manifest_version":"1"})" );
+        REQUIRE_FALSE( loadManifestFromFile( file.path, manifest, error ) );
         REQUIRE( error.code == PluginDiagnosticCode::ManifestInvalidField );
         REQUIRE( error.field == "manifest_version" );
     }

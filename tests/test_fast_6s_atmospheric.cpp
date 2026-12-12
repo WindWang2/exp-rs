@@ -10,6 +10,7 @@
 #include "analysis/atmospheric/fast_6s_lookup.h"
 
 #include <cmath>
+#include <limits>
 #include <vector>
 
 using exp_radiometric::Atmosphere6sParams;

@@ -560,13 +560,20 @@ TEST_CASE( "rs:sar_texture derives one band per requested measure",
     const QString input = tmp.filePath( "tex.tif" );
     const QString output = tmp.filePath( "tex_out.tif" );
 
-    // Checkerboard: high contrast/entropy, known homogeneity within windows
-    // that are uniform at the border (handled by the NaN window policy).
-    std::vector<float> values( 36 );
+    // Spatially NON-STATIONARY fixture: the left half (x < 4) is a
+    // checkerboard, the right half (x >= 4) is uniform. A periodic full-frame
+    // checkerboard is invariant under window size and window position — every
+    // interior window sees identical statistics, so a windowing regression
+    // (wrong offsets, wrong extent) cannot fail. Here the three probe
+    // positions below have distinct exact oracles (9 / 6 / 0), so both the
+    // window placement and the window extent are observable.
+    std::vector<float> values( 48 );
     for ( int y = 0; y < 6; ++y )
-        for ( int x = 0; x < 6; ++x )
-            values[y * 6 + x] = ( ( x + y ) % 2 == 0 ) ? 1.0f : 3.0f;
-    REQUIRE( writeRaster( input, values, 6, 6 ) );
+        for ( int x = 0; x < 8; ++x )
+            values[y * 8 + x] = x < 4
+                                    ? ( ( ( x + y ) % 2 == 0 ) ? 1.0f : 3.0f )
+                                    : 1.0f;
+    REQUIRE( writeRaster( input, values, 8, 6 ) );
 
     auto op = RSOperatorRegistry::instance().create( "rs:sar_texture" );
     REQUIRE( op != nullptr );
@@ -585,13 +592,28 @@ TEST_CASE( "rs:sar_texture derives one band per requested measure",
     REQUIRE( result["bands"].asInt() == 2 );
     REQUIRE( result["measures"].size() == 2 );
 
-    // Center pixel window is a 3×3 checkerboard: quantization to 4 levels
-    // spans [1,3] → levels {0,3}; every horizontal pair connects 0↔3
-    // (distance 3), normalized symmetric mass 0.25 per entry of the 4
-    // populated entries → contrast = Σ d²·p = 9·(4·0.25) = 9.
+    // Exact GLCM oracles at three window positions (default direction is
+    // horizontal, displacement 1; quantization is per-window over [1,3] →
+    // levels {0,3}, a full checkerboard pair population puts symmetric mass
+    // 1/4 on each of the four populated entries):
+    //
+    // (1,2): window fully inside the checkerboard — every horizontal pair
+    //        connects 0↔3 (distance 3) → contrast = Σ d²·p = 9·(4·0.25) = 9.
+    // (3,2): boundary window spanning x ∈ [2,4], rows
+    //        [3,1,1] / [1,3,1] / [3,1,1] — 4 of the 6 ordered horizontal
+    //        pairs are mixed (symmetric mass ratio 8/12) → contrast
+    //        = 9·(8/12) = 6 exactly. A wrong-size or wrongly-centered window
+    //        moves this value.
+    // (5,2): window fully inside the uniform half — degenerate window
+    //        contract: contrast is exactly 0.
     const auto contrast = readBand( output, 1 );
-    const float center = contrast[3 * 6 + 3];
-    REQUIRE( center == Approx( 9.0f ).epsilon( 0.05f ) );
+    REQUIRE( contrast[2 * 8 + 1] == Approx( 9.0f ).epsilon( 0.05f ) );
+    REQUIRE( contrast[2 * 8 + 3] == Approx( 6.0f ).epsilon( 0.05f ) );
+    REQUIRE( contrast[2 * 8 + 5] == Approx( 0.0f ).margin( 1e-6 ) );
+    // Position dependence made explicit: the three probes must pairwise
+    // differ — the statistics are a function of where the window sits.
+    REQUIRE( contrast[2 * 8 + 1] != Approx( contrast[2 * 8 + 5] ).margin( 1e-3 ) );
+    REQUIRE( contrast[2 * 8 + 3] != Approx( contrast[2 * 8 + 1] ).margin( 1e-3 ) );
 }
 
 TEST_CASE( "rs:sar_terrain_flatten is the identity on flat DEMs",

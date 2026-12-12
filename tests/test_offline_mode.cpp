@@ -191,6 +191,11 @@ TEST_CASE( "offline gate: validateCog refuses remote URLs when offline (SEC-10)"
     OfflineGuard guard;
     const auto report = validateCog( "http://remote-server.org/large_cog.tif" );
     CHECK_FALSE( report.isCog );
+    REQUIRE( report.checks.isArray() );
+    REQUIRE( report.checks.size() == 1 );
+    CHECK( report.checks[0]["check"].asString() == "offline_gate" );
+    CHECK( report.checks[0]["verdict"].asString() == "fail" );
+    CHECK( report.checks[0]["detail"].asString().find( "offline mode" ) != std::string::npos );
 }
 
 TEST_CASE( "offline gate: validateCog refuses private network targets (SEC-10)",
@@ -198,6 +203,11 @@ TEST_CASE( "offline gate: validateCog refuses private network targets (SEC-10)",
 {
     const auto report = validateCog( "http://127.0.0.1:8000/private_cog.tif" );
     CHECK_FALSE( report.isCog );
+    REQUIRE( report.checks.isArray() );
+    REQUIRE( report.checks.size() == 1 );
+    CHECK( report.checks[0]["check"].asString() == "private_network" );
+    CHECK( report.checks[0]["verdict"].asString() == "fail" );
+    CHECK( report.checks[0]["detail"].asString().find( "private" ) != std::string::npos );
 }
 
 TEST_CASE( "offline gate: guarded fetch refuses in offline mode even if guard is provided (SEC-06)",

@@ -13,6 +13,7 @@
 
 #include <cmath>
 #include <limits>
+#include <mutex>
 
 using Catch::Approx;
 
@@ -146,10 +147,18 @@ TEST_CASE( "SegmentMap: 2x2 single-segment geometry fixture", "[segmentation]" )
 // computes correct mean, area, perimeter, and shape descriptors. This also
 // exercises the QMap->vector optimization with contiguous labels 1..N.
 // ---------------------------------------------------------------------------
-static bool g_gdalInit = ( GDALAllRegister(), true );
+void ensureGdalRegistered()
+{
+    // Runtime magic-static initialization, not dynamic initialization before
+    // main: GDAL's driver registry must not depend on cross-TU static-init
+    // ordering.
+    static std::once_flag once;
+    std::call_once( once, [] { GDALAllRegister(); } );
+}
 
 TEST_CASE( "SegmentFeatures: extract computes correct stats from real raster", "[segmentation]" )
 {
+    ensureGdalRegistered();
     // 4x4 raster, 1 band. Left half (cols 0-1) = segment 1, values 10.
     // Right half (cols 2-3) = segment 2, values 20..25.
     // Segment 2 is not uniform so we can check mean/stddev.
@@ -217,6 +226,7 @@ TEST_CASE( "SegmentFeatures: extract computes correct stats from real raster", "
 
 TEST_CASE( "SegmentFeatures: multi-band NoData, NaN, and Inf pixels are excluded without corrupting stats", "[segmentation][nodata]" )
 {
+    ensureGdalRegistered();
     QTemporaryDir tempDir;
     REQUIRE( tempDir.isValid() );
 
@@ -343,6 +353,7 @@ TEST_CASE( "SegmentFeatures: empty stats returns empty Mat", "[segmentation]" )
 
 TEST_CASE( "SegmentFeatures: +/-Inf samples are excluded from per-segment statistics (Inf governance, R10-A/AN-8)", "[segmentation][r10a]" )
 {
+    ensureGdalRegistered();
     // 8x4, two segments; one poisoned +Inf pixel inside segment 2. validMask
     // must treat non-finite like NaN/sentinel (rs_multires_segmenter
     // discipline) — otherwise mean/stddev/min/max go Inf/NaN and the GLCM

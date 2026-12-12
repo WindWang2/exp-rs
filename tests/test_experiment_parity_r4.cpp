@@ -228,6 +228,10 @@ TEST_CASE( "transition-refusal parity: re-projection is stable after a refused w
     const auto points = sampleStudyPoints( spec ).value();
     const auto runId = fix.recordRun( spec, points.first(), QJsonObject{} );
 
+    const auto beforeReport = buildStudyReport( fix.store, fix.ledger, spec, points, {}, nullptr );
+    const auto beforeViewModel = es::projectRunMatrix( beforeReport );
+    REQUIRE( beforeViewModel.recordedCount == 1 );
+
     auto terminal = fix.store.runById( runId ).value();
     terminal.setStatus( sicnu::dataset::RunStatus::Running ); // Completed → Running: refused
     CHECK( !fix.store.upsertRun( terminal ).has_value() );
@@ -239,6 +243,9 @@ TEST_CASE( "transition-refusal parity: re-projection is stable after a refused w
     const auto viewModel = es::projectRunMatrix( report );
     CHECK( viewModel.recordedCount == 1 );
     CHECK( viewModel.rows.first().status == QLatin1String( "recorded" ) );
+    // The projection is a pure read model: a refused write must leave every
+    // projected byte unchanged, not merely leave the row count intact.
+    CHECK( viewModel.toJson() == beforeViewModel.toJson() );
 }
 
 // O-parity-4 (WP-C): metrics shown by the projection equal the persisted

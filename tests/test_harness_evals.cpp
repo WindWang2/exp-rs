@@ -62,8 +62,24 @@
 #include <thread>
 #include <vector>
 
-using namespace sicnu::agent::harness;
-using namespace sicnu::agent::spatial_tools;
+using sicnu::agent::harness::AgentPlan;
+using sicnu::agent::harness::AgentPlanIssue;
+using sicnu::agent::harness::aggregateVerdict;
+using sicnu::agent::harness::ArtifactVerification;
+using sicnu::agent::harness::compilePlanToWorkflowJson;
+using sicnu::agent::harness::estimatePlanResources;
+using sicnu::agent::harness::HarnessError;
+using sicnu::agent::harness::planFingerprint;
+using sicnu::agent::harness::readAgentPlan;
+using sicnu::agent::harness::RecipeCatalog;
+using sicnu::agent::harness::validateAgentPlan;
+using sicnu::agent::harness::Verdict;
+using sicnu::agent::harness::verdictToStringWire;
+using sicnu::agent::harness::VerificationExpectations;
+using sicnu::agent::harness::verifyArtifact;
+using sicnu::agent::spatial_tools::SpatialToolRegistry;
+using sicnu::agent::spatial_tools::SpatialToolResult;
+namespace error_codes = sicnu::agent::harness::error_codes;
 
 namespace {
 
@@ -734,7 +750,9 @@ TEST_CASE( "Eval: optical flood NDWI full pipeline", "[harness][eval][flood]" )
 
     const Json::Value status = executePlanToTerminal( instantiated.output["plan"] );
     CHECK( status["status"].asString() == "completed" );
-    CHECK( status["verification"]["verdict"].asString() != "FAIL" );
+    REQUIRE( status.isMember( "verification" ) );
+    REQUIRE( status["verification"].isMember( "verdict" ) );
+    CHECK( status["verification"]["verdict"].asString() == "PASS" );
     // The declared water product exists ( floods the recipe output contract ).
     const std::string classified = tmp.path().toStdString() + "/harness.optical_ndwi_classified.tif";
     CHECK( QFile::exists( QString::fromStdString( classified ) ) );
@@ -855,7 +873,9 @@ TEST_CASE( "Eval: DEM terrain full pipeline", "[harness][eval][terrain]" )
 
     const Json::Value status = executePlanToTerminal( plan );
     CHECK( status["status"].asString() == "completed" );
-    CHECK( status["verification"]["verdict"].asString() != "FAIL" );
+    REQUIRE( status.isMember( "verification" ) );
+    REQUIRE( status["verification"].isMember( "verdict" ) );
+    CHECK( status["verification"]["verdict"].asString() == "PASS" );
 }
 
 TEST_CASE( "Eval: temporal trend pack enforces scene facts", "[harness][eval][temporal]" )
@@ -1025,7 +1045,7 @@ TEST_CASE( "Eval: repair of a compiled plan supersedes its stale compiler proven
     block["ir_fingerprint"] = "0123456789abcdef";
     block["ir_id"] = "ir-pre-repair";
     block["plan_fingerprint"] = planFingerprint( preRepair );
-    block["digest"] = projection::projectionDigest( block );
+    block["digest"] = sicnu::agent::harness::projection::projectionDigest( block );
     plan["compiler"] = block;
 
     Json::Value input;

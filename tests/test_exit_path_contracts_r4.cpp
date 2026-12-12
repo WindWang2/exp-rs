@@ -88,8 +88,27 @@ TEST_CASE( "Exit path: shutdownForTests is idempotent and leaves reusable engine
   // Second pass must be a safe no-op join, not a double-join crash; the app
   // object must still be alive afterwards (teardown must not fire early).
   sicnu::TaskCenter::instance().shutdownForTests();
-  sicnu::jobs::JobEngine::instance().shutdownForTests();
+  auto &engine = sicnu::jobs::JobEngine::instance();
+  engine.shutdownForTests();
   REQUIRE( QCoreApplication::instance() != nullptr );
+
+  // Reuse is behavioral, not merely "the application object survived": a
+  // fresh one-shot job must be accepted after the reset and reach a terminal
+  // success state. This fails if shutdownForTests() leaves the engine in the
+  // sticky production-terminated state.
+  sicnu::jobs::JobRequest request;
+  request.algorithmId = "exitpath:reuse";
+  request.source = "test";
+  const std::string jobId = engine.submit(
+      request,
+      []( const sicnu::jobs::JobRequest &, sicnu::operators::RSOperatorContext & ) {
+        return Json::Value( 1 );
+      } );
+  REQUIRE( !jobId.empty() );
+  REQUIRE( engine.waitForJob( jobId, 10000 ) );
+  const auto snapshot = engine.snapshot( jobId );
+  REQUIRE( snapshot.has_value() );
+  REQUIRE( snapshot->state == sicnu::jobs::JobState::Succeeded );
 }
 
 TEST_CASE( "Exit path: terminal shutdown tolerates late cleanup call", "[teardown][r4]" )

@@ -268,9 +268,27 @@ TEST_CASE( "cloudePottier — rank-1 and exact mixtures", "[sar][polsar]" )
 
     SECTION( "zero power: NaN statistics, not fabricated zeros" )
     {
+        // Empty ensemble: finalize refuses (no samples at all).
         PolEnsemble3 ens;
         PolEnsemble3 cov;
         REQUIRE_FALSE( finalizeEnsemble( ens, &cov ) );
+
+        // Zero-POWER ensemble: finalizes fine (one valid sample whose
+        // amplitudes are all zero), and cloudePottier must return true with
+        // honestly-undefined NaN statistics — never fabricated zeros, which
+        // would read as a perfect single-target low-entropy pixel.
+        PolEnsemble3 zeroEns;
+        accumulatePolSample( zeroEns, { 0, 0 }, { 0, 0 }, { 0, 0 } );
+        REQUIRE( zeroEns.samples == 1 );
+        PolEnsemble3 zeroCov;
+        REQUIRE( finalizeEnsemble( zeroEns, &zeroCov ) );
+
+        HAlphaResult zr;
+        REQUIRE( cloudePottier( zeroCov, &zr ) );
+        REQUIRE( std::isnan( zr.entropy ) );
+        REQUIRE( std::isnan( zr.alphaMean ) );
+        REQUIRE( std::isnan( zr.anisotropy ) );
+        REQUIRE( std::isnan( zr.dominance ) );
     }
 }
 

@@ -314,8 +314,10 @@ TEST_CASE( "A committed vector output registers with the vector provider",
   REQUIRE( stableLayer != nullptr );
   CHECK( OGR_L_GetFeatureCount( stableLayer, TRUE ) == 2 );
   CHECK( OGR_L_GetLayerDefn( stableLayer ) != nullptr );
-  CHECK( OGR_F_GetFieldIndex(
-             OGR_L_GetNextFeature( stableLayer ), "class" ) >= 0 );
+  OGRFeatureH feature = OGR_L_GetNextFeature( stableLayer );
+  REQUIRE( feature != nullptr );
+  CHECK( OGR_F_GetFieldIndex( feature, "class" ) >= 0 );
+  OGR_F_Destroy( feature );
   GDALClose( stable );
 }
 

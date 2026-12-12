@@ -67,7 +67,7 @@ QJsonObject sampleInspectionJsonRoot()
 
 TEST_CASE( "FactStatus wire vocabulary", "[sci][inspector]" )
 {
-  SECTION( "round trips all six statuses" )
+  SECTION( "round trips all five statuses" )
   {
     const FactStatus all[] = { FactStatus::Observed, FactStatus::Inferred, FactStatus::Assumed,
                                FactStatus::Unknown, FactStatus::Conflict };

@@ -27,6 +27,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <system_error>
 #include <future>
 #include <thread>
 
@@ -928,11 +929,15 @@ TEST_CASE( "registry load drops the lock across host-process spawn (issue #928)"
     {
     public:
         std::atomic<bool> entered{ false };
+        std::atomic<bool> release{ false };
+        std::atomic<bool> finished{ false };
         bool loadPlugin( const PluginRecord &, HostServicesV1 &, PluginContributionSink &,
                          PluginDiagnosticLog & ) override
         {
             entered.store( true );
-            std::this_thread::sleep_for( std::chrono::milliseconds( 400 ) );
+            while ( !release.load() )
+                std::this_thread::yield();
+            finished.store( true );
             return true;
         }
         bool unloadPlugin( const std::string &, PluginDiagnosticLog & ) override { return true; }
@@ -965,16 +970,23 @@ TEST_CASE( "registry load drops the lock across host-process spawn (issue #928)"
     // Capture every outcome BEFORE loader.join(): a REQUIRE while the
     // thread is joinable unwinds into ~thread() == std::terminate, killing
     // the process and skipping every cleanup guard (issue #1362's contract).
-    // record()/refresh() of a *different* plugin must not wait out the
-    // 400 ms spawn. refresh() rebuilds mRecords (the in-flight load may
-    // then abandon); the bound is the lock-drop proof.
-    const auto t0 = std::chrono::steady_clock::now();
+    // record()/refresh() of a *different* plugin must not wait for the
+    // in-flight load. The gate is deterministic rather than a wall-clock
+    // threshold: the runtime remains blocked until the reads finish, while a
+    // watchdog releases it only to keep a lock-holding regression bounded.
+    std::thread watchdog( [&runtime] {
+        for ( int i = 0; i < 200 && !runtime.release.load(); ++i )
+            std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
+        runtime.release.store( true );
+    } );
     const bool peerFound = registry.record( "org.test.peer-load" ) != nullptr;
     registry.refresh();
     const bool copyOk = registry.copyRecord( "org.test.peer-load", copied );
-    const auto elapsed = std::chrono::steady_clock::now() - t0;
+    const bool loadFinishedBeforePeerReads = runtime.finished.load();
+    runtime.release.store( true );
 
     loader.join();
+    watchdog.join();
     registry.unloadAll();
     registry.setHostProcessRuntime( nullptr );
     registry.setContributionSink( nullptr );
@@ -982,7 +994,7 @@ TEST_CASE( "registry load drops the lock across host-process spawn (issue #928)"
     REQUIRE( entered );
     REQUIRE( peerFound );
     REQUIRE( copyOk );
-    REQUIRE( elapsed < std::chrono::milliseconds( 150 ) );
+    REQUIRE_FALSE( loadFinishedBeforePeerReads );
     REQUIRE( copied.id() == "org.test.peer-load" );
 }
 
@@ -1484,14 +1496,16 @@ TEST_CASE( "snapshot capture is bounded, verified and fail-closed",
         std::error_code linkError;
         fs::create_symlink( fs::path( root + "/src/a.txt" ),
                             fs::path( root + "/src/link.txt" ), linkError );
-        if ( !linkError )
+        if ( linkError )
         {
-            PluginSnapshotBudget budget;
-            const PluginSnapshotResult unsafe = capturePluginSnapshot(
-                root + "/src", root + "/snapshots/unsafe", "org.test.snap", budget );
-            REQUIRE( unsafe.status == PluginSnapshotStatus::Unsafe );
-            fs::remove( root + "/src/link.txt", ec );
+            SKIP( "symlink creation unavailable on this lane: " + linkError.message() );
         }
+        PluginSnapshotBudget budget;
+        const PluginSnapshotResult unsafe = capturePluginSnapshot(
+            root + "/src", root + "/snapshots/unsafe", "org.test.snap", budget );
+        REQUIRE( unsafe.status == PluginSnapshotStatus::Unsafe );
+        REQUIRE_FALSE( fs::exists( root + "/snapshots/unsafe/link.txt", ec ) );
+        fs::remove( root + "/src/link.txt", ec );
     }
     // Markerless snapshot: a dir that never got its completion marker is
     // never trusted — verify refuses without caring about payload content

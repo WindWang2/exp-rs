@@ -71,7 +71,10 @@ TEST_CASE( "GCP table: residual warn foreground on total residual column", "[geo
   w.setGcpsSource( &session );
 
   const int rmsCol = static_cast<int>( QgsGCPListModel::Column::TotalResidual );
-  REQUIRE( rmsCol >= 0 );
+  // The user-visible residual column is part of the table contract (the
+  // enum order is stable); do not rely on the tautological unsigned/enum
+  // nonnegative check this assertion used to perform.
+  REQUIRE( rmsCol == 12 );
   // Before a fit exists there is no residual evidence and therefore no warn brush.
   const QVariant noFitForeground = w.model()->data( w.model()->index( 0, rmsCol ), Qt::ForegroundRole );
   REQUIRE_FALSE( noFitForeground.isValid() );

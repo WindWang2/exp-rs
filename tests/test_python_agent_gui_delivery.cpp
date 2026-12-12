@@ -352,9 +352,16 @@ result.update(valid_pixels=int(valid.sum()), changed_pixels=int((mask == 1).sum(
   // before the test can observe isRunActive(). Do not exit before admission.
   bool runStarted = dock.isRunActive()
                  || dock.findChild<QLabel *>( QStringLiteral( "agentUserMessage" ) ) != nullptr;
+#ifdef Q_OS_WIN
+  // Approval revalidation and script preflight each run a bounded Python
+  // probe. Allow both probes and the script process to finish on a cold host.
+  constexpr int approvalTimeoutMs = 900000;
+#else
+  constexpr int approvalTimeoutMs = 120000;
+#endif
   QElapsedTimer approvalDeadline;
   approvalDeadline.start();
-  while ( !dock.findChild<QWidget *>( QStringLiteral( "planApprovalCard" ) ) && approvalDeadline.elapsed() < 1030000 )
+  while ( !dock.findChild<QWidget *>( QStringLiteral( "planApprovalCard" ) ) && approvalDeadline.elapsed() < approvalTimeoutMs )
   {
     QCoreApplication::processEvents( QEventLoop::AllEvents, 50 );
     runStarted |= dock.isRunActive();
@@ -475,7 +482,7 @@ result.update(valid_pixels=int(valid.sum()), changed_pixels=int((mask == 1).sum(
     restoreButton->click();
     QElapsedTimer restoreDeadline;
     restoreDeadline.start();
-    while ( restored.isRunActive() && restoreDeadline.elapsed() < 1030000 )
+    while ( restored.isRunActive() && restoreDeadline.elapsed() < approvalTimeoutMs )
     {
       QCoreApplication::processEvents( QEventLoop::AllEvents, 50 );
 

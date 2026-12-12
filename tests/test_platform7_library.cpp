@@ -36,6 +36,13 @@ using namespace sicnu::experiment;
 namespace
 {
 
+SampleId requireSampleId( const QString &text )
+{
+    const auto parsed = SampleId::fromString( text );
+    REQUIRE( parsed.has_value() );
+    return *parsed;
+}
+
 LabelSchema twoClassSchema()
 {
     LabelSchema schema;
@@ -747,7 +754,7 @@ TEST_CASE( "facet distributions are bounded and honest about the tail",
                                    sample.groupId() == QStringLiteral( "group-a" )
                                        ? QStringLiteral( "north" )
                                        : QStringLiteral( "south" ) ) );
-        REQUIRE( fx.store.setSampleFacets( fx.versionId, SampleId::fromString( sample.sampleId() ).value(),
+        REQUIRE( fx.store.setSampleFacets( fx.versionId, requireSampleId( sample.sampleId() ),
                                            entries )
                      .has_value() );
     }
@@ -790,7 +797,7 @@ TEST_CASE( "facet distributions are bounded and honest about the tail",
     QVector<DatasetStore::FacetEntry> late;
     late.append( qMakePair( QStringLiteral( "region" ), QStringLiteral( "east" ) ) );
     const auto frozen = fx.store.setSampleFacets(
-        fx.versionId, SampleId::fromString( fx.samples.first().sampleId() ).value(), late );
+        fx.versionId, requireSampleId( fx.samples.first().sampleId() ), late );
     REQUIRE( !frozen.has_value() );
     CHECK( frozen.diagnostics().first().code == QStringLiteral( "dataset.not_draft" ) );
 }
@@ -802,8 +809,8 @@ TEST_CASE( "facet cross counts keep cells whose values contain U+001F distinct (
     // ( "a\u001Fb", "c" ) with ( "a", "b\u001Fc" ): two different facts
     // reported as one count. Structured (valueA, valueB) keys cannot merge.
     DraftFixture fx( 2 );
-    const auto id0 = SampleId::fromString( fx.samples.at( 0 ).sampleId() ).value();
-    const auto id1 = SampleId::fromString( fx.samples.at( 1 ).sampleId() ).value();
+    const auto id0 = requireSampleId( fx.samples.at( 0 ).sampleId() );
+    const auto id1 = requireSampleId( fx.samples.at( 1 ).sampleId() );
 
     QVector<DatasetStore::FacetEntry> entries0;
     entries0.append( qMakePair( QStringLiteral( "k" ), QStringLiteral( "a\001b" ) ) );
@@ -845,7 +852,7 @@ TEST_CASE( "duplicate summary counts exact digest buckets", "[facets][duplicates
                                    sample.provenance().value( QStringLiteral( "content_digest" ) )
                                        .toString() ) );
         REQUIRE( fx.store.setSampleFacets( fx.versionId,
-                                           SampleId::fromString( sample.sampleId() ).value(),
+                                           requireSampleId( sample.sampleId() ),
                                            entries )
                      .has_value() );
     }

@@ -5,6 +5,7 @@
 #include <catch2/catch_approx.hpp>
 
 #include <QCoreApplication>
+#include <QFile>
 #include <QTemporaryDir>
 
 #include <json/json.h>
@@ -14,6 +15,8 @@
 
 #include <cmath>
 #include <limits>
+#include <string>
+#include <vector>
 
 #include "processing/features/feature_cube.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
@@ -36,6 +39,22 @@ void ensureApp()
     if ( !QCoreApplication::instance() )
         new QCoreApplication( appArgc(), appArgv );
 }
+
+/// Catch2 REQUIRE unwinds between GDALOpen and GDALClose; keep the handle in
+/// RAII so a failed metadata assertion cannot leak the update-mode dataset.
+struct GdalHandleGuard
+{
+    explicit GdalHandleGuard( GDALDatasetH handle )
+        : value( handle )
+    {
+    }
+    ~GdalHandleGuard()
+    {
+        if ( value )
+            GDALClose( value );
+    }
+    GDALDatasetH value = nullptr;
+};
 
 bool writeRaster( const QString &path, int bands, int width, int height )
 {
@@ -192,10 +211,9 @@ TEST_CASE( "Feature cube metadata persists through a GDAL dataset",
 
     // Write via a fresh update-mode dataset handle.
     {
-        GDALDatasetH h = GDALOpen( path.toUtf8().constData(), GA_Update );
-        REQUIRE( h != nullptr );
-        REQUIRE( writeFeatureCubeMetadata( h, contract ) );
-        GDALClose( h );
+        GdalHandleGuard h( GDALOpen( path.toUtf8().constData(), GA_Update ) );
+        REQUIRE( h.value != nullptr );
+        REQUIRE( writeFeatureCubeMetadata( h.value, contract ) );
     }
     REQUIRE( isFeatureCube( path ) );
 
@@ -258,10 +276,27 @@ TEST_CASE( "Oversized contracts spill to the sidecar", "[features][persistence]"
         big.bands.push_back( band );
     }
     const QString sidecar = tmp.filePath( "big_cube.features.json" );
-    GDALDatasetH h = GDALOpen( path.toUtf8().constData(), GA_Update );
-    REQUIRE( h != nullptr );
-    REQUIRE( writeFeatureCubeMetadata( h, big, sidecar ) );
-    GDALClose( h );
+    {
+        GdalHandleGuard h( GDALOpen( path.toUtf8().constData(), GA_Update ) );
+        REQUIRE( h.value != nullptr );
+        REQUIRE( writeFeatureCubeMetadata( h.value, big, sidecar ) );
+    }
+
+    // The spill is structural, not merely "a later read happened to work":
+    // the sidecar must exist and the dataset item must be the small
+    // indirection stub rather than the oversized inline contract.
+    REQUIRE( QFile::exists( sidecar ) );
+    {
+        GdalDatasetWrapper verifier;
+        REQUIRE( verifier.open( path ) );
+        const char *inlineContract = GDALGetMetadataItem(
+            static_cast<GDALDatasetH>( verifier.dataset() ), "SICNU_FEATURE_CUBE", nullptr );
+        REQUIRE( inlineContract != nullptr );
+        const std::string stub( inlineContract );
+        CHECK( stub.find( "\"sidecar\"" ) != std::string::npos );
+        CHECK( stub.find( "big_cube.features.json" ) != std::string::npos );
+        CHECK( stub.find( QString( 70000, QLatin1Char( 'x' ) ).toStdString() ) == std::string::npos );
+    }
 
     REQUIRE( isFeatureCube( path ) );
     FeatureCubeContract read;
@@ -269,4 +304,13 @@ TEST_CASE( "Oversized contracts spill to the sidecar", "[features][persistence]"
     REQUIRE( readFeatureCubeMetadata( path, &read, &error ) );
     REQUIRE( read.bands.size() == 2 );
     REQUIRE( read.bands[0].id == "feature_0" );
+
+    // Removing the sidecar must break the indirection loudly. A reader that
+    // silently treats the stub as a complete sparse contract cannot satisfy
+    // the oversized-contract persistence contract.
+    REQUIRE( QFile::remove( sidecar ) );
+    FeatureCubeContract missing;
+    QString missingError;
+    CHECK_FALSE( readFeatureCubeMetadata( path, &missing, &missingError ) );
+    CHECK_FALSE( missingError.isEmpty() );
 }

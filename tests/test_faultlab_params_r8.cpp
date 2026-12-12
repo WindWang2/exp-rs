@@ -19,6 +19,7 @@
 
 #include <json/json.h>
 
+#include <cstddef>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -62,6 +63,38 @@ std::string readFileOrEmpty( const std::string &path )
     std::ostringstream buffer;
     buffer << in.rdbuf();
     return buffer.str();
+}
+
+/// Extracts the body of the transform selected by @p familyId through the
+/// production dispatch table. The whole-file scan cannot prove ownership for
+/// names shared by several families (role, threshold, scope); a declared
+/// parameter must occur in the function the dispatcher actually invokes.
+std::string transformBodyForFamily( const std::string &source, const std::string &familyId )
+{
+    const std::string dispatchNeedle = "{ \"" + familyId + "\", apply";
+    const std::size_t dispatchPos = source.find( dispatchNeedle );
+    if ( dispatchPos == std::string::npos )
+        return {};
+    const std::size_t nameStart = dispatchPos + dispatchNeedle.size() - std::string( "apply" ).size();
+    const std::size_t nameEnd = source.find_first_not_of(
+        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_", nameStart );
+    if ( nameEnd == std::string::npos || nameEnd == nameStart )
+        return {};
+    const std::string functionName = source.substr( nameStart, nameEnd - nameStart );
+
+    const std::string definitionNeedle = "FaultOutcome " + functionName + "(";
+    const std::size_t definitionPos = source.find( definitionNeedle );
+    if ( definitionPos == std::string::npos )
+        return {};
+    const std::size_t bodyOpen = source.find( '{', definitionPos );
+    if ( bodyOpen == std::string::npos )
+        return {};
+    std::size_t bodyEnd = source.find( "\nFaultOutcome apply", bodyOpen + 1 );
+    if ( bodyEnd == std::string::npos )
+        bodyEnd = source.find( "\nusing TransformFn", bodyOpen + 1 );
+    if ( bodyEnd == std::string::npos )
+        return {};
+    return source.substr( bodyOpen, bodyEnd - bodyOpen );
 }
 
 /// leakageGrid minus every sample in @p droppedRole — the fixture shape that
@@ -347,23 +380,28 @@ TEST_CASE( "every param declared by the fault registry is read by its transform"
 {
     // The no-silent-fallback doctrine: a declared param the transform never
     // reads is accepted-and-inert (the #1464 cell_size shape). The catalog is
-    // data; the transforms are code — this source scan pins that every
-    // declared name is literally dereferenced somewhere in the implementation
-    // file, so a future catalog row cannot silently regress.
+    // data; the transforms are code — this source scan pins each declared
+    // name inside the exact function selected by the production dispatch
+    // table. A whole-file scan is not enough for shared names such as
+    // role/threshold/scope: one family could stop reading its parameter while
+    // another family's use kept the literal alive.
     const std::string transformsSource =
         readFileOrEmpty( std::string( CMAKE_SOURCE_DIR ) + "/src/faultlab/fault_transforms.cpp" );
     REQUIRE_FALSE( transformsSource.empty() );
     for ( const FaultFamilyInfo &family : faultFamilyCatalog() )
     {
+        const std::string body = transformBodyForFamily( transformsSource, family.id );
+        INFO( family.id << " transform body" );
+        REQUIRE_FALSE( body.empty() );
         for ( const std::string &param : family.requiredParams )
         {
             INFO( family.id << " required param '" << param << "'" );
-            CHECK( transformsSource.find( "\"" + param + "\"" ) != std::string::npos );
+            CHECK( body.find( "\"" + param + "\"" ) != std::string::npos );
         }
         for ( const std::string &param : family.optionalParams )
         {
             INFO( family.id << " optional param '" << param << "'" );
-            CHECK( transformsSource.find( "\"" + param + "\"" ) != std::string::npos );
+            CHECK( body.find( "\"" + param + "\"" ) != std::string::npos );
         }
     }
 }

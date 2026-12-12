@@ -3314,6 +3314,29 @@ TEST_CASE("RS endmember PPI ignores large sentinel NoData (#467)", "[operators][
     Json::Value res = op->run(params, ctx);
     CHECK(res["endmembers"].isArray());
     CHECK(res["endmembers"].size() == 2);
+    // Every valid pixel in this fixture is exactly (10,10,10,10), so each
+    // extracted endmember spectrum must equal that baseline in every band.
+    // If the sentinel pixel leaked into the projection-extreme tally the
+    // selected spectrum would carry components near -3.4e38 instead.
+    for (const Json::Value &spectrum : res["endmembers"]) {
+        REQUIRE(spectrum.isArray());
+        REQUIRE(spectrum.size() == B);
+        for (const Json::Value &component : spectrum) {
+            const float v = component.asFloat();
+            CHECK(std::isfinite(v));
+            CHECK(std::abs(v) < 1e30f);
+            CHECK(v == Catch::Approx(10.0f).margin(1e-5f));
+        }
+    }
+    // The pixel-index contract must not cite the NoData pixel 0 either: the
+    // endmembers have to come from the valid pixels 1..15.
+    REQUIRE(res["indices"].isArray());
+    REQUIRE(res["indices"].size() == 2);
+    for (const Json::Value &index : res["indices"]) {
+        CHECK(index.asInt() != 0);
+        CHECK(index.asInt() >= 1);
+        CHECK(index.asInt() < W * H);
+    }
 }
 
 TEST_CASE("RS RX anomaly detection ignores large sentinel NoData (#470)", "[operators][rs][rx][470]") {
@@ -3661,14 +3684,6 @@ TEST_CASE("Terrain derivatives follow the map axes of a rotated or sheared DEM",
     CHECK(sample(bowlPath, "curvature_total") == Catch::Approx(1.0).margin(1e-5));
 }
 
-namespace SpectralIndices {
-bool evi(const float *nir, const float *red, const float *blue, float *out, size_t count, bool isScaled);
-bool savi(const float *nir, const float *red, float *out, size_t count, bool isScaled);
-bool msavi(const float *nir, const float *red, float *out, size_t count, bool isScaled);
-bool evi2(const float *nir, const float *red, float *out, size_t count, bool isScaled);
-bool bai(const float *red, const float *nir, float *out, size_t count, bool isScaled);
-}
-
 TEST_CASE("Spectral indices: dataset-level scale heuristic avoids block boundary seams",
           "[spectral_indices][scale][issue801]")
 {
@@ -3687,26 +3702,53 @@ TEST_CASE("Spectral indices: dataset-level scale heuristic avoids block boundary
     REQUIRE(SpectralIndices::savi(nir.data(), red.data(), saviOutUnscaled.data(), N, false));
     REQUIRE(SpectralIndices::savi(nir.data(), red.data(), saviOutScaled.data(), N, true));
 
+    // Hand-derived oracle: blue == nullptr contributes 0, the unit forms carry
+    // the [0,1]-reflectance constants (EVI +1, SAVI L=0.5) and the DN forms
+    // the x10000-scaled ones (EVI +10000, SAVI L=5000); the dimensionless
+    // trailing factor stays 1.5 in both SAVI regimes. If the isScaled flag
+    // were ignored the scaled/unscaled pair of one index would compare equal
+    // and fail these anchors — the DN values are ~1e-4 while the unit values
+    // are ~0.5.
+    const auto eviUnitRef = [](float n, float r) {
+        return 2.5f * (n - r) / (n + 6.0f * r + 1.0f);
+    };
+    const auto eviDnRef = [](float n, float r) {
+        return 2.5f * (n - r) / (n + 6.0f * r + 10000.0f);
+    };
+    const auto saviUnitRef = [](float n, float r) {
+        return (n - r) / (n + r + 0.5f) * 1.5f;
+    };
+    const auto saviDnRef = [](float n, float r) {
+        return (n - r) / (n + r + 5000.0f) * 1.5f;
+    };
     for (size_t i = 0; i < N; ++i) {
-        CHECK(std::isfinite(eviOutUnscaled[i]));
-        CHECK(std::isfinite(saviOutUnscaled[i]));
-        CHECK(eviOutUnscaled[i] > 0.0f);
-        CHECK(saviOutUnscaled[i] > 0.0f);
+        INFO("pixel " << i);
+        CHECK(eviOutUnscaled[i] == Catch::Approx(eviUnitRef(nir[i], red[i])).margin(1e-6));
+        CHECK(eviOutScaled[i] == Catch::Approx(eviDnRef(nir[i], red[i])).margin(1e-6));
+        CHECK(saviOutUnscaled[i] == Catch::Approx(saviUnitRef(nir[i], red[i])).margin(1e-6));
+        CHECK(saviOutScaled[i] == Catch::Approx(saviDnRef(nir[i], red[i])).margin(1e-6));
     }
 
-    // Test E2E with rs:spectral_index over a multi-block raster
+    // Test E2E with rs:spectral_index over a multi-block raster. The frame
+    // must span more than one 256-row streaming block to exercise the #801
+    // seam at all: 600 rows cover two full blocks plus a partial one, and
+    // the dark half fills block 0 entirely, so a resurrected per-block
+    // heuristic would resolve THAT block as unit reflectance (max abs 2.0
+    // stays below the 5.0 threshold) and stripe the output at the row-256
+    // seam while the dataset-level probe must pin dn_scale everywhere.
     QTemporaryDir tmp;
     REQUIRE(tmp.isValid());
     const int W = 8;
-    const int H = 4;
-    // Row 0-1: dark water pixels (<= 5.0)
-    // Row 2-3: bright vegetation pixels (> 5.0, e.g. 2000.0f)
-    std::vector<float> nirFull(W * H, 2.0f);
-    std::vector<float> redFull(W * H, 1.0f);
-    for (int y = 2; y < H; ++y) {
+    const int H = 600; // > 2 x 256-row streaming blocks
+    constexpr int kSwitchRow = 300;
+    // Rows 0-299: dark water pixels (<= 5.0)
+    // Rows 300-599: bright vegetation pixels (> 5.0, e.g. 2000.0f)
+    std::vector<float> nirFull(static_cast<size_t>(W) * H, 2.0f);
+    std::vector<float> redFull(static_cast<size_t>(W) * H, 1.0f);
+    for (int y = kSwitchRow; y < H; ++y) {
         for (int x = 0; x < W; ++x) {
-            nirFull[y * W + x] = 2000.0f;
-            redFull[y * W + x] = 1000.0f;
+            nirFull[static_cast<size_t>(y) * W + x] = 2000.0f;
+            redFull[static_cast<size_t>(y) * W + x] = 1000.0f;
         }
     }
     const QString inputPath = tmp.filePath(QStringLiteral("mixed_scale.tif"));
@@ -3723,15 +3765,31 @@ TEST_CASE("Spectral indices: dataset-level scale heuristic avoids block boundary
     params["index"] = "SAVI";
     params["nir"] = 1;
     params["red"] = 2;
-    REQUIRE_NOTHROW(op->run(params, ctx));
+    Json::Value result;
+    REQUIRE_NOTHROW(result = op->run(params, ctx));
+    // The dataset-level probe sees the bright half and must pin dn_scale
+    // once for the whole raster.
+    CHECK(result["numeric_domain"]["regime"].asString() == "dn_scale");
+
+    // Anchor: the DN-form kernel over the full input frame (the algebraically
+    // identical normalize-then-unit path differs only in float rounding).
+    std::vector<float> expected(static_cast<size_t>(W) * H);
+    REQUIRE(SpectralIndices::saviDn(nirFull.data(), redFull.data(),
+                                    expected.data(), expected.size()));
 
     GdalDatasetWrapper outDs;
     REQUIRE(outDs.open(outputPath));
-    std::vector<float> saviOut(W * H);
+    std::vector<float> saviOut(static_cast<size_t>(W) * H);
     REQUIRE(outDs.readBandData(1, saviOut.data(), W, H));
-    // Entire raster recognized as scaled dataset (>5.0 magnitude present), so L=5000.0 everywhere
-    for (float v : saviOut) {
-        CHECK(std::isfinite(v));
+    for (int y = 0; y < H; ++y) {
+        for (int x = 0; x < W; ++x) {
+            const size_t i = static_cast<size_t>(y) * W + x;
+            INFO("row " << y << " col " << x);
+            CHECK(std::isfinite(saviOut[i]));
+            // Dark-block unit-form regression would read ~0.4286 here while
+            // the dn_scale anchor is ~3e-4; bright rows anchor at 0.1875.
+            CHECK(saviOut[i] == Catch::Approx(expected[i]).margin(1e-4));
+        }
     }
 }
 
@@ -4539,14 +4597,26 @@ TEST_CASE("RS kmeans scale=false clusters on raw DN, scale=true on z-scores (AG5
     REQUIRE(tmp.isValid());
     const QString inputPath = tmp.path() + "/scaled.tif";
 
-    // Band 1 spans [300,310] (range 10), band 2 spans [0,1] (range 1).
-    // Pixels: A=(302,0.25), B=(302,0.75) differ only in band 2;
-    //         C=(308,0.25) differs only in band 1.
-    constexpr int W = 3;
+    // Band 1 spans [300,309] (range 9), band 2 spans [0.10,0.90] (range 0.8).
+    // Four points arranged so the raw-DN partition and the z-scored partition
+    // are DIFFERENT and tie-free in both spaces:
+    //   A=(300,0.10)  B=(301,0.90)  C=(305,0.15)  D=(309,0.85)
+    // Raw space (band 1 dominates): d2(A,B)=1.64, d2(C,D)=16.49 while the
+    // next best pairing {A,C}/{B,D} costs d2=25.0+64.0 — the optimum groups
+    // by band 1: {A,B}/{C,D} with a ~5x cost margin, no tie possible.
+    // Z-scored space (both bands weigh equally; pop-std s1~3.56, s2~0.376):
+    //   d2(A,C)=1.99, d2(B,D)=5.06  -> pair cost 3.53
+    //   d2(A,B)=4.61, d2(C,D)=4.73  -> pair cost 4.67
+    //   d2(A,D)=10.37, d2(B,C)=5.24 -> pair cost 7.81
+    // The optimum rotates to the band-2 grouping {A,C}/{B,D} with a ~32%
+    // margin over the runner-up — again strictly tie-free, so the partition
+    // cannot be decided by floating-point noise or an implementation's
+    // tie-break the way the old symmetric 3-point fixture was.
+    constexpr int W = 4;
     constexpr int H = 1;
     std::vector<std::vector<float>> bands(2);
-    bands[0] = {302.0f, 302.0f, 308.0f};
-    bands[1] = {0.25f, 0.75f, 0.25f};
+    bands[0] = {300.0f, 301.0f, 305.0f, 309.0f};
+    bands[1] = {0.10f, 0.90f, 0.15f, 0.85f};
     REQUIRE(writeTestRaster(inputPath, W, H, bands).empty());
 
     const auto run = [&](bool scale, const QString &out) {
@@ -4561,7 +4631,7 @@ TEST_CASE("RS kmeans scale=false clusters on raw DN, scale=true on z-scores (AG5
         REQUIRE(r.isMember("output"));
         GdalDatasetWrapper ds;
         REQUIRE(ds.open(out));
-        std::vector<float> px(3, 0.0f);
+        std::vector<float> px(4, 0.0f);
         REQUIRE(ds.readBandData(1, px.data(), W, H));
         return px;
     };
@@ -4569,13 +4639,16 @@ TEST_CASE("RS kmeans scale=false clusters on raw DN, scale=true on z-scores (AG5
     const std::vector<float> raw = run(false, tmp.path() + "/raw.tif");
     const std::vector<float> zs = run(true, tmp.path() + "/zs.tif");
 
-    // Raw DN: d(A,B)=0.5 << d(A,C)=6 -> A and B share a cluster, C is alone.
+    // Raw DN: band 1 dominates -> {A,B} share a cluster and {C,D} share one.
     REQUIRE(raw[0] == raw[1]);
+    REQUIRE(raw[2] == raw[3]);
     REQUIRE(raw[0] != raw[2]);
 
-    // Z-scored: band 1 spread ~2.9, band 2 spread ~0.29, so d'(A,B) ~= d'(A,C)
-    // — the partition must not be the raw one (A,B together) for BOTH runs.
-    // If scale were ignored (the bug), raw and zs would be identical.
-    const bool sameAsRaw = (zs[0] == zs[1]) && (zs[0] != zs[2]);
-    CHECK_FALSE(sameAsRaw);
+    // Z-scored: the small-range band now weighs as much as the large-range
+    // one, so the optimal partition rotates to the band-2 grouping {A,C} and
+    // {B,D}. If scale were silently ignored (the bug), zs would keep the raw
+    // partition and fail every one of these.
+    REQUIRE(zs[0] == zs[2]);
+    REQUIRE(zs[1] == zs[3]);
+    REQUIRE(zs[0] != zs[1]);
 }

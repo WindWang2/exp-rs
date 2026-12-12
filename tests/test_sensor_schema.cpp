@@ -31,6 +31,36 @@ static void setDataDirEnv( const std::string &value ) { setenv( "SICNU_DATA_DIR"
 static void clearDataDirEnv() { unsetenv( "SICNU_DATA_DIR" ); }
 #endif
 
+/// RAII restoration for SICNU_DATA_DIR. A failing REQUIRE throws out of a
+/// Catch section; manual clearDataDirEnv() calls at the bottom of sections
+/// are then skipped and poison all later registry fixtures in this process.
+/// The guard also restores a pre-existing value rather than blindly unsetting.
+class ScopedDataDirEnv
+{
+public:
+  explicit ScopedDataDirEnv( const std::string &value )
+    : m_hadOriginal( std::getenv( "SICNU_DATA_DIR" ) != nullptr )
+    , m_original( m_hadOriginal ? std::getenv( "SICNU_DATA_DIR" ) : "" )
+  {
+    setDataDirEnv( value );
+  }
+
+  ~ScopedDataDirEnv()
+  {
+    if ( m_hadOriginal )
+      setDataDirEnv( m_original );
+    else
+      clearDataDirEnv();
+  }
+
+  ScopedDataDirEnv( const ScopedDataDirEnv & ) = delete;
+  ScopedDataDirEnv &operator=( const ScopedDataDirEnv & ) = delete;
+
+private:
+  bool m_hadOriginal;
+  std::string m_original;
+};
+
 #ifndef CMAKE_SOURCE_DIR
 #define CMAKE_SOURCE_DIR "."
 #endif
@@ -93,13 +123,12 @@ std::string v2Registry( const std::string &entryBody )
 TEST_CASE( "sensor_schema: the committed registry passes the validator (drift gate)",
            "[cn][registry][drift]" )
 {
-  setDataDirEnv( std::string( CMAKE_SOURCE_DIR ) + "/data" );
+  const ScopedDataDirEnv dataDirEnv( std::string( CMAKE_SOURCE_DIR ) + "/data" );
   const std::vector<SensorProfileValidationIssue> issues = validateSensorProfiles();
   for ( const SensorProfileValidationIssue &issue : issues )
     FAIL( issue.file + "/" + issue.sensorKey + ( issue.band.empty() ? "" : "/" + issue.band ) +
           ": " + issue.message );
   REQUIRE( issues.empty() );
-  clearDataDirEnv();
 }
 
 TEST_CASE( "sensor_schema: v2 entries enforce strict field rules", "[cn][registry][v2]" )
@@ -227,7 +256,7 @@ TEST_CASE( "sensor_schema: v2 entries enforce strict field rules", "[cn][registr
     {
       const std::string root = makeDataRoot();
       writeRegistry( root, "gaofen.json", v2Registry( testCase.entry ) );
-      setDataDirEnv( root );
+      const ScopedDataDirEnv dataDirEnv( root );
 
       // Loader: typed refusal naming the rule.
       bool threw = false;
@@ -251,7 +280,6 @@ TEST_CASE( "sensor_schema: v2 entries enforce strict field rules", "[cn][registr
       INFO( "issues: " << issues.front().file << "/" << issues.front().sensorKey << ": "
                        << issues.front().message );
       REQUIRE( findingFor( issues, testCase.expectedFinding ) != nullptr );
-      clearDataDirEnv();
     }
   }
 }
@@ -274,7 +302,7 @@ TEST_CASE( "sensor_schema: band_axis declares extent, ordering and bad bands",
       ],
       "band_axis": { "count": 4, "ordering": "B1..B4 ascending wavelength", "bad_bands": [ "B3" ] }
     })json" ) );
-    setDataDirEnv( root );
+    const ScopedDataDirEnv dataDirEnv( root );
     const SensorProfileRecord record = loadSensorProfile( "gf_test" );
     REQUIRE( record.hasBandAxis );
     REQUIRE( record.bandAxisCount == 4 );
@@ -282,7 +310,6 @@ TEST_CASE( "sensor_schema: band_axis declares extent, ordering and bad bands",
     REQUIRE( record.badBandIndices.front() == 2 );
     REQUIRE( record.bandAxisOrdering == "B1..B4 ascending wavelength" );
     REQUIRE( validateSensorProfiles().empty() );
-    clearDataDirEnv();
   }
 
   // count must equal the declared band array length.
@@ -294,7 +321,7 @@ TEST_CASE( "sensor_schema: band_axis declares extent, ordering and bad bands",
       "bands": [ { "band": "B1", "role": "blue" } ],
       "band_axis": { "count": 330 }
     })json" ) );
-    setDataDirEnv( root );
+    const ScopedDataDirEnv dataDirEnv( root );
     bool threw = false;
     try
     {
@@ -306,7 +333,6 @@ TEST_CASE( "sensor_schema: band_axis declares extent, ordering and bad bands",
       REQUIRE( std::string( error.what() ).find( "band_axis.count" ) != std::string::npos );
     }
     REQUIRE( threw );
-    clearDataDirEnv();
   }
 
   // bad_bands must reference declared band ids.
@@ -318,7 +344,7 @@ TEST_CASE( "sensor_schema: band_axis declares extent, ordering and bad bands",
       "bands": [ { "band": "B1", "role": "blue" } ],
       "band_axis": { "count": 1, "bad_bands": [ "B330" ] }
     })json" ) );
-    setDataDirEnv( root );
+    const ScopedDataDirEnv dataDirEnv( root );
     bool threw = false;
     try
     {
@@ -330,7 +356,6 @@ TEST_CASE( "sensor_schema: band_axis declares extent, ordering and bad bands",
       REQUIRE( std::string( error.what() ).find( "bad_bands" ) != std::string::npos );
     }
     REQUIRE( threw );
-    clearDataDirEnv();
   }
 }
 
@@ -346,12 +371,11 @@ TEST_CASE( "sensor_schema: v1 files keep the historical rules (additive strictne
     const std::string root = makeDataRoot();
     writeRegistry( root, "gaofen.json",
                    "{\n  \"version\": 1,\n  \"sensors\": { \"gf_test\": " + v1Entry + "}\n}\n" );
-    setDataDirEnv( root );
+    const ScopedDataDirEnv dataDirEnv( root );
     const SensorProfileRecord record = loadSensorProfile( "gf_test" );
     REQUIRE( record.bands.size() == 1 );
     REQUIRE( record.schemaVersion == 1 );
     REQUIRE_FALSE( record.hasBandAxis );
-    clearDataDirEnv();
   }
   // The identical content under version 2 fails strict validation.
   {
@@ -359,7 +383,7 @@ TEST_CASE( "sensor_schema: v1 files keep the historical rules (additive strictne
     writeRegistry( root, "gaofen.json",
                    "{\n  \"version\": 2,\n  \"source\": \"test\",\n  \"sensors\": { \"gf_test\": " +
                      v1Entry + "}\n}\n" );
-    setDataDirEnv( root );
+    const ScopedDataDirEnv dataDirEnv( root );
     bool threw = false;
     std::string thrownMessage;
     try
@@ -374,7 +398,6 @@ TEST_CASE( "sensor_schema: v1 files keep the historical rules (additive strictne
     REQUIRE( threw );
     INFO( "error: " << thrownMessage );
     REQUIRE( thrownMessage.find( "empty" ) != std::string::npos );
-    clearDataDirEnv();
   }
 }
 
@@ -391,7 +414,7 @@ TEST_CASE( "sensor_schema: cross-file sibling references are validated",
       "calibration_rule": "r = DN * g + b", "pan_variant": "gf_test_pan_missing",
       "bands": [ { "band": "B1", "role": "blue" } ]
     })json" ) );
-    setDataDirEnv( root );
+    const ScopedDataDirEnv dataDirEnv( root );
     const SensorProfileRecord record = loadSensorProfile( "gf_test" );
     REQUIRE( record.panVariant == "gf_test_pan_missing" );
     const std::vector<SensorProfileValidationIssue> issues = validateSensorProfiles();
@@ -399,7 +422,6 @@ TEST_CASE( "sensor_schema: cross-file sibling references are validated",
       findingFor( issues, "does not resolve to a declared sensor key" );
     REQUIRE( finding != nullptr );
     REQUIRE( finding->sensorKey == "gf_test" );
-    clearDataDirEnv();
   }
 
   // A self-referencing sibling link is refused at load time (shape
@@ -411,7 +433,7 @@ TEST_CASE( "sensor_schema: cross-file sibling references are validated",
       "calibration_rule": "r = DN * g + b", "pan_variant": "gf_test",
       "bands": [ { "band": "B1", "role": "blue" } ]
     })json" ) );
-    setDataDirEnv( root );
+    const ScopedDataDirEnv dataDirEnv( root );
     bool threw = false;
     try
     {
@@ -423,7 +445,6 @@ TEST_CASE( "sensor_schema: cross-file sibling references are validated",
       REQUIRE( std::string( error.what() ).find( "points at itself" ) != std::string::npos );
     }
     REQUIRE( threw );
-    clearDataDirEnv();
   }
 
   // Duplicate sensor keys across files are a validator finding.
@@ -438,11 +459,10 @@ TEST_CASE( "sensor_schema: cross-file sibling references are validated",
     writeRegistry( root, "hj.json",
                    "{\n  \"version\": 2,\n  \"source\": \"test\",\n  \"sensors\": { \"gf_test\": " +
                      entry + "}\n}\n" );
-    setDataDirEnv( root );
+    const ScopedDataDirEnv dataDirEnv( root );
     const std::vector<SensorProfileValidationIssue> issues = validateSensorProfiles();
     const SensorProfileValidationIssue *finding = findingFor( issues, "redeclared" );
     REQUIRE( finding != nullptr );
-    clearDataDirEnv();
   }
 }
 
@@ -456,7 +476,7 @@ TEST_CASE( "sensor_schema: unknown keys stay forward-compatible on v2",
     "hypothetical_future_field": 42,
     "bands": [ { "band": "B1", "role": "blue", "future_band_field": "x" } ]
   })json" ) );
-  setDataDirEnv( root );
+  const ScopedDataDirEnv dataDirEnv( root );
   const SensorProfileRecord record = loadSensorProfile( "gf_test" );
   REQUIRE( record.unknownKeys.size() == 2 );
   REQUIRE( std::find( record.unknownKeys.begin(), record.unknownKeys.end(),
@@ -465,7 +485,6 @@ TEST_CASE( "sensor_schema: unknown keys stay forward-compatible on v2",
                       "gf_test/B1/future_band_field" ) != record.unknownKeys.end() );
   // Forward compatibility is explicit but not a drift finding for foreign
   // fixtures — only committed data is pinned to zero findings.
-  clearDataDirEnv();
 }
 
 TEST_CASE( "sensor_schema: future registry versions stay refused", "[cn][registry][gate]" )
@@ -473,7 +492,7 @@ TEST_CASE( "sensor_schema: future registry versions stay refused", "[cn][registr
   const std::string root = makeDataRoot();
   writeRegistry( root, "gaofen.json",
                  R"json({"version": 3, "sensors": {"gf_test": {"bands": []}}})json" );
-  setDataDirEnv( root );
+  const ScopedDataDirEnv dataDirEnv( root );
   bool threw = false;
   try
   {
@@ -485,5 +504,4 @@ TEST_CASE( "sensor_schema: future registry versions stay refused", "[cn][registr
     REQUIRE( std::string( error.what() ).find( "version" ) != std::string::npos );
   }
   REQUIRE( threw );
-  clearDataDirEnv();
 }

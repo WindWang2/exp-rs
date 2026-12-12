@@ -103,21 +103,13 @@ std::uint64_t simulatePeakTiles( unsigned stages, unsigned queueCap, unsigned in
             if ( inHand[s + 1] == 0 )
             {
                 bool canPop = true;
-                if ( s == 0 )
-                {
-                    for ( unsigned i = 0; i < inputs; ++i )
-                        if ( queues[0][i] == 0 )
-                            canPop = false;
-                }
-                else
-                    canPop = queues[s][0] > 0;
+                for ( unsigned i = 0; i < inputs; ++i )
+                    if ( queues[s][i] == 0 )
+                        canPop = false;
                 if ( canPop )
                 {
-                    if ( s == 0 )
-                        for ( unsigned i = 0; i < inputs; ++i )
-                            queues[0][i] -= 1;
-                    else
-                        queues[s][0] -= 1;
+                    for ( unsigned i = 0; i < inputs; ++i )
+                        queues[s][i] -= 1;
                     inHand[s + 1] = hold;
                 }
             }
@@ -136,10 +128,15 @@ std::uint64_t simulatePeakTiles( unsigned stages, unsigned queueCap, unsigned in
             if ( stages > 0 )
             {
                 const unsigned s = rng() % stages;
-                if ( inHand[s + 1] > 0 && queues[s + 1][0] < static_cast<int>( queueCap ) )
+                bool room = true;
+                for ( unsigned i = 0; i < inputs; ++i )
+                    if ( queues[s + 1][i] >= static_cast<int>( queueCap ) )
+                        room = false;
+                if ( inHand[s + 1] > 0 && room )
                 {
                     inHand[s + 1] = 0;
-                    queues[s + 1][0] += 1;
+                    for ( unsigned i = 0; i < inputs; ++i )
+                        queues[s + 1][i] += 1;
                 }
             }
         }
@@ -147,10 +144,15 @@ std::uint64_t simulatePeakTiles( unsigned stages, unsigned queueCap, unsigned in
         {
             // Consumer drains the final queue (holds, then releases).
             const unsigned c = stages + 1;
-            if ( inHand[c] == 0 && queues[stages][0] > 0 )
+            bool canPop = true;
+            for ( unsigned i = 0; i < inputs; ++i )
+                if ( queues[stages][i] == 0 )
+                    canPop = false;
+            if ( inHand[c] == 0 && canPop )
             {
-                queues[stages][0] -= 1;
-                inHand[c] = 1;
+                for ( unsigned i = 0; i < inputs; ++i )
+                    queues[stages][i] -= 1;
+                inHand[c] = inputs;
             }
             else if ( inHand[c] > 0 )
             {
@@ -316,6 +318,13 @@ TEST_CASE( "Write gate backpressure accounts bytes and admits oversized when idl
         REQUIRE( acquired );
         REQUIRE( gate.outstandingBytes() == 0 );
     }
+
+    // Never-starve: once idle, a write larger than the whole budget is
+    // admitted instead of waiting forever for capacity that cannot exist.
+    gate.acquire( 1500 );
+    REQUIRE( gate.outstandingBytes() == 1500 );
+    gate.release( 1500 );
+    REQUIRE( gate.outstandingBytes() == 0 );
 }
 
 TEST_CASE( "Governor leak detection reports and counts (fail-closed record)",
@@ -615,8 +624,10 @@ TEST_CASE( "TileMemoryPool enforces bounds, reuses buffers, and detects destruct
         // Never-starve rule: an idle pool (allocatedBytes == 0) admits an oversized tile
         buf2.reset();
         waiterBuf.reset();
-        // Wait for waiter's buffer to also be freed:
-        while ( pool.allocatedBytes() > 0 )
+        // Wait for waiter's buffer to also be freed, with a hard deadline:
+        // a pool accounting regression must fail here, not hang the binary.
+        const auto freeDeadline = std::chrono::steady_clock::now() + std::chrono::seconds( 10 );
+        while ( pool.allocatedBytes() > 0 && std::chrono::steady_clock::now() < freeDeadline )
             std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
 
         REQUIRE( pool.allocatedBytes() == 0 );

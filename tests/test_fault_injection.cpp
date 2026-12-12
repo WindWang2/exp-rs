@@ -13,12 +13,22 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QProcess>
+#include <QProcessEnvironment>
 #include <QTemporaryDir>
 
-#include <signal.h>
-#include <sys/stat.h>
-#include <sys/wait.h>
-#include <unistd.h>
+#include <cstdint>
+#include <filesystem>
+#include <string>
+#include <system_error>
+#include <vector>
+
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 using namespace sicnu::data;
 using namespace sicnu::workflow;
@@ -31,6 +41,28 @@ void writeBytes( const QString &path, const QByteArray &bytes )
     REQUIRE( f.open( QIODevice::WriteOnly ) );
     f.write( bytes );
     f.close();
+}
+
+std::string selfExePath()
+{
+#if defined( _WIN32 )
+    char buffer[4096];
+    const DWORD length = GetModuleFileNameA( nullptr, buffer, sizeof( buffer ) );
+    if ( length > 0 && length < sizeof( buffer ) )
+        return std::string( buffer, length );
+    return {};
+#elif defined( __APPLE__ )
+    std::vector<char> buffer( 4096 );
+    uint32_t size = static_cast<uint32_t>( buffer.size() );
+    if ( _NSGetExecutablePath( buffer.data(), &size ) == 0 )
+        return std::string( buffer.data() );
+    return {};
+#else
+    std::error_code ec;
+    if ( const auto path = std::filesystem::read_symlink( "/proc/self/exe", ec ); !ec )
+        return path.generic_string();
+    return {};
+#endif
 }
 
 struct PooledExecutionFixture
@@ -200,6 +232,16 @@ TEST_CASE( "completed run checkpoints archive with a bounded history",
 }
 
 
+TEST_CASE( "fault lock child contender", "[.fault-lock-child]" )
+{
+    // Hidden child process for the double-start case. It runs in a fresh
+    // process image (never a forked copy of this binary's Qt/runtime state).
+    const QString lockPath = qEnvironmentVariable( "SICNU_FAULT_LOCK_PATH" );
+    REQUIRE( !lockPath.isEmpty() );
+    WorkflowRunLock second( lockPath );
+    REQUIRE( second.tryAcquire() == WorkflowRunLock::TryResult::HeldByLiveOwner );
+}
+
 TEST_CASE( "a second process cannot own an actively locked run", "[fault][double_start]" )
 {
     QTemporaryDir dir;
@@ -209,20 +251,20 @@ TEST_CASE( "a second process cannot own an actively locked run", "[fault][double
     const auto acquired = first.tryAcquire();
     REQUIRE( acquired == WorkflowRunLock::TryResult::Acquired );
 
-    // The SAME process already holds the flock — a second lock object in a
-    // child process is the real-world case; simulate with fork (chaos suite
-    // runs serially, fork is safe here).
-    const pid_t pid = ::fork();
-    if ( pid == 0 )
-    {
-        WorkflowRunLock second( lockPath );
-        const WorkflowRunLock::TryResult result = second.tryAcquire();
-        _exit( result == WorkflowRunLock::TryResult::HeldByLiveOwner ? 42 : 1 );
-    }
-    REQUIRE( pid > 0 );
-    int status = 0;
-    ::waitpid( pid, &status, 0 );
-    REQUIRE( WEXITSTATUS( status ) == 42 );
+    const std::string executable = selfExePath();
+    REQUIRE( !executable.empty() );
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    environment.insert( QStringLiteral( "SICNU_FAULT_LOCK_PATH" ), lockPath );
+    QProcess child;
+    child.setProcessEnvironment( environment );
+    child.setProcessChannelMode( QProcess::MergedChannels );
+    child.start( QString::fromStdString( executable ),
+                 { QStringLiteral( "fault lock child contender" ) } );
+    REQUIRE( child.waitForStarted( 10000 ) );
+    REQUIRE( child.waitForFinished( 30000 ) );
+    INFO( child.readAll().toStdString() );
+    REQUIRE( child.exitStatus() == QProcess::NormalExit );
+    REQUIRE( child.exitCode() == 0 );
 }
 
 TEST_CASE( "repeated identical workflow submissions serialize via the run lock",
