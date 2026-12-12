@@ -24,6 +24,8 @@ add_library(sicnu_runtime SHARED
     observability/fault_registry.cpp
     observability/trace.cpp
     observability/diagnostic_report.cpp
+    observability/observability_export.cpp
+    observability/observability_export.h
     worker/worker_lease.cpp
 )
 target_include_directories(sicnu_runtime PUBLIC ${CMAKE_SOURCE_DIR}/src)
@@ -36,6 +38,9 @@ target_link_libraries(sicnu_runtime PUBLIC Threads::Threads
     # sidecars, the published marker) publish through the single sidecar
     # write authority in src/platform/durable_sidecar.h.
     Sicnu::Platform
+    # Phase-2 WP C mechanical registration: observability_export.* renders its
+    # CSV/JSON documents with jsoncpp (still Qt-free / GDAL-free).
+    jsoncpp
 )
 # Mirrors the sicnu_workflow install contract so packaging keeps shipping the
 # runtime next to the other shared libraries.

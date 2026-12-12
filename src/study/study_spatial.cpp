@@ -8,6 +8,7 @@
 #include <cfloat>
 #include <cmath>
 #include <limits>
+#include <new>
 
 #include "gdal.h"
 #include "gdal_priv.h"
@@ -224,8 +225,19 @@ Result<SpatialDifferenceSummary> GdalRasterDifferenceSummarizer::summarize(
                               .arg( count )
                               .arg( kMaxSpatialComparePixels ) ) );
 
-    QVector<float> baselineBuffer( count );
-    QVector<float> runBuffer( count );
+    QVector<float> baselineBuffer;
+    QVector<float> runBuffer;
+    try
+    {
+        baselineBuffer.resize( count );
+        runBuffer.resize( count );
+    }
+    catch ( const std::bad_alloc & )
+    {
+        return Result<SpatialDifferenceSummary>::failure(
+            spatialError( QStringLiteral( "study.spatial_too_large" ),
+                          QStringLiteral( "not enough memory to compare the rasters" ) ) );
+    }
     if ( baselineBand->RasterIO( GF_Read, 0, 0, width, height, baselineBuffer.data(), width,
                                  height, GDT_Float32, 0, 0, nullptr )
              != CE_None

@@ -31,6 +31,13 @@ from .models import list_models
 from .plugin import operator, publish_to_iface, registered_operators
 from .project import open_project
 
+try:
+    # cloud_mask requires numpy/gdal — keep the core SDK importable for
+    # pure workflow/operator-query use when the raster deps are absent.
+    from . import cloud_mask
+except ImportError:
+    cloud_mask = None
+
 __version__ = "3.0.0"
 PLUGIN_API_VERSION = "3.0"
 

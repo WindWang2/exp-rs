@@ -176,6 +176,10 @@ vendor/pi/node_modules/
 !.planning/RS14-16-scene-suitability/
 .planning/RS14-16-scene-suitability/*
 !.planning/RS14-16-scene-suitability/*.md
+# Pi P4/P5 execution + default flip track planning notes (markdown only).
+!.planning/pi-p4-p5-execution-and-default-flip/
+.planning/pi-p4-p5-execution-and-default-flip/*
+!.planning/pi-p4-p5-execution-and-default-flip/*.md
 # Fault injection lab track planning notes (RS14-13; markdown only).
 !.planning/RS14-13-fault-injection-labs/
 .planning/RS14-13-fault-injection-labs/*
@@ -907,9 +911,25 @@ r6_dev.cmd
 !.planning/issues-sweep-20261206/
 .planning/issues-sweep-20261206/*
 !.planning/issues-sweep-20261206/*.md
+# Foundation CI-green + new-code review track (2026-12) planning artifacts (markdown only).
+!.planning/foundation-ci-green-and-new-code-review-202612/
+.planning/foundation-ci-green-and-new-code-review-202612/*
+!.planning/foundation-ci-green-and-new-code-review-202612/*.md
 !.planning/issues-sweep-20261206/*.json
 !.planning/issues-sweep-20261206/ledgers/
 !.planning/issues-sweep-20261206/ledgers/*.jsonl
 !.planning/issues-sweep-20261206/ledgers/*.done
 !.planning/issues-sweep-20261206/tools/
 !.planning/issues-sweep-20261206/tools/*
+# feature-platform-capabilities-phase2-202612 track planning artifacts (markdown only).
+!.planning/feature-platform-capabilities-phase2-202612/
+.planning/feature-platform-capabilities-phase2-202612/*
+!.planning/feature-platform-capabilities-phase2-202612/*.md
+# Pi SDK 1.8.0 integration track planning notes (markdown only; logs stay local).
+!.planning/pi-sdk-1-8-integration/
+.planning/pi-sdk-1-8-integration/*
+!.planning/pi-sdk-1-8-integration/*.md
+# Outputs-management phase-2 track (GOAL 05 二期) planning notes (markdown only).
+!.planning/outputs-management-phase2-202612/
+.planning/outputs-management-phase2-202612/*
+!.planning/outputs-management-phase2-202612/*.md

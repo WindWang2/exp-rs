@@ -80,9 +80,10 @@ void HelpSystemController::openHelpCenter( const QString &helpId )
         m_helpCenter = new HelpCenterDialog( nullptr );
         m_helpCenter->setAttribute( Qt::WA_DeleteOnClose );
     }
-    if ( helpId.isEmpty() )
-        m_helpCenter->show();
-    else
+    // #2307: the first F1 used to construct the dialog and, when a topic id
+    // was set, only call navigateTo(). A new session then never showed it.
+    m_helpCenter->show();
+    if ( !helpId.isEmpty() )
         m_helpCenter->navigateTo( helpId );
     m_helpCenter->raise();
     m_helpCenter->activateWindow();

@@ -104,6 +104,17 @@ class GUI_EXPORT QgsMapToolDigitizeFeature : public QgsMapToolCaptureLayerGeomet
      */
     virtual void featureDigitized( const QgsFeature &feature ) { Q_UNUSED( feature ) }
 
+  protected:
+    // The layer this digitizing session validated against. Prefer the
+    // session layer over the canvas current layer: the current layer can
+    // be switched to a raster before the feature is committed (#2284).
+    QgsVectorLayer *digitizingVectorLayer() const
+    {
+      if ( QgsVectorLayer *session = qobject_cast<QgsVectorLayer *>( mLayer ) )
+        return session;
+      return currentVectorLayer();
+    }
+
   private:
     /**
      * individual layer per digitizing session

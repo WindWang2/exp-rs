@@ -102,16 +102,15 @@ GuidedLabWorkspace::GuidedLabWorkspace( QWidget *parent )
   actions->addWidget( m_exportBtn );
 
   connect( m_prevBtn, &QPushButton::clicked, this, [this]() {
-    if ( m_tl.currentIndex > 0 ) {
-      m_tl.currentIndex--;
-      m_stepList->setCurrentRow( m_tl.currentIndex );
-    }
+    // #2297: do not move currentIndex before setCurrentRow. The row-changed
+    // handler saves the outgoing draft under m_tl.current(); advancing first
+    // wrote the old text onto the new step.
+    if ( m_tl.currentIndex > 0 )
+      m_stepList->setCurrentRow( m_tl.currentIndex - 1 );
   } );
   connect( m_nextBtn, &QPushButton::clicked, this, [this]() {
-    if ( m_tl.currentIndex + 1 < static_cast<int>( m_tl.steps.size() ) ) {
-      m_tl.currentIndex++;
-      m_stepList->setCurrentRow( m_tl.currentIndex );
-    }
+    if ( m_tl.currentIndex + 1 < static_cast<int>( m_tl.steps.size() ) )
+      m_stepList->setCurrentRow( m_tl.currentIndex + 1 );
   } );
   connect( m_runBtn, &QPushButton::clicked, this, [this]() {
     const auto *cur = m_tl.current();

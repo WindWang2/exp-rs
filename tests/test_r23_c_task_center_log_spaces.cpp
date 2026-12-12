@@ -31,6 +31,7 @@
 #include "jobs/job_engine.h"
 #include "jobs/job_types.h"
 #include "operators/framework/rs_operator_context.h"
+#include "support/bounded_wait.h"
 
 #include <QCoreApplication>
 
@@ -162,9 +163,10 @@ TEST_CASE( "engine-internal cumulative appends still deliver after eviction (#17
     // pattern as the #638 delta test in test_task_center.cpp).
     for ( int i = 0; i < 5000; ++i )
     {
-        if ( countLine( center, taskId, "abs 11999" ) == 1 )
-            break;
-        std::this_thread::sleep_for( std::chrono::milliseconds( 2 ) );
+        REQUIRE( sicnu_test::waitUntil(
+            [&] { return countLine( center, taskId, "abs 11999" ) == 1; },
+            5000, [] { return "log line 'abs 11999' streamed exactly once"; } ) );
+        break;
     }
     REQUIRE( countLine( center, taskId, "abs 11999" ) == 1 );
     // Sanity: eviction really happened — the authoritative record keeps the
@@ -235,8 +237,9 @@ TEST_CASE( "stale cumulative plus late deltas stay exactly-once under eviction (
     // already non-empty at submit time ("Task queued with priority..."),
     // so waiting for non-empty would race the Started line landing between
     // the status flip and this read (R1-F1).
-    for ( int i = 0; i < 2000 && countLine( center, taskId, "Started" ) != 1; ++i )
-        std::this_thread::sleep_for( std::chrono::milliseconds( 2 ) );
+    REQUIRE( sicnu_test::waitUntil(
+        [&] { return countLine( center, taskId, "Started" ) == 1; },
+        4000, [] { return "'Started' log line streamed exactly once"; } ) );
     REQUIRE( countLine( center, taskId, "Started" ) == 1 );
     const std::size_t base = static_cast<std::size_t>( center.getTaskInfo( taskId ).logBuffer.size() );
     REQUIRE( base >= 2 ); // queued line + Started

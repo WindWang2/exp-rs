@@ -1,5 +1,6 @@
 // src/agent/harness/evidence.cpp
 #include "evidence.h"
+#include "jsonio.h"
 
 #include "harness_error.h"
 #include "harness_verification.h"
@@ -12,7 +13,7 @@
 #include <QFile>
 #include <QFileInfo>
 
-#include <json/reader.h>
+#include <json/json.h>
 #include <json/writer.h>
 
 #include <optional>
@@ -135,10 +136,9 @@ bool provenanceIsStaleHarnessEnvelope( const std::string &sidecarPath,
     return false;
   const QByteArray raw = file.readAll();
   Json::Value doc;
-  Json::CharReaderBuilder builder;
   std::string errors;
-  std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
-  if ( !reader->parse( raw.constData(), raw.constData() + raw.size(), &doc, &errors ) )
+  if ( !sicnu::jsonio::parseBounded( sicnu::jsonio::bytesOf( raw.constData(), raw.size() ),
+                                     doc, &errors, 128, 8 * 1024 * 1024 ) )
     return false; // unknown owner — the engine's lane, never overwrite
   // Type-gated like the verification inspector: a wrong-typed run block
   // must not throw past the caller (R2).
@@ -264,10 +264,9 @@ EvidenceInspection inspectVerificationEvidence( const std::string &outputPath,
   }
   const QByteArray raw = file.readAll();
   Json::Value doc;
-  Json::CharReaderBuilder builder;
   std::string errors;
-  std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
-  if ( !reader->parse( raw.constData(), raw.constData() + raw.size(), &doc, &errors ) )
+  if ( !sicnu::jsonio::parseBounded( sicnu::jsonio::bytesOf( raw.constData(), raw.size() ),
+                                     doc, &errors, 128, 8 * 1024 * 1024 ) )
   {
     inspection.state = EvidenceState::Corrupt;
     inspection.reason = "unparseable verification sidecar: " + errors;

@@ -11,7 +11,7 @@ ADR 0211 stable contract (exit codes 0–7 + the `E-n:SYMBOL` four-tuple;
 outputs list   <project.qgz|.qgs> [--execution=task-N] [--state=temp|committed|archived|orphaned]
                [--from-ms=N] [--to-ms=N] [--limit=N] [--cursor=N]
 outputs export <project.qgz|.qgs> --dest=<dir> (--execution=task-N | --asset=<id>[,...])
-               [--zip[=<path>]]
+               [--zip[=<path>]] [--split-size=<MiB>] [--resume]
 outputs verify <dir-with-manifest.json>
 outputs purge  --temp <project.qgz|.qgs> [--dry-run]
 ```
@@ -24,7 +24,10 @@ entry: `executionId` (`task-<taskId>` wire form), `assetId`, `path`,
 `lineageReferenced`. Ordered `completedAtMs` descending; `--limit` clamps to
 the catalog page ceiling (200); `--cursor` continues from a previous
 `nextCursor`. Missing backing files mark the entry `orphaned` (the record is
-listed, never dropped).
+listed, never dropped). Execution-filtered queries answer through the
+catalog's reverse index (phase-2 WP B `queryByExecution` — O(1) bucket
+lookup; stale/missing persisted indexes fall back to the linear scan and
+rebuild in the same frame).
 
 ## outputs export
 
@@ -43,6 +46,28 @@ an export into the tree; an unresolvable path refuses closed
 `--zip[=<path>]` additionally zips the exported tree (default
 `<dest>.zip`, published atomically — a failed zip never destroys a
 previous deliverable).
+
+### Split volumes (`--split-size`) and resume (`--resume`) — phase 2
+
+`--split-size=<MiB>` (positive integer) streams every artifact into
+`<name>.partNN` volumes of at most that size, described by a
+`<name>.manifest.json` (`sicnu.output-split-manifest/1`: volume order,
+per-volume SHA-256, total size). The run-level `manifest.json` still
+exists; its split entries point at the volume manifest as `file` and carry
+`volumes`. `outputs verify` walks the volume manifests (每个卷 size +
+SHA-256，且卷字节总和等于条目记录的产物大小) — reassembly is
+`cat <name>.part01 <name>.part02 … > <name>`.
+
+`--resume` (requires `--split-size`) continues an INTERRUPTED split export
+from the retained staging directory (deterministic name
+`.exp-rs-export-<dest>` next to the destination): every already-written
+volume is validated by size + SHA-256 of the same source prefix. Valid
+volumes are reused/continued; a mismatched volume restarts and the run
+reports `resume-rejected` (plus `rejectedParts` / `resumedParts` in the
+`--json` result). A cancelled split run does NOT publish the destination —
+the complete volumes stay in staging for the next `--resume` (a volume is
+atomic; cancellation is honoured between volumes).
+`--resume` without `--split-size` is a usage error (E-6).
 
 ## outputs verify
 
@@ -87,4 +112,7 @@ purges while the project is not open elsewhere.
 ## Tests
 
 `ctest -R cli_outputs` (subprocess e2e over the real `sicnu_geo_rs_cli`
-binary against a fixture project built by `cli_outputs_fixture_setup`).
+binary against a fixture project built by `cli_outputs_fixture_setup`);
+`ctest -R cli_outputs_split` covers `--split-size` / `--resume` e2e.
+Core contracts: `test_output_catalog_index` (reverse index),
+`test_output_export_split_resume` (volumes, resume, resume-rejected).

@@ -90,3 +90,23 @@ downstream provenance — it is refused like any referenced record.
 | MCP allow prefix | `asset:` (existing `surface_registry.cpp` row covers the whole family) |
 | Pi bridge | default `EXP_RS_TOOL_CATEGORIES` now includes `asset` → `exprs_asset_list_outputs`, `exprs_asset_export`, `exprs_asset_discard` |
 | CLI | `outputs list|export|verify|purge` (see `docs/cli/outputs.md`) — same seam, ADR 0211 exit codes |
+
+## Phase-2 additions (boundary notes)
+
+- **Change notification**: the MCP surface now supports
+  `resources/subscribe` / `resources/unsubscribe` over the
+  `exp-rs://outputs/…` space (per-asset or per-execution) with
+  `notifications/resources/updated` + coalesced
+  `notifications/resources/list_changed` on commit/change/discard — see
+  `docs/agent/mcp-resources.md`. The `asset:*` TOOLS themselves are
+  unchanged (list/export/discard semantics as documented above).
+- **Split volumes / resume** are CLI-only (`outputs export --split-size`
+  / `--resume`, see `docs/cli/outputs.md`); the `asset:export` tool keeps
+  its single-tree + `manifest.json` contract.
+- **Reverse index**: `OutputCatalog::queryByExecution` answers
+  execution-filtered queries O(1) (schema `sicnu.output-index/1`,
+  stale → linear fallback marked `indexStale` + same-frame rebuild). The
+  Dock panel items below consume the same catalog seam.
+- **Dock panel**: the 产物 tab adds a preview pane (raster thumbnail /
+  read-only JSON text), row drag-out and drop-to-export with a progress
+  list — see `docs/ui-architecture.md` §5.1.

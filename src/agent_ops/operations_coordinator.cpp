@@ -79,7 +79,9 @@ bool gateLaunchAutonomy(const OperationsCoordinator::Dependencies &deps, const c
     OpsAutonomyRequest ar;
     ar.mutateKind = ops_mutate::kExecute;
     ar.domain = request.domain;
-    ar.role = request.role;
+    // #2301: request.role is writable by the caller, including a model tool
+    // argument. "teacher" must not lift the lab-student execution ban.
+    ar.role.clear();
     ar.intent = request.session.intent;
     ar.actionKey = actionKey;
     const auto gate = gateMutatingOp(deps.autonomyPolicy, ar);
@@ -714,7 +716,8 @@ OpsRunResult OperationsCoordinator::run(const OpsRunRequest &request)
         RecoveryContext ctx;
         ctx.budgets = request.budgets;
         ctx.domain = request.domain;
-        ctx.role = request.role;
+        // Same rule as gateLaunchAutonomy: a request role is not a credential.
+        ctx.role.clear();
         ctx.intent = request.session.intent;
         ctx.cancelRequested = mCancelRequested.load();
         ctx.leadingRiskClass = request.leadingRepairRiskClass;

@@ -23,9 +23,51 @@ if(WIN32 AND TARGET Catch2WithMain)
   # sicnu_test_main wires the unified-trace env bootstrap (Verification 7.0),
   # which references sicnu_runtime. Link (not just include) here so EVERY
   # Catch2 consumer inherits the dependency via LINK_ONLY — io test targets
-  # and light fuzz targets link only Catch2::Catch2WithMain.
-  target_include_directories(Catch2WithMain PRIVATE ${CMAKE_SOURCE_DIR}/src)
+  # and light fuzz targets link only Catch2::Catch2WithMain. tests/ is on the
+  # include path for support/adopted_thread_watcher.h (the exit wait in main).
+  target_include_directories(Catch2WithMain PRIVATE ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR})
   target_link_libraries(Catch2WithMain PRIVATE sicnu_runtime)
+endif()
+
+# A test binary on Linux links Catch2's own main, and Catch2 3.7 guards only
+# the test-case body: a crash in testRunEnded() or exit() (#1357 exit-phase
+# family) leaves nothing behind but ctest's "SEGFAULT" or "Subprocess aborted"
+# (support/teardown_crash_report.h). The reporter needs nothing a light test
+# does not already link, so it rides the link interface of Catch2::Catch2WithMain.
+# The exit drain (support/exit_drain.h) rides the same way and for the same
+# reason: per-file opt-in left binaries out, and one process that never
+# exits can hold the whole ctest queue. It needs Catch2 only — the Task
+# Center is a weak reference, so the light targets stay light.
+# An OBJECT library joined by plain name is dropped from every consumer;
+# $<TARGET_OBJECTS:> is not.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET Catch2::Catch2WithMain)
+  add_library(sicnu_test_crash_report OBJECT
+    support/teardown_crash_report.cpp
+    support/exit_drain.cpp)
+  target_include_directories(sicnu_test_crash_report PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+  target_link_libraries(sicnu_test_crash_report PRIVATE Catch2::Catch2)
+  set_target_properties(sicnu_test_crash_report PROPERTIES
+    CXX_STANDARD 20
+    CXX_STANDARD_REQUIRED ON
+    CXX_EXTENSIONS OFF
+    # Pure Catch2 support code with no Qt macros: without AUTOMOC OFF the
+    # target inherits the global automoc, and the generated mocs object has no
+    # build rule on the consumer side when the objects ride through
+    # INTERFACE_LINK_LIBRARIES of another target ($<TARGET_OBJECTS:> genex).
+    AUTOMOC OFF
+  )
+  # Catch2::Catch2WithMain is an ALIAS of Catch2WithMain; set_property cannot
+  # modify an alias target (CMake: "set_property can not be used on an ALIAS
+  # target"). Append the objects on the real target so every consumer that
+  # links the alias still inherits them.
+  set_property(TARGET Catch2WithMain APPEND PROPERTY INTERFACE_LINK_LIBRARIES
+    "$<TARGET_OBJECTS:sicnu_test_crash_report>")
+  # The genex injects object file paths but carries no target-level edge, so a
+  # targeted consumer build (cmake --build --target test_x) has no rule for
+  # the not-yet-compiled objects. Order the imported interface after the
+  # object library; consumers then transitively build it first.
+  add_dependencies(Catch2WithMain sicnu_test_crash_report)
 endif()
 
 # Wrapper around catch_discover_tests that injects LSAN_OPTIONS when sanitizers
@@ -584,6 +626,10 @@ sicnu_add_dialog_test(test_runtime_observability_dialog
 )
 target_compile_definitions(test_runtime_observability_dialog PRIVATE CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 
+# Phase-2 WP C — Qt-free metrics export + threshold seam (light runtime target).
+sicnu_add_io_test(test_observability_export)
+target_link_libraries(test_observability_export PRIVATE sicnu_runtime)
+
 # Track 02 WP E — toolbox sidecar coverage gate (light C++ mirror of the
 # scripts/algorithm_meta Python gates).
 add_executable(test_algorithm_meta_coverage processing/test_algorithm_meta_coverage.cpp)
@@ -605,8 +651,19 @@ sicnu_add_dialog_test(test_stac_cog_validation
   TEST_PREFIX "test_stac_cog_validation::"
 )
 
+# Phase-2 WP D — whole-item / whole-page batch COG validation + JSON export
+# (same local-loopback fixture discipline; cog_batch rides the geospatial lib).
+sicnu_add_dialog_test(test_stac_cog_batch
+  ${CMAKE_SOURCE_DIR}/tests/support/http_range_server.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/stac_browser_dialog.cpp
+  ${CMAKE_SOURCE_DIR}/src/app/stac_client.cpp
+  EXTRA_LIBS sicnu_geospatial
+  TEST_PREFIX "test_stac_cog_batch::"
+)
+
 # RS14-07 Parameter Sensitivity & Uncertainty Studio (light study targets).
 sicnu_add_study_test(test_study_spec)
+sicnu_add_study_test(test_study_report_export)
 sicnu_add_study_test(test_study_sampling)
 sicnu_add_study_test(test_study_runner)
 # The runner fault oracle arms experiment_store.lineage_commit (sicnu_runtime).
@@ -730,6 +787,37 @@ set_target_properties(test_platform_portability PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
 )
 sicnu_discover_tests(test_platform_portability)
+
+# The reporter that names a crash outside a test case (see the top of this
+# file) has to keep working on its own: a broken report looks exactly like a
+# crash that leaves no trace. Light lane like the one above, Linux only —
+# nowhere else is there anything to report.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  add_executable(test_teardown_crash_report test_teardown_crash_report.cpp)
+  target_link_libraries(test_teardown_crash_report PRIVATE Catch2::Catch2WithMain)
+  target_include_directories(test_teardown_crash_report PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+  )
+  set_target_properties(test_teardown_crash_report PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+  )
+  sicnu_discover_tests(test_teardown_crash_report TEST_PREFIX "test_teardown_crash_report::")
+endif()
+
+# The exit drain (support/exit_drain.h) is in every Linux test binary as well,
+# after the last assertion. Light lane on purpose: with no Task Center library
+# in the binary, the case that expects to find none means what it says.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  add_executable(test_exit_drain test_exit_drain.cpp)
+  target_link_libraries(test_exit_drain PRIVATE Catch2::Catch2WithMain)
+  target_include_directories(test_exit_drain PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+  )
+  set_target_properties(test_exit_drain PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+  )
+  sicnu_discover_tests(test_exit_drain TEST_PREFIX "test_exit_drain::")
+endif()
 
 # R6: the single sidecar write authority (src/platform/durable_sidecar).
 # Light lane like test_platform_portability: Catch2 + sicnu_platform only —
@@ -3438,6 +3526,35 @@ target_include_directories(test_mcp_prompts PRIVATE
 set_target_properties(test_mcp_prompts PROPERTIES AUTOMOC ON RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 sicnu_discover_tests(test_mcp_prompts TEST_PREFIX "test_mcp_prompts::")
 
+# Phase-2 WP E — prompts argument schemas + localized descriptions (same
+# in-process compile pattern as test_mcp_prompts).
+add_executable(test_mcp_prompts_schema agent/test_mcp_prompts_schema.cpp ../src/agent/mcp_server.cpp ../src/app/shell/processing_job_adapter.cpp)
+target_link_libraries(test_mcp_prompts_schema PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  qgis_gui
+  sicnu_processing
+  sicnu_task_center
+  sicnu_data
+  sicnu_agent
+  Sicnu::experiment
+  Sicnu::experiment_bridge
+  GDAL::GDAL
+  Sicnu::agent_ops
+  jsoncpp
+)
+target_compile_definitions(test_mcp_prompts_schema PRIVATE CMAKE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_include_directories(test_mcp_prompts_schema PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_BINARY_DIR}
+)
+set_target_properties(test_mcp_prompts_schema PROPERTIES AUTOMOC ON RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+sicnu_discover_tests(test_mcp_prompts_schema TEST_PREFIX "test_mcp_prompts_schema::")
+
 # R14-C: run_workflow / resume_workflow server-side cancellation over the
 # real protocol entry (same compile-in-process pattern as test_mcp_server).
 add_executable(test_r14_C_mcp_workflow_cancel test_r14_C_mcp_workflow_cancel.cpp ../src/agent/mcp_server.cpp ../src/app/shell/processing_job_adapter.cpp)
@@ -6015,6 +6132,20 @@ target_include_directories(test_image_fusion PRIVATE
   ${CMAKE_BINARY_DIR}
 )
 sicnu_discover_tests(test_image_fusion)
+
+# Patch dataset GeoTIFF+Mask / COCO exporter tests
+add_executable(test_patch_dataset_exporter test_patch_dataset_exporter.cpp)
+target_link_libraries(test_patch_dataset_exporter PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Sicnu::dataset
+  sicnu_processing
+)
+target_include_directories(test_patch_dataset_exporter PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_patch_dataset_exporter)
 
 # PCA tests
 add_executable(test_pca test_pca.cpp)
@@ -9545,6 +9676,25 @@ target_link_libraries(test_agent_copilot_ui PRIVATE
   GDAL::GDAL
 )
 
+# foundation-ci-green-and-new-code-review-202612: R2-01/R2-02 regression cases
+# (modal-loop record lifetime; pool-thread marshal target).
+sicnu_add_test(test_results_panel_wave3_modal_refresh TEST_PREFIX "test_results_panel_wave3::")
+target_link_libraries(test_results_panel_wave3_modal_refresh PRIVATE
+  sicnu_agent
+  sicnu_data
+  sicnu_processing
+  GDAL::GDAL
+)
+set_target_properties(test_results_panel_wave3_modal_refresh PROPERTIES AUTOMOC ON)
+
+# R2-02 regression: the doctor dialog's pool marshal target (dialog sources
+# bundled per the sicnu_add_dialog_test pattern, like test_data_doctor_dialog).
+sicnu_add_dialog_test(test_dialog_wave3_pool_marshal
+  ${CMAKE_SOURCE_DIR}/src/app/dialogs/data_doctor_dialog.cpp
+  EXTRA_LIBS sicnu_geospatial
+  TEST_PREFIX "test_dialog_wave3::"
+)
+
 qt_add_executable(test_agent_canvas_sync
   test_agent_canvas_sync.cpp
   ${CMAKE_SOURCE_DIR}/src/app/workflow/pipeline_canvas_widget.cpp
@@ -9853,6 +10003,39 @@ set_tests_properties(cli_outputs PROPERTIES
   LABELS SLOW
 )
 sicnu_set_test_env(cli_outputs)
+
+# Phase-2 WP B: `data-doctor run|report` driven as a real subprocess against
+# scratch inputs (ADR 0211 exit codes + envelope; no governed-project fixture
+# needed — the doctor reads plain files honestly).
+set(_sicnu_py_cli_data_doctor ${Python_EXECUTABLE})
+if(NOT _sicnu_py_cli_data_doctor)
+  set(_sicnu_py_cli_data_doctor python3)
+endif()
+add_test(
+  NAME cli_data_doctor
+  COMMAND ${_sicnu_py_cli_data_doctor}
+          ${CMAKE_CURRENT_SOURCE_DIR}/cli_data_doctor.py
+          $<TARGET_FILE:sicnu_geo_rs_cli>
+)
+set_tests_properties(cli_data_doctor PROPERTIES
+  TIMEOUT 600
+)
+sicnu_set_test_env(cli_data_doctor)
+# Outputs management phase-2 (GOAL 05 二期 / WP-C): --split-size / --resume
+# e2e over the REAL CLI binary against the same governed-project fixture
+# (which carries a ~4 MiB committed artifact under task-105).
+add_test(
+  NAME cli_outputs_split
+  COMMAND ${_sicnu_py_cli_outputs}
+          ${CMAKE_CURRENT_SOURCE_DIR}/cli_outputs_split.py
+          $<TARGET_FILE:sicnu_geo_rs_cli>
+          "${CMAKE_BINARY_DIR}/cli-outputs-fixture"
+)
+set_tests_properties(cli_outputs_split PROPERTIES
+  FIXTURES_REQUIRED cli_outputs_fixture
+  TIMEOUT 600
+)
+sicnu_set_test_env(cli_outputs_split)
 
 # Spectral-index asset pipeline tests — first real caller of resolver + committer
 qt_add_executable(test_spectral_index_asset_pipeline
@@ -11808,6 +11991,8 @@ sicnu_add_sdk_test(test_plugin_ui_schema)
 # Public SDK install surface: installed-header include closure + the
 # four-site plugin API version parity. Reads the source tree only.
 sicnu_add_sdk_test(test_sdk_public_surface)
+# #2315: bounded JSON reader. Header-only, jsoncpp comes through sicnu_sdk.
+sicnu_add_sdk_test(test_jsonio)
 # CLI 3.0 public command surface: accepted ↔ dispatched ↔ documented parity.
 # Reads src/cli/cli_commands.cpp + docs/headless/README.md (source tree only).
 sicnu_add_sdk_test(test_cli_command_surface)
@@ -23042,3 +23227,101 @@ foreach(_sicnu_test_target IN LISTS _sicnu_test_targets)
     set_target_properties(${_sicnu_test_target} PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
   endif()
 endforeach()
+
+# Outputs management phase-2 (GOAL 05 二期 / WP-A): resources/subscribe +
+# notifications/resources/* — subscription table/cap/merge-window core and
+# the in-process JSON-RPC adapter. Same in-process mcp_server.cpp pattern as
+# test_surface_protocol.
+add_executable(test_mcp_resources_subscribe test_mcp_resources_subscribe.cpp ../src/agent/mcp_server.cpp ../src/app/shell/processing_job_adapter.cpp)
+target_link_libraries(test_mcp_resources_subscribe PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  qgis_gui
+  sicnu_processing
+  sicnu_task_center
+  sicnu_data
+  sicnu_agent
+  Sicnu::experiment
+  Sicnu::experiment_bridge
+  Sicnu::agent_ops
+  GDAL::GDAL
+)
+if(TARGET sicnu_operators)
+  target_link_libraries(test_mcp_resources_subscribe PRIVATE sicnu_operators)
+endif()
+if(TARGET jsoncpp)
+  target_link_libraries(test_mcp_resources_subscribe PRIVATE jsoncpp)
+endif()
+target_include_directories(test_mcp_resources_subscribe PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/app
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_mcp_resources_subscribe TEST_PREFIX "test_mcp_resources_subscribe::")
+
+# Outputs management phase-2 (GOAL 05 二期 / WP-B): persistent reverse index
+# (sicnu.output-index/1) over OutputCatalog — O(1) execution lookup,
+# invalidation on mutation, stale fallback with same-frame rebuild,
+# on-disk round trip. Qt Core for the JSON assertions only (same recipe as
+# test_output_catalog: framework TUs compiled directly).
+add_executable(test_output_catalog_index
+  test_output_catalog_index.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
+)
+target_link_libraries(test_output_catalog_index PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  jsoncpp
+)
+target_include_directories(test_output_catalog_index PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/processing
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_output_catalog_index TEST_PREFIX "test_output_catalog_index::")
+
+# Outputs management phase-2 (GOAL 05 二期 / WP-C): split-volume export
+# (<name>.partNN + <name>.manifest.json) and resume from validated bytes.
+# Same Qt-free recipe as test_output_catalog.
+add_executable(test_output_export_split_resume
+  test_output_export_split_resume.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_catalog.cpp
+  ${CMAKE_SOURCE_DIR}/src/processing/framework/output_export.cpp
+)
+target_link_libraries(test_output_export_split_resume PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  jsoncpp
+)
+target_include_directories(test_output_export_split_resume PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/src/processing
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_output_export_split_resume TEST_PREFIX "test_output_export_split_resume::")
+
+# Outputs management phase-2 (GOAL 05 二期 / WP-D): Dock outputs panel
+# preview (raster thumbnail + read-only text view), row drag payload and the
+# drop-to-export flow (governed-tree refusal, cooperative cancel, progress
+# list). Offscreen; same recipe as test_results_panel.
+qt_add_executable(test_results_panel_preview_dnd test_results_panel_preview_dnd.cpp)
+target_link_libraries(test_results_panel_preview_dnd PRIVATE
+  Catch2::Catch2WithMain
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  qgis_core
+  sicnu_agent
+  sicnu_data
+  sicnu_processing
+  GDAL::GDAL
+)
+target_include_directories(test_results_panel_preview_dnd PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_BINARY_DIR}
+)
+sicnu_discover_tests(test_results_panel_preview_dnd TEST_PREFIX "test_results_panel_preview_dnd::" TIMEOUT 300)

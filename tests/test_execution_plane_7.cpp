@@ -398,13 +398,11 @@ TEST_CASE( "Temp-disk and VRAM budgets hold oversized candidates but never starv
     // With the hog RUNNING, a second oversized candidate is held in
     // WaitingResource until the first goes terminal.
     const long second = center.submitJob( ep7Request( "ep7:diskhog" ) );
-    bool sawHold = false;
-    for ( int i = 0; i < 400 && !sawHold; ++i )
-    {
-        sawHold = center.getTaskInfo( second ).status == sicnu::TaskStatus::WaitingResource;
-        if ( !sawHold )
-            std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
-    }
+    REQUIRE( sicnu_test::waitUntil(
+        [&] { return center.getTaskInfo( second ).status == sicnu::TaskStatus::WaitingResource; },
+        2000, [] { return "second task parks in WaitingResource behind the disk hog"; } ) );
+    const bool sawHold =
+        center.getTaskInfo( second ).status == sicnu::TaskStatus::WaitingResource;
     REQUIRE( sawHold );
 
     releaseHog = true;
@@ -456,13 +454,11 @@ TEST_CASE( "Queued cancel under admission hold resolves immediately and truthful
 
     // The queued task cannot launch (global cap 1, holder running): it must
     // be visibly WaitingResource, not fake-Running.
-    bool sawHold = false;
-    for ( int i = 0; i < 400 && !sawHold; ++i )
-    {
-        sawHold = center.getTaskInfo( queued ).status == sicnu::TaskStatus::WaitingResource;
-        if ( !sawHold )
-            std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
-    }
+    REQUIRE( sicnu_test::waitUntil(
+        [&] { return center.getTaskInfo( queued ).status == sicnu::TaskStatus::WaitingResource; },
+        2000, [] { return "queued task parks in WaitingResource"; } ) );
+    const bool sawHold =
+        center.getTaskInfo( queued ).status == sicnu::TaskStatus::WaitingResource;
     REQUIRE( sawHold );
 
     REQUIRE( center.cancelTask( queued ) );

@@ -206,7 +206,8 @@ def main() -> int:
         "language": args.language,
         "mode": "real" if args.real else "fixture",
         "runs_requested": args.runs,
-        "sdk": {"pi_version": "1.5.2", "node_version": "24.22.3"},
+        # Pins mirrored from src/agent/runtime/pi_process.cpp (verify + handshake).
+        "sdk": {"pi_version": "1.7.0", "node_version": "24.22.3"},
         "config_probe": probe,
         "binary_found": binary is not None,
         "status": "pending",

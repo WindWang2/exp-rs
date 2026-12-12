@@ -1,5 +1,6 @@
 // src/agent/harness/capability_knowledge.cpp
 #include "capability_knowledge.h"
+#include "jsonio.h"
 
 #include "intent_vocabulary.h"
 

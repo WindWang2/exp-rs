@@ -39,6 +39,7 @@
 #include "data/source_descriptor.h"
 #include "processing/framework/output_committer.h"
 #include "processing/framework/task_center.h"
+#include "support/task_center_lifecycle.h"
 #include "jobs/job_engine.h"
 #include "jobs/job_types.h"
 #include "operators/framework/rs_operator.h"

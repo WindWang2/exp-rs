@@ -47,8 +47,8 @@ struct State
 // other value is refused as unsupported. Keep these two literals the only
 // version knowledge in this store; the pinned value must move together with
 // src/agent/runtime/pi_process.cpp and the vendor lock.
-constexpr auto kPinnedPiVersion = "1.7.0";
-constexpr auto kLegacyPiVersion = "1.5.2";
+constexpr auto kPinnedPiVersion = "1.8.0";
+constexpr auto kLegacyPiVersion = "1.7.0";
 
 bool parseSemanticVersion( const QString &value, int (&parts)[3] )
 {
@@ -183,8 +183,8 @@ QString validateCheckpoint( const Binding &binding, const QByteArray &bytes,
     if ( !checkpoint.value( key ).isString() || !identity( checkpoint.value( key ).toString() ) )
       return QStringLiteral( "checkpoint_invalid" );
   // Runtime-dependent facts (SDK receipt hash, tool catalog revision, system
-  // prompt hash) legitimately change across an SDK upgrade: a genuine 1.5.2
-  // record stores the 1.5.2 values and can never match the 1.7.0 binding. The
+  // prompt hash) legitimately change across an SDK upgrade: a genuine 1.7.0
+  // record stores the 1.7.0 values and can never match the 1.8.0 binding. The
   // admission table therefore binds history-only records to the stable
   // identities (project + conversation) and keeps the strict five-way binding
   // only for full restores. The digest fields stay structurally validated.

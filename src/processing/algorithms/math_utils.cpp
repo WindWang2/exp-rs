@@ -1,5 +1,6 @@
 // math_utils.cpp — Shared math utilities for processing algorithms
 #include "math_utils.h"
+#include "nodata_utils.h"
 
 #include <cmath>
 #include <algorithm>
@@ -91,7 +92,7 @@ Stats computeStatsWithNodata(const float *data, size_t count, float nodata)
     bool foundValid = false;
     size_t firstValid = 0;
     for (size_t i = 0; i < count; ++i) {
-        if (std::isfinite(data[i]) && data[i] != nodata) {
+        if (!sicnu::rs::isNoDataValue( data[i], nodata )) {
             firstValid = i;
             foundValid = true;
             break;
@@ -113,7 +114,7 @@ Stats computeStatsWithNodata(const float *data, size_t count, float nodata)
     double sum = 0.0;
     size_t validCount = 0;
     for (size_t i = 0; i < count; ++i) {
-        if (!std::isfinite(data[i]) || data[i] == nodata) continue;
+        if (sicnu::rs::isNoDataValue( data[i], nodata )) continue;
         validCount++;
         sum += data[i];
         if (data[i] < stats.min) stats.min = data[i];
@@ -127,7 +128,7 @@ Stats computeStatsWithNodata(const float *data, size_t count, float nodata)
     if (validCount > 1) {
         double sumSq = 0.0;
         for (size_t i = 0; i < count; ++i) {
-            if (!std::isfinite(data[i]) || data[i] == nodata) continue;
+            if (sicnu::rs::isNoDataValue( data[i], nodata )) continue;
             double diff = data[i] - stats.mean;
             sumSq += diff * diff;
         }

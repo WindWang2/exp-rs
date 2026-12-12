@@ -61,6 +61,18 @@ class DataDoctorDialog : public QWidget
     /// authoritative — a batch landing with any other token is stale.
     quint64 activeGeneration() const { return m_generation; }
 
+    // ── phase-2 WP A: report export + repair audit trail ────────────────
+    /// Writes the latest examination result as a "sicnu.doctor-report/1"
+    /// JSON document (@p format "json") or its escaped HTML rendering
+    /// (@p format "html"). False (nothing written) when nothing has been
+    /// examined yet or the file cannot be opened. The buttons use a file
+    /// dialog; tests call this directly with a path.
+    bool exportReport( const QString &filePath, const QString &format );
+    /// Repair-submission audit trail location (JSON lines). Empty resets to
+    /// the per-user default under AppLocalDataLocation.
+    void setAuditPath( const QString &path );
+    QString auditPath() const;
+
   public slots:
     void startExamination();
     void cancelExamination();
@@ -76,6 +88,9 @@ class DataDoctorDialog : public QWidget
 
   private:
     void deliverResult( std::vector<sicnu::geo::DoctorBatchItem> items );
+    /// Honest terminal state when the pool task body itself unwinds: resets
+    /// the busy state and reports the failure instead of a silent stuck panel.
+    void deliverExaminationInternalError();
     void populateFindings( const std::vector<sicnu::geo::DoctorBatchItem> &items );
     void selectFindingRow( int row );
     void updateButtons();
@@ -87,6 +102,9 @@ class DataDoctorDialog : public QWidget
     QPushButton *m_runButton = nullptr;
     QPushButton *m_cancelButton = nullptr;
     QPushButton *m_repairButton = nullptr;
+    QPushButton *m_exportJsonButton = nullptr;
+    QPushButton *m_exportHtmlButton = nullptr;
+    QString m_auditPath;
 
     // Row → owning item index / remediation index for the advice + repair
     // mapping. Rebuilt on every populateFindings.

@@ -165,3 +165,63 @@ TEST_CASE( "Conversation metrics is opt in and exposes discarded active runs as 
   CHECK( scope.sink->snapshot().front().status == "incomplete" );
   CHECK( runtime.cancellations == 0 );
 }
+
+namespace
+{
+QJsonObject extraUsage( int input, int output )
+{
+  return { { QStringLiteral( "extraUsage" ), QJsonObject{
+    { QStringLiteral( "usage" ), QJsonObject{
+      { QStringLiteral( "input" ), input }, { QStringLiteral( "output" ), output },
+      { QStringLiteral( "cacheRead" ), 0 }, { QStringLiteral( "cacheWrite" ), 0 },
+      { QStringLiteral( "totalTokens" ), input + output } } } } } };
+}
+}
+
+TEST_CASE( "Conversation metrics accounts pi.appendUsage records apart from message-carried totals",
+           "[agent][runtime][metrics]" )
+{
+  TraceScope scope;
+  ObservedRuntime runtime;
+  ConversationMetrics metrics( &runtime, ConversationMetrics::Backend::Pi );
+  REQUIRE( runtime.submitPrompt( QStringLiteral( "run-extra" ), {} ) );
+  runtime.request( QStringLiteral( "run-extra" ) );
+  runtime.usage( QStringLiteral( "run-extra" ), usage() );
+  // Subagent usage that no session message carries: isolated from the totals
+  // above and never counted as a completion report.
+  runtime.usage( QStringLiteral( "run-extra" ), extraUsage( 5, 2 ) );
+  runtime.usage( QStringLiteral( "run-extra" ), extraUsage( 1, 1 ) );
+  runtime.end( QStringLiteral( "run-extra" ) );
+  const auto record = metrics.snapshot();
+  CHECK( record[QStringLiteral( "usage_reports" )].toInt() == 1 );
+  CHECK( record[QStringLiteral( "usage_coverage" )].toString() == QStringLiteral( "reported" ) );
+  CHECK( record[QStringLiteral( "tokens" )].toObject()[QStringLiteral( "totalTokens" )].toInt() == 50 );
+  CHECK( record[QStringLiteral( "extra_usage_reports" )].toInt() == 2 );
+  CHECK( record[QStringLiteral( "extra_tokens" )].toObject()[QStringLiteral( "totalTokens" )].toInt() == 9 );
+  CHECK( record[QStringLiteral( "extra_tokens" )].toObject()[QStringLiteral( "input" )].toInt() == 6 );
+  CHECK_FALSE( scope.sink->snapshot().front().detail.find( "subagent" ) != std::string::npos );
+
+  // A run without any appendUsage record keeps the exact legacy snapshot
+  // shape: the optional fields are absent entirely.
+  REQUIRE( runtime.submitPrompt( QStringLiteral( "run-plain" ), {} ) );
+  runtime.request( QStringLiteral( "run-plain" ) );
+  runtime.usage( QStringLiteral( "run-plain" ), usage() );
+  runtime.end( QStringLiteral( "run-plain" ) );
+  const auto plain = metrics.snapshot();
+  CHECK_FALSE( plain.contains( QStringLiteral( "extra_usage_reports" ) ) );
+  CHECK_FALSE( plain.contains( QStringLiteral( "extra_tokens" ) ) );
+  CHECK( scope.sink->size() == 2 );
+
+  // A malformed extra record cannot pass silently: it invalidates the run's
+  // reports like any malformed envelope.
+  REQUIRE( runtime.submitPrompt( QStringLiteral( "run-invalid-extra" ), {} ) );
+  runtime.request( QStringLiteral( "run-invalid-extra" ) );
+  runtime.usage( QStringLiteral( "run-invalid-extra" ), usage() );
+  runtime.usage( QStringLiteral( "run-invalid-extra" ), extraUsage( -4, 2 ) );
+  runtime.end( QStringLiteral( "run-invalid-extra" ) );
+  const auto invalid = metrics.snapshot();
+  CHECK( invalid[QStringLiteral( "invalid_usage_reports" )].toInt() == 1 );
+  CHECK( invalid[QStringLiteral( "usage_coverage" )].toString() == QStringLiteral( "invalid" ) );
+  CHECK_FALSE( invalid.contains( QStringLiteral( "extra_usage_reports" ) ) );
+  CHECK( scope.sink->size() == 3 );
+}

@@ -1,6 +1,7 @@
 // terrain_viewshed.cpp — see terrain_viewshed.h for contracts.
 
 #include "terrain_viewshed.h"
+#include "nodata_utils.h"
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -33,7 +34,7 @@ constexpr Step kSteps[8] = {
 
 inline bool isMissing( float z, float nodata )
 {
-    return z == nodata || !std::isfinite( z );
+    return sicnu::rs::isNoDataValue( z, nodata );
 }
 
 } // namespace

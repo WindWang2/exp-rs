@@ -92,7 +92,7 @@ rl.on('line',line=>{
    process.stderr.write('prefix '+m.profile.apiKey.slice(0,4));
    setTimeout(()=>process.stderr.write(m.profile.apiKey.slice(4)+' suffix\n'+'x'.repeat(70000)+'\n'),5);
   }
-  send('ready',{nodeVersion:mode==='bad-ready'?'0.0.0':'24.22.3',piVersion:'1.7.0',sdkReceiptSha256:m.sdkReceiptSha256,toolRevision:m.toolRevision},'');
+  send('ready',{nodeVersion:mode==='bad-ready'?'0.0.0':'24.22.3',piVersion:'1.8.0',sdkReceiptSha256:m.sdkReceiptSha256,toolRevision:m.toolRevision},'');
  }else if(m.type==='prompt'){
   run=m.runId;
   if(mode==='invalid-utf8'){
@@ -101,8 +101,15 @@ rl.on('line',line=>{
   }
   if(mode==='stall')return;
   if(mode==='compaction-reason'){send('compaction',{stage:'started',reason:'threshold'});settled();return;}
-  if(mode==='metrics-observation'||mode==='metrics-extra'||mode==='metrics-foreign'){
+  if(mode==='metrics-observation'||mode==='metrics-extra'||mode==='metrics-foreign'||mode==='metrics-usage-extra'||mode==='metrics-usage-unknown'){
    send('model.request',mode==='metrics-extra'?{unexpected:'private-prompt'}:{},mode==='metrics-foreign'?'foreign-run':run);
+   if(mode==='metrics-usage-extra'||mode==='metrics-usage-unknown'){
+    const usage={input:30,output:20,cacheRead:0,cacheWrite:0,totalTokens:50};
+    const extra={usage:{input:5,output:2,cacheRead:0,cacheWrite:0,totalTokens:7}};
+    if(mode==='metrics-usage-extra')send('usage',{usage:{input:0,output:0,cacheRead:0,cacheWrite:0,totalTokens:0},cumulativeUsage:usage,extraUsage:extra});
+    else send('usage',{usage,cumulativeUsage:usage,extraUsage:extra,unexpected:'x'});
+    settled();return;
+   }
    if(mode!=='metrics-observation')return;
    const usage={input:30,output:20,cacheRead:0,cacheWrite:0,totalTokens:50};
    send('usage',{usage,cumulativeUsage:usage});settled();return;
@@ -115,7 +122,7 @@ rl.on('line',line=>{
   checkpointRequests++;
   const reply=()=>{
    if(mode==='checkpoint-failed'){send('checkpoint.failed',{checkpointId:m.checkpointId,code:'CHECKPOINT_REDACTION_FAILED'},m.runId);return;}
-   const fields={checkpointId:m.checkpointId,checkpoint:{schema:'sicnu.pi-checkpoint/1',piVersion:'1.7.0',fixtureCheckpointId:m.checkpointId}};
+   const fields={checkpointId:m.checkpointId,checkpoint:{schema:'sicnu.pi-checkpoint/1',piVersion:'1.8.0',fixtureCheckpointId:m.checkpointId}};
    if(mode==='checkpoint-wrong-id')fields.checkpointId='foreign-checkpoint';
    if(mode==='checkpoint-wrong-seq')fields.seq=seq+2;
    if(mode==='checkpoint-extra-field')fields.unexpected=true;
@@ -126,7 +133,7 @@ rl.on('line',line=>{
   };
   if(mode==='checkpoint-close')return;
   if(mode==='checkpoint-timeout'&&checkpointRequests===1){
-   setTimeout(()=>{reply();writeFileSync(JSON.parse(init.systemPrompt).marker,'late checkpoint reply sent');},10300);return;
+   setTimeout(()=>{reply();writeFileSync(JSON.parse(init.systemPrompt).marker,'late checkpoint reply sent');},20000);return;
   }
   reply();
  }else if(m.type==='tool.result'){
@@ -135,7 +142,7 @@ rl.on('line',line=>{
   cancelled=true;if(call)send('tool.cancel',{callId:mode==='wrong-call'?'unknown':call});else settled();
  }else if(m.type==='shutdown'){
   if(mode==='late-ready'){
-   send('ready',{nodeVersion:'24.22.3',piVersion:'1.7.0',sdkReceiptSha256:init.sdkReceiptSha256,toolRevision:init.toolRevision},'');
+   send('ready',{nodeVersion:'24.22.3',piVersion:'1.8.0',sdkReceiptSha256:init.sdkReceiptSha256,toolRevision:init.toolRevision},'');
   }
   if(mode==='ignore-close')return;
   send('closed',{reason:'shutdown'},'');setImmediate(()=>process.exit(0));
@@ -203,7 +210,7 @@ struct Prefix
     REQUIRE( QDir().mkpath( QDir( prefix ).filePath( QStringLiteral( "libexec/sicnu-geo-rs/pi-agent" ) ) ) );
     sdk = { { QStringLiteral( "schema" ), QStringLiteral( "sicnu.pi-runtime/1" ) },
       { QStringLiteral( "target" ), QStringLiteral( SICNU_TEST_PI_NATIVE_TARGET ) },
-      { QStringLiteral( "pi_version" ), QStringLiteral( "1.7.0" ) }, { QStringLiteral( "node_version" ), QStringLiteral( "24.22.3" ) },
+      { QStringLiteral( "pi_version" ), QStringLiteral( "1.8.0" ) }, { QStringLiteral( "node_version" ), QStringLiteral( "24.22.3" ) },
       { QStringLiteral( "recipes" ), recipes }, { QStringLiteral( "files" ), sdkFiles } };
     receipts();
   }
@@ -225,7 +232,7 @@ struct Prefix
     const QJsonObject product{ { QStringLiteral( "schema" ), QStringLiteral( "sicnu.pi-product/1" ) }, { QStringLiteral( "protocol_version" ), 1 },
       { QStringLiteral( "entry" ), QStringLiteral( "libexec/sicnu-geo-rs/pi-product/main.mjs" ) },
       { QStringLiteral( "requires_sdk" ), QJsonObject{ { QStringLiteral( "target" ), sdk.value( QStringLiteral( "target" ) ) },
-        { QStringLiteral( "pi_version" ), QStringLiteral( "1.7.0" ) }, { QStringLiteral( "node_version" ), QStringLiteral( "24.22.3" ) },
+        { QStringLiteral( "pi_version" ), QStringLiteral( "1.8.0" ) }, { QStringLiteral( "node_version" ), QStringLiteral( "24.22.3" ) },
         { QStringLiteral( "recipe_digest" ), recipeHash }, { QStringLiteral( "receipt_sha256" ), hash( sdkBytes ) } } },
       { QStringLiteral( "files" ), files }, { QStringLiteral( "sources" ), sources } };
     write( QDir( prefix ).filePath( QStringLiteral( "share/sicnu-geo-rs/pi-product.json" ) ), QJsonDocument( product ).toJson( QJsonDocument::Compact ) );
@@ -725,7 +732,7 @@ TEST_CASE( "Pi process verifies and launches the complete installed SDK without 
   const QByteArray receipt = bytes( QDir( prefix ).filePath( QStringLiteral( "share/sicnu-geo-rs/pi-runtime.json" ) ) );
   const auto sdk = QJsonDocument::fromJson( receipt ).object();
   REQUIRE( sdk.value( QStringLiteral( "node_version" ) ).toString() == QStringLiteral( "24.22.3" ) );
-  REQUIRE( sdk.value( QStringLiteral( "pi_version" ) ).toString() == QStringLiteral( "1.7.0" ) );
+  REQUIRE( sdk.value( QStringLiteral( "pi_version" ) ).toString() == QStringLiteral( "1.8.0" ) );
   REQUIRE( sdk.value( QStringLiteral( "files" ) ).toArray().size() > 10000 );
 
   PiProcess::Config config;
@@ -760,7 +767,7 @@ TEST_CASE( "Pi process verifies and launches the complete installed SDK without 
   REQUIRE( failures == 0 );
   REQUIRE( process.state() == PiProcess::State::Ready );
   CHECK( handshake.value( QStringLiteral( "nodeVersion" ) ).toString() == QStringLiteral( "24.22.3" ) );
-  CHECK( handshake.value( QStringLiteral( "piVersion" ) ).toString() == QStringLiteral( "1.7.0" ) );
+  CHECK( handshake.value( QStringLiteral( "piVersion" ) ).toString() == QStringLiteral( "1.8.0" ) );
   CHECK( handshake.value( QStringLiteral( "sdkReceiptSha256" ) ).toString() == hash( receipt ) );
   CHECK( handshake.value( QStringLiteral( "toolRevision" ) ).toString() == config.toolRevision );
   CHECK( toolRequests == 0 );
@@ -910,14 +917,14 @@ TEST_CASE( "Checkpoint timeout clears its pending request and ignores only the c
   REQUIRE( process.sendPrompt( QStringLiteral( "run-1" ), QStringLiteral( "fixture" ) ) );
   REQUIRE( until( [&] { return settled == 1 || failures; } ) );
   REQUIRE( process.requestCheckpoint( QStringLiteral( "run-1" ), QStringLiteral( "expired" ) ) );
-  REQUIRE( until( [&] { return !failedIds.isEmpty() || failures; }, 12000 ) );
+  REQUIRE( until( [&] { return !failedIds.isEmpty() || failures; }, 20000 ) );
   CHECK( failedIds == QStringList{ QStringLiteral( "expired" ) } );
   CHECK( capturedIds.isEmpty() );
   CHECK( settled == 1 );
   REQUIRE( process.state() == PiProcess::State::Ready );
   REQUIRE( process.sendPrompt( QStringLiteral( "run-2" ), QStringLiteral( "explicit after timeout" ) ) );
   REQUIRE( until( [&] { return settled == 2 || failures; } ) );
-  REQUIRE( until( [&] { return bytes( files.marker ).contains( "late checkpoint reply sent" ) || failures; }, 3000 ) );
+  REQUIRE( until( [&] { return bytes( files.marker ).contains( "late checkpoint reply sent" ) || failures; }, 12000 ) );
   // The fresh reply is queued after the late one on the same pipe. Receiving
   // it proves that the old reply was consumed without delivery or replay.
   REQUIRE( process.requestCheckpoint( QStringLiteral( "run-2" ), QStringLiteral( "fresh" ) ) );
@@ -970,16 +977,18 @@ TEST_CASE( "Pi process validates payload-free model request observations with no
   application();
   if ( !nodeAvailable() ) SKIP( "Requires pinned SICNU_TEST_PI_NODE" );
   Prefix files;
-  for ( const QString &mode : { QStringLiteral( "metrics-observation" ), QStringLiteral( "metrics-extra" ), QStringLiteral( "metrics-foreign" ) } )
+  for ( const QString &mode : { QStringLiteral( "metrics-observation" ), QStringLiteral( "metrics-extra" ), QStringLiteral( "metrics-foreign" ),
+                                QStringLiteral( "metrics-usage-extra" ), QStringLiteral( "metrics-usage-unknown" ) } )
   {
     INFO( mode.toStdString() );
     PiProcess process;
     int requests = 0, reports = 0, terminal = 0, failures = 0;
+    QJsonObject lastUsageFrame;
     QObject::connect( &process, &PiProcess::failed, [&]( const QString &, const QString & ) { ++failures; } );
     QObject::connect( &process, &PiProcess::eventReceived, [&]( const QJsonObject &event ) {
       const QString type = event.value( QStringLiteral( "type" ) ).toString();
       if ( type == QLatin1String( "model.request" ) ) { ++requests; CHECK( event.size() == 6 ); }
-      if ( type == QLatin1String( "usage" ) ) ++reports;
+      if ( type == QLatin1String( "usage" ) ) { ++reports; lastUsageFrame = event; }
       if ( type == QLatin1String( "settled" ) ) ++terminal;
     } );
     process.start( files.config( mode ) );
@@ -990,9 +999,26 @@ TEST_CASE( "Pi process validates payload-free model request observations with no
     if ( mode == QLatin1String( "metrics-observation" ) )
     {
       CHECK( requests == 1 ); CHECK( reports == 1 ); CHECK( terminal == 1 ); CHECK( failures == 0 );
+      CHECK_FALSE( lastUsageFrame.contains( QStringLiteral( "extraUsage" ) ) );
+    }
+    else if ( mode == QLatin1String( "metrics-usage-extra" ) )
+    {
+      // The optional pi.appendUsage() field passes the strict schema: the
+      // zero delta carries the extra record isolated from the cumulative totals.
+      CHECK( requests == 1 ); CHECK( reports == 1 ); CHECK( terminal == 1 ); CHECK( failures == 0 );
+      CHECK( lastUsageFrame.value( QStringLiteral( "usage" ) ).toObject().value( QStringLiteral( "totalTokens" ) ).toInt() == 0 );
+      CHECK( lastUsageFrame.value( QStringLiteral( "extraUsage" ) ).toObject().value( QStringLiteral( "usage" ) ).toObject().value( QStringLiteral( "totalTokens" ) ).toInt() == 7 );
+    }
+    else if ( mode == QLatin1String( "metrics-usage-unknown" ) )
+    {
+      // The valid model.request observation passes; the poisoned usage frame
+      // rejects the whole run: no usage report, no settle, exactly one failure.
+      CHECK( requests == 1 ); CHECK( reports == 0 ); CHECK( terminal == 0 ); CHECK( failures == 1 );
     }
     else
     {
+      // metrics-extra / metrics-foreign: the poisoned model.request itself is
+      // rejected before any observation is forwarded.
       CHECK( requests == 0 ); CHECK( reports == 0 ); CHECK( terminal == 0 ); CHECK( failures == 1 );
     }
     process.close();

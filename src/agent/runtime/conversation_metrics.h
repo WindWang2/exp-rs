@@ -35,6 +35,11 @@ class SICNU_AGENT_EXPORT ConversationMetrics final : public QObject
     qint64 m_reports = 0;
     qint64 m_invalidReports = 0;
     QJsonObject m_totals;
+    // pi.appendUsage() records that session messages do not carry. Accounted
+    // separately: without such records the snapshot stays field-identical to
+    // the pre-1.8.0 shape.
+    qint64 m_extraReports = 0;
+    QJsonObject m_extraTotals;
     QJsonObject m_snapshot;
 };
 

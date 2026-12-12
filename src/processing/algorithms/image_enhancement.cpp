@@ -1,5 +1,6 @@
 #include "image_enhancement.h"
 #include "math_utils.h"
+#include "nodata_utils.h"
 #include "chunked_processor.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
 #include "core/sicnu_logging.h"
@@ -26,7 +27,7 @@ void ImageEnhancement::linearStretch(const float *input, float *output, size_t c
     if (range == 0) range = 1.0f;
 
     for (size_t i = 0; i < count; i++) {
-        if (input[i] == nodata || !std::isfinite(input[i])) {
+        if (sicnu::rs::isNoDataValue(input[i], nodata)) {
             output[i] = nodata;
             continue;
         }
@@ -46,7 +47,7 @@ void ImageEnhancement::percentClipStretch(const float *input, float *output, siz
     std::vector<float> valid;
     valid.reserve(count);
     for (size_t i = 0; i < count; i++) {
-        if (input[i] != nodata && std::isfinite(input[i]))
+        if (!sicnu::rs::isNoDataValue(input[i], nodata))
             valid.push_back(input[i]);
     }
 
@@ -114,7 +115,7 @@ void ImageEnhancement::histogramEqualize(const float *input, float *output, size
 
     if (min == max) {
         for (size_t i = 0; i < count; i++)
-            output[i] = (input[i] == nodata || !std::isfinite(input[i])) ? nodata : 128.0f;
+            output[i] = sicnu::rs::isNoDataValue(input[i], nodata) ? nodata : 128.0f;
         return;
     }
 
@@ -123,7 +124,7 @@ void ImageEnhancement::histogramEqualize(const float *input, float *output, size
     float binWidth = (max - min) / bins;
 
     for (size_t i = 0; i < count; i++) {
-        if (input[i] == nodata || !std::isfinite(input[i])) continue;
+        if (sicnu::rs::isNoDataValue(input[i], nodata)) continue;
         int bin = static_cast<int>((input[i] - min) / binWidth);
         if (bin >= bins) bin = bins - 1;
         if (bin < 0) bin = 0;
@@ -151,7 +152,7 @@ void ImageEnhancement::histogramEqualize(const float *input, float *output, size
     }
     const float denom = 1.0f - cdf_min;
     for (size_t i = 0; i < count; i++) {
-        if (input[i] == nodata || !std::isfinite(input[i])) {
+        if (sicnu::rs::isNoDataValue(input[i], nodata)) {
             output[i] = nodata;
             continue;
         }
@@ -184,14 +185,14 @@ void ImageEnhancement::piecewiseLinearStretch(const float *input, float *output,
 
     if (knots.size() < 2) {
         for (size_t i = 0; i < count; i++) {
-            output[i] = (input[i] == nodata || !std::isfinite(input[i])) ? nodata : input[i];
+            output[i] = sicnu::rs::isNoDataValue(input[i], nodata) ? nodata : input[i];
         }
         return;
     }
 
     for (size_t i = 0; i < count; i++) {
         float val = input[i];
-        if (val == nodata || !std::isfinite(val)) {
+        if (sicnu::rs::isNoDataValue(val, nodata)) {
             output[i] = nodata;
             continue;
         }

@@ -58,6 +58,8 @@ void ConversationMetrics::begin( const QString &run )
   m_requests = m_reports = m_invalidReports = 0;
   m_firstDeltaUs = -1;
   m_totals = zeroUsage();
+  m_extraReports = 0;
+  m_extraTotals = {};
   m_elapsed.start();
 }
 
@@ -70,6 +72,30 @@ void ConversationMetrics::request( const QString &run )
 void ConversationMetrics::usage( const QString &run, const QJsonObject &envelope )
 {
   if ( m_run.isEmpty() || run != m_run ) return;
+  // pi.appendUsage() records (usage the session's messages do not carry, such
+  // as a subagent's) arrive with an extraUsage envelope field. They are
+  // accounted strictly apart from the message-carried totals: they never
+  // count as completion reports, and a malformed record still flags the
+  // run's reports as invalid.
+  if ( envelope.contains( QStringLiteral( "extraUsage" ) ) )
+  {
+    const QJsonObject extraDelta = envelope.value( QStringLiteral( "extraUsage" ) ).toObject().value( QStringLiteral( "usage" ) ).toObject();
+    if ( extraDelta.isEmpty() ) { ++m_invalidReports; return; }
+    QJsonObject totals = m_extraTotals;
+    for ( const auto &key : kUsageFields )
+    {
+      const QJsonValue source = extraDelta.value( key );
+      const double value = source.toDouble( -1 );
+      const double total = totals.value( key ).toDouble() + value;
+      if ( !source.isDouble() || !std::isfinite( value ) || value < 0 || std::floor( value ) != value
+           || value > kMaxSafeInteger || total > kMaxSafeInteger )
+      { ++m_invalidReports; return; }
+      totals[key] = total;
+    }
+    m_extraTotals = totals;
+    ++m_extraReports;
+    return;
+  }
   // The protocol/transport already enforces one usage event per completion.
   // Ignore all other envelope fields, including cumulativeUsage and cost.
   // An unexpected extra event is diagnostic only, never a control failure.
@@ -120,6 +146,14 @@ void ConversationMetrics::finish( const QString &status )
     { QStringLiteral( "cost_status" ), QStringLiteral( "unpriced" ) },
     { QStringLiteral( "cost" ), QJsonValue( QJsonValue::Null ) }
   };
+  // Optional pi.appendUsage() accounting: the two fields are absent entirely
+  // when no such record was observed, so runs without one keep the exact
+  // legacy snapshot shape.
+  if ( m_extraReports > 0 )
+  {
+    m_snapshot.insert( QStringLiteral( "extra_usage_reports" ), static_cast<double>( m_extraReports ) );
+    m_snapshot.insert( QStringLiteral( "extra_tokens" ), m_extraTotals );
+  }
   TraceEvent event;
   event.run = run.toStdString();
   event.op = "agent.conversation";

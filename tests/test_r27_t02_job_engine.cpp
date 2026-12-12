@@ -3,7 +3,8 @@
 //   * shutdown() is deadline-bounded: a worker executing an operator that
 //     NEVER polls its cancel flag cannot hang shutdown; the stuck worker is
 //     abandoned (detached, immortal engine) and shutdown returns the stuck
-//     count. shutdownForTests() then recovers the engine for reuse.
+//     count. Cleanly exited workers are joined through TLS destruction.
+//     shutdownForTests() then recovers the engine for reuse.
 //   * optional per-job wall-clock budget (JobRequest::timeoutMs): the
 //     watchdog fires the cancellation path at the deadline; a cooperative
 //     operator unwinds to Cancelled.
@@ -21,6 +22,7 @@
 #include <cmath>
 #include <future>
 #include <functional>
+#include <memory>
 #include <string>
 #include <thread>
 
@@ -48,6 +50,48 @@ sicnu::operators::RSOperatorError cancelledError( const std::string &msg )
     return sicnu::operators::RSOperatorError(
         sicnu::operators::ErrorCode::Cancelled, msg );
 }
+
+struct TlsExitGate
+{
+    std::atomic<bool> entered{ false };
+    std::promise<void> release;
+    std::shared_future<void> released = release.get_future().share();
+};
+
+/// The probe owns its reference, so the gate outlives the wait its destructor
+/// blocks on, whatever else the thread's teardown does.
+struct TlsExitProbe
+{
+    std::shared_ptr<TlsExitGate> gate;
+    ~TlsExitProbe()
+    {
+        if ( gate )
+        {
+            gate->entered.store( true );
+            gate->released.wait();
+        }
+    }
+};
+
+thread_local TlsExitProbe tTlsExitProbe;
+
+/// Opens the gate on every exit path. A worker parked in its TLS destructor
+/// can never be joined, so an early return that forgot to release would hang
+/// the next shutdown() for good.
+struct TlsExitGateReleaser
+{
+    std::shared_ptr<TlsExitGate> gate;
+    bool opened = false;
+    void open()
+    {
+        if ( !opened )
+        {
+            opened = true;
+            gate->release.set_value();
+        }
+    }
+    ~TlsExitGateReleaser() { open(); }
+};
 } // namespace
 
 TEST_CASE( "#1767 abandoned worker cannot release a reused generation's running slot",
@@ -223,6 +267,56 @@ TEST_CASE( "#1803 RIO-10 late cancel after a returned result stays Succeeded",
     REQUIRE( lateNoted );
 
     eng.shutdownForTests();
+}
+
+TEST_CASE( "shutdown joins workers through TLS destruction",
+           "[job][r27t02][shutdown]" )
+{
+    JobEngine &eng = JobEngine::instance();
+    eng.shutdownForTests();
+    eng.setShutdownJoinTimeoutMs( 5000 );
+
+    auto gate = std::make_shared<TlsExitGate>();
+    TlsExitGateReleaser releaser{ gate, false };
+    JobRequest req;
+    req.algorithmId = "r27t02:tls-exit-gate";
+
+    const std::string id = eng.submit(
+        req,
+        [gate]( const JobRequest &, sicnu::operators::RSOperatorContext & ) -> Json::Value
+        {
+            tTlsExitProbe.gate = gate;
+            return Json::Value( 1 );
+        } );
+
+    REQUIRE_FALSE( id.empty() );
+    eng.waitUntilIdleForTests();
+    const auto snap = eng.snapshot( id );
+    REQUIRE( snap );
+    REQUIRE( snap->state == JobState::Succeeded );
+
+    auto shutdown = std::async( std::launch::async, [&eng] { return eng.shutdown(); } );
+
+    const bool tlsEntered = pollUntil( [&] { return gate->entered.load(); }, 5000 );
+    const bool returnedBeforeTlsRelease =
+        tlsEntered
+        && shutdown.wait_for( std::chrono::milliseconds( 100 ) )
+               == std::future_status::ready;
+
+    // Open before asserting so a failure cannot strand the worker.
+    releaser.open();
+
+    const bool finished = shutdown.wait_for( std::chrono::seconds( 5 ) )
+                          == std::future_status::ready;
+    REQUIRE( finished );
+    const std::size_t stuck = shutdown.get();
+
+    REQUIRE( tlsEntered );
+    REQUIRE_FALSE( returnedBeforeTlsRelease );
+    REQUIRE( stuck == 0 );
+
+    eng.shutdownForTests();
+    eng.setShutdownJoinTimeoutMs( 5000 );
 }
 
 TEST_CASE( "#1767 shutdown is bounded when a worker ignores cancellation; engine recovers",

@@ -31,10 +31,12 @@ class RsScanPool : public QObject
   public:
     static RsScanPool &instance();
 
-    /// Waits for in-flight scan runnables BEFORE the cancel state members are
-    /// destroyed. Members die in reverse declaration order, so without this
-    /// the mutex/sets would be gone while QThreadPool's own destructor is
-    /// still waiting for a worker that polls isStale() (#1474 review).
+    /// Destruction stops in-flight scans at their next isStale() checkpoint
+    /// and returns only once no worker polls the pool any more. It waits for
+    /// in-flight scan runnables BEFORE the cancel state members are destroyed:
+    /// members die in reverse declaration order, so without this the mutex/sets
+    /// would be gone while QThreadPool's own destructor is still waiting for a
+    /// worker that polls isStale() (#1474 review).
     ~RsScanPool() override;
 
     /// The bounded scan pool — never QThreadPool::globalInstance().
@@ -99,6 +101,9 @@ class RsScanPool : public QObject
     mutable std::mutex m_canceledMutex;
     std::unordered_set<quint64> m_canceled;
     std::unordered_map<const void *, quint64> m_ownerActiveGeneration;
+
+    // tests/test_scan_pool.cpp: an instance whose destruction a test can watch.
+    friend class TestRsScanPool;
 };
 
 } // namespace sicnu::app

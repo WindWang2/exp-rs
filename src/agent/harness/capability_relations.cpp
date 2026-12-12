@@ -1,5 +1,6 @@
 // src/agent/harness/capability_relations.cpp
 #include "capability_relations.h"
+#include "jsonio.h"
 
 #include "capability_catalog.h"
 #include "spatial_tools/spatial_tool.h"

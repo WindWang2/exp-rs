@@ -10,6 +10,8 @@ add_executable(sicnu_geo_rs_cli
     main_cli.cpp
     cli_commands.cpp
     cli_env_doctor.cpp
+    data_doctor_commands.cpp
+    data_doctor_commands.h
     cli_tool_commands.cpp
     cli_tool_commands.h
     cli_passport_commands.cpp

@@ -174,6 +174,8 @@ add_library(sicnu_agent SHARED
   mcp_resources.cpp
   mcp_resources.h
   # Outputs management track (GOAL 05 / WP-C): Dock outputs panel.
+  widgets/output_preview_widget.cpp
+  widgets/output_preview_widget.h
   widgets/results_panel_model.cpp
   widgets/results_panel_model.h
   widgets/results_panel_widget.cpp

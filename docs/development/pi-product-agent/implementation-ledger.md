@@ -4,6 +4,16 @@
 
 用户已授权按方案实施。按 P0 → P5 顺序推进，阶段通过后继续，不把仅能回答文本或独立 MCP 产物当作产品闭环完成。
 
+## 2026-12-08 基线 / 2026-12-09 实跑对照（`master@2ce21996`，SDK 1.7.0）
+
+Track `zcode/pi-p4-p5-execution-and-default-flip` 在当前 master 上复核 #2254 的四项未完成项，并实跑 Linux 宿主可执行的路径（03 `pi-sdk-1-8-integration` 未合入，按 1.7.0 执行）：
+
+- **P4 夹具（通过，2026-12-09）**：发现并修复 #2256（1.7.0 升级）与 #2254 验收夹具之间的版本漂移——夹具仍钉 1.5.2/旧 lock 名（`vendor/pi/runtime.lock.json` 已删）/Windows target，而产品 verify/handshake 已钉 1.7.0 与平台 target；红跑在 `piAcceptanceReadFile` 的 `REQUIRE(file.open)` 失败（测试二进制 exit 42），修复 10 处后 en/zh_CN 双绿。证据：`build-logs/pi-p4-real/report-{en,zh_CN}.json`（`status: passed`、SDK 1.7.0、`cost_status: unpriced`/`cost: null`、tokens 36、9 布尔 oracle + assetId）与 8 张离屏截图（`QWidget::grab()`）。
+- **P4 真实模型（not-executed）**：凭据/端点/模型/product-prefix/python-root 五前置全缺；`--real` 驱动 exit 3 写出 `not-executed` 报告，0 次真实调用（不伪造采样）。
+- **P5（运行 not-executed；本机 Linux 无 pwsh/MSVC）**：三 stage 以 Linux 形态备齐（Pi 1.7.0 / Node 24.22.3 / CPython 3.12.16，receipt 齐全；Python stage smoke 的 9 有效/4 变化/2 连通域 oracle 在本机首次实际通过）；探针 Windows 全链路仍不可执行（解释器缺失；非 Windows guard exit 3 设计不变）。Windows 形态 stage 与 ZIP/搬迁/冷启动/可见双语交付均未执行。
+- **默认后端（not-executed）**：矩阵「离线·搬迁」行未执行 → 默认保持 Native（`agent_copilot_dock_widget.cpp:245` 未改动）；`test_agent_backend_default` 2/2 通过（文档化默认 native + 显式 pi/native 双向可达）。
+- 范围外：`src/agent/CMakeLists.txt` 的 `CMAKE_CONFIGURE_DEPENDS` 残留旧 lock 路径（功能无损）；`cmake/SicnuTestEnv.cmake:159-165`（#730）钉 `SICNU_PYTHON_EXECUTABLE` 使打包 3.12 运行时无法经 ctest 验证（GUI 四组合在本机因此不可运行）。
+
 ## 2026-12-03 对照（`master@c728cf9a`）
 
 P4/P5 验收驱动与发布探针已在 track `zcode/pi-p4-p5-acceptance-default` 落地，验收矩阵四行中三行取得本地通过证据、一行如实 `not-executed`，默认后端因此保持 Native：
@@ -29,8 +39,8 @@ P0–P3 的实现与测试已合入。当前默认后端为 Native，Pi 可在�
 | P1 随包 Node/Pi、私有协议和 CMake | 已验证并合并 | 严格 receipt、离线准备、安装/搬迁、损坏负例、进程生命周期 |
 | P2 当前 Qt 宿主工具与对话接口 | 已验证并合并 | 同一 GUI Task Center/DataManager、审批与取消、无重复执行 |
 | P3 双语 Python NDVI 产品闭环 | 已合并，确定性验证通过；可见发布验收待 P4/P5 | 两语言真实 Python 像元、任务、资产、地图与退出保留 |
-| P4 真实模型、分阶段默认 | 夹具路径验收驱动已落地并通过（2026-12-03，双语，`rs:spectral_index` oracle + unpriced 指标）；完整云端 NDVI 仍待验（凭据环境未设置，not-executed） | 验证真实模型提出并执行工具调用，记录像元、资产血缘和资源与成本指标 |
-| P5 合并后 master Windows 发布 | 发布探针脚本已落地（2026-12-03）；当前版本可见双语交付待验（无 Windows 工具链宿主，not-executed）；默认后端保持 Native | 在无系统 Node/npm/Python 环境下，使用当前包完成可见任务与资产交付 |
+| P4 真实模型、分阶段默认 | 夹具路径在当前 master（SDK 1.7.0）修复 1.5.2→1.7.0 版本漂移后通过（2026-12-09，en/zh_CN 双绿，`rs:spectral_index` oracle + unpriced 指标）；完整云端 NDVI 仍待验（凭据环境未设置，not-executed） | 验证真实模型提出并执行工具调用，记录像元、资产血缘和资源与成本指标 |
+| P5 合并后 master Windows 发布 | 发布探针脚本已落地（2026-12-03）；当前 master 无 Windows 工具链宿主，探针运行 not-executed（2026-12-09）；三 stage Linux 形态与 Python stage 9/4 smoke 已取证；默认后端保持 Native | 在无系统 Node/npm/Python 环境下，使用当前包完成可见任务与资产交付 |
 
 ## 已固定的准备条件
 
@@ -258,3 +268,17 @@ Release 测试缓存原本关闭 `ENABLE_TESTS`，开启会改变共享 `qgsconf
 **威胁模型（review R2-2）**：运行期收据校验（`pi_process.cpp::verify()` 与 `main.mjs::loadInstallation()`）的边界是"安装树被部分破坏/替换"——同时改写收据与 payload 者等同于安装目录的所有者，属于 prepare/install 时的信任域；那里由 `prepare_pi_runtime.py` 的全量文件收据、`prepare_pi_product.py --verify-install` 与编译期 `SICNU_PI_RECIPE_DIGEST`（七个 recipe 文件）把关。verify→spawn 之间的 TOCTOU 同属该信任域，不扩大运行期校验面。
 
 本地验证：Node/SDK 套件 53/53（0 失败 0 跳过，含 relocated 安装入口真实工具循环）；打包测试 25/25；AuthContext red/green 如上；桥接在隔离 agent dir 下用 1.7.0 CLI 完成 e2e（`pi/test/r40_c_e2e_pi_1_7.test.mjs`，真实 `surface_mcp_host`，用户级 `~/.pi` 快照前后一致）与隔离测试（`r40_c_agent_dir_isolation.test.mjs`）。P4/P5（真实模型、可见 Windows 发布验收）仍按方案归属后续 track，不在本升级内声明。
+
+## SDK 1.7.0 → 1.8.0 升级（pi-sdk-1-8-integration，2026-12-09，基于 `origin/master@2ce21996d4`）
+
+按 1.7.0 节同一升级条款执行：锁、制品、补丁、验收一次到位，不自动升级。上游 1.8.0（2026-12-03）动机与差异（CHANGELOG 全文见 `.planning/pi-sdk-1-8-integration/BASELINE.md` §3）：`pi.appendUsage()` 新 API（运行外用量上报）；`SessionManager.open(path, sessionDir?)` 新签名且默认会话目录改为会话 cwd 的 per-cwd 树（`/new` `/fork` `/clone` 落点变化）；shell 访问器改名（`SHELL_COMMAND_ENV_VAR`）并默认关闭 shell；OpenRouter 图像迁至新 provider。供应链值：npm `dist.integrity sha512-0ZsEDc+/…`、上游 tag `v1.8.0 = 867444aa64f64a5dd69efe74a620530fa5fd37ea`、源归档 sha256 `56f1db29…`；Node 维持 24.22.3（engines 与 1.7.0 同为 `>=22.19.0`）。**AuthContext 补丁面在 1.8.0 的 source 与 dist 字节与 1.7.0 逐字节相同**（dist sha256 与 manifest before_sha256 一致）→ 补丁文件与其哈希零改动，`patches/manifest.json` 仅 upstream 块（版本/commit/tarball/integrity）更新；red/green 在 1.8.0 上重做：未补丁闭包诱饵环境授权 41 个 ambient 内置模型（红），补丁闭包 0 ambient（绿）。
+
+行为适配（决策与审查记录见 `.planning/pi-sdk-1-8-integration/`）：
+
+1. **三处破坏性变更对产品 wrapper 全部 no-op 并有断言**（`pi/product-runtime/test/breaking-changes-1-8.test.mjs`）：会话构造仅 `SessionManager.inMemory`（`SessionManager.open` 零调用 → BC2 不触及）；shell 三重禁用（`noTools:"all"` + `excludeTools` + loadout 硬断言，shell 环境变量访问器零引用 → BC1 不触及）；OpenRouter 零引用（BC3 不触及）。
+2. **`pi.appendUsage()` 以隔离接入而非信任接入**（D-009/D-014）：wrapper 装饰 `sessionManager.appendUsage`，记录以 usage 帧可选 `extraUsage` 字段透传（仅 5 键整数 usage；kind/provider/model/note 不出装配层）。extra 计入 metrics 独立字段 `extra_usage_reports`/`extra_tokens`，不并入既有 totals/reports——未使用时快照与 1.8.0 前逐字段一致；不可归因于活动 run 的记录丢弃、无效记录以 `INVALID_USAGE` 停 run；不计入 TOKEN 预算。传输层白名单 + 深度校验（extraUsage 必须恰为 `{usage:<5 键整数映射>}`），metrics 层双重防御。1.8.0 cache-warmer 有内部 `appendUsage` 调用（`kind="cache_warm"`），wrapper 以 `cacheWarming:"off"` 门控；即便开启，cache_warm 用量来自独立请求、归入 `extraUsage` 仍是正确分类而非双计（D-014）。
+3. **checkpoint 版本准入表两档移动**：`kPinnedPiVersion=1.8.0`（full）、`kLegacyPiVersion=1.7.0`（history-only），1.5.2 按表落入 unsupported；runtime 与 store 两处常量同步（store :45 注释自身契约）。
+4. **版本字面量全量同步**：`PI_VERSION`、`pi_process.cpp` 收据（:265）与握手（:557）、wrapper/checkpoint 协议 fixture、测试夹具（`test_pi_process.cpp` 7 处、`test_pi_conversation_runtime.cpp`、`test_conversation_checkpoint_store.cpp` 准入表、`test_r31_t02_gui.cpp` recipe 锁名+4 处——该守护测试原断言钉死已删除的 1.7.0 锁，不同步必红，D-015）。
+5. **桥接对齐**：`pi/` devDependency → 1.8.0；e2e 在隔离 `PI_CODING_AGENT_DIR`（HOME 重定向 + 用户级 `~/.pi` 零写入断言）下用真实 1.8.0 CLI 完成（`pi/test/r41_c_e2e_pi_1_8.test.mjs`、`r41_c_session_dir.test.mjs`，替代 1.7.0 时代的 r40——r40 保留为旧版回归记录，D-007）；`pi/README.md` 新增 `mcp.json` `$schema` 节（MCP `2026-07-28` revision）；研究记录 `docs/research/2026-12-08-pi-1-8-upstream.md`。
+
+本地验证：Node/SDK 套件 66/66（0 失败 0 跳过，文档定稿后复跑确认，含 appendUsage 隔离与 INVALID_USAGE 负例、真实 SDK relocated 工具循环）；打包测试 25/25；AuthContext red/green 如上；no_drift 4/4。C++ ctest、带真实 `surface_mcp_host` 的 r41 e2e 与 `npm test` 数值见 `.planning/pi-sdk-1-8-integration/EVIDENCE.md`（Phase 4/5）。P4/P5（真实模型、可见 Windows 发布验收）仍按方案归属后续 track，不在本升级内声明。

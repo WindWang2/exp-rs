@@ -1,5 +1,6 @@
 // src/processing/algorithms/sar/sar_texture.cpp
 #include "sar_texture.h"
+#include "../nodata_utils.h"
 
 #include "processing/algorithms/sar/sar_metadata.h"
 #include "processing/gdal/gdal_block_stream.h"
@@ -318,7 +319,7 @@ bool textureRaster( const GdalDatasetWrapper &src, int band,
       for ( int x = 0; x < tile.width; ++x )
       {
         const float v = pixels[( y + ci ) * bw + ( x + ci )];
-        if ( !std::isfinite( v ) || v == nodata )
+        if ( sicnu::rs::isNoDataValue( v, nodata ) )
           continue;
         bool allValid = true;
         for ( int j = -halo; j <= halo && allValid; ++j )
@@ -327,7 +328,7 @@ bool textureRaster( const GdalDatasetWrapper &src, int band,
           {
             const float wv = pixels[( y + ci + j ) * bw + ( x + ci + i2 )];
             window_[( j + halo ) * window + ( i2 + halo )] = wv;
-            if ( !std::isfinite( wv ) || wv == nodata )
+            if ( sicnu::rs::isNoDataValue( wv, nodata ) )
             {
               allValid = false;
               break;

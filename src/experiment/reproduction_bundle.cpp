@@ -15,6 +15,9 @@
 #include <QSet>
 #include <QTextStream>
 
+#include <cmath>
+#include <map>
+
 namespace sicnu::experiment
 {
 
@@ -74,6 +77,52 @@ void appendExportFailure( ReproductionBundleReport &report, const QString &messa
 {
     report.errors.append( message );
     report.warnings.append( message );
+}
+
+/// Stream-hash a local regular file in 1 MiB chunks (matching verifyBundleChecksums).
+QString hashFileSha256( const QString &path, QString *errorOut )
+{
+    QFile f( path );
+    if ( !f.open( QIODevice::ReadOnly ) )
+    {
+        if ( errorOut )
+            *errorOut = QStringLiteral( "cannot open payload %1: %2" ).arg( path, f.errorString() );
+        return {};
+    }
+    QCryptographicHash hash( QCryptographicHash::Sha256 );
+    constexpr qint64 kChunkSize = 1024 * 1024;
+    while ( !f.atEnd() )
+    {
+        const QByteArray chunk = f.read( kChunkSize );
+        if ( chunk.isEmpty() )
+            break;
+        hash.addData( chunk );
+    }
+    if ( f.error() != QFileDevice::NoError )
+    {
+        if ( errorOut )
+            *errorOut = QStringLiteral( "error reading payload %1: %2" ).arg( path, f.errorString() );
+        return {};
+    }
+    return QString::fromLatin1( hash.result().toHex() );
+}
+
+/// Flatten all numeric JSON leaves under @a obj into dot-separated keys.
+void collectNumericLeaves( const QJsonObject &obj, const QString &prefix,
+                           std::map<QString, double> &out )
+{
+    for ( auto it = obj.constBegin(); it != obj.constEnd(); ++it )
+    {
+        const QString key = prefix.isEmpty() ? it.key() : ( prefix + QLatin1Char( '.' ) + it.key() );
+        if ( it.value().isDouble() )
+        {
+            out[key] = it.value().toDouble();
+        }
+        else if ( it.value().isObject() )
+        {
+            collectNumericLeaves( it.value().toObject(), key, out );
+        }
+    }
 }
 
 } // namespace
@@ -254,6 +303,39 @@ QJsonObject ReproductionBundleReport::toJson() const
     json.insert( QStringLiteral( "bundle_path" ), bundlePath );
     json.insert( QStringLiteral( "file_count" ), fileCount );
     json.insert( QStringLiteral( "errors" ), QJsonArray::fromStringList( errors ) );
+    json.insert( QStringLiteral( "payload_file_count" ), payloadFileCount );
+    json.insert( QStringLiteral( "copied_bytes" ), copiedBytes );
+    json.insert( QStringLiteral( "degraded_to_reference" ), degradedToReference );
+    json.insert( QStringLiteral( "warnings" ), QJsonArray::fromStringList( warnings ) );
+    return json;
+}
+
+QJsonObject ReplayMetricDiff::toJson() const
+{
+    QJsonObject json;
+    json.insert( QStringLiteral( "key" ), key );
+    json.insert( QStringLiteral( "expected" ), expected );
+    json.insert( QStringLiteral( "actual" ), actual );
+    json.insert( QStringLiteral( "abs_diff" ), absDiff );
+    json.insert( QStringLiteral( "within_tolerance" ), withinTolerance );
+    return json;
+}
+
+QJsonObject ReplayComparisonReport::toJson() const
+{
+    QJsonObject json;
+    json.insert( QStringLiteral( "ok" ), ok );
+    json.insert( QStringLiteral( "bundle_path" ), bundlePath );
+    json.insert( QStringLiteral( "expected_run_id" ), expectedRunId );
+    json.insert( QStringLiteral( "actual_run_id" ), actualRunId );
+    json.insert( QStringLiteral( "tolerance" ), tolerance );
+    json.insert( QStringLiteral( "matched_count" ), matchedCount );
+    json.insert( QStringLiteral( "mismatched_count" ), mismatchedCount );
+    json.insert( QStringLiteral( "missing_keys" ), QJsonArray::fromStringList( missingKeys ) );
+    QJsonArray diffArray;
+    for ( const ReplayMetricDiff &d : diffs )
+        diffArray.append( d.toJson() );
+    json.insert( QStringLiteral( "diffs" ), diffArray );
     json.insert( QStringLiteral( "warnings" ), QJsonArray::fromStringList( warnings ) );
     return json;
 }
@@ -278,17 +360,6 @@ ReproductionBundleReport ReproductionBundleExporter::exportRun(
     const QString &runId, const ReproductionBundleOptions &options ) const
 {
     ReproductionBundleReport report;
-    if ( options.mode == ReproductionBundleOptions::Mode::Portable )
-    {
-        // Portable (capped payload copy into data/) is not implemented; a
-        // reference bundle stamped mode=portable would lie to the import side,
-        // which treats that manifest as a promise of bundled bytes. Refuse
-        // typed instead (#1450).
-        appendExportFailure(
-            report, QStringLiteral( "portable mode is not implemented; refusing to export a "
-                                    "reference bundle stamped portable" ) );
-        return report;
-    }
     const auto runRecord = m_experimentStore.runById( runId );
     if ( !runRecord )
     {
@@ -296,6 +367,14 @@ ReproductionBundleReport ReproductionBundleExporter::exportRun(
         return report;
     }
     const ExperimentRun &run = *runRecord;
+
+    ReproductionBundleOptions::Mode effectiveMode = options.mode;
+    if ( effectiveMode == ReproductionBundleOptions::Mode::Portable && options.portableMaxBytes < 0 )
+    {
+        appendExportFailure(
+            report, QStringLiteral( "portableMaxBytes (%1) must be non-negative" ).arg( options.portableMaxBytes ) );
+        return report;
+    }
 
     QDir dir( options.outputDir );
     if ( !dir.mkpath( QStringLiteral( "." ) ) )
@@ -450,6 +529,9 @@ ReproductionBundleReport ReproductionBundleExporter::exportRun(
     const auto metricRecord = m_experimentStore.metricRecordForRun( run.runId() );
     if ( metricRecord )
         metrics = metricRecord->toJson();
+    else if ( !run.metrics().isEmpty() )
+        metrics.insert( QStringLiteral( "metrics" ),
+                        RunEnvironment::redactSecretKeys( run.metrics() ) );
     if ( !writeJson( QStringLiteral( "metrics.json" ), metrics ) )
         return report;
 
@@ -479,26 +561,18 @@ ReproductionBundleReport ReproductionBundleExporter::exportRun(
         edges.append( item );
     }
     provenance.insert( QStringLiteral( "run_edges" ), edges );
-    // The graph assembly feeds can be knowingly incomplete (paged scan cap
-    // or a dataset-side read failure). Preserve those truth flags in the
-    // exported evidence instead of letting provenance.json look like a
-    // complete graph when it is only a prefix.
+    // Preserve truncation truth flags: otherwise provenance.json can look
+    // like a complete graph when it is only a prefix of the lineage feeds.
     const bool experimentSourceTruncated = graph.experimentSourceTruncated();
     const bool datasetSourceIncomplete = graph.datasetSourceIncomplete();
-    provenance.insert( QStringLiteral( "experiment_source_truncated" ),
-                       experimentSourceTruncated );
-    provenance.insert( QStringLiteral( "dataset_source_incomplete" ),
-                       datasetSourceIncomplete );
+    provenance.insert( QStringLiteral( "experiment_source_truncated" ), experimentSourceTruncated );
+    provenance.insert( QStringLiteral( "dataset_source_incomplete" ), datasetSourceIncomplete );
     if ( experimentSourceTruncated )
-    {
         report.warnings.append(
             QStringLiteral( "experiment lineage feed was truncated; provenance.json is a prefix" ) );
-    }
     if ( datasetSourceIncomplete )
-    {
         report.warnings.append(
             QStringLiteral( "dataset lineage feed is incomplete; provenance.json may omit ancestry" ) );
-    }
     if ( !writeJson( QStringLiteral( "provenance.json" ), provenance ) )
         return report;
 
@@ -509,12 +583,151 @@ ReproductionBundleReport ReproductionBundleExporter::exportRun(
     if ( !writeJson( QStringLiteral( "split.json" ), splitPin ) )
         return report;
 
+    // Portable mode: capped payload copy into data/<sha256>.<ext> (mirroring
+    // data/governance/repro_bundle.cpp's budget policy). Regular local files
+    // referenced by run.artifacts() and file-valued run.parameters() are
+    // stream-hashed, deduplicated by content digest, copied into data/, and
+    // covered by checksums.txt so ReproductionBundleImporter can relocate them
+    // safely on another machine.
+    QJsonArray portablePayloads;
+    if ( effectiveMode == ReproductionBundleOptions::Mode::Portable )
+    {
+        struct CandidatePayload
+        {
+            QString role;
+            QString path;
+        };
+        QVector<CandidatePayload> candidates;
+        QSet<QString> seenPaths;
+        auto addCandidate = [&]( const QString &role, const QString &rawPath ) {
+            if ( rawPath.isEmpty() )
+                return;
+            const QFileInfo fi( rawPath );
+            if ( !fi.exists() || !fi.isFile() || fi.isSymLink() )
+                return;
+            const QString canon = fi.canonicalFilePath();
+            if ( canon.isEmpty() || seenPaths.contains( canon ) )
+                return;
+            if ( options.payloadPathAllowed && !options.payloadPathAllowed( canon ) )
+            {
+                report.warnings.append(
+                    QStringLiteral( "portable payload outside allowed boundary skipped (%1)" )
+                        .arg( role ) );
+                return;
+            }
+            seenPaths.insert( canon );
+            candidates.append( { role, canon } );
+        };
+        for ( const ExperimentRun::Artifact &art : run.artifacts() )
+            addCandidate( QStringLiteral( "artifact:%1" ).arg( art.role.isEmpty() ? QStringLiteral( "primary" ) : art.role ),
+                          art.path );
+        const QJsonObject sanitizedParams = RunEnvironment::redactSecretKeys( run.parameters() );
+        for ( auto it = sanitizedParams.constBegin(); it != sanitizedParams.constEnd(); ++it )
+        {
+            if ( it.value().isString() )
+                addCandidate( QStringLiteral( "param:%1" ).arg( it.key() ), it.value().toString() );
+        }
+
+        QDir dataDir( dir.filePath( QStringLiteral( "data" ) ) );
+        const bool hadPreexistingDataDir = dataDir.exists();
+        QSet<QString> copiedRelPaths;
+        QStringList newlyCopiedRelPaths;
+        QStringList payloadChecksums;
+        qint64 copiedBytes = 0;
+        bool budgetExceeded = false;
+
+        for ( const CandidatePayload &cand : candidates )
+        {
+            const QFileInfo fi( cand.path );
+            const qint64 sz = fi.size();
+            if ( sz < 0 )
+                continue;
+            QString hashErr;
+            const QString digest = hashFileSha256( cand.path, &hashErr );
+            if ( digest.isEmpty() )
+            {
+                report.warnings.append( hashErr );
+                continue;
+            }
+            const QString suffix = fi.suffix();
+            const QString fileName =
+                QStringLiteral( "%1.%2" ).arg( digest, suffix.isEmpty() ? QStringLiteral( "bin" ) : suffix );
+            const QString relPath = QStringLiteral( "data/" ) + fileName;
+
+            if ( !copiedRelPaths.contains( relPath ) )
+            {
+                if ( copiedBytes + sz > options.portableMaxBytes )
+                {
+                    budgetExceeded = true;
+                    report.warnings.append(
+                        QStringLiteral( "portable payload budget exceeded (%1 + %2 > %3 bytes); "
+                                        "degrading bundle mode to reference" )
+                            .arg( copiedBytes )
+                            .arg( sz )
+                            .arg( options.portableMaxBytes ) );
+                    break;
+                }
+                if ( !dataDir.exists() && !dir.mkpath( QStringLiteral( "data" ) ) )
+                {
+                    report.warnings.append( QStringLiteral( "cannot create data/ directory in bundle" ) );
+                    budgetExceeded = true;
+                    break;
+                }
+                const QString dstPath = dir.filePath( relPath );
+                if ( QFile::exists( dstPath ) )
+                    QFile::remove( dstPath );
+                if ( !QFile::copy( cand.path, dstPath ) )
+                {
+                    report.warnings.append(
+                        QStringLiteral( "cannot copy portable payload %1 into bundle" ).arg( cand.path ) );
+                    continue;
+                }
+                copiedRelPaths.insert( relPath );
+                newlyCopiedRelPaths.append( relPath );
+                copiedBytes += sz;
+                payloadChecksums.append( digest + QStringLiteral( "  " ) + relPath );
+                ++report.payloadFileCount;
+                ++report.fileCount;
+            }
+
+            QJsonObject entry;
+            entry.insert( QStringLiteral( "role" ), cand.role );
+            entry.insert( QStringLiteral( "original_path" ), cand.path );
+            entry.insert( QStringLiteral( "bundle_path" ), relPath );
+            entry.insert( QStringLiteral( "sha256" ), digest );
+            entry.insert( QStringLiteral( "size_bytes" ), sz );
+            portablePayloads.append( entry );
+        }
+
+        if ( budgetExceeded )
+        {
+            // Remove only the payload files copied during this export; never
+            // recursively delete a pre-existing data/ directory.
+            for ( const QString &rel : newlyCopiedRelPaths )
+                QFile::remove( dir.filePath( rel ) );
+            if ( !hadPreexistingDataDir && dataDir.exists() )
+                dir.rmdir( QStringLiteral( "data" ) );
+            report.fileCount -= report.payloadFileCount;
+            report.payloadFileCount = 0;
+            report.copiedBytes = 0;
+            report.degradedToReference = true;
+            portablePayloads = QJsonArray();
+            effectiveMode = ReproductionBundleOptions::Mode::Reference;
+        }
+        else
+        {
+            report.copiedBytes = copiedBytes;
+            checksums.append( payloadChecksums );
+        }
+    }
+
     // README + checksums + manifest last (checksums cover everything else).
     const QString readme = QStringLiteral(
         "# Reproduction Bundle\n\n"
         "This bundle pins one experiment run: dataset version, split, canonical\n"
         "parameters, seed, model digest, allowlisted environment and metrics.\n"
         "Validate with `sicnu_geo_rs_cli reproduce validate --bundle <dir>`.\n"
+        "Compare a replayed run with `sicnu_geo_rs_cli reproduce compare --bundle <dir> --run <id>`.\n"
         "checksums.txt lists the SHA-256 of every file in this directory.\n" );
     if ( !writeFileWithChecksum( dir.filePath( QStringLiteral( "README.md" ) ),
                                  readme.toUtf8(), &error, &checksums, QStringLiteral( "README.md" ) ) )
@@ -528,13 +741,19 @@ ReproductionBundleReport ReproductionBundleExporter::exportRun(
     manifest.insert( QStringLiteral( "schema_version" ),
                      QString::fromLatin1( kReproductionBundleSchemaVersion ) );
     manifest.insert( QStringLiteral( "run_id" ), run.runId() );
-    manifest.insert( QStringLiteral( "mode" ), options.mode == ReproductionBundleOptions::Mode::Portable
+    manifest.insert( QStringLiteral( "mode" ), effectiveMode == ReproductionBundleOptions::Mode::Portable
                                                     ? QStringLiteral( "portable" )
                                                     : QStringLiteral( "reference" ) );
     // file_count is the total number of files materialized in the bundle
-    // directory. At this point report.fileCount excludes the two members
-    // written below: manifest.json itself and checksums.txt.
+    // directory. At this point report.fileCount excludes manifest.json and
+    // checksums.txt, which are written below.
     manifest.insert( QStringLiteral( "file_count" ), report.fileCount + 2 );
+    if ( effectiveMode == ReproductionBundleOptions::Mode::Portable )
+    {
+        manifest.insert( QStringLiteral( "portable_max_bytes" ), options.portableMaxBytes );
+        manifest.insert( QStringLiteral( "portable_bytes_copied" ), report.copiedBytes );
+        manifest.insert( QStringLiteral( "portable_payloads" ), portablePayloads );
+    }
     if ( !writeJson( QStringLiteral( "manifest.json" ), manifest ) )
         return report;
 
@@ -564,9 +783,8 @@ ReproductionBundleReport ReproductionBundleExporter::exportRun(
     }
     ++report.fileCount;
 
-    // Reaching this point means the integrity root was published after every
-    // member: the export succeeded even when warnings disclose lawful evidence
-    // degradation. Hard failures never reach here and are separated in errors.
+    // Reaching this point means the integrity root was published. Lawful
+    // evidence degradation is disclosed in warnings; hard failures use errors.
     report.ok = report.errors.isEmpty();
     return report;
 }
@@ -761,11 +979,6 @@ ReproductionValidation ReproductionBundleExporter::validateBundle(
             loadBundleJson( bundleDir, QStringLiteral( "environment.json" ), &envOk );
         if ( runRecord && envOk )
         {
-            // environment.json was written from the REDACTED snapshot at the
-            // export boundary. Compare like with like: evaluating the
-            // unredacted in-store object here makes a correctly redacted
-            // bundle look different from its own record whenever a legacy or
-            // hand-assembled run still carries a filtered variable.
             const RunEnvironment recordedRedacted = runRecord->environment().redacted();
             environmentIdentical =
                 environmentJson == recordedRedacted.toJson() &&
@@ -791,6 +1004,100 @@ ReproductionValidation ReproductionBundleExporter::validateBundle(
     else
         validation.level = dataset::ReproductionLevel::BestEffort;
     return validation;
+}
+
+ReplayComparisonReport ReproductionBundleExporter::compareBundleWithRun(
+    const QString &bundleDir, const QString &actualRunId, double tolerance ) const
+{
+    ReplayComparisonReport report;
+    report.bundlePath = QDir( bundleDir ).absolutePath();
+    report.actualRunId = actualRunId;
+    report.tolerance = tolerance;
+
+    if ( !std::isfinite( tolerance ) || tolerance < 0.0 )
+    {
+        report.warnings.append( QStringLiteral( "tolerance must be finite and non-negative" ) );
+        return report;
+    }
+
+    // 0. Integrity first: refuse tampered bundles before reading metrics.json.
+    QStringList checksumReasons;
+    if ( !verifyBundleChecksums( bundleDir, &checksumReasons ) )
+    {
+        report.warnings.append( checksumReasons );
+        return report;
+    }
+
+    bool ok = false;
+    const QJsonObject manifest =
+        loadBundleJson( bundleDir, QStringLiteral( "manifest.json" ), &ok );
+    if ( ok )
+        report.expectedRunId = manifest.value( QStringLiteral( "run_id" ) ).toString();
+
+    const QJsonObject bundleMetricsDoc =
+        loadBundleJson( bundleDir, QStringLiteral( "metrics.json" ), &ok );
+    if ( !ok )
+    {
+        report.warnings.append( QStringLiteral( "metrics.json missing in bundle" ) );
+        return report;
+    }
+
+    const auto actualRun = m_experimentStore.runById( actualRunId );
+    if ( !actualRun )
+    {
+        report.warnings.append( QStringLiteral( "actual run %1 not found in store" ).arg( actualRunId ) );
+        return report;
+    }
+
+    QJsonObject expectedSource = bundleMetricsDoc.contains( QStringLiteral( "metrics" ) )
+                                     ? bundleMetricsDoc.value( QStringLiteral( "metrics" ) ).toObject()
+                                     : bundleMetricsDoc;
+    QJsonObject actualSource;
+    const auto actualMetricRec = m_experimentStore.metricRecordForRun( actualRunId );
+    if ( actualMetricRec )
+        actualSource = actualMetricRec->metrics;
+    else
+        actualSource = actualRun->metrics();
+
+    std::map<QString, double> expectedLeaves;
+    std::map<QString, double> actualLeaves;
+    collectNumericLeaves( expectedSource, QString(), expectedLeaves );
+    collectNumericLeaves( actualSource, QString(), actualLeaves );
+
+    if ( expectedLeaves.empty() )
+    {
+        report.warnings.append( QStringLiteral( "bundle metrics.json contains no numeric metrics to compare" ) );
+        return report;
+    }
+
+    for ( const auto &[key, expVal] : expectedLeaves )
+    {
+        const auto it = actualLeaves.find( key );
+        if ( it == actualLeaves.end() )
+        {
+            report.missingKeys.append( key );
+            continue;
+        }
+        const double actVal = it->second;
+        const bool finiteBoth = std::isfinite( expVal ) && std::isfinite( actVal );
+        const double diff = finiteBoth ? std::fabs( actVal - expVal )
+                                       : std::numeric_limits<double>::infinity();
+        const bool within = finiteBoth && diff <= tolerance;
+        ReplayMetricDiff item;
+        item.key = key;
+        item.expected = expVal;
+        item.actual = actVal;
+        item.absDiff = diff;
+        item.withinTolerance = within;
+        report.diffs.append( item );
+        if ( within )
+            ++report.matchedCount;
+        else
+            ++report.mismatchedCount;
+    }
+
+    report.ok = report.warnings.isEmpty() && report.missingKeys.isEmpty() && report.mismatchedCount == 0;
+    return report;
 }
 
 } // namespace sicnu::experiment

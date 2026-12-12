@@ -7,6 +7,7 @@
 #include <qgsproject.h>
 
 #include <QPainter>
+#include <QPalette>
 #include <QPen>
 #include <QBrush>
 #include <QFont>
@@ -41,6 +42,8 @@ HistogramWidget::HistogramWidget( QWidget *parent )
     setMinimumSize( 340, 240 );
     setSizePolicy( QSizePolicy::Expanding, QSizePolicy::Expanding );
     setMouseTracking( true );
+    // #2308: without this, the widget's QSS background is never painted.
+    setAttribute( Qt::WA_StyledBackground, true );
 
     connect( QgsProject::instance(), &QgsProject::layerRemoved,
              this, [this]( const QString &layerId ) {
@@ -551,7 +554,7 @@ void HistogramWidget::paintEvent( QPaintEvent * )
         : activeBandData().valid;
     if ( !hasDisplayableData )
     {
-        painter.setPen( QColor( 160, 160, 160 ) );
+        painter.setPen( palette().color( QPalette::Text ) );
         painter.setFont( QFont( "sans-serif", 11 ) );
         painter.drawText( rect(), Qt::AlignCenter,
                           m_rasterLayer ? tr( "No histogram data available" ) : tr( "No raster layer selected" ) );
@@ -566,7 +569,7 @@ void HistogramWidget::paintEvent( QPaintEvent * )
     }
 
     // Title & Real Data Bounds Indicator
-    painter.setPen( QColor( 220, 220, 220 ) );
+    painter.setPen( palette().color( QPalette::Text ) );
     painter.setFont( QFont( "sans-serif", 10, QFont::Bold ) );
     QString title = ( m_channelMode == ChannelMode::MasterRGB ) ? tr( "RGB Combined Histogram" ) : tr( "Band %1 Histogram" ).arg( m_band );
     if ( m_rasterLayer )

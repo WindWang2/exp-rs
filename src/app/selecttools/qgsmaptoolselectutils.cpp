@@ -779,8 +779,9 @@ void QgsMapToolSelectUtils::QgsMapToolSelectMenuActions::chooseAllCandidateFeatu
     mAllFeatureIds = mFutureWatcher->result();
   }
 
-  if ( !mAllFeatureIds.empty() )
-    mVectorLayer->selectByIds( mAllFeatureIds, mBehavior );
+  if ( mAllFeatureIds.empty() || !mVectorLayer )
+    return;
+  mVectorLayer->selectByIds( mAllFeatureIds, mBehavior );
 }
 
 void QgsMapToolSelectUtils::QgsMapToolSelectMenuActions::highlightAllFeatures()
@@ -862,6 +863,10 @@ QgsFeatureIds QgsMapToolSelectUtils::QgsMapToolSelectMenuActions::filterIds( con
 void QgsMapToolSelectUtils::QgsMapToolSelectMenuActions::onLayerDestroyed()
 {
   mVectorLayer = nullptr;
+  // #2285: the menu can outlive the search job. The job pointer is empty
+  // when the layer goes away before startFeatureSearch().
+  if ( mJobData )
+    mJobData->isCanceled = true;
   if ( mJobData )
     mJobData->isCanceled = true;
   if ( mActionChooseAll )

@@ -81,6 +81,13 @@ the isolation probe results (`path_isolated`, `system_node_found`,
 pwsh scripts/pi_p5_release_probe.ps1 -Language en -OutDir build-logs/pi-p5-<sha> -TestBuildDir build-dev [-SkipBuild]
 ```
 
+Host requirement, confirmed by re-review on 2026-12-09: the probe needs a
+Windows host with pwsh >= 7.4 and the MSVC toolchain. On a Linux host the
+interpreter is absent (probe not executed at all) and the non-Windows guard
+would exit 3 with `executed: false`. The three preparation inputs can be
+staged in their platform-native form on Linux (the locks carry both
+node/CPython archives), but the Windows package path remains Windows-only.
+
 Requires pwsh >= 7.4 (`Start-Process -Environment`). Exit codes: `0` all four
 acceptance rows passed, `2` an acceptance item failed (the report is still
 complete), `1` probe infrastructure error, `3` the host cannot run the probe

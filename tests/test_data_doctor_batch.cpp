@@ -5,16 +5,24 @@
   * sicnu::geo::runBatch — ordered, sequential, read-only batch diagnosis with
     per-file budget and whole-batch cancellation
   * sicnu::geo::batchReportToJson — aggregate wire document
+  * sicnu::geo::runBatchConcurrent — phase-2 WP A: same per-item semantics,
+    bounded concurrency (<= 2 in production), results in input order
+  * sicnu::geo::renderDoctorReportJson / renderDoctorReportHtml — the
+    sicnu.doctor-report/1 export documents (HTML finding text escaped)
+  * sicnu::geo::appendDoctorAuditRecord — JSON-lines repair audit trail
  ***************************************************************************/
 
 #include "geospatial/doctor/data_doctor.h"
+#include "geospatial/doctor/data_doctor_audit.h"
 #include "geospatial/doctor/data_doctor_batch.h"
+#include "geospatial/doctor/data_doctor_report_render.h"
 #include "geospatial/raster/raster_writer.h"
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -169,4 +177,223 @@ TEST_CASE( "runBatch over an empty list yields an empty aggregate", "[doctor][ba
   const Json::Value json = sicnu::geo::batchReportToJson( items );
   CHECK( json["items"].size() == 0 );
   CHECK( json["counts"]["total"].asInt() == 0 );
+}
+
+// ── phase-2 WP A: bounded concurrency (GOAL: 并发 ≤ 2) ─────────────────────
+
+TEST_CASE( "runBatchConcurrent completes every input in input order with bounded workers",
+           "[doctor][batch][concurrent]" )
+{
+  const std::string dir = scratch( "concurrent_ordered" );
+  const std::string good = makeGoodTif( dir );
+  const std::string garbage = makeGarbageTif( dir );
+  const std::string missing = ( fs::path( dir ) / "absent.tif" ).string();
+
+  const std::vector<sicnu::geo::DoctorBatchItem> items =
+    sicnu::geo::runBatchConcurrent( { good, garbage, missing }, {}, {}, 2 );
+
+  REQUIRE( items.size() == 3 );
+  CHECK( items[0].path == good );
+  CHECK( items[1].path == garbage );
+  CHECK( items[2].path == missing );
+  // Per-item semantics identical to the sequential kernel: a bad file is a
+  // report, never an error, and one bad input never blocks the others.
+  CHECK( items[0].state == "completed" );
+  CHECK( items[0].report.readable );
+  CHECK( items[1].state == "completed" );
+  CHECK_FALSE( items[1].report.readable );
+  CHECK( items[2].state == "completed" );
+  CHECK_FALSE( items[2].report.readable );
+  bool missingHasExistence = false;
+  for ( Json::ArrayIndex i = 0; i < items[2].report.findings.size(); ++i )
+    if ( items[2].report.findings[i]["check"].asString() == "existence" )
+      missingHasExistence = true;
+  CHECK( missingHasExistence );
+}
+
+TEST_CASE( "runBatchConcurrent matches runBatch item-for-item on shared inputs",
+           "[doctor][batch][concurrent]" )
+{
+  const std::string dir = scratch( "concurrent_parity" );
+  const std::string good = makeGoodTif( dir );
+  const std::string garbage = makeGarbageTif( dir );
+
+  const std::vector<sicnu::geo::DoctorBatchItem> sequential =
+    sicnu::geo::runBatch( { good, garbage } );
+  const std::vector<sicnu::geo::DoctorBatchItem> concurrent =
+    sicnu::geo::runBatchConcurrent( { good, garbage }, {}, {}, 2 );
+
+  REQUIRE( sequential.size() == concurrent.size() );
+  for ( std::size_t i = 0; i < sequential.size(); ++i )
+  {
+    CHECK( concurrent[i].path == sequential[i].path );
+    CHECK( concurrent[i].state == sequential[i].state );
+    CHECK( concurrent[i].report.readable == sequential[i].report.readable );
+    CHECK( concurrent[i].report.errorCount == sequential[i].report.errorCount );
+    CHECK( concurrent[i].report.warningCount == sequential[i].report.warningCount );
+    CHECK( concurrent[i].report.findings.size() == sequential[i].report.findings.size() );
+  }
+}
+
+TEST_CASE( "runBatchConcurrent honours path-aware cancellation for not-yet-started files",
+           "[doctor][batch][concurrent][cancel]" )
+{
+  const std::string dir = scratch( "concurrent_cancel" );
+  const std::string good = makeGoodTif( dir );
+  const std::string missing = ( fs::path( dir ) / "absent.tif" ).string();
+
+  const std::vector<sicnu::geo::DoctorBatchItem> items =
+    sicnu::geo::runBatchConcurrent(
+      { good, missing }, {}, []( const std::string &path ) {
+        return path.find( "absent" ) != std::string::npos;
+      }, 2 );
+
+  REQUIRE( items.size() == 2 );
+  CHECK( items[0].state == "completed" );
+  CHECK( items[1].state == "cancelled" );
+  CHECK_FALSE( items[1].detail.empty() );
+  CHECK( items[1].report.findings.size() == 0 ); // never opened
+}
+
+TEST_CASE( "runBatchConcurrent keeps the zero-budget timeout state at phase boundaries",
+           "[doctor][batch][concurrent][timeout]" )
+{
+  const std::string dir = scratch( "concurrent_timeout" );
+  const std::string good = makeGoodTif( dir );
+
+  sicnu::geo::DoctorBatchOptions options;
+  options.perFileTimeoutSeconds = 0;
+  const std::vector<sicnu::geo::DoctorBatchItem> items =
+    sicnu::geo::runBatchConcurrent( { good }, options, {}, 2 );
+
+  REQUIRE( items.size() == 1 );
+  CHECK( items[0].state == "timeout" );
+  CHECK_FALSE( items[0].detail.empty() );
+  CHECK( items[0].report.findings.isArray() );
+}
+
+// ── phase-2 WP A: report export (sicnu.doctor-report/1) ────────────────────
+
+TEST_CASE( "renderDoctorReportJson emits the sicnu.doctor-report/1 document",
+           "[doctor][report][json]" )
+{
+  const std::string dir = scratch( "report_json" );
+  const std::string good = makeGoodTif( dir );
+  const std::string garbage = makeGarbageTif( dir );
+
+  const std::vector<sicnu::geo::DoctorBatchItem> items =
+    sicnu::geo::runBatch( { good, garbage } );
+  const Json::Value doc = sicnu::geo::renderDoctorReportJson( items );
+
+  CHECK( doc["kind"].asString() == "sicnu.doctor-report" );
+  CHECK( doc["schema"].asString() == "sicnu.doctor-report/1" );
+  CHECK( doc["generatedAt"].asInt64() > 1700000000000ll ); // epoch milliseconds
+
+  CHECK( doc["inputs"].isArray() );
+  REQUIRE( doc["inputs"].size() == 2 );
+  CHECK( doc["inputs"][0]["path"].asString() == good );
+  CHECK( doc["inputs"][0]["state"].asString() == "completed" );
+  CHECK( doc["inputs"][1]["readable"].asBool() == false );
+
+  CHECK( doc["findings"].isArray() );
+  CHECK( doc["findings"].size() > 0 );
+  // Every flattened finding names its owning input and carries the four-tuple.
+  for ( Json::ArrayIndex i = 0; i < doc["findings"].size(); ++i )
+  {
+    const Json::Value &finding = doc["findings"][i];
+    CHECK( finding.isMember( "path" ) );
+    CHECK( finding.isMember( "check" ) );
+    CHECK( finding.isMember( "severity" ) );
+    CHECK( finding.isMember( "message" ) );
+  }
+
+  CHECK( doc["summary"]["total"].asInt() == 2 );
+  CHECK( doc["summary"]["completed"].asInt() == 2 );
+  CHECK( doc["summary"]["cancelled"].asInt() == 0 );
+  CHECK( doc["summary"]["timeout"].asInt() == 0 );
+  CHECK( doc["summary"]["errors"].asInt() >= 1 ); // garbage + …
+  CHECK( doc["summary"]["warnings"].asInt() >= 0 );
+}
+
+TEST_CASE( "renderDoctorReportHtml escapes finding text", "[doctor][report][html][security]" )
+{
+  // The renderer's inputs are plain structs, so the injection sample is
+  // crafted directly — the contract under test is "dynamic text never
+  // reaches the document unescaped", whatever produced it.
+  sicnu::geo::DoctorBatchItem item;
+  item.path = "/tmp/<script>evil.tif</script>";
+  item.state = "completed";
+  item.report.path = item.path;
+  item.report.kind = "raster";
+  item.report.findings = Json::Value( Json::arrayValue );
+  Json::Value injected;
+  injected["check"] = "readability</td></tr><tr>";
+  injected["severity"] = "error";
+  injected["message"] = "<img src=x onerror=alert(1)> broken \"dataset\" & <a href='#'>link</a>";
+  item.report.findings.append( injected );
+
+  const std::string html = sicnu::geo::renderDoctorReportHtml( { item } );
+
+  CHECK( html.find( "<!DOCTYPE html>" ) == 0 );
+  // Nothing dynamic survives unescaped: the raw markup payloads must not
+  // appear anywhere in the document. (Escaped text may legitimately still
+  // mention e.g. "onerror" — the property is that it is inert text, so the
+  // assertions target the raw element/attribute forms.)
+  CHECK( html.find( "<script>evil" ) == std::string::npos );
+  CHECK( html.find( "<img" ) == std::string::npos );
+  CHECK( html.find( "<a href=" ) == std::string::npos );
+  CHECK( html.find( "</td></tr><tr>" ) == std::string::npos ); // check-field injection too
+  CHECK( html.find( "&lt;img src=x" ) != std::string::npos );
+  CHECK( html.find( "&quot;dataset&quot;" ) != std::string::npos );
+  CHECK( html.find( "&amp;" ) != std::string::npos );
+  CHECK( html.find( "&lt;script&gt;evil" ) != std::string::npos );
+  CHECK( html.find( "onerror=alert(1)&gt;" ) != std::string::npos ); // escaped, inert
+}
+
+// ── phase-2 WP A: repair-action audit trail ────────────────────────────────
+
+TEST_CASE( "appendDoctorAuditRecord writes one JSON line per repair action",
+           "[doctor][audit]" )
+{
+  const std::string dir = scratch( "audit" );
+  const std::string auditPath = ( fs::path( dir ) / "doctor-audit.jsonl" ).string();
+
+  sicnu::geo::DoctorAuditRecord first;
+  first.operatorId = "io:build_overviews";
+  first.path = "/tmp/big.tif";
+  first.source = "data_doctor_dialog";
+  first.submittedAtEpochMs = 1765267200000ll;
+  CHECK( sicnu::geo::appendDoctorAuditRecord( auditPath, first ) );
+
+  sicnu::geo::DoctorAuditRecord second;
+  second.operatorId = "io:declare_crs";
+  second.path = "/tmp/raw.tif";
+  second.source = "data_doctor_dialog";
+  CHECK( sicnu::geo::appendDoctorAuditRecord( auditPath, second ) ); // timestamp defaulted
+
+  std::ifstream in( auditPath );
+  REQUIRE( in.is_open() );
+  std::string line;
+  std::vector<Json::Value> records;
+  while ( std::getline( in, line ) )
+  {
+    if ( line.empty() )
+      continue;
+    Json::Value parsed;
+    Json::CharReaderBuilder builder;
+    std::string errors;
+    std::istringstream stream( line );
+    REQUIRE( Json::parseFromStream( builder, stream, &parsed, &errors ) );
+    records.push_back( parsed );
+  }
+  REQUIRE( records.size() == 2 );
+
+  CHECK( records[0]["kind"].asString() == "doctor_audit" );
+  CHECK( records[0]["schema"].asString() == "sicnu.doctor-audit/1" );
+  CHECK( records[0]["operator"].asString() == "io:build_overviews" );
+  CHECK( records[0]["path"].asString() == "/tmp/big.tif" );
+  CHECK( records[0]["source"].asString() == "data_doctor_dialog" );
+  CHECK( records[0]["submittedAt"].asInt64() == 1765267200000ll );
+  CHECK( records[1]["operator"].asString() == "io:declare_crs" );
+  CHECK( records[1]["submittedAt"].asInt64() > 1700000000000ll ); // defaulted to now
 }

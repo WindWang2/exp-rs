@@ -83,7 +83,7 @@ QgsRubberBand *QgsMapToolEdit::createRubberBand( Qgis::GeometryType geometryType
   return rb;
 }
 
-QgsVectorLayer *QgsMapToolEdit::currentVectorLayer()
+QgsVectorLayer *QgsMapToolEdit::currentVectorLayer() const
 {
   return mCanvas ? qobject_cast<QgsVectorLayer *>( mCanvas->currentLayer() ) : nullptr;
 }

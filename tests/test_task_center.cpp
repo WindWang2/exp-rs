@@ -8,6 +8,7 @@
 #include "jobs/job_types.h"
 #include "workflow/workflow_definition.h"
 #include "support/bounded_wait.h"
+#include "support/exit_drain.h"
 #include "support/task_center_lifecycle.h"
 
 #include <QObject>
@@ -157,7 +158,9 @@ TEST_CASE("TaskCenter - Executes an Algorithm Task through JobEngine", "[process
 
     REQUIRE(taskId > 0);
     engine.waitUntilIdleForTests();
-    waitForTerminalStatus( sicnu::TaskCenter::instance(), taskId );
+    REQUIRE(sicnu_test::waitUntil(
+        [&] { return sicnu::TaskCenter::instance().getTaskInfo(taskId).status != sicnu::TaskStatus::Running; },
+        500, [] { return "task leaves Running after its executor threw"; } ));
     REQUIRE(sicnu::TaskCenter::instance().getTaskInfo(taskId).status == sicnu::TaskStatus::Failed);
 }
 
@@ -226,17 +229,14 @@ TEST_CASE("TaskCenter - forwards operator log lines incrementally (delta notify)
     const long taskId = sicnu::TaskCenter::instance().submitJob(request);
     REQUIRE(taskId > 0);
 
-    bool streamedBeforeTerminal = false;
-    for (int attempt = 0; attempt < 5000; ++attempt) {
-        const auto info = sicnu::TaskCenter::instance().getTaskInfo(taskId);
-        if (info.logBuffer.join('\n').contains(QStringLiteral("delta line one"))) {
-            streamedBeforeTerminal = true;
-            break;
-        }
-        if (sicnu::isTerminalStatus(info.status))
-            break; // terminal flushed the lines instead: broken streaming
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
-    }
+    const bool streamedBeforeTerminal = sicnu_test::waitUntil(
+        [&] {
+            return sicnu::TaskCenter::instance().getTaskInfo(taskId)
+                .logBuffer.join('\n')
+                .contains( QStringLiteral( "delta line one" ) );
+        },
+        10000,
+        [] { return "log line 'delta line one' streamed before terminal status"; } );
     REQUIRE(streamedBeforeTerminal);
 
     lineOneSignaler.fire();
@@ -304,8 +304,12 @@ TEST_CASE("TaskCenter - clearCompletedTasks also prunes the JobEngine records", 
     REQUIRE(taskB > 0);
 
     engine.waitUntilIdleForTests();
-    waitForTerminalStatus( center, taskA );
-    waitForTerminalStatus( center, taskB );
+    REQUIRE(sicnu_test::waitUntil(
+        [&] {
+            return center.getTaskInfo(taskA).status != sicnu::TaskStatus::Running
+                   && center.getTaskInfo(taskB).status != sicnu::TaskStatus::Running;
+        },
+        500, [] { return "both sibling tasks leave Running"; } ));
     REQUIRE(center.getTaskInfo(taskA).status == sicnu::TaskStatus::Completed);
     REQUIRE(center.getTaskInfo(taskB).status == sicnu::TaskStatus::Completed);
 
@@ -347,14 +351,14 @@ TEST_CASE("TaskCenter - clearCompletedTasks also prunes the JobEngine records", 
     // The TaskCenter listener runs on the transitioning thread slightly AFTER
     // the engine goes idle; poll the actual invariant instead of assuming a
     // fixed delay (flaky-test remediation, Verification 7.0).
-    bool settleOk = false;
-    for (int attempt = 0; attempt < 2000 && !settleOk; ++attempt) {
-        settleOk = center.allTasks().size() == tasksAfterClear &&
-                   engine.snapshot(directId2).has_value();
-        if (!settleOk)
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    }
-    REQUIRE(settleOk);
+    bool settleOk [[maybe_unused]] = false; // kept as the settle-oracle comment anchor
+
+    REQUIRE(sicnu_test::waitUntil(
+        [&] {
+            return center.allTasks().size() == tasksAfterClear
+                   && engine.snapshot(directId2).has_value();
+        },
+        5000, [] { return "cleared task set settles with the direct job still snapshotted"; } ));
     REQUIRE(engine.snapshot(directId2).has_value());
     REQUIRE(center.allTasks().size() == tasksAfterClear);
 
@@ -435,12 +439,12 @@ TEST_CASE("TaskCenter - Cancels the underlying submitted job", "[processing][tas
     engine.waitUntilIdleForTests();
 
     sicnu::AlgorithmTaskInfo info;
-    for (int attempt = 0; attempt < 20; ++attempt) {
-        info = sicnu::TaskCenter::instance().getTaskInfo(taskId);
-        if (info.status == sicnu::TaskStatus::Canceled)
-            break;
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    }
+    REQUIRE(sicnu_test::waitUntil(
+        [&] {
+            info = sicnu::TaskCenter::instance().getTaskInfo(taskId);
+            return info.status == sicnu::TaskStatus::Canceled;
+        },
+        500, [] { return "task reaches Canceled after cancel + idle drain"; } ));
     REQUIRE(info.status == sicnu::TaskStatus::Canceled);
     REQUIRE_FALSE(info.jobId.empty());
     const auto job = engine.snapshot(info.jobId);
@@ -469,9 +473,9 @@ TEST_CASE("TaskCenter - Running cancellation waits for the worker terminal state
             return Json::Value(Json::objectValue);
         });
 
-    for (int attempt = 0; attempt < 100 && !started.load(); ++attempt)
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    REQUIRE(started.load());
+    REQUIRE(sicnu_test::waitUntil(
+        [&started] { return started.load(); },
+        500, [] { return "cancel-lifecycle worker started"; } ));
     REQUIRE(sicnu::TaskCenter::instance().cancelTask(taskId));
     // Cancel-requested dispatched work is explicitly Cancelling (not silently
     // Running) until the worker's terminal record arrives.
@@ -480,11 +484,9 @@ TEST_CASE("TaskCenter - Running cancellation waits for the worker terminal state
     releaseGate.open();
     CHECK(!releaseGate.timedOut());
     engine.waitUntilIdleForTests();
-    for (int attempt = 0; attempt < 200
-                      && sicnu::TaskCenter::instance().getTaskInfo(taskId).status == sicnu::TaskStatus::Cancelling;
-         ++attempt) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    }
+    REQUIRE(sicnu_test::waitUntil(
+        [&] { return sicnu::TaskCenter::instance().getTaskInfo(taskId).status != sicnu::TaskStatus::Cancelling; },
+        1500, [] { return "task leaves Cancelling once the terminal record lands"; } ));
     REQUIRE(sicnu::TaskCenter::instance().getTaskInfo(taskId).status == sicnu::TaskStatus::Canceled);
 }
 
@@ -824,10 +826,9 @@ TEST_CASE( "TaskCenter - priority-aware scheduler preempts lower priority queued
     long blockerId = center.enqueueTask( QStringLiteral( "priority:blocker" ), {}, false, sicnu::TaskPriority::Normal, {}, true );
     REQUIRE( blockerId > 0 );
 
-    for ( int i = 0; i < 200; ++i ) {
-        if ( firstRunning.load() ) break;
-        std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
-    }
+    REQUIRE(sicnu_test::waitUntil(
+        [&firstRunning] { return firstRunning.load(); },
+        1500, [] { return "priority blocker task starts running"; } ));
     REQUIRE( firstRunning.load() );
 
     // Enqueue Low priority task first, then High priority task
@@ -923,13 +924,12 @@ TEST_CASE( "TaskCenter - RSS watermark holds queued tasks then releases on compl
                                    sicnu::TaskPriority::Normal, {}, true );
     long id2 = center.enqueueTask( QStringLiteral( "mem_inproc:task" ), {}, false,
                                    sicnu::TaskPriority::Normal, {}, true );
-    for ( int attempt = 0; attempt < 200; ++attempt )
-    {
-        if ( center.getTaskInfo( id1 ).status == sicnu::TaskStatus::Running
-             && center.getTaskInfo( id2 ).status == sicnu::TaskStatus::Running )
-            break;
-        std::this_thread::sleep_for( std::chrono::milliseconds( 5 ) );
-    }
+    REQUIRE(sicnu_test::waitUntil(
+        [&] {
+            return center.getTaskInfo( id1 ).status == sicnu::TaskStatus::Running
+                   && center.getTaskInfo( id2 ).status == sicnu::TaskStatus::Running;
+        },
+        1500, [] { return "both watermarked tasks reach Running"; } ));
     REQUIRE( center.getTaskInfo( id1 ).status == sicnu::TaskStatus::Running );
     REQUIRE( center.getTaskInfo( id2 ).status == sicnu::TaskStatus::Running );
 
@@ -1568,11 +1568,9 @@ TEST_CASE("TaskCenter - retryTask of a cascade-canceled pipeline step is not str
         const long retriedDown = center.getPipelineInfo(pipeId).stepToTaskId.value("down");
         REQUIRE(retriedDown > 0);
         REQUIRE(retriedDown != downTask);
-        for (int attempt = 0; attempt < 600; ++attempt) {
-            if (sicnu::isTerminalStatus(center.getTaskInfo(retriedDown).status))
-                break;
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        }
+        REQUIRE(sicnu_test::waitUntil(
+            [&] { return sicnu::isTerminalStatus(center.getTaskInfo(retriedDown).status); },
+            10000, [] { return "retried downstream step reaches a terminal status"; } ));
         REQUIRE(center.getTaskInfo(retriedDown).status == sicnu::TaskStatus::Completed);
     }
 
@@ -1580,12 +1578,12 @@ TEST_CASE("TaskCenter - retryTask of a cascade-canceled pipeline step is not str
     // step never ran); retrying the root remaps the step and the pipeline
     // rolls up to completed.
     REQUIRE(center.retryTask(upTask));
-    for (int attempt = 0; attempt < 600; ++attempt) {
-        pipe = center.getPipelineInfo(pipeId);
-        if (pipe.isCompleted || pipe.isFailed)
-            break;
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
+    REQUIRE(sicnu_test::waitUntil(
+        [&] {
+            pipe = center.getPipelineInfo(pipeId);
+            return pipe.isCompleted || pipe.isFailed;
+        },
+        10000, [] { return "retried pipeline reaches a terminal rollup"; } ));
     REQUIRE(pipe.isCompleted);
     REQUIRE_FALSE(pipe.isFailed);
 }
@@ -1759,4 +1757,30 @@ TEST_CASE( "TaskCenter - cancel in the launch submit window settles the pipeline
     engine.waitUntilIdleForTests();
     engine.clearExecutors();
 }
+
+#if SICNU_TEST_EXIT_DRAIN
+// support/exit_drain.h reaches the center through a weak reference, so a
+// test binary without this library resolves it to null instead of failing
+// to link. In this binary it must not: the reference finds the function, and
+// the function the center. The case constructs the center itself, because
+// CI runs one case per process.
+TEST_CASE( "TaskCenter - the exit drain finds a constructed center",
+           "[processing][task_center][exit_drain]" )
+{
+    sicnu::TaskCenter &center = sicnu::TaskCenter::instance();
+
+    sicnu::test::exitdrain::Result result = sicnu::test::exitdrain::drain();
+    CHECK( result.taskCenterLinked );
+    CHECK( result.taskCenterShutdown );
+
+    // The center is shut down now and still there: a second drain, as from
+    // exit() after a case that already shut it down, changes nothing.
+    result = sicnu::test::exitdrain::drain();
+    CHECK( result.taskCenterLinked );
+    CHECK( result.taskCenterShutdown );
+
+    // Usable again for whatever this process runs after the case.
+    center.shutdownForTests();
+}
+#endif
 

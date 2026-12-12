@@ -204,7 +204,19 @@ SuitabilityCriterion assessModelCompatibility( const ResolvedRequirements &req,
                 criterion.evidence.insert( QStringLiteral( "gsd_in_model_range_count" ), inRange );
                 criterion.evidence.insert( QStringLiteral( "gsd_out_of_model_range_count" ),
                                            outOfRange );
-                partialGsd = inRange > 0 && outOfRange > 0;
+                // #2300: every scene outside the model interval used to fall
+                // through to Suitable. Zero overlap is a miss, not a pass.
+                if ( inRange == 0 && outOfRange > 0 )
+                {
+                    unsuitable = true;
+                    SuitabilityGap gap = makeGap(
+                        criterion.id, QStringLiteral( "model.gsd_no_overlap" ),
+                        QStringLiteral( "No scene GSD falls inside the model's resolution interval." ) );
+                    gap.evidence.insert( QStringLiteral( "gsd_in_model_range_count" ), inRange );
+                    criterion.gaps.append( gap );
+                }
+                else
+                    partialGsd = inRange > 0 && outOfRange > 0;
             }
         }
     }

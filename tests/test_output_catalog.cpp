@@ -5,6 +5,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "framework/output_catalog.h"
+#include "platform/portable.h"
 #include "processing/framework/output_export.h"
 
 #include <chrono>
@@ -519,6 +520,68 @@ TEST_CASE( "verifyExportedTree refuses manifest file names that escape the tree"
 
   const std::string mismatch = sicnu::outputs::verifyExportedTree( ( exported / "manifest.json" ).string() );
   REQUIRE( mismatch.find( "unsafe manifest file name" ) != std::string::npos );
+
+  std::filesystem::remove_all( dir );
+}
+
+// R2-03 contract lock: the export seam converts every std::string path
+// through sicnu::portable::pathFromUtf8, so a non-ASCII destination and
+// source name land at the requested location instead of an ACP-mangled
+// sibling (discriminating on Windows/MSVC; byte-identical on POSIX).
+TEST_CASE( "output_export round-trips non-ASCII destination and source names",
+           "[outputs][export][utf8]" )
+{
+  const auto dir = makeTempDir( "export-utf8" );
+  const auto sourceDir = dir / "src";
+  writeFile( sourceDir / "影像_α.tif", "NONASCII-content" );
+
+  sicnu::outputs::OutputRecord a = makeRecord( "task-1", "alpha", 1000 );
+  a.path = sicnu::portable::pathToUtf8( sourceDir / "影像_α.tif" );
+
+  const auto dest = dir / "导出目标";
+  const auto result =
+      sicnu::outputs::exportOutputsToDirectory( { a }, sicnu::portable::pathToUtf8( dest ), {} );
+
+  REQUIRE( result.status == sicnu::outputs::ExportStatus::Success );
+  REQUIRE( result.copied == 1 );
+  // The payload landed at the requested destination, not a re-encoded one.
+  REQUIRE( std::filesystem::exists( dest / "影像_α.tif" ) );
+  REQUIRE( readFile( dest / "影像_α.tif" ) == "NONASCII-content" );
+  // The manifest names the destination (UTF-8 bytes) and points at itself.
+  const std::string manifest = readFile( dest / "manifest.json" );
+  REQUIRE( manifest.find( "destination" ) != std::string::npos );
+  REQUIRE( sicnu::portable::pathFromUtf8( result.manifestPath ) == dest / "manifest.json" );
+
+  std::filesystem::remove_all( dir );
+}
+
+// R2-13 contract lock: a symlink planted at the staging-root level cannot
+// capture the export. A planted symlink at the unpredictable ".exp-rs-export-*"
+// leaf cannot be targeted deterministically, so this case proves the next
+// best invariant: creation of the staging leaf never follows a symlink when
+// one occupies the target name — creation is retried under a fresh suffix
+// (observed here via a successful export beside a symlink bait at the root).
+TEST_CASE( "output_export staging survives a symlink bait beside the destination",
+           "[outputs][export][symlink]" )
+{
+  const auto dir = makeTempDir( "export-staging-bait" );
+  const auto sourceDir = dir / "src";
+  writeFile( sourceDir / "a.tif", "BAIT-SURVIVOR" );
+  sicnu::outputs::OutputRecord a = makeRecord( "task-1", "bait", 1000 );
+  a.path = ( sourceDir / "a.tif" ).string();
+
+  // Dangling symlink bait sitting where staging leaves get created.
+  const auto dest = dir / "out";
+  std::filesystem::create_directory( dest.parent_path() );
+  std::filesystem::create_directory_symlink(
+      dir / "nowhere", dest.parent_path() / ".exp-rs-export-bait" );
+
+  const auto result = sicnu::outputs::exportOutputsToDirectory( { a }, dest.string(), {} );
+  REQUIRE( result.status == sicnu::outputs::ExportStatus::Success );
+  REQUIRE( result.copied == 1 );
+  REQUIRE( std::filesystem::exists( dest / "a.tif" ) );
+  // The bait never materialized into the published tree.
+  REQUIRE_FALSE( std::filesystem::exists( dest / "nowhere" ) );
 
   std::filesystem::remove_all( dir );
 }

@@ -17,8 +17,11 @@
 
 #include <json/json.h>
 
+#include <mutex>
 #include <optional>
+#include <set>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace sicnu::outputs
@@ -106,5 +109,145 @@ OutputResourceRead readOutputResource( const std::vector<sicnu::outputs::OutputR
 /// MIME type wire name for an output record (raster → image/tiff; GeoJSON →
 /// application/geo+json; json/report/text → text/plain …). Exposed for tests.
 std::string outputResourceMimeType( const sicnu::outputs::OutputRecord &record );
+
+// ── Outputs management phase-2 (WP A): resource subscription + push ──────
+//
+// MCP resources/subscribe / resources/unsubscribe over the exp-rs://outputs
+// space, plus the notification projection. The table and projector here are
+// Qt-free and deterministic (the caller owns the clock), so tests drive the
+// merge window with synthetic timestamps; src/agent/mcp_server.cpp adapts
+// them to JSON-RPC and wires the DataManager lifecycle signals.
+//
+// Subscription targets (DECISIONS D-P1-4):
+//   exp-rs://outputs/{executionId}/{assetId}   one artifact
+//   exp-rs://outputs/{executionId}             every artifact of one run —
+//       the pre-commit subscription form: a client watching a running task
+//       subscribes before the asset ids exist and learns of new files
+//       through the notifications. The virtual `recent` collection is NOT
+//       subscribable (per-run watch is the intended granularity).
+
+/// One outputs lifecycle event projected into a notification. `kind` is one
+/// of "created" | "updated" | "discarded" | "archived" (archived has no
+/// production trigger yet — DECISIONS D-P1-2).
+struct OutputResourceEvent
+{
+    std::string uri;
+    std::string kind;
+    std::string executionId;
+    std::string assetId;
+};
+
+/// Per-session subscription cap (GOAL autonomy default 2: breach answers
+/// -32602 "too many subscriptions").
+inline constexpr int kMaxSubscriptionsPerSession = 64;
+
+/// Parsed subscription target: a concrete asset URI or the execution-level
+/// collection URI of one run.
+struct OutputSubscriptionTarget
+{
+    bool valid = false;
+    /// True for the execution-level form (assetId empty).
+    bool executionLevel = false;
+    std::string executionId;
+    std::string assetId;
+    /// Canonical URI as subscribed.
+    std::string uri;
+    std::string error; ///< set when !valid
+};
+
+/// Parses a subscription target URI. Strict: only the two in-scope forms
+/// above; `recent` and anything foreign is invalid with a typed reason.
+OutputSubscriptionTarget parseOutputSubscriptionTarget( const std::string &uri );
+
+/// True when a subscription URI matches an event: exact URI equality, or the
+/// subscription is execution-level and the event belongs to that execution.
+bool outputSubscriptionMatches( const std::string &subscribedUri, const OutputResourceEvent &event );
+
+/// Session-keyed subscription table. Mutex-guarded: the DataManager wiring
+/// may deliver lifecycle signals on the receiving thread while protocol
+/// handlers run on the main loop (review rule: governance state locks
+/// cross-thread access). Duplicate subscribe is idempotent.
+class OutputSubscriptionTable
+{
+  public:
+    /// Subscribes `session` to `uri`. Returns false only when the session
+    /// already holds kMaxSubscriptionsPerSession subscriptions (the caller
+    /// refuses with -32602 "too many subscriptions").
+    bool subscribe( const std::string &session, const std::string &uri );
+
+    /// Removes one subscription. Returns false when it did not exist.
+    bool unsubscribe( const std::string &session, const std::string &uri );
+
+    /// Drops every subscription of `session` (connection teardown).
+    void dropSession( const std::string &session );
+
+    /// True when any session holds a subscription matching `event` (exact
+    /// URI or execution-level match).
+    bool hasSubscriberForEvent( const OutputResourceEvent &event ) const;
+
+    /// Number of subscriptions held by `session`.
+    int subscriptionCount( const std::string &session ) const;
+
+    /// Total subscription count (diagnostics/tests).
+    size_t size() const;
+
+  private:
+    mutable std::mutex m_mutex;
+    std::unordered_map<std::string, std::set<std::string>> m_bySession;
+    std::unordered_map<std::string, std::set<std::string>> m_byUri;
+};
+
+/// One projected outbound notification.
+struct OutputResourceNotification
+{
+    /// "notifications/resources/updated" or
+    /// "notifications/resources/list_changed".
+    std::string method;
+    Json::Value params = Json::Value( Json::objectValue );
+};
+
+/// Coalescing window for notifications/resources/list_changed (GOAL autonomy
+/// default 4: multiple events of one execution fold into one notification).
+inline constexpr int kOutputListChangedMergeMs = 250;
+
+/// Projects outputs lifecycle events into MCP resource notifications for the
+/// subscribed set. `notifications/resources/updated` goes out immediately for
+/// a matching event (payload {uri, kind, executionId, assetId} — GOAL
+/// autonomy default 1); `notifications/resources/list_changed` is COALESCED
+/// inside a 250 ms window anchored at the first pending event (GOAL autonomy
+/// default 4): events arriving inside the window fold into the one pending
+/// notification, which flushDue() emits once the anchor passed the window.
+/// The clock is caller-owned so tests are deterministic.
+class OutputNotificationProjector
+{
+  public:
+    explicit OutputNotificationProjector( const OutputSubscriptionTable &table,
+                                          long long mergeWindowMs = kOutputListChangedMergeMs );
+
+    /// Projects one event. Returns the immediate notifications: one `updated`
+    /// when any subscription matches (the stdio transport has one channel;
+    /// multi-session transports fan out per session above this seam), and
+    /// starts the list_changed window when one is not already pending.
+    std::vector<OutputResourceNotification> project( const OutputResourceEvent &event, long long nowMs );
+
+    /// Emits the coalesced list_changed once its window elapsed. Empty when
+    /// nothing is pending or the window is still open.
+    std::vector<OutputResourceNotification> flushDue( long long nowMs );
+
+    /// True while a list_changed waits inside its window.
+    bool pendingListChanged() const;
+
+    /// Milliseconds until the pending list_changed is due (≤ 0 = due now;
+    /// -1 = nothing pending). The server's timer uses it to re-arm itself:
+    /// Qt coarse timers may wake up slightly early, so a flush that lands
+    /// before the deadline must reschedule instead of dropping the event.
+    long long pendingListChangedDueInMs( long long nowMs ) const;
+
+  private:
+    const OutputSubscriptionTable &m_table;
+    long long m_mergeWindowMs = 250;
+    /// Epoch-ms deadline of the pending list_changed; -1 = none pending.
+    long long m_listChangedDeadlineMs = -1;
+};
 
 } // namespace sicnu::agent

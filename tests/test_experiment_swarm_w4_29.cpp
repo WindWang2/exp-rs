@@ -559,13 +559,22 @@ TEST_CASE( "bundle export separates degradation warnings from hard errors [R1-ex
     const QJsonObject provenance = readJsonFile( QDir( report.bundlePath ).filePath( QStringLiteral( "provenance.json" ) ) );
     CHECK( provenance.value( QStringLiteral( "dataset_source_incomplete" ) ).toBool() );
 
+    // Portable mode is implemented now (capped payload copy into data/), so
+    // the historical typed refusal is gone: exporting this payload-less run in
+    // portable mode succeeds without hard errors.
     ReproductionBundleOptions portable;
     portable.outputDir = fixture.dir.filePath( QStringLiteral( "portable-bundle" ) );
     portable.mode = ReproductionBundleOptions::Mode::Portable;
-    const auto refusal = ReproductionBundleExporter( fixture.store, datasets ).exportRun( run.runId(), portable );
-    REQUIRE_FALSE( refusal.ok );
-    CHECK_FALSE( refusal.errors.isEmpty() );
-    CHECK( refusal.warnings.size() == refusal.errors.size() );
+    const auto portableReport = ReproductionBundleExporter( fixture.store, datasets ).exportRun( run.runId(), portable );
+    CHECK( portableReport.errors.isEmpty() );
+    CHECK( portableReport.ok );
+
+    // The hard-error channel itself is pinned through a missing run: a typed
+    // failure must land in errors AND in the warnings superset, nothing else.
+    const auto missing = ReproductionBundleExporter( fixture.store, datasets ).exportRun( QStringLiteral( "run-does-not-exist" ), portable );
+    REQUIRE_FALSE( missing.ok );
+    CHECK_FALSE( missing.errors.isEmpty() );
+    CHECK( missing.warnings.size() == missing.errors.size() );
 }
 
 TEST_CASE( "stale reconciliation reports unknown checkpoint states without writing [F-S-experiment-08-01]",

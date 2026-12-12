@@ -1,5 +1,6 @@
 // src/agent/harness/harness_actions.cpp
 #include "harness_actions.h"
+#include "jsonio.h"
 
 #include <json/json.h>
 
@@ -164,12 +165,8 @@ Json::Value resolvedSuggestedAction( const std::string &key, Json::Value argumen
   if ( doc["arguments"].empty() && !it->defaultArgumentsJson.empty() )
   {
     Json::Value defaults;
-    Json::CharReaderBuilder builder;
     std::string errors;
-    std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
-    if ( reader->parse( it->defaultArgumentsJson.data(),
-                        it->defaultArgumentsJson.data() + it->defaultArgumentsJson.size(),
-                        &defaults, &errors ) &&
+    if ( sicnu::jsonio::parseBounded( it->defaultArgumentsJson, defaults, &errors ) &&
          defaults.isObject() )
       doc["arguments"] = defaults;
   }

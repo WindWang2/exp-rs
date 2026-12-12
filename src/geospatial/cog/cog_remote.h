@@ -5,7 +5,9 @@
   Contract:
   * the ONLY network stack is GDAL's CPL/VSI layer: the reachability probe
     goes through probe_remote (typed bounds), the structural validation
-    opens the URL through /vsicurl/ so every read is a range request —
+    opens through safeRemoteRasterPath / the guarded range cache when the
+    process policy is engaged (raw /vsicurl/ only as a documented fallback
+    when policy+cache are absent, still under validateCog's private gate) —
     this entry never streams URLs itself and never installs caches
   * states are the badge taxonomy the UI renders, decided honestly:
       pass           — reachable, range-capable, structurally a COG
@@ -35,7 +37,11 @@ struct CogRemoteOptions
     int timeoutSeconds = 20;        ///< GOAL cap: one asset ≤ 20 s of probing
     int connectTimeoutSeconds = 5;
     int maxRetries = 1;
-    bool blockPrivateNetworks = false; ///< loopback fixtures default-off
+    /// When false (default), validateCogRemote still honors the process-wide
+    /// private-network policy (`offline::blockPrivateNetworks()`). Set true to
+    /// force the gate on even when the process policy is off. Loopback test
+    /// fixtures keep the process policy off and set SICNU_COG_ALLOW_PRIVATE=1.
+    bool blockPrivateNetworks = false;
 
     /// Cooperative cancel polled at the entry's phase boundaries (entry,
     /// post-probe, pre-structural). It cannot interrupt GDAL mid-read —

@@ -1,5 +1,6 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <cstdlib>
 
 #include "operators/runtime/model_runtime.h"
 
@@ -136,6 +137,12 @@ float inferScalar( const ModelRuntimePtr &session, float value )
 
 } // namespace
 
+
+namespace {
+struct HttpAllowPrivateEnv {
+  HttpAllowPrivateEnv() { setenv("SICNU_HTTP_ALLOW_PRIVATE", "1", 1); }
+} gHttpAllowPrivateEnv;
+}
 TEST_CASE( "R31-T01 WP15: directed unload understands package and load identities",
            "[r31][t01][model_identity][release]" )
 {

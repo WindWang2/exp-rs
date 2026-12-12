@@ -121,7 +121,8 @@ LabSessionState LabSessionState::fromJson( const Json::Value &doc )
   }
 
   if ( doc.isMember( "step_index" ) ) {
-    if ( !doc["step_index"].isInt() && !doc["step_index"].isUInt() ) {
+    // #2278: isUInt() is true above INT_MAX, and asInt() then throws.
+    if ( !doc["step_index"].isInt() ) {
       s.issuesZh.push_back( "step_index" + std::string( kTypeMismatchSuffix ) );
       return s;
     }

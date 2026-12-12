@@ -23,6 +23,7 @@ email                : jpalmer at linz dot govt dot nz
 #include <atomic>
 #include <QFutureWatcher>
 #include <QList>
+#include <QPointer>
 #include <QPoint>
 #include <QRect>
 
@@ -151,7 +152,7 @@ namespace QgsMapToolSelectUtils
 
     private:
       QgsMapCanvas *mCanvas = nullptr;
-      QgsVectorLayer *mVectorLayer = nullptr;
+      QPointer<QgsVectorLayer> mVectorLayer;
       Qgis::SelectBehavior mBehavior = Qgis::SelectBehavior::SetSelection;
       QgsGeometry mSelectGeometry;
       QAction *mActionChooseAll = nullptr;

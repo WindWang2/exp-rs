@@ -44,12 +44,18 @@ set(SICNU_GEOSPATIAL_SOURCES
     products/sensor_profile.cpp
     products/cn_product_metadata.cpp
     products/cn_product_adapters.cpp
+    cog/cog_batch.cpp
+    cog/cog_batch.h
     cog/cog_remote.cpp
     cog/cog_remote.h
     doctor/data_doctor.cpp
+    doctor/data_doctor_audit.cpp
+    doctor/data_doctor_audit.h
     doctor/data_doctor_batch.cpp
     doctor/data_doctor_batch.h
     doctor/data_doctor_internal.h
+    doctor/data_doctor_report_render.cpp
+    doctor/data_doctor_report_render.h
     doctor/env_doctor.cpp
     doctor/env_doctor.h
     multidim/multidim_view.cpp

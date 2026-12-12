@@ -2,6 +2,7 @@
 #include "agent/harness/curriculum_catalog.h"
 
 #include "agent/harness/curriculum_progress.h"
+#include "agent/harness/jsonio.h"
 
 #include "platform/portable.h"
 
@@ -103,29 +104,20 @@ Json::Value parseJsonFile( const std::filesystem::path &path, std::string *error
         if ( error ) *error = "cannot open " + path.string();
         return {};
     }
-    std::error_code sizeError;
-    const std::uintmax_t size = std::filesystem::file_size( path, sizeError );
-    if ( !sizeError && size > 4 * 1024 * 1024 )
+    constexpr std::size_t kMaxBytes = 4 * 1024 * 1024;
+    std::string bytes;
+    bytes.resize( kMaxBytes + 1 );
+    in.read( bytes.data(), static_cast<std::streamsize>( bytes.size() ) );
+    const std::streamsize got = in.gcount();
+    if ( got < 0 || static_cast<std::size_t>( got ) > kMaxBytes )
     {
-        if ( error ) *error = "JSON parse input exceeds the 4 MiB bound";
+        if ( error ) *error = "curriculum document exceeds the 4 MiB bound";
         return {};
     }
-    Json::CharReaderBuilder builder;
-    builder["collectComments"] = false;
-    builder["stackLimit"] = 128;
+    bytes.resize( static_cast<std::size_t>( got ) );
     Json::Value root;
     std::string errs;
-    bool ok = false;
-    try
-    {
-        ok = static_cast<bool>( Json::parseFromStream( builder, in, &root, &errs ) );
-    }
-    catch ( const std::exception &ex )
-    {
-        errs = std::string( "JSON parse exception: " ) + ex.what();
-        ok = false;
-    }
-    if ( !ok )
+    if ( !sicnu::jsonio::parseBounded( bytes, root, &errs, 128, kMaxBytes ) )
     {
         if ( error ) *error = errs;
         return {};

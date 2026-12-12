@@ -33,6 +33,13 @@ void disengageProcessPrivateNetworkBlocking();
 /// True while engaged (same as offline::blockPrivateNetworks()).
 bool processPrivateNetworkBlockingEngaged();
 
+/// When the process private-network policy is engaged, ensure the guarded
+/// range cache is installed (same lazy install PolicyHandler uses on the
+/// first /vsicurl/ open). Call before safeRemoteRasterPath so first-party
+/// openers do not see a transient CacheUnavailable under an engaged policy.
+/// No-op when the policy is off or the cache is already installed.
+void ensureGuardedRangeCacheInstalled();
+
 } // namespace sicnu::geo::network_policy
 
 #endif

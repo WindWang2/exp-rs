@@ -382,6 +382,10 @@ CommitResult OutputCommitter::commitImpl( const AlgorithmOutputRequest &request 
   if ( request.autoLoad )
     emit displayRequested( registered.assetId );
 
+  // Phase-2 (WP B): index-invalidation hook (success path only — carries no
+  // transaction weight; a slot that ignores it loses index freshness only).
+  emit outputCommitted( request.derivation.taskReference, registered.assetId.toString() );
+
   return CommitResult::success( registered.assetId, warnings );
 }
 
@@ -571,6 +575,11 @@ CommitResult OutputCommitter::reconcilePublishedImpl( const AlgorithmOutputReque
 
   if ( request.autoLoad )
     emit displayRequested( registered.assetId );
+
+  // Phase-2 (WP B): reconcile registered/refreshed the record — invalidate
+  // the index bucket like a commit does (the untouched/provenance-only
+  // repairs above keep the record facts, so they return before this hook).
+  emit outputCommitted( request.derivation.taskReference, registered.assetId.toString() );
 
   return CommitResult::success( registered.assetId, warnings );
 }

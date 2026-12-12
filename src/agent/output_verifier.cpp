@@ -441,7 +441,9 @@ class ParamReader
         *found = present;
       if ( !present )
         return 0.0;
-      if ( !params[key].isConvertibleTo( Json::realValue ) )
+      // #2281: isConvertibleTo(real) is true for some values whose asDouble()
+      // still throws. Accept only real numeric kinds.
+      if ( !params[key].isDouble() && !params[key].isInt() && !params[key].isUInt() )
       {
         mErrors << QStringLiteral( "%1.%2 must be a number" ).arg( mId, key );
         return 0.0;
@@ -456,7 +458,9 @@ class ParamReader
         *found = present;
       if ( !present )
         return 0;
-      if ( !params[key].isConvertibleTo( Json::intValue ) )
+      // isInt() is false when the value does not fit in int, so asInt()
+      // cannot throw LogicError here.
+      if ( !params[key].isInt() )
       {
         mErrors << QStringLiteral( "%1.%2 must be an integer" ).arg( mId, key );
         return 0;
@@ -494,7 +498,7 @@ class ParamReader
       std::vector<int> out;
       for ( const auto &item : params[key] )
       {
-        if ( !item.isConvertibleTo( Json::intValue ) )
+        if ( !item.isInt() )
         {
           mErrors << QStringLiteral( "%1.%2 entries must be integers" ).arg( mId, key );
           return {};

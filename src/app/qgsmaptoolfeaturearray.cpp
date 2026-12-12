@@ -53,7 +53,9 @@ void QgsMapToolFeatureArray::activate()
     mFeatureCount = value;
     updateRubberband();
   } );
-  connect( mUserInputWidget.get(), &QgsFeatureArrayUserWidget::featureSpacingChanged, this, [this]( int value ) { mFeatureSpacing = value; } );
+  // #2298: the signal is double. An int parameter truncates 0.5 to 0 and
+  // the array tool then builds no features.
+  connect( mUserInputWidget.get(), &QgsFeatureArrayUserWidget::featureSpacingChanged, this, [this]( double value ) { mFeatureSpacing = value; } );
 
   setMode( QgsMapToolFeatureArray::settingsMode->value() );
   setFeatureCount( QgsMapToolFeatureArray::settingsFeatureCount->value() );

@@ -608,13 +608,32 @@ void TaskCenter::cancelAllForShutdown()
         cancelTask( id, TaskCancelReason::Shutdown );
 }
 
+namespace
+{
+  // The live Task Center, published by its constructor and withdrawn by its
+  // destructor, so that shutdownTaskCenterIfConstructed() never constructs
+  // the center just to shut it down.
+  std::atomic<TaskCenter *> g_liveTaskCenter { nullptr };
+}
+
 TaskCenter::~TaskCenter()
 {
+    // Withdrawn first: the hook must not find a center that is going away.
+    (void)g_liveTaskCenter.exchange( nullptr );
     shutdown();
     // Process teardown: the provider lambda calls into ExecutionResultCache
     // (a separate TU's singleton whose destruction order is unspecified) —
     // stop GC sweeps from reaching it once TaskCenter is gone.
     sicnu::workflow::ArtifactGC::installProtectedArtifactProvider( {} );
+}
+
+bool shutdownTaskCenterIfConstructed()
+{
+    TaskCenter *center = g_liveTaskCenter.load( std::memory_order_acquire );
+    if ( center == nullptr )
+        return false;
+    center->shutdown();
+    return true;
 }
 
 void TaskCenter::shutdownForTests()
@@ -707,6 +726,8 @@ TaskCenter::TaskCenter()
         };
         sicnu::data::setExecutionIdentityResolver( remoteResolver );
     }
+    // Published once fully built.
+    g_liveTaskCenter.store( this, std::memory_order_release );
 }
 
 ProviderResourceProfile TaskCenter::resolveResourceProfile( const QString &algorithmId ) const

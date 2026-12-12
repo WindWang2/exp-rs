@@ -39,7 +39,7 @@ ConversationCheckpointBinding binding()
 
 QByteArray checkpoint( const ConversationCheckpointBinding &ids, const QString &checkpointId = QStringLiteral( "checkpoint-1" ),
                        const QString &runId = QStringLiteral( "run-1" ), const QString &answer = QStringLiteral( "Earlier approved work completed." ),
-                       const QString &piVersion = QStringLiteral( "1.7.0" ) )
+                       const QString &piVersion = QStringLiteral( "1.8.0" ) )
 {
   const QString timestamp = QStringLiteral( "2026-11-15T00:00:00.000Z" );
   const QJsonObject cost{ { QStringLiteral( "input" ), 0 }, { QStringLiteral( "output" ), 0 }, { QStringLiteral( "cacheRead" ), 0 },
@@ -294,14 +294,14 @@ TEST_CASE( "Version admission downgrades legacy snapshots to history-only and pr
   REQUIRE( directory.isValid() );
   const auto ids = binding();
   ConversationCheckpointStore store( directory.path() );
-  const QByteArray legacy = checkpoint( ids, QStringLiteral( "checkpoint-legacy" ), QStringLiteral( "run-legacy" ), QStringLiteral( "Earlier approved work completed." ), QStringLiteral( "1.5.2" ) );
+  const QByteArray legacy = checkpoint( ids, QStringLiteral( "checkpoint-legacy" ), QStringLiteral( "run-legacy" ), QStringLiteral( "Earlier approved work completed." ), QStringLiteral( "1.7.0" ) );
   succeeded( store.saveCompleted( ids, legacy ) );
   const QString path = statePath( directory.path() );
   const QByteArray before = readBytes( path );
   const auto restored = ConversationCheckpointStore( directory.path() ).load( ids );
   REQUIRE( restored.error.isEmpty() );
   REQUIRE( restored.restoreMode == QStringLiteral( "history-only" ) );
-  REQUIRE( restored.migratedFrom == QStringLiteral( "1.5.2" ) );
+  REQUIRE( restored.migratedFrom == QStringLiteral( "1.7.0" ) );
   REQUIRE( restored.checkpointJson == legacy );
   // Restoring and loading never rewrites the stored record: the original
   // checkpoint SHA and the on-disk envelope stay byte-identical.
@@ -323,22 +323,22 @@ TEST_CASE( "Genuine legacy records bind identities only and still restore after 
   QTemporaryDir directory;
   REQUIRE( directory.isValid() );
   const auto ids = binding();
-  // A record captured by the 1.5.2 runtime carries ITS SDK receipt, system
-  // prompt and tool-catalog hashes — none of which can equal the 1.7.0
+  // A record captured by the 1.7.0 runtime carries ITS SDK receipt, system
+  // prompt and tool-catalog hashes — none of which can equal the 1.8.0
   // binding. History-only admission must therefore bind project/conversation
   // only (review R2-1: strict five-way binding refused every real record).
   auto legacyRuntime = ids;
   legacyRuntime.sdkReceiptSha256 = QString( 64, QLatin1Char( 'c' ) );
   legacyRuntime.systemPromptSha256 = QString( 64, QLatin1Char( 'd' ) );
-  legacyRuntime.toolRevision = QStringLiteral( "catalog-1.5.2" );
+  legacyRuntime.toolRevision = QStringLiteral( "catalog-1.7.0" );
   ConversationCheckpointStore store( directory.path() );
   const QByteArray legacy = checkpoint( legacyRuntime, QStringLiteral( "checkpoint-legacy" ), QStringLiteral( "run-legacy" ),
-                                        QStringLiteral( "Earlier approved work completed." ), QStringLiteral( "1.5.2" ) );
+                                        QStringLiteral( "Earlier approved work completed." ), QStringLiteral( "1.7.0" ) );
   succeeded( store.saveCompleted( ids, legacy ) );
   const auto restored = ConversationCheckpointStore( directory.path() ).load( ids );
   REQUIRE( restored.error.isEmpty() );
   REQUIRE( restored.restoreMode == QStringLiteral( "history-only" ) );
-  REQUIRE( restored.migratedFrom == QStringLiteral( "1.5.2" ) );
+  REQUIRE( restored.migratedFrom == QStringLiteral( "1.7.0" ) );
   REQUIRE( restored.checkpointJson == legacy );
   // Full restores keep the strict five-way binding: a pinned snapshot whose
   // runtime facts differ from the current binding is still a mismatch, and
@@ -346,7 +346,7 @@ TEST_CASE( "Genuine legacy records bind identities only and still restore after 
   const QString path = statePath( directory.path() );
   const QByteArray before = readBytes( path );
   const QByteArray pinnedForeign = checkpoint( legacyRuntime, QStringLiteral( "checkpoint-pinned" ), QStringLiteral( "run-pinned" ),
-                                               QStringLiteral( "Pinned." ), QStringLiteral( "1.7.0" ) );
+                                               QStringLiteral( "Pinned." ), QStringLiteral( "1.8.0" ) );
   REQUIRE( store.saveCompleted( ids, pinnedForeign ).error == QStringLiteral( "checkpoint_binding_mismatch" ) );
   REQUIRE( readBytes( path ) == before );
 }
@@ -363,9 +363,10 @@ TEST_CASE( "Newer and unsupported runtime versions are refused with typed codes"
   const QString path = statePath( directory.path() );
   const QByteArray before = readBytes( path );
   const std::pair<const char *, const char *> refusals[] = {
-    { "1.7.1", "checkpoint-newer-than-runtime" },
+    { "1.8.1", "checkpoint-newer-than-runtime" },
     { "9.0.0", "checkpoint-newer-than-runtime" },
-    { "1.8.0", "checkpoint-newer-than-runtime" },
+    { "1.7.1", "checkpoint-unsupported-version" },
+    { "1.5.2", "checkpoint-unsupported-version" },
     { "1.5.1", "checkpoint-unsupported-version" },
     { "1.4.0", "checkpoint-unsupported-version" },
     { "not-a-version", "checkpoint-unsupported-version" },

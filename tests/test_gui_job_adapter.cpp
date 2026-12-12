@@ -99,10 +99,12 @@ TEST_CASE("GuiJobHandle - Lifecycle, Busy-Gating, and Callbacks", "[app][shell][
         workerState->release.store(true);
         handle.cancel();
         // #696: cancel keeps the handle busy until the terminal record.
-        for (int i = 0; i < 300 && handle.isRunning(); ++i) {
-            QCoreApplication::processEvents();
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        }
+        CHECK(sicnu_test::waitUntil(
+            [&handle]() {
+                QCoreApplication::processEvents();
+                return !handle.isRunning();
+            },
+            3000, [] { return "handle leaves Running after cancel"; } ) );
         CHECK_FALSE(handle.isRunning());
     }
 
@@ -209,10 +211,12 @@ TEST_CASE("GuiJobHandle returns the submitted id even when the job is terminal o
     // though the engine fails the unknown algorithm asynchronously (and the
     // catch-up window may already have resolved the task).
     REQUIRE(taskId > 0);
-    for (int i = 0; i < 600 && !failureCalled; ++i) {
-        QCoreApplication::processEvents();
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
+    CHECK(sicnu_test::waitUntil(
+        [&failureCalled]() {
+            QCoreApplication::processEvents();
+            return failureCalled;
+        },
+        6000, [] { return "unknown-algorithm failure callback fires"; } ) );
     CHECK(failureCalled);
     CHECK_FALSE(handle.isRunning());
 }
@@ -250,8 +254,12 @@ TEST_CASE("GuiJobHandle - cancel stays busy until the worker truly stops (#696)"
             reportedCanceled = wasCanceled;
         });
     REQUIRE(id > 0);
-    for (int i = 0; i < 2000 && !workerState->started.load(); ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    REQUIRE(sicnu_test::waitUntil(
+        [workerState]() {
+            QCoreApplication::processEvents();
+            return workerState->started.load();
+        },
+        2000, [] { return "worker task started"; } ) );
     REQUIRE(workerState->started.load());
 
     handle.cancel();
@@ -260,10 +268,12 @@ TEST_CASE("GuiJobHandle - cancel stays busy until the worker truly stops (#696)"
     REQUIRE(handle.isRunning());
 
     workerState->release.store(true);
-    for (int i = 0; i < 600 && !failureCalled; ++i) {
-        QCoreApplication::processEvents();
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
+    CHECK(sicnu_test::waitUntil(
+        [&failureCalled]() {
+            QCoreApplication::processEvents();
+            return failureCalled;
+        },
+        6000, [] { return "failure callback fires after worker release"; } ) );
     CHECK(failureCalled);
     CHECK(reportedCanceled);
     CHECK_FALSE(handle.isRunning());

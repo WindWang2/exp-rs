@@ -6,6 +6,8 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <shellapi.h>
+
+#include "support/adopted_thread_watcher.h"
 #endif
 
 #include "runtime/observability/trace.h"
@@ -49,6 +51,11 @@ int main( int argc, char *argv[] )
   const int result = utf8Argv.empty()
     ? Catch::Session().run( argc, argv )
     : Catch::Session().run( static_cast<int>( utf8Argv.size() - 1 ), utf8Argv.data() );
+
+  // Qt finishes foreign threads that touched Qt on its own watcher thread
+  // (support/adopted_thread_watcher.h); exit() would kill it mid-job with Qt's
+  // resource registry lock held. Let it finish first.
+  sicnu::test::waitForAdoptedThreadWatcher();
 
   // Return normally; never _exit. _exit skipped the atexit/static-destructor
   // chain, so every Windows run of every Catch2WithMain consumer leaked its

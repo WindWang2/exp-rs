@@ -3,6 +3,8 @@
 
 #include <QHash>
 #include <QObject>
+#include <QPointer>
+#include <QTimer>
 #include <QVariantMap>
 #include <QThread>
 #include <QCoreApplication>
@@ -147,6 +149,15 @@ public:
       m_agentOpsDriver = driver;
     }
 
+    /// Outputs-management phase-2 (WP A): feeds one outputs lifecycle event
+    /// through the subscription table + projector — the seam the DataManager
+    /// signal wiring and the tests drive. Sends
+    /// notifications/resources/updated immediately for matching subscriptions
+    /// and anchors the coalesced notifications/resources/list_changed (250 ms
+    /// merge window, flushed from the timer). Unknown or malformed events are
+    /// dropped silently (they never notify).
+    void notifyOutputEvent(const sicnu::agent::OutputResourceEvent &event);
+
 private slots:
     void onLineRead(const QString &line);
     /// Surface-11 progress relay: projects TaskCenter task updates into MCP
@@ -154,6 +165,16 @@ private slots:
     /// arguments._meta.progressToken. Rate-limited; exactly one terminal
     /// notification per task.
     void onTaskUpdated(const sicnu::AlgorithmTaskInfo &info);
+    /// Outputs-management phase-2 (WP A): DataManager lifecycle relays —
+    /// assetAdded/assetChanged of a generated output become created/updated
+    /// events; assetAboutToUnload captures the record identity so the later
+    /// assetRemoved can emit the discarded event with its uri.
+    void handleOutputAssetAdded(sicnu::data::AssetId id);
+    void handleOutputAssetChanged(sicnu::data::AssetId id);
+    void handleOutputAssetAboutToUnload(sicnu::data::AssetId id);
+    void handleOutputAssetRemoved(sicnu::data::AssetId id);
+    /// Timer callback: emits the coalesced notifications/resources/list_changed.
+    void flushResourceListChanged();
 
 protected:
     void handleRequest(const QVariantMap &request);
@@ -251,6 +272,20 @@ protected:
     // answer with the export manifest + chunked-read guidance).
     void sendResourceList(const QVariant &id, const QVariantMap &params);
     void sendResourceRead(const QVariant &id, const QVariantMap &params);
+    /// Outputs management phase-2 (WP A): resources/subscribe and
+    /// resources/unsubscribe over exp-rs://outputs targets (per-asset or
+    /// execution-level; `recent` is not subscribable). Breaching the
+    /// per-session cap answers -32602 "too many subscriptions"; unsubscribing
+    /// an unknown uri answers -32602 "not subscribed".
+    void sendResourceSubscribe(const QVariant &id, const QVariantMap &params);
+    void sendResourceUnsubscribe(const QVariant &id, const QVariantMap &params);
+    /// Connects the DataManager lifecycle relays (assetAdded/assetChanged/
+    /// assetAboutToUnload/assetRemoved → output events). Called from start()
+    /// where the concrete DataManager definition is available.
+    void wireOutputNotifications();
+    /// Sends one projected notification through the stdio channel
+    /// (member form — sendNotification is protected).
+    void sendProjectedNotification(const sicnu::agent::OutputResourceNotification &notification);
 
 private:
     /// Set by the initialize handshake; gates other requests with -32002.
@@ -297,6 +332,18 @@ private:
         sicnu::agent::tool_catalog::progress::RateLimiter limiter;
     };
     QHash<long, ProgressSubscription> m_progressSubscriptions;
+    /// Outputs-management phase-2 (WP A): subscription table + notification
+    /// projector for the exp-rs://outputs space. The single stdio client is
+    /// one session (transport-ready session key — DECISIONS D-P1-1).
+    sicnu::agent::OutputSubscriptionTable m_outputSubscriptions;
+    sicnu::agent::OutputNotificationProjector m_outputProjector{m_outputSubscriptions};
+    /// Coalesced list_changed flush timer (250 ms window — GOAL default 4).
+    QTimer *m_outputListChangedTimer = nullptr;
+    /// assetAboutToUnload → assetRemoved capture: asset id text →
+    /// {uri, executionId} of the record seen just before removal, so the
+    /// discarded event can carry the uri after the record is gone. Bounded.
+    QHash<QString, QPair<QString, QString>> m_outputUnloadCapture;
+    static constexpr int kMaxTrackedOutputUnloads = 256;
     /// Opt-in auto-recording of tracked workflow runs into the ExperimentStore
     /// (goal 8.0 §A). Created lazily by run_workflow when experiment recording
     /// arguments arrive; inert (and null) otherwise.
