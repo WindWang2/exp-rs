@@ -124,6 +124,25 @@ class TeachingAdminDock : public QWidget
     std::mutex m_retiredMutex;
     std::vector<RetiredThread> m_retiredThreads;
     void pruneRetiredThreadsLocked();
+    /// Moves a finished op thread into the reaper fleet so the GUI thread
+    /// never joins it inline (see finishBatchOnUiThread for the pattern).
+    void retireThreadOnUiThread( std::thread &slot );
+
+    // #2289: Verify Bundle / Check Pack Drift run python subprocesses whose
+    // waitForFinished can stretch to 120 s — they must not run on the GUI
+    // thread. Each op gets the batch's proven shape: widget reads up front,
+    // button disabled for the duration, worker thread + exception barrier,
+    // completion posted back through a queued invokeMethod. The threads
+    // carry no cooperative cancel (unlike the batch), so the destructor
+    // joins them directly — bounded by the subprocess timeout.
+    QPushButton *m_verifyButton = nullptr;
+    QPushButton *m_driftButton = nullptr;
+    std::thread m_verifyThread;
+    std::thread m_driftThread;
+    void finishVerifyOnUiThread( const QJsonObject &result );
+    void failVerifyOnUiThread( const QString &why );
+    void finishDriftOnUiThread( const QJsonObject &result );
+    void failDriftOnUiThread( const QString &why );
 
     void finishBatchOnUiThread( QJsonObject report, const QString &outPrefix );
     /// Joins + re-arms the console after a failed batch. The worker's
