@@ -569,12 +569,20 @@ std::vector<std::string> validateExecutionPlan( const Json::Value &doc )
     problems.push_back( "missing array field 'steps'" );
     return problems;
   }
+  // #2315 AG-03-F04: this validator's contract is "return problems" — a
+  // wrong-typed id/operator_id/step is itself the problem to report, never
+  // a thrown LogicError.
   std::vector<std::string> ids;
   for ( const auto &step : doc["steps"] )
   {
     if ( !step.isObject() || !step.isMember( "id" ) || !step.isMember( "operator_id" ) )
     {
       problems.push_back( "each step needs id/operator_id" );
+      return problems;
+    }
+    if ( !step["id"].isString() || !step["operator_id"].isString() )
+    {
+      problems.push_back( "step id/operator_id must be strings" );
       return problems;
     }
     ids.push_back( step["id"].asString() );
@@ -591,6 +599,13 @@ std::vector<std::string> validateExecutionPlan( const Json::Value &doc )
       continue;
     for ( const auto &input : step["inputs"] )
     {
+      if ( !input.isObject() )
+        continue;
+      if ( input.isMember( "step" ) && !input["step"].isString() )
+      {
+        problems.push_back( "input.step must be a string" );
+        continue;
+      }
       const std::string from = input.get( "step", "" ).asString();
       bool found = false;
       for ( const auto &id : ids )

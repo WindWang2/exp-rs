@@ -727,8 +727,11 @@ Json::Value preflightMapSpec( const Json::Value &specIn, const Json::Value &comp
                                        : "inline";
           if ( mode == "inline" && item["chart"].isMember( "chart_id" ) )
           {
-            // Legacy style: a chart entity reference must resolve.
-            validBinding = !ChartRegistry::instance()
+            // Legacy style: a chart entity reference must resolve. #2315
+            // AG-08-F02: chart_id reaches here unvalidated — a non-string
+            // value is an unresolved binding, never a thrown LogicError.
+            validBinding = chart["chart_id"].isString() &&
+                           !ChartRegistry::instance()
                               .find( QString::fromStdString(
                                 chart["chart_id"].asString() ) )
                               .isNull();

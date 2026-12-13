@@ -453,6 +453,22 @@ Result<WorkflowDocument> WorkflowIR::migrateFromV1( const QJsonObject &v1Doc )
         ++index;
     }
 
+    // #2315 SP-02-F02: V1 wiring is keyed by node id, so a duplicate id
+    // makes every reference ambiguous — worse, the wiring pass indexed
+    // inputPorts positionally against the LAST duplicate, which can index
+    // out of range. Migration of a duplicate-id document fails closed.
+    {
+        QSet<QString> seenNodeIds;
+        for ( const NodeFact &node : def.nodes )
+        {
+            if ( seenNodeIds.contains( node.nodeId ) )
+                return Result<WorkflowDocument>::error(
+                    QStringLiteral( "V1 migration: duplicate node id '%1' — wiring is ambiguous" )
+                        .arg( node.nodeId ) );
+            seenNodeIds.insert( node.nodeId );
+        }
+    }
+
     // Second pass: propagate upstream output facts onto input ports, and
     // build the edge list. Wiring referencing ghost nodes fails closed.
     for ( const QJsonValue &nodeValue : v1Nodes )

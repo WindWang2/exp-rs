@@ -1049,7 +1049,12 @@ void InteractionToolRegistry::registerDataTools( sicnu::data::DataManager *dataM
         err["errorMessage"] = "Data manager is not available";
         return err;
       }
-      std::string assetIdText = params.isMember( "asset_id" ) ? params["asset_id"].asString() : "";
+      // #2315 AG-01-F01: membership alone does not make asset_id a string —
+      // the LogicError was boundary-caught into an untyped error. Refuse
+      // typed at the source instead.
+      std::string assetIdText =
+        params.isMember( "asset_id" ) && params["asset_id"].isString() ? params["asset_id"].asString()
+                                                                       : "";
       const auto id = sicnu::data::AssetId::fromString( QString::fromStdString( assetIdText ) );
       if ( !id )
       {

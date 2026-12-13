@@ -62,7 +62,10 @@ Json::Value openAiToolDefinitionOrFallback( const AgentTool &tool )
   {
     return tool.toOpenAiToolDefinition();
   }
-  catch ( const std::invalid_argument &error )
+  // #2315 AG-12-F02: jsoncpp type errors are Json::LogicError — a sibling
+  // of std::invalid_argument under std::logic_error, so the old narrow
+  // catch never saw them and the --export-tools CLI died on one bad schema.
+  catch ( const std::exception &error )
   {
     return malformedSchemaFallbackTool( tool, error.what() ).toOpenAiToolDefinition();
   }
@@ -74,7 +77,7 @@ Json::Value mcpToolDefinitionOrFallback( const AgentTool &tool )
   {
     return tool.toMcpToolDefinition();
   }
-  catch ( const std::invalid_argument &error )
+  catch ( const std::exception &error )
   {
     return malformedSchemaFallbackTool( tool, error.what() ).toMcpToolDefinition();
   }
@@ -477,11 +480,30 @@ std::vector<AgentTool> AgentToolCatalog::searchTools( const SearchQuery &query )
             schemaMatch = true;
             break;
           }
-          if ( props[propName].isMember( "type" ) &&
-               containsIgnoreCase( props[propName]["type"].asString(), query.inputType ) )
+          // #2315 AG-12-F01: JSON Schema allows "type" as a string OR an
+          // array of strings — asString() on the array form throws.
+          if ( props[propName].isMember( "type" ) )
           {
-            schemaMatch = true;
-            break;
+            const Json::Value &typeValue = props[propName]["type"];
+            if ( typeValue.isString() &&
+                 containsIgnoreCase( typeValue.asString(), query.inputType ) )
+            {
+              schemaMatch = true;
+              break;
+            }
+            if ( typeValue.isArray() )
+            {
+              for ( const Json::Value &entry : typeValue )
+              {
+                if ( entry.isString() && containsIgnoreCase( entry.asString(), query.inputType ) )
+                {
+                  schemaMatch = true;
+                  break;
+                }
+              }
+              if ( schemaMatch )
+                break;
+            }
           }
         }
       }

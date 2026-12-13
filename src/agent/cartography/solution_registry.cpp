@@ -167,7 +167,10 @@ std::vector<std::string> validateSolutionTemplate( const Json::Value &doc,
     problems.push_back( id + ": id must live in the \"solution.\" namespace" );
   if ( !doc.isMember( "version" ) || !doc["version"].isIntegral() )
     problems.push_back( id + ": needs an integer version" );
-  if ( !doc.isMember( "kind" ) || doc["kind"].asString() != "solution_template" )
+  // #2315 AG-09-F04: the validator itself must never throw — a wrong-typed
+  // kind is a validation problem, not a LogicError.
+  if ( !doc.isMember( "kind" ) || !doc["kind"].isString() ||
+       doc["kind"].asString() != "solution_template" )
     problems.push_back( id + ": kind must be \"solution_template\"" );
   if ( !doc.isMember( "title" ) || !doc["title"].isString() )
     problems.push_back( id + ": needs a string title" );
@@ -238,7 +241,7 @@ std::vector<std::string> validateSolutionTemplate( const Json::Value &doc,
   }
 
   if ( doc.isMember( "quality_grade" ) &&
-       !isQualityGrade( doc["quality_grade"].asString() ) )
+       ( !doc["quality_grade"].isString() || !isQualityGrade( doc["quality_grade"].asString() ) ) )
     problems.push_back( id + ": quality_grade must be experimental|reviewed|certified" );
   if ( doc.isMember( "aliases" ) )
     stringArrayBounded( doc["aliases"], kMaxFacets, problems, id + ": aliases" );
@@ -453,11 +456,20 @@ Json::Value searchSolutions( const Json::Value &solutions, const SolutionQuery &
     }
     if ( matched && !keyword.empty() )
     {
-      std::string haystack = doc.get( "title", "" ).asString() + " " +
-                             doc.get( "description", "" ).asString();
+      // Search-time robustness (#2315 AG-09-F04): templates are validated
+      // at load, but the search path still must not throw on a wrong-typed
+      // field — degrade to empty rather than escaping LogicError.
+      const std::string title = doc.isMember( "title" ) && doc["title"].isString()
+                                  ? doc["title"].asString()
+                                  : std::string();
+      const std::string description = doc.isMember( "description" ) && doc["description"].isString()
+                                        ? doc["description"].asString()
+                                        : std::string();
+      std::string haystack = title + " " + description;
       if ( doc.isMember( "keywords" ) && doc["keywords"].isArray() )
         for ( const auto &candidate : doc["keywords"] )
-          haystack += " " + candidate.asString();
+          if ( candidate.isString() )
+            haystack += " " + candidate.asString();
       std::transform( haystack.begin(), haystack.end(), haystack.begin(),
                       []( unsigned char c ) { return std::tolower( c ); } );
       if ( haystack.find( keyword ) != std::string::npos )

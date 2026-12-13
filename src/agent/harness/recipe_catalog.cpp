@@ -149,6 +149,14 @@ int RecipeCatalog::reload()
     QFile file( it.filePath() );
     if ( !file.open( QIODevice::ReadOnly ) )
       continue;
+    // Cap before the slurp (#2315): the parse bound below can only reject
+    // after the bytes are in memory — a multi-GB catalog file must be
+    // refused before readAll() buffers it.
+    if ( file.size() > 8 * 1024 * 1024 )
+    {
+      mLoadProblems.push_back( it.fileName().toStdString() + ": exceeds the 8 MiB bound" );
+      continue;
+    }
     const QByteArray raw = file.readAll();
     Json::Value parsed;
     std::string errors;
@@ -162,6 +170,14 @@ int RecipeCatalog::reload()
          parsed.get( "kind", "" ).asString() == "harness_recipe" &&
          parsed.isMember( "recipe_id" ) )
     {
+      // #2315 AG-04-F01: membership alone does not make recipe_id a string —
+      // a wrong-typed id threw LogicError out of reload() before mLoaded was
+      // set, so every later call re-threw and the catalog stayed dead.
+      if ( !parsed["recipe_id"].isString() )
+      {
+        mLoadProblems.push_back( it.fileName().toStdString() + ": recipe_id must be a string" );
+        continue;
+      }
       // Platform 6.0: decisionable-knowledge metadata is optional but
       // validated — a malformed capability/preset block must not silently
       // load as authoritative knowledge.
@@ -190,6 +206,12 @@ std::vector<std::string> RecipeCatalog::validateRecipeMetadata( const Json::Valu
   std::vector<std::string> problems;
   if ( !recipe.isObject() )
     return { "recipe must be an object" };
+  // Type-fuzz gate (#2315): the validator runs on unchecked documents, so
+  // its own reads must never throw — wrong types are validation problems.
+  if ( recipe.isMember( "recipe_id" ) && !recipe["recipe_id"].isString() )
+    return { "recipe_id must be a string" };
+  if ( recipe.isMember( "schema_version" ) && !recipe["schema_version"].isString() )
+    return { "schema_version must be a string" };
   const std::string id = recipe.get( "recipe_id", "" ).asString();
 
   // Harness 9.0 (M4): fail-closed schema versioning. A future producer

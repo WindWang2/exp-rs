@@ -1,6 +1,8 @@
 // src/agent/harness/lab_diagnostics.cpp
 #include "lab_diagnostics.h"
 
+#include "jsonio.h"
+
 #include "harness_actions.h"
 
 #include "help/help_id.h"
@@ -59,8 +61,11 @@ LabObservation parseLabObservation( const Json::Value &doc )
   if ( !doc.isObject() )
     return obs;
   obs.present = true;
-  obs.kind = doc.get( "kind", "" ).asString();
-  obs.indexName = doc.get( "index", "" ).asString();
+  // The header contracts "nothing throws": observation documents are
+  // model-injectable, so a wrong-typed member degrades to empty instead of
+  // throwing LogicError (#2315 AG-07-F06).
+  obs.kind = sicnu::jsonio::stringOr( doc, "kind" );
+  obs.indexName = sicnu::jsonio::stringOr( doc, "index" );
 
   const auto number = [ &doc ]( const char *key, double fallback ) {
     return doc.isMember( key ) && doc[key].isNumeric() ? doc[key].asDouble() : fallback;
@@ -74,8 +79,8 @@ LabObservation parseLabObservation( const Json::Value &doc )
   obs.kappa = number( "kappa", -2.0 );
   obs.pixelSizeA = number( "pixel_size_a", 0.0 );
   obs.pixelSizeB = number( "pixel_size_b", 0.0 );
-  obs.crsA = doc.get( "crs_a", "" ).asString();
-  obs.crsB = doc.get( "crs_b", "" ).asString();
+  obs.crsA = sicnu::jsonio::stringOr( doc, "crs_a" );
+  obs.crsB = sicnu::jsonio::stringOr( doc, "crs_b" );
   return obs;
 }
 

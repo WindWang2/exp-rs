@@ -1,6 +1,8 @@
 // src/agent/cartography/cartography_tools.cpp
 #include "cartography_tools.h"
 
+#include "agent/harness/jsonio.h"
+
 #include "../contracts/spatial_contracts.h"
 #include "../harness/recipe_catalog.h"
 #include "../mapspec/mapspec.h"
@@ -995,7 +997,9 @@ Json::Value compactTemplateSummary( const Json::Value &tmpl )
 {
   Json::Value out( Json::objectValue );
   out["id"] = tmpl.get( "id", "" );
-  out["description"] = tmpl.get( "description", "" ).asString().substr( 0, 160 );
+  // #2315 AG-09-F05: this drifted copy must match the guarded twin in
+  // registry.cpp — a wrong-typed description degrades, never throws.
+  out["description"] = sicnu::jsonio::stringOr( tmpl, "description" ).substr( 0, 160 );
   if ( tmpl.isMember( "product_type" ) )
     out["product_type"] = tmpl["product_type"];
   if ( tmpl.isMember( "suitable_tasks" ) )
@@ -1012,34 +1016,47 @@ Json::Value compactTemplateSummary( const Json::Value &tmpl )
 
 bool templateMatches( const Json::Value &tmpl, const Json::Value &query )
 {
-  const std::string task = query.get( "task", "" ).asString();
+  // #2315 AG-09-F05: query is caller-controlled and tmpl is a hand-editable
+  // catalog document — neither side may be read with unguarded asString().
+  // Wrong-typed members degrade to empty (no match), never to LogicError.
+  const auto stringMember = []( const Json::Value &object, const char *key ) {
+    return sicnu::jsonio::stringOr( object, key );
+  };
+  const auto nestedStyleString = []( const Json::Value &object, const char *key ) {
+    if ( !object.isObject() || !object.isMember( "style" ) || !object["style"].isObject() )
+      return std::string();
+    return sicnu::jsonio::stringOr( object["style"], key );
+  };
+  const std::string task = stringMember( query, "task" );
   if ( !task.empty() )
   {
     bool match = false;
     if ( tmpl.isMember( "suitable_tasks" ) && tmpl["suitable_tasks"].isArray() )
       for ( const auto &candidate : tmpl["suitable_tasks"] )
-        match = match || candidate.asString().find( task ) != std::string::npos;
+        match = match || ( candidate.isString() &&
+                           candidate.asString().find( task ) != std::string::npos );
     if ( !match )
       return false;
   }
-  const std::string product = query.get( "product_type", "" ).asString();
-  if ( !product.empty() && tmpl.get( "product_type", "" ).asString() != product )
+  const std::string product = stringMember( query, "product_type" );
+  if ( !product.empty() && stringMember( tmpl, "product_type" ) != product )
     return false;
-  const std::string tokenSet = query.get( "token_set", "" ).asString();
-  if ( !tokenSet.empty() && tmpl.get( "style", Json::Value() ).get( "token_set", "" ).asString() != tokenSet )
+  const std::string tokenSet = stringMember( query, "token_set" );
+  if ( !tokenSet.empty() && nestedStyleString( tmpl, "token_set" ) != tokenSet )
     return false;
-  const std::string medium = query.get( "medium", "" ).asString();
-  if ( !medium.empty() && tmpl.get( "style", Json::Value() ).get( "medium", "" ).asString() != medium )
+  const std::string medium = stringMember( query, "medium" );
+  if ( !medium.empty() && nestedStyleString( tmpl, "medium" ) != medium )
     return false;
-  const std::string keyword = query.get( "keyword", "" ).asString();
+  const std::string keyword = stringMember( query, "keyword" );
   if ( !keyword.empty() )
   {
-    std::string haystack = tmpl.get( "id", "" ).asString() + " " +
-                           tmpl.get( "description", "" ).asString() + " " +
-                           tmpl.get( "product_type", "" ).asString();
+    std::string haystack = stringMember( tmpl, "id" ) + " " +
+                           stringMember( tmpl, "description" ) + " " +
+                           stringMember( tmpl, "product_type" );
     if ( tmpl.isMember( "suitable_tasks" ) && tmpl["suitable_tasks"].isArray() )
       for ( const auto &candidate : tmpl["suitable_tasks"] )
-        haystack += " " + candidate.asString();
+        if ( candidate.isString() )
+          haystack += " " + candidate.asString();
     if ( haystack.find( keyword ) == std::string::npos )
       return false;
   }

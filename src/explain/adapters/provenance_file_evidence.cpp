@@ -3,6 +3,8 @@
 #include "explain/explain_provenance.h"
 #include "workflow/workflow_provenance.h"
 
+#include <cmath>
+#include <limits>
 #include <QJsonDocument>
 #include <QString>
 
@@ -272,8 +274,15 @@ std::optional<StepEvidence> ProvenanceFileEvidence::evidenceFor( const std::stri
 
   StepEvidence evidence;
   evidence.status = toStd( state );
+  // #2315 SP-07-F01: isDouble() includes 1e300/inf — the long long cast of
+  // an out-of-range double is UB, not a clamp. Finite-and-range first.
   if ( attributes[QStringLiteral( "elapsedMs" )].isDouble() )
-    evidence.elapsedMs = static_cast<long long>( attributes[QStringLiteral( "elapsedMs" )].toDouble() );
+  {
+    const double elapsed = attributes[QStringLiteral( "elapsedMs" )].toDouble();
+    if ( std::isfinite( elapsed ) && elapsed >= 0.0 &&
+         elapsed <= static_cast<double>( std::numeric_limits<long long>::max() ) )
+      evidence.elapsedMs = static_cast<long long>( elapsed );
+  }
   if ( attributes[QStringLiteral( "isCacheHit" )].isBool() )
     evidence.cacheHit = attributes[QStringLiteral( "isCacheHit" )].toBool();
   evidence.errorMessage = toStd( attributes[QStringLiteral( "errorMessage" )].toString() );

@@ -540,7 +540,9 @@ std::string appendMapSpecItem( Json::Value &spec, const std::string &collection,
   std::set<std::string> used;
   for ( const auto &existing : spec[collection] )
   {
-    if ( existing.isObject() && existing.isMember( "id" ) )
+    // #2315 AG-11-F03: malformed documents reach these helpers through
+    // patch/remove/explain tools — a non-string id must not throw.
+    if ( existing.isObject() && existing.isMember( "id" ) && existing["id"].isString() )
       used.insert( existing["id"].asString() );
   }
   int ordinal = 1;
@@ -569,7 +571,8 @@ Json::Value findMapSpecItem( const Json::Value &spec, const std::string &id )
     for ( int index = 0; index < static_cast<int>( spec[collection].size() ); ++index )
     {
       const Json::Value &item = spec[collection][index];
-      if ( item.isObject() && item.isMember( "id" ) && item["id"].asString() == id )
+      if ( item.isObject() && item.isMember( "id" ) && item["id"].isString() &&
+           item["id"].asString() == id )
       {
         Json::Value location( Json::objectValue );
         location["collection"] = collection;
@@ -583,7 +586,8 @@ Json::Value findMapSpecItem( const Json::Value &spec, const std::string &id )
     for ( int index = 0; index < static_cast<int>( spec["items"].size() ); ++index )
     {
       const Json::Value &item = spec["items"][index];
-      if ( item.isObject() && item.isMember( "id" ) && item["id"].asString() == id )
+      if ( item.isObject() && item.isMember( "id" ) && item["id"].isString() &&
+           item["id"].asString() == id )
       {
         Json::Value location( Json::objectValue );
         location["collection"] = "items";
@@ -608,7 +612,8 @@ bool removeMapSpecItem( Json::Value &spec, const std::string &id )
     bool removed = false;
     for ( const auto &item : spec[collection] )
     {
-      if ( !removed && item.isObject() && item.isMember( "id" ) && item["id"].asString() == id )
+      if ( !removed && item.isObject() && item.isMember( "id" ) && item["id"].isString() &&
+           item["id"].asString() == id )
       {
         removed = true;
         continue;
@@ -1474,7 +1479,9 @@ Json::Value upgradeMapSpec( const Json::Value &doc )
     };
     for ( const auto &item : doc["items"] )
     {
-      if ( !item.isObject() || !item.isMember( "kind" ) )
+      // #2315 AG-11-F02: a wrong-typed kind is an unmigratable item, never
+      // a thrown LogicError inside cartography:produce.
+      if ( !item.isObject() || !item.isMember( "kind" ) || !item["kind"].isString() )
         continue;
       const auto it = kindToCollection.find( item["kind"].asString() );
       if ( it == kindToCollection.end() )
