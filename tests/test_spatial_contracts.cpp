@@ -81,6 +81,55 @@ TEST_CASE( "DatasetUnderstanding adapts raster inspection output", "[agent][cont
   CHECK_FALSE( validateDatasetUnderstanding( incomplete ).empty() );
 }
 
+TEST_CASE( "DatasetUnderstanding normalizes string wavelengths into numeric nm evidence (#2303)",
+           "[agent][contracts][wavelength]" )
+{
+  // #2303: the raster-inspect producer emits GDAL metadata verbatim, so
+  // per-band wavelength rides as a STRING; readers (band_facts /
+  // workflow_analysis / probes) only accept numerics — the adapter is the
+  // semantic boundary where the string becomes typed evidence.
+  Json::Value inspect = sampleRasterInspect();
+  Json::Value bands( Json::arrayValue );
+  {
+    Json::Value red( Json::objectValue );
+    red["index"] = 3;
+    red["role"] = "red";
+    red["wavelength"] = "665";       // GDAL metadata is always a string
+    red["wavelengthUnits"] = "nm";
+    bands.append( red );
+    Json::Value nir( Json::objectValue );
+    nir["index"] = 4;
+    nir["role"] = "nir";
+    nir["wavelength"] = "0.842";     // micrometers, ENVI-style
+    nir["wavelengthUnits"] = "um";
+    bands.append( nir );
+    Json::Value broken( Json::objectValue );
+    broken["index"] = 5;
+    broken["wavelength"] = "not-a-number";
+    bands.append( broken );
+  }
+  inspect["bands"] = bands;
+
+  const Json::Value doc = datasetUnderstandingFromRasterInspect( inspect );
+  CHECK( validateDatasetUnderstanding( doc ).empty() );
+
+  // Per-band evidence: numeric, normalized to nm.
+  REQUIRE( doc.isMember( "bands" ) );
+  REQUIRE( doc["bands"].size() == 3 );
+  CHECK( doc["bands"][0]["wavelength"].isNumeric() );
+  CHECK( doc["bands"][0]["wavelength"].asDouble() == Catch::Approx( 665.0 ) );
+  CHECK( doc["bands"][1]["wavelength"].asDouble() == Catch::Approx( 842.0 ) );
+  // Unparseable input stays absent — never a zero or a garbage guess.
+  CHECK_FALSE( doc["bands"][2].isMember( "wavelength" ) );
+
+  // Typed slot consumed by workflow_analysis/probes: center per band in nm.
+  REQUIRE( doc.isMember( "wavelengths_nm" ) );
+  REQUIRE( doc["wavelengths_nm"].isArray() );
+  REQUIRE( doc["wavelengths_nm"].size() == 2 );
+  CHECK( doc["wavelengths_nm"][0]["center"].asDouble() == Catch::Approx( 665.0 ) );
+  CHECK( doc["wavelengths_nm"][1]["center"].asDouble() == Catch::Approx( 842.0 ) );
+}
+
 TEST_CASE( "DatasetUnderstanding keeps product facts in separate typed slots "
            "(Harness 8.0 typed context 2.0)",
            "[agent][contracts][context8]" )
