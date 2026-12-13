@@ -58,11 +58,22 @@ QStringList WorkbenchHost::workbenchIds() const
 
 bool WorkbenchHost::activate( const QString &id )
 {
-    if ( id == m_activeId )
-        return true;
     IWorkbench *next = workbench( id );
     if ( !next )
         return false;
+
+    if ( id == m_activeId )
+    {
+        // Same-bench re-activation must NOT dead-end (#2304): an external
+        // session window closed through its own [X] is merely hidden
+        // (WA_DeleteOnClose=false) and the close never reaches this host,
+        // so m_activeId alone cannot mean "visible". Re-invoke the bench's
+        // own activate() — every opener is contractually an idempotent
+        // show/raise — which is exactly the reopen path. No deactivate and
+        // no activeWorkbenchChanged emission: the active bench did not change.
+        next->activate();
+        return true;
+    }
 
     const QString previousId = m_activeId;
     if ( IWorkbench *current = activeWorkbench() )
