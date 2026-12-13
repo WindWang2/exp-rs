@@ -18,6 +18,7 @@
 
 
 #include "qgis_core.h"
+#include <QPointer>
 #include "qgis_sip.h"
 #include "qgsmapsettings.h"
 #include "qgspointlocator.h"
@@ -266,7 +267,11 @@ class CORE_EXPORT QgsSnappingUtils : public QObject
   private:
     // environment
     QgsMapSettings mMapSettings;
-    QgsVectorLayer *mCurrentLayer = nullptr;
+    // #2316: the snapping utils keeps its OWN current-layer copy (synced
+    // from the canvas) — bare, it dangles after mid-interaction layer
+    // deletion and snapToCurrentLayer built a point locator on the dead
+    // layer (UAF inside QObject::connect). QPointer self-nulls.
+    QPointer<QgsVectorLayer> mCurrentLayer;
 
     QgsSnappingConfig mSnappingConfig;
 
