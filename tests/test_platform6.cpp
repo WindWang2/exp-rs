@@ -235,19 +235,36 @@ TEST_CASE( "Contradictory constraints are diagnosed, not silently absorbed (#805
   spec["constraints"].append( ba );
 
   const CompositionResult result = resolveComposition( spec, 10.0 );
-  // Bounded: the relaxation stops and reports instead of looping forever.
-  CHECK_FALSE( result.converged );
-  CHECK( result.passes == 24 );
-  bool sawCycle = false;
-  bool sawNonConvergence = false;
-  for ( const auto &note : result.unsatisfied )
+  // #2336: the cycle is unsatisfiable by construction, so its members are
+  // disabled before the relaxation starts (same authority as an anchor
+  // conflict). Three pins follow:
+  // 1. the fighters never write — the declared geometry survives intact
+  //    instead of the corrupted mid-descent positions the page-overflow
+  //    guard used to strand them at;
+  CHECK( spec["titles"][0]["rect_mm"][0].asDouble() == Catch::Approx( 20.0 ) );
+  CHECK( spec["titles"][0]["rect_mm"][1].asDouble() == Catch::Approx( 20.0 ) );
+  CHECK( spec["titles"][1]["rect_mm"][1].asDouble() == Catch::Approx( 100.0 ) );
+  // 2. both cyclic constraints surface as violations carrying the cycle
+  //    itself as the reason — diagnosed, not absorbed;
+  bool sawAbViolated = false;
+  bool sawBaViolated = false;
+  for ( const auto &violation : result.violated )
   {
-    sawCycle = sawCycle || note.find( "cyclic constraint dependency" ) != std::string::npos;
-    sawNonConvergence =
-      sawNonConvergence || note.find( "did not converge" ) != std::string::npos;
+    sawAbViolated = sawAbViolated || ( violation.cid == "c-ab" &&
+                                       violation.reason.find( "cyclic dependency" ) != std::string::npos );
+    sawBaViolated = sawBaViolated || ( violation.cid == "c-ba" &&
+                                       violation.reason.find( "cyclic dependency" ) != std::string::npos );
   }
+  CHECK( sawAbViolated );
+  CHECK( sawBaViolated );
+  // 3. the relaxation converges honestly on the (empty) remainder instead of
+  //    falsely claiming convergence after the fighters disabled themselves
+  //    at the page edge — and the report still names the cycle.
+  bool sawCycle = false;
+  for ( const auto &note : result.unsatisfied )
+    sawCycle = sawCycle || note.find( "cyclic constraint dependency" ) != std::string::npos;
   CHECK( sawCycle );
-  CHECK( sawNonConvergence );
+  CHECK( result.converged );
 }
 
 TEST_CASE( "Unresolvable and malformed constraints are reported individually (#805)",
