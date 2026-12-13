@@ -99,6 +99,12 @@ void QgsMapToolDeleteRing::canvasReleaseEvent( QgsMapMouseEvent *e )
   delete mRubberBand;
   mRubberBand = nullptr;
 
+  // #2316 UI-03-F04: validate the captured layer BEFORE the fid — a release
+  // without press (tool switch mid-drag) or a mid-interaction layer deletion
+  // both reach here with a null vlayer. Mirrors deletepart's guard order.
+  if ( !vlayer || !vlayer->isEditable() )
+    return;
+
   if ( mPressedFid == -1 )
     return;
 

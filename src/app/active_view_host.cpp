@@ -530,6 +530,10 @@ void ActiveViewHost::removeLayers( const QList<QgsMapLayer *> &layers )
 
     for ( QgsMapLayer *layer : selected )
     {
+        // UI-01-F01: skip null elements instead of crashing on layer->id()
+        // below — the callers filter today, the loop must not depend on it.
+        if ( !layer )
+            continue;
         const std::optional<sicnu::display::DisplayLayerId> displayLayerId =
             sicnu::display::DisplayLayerId::fromMapLayer( layer );
         if ( displayLayerId && m_displayManager )

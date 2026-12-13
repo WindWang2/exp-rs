@@ -27,6 +27,7 @@
 #include "qgscoordinatereferencesystem.h"
 #include "qgsfeature.h"
 #include "qgsfeaturestore.h"
+#include "qgsexception.h"
 #include "qgsfields.h"
 #include "qgsgeometry.h"
 #include "qgsjsonutils.h"
@@ -514,8 +515,20 @@ QgsFeatureList QgsClipboard::transformedCopyOf( const QgsCoordinateReferenceSyst
     for ( QgsFeatureList::iterator iter = featureList.begin(); iter != featureList.end(); ++iter )
     {
       QgsGeometry g = iter->geometry();
-      g.transform( ct );
-      iter->setGeometry( g );
+      // UI-02-F01 (#2316): an untransformable feature (projection failure
+      // raises QgsCsException) used to escape the loop, abort the whole
+      // paste and surface as the global exception dialog. Degrade the one
+      // feature to its untransformed geometry — the same NothingHappened
+      // idiom the array/offset tools use — and keep pasting the rest.
+      try
+      {
+        g.transform( ct );
+        iter->setGeometry( g );
+      }
+      catch ( QgsCsException & )
+      {
+        QgsDebugMsgLevel( u"clipboard feature transform failed; pasting untransformed geometry"_s, 2 );
+      }
     }
   }
 

@@ -17,6 +17,7 @@
 #define QGSMAPTOOLTRIMEXTENDFEATURE_H
 
 #include "qgis_app.h"
+#include <QPointer>
 #include "qgsmaptooledit.h"
 #include "qgsrubberband.h"
 #include "qgssnappingconfig.h"
@@ -66,10 +67,11 @@ class APP_EXPORT QgsMapToolTrimExtendFeature : public QgsMapToolEdit
     QgsPointXY mMapPoint;
     //! geometry that will be returned
     QgsGeometry mGeom;
-    //! Limit layer which will be snapped
-    QgsVectorLayer *mLimitLayer = nullptr;
+    //! Limit layer which will be snapped — QPointer self-nulls when the
+    //! layer dies mid-interaction (#2316): press captures, release validates.
+    QPointer<QgsVectorLayer> mLimitLayer;
     //! Current layer which will be modified
-    QgsVectorLayer *mVlayer = nullptr;
+    QPointer<QgsVectorLayer> mVlayer;
     //! Keep information about the state of the intersection
     bool mIsIntersection = false;
     //! Keep information of the first layer snapped is 3D or not

@@ -17,6 +17,7 @@
 #define QGSMAPTOOLDELETERING_H
 
 #include "qgis_app.h"
+#include <QPointer>
 #include "qgsfeatureid.h"
 #include "qgsgeometry.h"
 #include "qgsmaptooledit.h"
@@ -42,7 +43,7 @@ class APP_EXPORT QgsMapToolDeleteRing : public QgsMapToolEdit
     void deactivate() override;
 
   private:
-    QgsVectorLayer *vlayer = nullptr;
+    QPointer<QgsVectorLayer> vlayer; // #2316: self-nulling across the press/release interaction
 
     /**
      * Returns the geometry of the ring under the point p and sets fid to the feature id,
@@ -54,9 +55,11 @@ class APP_EXPORT QgsMapToolDeleteRing : public QgsMapToolEdit
     QgsRubberBand *mRubberBand = nullptr;
 
     //The feature, part and ring the mouse was pressed in, to  check we are still in the same ring at release
-    QgsFeatureId mPressedFid = 0;
-    int mPressedPartNum = 0;
-    int mPressedRingNum = 0;
+    // #2316 UI-03-F04: sentinel-initialized — 0 is a VALID fid/part/ring, so
+    // a release without a preceding press must read as "nothing captured".
+    QgsFeatureId mPressedFid = -1;
+    int mPressedPartNum = -1;
+    int mPressedRingNum = -1;
 };
 
 #endif

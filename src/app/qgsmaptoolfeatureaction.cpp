@@ -144,7 +144,10 @@ bool QgsMapToolFeatureAction::doAction( QgsVectorLayer *layer, int x, int y )
       QgsExpression exp( layer->displayExpression() );
       exp.prepare( &context );
 
-      QMenu *featureMenu = new QMenu();
+      // UI-03-F09 (#2316): exec() is synchronous, so the menu can live on
+      // the stack — the heap allocation used to leak menu+actions on every
+      // multi-feature click.
+      QMenu featureMenu;
       for ( const QgsFeature &feature : std::as_const( features ) )
       {
         context.setFeature( feature );
@@ -152,17 +155,17 @@ bool QgsMapToolFeatureAction::doAction( QgsVectorLayer *layer, int x, int y )
         if ( featureTitle.isEmpty() )
           featureTitle = FID_TO_STRING( feature.id() );
 
-        QAction *featureAction = featureMenu->addAction( featureTitle );
+        QAction *featureAction = featureMenu.addAction( featureTitle );
         connect( featureAction, &QAction::triggered, this, [this, layer, feature, point] { doActionForFeature( layer, feature, point ); } );
       }
-      QAction *allFeatureAction = featureMenu->addAction( tr( "All Features" ) );
+      QAction *allFeatureAction = featureMenu.addAction( tr( "All Features" ) );
       connect( allFeatureAction, &QAction::triggered, this, [this, features, layer, point] {
         for ( const QgsFeature &feature : std::as_const( features ) )
         {
           doActionForFeature( layer, feature, point );
         }
       } );
-      featureMenu->exec( position );
+      featureMenu.exec( position );
     }
     return true;
   }
