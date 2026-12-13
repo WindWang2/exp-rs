@@ -107,6 +107,11 @@ int LabGlossary::reload()
     mLoadProblems.push_back( "rs_glossary.json unreadable: " + path );
     return 0;
   }
+  if ( file.size() > 1024 * 1024 )
+  {
+    mLoadProblems.push_back( "rs_glossary.json exceeds the 1 MiB bound: " + path );
+    return 0;
+  }
   const QByteArray bytes = file.readAll();
   Json::Value root;
   std::string errors;

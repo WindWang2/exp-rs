@@ -1,6 +1,8 @@
 // src/agent/cartography/design_tokens.cpp
 #include "design_tokens.h"
 
+#include "agent/harness/jsonio.h"
+
 #include "style_spec.h"
 
 #include <QColor>
@@ -37,11 +39,18 @@ bool parseJsonFile( const QString &path, Json::Value *out, QString *error )
       *error = QStringLiteral( "cannot read %1" ).arg( path );
     return false;
   }
+  // #2315: token files load at startup — pin depth and cap bytes through
+  // the shared reader instead of an unpinned parseFromStream.
+  if ( file.size() > 2 * 1024 * 1024 )
+  {
+    if ( error )
+      *error = QStringLiteral( "%1 exceeds the 2 MiB bound" ).arg( path );
+    return false;
+  }
   const QByteArray bytes = file.readAll();
-  std::istringstream stream( bytes.toStdString() );
-  Json::CharReaderBuilder builder;
   std::string parseErrors;
-  if ( !Json::parseFromStream( builder, stream, out, &parseErrors ) )
+  if ( !sicnu::jsonio::parseBounded( sicnu::jsonio::bytesOf( bytes.constData(), bytes.size() ),
+                                     *out, &parseErrors, 64, 2 * 1024 * 1024 ) )
   {
     if ( error )
       *error = QStringLiteral( "%1: %2" ).arg( path, QString::fromStdString( parseErrors ) );

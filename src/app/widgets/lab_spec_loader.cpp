@@ -1,6 +1,8 @@
 // lab_spec_loader.cpp — LabSpec parsing and structural validation
 #include "lab_spec_loader.h"
 
+#include "agent/harness/jsonio.h"
+
 #include "processing/framework/runtime_paths.h"
 
 #include <QDir>
@@ -71,14 +73,17 @@ LabSpec loadLabSpecFile( const QString &path, LabSpecError *error )
   if ( !file.open( QIODevice::ReadOnly ) )
     return fail( QStringLiteral( "cannot open file: %1" ).arg( file.errorString() ) );
 
+  // #2315: lab specs load on the teaching startup path — cap the slurp and
+  // pin the parse depth through the shared bounded reader instead of an
+  // unpinned builder whose threshold varies by jsoncpp deployment.
+  if ( file.size() > 2 * 1024 * 1024 )
+    return fail( QStringLiteral( "lab spec exceeds the 2 MiB bound" ) );
   const QByteArray raw = file.readAll();
 
-  Json::CharReaderBuilder builder;
-  builder[ "collectComments" ] = false;
-  std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
   Json::Value root;
   std::string parseErrors;
-  if ( !reader->parse( raw.constData(), raw.constData() + raw.size(), &root, &parseErrors ) )
+  if ( !sicnu::jsonio::parseBounded( sicnu::jsonio::bytesOf( raw.constData(), raw.size() ),
+                                     root, &parseErrors, 64, 2 * 1024 * 1024 ) )
   {
     // jsoncpp reports "line N, column M" inside its message; surface it
     // verbatim and extract the line for the structured field, best effort.

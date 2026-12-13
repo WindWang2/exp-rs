@@ -3,6 +3,8 @@
  ***************************************************************************/
 #include "rs_pipeline_runner.h"
 
+#include "agent/harness/jsonio.h"
+
 #include "processing/framework/task_center.h"
 #include "processing/algorithms/temporal/temporal_workspace.h"
 #include "processing/gdal/gdal_dataset_wrapper.h"
@@ -1065,15 +1067,20 @@ RsPipelineRunner::PipelineResult RsPipelineRunner::runFromFile( const std::strin
     return result;
   }
 
-  QTextStream in( &file );
-  const QString jsonText = in.readAll();
+  // #2315: pipeline documents are operator-supplied input — cap before the
+  // slurp and pin the parse depth (8 MiB matches the harness workflow cap).
+  if ( file.size() > 8 * 1024 * 1024 )
+  {
+    result.errorMessage = "Pipeline file exceeds the 8 MiB bound: " + filePath;
+    result.invalidInput = true;
+    return result;
+  }
+  const QByteArray jsonBytes = file.readAll();
 
   Json::Value root;
-  Json::CharReaderBuilder readerBuilder;
   std::string parseError;
-  std::istringstream jsonStream( jsonText.toStdString() );
-
-  if ( !Json::parseFromStream( readerBuilder, jsonStream, &root, &parseError ) )
+  if ( !sicnu::jsonio::parseBounded( sicnu::jsonio::bytesOf( jsonBytes.constData(), jsonBytes.size() ),
+                                     root, &parseError, 128, 8 * 1024 * 1024 ) )
   {
     result.errorMessage = "JSON parse error in " + filePath + ": " + parseError;
     result.invalidInput = true; // unparseable input file: InvalidInput(6)

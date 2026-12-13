@@ -200,6 +200,11 @@ int LabSpecCatalog::reload()
       mLoadProblems.push_back( it.fileName().toStdString() + ": unreadable" );
       continue;
     }
+    if ( file.size() > 2 * 1024 * 1024 )
+    {
+      mLoadProblems.push_back( it.fileName().toStdString() + ": exceeds the 2 MiB bound" );
+      continue;
+    }
     const QByteArray bytes = file.readAll();
     Json::Value spec;
     std::string errors;

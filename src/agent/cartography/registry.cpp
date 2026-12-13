@@ -47,6 +47,12 @@ bool parseJsonFile( const QString &path, Json::Value *out, QString *error )
       *error = QStringLiteral( "cannot read %1" ).arg( path );
     return false;
   }
+  if ( file.size() > 2 * 1024 * 1024 )
+  {
+    if ( error )
+      *error = QStringLiteral( "%1 exceeds the 2 MiB bound" ).arg( path );
+    return false;
+  }
   const QByteArray bytes = file.readAll();
   Json::Value parsed;
   std::string parseErrors;

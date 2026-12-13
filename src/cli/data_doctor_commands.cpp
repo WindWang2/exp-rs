@@ -20,6 +20,8 @@
 
 #include <json/json.h>
 
+#include "agent/harness/jsonio.h"
+
 #include <fstream>
 #include <iostream>
 #include <string>
@@ -55,16 +57,18 @@ bool readJsonDocument( const QString &path, Json::Value &doc )
     QFile file( path );
     if ( path.isEmpty() || !file.open( QIODevice::ReadOnly ) )
         return false;
-    const QByteArray bytes = file.readAll();
     // `report` re-renders run outputs, which live in the low KiB range; a
     // 50 MiB budget is generous headroom, not a data plane (review C-2).
+    // #2315: the budget must gate BEFORE the slurp, and the parse must pin
+    // depth — parseFromStream here used the deployment-dependent default.
     constexpr qint64 kMaxInputBytes = 50 * 1024 * 1024;
-    if ( bytes.size() > kMaxInputBytes )
+    if ( file.size() > kMaxInputBytes )
         return false;
-    std::istringstream stream( std::string( bytes.constData(), static_cast<std::size_t>( bytes.size() ) ) );
-    Json::CharReaderBuilder builder;
+    const QByteArray bytes = file.readAll();
     std::string errors;
-    return Json::parseFromStream( builder, stream, &doc, &errors );
+    return sicnu::jsonio::parseBounded(
+        sicnu::jsonio::bytesOf( bytes.constData(), bytes.size() ), doc, &errors, 128,
+        static_cast<std::size_t>( kMaxInputBytes ) );
 }
 
 /// `run` body: batch diagnosis over the ordered paths.

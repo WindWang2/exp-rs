@@ -1,5 +1,7 @@
 #include "output_verifier.h"
 
+#include "agent/harness/jsonio.h"
+
 #include "lab_grader_kernels.h"
 
 #include "core/qgsdatasourceresolver.h"
@@ -548,17 +550,19 @@ bool parseRulesImpl( const QString &path, LabRuleSet *rules, QString *error )
     *error = QStringLiteral( "Cannot read rules file: %1" ).arg( path );
     return false;
   }
+  // #2315: rules files are hand-editable grading input — cap the slurp and
+  // pin the parse depth through the shared bounded reader (the unpinned
+  // builder here relied on jsoncpp's deployment-dependent default).
+  if ( file.size() > 2 * 1024 * 1024 )
+  {
+    *error = QStringLiteral( "Rules file exceeds the 2 MiB bound: %1" ).arg( path );
+    return false;
+  }
   Json::Value root;
-  Json::CharReaderBuilder builder;
-  builder["collectComments"] = false;
-  std::string parseErrors;
-  // Parse from memory: Json::parseFromStream wants a std::istream and a QFile
-  // is not one (this TU never compiled against real jsoncpp before this fix).
   const QByteArray rulesBytes = file.readAll();
-  const char *begin = rulesBytes.constData();
-  const char *end = begin + rulesBytes.size();
-  std::unique_ptr<Json::CharReader> reader( builder.newCharReader() );
-  if ( !reader->parse( begin, end, &root, &parseErrors ) )
+  std::string parseErrors;
+  if ( !sicnu::jsonio::parseBounded( sicnu::jsonio::bytesOf( rulesBytes.constData(), rulesBytes.size() ),
+                                     root, &parseErrors, 64, 2 * 1024 * 1024 ) )
   {
     *error = QStringLiteral( "Rules file is not valid JSON: %1 (%2)" )
                .arg( path, QString::fromStdString( parseErrors ) );
