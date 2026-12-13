@@ -969,12 +969,12 @@ bool loadManifestFromFile( const std::string &manifestPath, PluginManifest &out,
     }
     Json::Value root;
     // The manifest is file content from a plugin package: untrusted. The
-    // legacy Json::Reader cannot bound its own recursion (a ~40 KB manifest
+    // legacy jsoncpp reader cannot bound its own recursion (a ~40 KB manifest
     // nested 20k levels deep stack-overflows the caller), so the parse goes
     // through the bounded Char reader with an explicit stackLimit — the
     // manifest contract is shallow, so 64 levels is far above any real one.
     Json::CharReaderBuilder builder;
-    // allowComments keeps the legacy Json::Reader grammar (manifests may
+    // allowComments keeps the legacy reader grammar (manifests may
     // carry // comments); stackLimit closes the unbounded-recursion defect.
     builder[ "allowComments" ] = true;
     builder[ "stackLimit" ] = 128;

@@ -134,6 +134,8 @@ bool provenanceIsStaleHarnessEnvelope( const std::string &sidecarPath,
   QFile file( QString::fromStdString( sidecarPath ) );
   if ( !file.open( QIODevice::ReadOnly ) )
     return false;
+  if ( file.size() > 8 * 1024 * 1024 )
+    return false; // oversized sidecar: unknown owner — never overwrite
   const QByteArray raw = file.readAll();
   Json::Value doc;
   std::string errors;
@@ -260,6 +262,12 @@ EvidenceInspection inspectVerificationEvidence( const std::string &outputPath,
   if ( !file.open( QIODevice::ReadOnly ) )
   {
     inspection.state = EvidenceState::Absent;
+    return inspection;
+  }
+  if ( file.size() > 8 * 1024 * 1024 )
+  {
+    inspection.state = EvidenceState::Corrupt;
+    inspection.reason = "verification sidecar exceeds the 8 MiB bound";
     return inspection;
   }
   const QByteArray raw = file.readAll();

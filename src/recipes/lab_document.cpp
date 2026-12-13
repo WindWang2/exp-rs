@@ -211,7 +211,12 @@ bool parseD3( const Json::Value &root, LabDocument &out, LabDocumentError *error
     out.titleZh = out.title; // D3 titles are authored in zh already
   out.theme = asString( root["theme"] );
   out.audience = asString( root["audience"] );
-  out.durationMinutes = root.get( "duration_minutes", 0 ).asInt();
+  // #2315 SP-05-F01: get() only rescues the absent case — a string-typed
+  // duration_minutes throws LogicError out of parseLabDocument. Wrong type
+  // reads as absent; the field is advisory display metadata.
+  out.durationMinutes = root.isMember( "duration_minutes" ) && root["duration_minutes"].isInt()
+                          ? root["duration_minutes"].asInt()
+                          : 0;
   if ( out.id.empty() )
     return fail( path, "missing required field: id", error );
 

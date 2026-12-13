@@ -115,6 +115,34 @@ TEST_CASE( "workflow validate enforces the public schema", "[cli][json]" )
     REQUIRE( result.exitCode == 2 ); // exprs::ExitCode::ValidationFailure
 }
 
+TEST_CASE( "workflow validate survives a depth bomb without crashing", "[cli][json]" )
+{
+    // #2315 acceptance: the deprecated Json::Reader here recursed without a
+    // depth bound — a file of '[' bytes overflowed the stack and killed the
+    // CLI outright. The bounded reader must return a typed invalid-input
+    // refusal instead.
+    const std::string path =
+        std::filesystem::temp_directory_path()
+        / ( "exprs_cli_test_bomb." + std::to_string( exprs_test::localPid() ) + ".json" );
+    {
+        std::ofstream output( path, std::ios::trunc );
+        // 4000 open brackets: past every stackLimit pin, deep enough to have
+        // crashed the legacy recursive reader outright.
+        output << std::string( 4000, '[' ) << std::string( 4000, ']' );
+    }
+    struct FileCleanup {
+        const std::string &p;
+        std::error_code ec;
+        ~FileCleanup() { std::filesystem::remove( p, ec ); }
+    } fileCleanup{ path };
+    const auto result = runCli( std::string( "workflow validate " ) + path );
+    // A crash yields no structured output and a signal exit; a typed refusal
+    // is InvalidInput (6) or ValidationFailure (2) — never a signal.
+    INFO( "output: " + result.output );
+    REQUIRE( result.exitCode >= 0 ); // process exited rather than signalled
+    CHECK( ( result.exitCode == 6 || result.exitCode == 2 ) );
+}
+
 // ---------------------------------------------------------------------------
 // 8.0 — data identity / data cache check (Data Fabric track, pkg I): the CLI
 // projection of the remote-identity contract over a live loopback origin.

@@ -83,7 +83,7 @@ bool sessionPathFromId( const std::string &rootDir, const std::string &sessionId
 std::unique_ptr<Json::CharReader> makeStrictReader()
 {
   // Same hardening discipline as the plugin manifests: a depth bomb is a
-  // typed rejection, not a crash (unlike the legacy unbounded Json::Reader).
+  // typed rejection, not a crash (unlike the legacy unbounded reader).
   Json::CharReaderBuilder builder;
   builder[ "stackLimit" ] = 64;
   builder[ "collectComments" ] = false;

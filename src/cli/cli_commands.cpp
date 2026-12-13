@@ -10,6 +10,7 @@
 
 #include <cpl_vsi.h>
 
+#include "agent/harness/jsonio.h"
 #include "data/import_preflight.h"
 
 #include "geospatial/doctor/data_doctor.h"
@@ -171,21 +172,19 @@ bool jsonBoolOr( const Json::Value &value, const char *key, bool fallback = fals
 
 namespace {
 
+// Workflow/pipeline documents are user-supplied files: the legacy
+// The deprecated reader API recursed without a depth bound (a file of '[' bytes
+// overflowed the stack), and the unbounded slurp read the whole file before
+// any cap could refuse it. 8 MiB matches the harness workflow cap (#2270).
 Json::Value parseJsonFile( const std::string &path, std::string &error )
 {
-    std::ifstream input( path );
-    if ( !input )
-    {
-        error = "cannot open " + path;
+    std::string bytes;
+    if ( !sicnu::jsonio::readFileBounded( path, bytes, &error, 8 * 1024 * 1024 ) )
         return Json::Value( Json::nullValue );
-    }
-    std::stringstream buffer;
-    buffer << input.rdbuf();
     Json::Value parsed;
-    Json::Reader reader;
-    if ( !reader.parse( buffer.str(), parsed, false ) )
+    if ( !sicnu::jsonio::parseBounded( bytes, parsed, &error, 128, 8 * 1024 * 1024 ) )
     {
-        error = "invalid JSON in " + path + ": " + reader.getFormattedErrorMessages();
+        error = "invalid JSON in " + path + ": " + error;
         return Json::Value( Json::nullValue );
     }
     return parsed;
@@ -194,8 +193,11 @@ Json::Value parseJsonFile( const std::string &path, std::string &error )
 Json::Value parseScalar( const std::string &text )
 {
     Json::Value parsed;
-    Json::Reader reader;
-    if ( reader.parse( text, parsed, false ) )
+    // A scalar that fails to parse is just the literal string — but the
+    // parse itself must still be depth-pinned: `--param k=` plus a few
+    // thousand '[' is attacker-controlled input to the same recursive
+    // parser.
+    if ( sicnu::jsonio::parseBounded( text, parsed, nullptr ) )
         return parsed;
     return Json::Value( text );
 }

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <map>
 #include <set>
 
@@ -18,7 +19,18 @@ int intOf( const Json::Value &v, const char *key, int fallback = 0 )
 {
   if ( !v.isObject() || !v.isMember( key ) ) return fallback;
   if ( v[key].isInt() ) return v[key].asInt();
-  if ( v[key].isNumeric() ) return static_cast<int>( v[key].asDouble() );
+  // #2315 UI-18-F02: static_cast<int>(1e300) is UB. Clamp in the double
+  // domain first, same as the #1953 overall_percent fix below.
+  if ( v[key].isNumeric() )
+  {
+    const double raw = v[key].asDouble();
+    if ( !std::isfinite( raw ) ) return fallback;
+    if ( raw <= static_cast<double>( std::numeric_limits<int>::min() ) )
+      return std::numeric_limits<int>::min();
+    if ( raw >= static_cast<double>( std::numeric_limits<int>::max() ) )
+      return std::numeric_limits<int>::max();
+    return static_cast<int>( raw );
+  }
   return fallback;
 }
 

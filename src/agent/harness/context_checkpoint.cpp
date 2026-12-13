@@ -424,12 +424,15 @@ Json::Value HarnessSessionStore::listSessions() const
     const Json::Value doc = parseText( std::string( bytes.constData(), bytes.size() ), &ok );
     if ( !ok )
       continue;
+    // Listing reads display fields only — a wrong-typed member degrades to
+    // empty instead of throwing out of the listing path (#2315 AG-06-F05).
+    // Load/resume still validate fail-closed through fromJson.
     Json::Value entry( Json::objectValue );
-    entry["session_id"] = doc.get( "session_id", "" ).asString();
-    entry["saved_at"] = doc.get( "saved_at", "" ).asString();
-    entry["stage_cursor"] = doc.get( "stage_cursor", "" ).asString();
-    entry["goal"] = doc.get( "goal", "" ).asString();
-    entry["intent"] = doc.get( "intent", "" ).asString();
+    entry["session_id"] = sicnu::jsonio::stringOr( doc, "session_id" );
+    entry["saved_at"] = sicnu::jsonio::stringOr( doc, "saved_at" );
+    entry["stage_cursor"] = sicnu::jsonio::stringOr( doc, "stage_cursor" );
+    entry["goal"] = sicnu::jsonio::stringOr( doc, "goal" );
+    entry["intent"] = sicnu::jsonio::stringOr( doc, "intent" );
     entry["bytes"] = static_cast<Json::Int64>( bytes.size() );
     entry["approx_tokens"] = static_cast<Json::Int>( bytes.size() / 4 );
     list.append( entry );
@@ -628,7 +631,8 @@ class WorkflowSessionTool final : public SpatialTool
         return SpatialToolResult::ok( std::move( out ) );
       }
 
-      const std::string sessionId = input.get( "session_id", "" ).asString();
+      // #2315: wrong-typed session_id reads as absent -> typed refusal.
+      const std::string sessionId = sicnu::jsonio::stringOr( input, "session_id" );
       if ( sessionId.empty() )
         return SpatialToolResult::failure( "missing string parameter 'session_id'",
                                            error_codes::kInvalidParameter, "validation" );

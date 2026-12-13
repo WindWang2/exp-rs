@@ -133,7 +133,11 @@ Json::Value renameDuplicateStepIds( Json::Value &plan, const std::string &suffix
   for ( const Json::Value &step : plan["steps"] )
   {
     Json::Value mutableStep = step;
-    const std::string id = step.get( "id", "" ).asString();
+    // #2315 AG-05-F02: repair passes run on malformed model output —
+    // a wrong-typed id reads as absent (validation flags it), never throws.
+    const std::string id = step.isObject() && step.isMember( "id" ) && step["id"].isString()
+                             ? step["id"].asString()
+                             : std::string();
     if ( !id.empty() && !seen.insert( id ).second )
     {
       std::string renamed = id + suffix;
@@ -142,7 +146,7 @@ Json::Value renameDuplicateStepIds( Json::Value &plan, const std::string &suffix
       mutableStep["id"] = renamed;
       actions.append( "renamed duplicate step '" + id + "' -> '" + renamed + "'" );
     }
-    if ( !id.empty() )
+    if ( !id.empty() && mutableStep["id"].isString() )
       seen.insert( mutableStep["id"].asString() );
     steps.append( mutableStep );
   }
@@ -159,14 +163,22 @@ Json::Value dropDanglingOutputs( Json::Value &plan )
     return actions;
   std::set<std::string> stepIds;
   for ( const Json::Value &step : plan["steps"] )
-    stepIds.insert( step.get( "id", "" ).asString() );
+    if ( step.isObject() && step.isMember( "id" ) && step["id"].isString() )
+      stepIds.insert( step["id"].asString() );
   Json::Value outputs( Json::arrayValue );
   for ( const Json::Value &output : plan["outputs"] )
   {
-    const std::string from = output.get( "from_step", "" ).asString();
+    const std::string from = output.isObject() && output.isMember( "from_step" ) &&
+                                     output["from_step"].isString()
+                                   ? output["from_step"].asString()
+                                   : std::string();
     if ( !from.empty() && !stepIds.count( from ) )
     {
-      actions.append( "dropped output '" + output.get( "name", "" ).asString() +
+      const std::string outputName = output.isObject() && output.isMember( "name" ) &&
+                                             output["name"].isString()
+                                       ? output["name"].asString()
+                                       : std::string();
+      actions.append( "dropped output '" + outputName +
                       "' referencing unknown step '" + from + "'" );
       continue;
     }
@@ -388,9 +400,12 @@ HarnessError validatePlanIdentity( const AgentPlan &plan )
     std::string slotReference;
     for ( const Json::Value &input : plan.inputs )
     {
-      if ( input.isObject() && input.get( "name", "" ).asString() == slot )
+      if ( input.isObject() && input.isMember( "name" ) && input["name"].isString() &&
+           input["name"].asString() == slot )
       {
-        slotReference = input.get( "ref", "" ).asString();
+        slotReference = input.isMember( "ref" ) && input["ref"].isString()
+                            ? input["ref"].asString()
+                            : std::string();
         break;
       }
     }
@@ -535,7 +550,8 @@ class ExplainTool final : public SpatialTool
       // plan (later turns of a long session).
       Json::Value binding;
       for ( const Json::Value &entry : ContextLedger::instance().planBindings() )
-        if ( entry.get( "run_id", "" ).asString() == runId )
+        if ( entry.isObject() && entry.isMember( "run_id" ) && entry["run_id"].isString() &&
+             entry["run_id"].asString() == runId )
           binding = entry;
 
       Json::Value explanation( Json::objectValue );
@@ -548,8 +564,12 @@ class ExplainTool final : public SpatialTool
         for ( const Json::Value &entry : plan->inputs )
         {
           Json::Value slot( Json::objectValue );
-          slot["name"] = entry.get( "name", "" ).asString();
-          slot["reference"] = entry.get( "ref", "" ).asString();
+          slot["name"] = entry.isObject() && entry.isMember( "name" ) && entry["name"].isString()
+                             ? entry["name"].asString()
+                             : std::string();
+          slot["reference"] = entry.isObject() && entry.isMember( "ref" ) && entry["ref"].isString()
+                                  ? entry["ref"].asString()
+                                  : std::string();
           HarnessError error;
           if ( const auto resolved = resolveDatasetRef(
                  QString::fromStdString( slot["reference"].asString() ), &error ) )
@@ -578,7 +598,9 @@ class ExplainTool final : public SpatialTool
       // Why the method is applicable (capability knowledge for the intent).
       const std::string intent =
         plan ? plan->intent
-             : binding.get( "intent", "" ).asString();
+             : ( binding.isObject() && binding.isMember( "intent" ) && binding["intent"].isString()
+                   ? binding["intent"].asString()
+                   : std::string() );
       if ( !intent.empty() )
       {
         Json::Value applicability( Json::objectValue );

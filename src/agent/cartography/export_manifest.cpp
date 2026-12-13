@@ -1,6 +1,8 @@
 // src/agent/cartography/export_manifest.cpp
 #include "export_manifest.h"
 
+#include "agent/harness/jsonio.h"
+
 #include "data/execution_fingerprint.h"
 
 #include <QCryptographicHash>
@@ -243,14 +245,20 @@ Json::Value readExportManifest( const std::string &directory, const std::string 
     QFile file( path );
     if ( !file.open( QIODevice::ReadOnly ) )
         return fail( QStringLiteral( "cannot read manifest '%1'" ).arg( path ) );
+    // #2315: manifests round-trip through the filesystem — cap the slurp
+    // and pin the parse depth through the shared bounded reader.
+    if ( file.size() > 8 * 1024 * 1024 )
+    {
+        file.close();
+        return fail( QStringLiteral( "manifest '%1' exceeds the 8 MiB bound" ).arg( path ) );
+    }
     const QByteArray raw = file.readAll();
     file.close();
 
-    Json::CharReaderBuilder builder;
     std::string parseErrors;
     Json::Value document;
-    std::istringstream stream( raw.toStdString() );
-    if ( !Json::parseFromStream( builder, stream, &document, &parseErrors ) )
+    if ( !sicnu::jsonio::parseBounded( sicnu::jsonio::bytesOf( raw.constData(), raw.size() ),
+                                       document, &parseErrors, 128, 8 * 1024 * 1024 ) )
         return fail( QStringLiteral( "manifest parse failed: %1" )
                        .arg( QString::fromStdString( parseErrors ) ) );
 

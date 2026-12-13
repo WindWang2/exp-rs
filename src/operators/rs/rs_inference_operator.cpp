@@ -3,6 +3,8 @@
  ***************************************************************************/
 #include "rs_inference_operator.h"
 
+#include "agent/harness/jsonio.h"
+
 #include "operators/framework/rs_json_params.h"
 #include "operators/framework/rs_operator_context.h"
 #include "operators/framework/rs_operator_error.h"
@@ -75,13 +77,22 @@ void expandStacCollection( const std::string &documentPath, const std::string &a
   if ( !doc.open( QIODevice::ReadOnly ) )
     throw RSOperatorError( ErrorCode::FileNotFound,
                            "stac_collection not found: " + documentPath );
+  // STAC documents are untrusted input: cap the read before slurping and
+  // depth-pin the parse, or a deep/oversized document crashes the operator
+  // instead of failing typed (#2315).
+  if ( doc.size() > 8 * 1024 * 1024 )
+  {
+    doc.close();
+    throw RSOperatorError( ErrorCode::InvalidInputData,
+                           "stac_collection exceeds the 8 MiB bound: " + documentPath );
+  }
   const QByteArray bytes = doc.readAll();
   doc.close();
 
   const Json::Value parsed = [ & ] {
     Json::Value value;
-    Json::Reader reader;
-    if ( !reader.parse( bytes.constData(), bytes.constData() + bytes.size(), value ) )
+    if ( !sicnu::jsonio::parseBounded( sicnu::jsonio::bytesOf( bytes.constData(), bytes.size() ),
+                                       value, nullptr, 128, 8 * 1024 * 1024 ) )
       throw RSOperatorError( ErrorCode::InvalidInputData,
                              "stac_collection is not valid JSON: " + documentPath );
     return value;
@@ -94,11 +105,17 @@ void expandStacCollection( const std::string &documentPath, const std::string &a
     QFile itemFile( QString::fromStdString( itemPath ) );
     if ( !itemFile.open( QIODevice::ReadOnly ) )
       throw RSOperatorError( ErrorCode::FileNotFound, "STAC item not found: " + itemPath );
+    if ( itemFile.size() > 8 * 1024 * 1024 )
+    {
+      itemFile.close();
+      throw RSOperatorError( ErrorCode::InvalidInputData,
+                             "STAC item exceeds the 8 MiB bound: " + itemPath );
+    }
     const QByteArray itemBytes = itemFile.readAll();
     itemFile.close();
     Json::Value item;
-    Json::Reader reader;
-    if ( !reader.parse( itemBytes.constData(), itemBytes.constData() + itemBytes.size(), item )
+    if ( !sicnu::jsonio::parseBounded( sicnu::jsonio::bytesOf( itemBytes.constData(), itemBytes.size() ),
+                                       item, nullptr, 128, 8 * 1024 * 1024 )
          || item["properties"].isNull() )
       throw RSOperatorError( ErrorCode::InvalidInputData,
                              "STAC item is not valid: " + itemPath );

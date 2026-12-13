@@ -179,12 +179,17 @@ class SamplePixelsTool final : public SpatialTool
           continue;
         double x = 0.0;
         double y = 0.0;
-        if ( point.isMember( "lon" ) && point.isMember( "lat" ) )
+        // #2315 AG-10-F04: membership is not numericity — a string/object
+        // coordinate used to throw LogicError out of the tool. A mistyped
+        // point is a per-point typed error, like a missing one.
+        if ( point.isMember( "lon" ) && point.isMember( "lat" ) &&
+             point["lon"].isNumeric() && point["lat"].isNumeric() )
         {
           x = point["lon"].asDouble();
           y = point["lat"].asDouble();
         }
-        else if ( point.isMember( "x" ) && point.isMember( "y" ) )
+        else if ( point.isMember( "x" ) && point.isMember( "y" ) &&
+                  point["x"].isNumeric() && point["y"].isNumeric() )
         {
           x = point["x"].asDouble();
           y = point["y"].asDouble();

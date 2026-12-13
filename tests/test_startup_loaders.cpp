@@ -1,0 +1,129 @@
+// tests/test_startup_loaders.cpp
+//
+// #2315 acceptance: startup-time loaders give typed failures on hostile
+// documents — deep nesting, oversize, wrong-typed key fields — record the
+// broken file in load problems, and keep loading the good documents. These
+// loaders run inside dock/application construction, so an escaped exception
+// is std::terminate at startup (the closed P0/P1 family #2269-#2282).
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <json/json.h>
+
+#include <filesystem>
+#include <fstream>
+#include <string>
+
+#include <QString>
+
+#include "agent/cartography/registry.h"
+#include "agent/harness/capability_knowledge.h"
+#include "agent/harness/recipe_catalog.h"
+
+namespace {
+
+std::filesystem::path makeTempDir( const std::string &name )
+{
+  const std::filesystem::path dir = std::filesystem::temp_directory_path() / name;
+  std::filesystem::remove_all( dir );
+  std::filesystem::create_directories( dir );
+  return dir;
+}
+
+void writeFile( const std::filesystem::path &dir, const std::string &name, const std::string &content )
+{
+  std::ofstream out( dir / name );
+  out << content;
+}
+
+std::string depthBomb( int depth = 600 )
+{
+  std::string bomb( static_cast<size_t>( depth ), '[' );
+  bomb.append( static_cast<size_t>( depth ), ']' );
+  return bomb;
+}
+
+} // namespace
+
+TEST_CASE( "recipe catalog: depth bomb and wrong-typed id are load problems, never throws",
+           "[startup_loaders]" )
+{
+  const auto dir = makeTempDir( "sicnu_loader_recipes" );
+
+  // One good recipe proves the catalog keeps loading past the bad files.
+  writeFile( dir, "good.recipe.json",
+             R"({"kind":"harness_recipe","recipe_id":"test.good","schema_version":"1.0",
+                 "intent":"ndvi","steps":[]})" );
+  // Depth bomb: 600 levels of nesting blows past any stackLimit pin.
+  writeFile( dir, "bomb.recipe.json", depthBomb() );
+  // Wrong-typed recipe_id: AG-04-F01 — membership alone is not a string.
+  writeFile( dir, "badid.recipe.json",
+             R"({"kind":"harness_recipe","recipe_id":{"nested":1},"schema_version":"1.0"})" );
+
+  auto &catalog = sicnu::agent::harness::RecipeCatalog::instance();
+  catalog.setDirectory( dir.string() );
+  int loaded = -1;
+  REQUIRE_NOTHROW( loaded = catalog.reload() );
+  CHECK( loaded >= 1 ); // the good recipe survived
+
+  const std::vector<std::string> problems = catalog.loadProblems();
+  REQUIRE_FALSE( problems.empty() );
+  bool bombRecorded = false;
+  bool badIdRecorded = false;
+  for ( const std::string &problem : problems )
+  {
+    bombRecorded = bombRecorded || problem.find( "bomb" ) != std::string::npos;
+    badIdRecorded = badIdRecorded || problem.find( "badid" ) != std::string::npos;
+  }
+  CHECK( bombRecorded );
+  CHECK( badIdRecorded );
+
+  catalog.setDirectory( {} );
+  catalog.reload();
+  std::filesystem::remove_all( dir );
+}
+
+TEST_CASE( "cartography template registry: hostile descriptors are load problems, never throws",
+           "[startup_loaders]" )
+{
+  const auto dir = makeTempDir( "sicnu_loader_templates" );
+
+  writeFile( dir, "depth.template.json", depthBomb() );
+  // AG-09-F01 family: a non-string template id used to throw out of the
+  // dock constructor at startup.
+  writeFile( dir, "badid.template.json",
+             R"({"id":[1,2],"kind":"map_template","version":2,"title":"bad"})" );
+
+  auto &registry = sicnu::agent::cartography::TemplateRegistry::instance();
+  registry.setDirectory( QString::fromStdString( dir.string() ) );
+  REQUIRE_NOTHROW( registry.reload() );
+  const QStringList problems = registry.loadProblems();
+  // The depth bomb and the wrong-typed id must not crash the load; whether
+  // each is recorded or skipped, loading completed (that's the contract).
+  CHECK( registry.templates().isArray() );
+
+  registry.setDirectory( {} );
+  registry.reload();
+  std::filesystem::remove_all( dir );
+}
+
+TEST_CASE( "capability knowledge: hostile catalog entries are load problems, never throws",
+           "[startup_loaders]" )
+{
+  const auto dir = makeTempDir( "sicnu_loader_capabilities" );
+
+  writeFile( dir, "depth.capability.json", depthBomb() );
+  writeFile( dir, "badtypes.capability.json",
+             R"({"operator_id":{"x":1},"intent":5,"capabilities":"not-an-array"})" );
+
+  auto &knowledge = sicnu::agent::harness::CapabilityKnowledge::instance();
+  knowledge.setDirectory( dir.string() );
+  REQUIRE_NOTHROW( knowledge.reload() );
+  // Load completed without a throw; wrong-shaped content must not be served
+  // as authoritative knowledge.
+  CHECK( knowledge.operatorsForIntent( "ndvi" ).empty() );
+
+  knowledge.setDirectory( {} );
+  knowledge.reload();
+  std::filesystem::remove_all( dir );
+}

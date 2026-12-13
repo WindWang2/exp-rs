@@ -375,6 +375,21 @@ class ToolShortlistTool final : public SpatialTool
 
     SpatialToolResult execute( const Json::Value &input ) override
     {
+      // Type-fuzz gate (#2315 AG-04-F03): schema types are advisory at the
+      // MCP boundary — a wrong-typed present value must fail typed here,
+      // not throw Json::LogicError into an untyped boundary catch.
+      if ( input.isMember( "intent" ) && !input["intent"].isString() )
+        return SpatialToolResult::failure(
+          "'intent' must be a string", error_codes::kInvalidParameter, "validation" );
+      if ( input.isMember( "families" ) && !input["families"].isArray() )
+        return SpatialToolResult::failure(
+          "'families' must be an array", error_codes::kInvalidParameter, "validation" );
+      if ( input.isMember( "tags" ) && !input["tags"].isArray() )
+        return SpatialToolResult::failure(
+          "'tags' must be an array", error_codes::kInvalidParameter, "validation" );
+      if ( input.isMember( "limit" ) && !input["limit"].isInt() )
+        return SpatialToolResult::failure(
+          "'limit' must be an integer", error_codes::kInvalidParameter, "validation" );
       const std::string intent = input.get( "intent", "" ).asString();
       const Json::Value families = input.get( "families", Json::Value() );
       const Json::Value tags = input.get( "tags", Json::Value() );

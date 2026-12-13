@@ -15,6 +15,8 @@
 
 #include <json/json.h>
 
+#include "agent/harness/jsonio.h"
+
 #include <memory>
 #include <string>
 #include <vector>
@@ -41,11 +43,13 @@ Json::Value pyObjectToJson(const py::object& obj) {
     }
     py::str jsonStr = py::module::import("json").attr("dumps")(obj);
     const std::string s = jsonStr.cast<std::string>();
-    Json::Reader reader;
     Json::Value value;
-    if (!reader.parse(s, value)) {
-        throw std::runtime_error("Failed to convert Python object to JSON: " +
-                                 reader.getFormattedErrorMessages());
+    // json.dumps output is well-formed but arbitrarily deep: pin the parse
+    // so a deeply nested Python object fails typed instead of overflowing
+    // the jsoncpp recursion (#2315).
+    std::string parseError;
+    if (!sicnu::jsonio::parseBounded(s, value, &parseError)) {
+        throw std::runtime_error("Failed to convert Python object to JSON: " + parseError);
     }
     return value;
 }

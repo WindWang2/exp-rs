@@ -1,6 +1,8 @@
 // src/agent/harness/recipe_tools.cpp
 #include "recipe_tools.h"
 
+#include "jsonio.h"
+
 #include "agent_plan.h"
 #include "contracts/spatial_contracts.h"
 #include "harness_error.h"
@@ -60,7 +62,7 @@ class SearchRecipesTool final : public SpatialTool
       if ( !catalog.loaded() )
         catalog.reload();
       Json::Value summaries = catalog.listRecipes();
-      const std::string intent = input.get( "intent", "" ).asString();
+      const std::string intent = sicnu::jsonio::stringOr( input, "intent" );
       if ( !intent.empty() )
       {
         Json::Value filtered( Json::arrayValue );
@@ -110,7 +112,8 @@ class DescribeRecipeTool final : public SpatialTool
 
     SpatialToolResult execute( const Json::Value &input ) override
     {
-      const std::string recipeId = input.get( "recipe_id", "" ).asString();
+      // #2315: wrong-typed recipe_id reads as absent -> typed refusal.
+      const std::string recipeId = sicnu::jsonio::stringOr( input, "recipe_id" );
       if ( recipeId.empty() )
         return SpatialToolResult::failure( "missing string parameter 'recipe_id'",
                                            error_codes::kInvalidParameter, "validation" );
@@ -169,7 +172,8 @@ class InstantiateRecipeTool final : public SpatialTool
 
     SpatialToolResult execute( const Json::Value &input ) override
     {
-      const std::string recipeId = input.get( "recipe_id", "" ).asString();
+      // #2315: wrong-typed recipe_id reads as absent -> typed refusal.
+      const std::string recipeId = sicnu::jsonio::stringOr( input, "recipe_id" );
       if ( recipeId.empty() )
         return SpatialToolResult::failure( "missing string parameter 'recipe_id'",
                                            error_codes::kInvalidParameter, "validation" );

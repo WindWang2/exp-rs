@@ -11,6 +11,8 @@
 #include <fstream>
 #include <functional>
 #include <json/json.h>
+
+#include "agent/harness/jsonio.h"
 #include <set>
 #include <thread>
 #include <vector>
@@ -332,8 +334,10 @@ bool jsonInt64( const Json::Value &parent, const char *key, long long &out )
 std::optional<Manifest> parseManifestJson( const std::string &jsonText )
 {
   Json::Value root;
-  Json::Reader reader;
-  if ( !reader.parse( jsonText, root ) || !root.isObject() )
+  // Export manifests round-trip through the filesystem: depth-pin the parse
+  // so a corrupted or hand-edited manifest fails closed instead of
+  // overflowing the parser stack (#2315).
+  if ( !sicnu::jsonio::parseBounded( jsonText, root, nullptr, 128, 8 * 1024 * 1024 ) || !root.isObject() )
     return std::nullopt;
   Manifest manifest;
   if ( !jsonString( root, "schema", manifest.schema ) || manifest.schema != kManifestSchema )
@@ -649,8 +653,7 @@ SplitWriteOutcome writeSplitArtifact( const fs::path &sourcePath, long long sour
 std::optional<SplitManifest> parseSplitManifestJson( const std::string &jsonText )
 {
   Json::Value root;
-  Json::Reader reader;
-  if ( !reader.parse( jsonText, root ) || !root.isObject() )
+  if ( !sicnu::jsonio::parseBounded( jsonText, root, nullptr, 128, 8 * 1024 * 1024 ) || !root.isObject() )
     return std::nullopt;
   SplitManifest manifest;
   if ( !jsonString( root, "schema", manifest.schema ) || manifest.schema != kSplitManifestSchema )

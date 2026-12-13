@@ -136,14 +136,18 @@ SpatialToolResult ModelCatalogTool::execute( const Json::Value &input )
   // and fall back to ONE refresh only when a requested name misses — the
   // same lazy retry rs:infer uses for newly installed models.
   auto &catalog = sicnu::operators::ModelCatalog::instance();
-  const std::string requestedName = input.isMember( "name" ) ? input["name"].asString() : std::string();
+  // #2315: isMember does not imply isString — wrong-typed values degrade to
+  // empty instead of throwing LogicError out of execute().
+  const std::string requestedName = input.isMember( "name" ) && input["name"].isString()
+                                        ? input["name"].asString()
+                                        : std::string();
   if ( !requestedName.empty() && !catalog.find( requestedName ) )
     catalog.reload();
 
   Json::Value out( Json::objectValue );
   out["directory"] = catalog.directory();
 
-  const std::string name = input.isMember( "name" ) ? input["name"].asString() : std::string();
+  const std::string name = requestedName;
   if ( !name.empty() )
   {
     const auto model = catalog.find( name );
@@ -155,7 +159,7 @@ SpatialToolResult ModelCatalogTool::execute( const Json::Value &input )
     return SpatialToolResult::ok( out );
   }
 
-  const bool shouldRank = ( input.isMember( "rank" ) && input["rank"].asBool() ) ||
+  const bool shouldRank = ( input.isMember( "rank" ) && input["rank"].isBool() && input["rank"].asBool() ) ||
                           input.isMember( "sensor" ) ||
                           input.isMember( "band_roles" ) ||
                           input.isMember( "resolution" ) ||
@@ -165,9 +169,9 @@ SpatialToolResult ModelCatalogTool::execute( const Json::Value &input )
   if ( shouldRank )
   {
     sicnu::operators::ModelQueryCriteria criteria;
-    if ( input.isMember( "task" ) )
+    if ( input.isMember( "task" ) && input["task"].isString() )
       criteria.task = input["task"].asString();
-    if ( input.isMember( "sensor" ) )
+    if ( input.isMember( "sensor" ) && input["sensor"].isString() )
       criteria.sensor = input["sensor"].asString();
     if ( input.isMember( "band_roles" ) && input["band_roles"].isArray() )
     {
@@ -183,7 +187,7 @@ SpatialToolResult ModelCatalogTool::execute( const Json::Value &input )
     // #705: gpu_available defaults to the platform's own CUDA detection so
     // GPU-accelerated models are not silently penalized (−0.05) in every
     // default ranking; an explicit argument still wins.
-    if ( input.isMember( "gpu_available" ) )
+    if ( input.isMember( "gpu_available" ) && input["gpu_available"].isBool() )
       criteria.gpuAvailable = input["gpu_available"].asBool();
     else
     {

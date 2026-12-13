@@ -4057,6 +4057,12 @@ sicnu_discover_tests(test_agent_tool_catalog)
 # Spatial tool framework tests (ADR 0122)
 sicnu_add_test(test_spatial_tools)
 
+# Type-fuzz gate for every SpatialToolRegistry entry (#2315 acceptance).
+sicnu_add_test(test_tool_type_fuzz)
+
+# Startup-loader hostile-document regression (#2315 acceptance).
+sicnu_add_test(test_startup_loaders)
+
 # Shipped-sidecar ↔ descriptor drift gate (#707) — dedicated binary so its
 # RSOperatorRegistry / AtomicAlgorithmRegistry singletons are never polluted
 # by other test cases' reset() calls.

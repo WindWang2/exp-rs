@@ -623,8 +623,13 @@ SpatialToolResult TemporalIngestStacTool::execute( const Json::Value &input )
   const QString name = QString::fromStdString( input["name"].asString() );
 
   // Parse -> filter -> build (all pure; no network, no raster I/O).
-  Json::Value features = searchResponse["features"];
-  if ( !features.isArray() && searchResponse.isArray() )
+  // #2315 AG-10-F01: indexing an array-typed document with a string key
+  // throws LogicError in jsoncpp, which used to make the top-level-array
+  // fallback below unreachable. Type before indexing.
+  Json::Value features;
+  if ( searchResponse.isObject() )
+    features = searchResponse["features"];
+  else if ( searchResponse.isArray() )
     features = searchResponse;
   if ( !features.isArray() )
     return SpatialToolResult::failure( "not a STAC search response (missing features array)",

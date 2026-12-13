@@ -8,6 +8,7 @@
 #include "../contracts/spatial_contracts.h"
 #include "agent_plan.h"
 #include "harness_error.h"
+#include "jsonio.h"
 #include "recipe_catalog.h"
 
 namespace sicnu::agent::harness {
@@ -59,12 +60,14 @@ cart::RefResolvers wiredResolvers()
 Json::Value runSearch( const Json::Value &input )
 {
   cart::SolutionQuery query;
-  query.task = input.get( "task", "" ).asString();
-  query.modality = input.get( "modality", "" ).asString();
-  query.sensor = input.get( "sensor", "" ).asString();
-  query.keyword = input.get( "keyword", "" ).asString();
-  query.quality = input.get( "quality", "" ).asString();
-  query.family = input.get( "family", "" ).asString();
+  // #2315: caller-controlled facets degrade to empty (no filter) when
+  // wrong-typed — jsoncpp get().asString() throws LogicError on objects/arrays.
+  query.task = sicnu::jsonio::stringOr( input, "task" );
+  query.modality = sicnu::jsonio::stringOr( input, "modality" );
+  query.sensor = sicnu::jsonio::stringOr( input, "sensor" );
+  query.keyword = sicnu::jsonio::stringOr( input, "keyword" );
+  query.quality = sicnu::jsonio::stringOr( input, "quality" );
+  query.family = sicnu::jsonio::stringOr( input, "family" );
   if ( input.isMember( "page" ) && input["page"].isInt() )
     query.page = input["page"].asInt();
   if ( input.isMember( "limit" ) && input["limit"].isInt() )
@@ -141,7 +144,8 @@ class DescribeSolutionTool final : public SpatialTool
     }
     SpatialToolResult execute( const Json::Value &input ) override
     {
-      const std::string id = input.get( "id", "" ).asString();
+      // #2315: a wrong-typed id reads as absent -> typed refusal, never a throw.
+      const std::string id = sicnu::jsonio::stringOr( input, "id" );
       if ( id.empty() )
         return SpatialToolResult::failure( "missing string parameter 'id'",
                                            error_codes::kInvalidParameter, "validation" );
@@ -153,7 +157,7 @@ class DescribeSolutionTool final : public SpatialTool
       out["solution"] = solution;
       // Reference summaries so the agent can drill into the recipe/template
       // without a second round-trip.
-      const std::string recipeId = solution.get( "analysis_recipe", "" ).asString();
+      const std::string recipeId = sicnu::jsonio::stringOr( solution, "analysis_recipe" );
       const Json::Value recipe = RecipeCatalog::instance().recipe( recipeId );
       if ( !recipe.isNull() )
       {
@@ -163,7 +167,7 @@ class DescribeSolutionTool final : public SpatialTool
         recipeSummary["slots"] = recipe.get( "slots", Json::Value( Json::arrayValue ) );
         out["recipe_summary"] = recipeSummary;
       }
-      const std::string templateId = solution.get( "map_template", "" ).asString();
+      const std::string templateId = sicnu::jsonio::stringOr( solution, "map_template" );
       const Json::Value tmpl =
         cart::TemplateRegistry::instance().find( QString::fromStdString( templateId ) );
       if ( !tmpl.isNull() )
@@ -211,7 +215,8 @@ class ValidateSolutionTool final : public SpatialTool
     {
       Json::Value doc = input.get( "solution", Json::Value() );
       if ( doc.isNull() && input.isMember( "id" ) )
-        doc = cart::SolutionRegistry::instance().find( QString::fromStdString( input["id"].asString() ) );
+        doc = cart::SolutionRegistry::instance().find(
+          QString::fromStdString( sicnu::jsonio::stringOr( input, "id" ) ) );
       if ( doc.isNull() )
         return SpatialToolResult::failure( "provide 'solution' document or a known 'id'",
                                            error_codes::kInvalidParameter, "validation" );
@@ -271,7 +276,8 @@ class InstantiateSolutionTool final : public SpatialTool
     }
     SpatialToolResult execute( const Json::Value &input ) override
     {
-      const std::string id = input.get( "id", "" ).asString();
+      // #2315: a wrong-typed id reads as absent -> typed refusal, never a throw.
+      const std::string id = sicnu::jsonio::stringOr( input, "id" );
       if ( id.empty() )
         return SpatialToolResult::failure( "missing string parameter 'id'",
                                            error_codes::kInvalidParameter, "validation" );
@@ -292,9 +298,9 @@ class InstantiateSolutionTool final : public SpatialTool
         const Json::Value slotBindings = bindings.get( "slots", Json::Value() );
         for ( const auto &contract : solution["input_contracts"] )
         {
-          if ( !contract.get( "required", false ).asBool() )
+          if ( !contract.isObject() || !sicnu::jsonio::boolOr( contract, "required" ) )
             continue;
-          const std::string name = contract.get( "name", "" ).asString();
+          const std::string name = sicnu::jsonio::stringOr( contract, "name" );
           if ( !slotBindings.isObject() || !slotBindings.isMember( name ) ||
                ( slotBindings[name].isString() && slotBindings[name].asString().empty() ) )
             missing.append( name );
@@ -314,7 +320,7 @@ class InstantiateSolutionTool final : public SpatialTool
       }
 
       // 2. Recipe -> AgentPlan v2 (authoritative plan compiler does the rest).
-      const std::string recipeId = solution.get( "analysis_recipe", "" ).asString();
+      const std::string recipeId = sicnu::jsonio::stringOr( solution, "analysis_recipe" );
       Json::Value recipeBindings( Json::objectValue );
       recipeBindings["slots"] = bindings.get( "slots", Json::Value( Json::objectValue ) );
       recipeBindings["params"] = bindings.get( "params", Json::Value( Json::objectValue ) );
@@ -343,9 +349,9 @@ class InstantiateSolutionTool final : public SpatialTool
         return SpatialToolResult::failure( planError.summary, planError.code, "validation" );
 
       // 3. Map template -> MapSpec draft (+ condition context stamping).
-      const std::string templateId = solution.get( "map_template", "" ).asString();
+      const std::string templateId = sicnu::jsonio::stringOr( solution, "map_template" );
       Json::Value templateParams( Json::objectValue );
-      templateParams["layout_name"] = solution.get( "id", "" ).asString() + "-map";
+      templateParams["layout_name"] = sicnu::jsonio::stringOr( solution, "id" ) + "-map";
       if ( input.isMember( "title" ) && input["title"].isString() )
         templateParams["title"] = input["title"];
       QString templateError;
@@ -362,7 +368,8 @@ class InstantiateSolutionTool final : public SpatialTool
       {
         for ( const auto &role : solution["style_spec"].getMemberNames() )
         {
-          const std::string styleId = solution["style_spec"][role].asString();
+          const std::string styleId =
+            solution["style_spec"][role].isString() ? solution["style_spec"][role].asString() : std::string();
           const Json::Value styleDoc =
             cart::StyleRegistry::instance().find( QString::fromStdString( styleId ) );
           if ( styleDoc.isNull() )
