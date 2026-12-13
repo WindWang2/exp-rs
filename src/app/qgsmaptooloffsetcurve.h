@@ -17,6 +17,7 @@
 #define QGSMAPTOOLOFFSETCURVE_H
 
 #include "ui_qgsoffsetuserinputwidget.h"
+#include <QPointer>
 
 #include "qgis_app.h"
 #include "qgsfeature.h"
@@ -83,7 +84,7 @@ class APP_EXPORT QgsMapToolOffsetCurve : public QgsMapToolEdit
     std::unique_ptr<QgsSnapIndicator> mSnapIndicator;
 
     //! The layer being manipulated
-    QgsVectorLayer *mSourceLayer = nullptr;
+    QPointer<QgsVectorLayer> mSourceLayer; // #2316: self-nulling across the drag interaction
 
     //! Geometry to manipulate
     QgsGeometry mOriginalGeometry;

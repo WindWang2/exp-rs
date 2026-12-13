@@ -82,7 +82,7 @@ void ExtractBandDialog::populateBandCombo()
 {
   if ( !m_bandCombo )
     return;
-  auto *rl = m_layerCombo ? m_layerCombo->currentRasterLayer() : m_rasterLayer;
+  auto *rl = m_layerCombo ? m_layerCombo->currentRasterLayer() : m_rasterLayer.data();
   if ( !rl || !rl->isValid() )
   {
     m_bandCombo->clear();
@@ -105,7 +105,7 @@ void ExtractBandDialog::onLayerChanged( int /*index*/ )
 
 bool ExtractBandDialog::validateInputs()
 {
-  auto *rl = m_layerCombo ? m_layerCombo->currentRasterLayer() : m_rasterLayer;
+  auto *rl = m_layerCombo ? m_layerCombo->currentRasterLayer() : m_rasterLayer.data();
   if ( !rl || !rl->isValid() )
   {
     QMessageBox::warning( this, dialogTitle(), tr( "Select a valid raster layer." ) );
@@ -137,7 +137,7 @@ bool ExtractBandDialog::validateInputs()
 
 void ExtractBandDialog::onRun()
 {
-  auto *rl = m_layerCombo ? m_layerCombo->currentRasterLayer() : m_rasterLayer;
+  auto *rl = m_layerCombo ? m_layerCombo->currentRasterLayer() : m_rasterLayer.data();
   if ( !rl )
   {
     QMessageBox::warning( this, dialogTitle(), tr( "Select a raster layer." ) );

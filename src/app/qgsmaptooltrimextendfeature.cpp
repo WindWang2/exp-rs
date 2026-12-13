@@ -143,6 +143,11 @@ void QgsMapToolTrimExtendFeature::canvasMoveEvent( QgsMapMouseEvent *e )
           break;
         }
 
+        // #2316: mLimitLayer was captured by the FIRST press — the limit
+        // layer can have been deleted since (QPointer self-nulls). Validate
+        // at the point of cross-event use.
+        if ( !mLimitLayer )
+          break;
         QgsCoordinateTransform transform( mLimitLayer->crs(), mVlayer->crs(), mCanvas->mapSettings().transformContext() );
 
         QgsPoint pLimit1Projected( pLimit1 );
@@ -364,7 +369,11 @@ void QgsMapToolTrimExtendFeature::extendLimit()
   }
 
   QgsVectorLayer *refLayer = qobject_cast<QgsVectorLayer *>( mCanvas->currentLayer() );
-  refLayer = refLayer ? refLayer : mVlayer ? mVlayer : mLimitLayer;
+  refLayer = refLayer ? refLayer : mVlayer ? mVlayer.data() : mLimitLayer.data();
+  // #2316: with the members self-nulling on layer destruction this fallback
+  // chain can now end empty mid-interaction — bail instead of dereferencing.
+  if ( !refLayer )
+    return;
 
   // Compute intersection between the line that extends the limit segment and the
   // edges of the map canvas

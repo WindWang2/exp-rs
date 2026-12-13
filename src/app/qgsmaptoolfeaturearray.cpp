@@ -181,6 +181,14 @@ void QgsMapToolFeatureArray::cadCanvasReleaseEvent( QgsMapMouseEvent *e )
   }
   else
   {
+    // #2316: mFeatureLayer was captured by the first press; QPointer
+    // self-nulls if the layer died mid-interaction. Abandon the copy
+    // instead of dereferencing null in toLayerCoordinates below.
+    if ( !mFeatureLayer )
+    {
+      deleteRubberbands();
+      return;
+    }
     // A rubberband exists: create the new features
     mEndPointMapCoords = e->mapPoint();
     const int count = featureCount();

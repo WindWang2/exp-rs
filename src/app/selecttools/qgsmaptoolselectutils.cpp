@@ -867,8 +867,6 @@ void QgsMapToolSelectUtils::QgsMapToolSelectMenuActions::onLayerDestroyed()
   // when the layer goes away before startFeatureSearch().
   if ( mJobData )
     mJobData->isCanceled = true;
-  if ( mJobData )
-    mJobData->isCanceled = true;
   if ( mActionChooseAll )
     mActionChooseAll->setEnabled( false );
   if ( mMenuChooseOne )

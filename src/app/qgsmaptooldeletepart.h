@@ -55,8 +55,9 @@ class APP_EXPORT QgsMapToolDeletePart : public QgsMapToolEdit
 
     //The feature and part where the mouse cursor was pressed
     //This is used to check whether we are still in the same part at cursor release
-    QgsFeatureId mPressedFid = 0;
-    int mPressedPartNum = 0;
+    // Sentinel-initialized: 0 is a valid fid/part (#2316, same shape as UI-03-F04).
+    QgsFeatureId mPressedFid = -1;
+    int mPressedPartNum = -1;
 };
 
 #endif

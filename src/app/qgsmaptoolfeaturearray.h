@@ -17,6 +17,7 @@
 #define QGSMAPTOOLFEATUREARRAY_H
 
 #include "ui_qgsfeaturearrayuserinputwidget.h"
+#include <QPointer>
 
 #include "qgis_app.h"
 #include "qgsgeometry.h"
@@ -91,7 +92,7 @@ class APP_EXPORT QgsMapToolFeatureArray : public QgsMapToolAdvancedDigitizing
 
     //! The current feature ID, geometry, and layer
     QgsFeatureList mFeatureList;
-    QgsVectorLayer *mFeatureLayer = nullptr;
+    QPointer<QgsVectorLayer> mFeatureLayer; // #2316: self-nulling across the drag interaction
 
     //! The user widget
     QObjectUniquePtr<QgsFeatureArrayUserWidget> mUserInputWidget;

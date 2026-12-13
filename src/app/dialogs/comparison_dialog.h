@@ -2,6 +2,7 @@
 #pragma once
 
 #include <QDialog>
+#include <QPointer>
 
 class ComparisonWidget;
 class QComboBox;
@@ -38,8 +39,11 @@ private:
     RasterLayerCombo *m_rightLayerCombo = nullptr;
     QPushButton *m_loadButton = nullptr;
 
-    QgsRasterLayer *m_leftLayer = nullptr;
-    QgsRasterLayer *m_rightLayer = nullptr;
+    // #2316: borrowed project layers — QPointer self-nulls when a queued
+    // removal fires inside exec()'s event loop; the watchRenderLayer
+    // tripwire below settles the render jobs, these guard every other use.
+    QPointer<QgsRasterLayer> m_leftLayer;
+    QPointer<QgsRasterLayer> m_rightLayer;
 
     // Asynchronous preview renders (#634): waitForFinished() on the GUI
     // thread blocked until both 400x400 renders completed - on /vsicurl/
