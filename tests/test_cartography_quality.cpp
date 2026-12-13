@@ -459,14 +459,17 @@ TEST_CASE( "Unsatisfiable constraints surface as non-repairable findings",
   Json::Value spec = fullSpec( "constraint-map" );
   Json::Value bad( Json::objectValue );
   bad["id"] = "constraint-1";
-  bad["kind"] = "align";
+  bad["kind"] = "below";
   Json::Value ids( Json::arrayValue );
   ids.append( "title-1" );
-  // Validation shape-checks align edge strings; only the solver
-  // enum-enforces the value, so it surfaces as MAP_CONSTRAINT_UNSATISFIABLE.
   ids.append( "note-1" );
   bad["items"] = ids;
-  bad["edge"] = "middle";
+  // Validation owns enum enforcement in the validate-first world, so the
+  // solver-visible unsatisfiable path needs a schema-valid constraint that
+  // geometry cannot satisfy: a 1000 mm gap pushes the follower off the
+  // sheet — the solver's page-overflow guard refuses the write and the
+  // refusal surfaces as MAP_CONSTRAINT_UNSATISFIABLE (#2336).
+  bad["gap_mm"] = 1000;
   spec["constraints"].append( bad );
 
   const Json::Value report = preflightMapSpec( spec );

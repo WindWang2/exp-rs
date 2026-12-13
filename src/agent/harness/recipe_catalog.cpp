@@ -303,10 +303,40 @@ std::vector<std::string> RecipeCatalog::validateRecipeMetadata( const Json::Valu
           if ( !keep.isArray() )
             problems.push_back( id + ": preset '" + name + "' keep_outputs must be an array" );
           else
+          {
+            // #2336: the static outputs array is not the whole universe a
+            // preset may keep. A preset that reroutes a step's output param
+            // (e.g. terrain_slope's product family: one step, the preset
+            // picks slope/aspect/hillshade/...) PRODUCES that intermediate
+            // under the auto-wiring convention — first mention through an
+            // "output" key is the production — so the keep is legitimate
+            // even though the name never appears in the static outputs.
+            // Shadowing is deliberately not modeled: an override replacing
+            // "$outputs.slope" with "$outputs.aspect" means slope is no
+            // longer produced under the preset, but treating it as kept-able
+            // only ever makes the validator lenient, never false-positive —
+            // and a truly dangling keep still fails at runtime verification.
+            std::set<std::string> presetOutputs = outputNames;
+            const Json::Value &stepParams = preset.get( "step_params", Json::Value() );
+            if ( stepParams.isObject() )
+              for ( const std::string &stepId : stepParams.getMemberNames() )
+              {
+                const Json::Value &overrides = stepParams[stepId];
+                if ( !overrides.isObject() )
+                  continue;
+                for ( const std::string &key : overrides.getMemberNames() )
+                {
+                  const Json::Value &value = overrides[key];
+                  if ( loweredKey( key ) == "output" && value.isString() &&
+                       value.asString().rfind( "$outputs.", 0 ) == 0 )
+                    presetOutputs.insert( value.asString().substr( 9 ) );
+                }
+              }
             for ( const Json::Value &outputName : keep )
-              if ( !outputName.isString() || !outputNames.count( outputName.asString() ) )
+              if ( !outputName.isString() || !presetOutputs.count( outputName.asString() ) )
                 problems.push_back( id + ": preset '" + name + "' keeps unknown output '" +
                                     outputName.asString() + "'" );
+          }
         }
       }
     }

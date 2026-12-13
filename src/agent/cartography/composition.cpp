@@ -582,6 +582,47 @@ void Solver::detectCycles()
   std::string nodes;
   for ( const std::string &node : cyclic )
     nodes += ( nodes.empty() ? "" : ", " ) + node;
+
+  // #2336: a cycle built purely of strict positional-order constraints is
+  // unsatisfiable by construction — each application strictly moves the
+  // follower along one axis, so following the chain around the cycle demands
+  // a coordinate strictly exceed itself. Before the sweep's page-overflow
+  // guard existed, such fights exhausted the pass budget and rolled back
+  // (#864). With the guard, the fighters instead disable themselves one by
+  // one as the descent hits the page edge — and because nothing can write
+  // any more, the relaxation declares CONVERGENCE at the corrupted
+  // mid-descent geometry and the rollback never engages. Disable those
+  // cycle members up front, exactly like anchor conflicts are disabled: the
+  // remainder converges honestly, the declared geometry survives, and every
+  // cyclic constraint is reported as a violation carrying the cycle itself
+  // as the reason — diagnosed, not absorbed.
+  //
+  // Scope is deliberately narrow: align/match_width/match_height cycles are
+  // equality constraints (a mutual align-top pair converges at a shared y)
+  // and must never be disabled; mixed cycles keep the bounded-fight
+  // behaviour. Only when every constraint touching the cyclic nodes is a
+  // strict positional-order kind is the cycle unsatisfiable by construction.
+  const auto isStrictPositional = []( const std::string &kind ) {
+    return kind == "above" || kind == "below" || kind == "left_of" || kind == "right_of" ||
+           kind == "stack";
+  };
+  bool strictOnly = false;
+  for ( const auto &c : mConstraints )
+  {
+    if ( c.kind == "fit_content" || c.kind == "distribute" || c.kind == "page_break" )
+      continue;
+    bool touches = false;
+    for ( const std::string &id : c.itemIds )
+      touches = touches || cyclic.count( id ) > 0;
+    if ( touches && isStrictPositional( c.kind ) )
+      strictOnly = true;
+    else if ( touches )
+    {
+      strictOnly = false;
+      break;
+    }
+  }
+
   for ( auto &c : mConstraints )
   {
     if ( c.kind == "fit_content" || c.kind == "distribute" )
@@ -591,10 +632,16 @@ void Solver::detectCycles()
       touchesCycle = touchesCycle || cyclic.count( id ) > 0;
     if ( touchesCycle )
     {
+      if ( strictOnly )
+      {
+        c.disabled = true;
+        c.failReason = "participates in a cyclic dependency (" + nodes + ")";
+      }
       mReport.add( c.cid + "|cycle",
                    c.cid + ": participates in a cyclic constraint dependency (" + nodes +
                      "); residual violations are reported, not absorbed" );
-      decide( c, "cycle", "participates in a cyclic dependency (" + nodes + ")" );
+      decide( c, "cycle", strictOnly ? c.failReason
+                                     : "participates in a cyclic dependency (" + nodes + ")" );
     }
   }
 }

@@ -442,7 +442,9 @@ TEST_CASE( "P8 mapspec: v5 output declarations validate and upgrade stamps v5",
 
   // Malformed declarations each produce one targeted problem.
   Json::Value bad = makeConnectorSpec( "p8-output-bad" );
-  bad["output"]["formats"].append( "svg" );
+  // svg was promoted to a supported export format after this oracle was
+  // written — tiff is the genuinely unsupported entry now (#2336).
+  bad["output"]["formats"].append( "tiff" );
   bad["output"]["dpi"] = 30;
   bad["output"]["dir"] = "";
   const std::vector<std::string> problems = validateMapSpec( bad );

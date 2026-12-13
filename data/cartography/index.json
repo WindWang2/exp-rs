@@ -4788,10 +4788,10 @@
 			"product_type" : "vegetation",
 			"slot_roles" : 
 			[
-				"chart.profile",
 				"map.main",
 				"title.main",
 				"legend.primary",
+				"chart.profile",
 				"scalebar.primary",
 				"north_arrow.primary",
 				"source.primary"
@@ -4937,7 +4937,8 @@
 			"id" : "scientific-dark",
 			"mediums" : 
 			[
-				"print"
+				"print",
+				"screen"
 			],
 			"version" : 1
 		},
